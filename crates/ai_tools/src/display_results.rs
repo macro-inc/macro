@@ -26,12 +26,45 @@ mod test;
 )]
 pub struct DisplayResults {
     #[serde(deserialize_with = "dynamic_ui::deserialize_view")]
+    #[schemars(with = "dynamic_ui::ViewWithoutGenerativeUi")]
     pub view: View,
 }
 
 impl ToolAnnotated for DisplayResults {
     const ANNOTATIONS: ToolAnnotations =
         ToolAnnotations::read_only("Show results").without_idempotent();
+}
+
+/// [`DisplayResults`] as a person with generative UI's model reads it: every
+/// widget, and when to reach for each. It decodes and answers the same.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[schemars(
+    title = "DisplayResults",
+    description = include_str!("display_results/generative_description.md").trim_end()
+)]
+pub struct GenerativeDisplayResults {
+    #[serde(deserialize_with = "dynamic_ui::deserialize_generative_view")]
+    pub view: View,
+}
+
+impl ToolAnnotated for GenerativeDisplayResults {
+    const ANNOTATIONS: ToolAnnotations = DisplayResults::ANNOTATIONS;
+}
+
+#[async_trait]
+impl AsyncTool<ToolServiceContext> for GenerativeDisplayResults {
+    type Output = DisplayResultsResponse;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn call(
+        &self,
+        _service_context: ServiceContext<ToolServiceContext>,
+        _request_context: RequestContext,
+    ) -> ToolResult<Self::Output> {
+        Ok(DisplayResultsResponse {
+            view: self.view.clone(),
+        })
+    }
 }
 
 #[async_trait]

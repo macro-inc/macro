@@ -557,7 +557,9 @@ fn stream_and_save_message(
 ) {
     tracing::trace!(request=?request, "streaming chat request");
     let tool_context = ctx.tool_service_context.clone();
-    let static_tools = ctx.all_tools.clone();
+    let views_tools = ctx.all_tools.clone();
+    let generative_ui_tools = ctx.all_tools_generative_ui.clone();
+    let generative_ui = ctx.generative_ui.clone();
     let connectors = ctx.connectors.clone();
 
     let ctx_outer = ctx.clone();
@@ -585,6 +587,12 @@ fn stream_and_save_message(
             yield json;
         }
 
+        // Only a chat whose owner has generative UI tells the model about its
+        // widgets in `DisplayResults`; the rest of the toolset is the same.
+        let static_tools = match generative_ui.offer(&user_id).await {
+            ai_tools::Offer::Views => views_tools,
+            ai_tools::Offer::GenerativeUi => generative_ui_tools,
+        };
         let toolset = crate::cognition::api::tool_selection::service_tools(
             &tool_selection,
             static_tools,

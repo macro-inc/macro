@@ -46,8 +46,12 @@ export type AgentUpdateKind =
 /**  How a container aligns its children across its axis. */
 export type Align = 'start' | 'center' | 'end' | 'stretch';
 
+export type Better = 'up' | 'down';
+
 /**  Whether a call was attended. */
 export type CallStatus = 'ATTENDED' | 'MISSED' | 'UNATTENDED';
+
+export type CalloutTone = 'info' | 'success' | 'warning' | 'danger' | 'tip';
 
 /**  A workspace item a card shows. */
 export type CardItem = {
@@ -72,7 +76,7 @@ export type CardItemType =
   | 'form'
   | 'initiative';
 
-export type ChartKind = 'bar' | 'line';
+export type ChartKind = 'bar' | 'line' | 'area' | 'donut';
 
 export type ChartSeries = {
   name: string;
@@ -81,6 +85,89 @@ export type ChartSeries = {
    *  reader needs.
    */
   values: (number | null)[];
+};
+
+/**  One button of a choices widget. */
+export type ChoiceOption = ChoiceOption_Serialize | ChoiceOption_Deserialize;
+
+/**  One button of a choices widget. */
+export type ChoiceOption_Deserialize = {
+  /**  The button's text, a few words. */
+  label: string;
+  /**  One line on what picking it means. */
+  description?: string;
+  /**
+   *  The message sent as the user's reply when they pick it, in their
+   *  voice, such as "Go with the annual plan": one line, shown on the
+   *  button, and different for every option.
+   */
+  reply: string;
+};
+
+/**  One button of a choices widget. */
+export type ChoiceOption_Serialize = {
+  /**  The button's text, a few words. */
+  label: string;
+  /**  One line on what picking it means. */
+  description?: string;
+  /**
+   *  The message sent as the user's reply when they pick it, in their
+   *  voice, such as "Go with the annual plan": one line, shown on the
+   *  button, and different for every option.
+   */
+  reply: string;
+};
+
+export type ColumnAlign = 'start' | 'end';
+
+export type ComparisonFact = {
+  label: string;
+  value: string;
+};
+
+/**  One option a comparison weighs. */
+export type ComparisonOption =
+  | ComparisonOption_Serialize
+  | ComparisonOption_Deserialize;
+
+/**  One option a comparison weighs. */
+export type ComparisonOption_Deserialize = {
+  name: string;
+  /**  One line on what the option is. */
+  summary?: string;
+  /**  A short tag such as "Cheapest" or "Current". */
+  badge?: string;
+  /**  true on the one option you recommend. */
+  recommended?: boolean;
+  /**
+   *  Facts lined up across the options, such as price or setup time:
+   *  give every option the same labels, in the same order.
+   */
+  facts?: ComparisonFact[];
+  /**  Strengths, a few words each. */
+  pros?: string[];
+  /**  Weaknesses, a few words each. */
+  cons?: string[];
+};
+
+/**  One option a comparison weighs. */
+export type ComparisonOption_Serialize = {
+  name: string;
+  /**  One line on what the option is. */
+  summary?: string;
+  /**  A short tag such as "Cheapest" or "Current". */
+  badge?: string;
+  /**  true on the one option you recommend. */
+  recommended?: boolean;
+  /**
+   *  Facts lined up across the options, such as price or setup time:
+   *  give every option the same labels, in the same order.
+   */
+  facts?: ComparisonFact[];
+  /**  Strengths, a few words each. */
+  pros?: string[];
+  /**  Weaknesses, a few words each. */
+  cons?: string[];
 };
 
 /**  Bounds on a timestamp, as ISO 8601 strings. */
@@ -459,6 +546,71 @@ export type ListSource_Serialize =
    */
   | ({ kind: 'items'; entities: EntityRef[] } & { query?: never });
 
+/**
+ *  How numbers read: plain, money or a percentage, with a unit and a fixed
+ *  number of decimals. Give money style "currency", in the workspace's
+ *  currency (USD when the data names none), and shares style "percent".
+ */
+export type NumberFormat = NumberFormat_Serialize | NumberFormat_Deserialize;
+
+/**
+ *  How numbers read: plain, money or a percentage, with a unit and a fixed
+ *  number of decimals. Give money style "currency", in the workspace's
+ *  currency (USD when the data names none), and shares style "percent".
+ */
+export type NumberFormat_Deserialize = {
+  /**
+   *  "currency" reads in `currency`; "percent" reads a fraction as a
+   *  percentage, so 0.25 is 25%.
+   */
+  style: NumberStyle;
+  /**
+   *  An ISO 4217 code such as "USD" or "EUR", for style "currency" only;
+   *  USD when omitted.
+   */
+  currency?: string;
+  /**
+   *  A short unit after the number, such as "hrs" or "pts", for style
+   *  "number" only.
+   */
+  unit?: string;
+  /**
+   *  Digits after the decimal point, 0 to 4; as many as the value needs
+   *  when omitted.
+   */
+  decimals?: number;
+};
+
+/**
+ *  How numbers read: plain, money or a percentage, with a unit and a fixed
+ *  number of decimals. Give money style "currency", in the workspace's
+ *  currency (USD when the data names none), and shares style "percent".
+ */
+export type NumberFormat_Serialize = {
+  /**
+   *  "currency" reads in `currency`; "percent" reads a fraction as a
+   *  percentage, so 0.25 is 25%.
+   */
+  style: NumberStyle;
+  /**
+   *  An ISO 4217 code such as "USD" or "EUR", for style "currency" only;
+   *  USD when omitted.
+   */
+  currency?: string;
+  /**
+   *  A short unit after the number, such as "hrs" or "pts", for style
+   *  "number" only.
+   */
+  unit?: string;
+  /**
+   *  Digits after the decimal point, 0 to 4; as many as the value needs
+   *  when omitted.
+   */
+  decimals?: number;
+};
+
+export type NumberStyle = 'number' | 'currency' | 'percent';
+
 /**  One value of one property. */
 export type PropertyFilter = {
   propertyId: string;
@@ -487,6 +639,144 @@ export type Query_Serialize = {
   documentWhere?: DocumentWhere_Serialize;
   emailView?: EmailView;
 };
+
+export type StatDelta = StatDelta_Serialize | StatDelta_Deserialize;
+
+export type StatDelta_Deserialize = {
+  /**
+   *  The change, negative for a fall, read with the delta's format: 0.12
+   *  with style "percent" reads +12%.
+   */
+  value: number | null;
+  format?: NumberFormat_Deserialize;
+  /**
+   *  Which way is good: "up", the default, shows a rise as good; "down"
+   *  shows a fall as good, as for costs or response times.
+   */
+  better?: Better;
+};
+
+export type StatDelta_Serialize = {
+  /**
+   *  The change, negative for a fall, read with the delta's format: 0.12
+   *  with style "percent" reads +12%.
+   */
+  value: number | null;
+  format?: NumberFormat_Serialize;
+  /**
+   *  Which way is good: "up", the default, shows a rise as good; "down"
+   *  shows a fall as good, as for costs or response times.
+   */
+  better?: Better;
+};
+
+/**  One headline number. */
+export type StatItem = StatItem_Serialize | StatItem_Deserialize;
+
+/**  One headline number. */
+export type StatItem_Deserialize = {
+  /**  What the number counts, in a few words. */
+  label: string;
+  /**
+   *  The number, or short text such as "Q3" when the headline is not a
+   *  number.
+   */
+  value: StatValue;
+  format?: NumberFormat_Deserialize;
+  /**  The change since an earlier period, such as +12% week over week. */
+  delta?: StatDelta_Deserialize;
+  /**  Context under the number, such as "vs. last week" or "of 40 seats". */
+  caption?: string;
+  /**  Two to 60 recent values, oldest first, drawn as a sparkline. */
+  trend?: (number | null)[];
+  /**  Progress toward a target, from 0 to 1, drawn as a bar. */
+  progress?: number | null;
+};
+
+/**  One headline number. */
+export type StatItem_Serialize = {
+  /**  What the number counts, in a few words. */
+  label: string;
+  /**
+   *  The number, or short text such as "Q3" when the headline is not a
+   *  number.
+   */
+  value: StatValue;
+  format?: NumberFormat_Serialize;
+  /**  The change since an earlier period, such as +12% week over week. */
+  delta?: StatDelta_Serialize;
+  /**  Context under the number, such as "vs. last week" or "of 40 seats". */
+  caption?: string;
+  /**  Two to 60 recent values, oldest first, drawn as a sparkline. */
+  trend?: (number | null)[];
+  /**  Progress toward a target, from 0 to 1, drawn as a bar. */
+  progress?: number | null;
+};
+
+export type StatValue = number | null | string;
+
+/**  One step of a plan. */
+export type Step = Step_Serialize | Step_Deserialize;
+
+/**  "active" is the step under way now. */
+export type StepStatus = 'done' | 'active' | 'todo' | 'blocked';
+
+/**  One step of a plan. */
+export type Step_Deserialize = {
+  title: string;
+  /**  One line of extra detail; never the status again. */
+  description?: string;
+  status: StepStatus;
+  /**  Who does it, by name. */
+  owner?: string;
+  /**
+   *  When it is due: an ISO date ("2026-12-15") or a phrase such as
+   *  "Friday".
+   */
+  due?: string;
+};
+
+/**  One step of a plan. */
+export type Step_Serialize = {
+  title: string;
+  /**  One line of extra detail; never the status again. */
+  description?: string;
+  status: StepStatus;
+  /**  Who does it, by name. */
+  owner?: string;
+  /**
+   *  When it is due: an ISO date ("2026-12-15") or a phrase such as
+   *  "Friday".
+   */
+  due?: string;
+};
+
+export type TableColumn = TableColumn_Serialize | TableColumn_Deserialize;
+
+export type TableColumn_Deserialize = {
+  label: string;
+  /**
+   *  "end" for numbers, so their digits line up; "start" for text, the
+   *  default.
+   */
+  align?: ColumnAlign;
+  /**  How the column's numbers read. */
+  format?: NumberFormat_Deserialize;
+};
+
+export type TableColumn_Serialize = {
+  label: string;
+  /**
+   *  "end" for numbers, so their digits line up; "start" for text, the
+   *  default.
+   */
+  align?: ColumnAlign;
+  /**  How the column's numbers read. */
+  format?: NumberFormat_Serialize;
+};
+
+/**  A cell's value: a number, read with its column's format, or text. */
+export type TableValue = number | null | string;
 
 /**  How selected tags combine: items with any of them, or with all of them. */
 export type TagFilterMode = 'any' | 'all';
@@ -616,14 +906,20 @@ export type Widget_Deserialize =
    */
   | ({ type: 'md'; markdown: string } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       items?: never;
       justify?: never;
       kind?: never;
@@ -631,10 +927,18 @@ export type Widget_Deserialize =
       labels?: never;
       limit?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
       title?: never;
+      tone?: never;
       wrap?: never;
     })
   /**  A chronological sequence of events. Great for "what happened" answers. */
@@ -644,13 +948,19 @@ export type Widget_Deserialize =
       events: TimelineEvent_Deserialize[];
     } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       items?: never;
       justify?: never;
       kind?: never;
@@ -659,9 +969,17 @@ export type Widget_Deserialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
+      tone?: never;
       wrap?: never;
     })
   /**
@@ -678,13 +996,19 @@ export type Widget_Deserialize =
       limit?: number;
     } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
+      horizontal?: never;
       items?: never;
       justify?: never;
       kind?: never;
@@ -692,8 +1016,16 @@ export type Widget_Deserialize =
       labels?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
+      tone?: never;
       wrap?: never;
     })
   /**  A single channel message with surrounding context. */
@@ -705,13 +1037,19 @@ export type Widget_Deserialize =
       messageId: string;
     } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       items?: never;
       justify?: never;
       kind?: never;
@@ -719,10 +1057,18 @@ export type Widget_Deserialize =
       labels?: never;
       limit?: never;
       markdown?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
       title?: never;
+      tone?: never;
       wrap?: never;
     })
   /**
@@ -732,13 +1078,19 @@ export type Widget_Deserialize =
    */
   | ({ type: 'events'; title?: string; events: AgendaEvent_Deserialize[] } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       items?: never;
       justify?: never;
       kind?: never;
@@ -747,9 +1099,17 @@ export type Widget_Deserialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
+      tone?: never;
       wrap?: never;
     })
   /**
@@ -761,14 +1121,20 @@ export type Widget_Deserialize =
    */
   | ({ type: 'cards'; title?: string; items: CardItem[] } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       justify?: never;
       kind?: never;
       label?: never;
@@ -776,9 +1142,17 @@ export type Widget_Deserialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
+      tone?: never;
       wrap?: never;
     })
   /**
@@ -789,14 +1163,20 @@ export type Widget_Deserialize =
    */
   | ({ type: 'tags'; title?: string; tags: TagNode_Deserialize[] } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       items?: never;
       justify?: never;
       kind?: never;
@@ -805,8 +1185,16 @@ export type Widget_Deserialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
+      tone?: never;
       wrap?: never;
     })
   /**
@@ -817,14 +1205,20 @@ export type Widget_Deserialize =
    */
   | ({ type: 'agentUpdates'; items: AgentUpdateItem[] } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       justify?: never;
       kind?: never;
       label?: never;
@@ -832,10 +1226,18 @@ export type Widget_Deserialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
       title?: never;
+      tone?: never;
       wrap?: never;
     })
   /**
@@ -853,12 +1255,18 @@ export type Widget_Deserialize =
       expiresAt?: string;
     } & {
       align?: never;
+      allowOther?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       items?: never;
       justify?: never;
       kind?: never;
@@ -866,39 +1274,84 @@ export type Widget_Deserialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
       title?: never;
+      tone?: never;
       wrap?: never;
     })
   /**
-   *  A bar or line chart of numbers you worked out, such as a count per day
-   *  or a total per person, drawn in the conversation: each series gives
-   *  one value per label. Chart a Macro database's rows with a saved query
+   *  A chart of numbers the program worked out from real data: amounts
+   *  across categories, a trend over time, or the shares of one whole.
+   *  Use it when the shape of the numbers is the answer; use stats for one
+   *  to six headline numbers and a table for exact values to look up.
+   *  Never invent or estimate a value, and never draw a chart in markdown.
+   *  The chart shows the numbers: give only the takeaway in prose, in a
+   *  sentence or two. Chart a Macro database's rows with a saved query
    *  instead, which stays live.
    */
   | ({
       type: 'chart';
       /**
-       *  "bar" compares amounts, a few dozen at most; "line" shows a trend
-       *  over time and suits a longer series.
+       *  "bar" compares amounts across categories, a few dozen at most, or
+       *  up to about 14 days; "line" shows a trend over time and suits more
+       *  days than that, as do weekly buckets; "area" shows a running total
+       *  or a volume over time; "donut" shows the shares of one whole (two
+       *  to eight parts of a total, as one series of non-negative values).
        */
       kind: ChartKind;
       title: string;
       /**
-       *  The points along the axis in order, one per value: calendar days as
-       *  ISO dates ("2026-11-20") read as dates in calendar order, on a time
-       *  axis for a line; any other text is one category each.
+       *  The points along the axis in order, one per value, or a donut's
+       *  slices: calendar days as ISO dates ("2026-11-20") read as dates in
+       *  calendar order, on a time axis for a line or area; any other text
+       *  is one category each.
        */
       labels: string[];
-      /**  Each series is one set of bars or one line; several get a legend. */
+      /**
+       *  Each series is one set of bars, one line or one area; several get
+       *  a legend.
+       */
       series: ChartSeries[];
+      /**
+       *  What the numbers are and their scope, such as "Signups per week,
+       *  last quarter".
+       */
+      subtitle?: string;
+      /**
+       *  true stacks the series into one bar or area per label, when they
+       *  are parts of a total: bar and area charts of two or more series.
+       */
+      stacked?: boolean;
+      /**
+       *  true lays the bars sideways, for long category names or a
+       *  ranking: bar charts only.
+       */
+      horizontal?: boolean;
+      /**  How the values and the axis read; plain numbers when omitted. */
+      format?: NumberFormat_Deserialize;
+      /**
+       *  A target drawn as a line across the chart, in the values' units;
+       *  not for a donut.
+       */
+      goal?: number | null;
+      summary?: string;
     } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
       expiresAt?: never;
@@ -910,8 +1363,324 @@ export type Widget_Deserialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       source?: never;
       tags?: never;
+      tone?: never;
+      wrap?: never;
+    })
+  /**
+   *  Exact values in rows and columns: records the reader looks up or
+   *  compares field by field, such as invoices with their dates and
+   *  amounts. Use it instead of a markdown table. Don't use it for
+   *  workspace items the reader opens (a list or cards widget), a trend (a
+   *  chart), or options to weigh (a comparison). The table shows the
+   *  values: don't restate them in prose.
+   */
+  | ({
+      type: 'table';
+      title?: string;
+      /**  The columns in order; each row gives one cell per column. */
+      columns: TableColumn_Deserialize[];
+      /**
+       *  The rows, sorted the way the reader will scan them, such as by
+       *  date or largest first: in each, one cell per column, a number,
+       *  text, or null for an empty cell.
+       */
+      rows: (TableValue | null)[][];
+      /**
+       *  A note under the table: where the values come from, or what was
+       *  left out.
+       */
+      caption?: string;
+      summary?: string;
+    } & {
+      align?: never;
+      allowOther?: never;
+      botId?: never;
+      channelId?: never;
+      children?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      format?: never;
+      gap?: never;
+      goal?: never;
+      groupBy?: never;
+      horizontal?: never;
+      items?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      series?: never;
+      source?: never;
+      stacked?: never;
+      subtitle?: never;
+      tags?: never;
+      tone?: never;
+      wrap?: never;
+    })
+  /**
+   *  One to six headline numbers shown large, each with a label and
+   *  optionally its change, a sparkline or progress toward a target:
+   *  totals, rates and counts that answer "how much" or "how are we
+   *  doing". Use it for a single number rather than a chart, and a chart
+   *  or table for many values to compare. Don't repeat the numbers in
+   *  prose.
+   */
+  | ({
+      type: 'stats';
+      title?: string;
+      items: StatItem_Deserialize[];
+      summary?: string;
+    } & {
+      align?: never;
+      allowOther?: never;
+      botId?: never;
+      caption?: never;
+      channelId?: never;
+      children?: never;
+      columns?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      format?: never;
+      gap?: never;
+      goal?: never;
+      groupBy?: never;
+      horizontal?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
+      series?: never;
+      source?: never;
+      stacked?: never;
+      subtitle?: never;
+      tags?: never;
+      tone?: never;
+      wrap?: never;
+    })
+  /**
+   *  Two to four options side by side for the user to weigh, such as
+   *  plans, vendors, approaches or candidates, with your recommendation
+   *  marked. Use it when the user decides between alternatives; use a
+   *  table for many records with the same fields. Give only facts the data
+   *  holds: leave one out, or say "Unknown", rather than fill it in. Don't
+   *  restate the facts in prose: say which you recommend and why in a
+   *  sentence.
+   */
+  | ({
+      type: 'comparison';
+      title?: string;
+      options: ComparisonOption_Deserialize[];
+      summary?: string;
+    } & {
+      align?: never;
+      allowOther?: never;
+      botId?: never;
+      caption?: never;
+      channelId?: never;
+      children?: never;
+      columns?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      format?: never;
+      gap?: never;
+      goal?: never;
+      groupBy?: never;
+      horizontal?: never;
+      items?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      multiple?: never;
+      prompt?: never;
+      rows?: never;
+      series?: never;
+      source?: never;
+      stacked?: never;
+      subtitle?: never;
+      tags?: never;
+      tone?: never;
+      wrap?: never;
+    })
+  /**
+   *  Buttons for the user's pick whenever they must choose among concrete
+   *  options (meeting times, vendors, plans, accounts) or decide before
+   *  you act: present choices instead of asking in prose. A pick sends its
+   *  reply as the user's next message, so end your turn after presenting
+   *  it and wait. Don't use it to suggest follow-ups the user did not ask
+   *  for.
+   */
+  | ({
+      type: 'choices';
+      /**  The question, in one short sentence. */
+      prompt: string;
+      options: ChoiceOption_Deserialize[];
+      /**  true also lets the user type an answer of their own. */
+      allowOther?: boolean;
+      /**
+       *  true lets the user pick several before sending: their picks'
+       *  replies are sent together in one message.
+       */
+      multiple?: boolean;
+      summary?: string;
+    } & {
+      align?: never;
+      botId?: never;
+      caption?: never;
+      channelId?: never;
+      children?: never;
+      columns?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      format?: never;
+      gap?: never;
+      goal?: never;
+      groupBy?: never;
+      horizontal?: never;
+      items?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      rows?: never;
+      series?: never;
+      source?: never;
+      stacked?: never;
+      subtitle?: never;
+      tags?: never;
+      title?: never;
+      tone?: never;
+      wrap?: never;
+    })
+  /**
+   *  A highlighted note for the one thing the reader must not miss: a
+   *  risk, a blocker, a deadline or a decision. Use it rarely, at most one
+   *  in a view: an ordinary takeaway is a sentence of prose, and narrative
+   *  is an md widget.
+   */
+  | ({
+      type: 'callout';
+      /**
+       *  "warning" for a real risk or something the user must check, and
+       *  "danger" for a failure or a blocker, only then; "info" for
+       *  context, "success" for something done, "tip" for a suggestion.
+       */
+      tone: CalloutTone;
+      title?: string;
+      /**
+       *  The note: a sentence or two of plain markdown, with no inline code
+       *  around numbers or names.
+       */
+      markdown: string;
+      summary?: string;
+    } & {
+      align?: never;
+      allowOther?: never;
+      botId?: never;
+      caption?: never;
+      channelId?: never;
+      children?: never;
+      columns?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      format?: never;
+      gap?: never;
+      goal?: never;
+      groupBy?: never;
+      horizontal?: never;
+      items?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
+      series?: never;
+      source?: never;
+      stacked?: never;
+      subtitle?: never;
+      tags?: never;
+      wrap?: never;
+    })
+  /**
+   *  A plan or checklist: steps in order, each with its status and
+   *  optionally an owner and a due date, such as a rollout plan or what is
+   *  done and what is left. Use it instead of a numbered list in markdown
+   *  when steps have a status; past events are a timeline, and workspace
+   *  tasks the user opens a list or cards widget.
+   */
+  | ({
+      type: 'steps';
+      title?: string;
+      items: Step_Deserialize[];
+      summary?: string;
+    } & {
+      align?: never;
+      allowOther?: never;
+      botId?: never;
+      caption?: never;
+      channelId?: never;
+      children?: never;
+      columns?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      format?: never;
+      gap?: never;
+      goal?: never;
+      groupBy?: never;
+      horizontal?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
+      series?: never;
+      source?: never;
+      stacked?: never;
+      subtitle?: never;
+      tags?: never;
+      tone?: never;
       wrap?: never;
     })
   /**  A nestable flex container of widgets. */
@@ -926,11 +1695,17 @@ export type Widget_Deserialize =
       title?: string;
       children: Widget_Deserialize[];
     } & {
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
+      columns?: never;
       events?: never;
       expiresAt?: never;
+      format?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       items?: never;
       kind?: never;
       label?: never;
@@ -938,9 +1713,17 @@ export type Widget_Deserialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
+      tone?: never;
     });
 
 /**
@@ -954,14 +1737,20 @@ export type Widget_Serialize =
    */
   | ({ type: 'md'; markdown: string } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       items?: never;
       justify?: never;
       kind?: never;
@@ -969,22 +1758,36 @@ export type Widget_Serialize =
       labels?: never;
       limit?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
       title?: never;
+      tone?: never;
       wrap?: never;
     })
   /**  A chronological sequence of events. Great for "what happened" answers. */
   | ({ type: 'timeline'; title?: string; events: TimelineEvent_Serialize[] } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       items?: never;
       justify?: never;
       kind?: never;
@@ -993,9 +1796,17 @@ export type Widget_Serialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
+      tone?: never;
       wrap?: never;
     })
   /**
@@ -1012,13 +1823,19 @@ export type Widget_Serialize =
       limit?: number;
     } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
+      horizontal?: never;
       items?: never;
       justify?: never;
       kind?: never;
@@ -1026,8 +1843,16 @@ export type Widget_Serialize =
       labels?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
+      tone?: never;
       wrap?: never;
     })
   /**  A single channel message with surrounding context. */
@@ -1039,13 +1864,19 @@ export type Widget_Serialize =
       messageId: string;
     } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       items?: never;
       justify?: never;
       kind?: never;
@@ -1053,10 +1884,18 @@ export type Widget_Serialize =
       labels?: never;
       limit?: never;
       markdown?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
       title?: never;
+      tone?: never;
       wrap?: never;
     })
   /**
@@ -1066,13 +1905,19 @@ export type Widget_Serialize =
    */
   | ({ type: 'events'; title?: string; events: AgendaEvent_Serialize[] } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       items?: never;
       justify?: never;
       kind?: never;
@@ -1081,9 +1926,17 @@ export type Widget_Serialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
+      tone?: never;
       wrap?: never;
     })
   /**
@@ -1095,14 +1948,20 @@ export type Widget_Serialize =
    */
   | ({ type: 'cards'; title?: string; items: CardItem[] } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       justify?: never;
       kind?: never;
       label?: never;
@@ -1110,9 +1969,17 @@ export type Widget_Serialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
+      tone?: never;
       wrap?: never;
     })
   /**
@@ -1123,14 +1990,20 @@ export type Widget_Serialize =
    */
   | ({ type: 'tags'; title?: string; tags: TagNode_Serialize[] } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       items?: never;
       justify?: never;
       kind?: never;
@@ -1139,8 +2012,16 @@ export type Widget_Serialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
+      tone?: never;
       wrap?: never;
     })
   /**
@@ -1151,14 +2032,20 @@ export type Widget_Serialize =
    */
   | ({ type: 'agentUpdates'; items: AgentUpdateItem[] } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
       expiresAt?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       justify?: never;
       kind?: never;
       label?: never;
@@ -1166,10 +2053,18 @@ export type Widget_Serialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
       title?: never;
+      tone?: never;
       wrap?: never;
     })
   /**
@@ -1187,12 +2082,18 @@ export type Widget_Serialize =
       expiresAt?: string;
     } & {
       align?: never;
+      allowOther?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
+      format?: never;
       gap?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       items?: never;
       justify?: never;
       kind?: never;
@@ -1200,39 +2101,84 @@ export type Widget_Serialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
       title?: never;
+      tone?: never;
       wrap?: never;
     })
   /**
-   *  A bar or line chart of numbers you worked out, such as a count per day
-   *  or a total per person, drawn in the conversation: each series gives
-   *  one value per label. Chart a Macro database's rows with a saved query
+   *  A chart of numbers the program worked out from real data: amounts
+   *  across categories, a trend over time, or the shares of one whole.
+   *  Use it when the shape of the numbers is the answer; use stats for one
+   *  to six headline numbers and a table for exact values to look up.
+   *  Never invent or estimate a value, and never draw a chart in markdown.
+   *  The chart shows the numbers: give only the takeaway in prose, in a
+   *  sentence or two. Chart a Macro database's rows with a saved query
    *  instead, which stays live.
    */
   | ({
       type: 'chart';
       /**
-       *  "bar" compares amounts, a few dozen at most; "line" shows a trend
-       *  over time and suits a longer series.
+       *  "bar" compares amounts across categories, a few dozen at most, or
+       *  up to about 14 days; "line" shows a trend over time and suits more
+       *  days than that, as do weekly buckets; "area" shows a running total
+       *  or a volume over time; "donut" shows the shares of one whole (two
+       *  to eight parts of a total, as one series of non-negative values).
        */
       kind: ChartKind;
       title: string;
       /**
-       *  The points along the axis in order, one per value: calendar days as
-       *  ISO dates ("2026-11-20") read as dates in calendar order, on a time
-       *  axis for a line; any other text is one category each.
+       *  The points along the axis in order, one per value, or a donut's
+       *  slices: calendar days as ISO dates ("2026-11-20") read as dates in
+       *  calendar order, on a time axis for a line or area; any other text
+       *  is one category each.
        */
       labels: string[];
-      /**  Each series is one set of bars or one line; several get a legend. */
+      /**
+       *  Each series is one set of bars, one line or one area; several get
+       *  a legend.
+       */
       series: ChartSeries[];
+      /**
+       *  What the numbers are and their scope, such as "Signups per week,
+       *  last quarter".
+       */
+      subtitle?: string;
+      /**
+       *  true stacks the series into one bar or area per label, when they
+       *  are parts of a total: bar and area charts of two or more series.
+       */
+      stacked?: boolean;
+      /**
+       *  true lays the bars sideways, for long category names or a
+       *  ranking: bar charts only.
+       */
+      horizontal?: boolean;
+      /**  How the values and the axis read; plain numbers when omitted. */
+      format?: NumberFormat_Serialize;
+      /**
+       *  A target drawn as a line across the chart, in the values' units;
+       *  not for a donut.
+       */
+      goal?: number | null;
+      summary?: string;
     } & {
       align?: never;
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
       children?: never;
+      columns?: never;
       direction?: never;
       events?: never;
       expiresAt?: never;
@@ -1244,8 +2190,324 @@ export type Widget_Serialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       source?: never;
       tags?: never;
+      tone?: never;
+      wrap?: never;
+    })
+  /**
+   *  Exact values in rows and columns: records the reader looks up or
+   *  compares field by field, such as invoices with their dates and
+   *  amounts. Use it instead of a markdown table. Don't use it for
+   *  workspace items the reader opens (a list or cards widget), a trend (a
+   *  chart), or options to weigh (a comparison). The table shows the
+   *  values: don't restate them in prose.
+   */
+  | ({
+      type: 'table';
+      title?: string;
+      /**  The columns in order; each row gives one cell per column. */
+      columns: TableColumn_Serialize[];
+      /**
+       *  The rows, sorted the way the reader will scan them, such as by
+       *  date or largest first: in each, one cell per column, a number,
+       *  text, or null for an empty cell.
+       */
+      rows: (TableValue | null)[][];
+      /**
+       *  A note under the table: where the values come from, or what was
+       *  left out.
+       */
+      caption?: string;
+      summary?: string;
+    } & {
+      align?: never;
+      allowOther?: never;
+      botId?: never;
+      channelId?: never;
+      children?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      format?: never;
+      gap?: never;
+      goal?: never;
+      groupBy?: never;
+      horizontal?: never;
+      items?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      series?: never;
+      source?: never;
+      stacked?: never;
+      subtitle?: never;
+      tags?: never;
+      tone?: never;
+      wrap?: never;
+    })
+  /**
+   *  One to six headline numbers shown large, each with a label and
+   *  optionally its change, a sparkline or progress toward a target:
+   *  totals, rates and counts that answer "how much" or "how are we
+   *  doing". Use it for a single number rather than a chart, and a chart
+   *  or table for many values to compare. Don't repeat the numbers in
+   *  prose.
+   */
+  | ({
+      type: 'stats';
+      title?: string;
+      items: StatItem_Serialize[];
+      summary?: string;
+    } & {
+      align?: never;
+      allowOther?: never;
+      botId?: never;
+      caption?: never;
+      channelId?: never;
+      children?: never;
+      columns?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      format?: never;
+      gap?: never;
+      goal?: never;
+      groupBy?: never;
+      horizontal?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
+      series?: never;
+      source?: never;
+      stacked?: never;
+      subtitle?: never;
+      tags?: never;
+      tone?: never;
+      wrap?: never;
+    })
+  /**
+   *  Two to four options side by side for the user to weigh, such as
+   *  plans, vendors, approaches or candidates, with your recommendation
+   *  marked. Use it when the user decides between alternatives; use a
+   *  table for many records with the same fields. Give only facts the data
+   *  holds: leave one out, or say "Unknown", rather than fill it in. Don't
+   *  restate the facts in prose: say which you recommend and why in a
+   *  sentence.
+   */
+  | ({
+      type: 'comparison';
+      title?: string;
+      options: ComparisonOption_Serialize[];
+      summary?: string;
+    } & {
+      align?: never;
+      allowOther?: never;
+      botId?: never;
+      caption?: never;
+      channelId?: never;
+      children?: never;
+      columns?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      format?: never;
+      gap?: never;
+      goal?: never;
+      groupBy?: never;
+      horizontal?: never;
+      items?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      multiple?: never;
+      prompt?: never;
+      rows?: never;
+      series?: never;
+      source?: never;
+      stacked?: never;
+      subtitle?: never;
+      tags?: never;
+      tone?: never;
+      wrap?: never;
+    })
+  /**
+   *  Buttons for the user's pick whenever they must choose among concrete
+   *  options (meeting times, vendors, plans, accounts) or decide before
+   *  you act: present choices instead of asking in prose. A pick sends its
+   *  reply as the user's next message, so end your turn after presenting
+   *  it and wait. Don't use it to suggest follow-ups the user did not ask
+   *  for.
+   */
+  | ({
+      type: 'choices';
+      /**  The question, in one short sentence. */
+      prompt: string;
+      options: ChoiceOption_Serialize[];
+      /**  true also lets the user type an answer of their own. */
+      allowOther?: boolean;
+      /**
+       *  true lets the user pick several before sending: their picks'
+       *  replies are sent together in one message.
+       */
+      multiple?: boolean;
+      summary?: string;
+    } & {
+      align?: never;
+      botId?: never;
+      caption?: never;
+      channelId?: never;
+      children?: never;
+      columns?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      format?: never;
+      gap?: never;
+      goal?: never;
+      groupBy?: never;
+      horizontal?: never;
+      items?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      rows?: never;
+      series?: never;
+      source?: never;
+      stacked?: never;
+      subtitle?: never;
+      tags?: never;
+      title?: never;
+      tone?: never;
+      wrap?: never;
+    })
+  /**
+   *  A highlighted note for the one thing the reader must not miss: a
+   *  risk, a blocker, a deadline or a decision. Use it rarely, at most one
+   *  in a view: an ordinary takeaway is a sentence of prose, and narrative
+   *  is an md widget.
+   */
+  | ({
+      type: 'callout';
+      /**
+       *  "warning" for a real risk or something the user must check, and
+       *  "danger" for a failure or a blocker, only then; "info" for
+       *  context, "success" for something done, "tip" for a suggestion.
+       */
+      tone: CalloutTone;
+      title?: string;
+      /**
+       *  The note: a sentence or two of plain markdown, with no inline code
+       *  around numbers or names.
+       */
+      markdown: string;
+      summary?: string;
+    } & {
+      align?: never;
+      allowOther?: never;
+      botId?: never;
+      caption?: never;
+      channelId?: never;
+      children?: never;
+      columns?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      format?: never;
+      gap?: never;
+      goal?: never;
+      groupBy?: never;
+      horizontal?: never;
+      items?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
+      series?: never;
+      source?: never;
+      stacked?: never;
+      subtitle?: never;
+      tags?: never;
+      wrap?: never;
+    })
+  /**
+   *  A plan or checklist: steps in order, each with its status and
+   *  optionally an owner and a due date, such as a rollout plan or what is
+   *  done and what is left. Use it instead of a numbered list in markdown
+   *  when steps have a status; past events are a timeline, and workspace
+   *  tasks the user opens a list or cards widget.
+   */
+  | ({
+      type: 'steps';
+      title?: string;
+      items: Step_Serialize[];
+      summary?: string;
+    } & {
+      align?: never;
+      allowOther?: never;
+      botId?: never;
+      caption?: never;
+      channelId?: never;
+      children?: never;
+      columns?: never;
+      direction?: never;
+      events?: never;
+      expiresAt?: never;
+      format?: never;
+      gap?: never;
+      goal?: never;
+      groupBy?: never;
+      horizontal?: never;
+      justify?: never;
+      kind?: never;
+      label?: never;
+      labels?: never;
+      limit?: never;
+      markdown?: never;
+      messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
+      series?: never;
+      source?: never;
+      stacked?: never;
+      subtitle?: never;
+      tags?: never;
+      tone?: never;
       wrap?: never;
     })
   /**  A nestable flex container of widgets. */
@@ -1260,11 +2522,17 @@ export type Widget_Serialize =
       title?: string;
       children: Widget_Serialize[];
     } & {
+      allowOther?: never;
       botId?: never;
+      caption?: never;
       channelId?: never;
+      columns?: never;
       events?: never;
       expiresAt?: never;
+      format?: never;
+      goal?: never;
       groupBy?: never;
+      horizontal?: never;
       items?: never;
       kind?: never;
       label?: never;
@@ -1272,7 +2540,15 @@ export type Widget_Serialize =
       limit?: never;
       markdown?: never;
       messageId?: never;
+      multiple?: never;
+      options?: never;
+      prompt?: never;
+      rows?: never;
       series?: never;
       source?: never;
+      stacked?: never;
+      subtitle?: never;
+      summary?: never;
       tags?: never;
+      tone?: never;
     });

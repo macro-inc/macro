@@ -1,0 +1,2364 @@
+---
+source: crates/dynamic_ui/src/test.rs
+expression: schema
+---
+{
+  "$defs": {
+    "AgendaEvent": {
+      "description": "A calendar event an agenda lists.",
+      "properties": {
+        "eventId": {
+          "description": "The eventId a calendar tool such as ListCalendarEvents returned.",
+          "type": "string"
+        },
+        "occurrenceKey": {
+          "description": "One instance of a recurring event: that instance's recurrenceId from\nListCalendarEvents.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "eventId"
+      ],
+      "type": "object"
+    },
+    "AgentSessionRef": {
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "AgentUpdateItem": {
+      "description": "One item of macro.agentSessions.updates(); its other fields are ignored.",
+      "properties": {
+        "harness": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/AgentUpdateKind"
+        },
+        "session": {
+          "$ref": "#/$defs/AgentSessionRef"
+        },
+        "sessionName": {
+          "type": "string"
+        },
+        "since": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "sessionName",
+        "harness",
+        "kind",
+        "since"
+      ],
+      "type": "object"
+    },
+    "AgentUpdateKind": {
+      "enum": [
+        "permission",
+        "elicitation",
+        "tool_approval",
+        "stalled"
+      ],
+      "type": "string"
+    },
+    "Align": {
+      "description": "How a container aligns its children across its axis.",
+      "enum": [
+        "start",
+        "center",
+        "end",
+        "stretch"
+      ],
+      "type": "string"
+    },
+    "Better": {
+      "enum": [
+        "up",
+        "down"
+      ],
+      "type": "string"
+    },
+    "CallStatus": {
+      "description": "Whether a call was attended.",
+      "enum": [
+        "ATTENDED",
+        "MISSED",
+        "UNATTENDED"
+      ],
+      "type": "string"
+    },
+    "CalloutTone": {
+      "enum": [
+        "info",
+        "success",
+        "warning",
+        "danger",
+        "tip"
+      ],
+      "type": "string"
+    },
+    "CardItem": {
+      "description": "A workspace item a card shows.",
+      "properties": {
+        "id": {
+          "description": "The item's id exactly as a tool returned it: a document id (documents\nand spreadsheets), an email thread id, a calendar eventId, or a\ndatabase, project, channel, routine, form or initiative id.",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/CardItemType"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "type": "object"
+    },
+    "CardItemType": {
+      "description": "The kinds of workspace item a card shows.",
+      "enum": [
+        "document",
+        "database",
+        "email_thread",
+        "calendar_event",
+        "project",
+        "channel",
+        "routine",
+        "form",
+        "initiative"
+      ],
+      "type": "string"
+    },
+    "ChartKind": {
+      "enum": [
+        "bar",
+        "line",
+        "area",
+        "donut"
+      ],
+      "type": "string"
+    },
+    "ChartSeries": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "values": {
+          "description": "One number per label, in the labels' order, rounded to the digits a\nreader needs.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "values"
+      ],
+      "type": "object"
+    },
+    "ChoiceOption": {
+      "description": "One button of a choices widget.",
+      "properties": {
+        "description": {
+          "description": "One line on what picking it means.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "The button's text, a few words.",
+          "type": "string"
+        },
+        "reply": {
+          "description": "The message sent as the user's reply when they pick it, in their\nvoice, such as \"Go with the annual plan\": one line, shown on the\nbutton, and different for every option.",
+          "maxLength": 300,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "reply"
+      ],
+      "type": "object"
+    },
+    "ColumnAlign": {
+      "enum": [
+        "start",
+        "end"
+      ],
+      "type": "string"
+    },
+    "ComparisonFact": {
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "type": "object"
+    },
+    "ComparisonOption": {
+      "description": "One option a comparison weighs.",
+      "properties": {
+        "badge": {
+          "description": "A short tag such as \"Cheapest\" or \"Current\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cons": {
+          "description": "Weaknesses, a few words each.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "facts": {
+          "description": "Facts lined up across the options, such as price or setup time:\ngive every option the same labels, in the same order.",
+          "items": {
+            "$ref": "#/$defs/ComparisonFact"
+          },
+          "maxItems": 8,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "pros": {
+          "description": "Strengths, a few words each.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "recommended": {
+          "description": "true on the one option you recommend.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "summary": {
+          "description": "One line on what the option is.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "DateRangeFilter": {
+      "description": "Bounds on a timestamp, as ISO 8601 strings.",
+      "properties": {
+        "gt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gte": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lte": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Direction": {
+      "description": "The axis a container lays its children along.",
+      "enum": [
+        "row",
+        "col"
+      ],
+      "type": "string"
+    },
+    "DocumentFieldFilters": {
+      "description": "The filters that apply to documents.",
+      "properties": {
+        "documentCreatedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DateRangeFilter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "documentDone": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "documentId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "documentImportance": {
+          "description": "For tasks, whether the current user is an assignee.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "documentOwnerId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "documentSeen": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "documentUpdatedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DateRangeFilter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fileAssoc": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "fileType": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "isEmailAttachment": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "projectId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "subType": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DocumentFilterClause": {
+      "description": "Documents to include and exclude.",
+      "properties": {
+        "exclude": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DocumentFieldFilters"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "include": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DocumentFieldFilters"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "DocumentFilterCombination": {
+      "description": "Document filter expressions combined.",
+      "oneOf": [
+        {
+          "properties": {
+            "clauses": {
+              "items": {
+                "$ref": "#/$defs/DocumentFilterExpression"
+              },
+              "type": "array"
+            },
+            "op": {
+              "const": "and",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "clauses"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "clauses": {
+              "items": {
+                "$ref": "#/$defs/DocumentFilterExpression"
+              },
+              "type": "array"
+            },
+            "op": {
+              "const": "or",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "clauses"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "clause": {
+              "$ref": "#/$defs/DocumentFilterClause"
+            },
+            "op": {
+              "const": "not",
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "clause"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "DocumentFilterExpression": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DocumentFilterCombination"
+        },
+        {
+          "$ref": "#/$defs/DocumentFilterClause"
+        }
+      ],
+      "description": "A document filter: a clause, or clauses combined with `op`."
+    },
+    "DocumentWhere": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/DocumentFilterExpression"
+          },
+          "type": "array"
+        },
+        {
+          "$ref": "#/$defs/DocumentFilterExpression"
+        }
+      ],
+      "description": "Several document filter expressions that all apply, or one. Several comes\nfirst: serde reads a struct from an array too, so a clause would take one."
+    },
+    "EmailShared": {
+      "description": "Which shared emails to match.",
+      "enum": [
+        "exclude",
+        "include",
+        "only"
+      ],
+      "type": "string"
+    },
+    "EmailView": {
+      "description": "Which mailbox a query reads.",
+      "enum": [
+        "inbox",
+        "drafts",
+        "sent",
+        "all"
+      ],
+      "type": "string"
+    },
+    "EntityRef": {
+      "description": "A reference to a workspace item.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/EntityType"
+        }
+      },
+      "required": [
+        "id",
+        "type"
+      ],
+      "type": "object"
+    },
+    "EntityType": {
+      "description": "The kinds of workspace item a view can show.",
+      "enum": [
+        "user",
+        "chat",
+        "channel",
+        "channel_message",
+        "document",
+        "project",
+        "email_thread",
+        "calendar_event",
+        "team",
+        "call",
+        "foreign_entity",
+        "static_file",
+        "crm_company",
+        "crm_contact",
+        "crm_pipeline",
+        "reminder",
+        "skill",
+        "agent_session",
+        "scheduled_action",
+        "initiative",
+        "database",
+        "database_row",
+        "form",
+        "external_chat",
+        "email",
+        "routine",
+        "channel_thread"
+      ],
+      "type": "string"
+    },
+    "FieldFilters": {
+      "description": "Every filter, each over one field of one kind of item. Id lists match any\nof their ids.",
+      "properties": {
+        "agentSessionId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "agentSessionOwnerId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "calendarEventDone": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "calendarEventId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "calendarEventSeen": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "callAttended": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "callChannelId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "callId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "callSpeakerId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "callStatus": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CallStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "channelDone": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "channelId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "channelImportance": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "channelIsParticipant": {
+          "description": "Membership states to match: `[true]` for channels the user is in,\n`[true, false]` to also match team channels they have not joined.",
+          "items": {
+            "type": "boolean"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "channelMessageThreadId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "channelSeen": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "channelSenderId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "channelThreadDone": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "channelThreadId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "channelThreadParticipantId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "channelThreadRootSenderId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "channelThreadSeen": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "channelType": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "chatCreatedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DateRangeFilter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chatDone": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "chatId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "chatOwnerId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "chatProjectId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "chatSeen": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "chatUpdatedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DateRangeFilter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "crmCompanyHidden": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "crmCompanyId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "crmContactHidden": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "crmContactSearch": {
+          "description": "Literal text matched against a CRM contact's name or email.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "documentCreatedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DateRangeFilter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "documentDone": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "documentId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "documentImportance": {
+          "description": "For tasks, whether the current user is an assignee.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "documentOwnerId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "documentSeen": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "documentUpdatedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DateRangeFilter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "emailCalendarOnly": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "emailDone": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "emailImportance": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "emailLinkId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "emailProjectId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "emailSeen": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "emailSender": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "emailShared": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EmailShared"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "emailUpdatedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DateRangeFilter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fileAssoc": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "fileType": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "folderCreatedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DateRangeFilter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "folderDone": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "folderId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "folderOwnerId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "folderSeen": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "folderUpdatedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DateRangeFilter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "foreignEntityDone": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "foreignEntityIncludesMe": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "foreignEntityRecordId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "foreignEntitySeen": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "foreignEntitySource": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "includeAgentSessions": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "initiativeDone": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "initiativeSeen": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "isEmailAttachment": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "projectId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "properties": {
+          "description": "Property values to match; distinct properties all apply.",
+          "items": {
+            "$ref": "#/$defs/PropertyFilter"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "subType": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "tagFilterMode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TagFilterMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tagFilters": {
+          "description": "Selected tags, combined by `tagFilterMode`.",
+          "items": {
+            "$ref": "#/$defs/PropertyFilter"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "threadId": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "GroupBy": {
+      "description": "The facet a list groups its rows by.",
+      "enum": [
+        "date",
+        "entity_type",
+        "project"
+      ],
+      "type": "string"
+    },
+    "Justify": {
+      "description": "How a container spaces its children along its axis.",
+      "enum": [
+        "start",
+        "center",
+        "end",
+        "between"
+      ],
+      "type": "string"
+    },
+    "ListSource": {
+      "description": "Where a list's items come from.",
+      "oneOf": [
+        {
+          "description": "The items a filter matches, fetched by the list itself.",
+          "properties": {
+            "kind": {
+              "const": "query",
+              "type": "string"
+            },
+            "query": {
+              "$ref": "#/$defs/Query"
+            }
+          },
+          "required": [
+            "kind",
+            "query"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A fixed set of items. Each one shows, even one the list's query\ncannot return; a kind no card loads shows as an unavailable row.",
+          "properties": {
+            "entities": {
+              "items": {
+                "$ref": "#/$defs/EntityRef"
+              },
+              "type": "array"
+            },
+            "kind": {
+              "const": "items",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "entities"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "NumberFormat": {
+      "description": "How numbers read: plain, money or a percentage, with a unit and a fixed\nnumber of decimals. Give money style \"currency\", in the workspace's\ncurrency (USD when the data names none), and shares style \"percent\".",
+      "properties": {
+        "currency": {
+          "description": "An ISO 4217 code such as \"USD\" or \"EUR\", for style \"currency\" only;\nUSD when omitted.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decimals": {
+          "description": "Digits after the decimal point, 0 to 4; as many as the value needs\nwhen omitted.",
+          "format": "uint8",
+          "maximum": 4,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "style": {
+          "$ref": "#/$defs/NumberStyle",
+          "description": "\"currency\" reads in `currency`; \"percent\" reads a fraction as a\npercentage, so 0.25 is 25%."
+        },
+        "unit": {
+          "description": "A short unit after the number, such as \"hrs\" or \"pts\", for style\n\"number\" only.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "style"
+      ],
+      "type": "object"
+    },
+    "NumberStyle": {
+      "enum": [
+        "number",
+        "currency",
+        "percent"
+      ],
+      "type": "string"
+    },
+    "PropertyFilter": {
+      "description": "One value of one property.",
+      "properties": {
+        "propertyId": {
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/PropertyFilterType"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "propertyId",
+        "type",
+        "value"
+      ],
+      "type": "object"
+    },
+    "PropertyFilterType": {
+      "description": "What a property filter's value is.",
+      "enum": [
+        "select",
+        "entity"
+      ],
+      "type": "string"
+    },
+    "Query": {
+      "description": "A Soup filter query: the items to include and exclude.",
+      "properties": {
+        "documentWhere": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DocumentWhere"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "emailView": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EmailView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "exclude": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FieldFilters"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "include": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FieldFilters"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "StatDelta": {
+      "properties": {
+        "better": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Better"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Which way is good: \"up\", the default, shows a rise as good; \"down\"\nshows a fall as good, as for costs or response times."
+        },
+        "format": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumberFormat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {
+          "description": "The change, negative for a fall, read with the delta's format: 0.12\nwith style \"percent\" reads +12%.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "type": "object"
+    },
+    "StatItem": {
+      "description": "One headline number.",
+      "properties": {
+        "caption": {
+          "description": "Context under the number, such as \"vs. last week\" or \"of 40 seats\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "delta": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StatDelta"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The change since an earlier period, such as +12% week over week."
+        },
+        "format": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumberFormat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "description": "What the number counts, in a few words.",
+          "type": "string"
+        },
+        "progress": {
+          "description": "Progress toward a target, from 0 to 1, drawn as a bar.",
+          "format": "double",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "trend": {
+          "description": "Two to 60 recent values, oldest first, drawn as a sparkline.",
+          "items": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxItems": 60,
+          "minItems": 2,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/StatValue",
+          "description": "The number, or short text such as \"Q3\" when the headline is not a\nnumber."
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "type": "object"
+    },
+    "StatValue": {
+      "anyOf": [
+        {
+          "format": "double",
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "Step": {
+      "description": "One step of a plan.",
+      "properties": {
+        "description": {
+          "description": "One line of extra detail; never the status again.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "due": {
+          "description": "When it is due: an ISO date (\"2026-12-15\") or a phrase such as\n\"Friday\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "owner": {
+          "description": "Who does it, by name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/StepStatus"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "status"
+      ],
+      "type": "object"
+    },
+    "StepStatus": {
+      "description": "\"active\" is the step under way now.",
+      "enum": [
+        "done",
+        "active",
+        "todo",
+        "blocked"
+      ],
+      "type": "string"
+    },
+    "TableColumn": {
+      "properties": {
+        "align": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ColumnAlign"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "\"end\" for numbers, so their digits line up; \"start\" for text, the\ndefault."
+        },
+        "format": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NumberFormat"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the column's numbers read."
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "type": "object"
+    },
+    "TableValue": {
+      "anyOf": [
+        {
+          "format": "double",
+          "type": "number"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "A cell's value: a number, read with its column's format, or text."
+    },
+    "TagFilterMode": {
+      "description": "How selected tags combine: items with any of them, or with all of them.",
+      "enum": [
+        "any",
+        "all"
+      ],
+      "type": "string"
+    },
+    "TagNode": {
+      "description": "One tag of an ontology and the narrower tags under it. A tag may exist\nalready, or be one the answer proposes.",
+      "properties": {
+        "children": {
+          "description": "The narrower tags under this one.",
+          "items": {
+            "$ref": "#/$defs/TagNode"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "color": {
+          "description": "One of the tag colours: red, tomato, orange, amber, yellow, green,\nteal, blue, indigo, purple, pink, gray. Gray when omitted.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "description": "What the tag is for, in a few words.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "The tag's name. Name a narrower tag on its own: \"bug\" under \"Type\",\nnot \"Type/bug\".",
+          "type": "string"
+        },
+        "tagId": {
+          "description": "For a tag that exists, the id ListTags or CreateTag returned: the tag\nthen shows its current name and colour, and opens what is tagged with\nit.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "label"
+      ],
+      "type": "object"
+    },
+    "TimelineEvent": {
+      "description": "One event of a timeline.",
+      "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EntityRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Links the event to a workspace entity."
+        },
+        "future": {
+          "description": "true = upcoming/future event, rendered gray; omitted/false = past,\nrendered accent.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "time": {
+          "description": "Human-readable timestamp, e.g. \"9:32am\" or \"Yesterday\".",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "time",
+        "title"
+      ],
+      "type": "object"
+    },
+    "Widget": {
+      "description": "One block of a view. Layout is order-driven; nesting is achieved with the\n`container` widget.",
+      "oneOf": [
+        {
+          "description": "Markdown text: the narrative between the other widgets. Its type is\n\"md\", never \"markdown\".",
+          "properties": {
+            "markdown": {
+              "type": "string"
+            },
+            "type": {
+              "const": "md",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "markdown"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A chronological sequence of events. Great for \"what happened\" answers.",
+          "properties": {
+            "events": {
+              "items": {
+                "$ref": "#/$defs/TimelineEvent"
+              },
+              "type": "array"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "timeline",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "events"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A list of workspace items, fetched by a filter query or given as a\nfixed set of entity references.",
+          "properties": {
+            "groupBy": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/GroupBy"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Group rows by a facet."
+            },
+            "limit": {
+              "description": "Cap the number of rows shown.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "source": {
+              "$ref": "#/$defs/ListSource"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "list",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "source"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A single channel message with surrounding context.",
+          "properties": {
+            "channelId": {
+              "description": "The channel the message belongs to.",
+              "type": "string"
+            },
+            "messageId": {
+              "description": "The message to render.",
+              "type": "string"
+            },
+            "type": {
+              "const": "channelMessage",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "channelId",
+            "messageId"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A calendar agenda: the events grouped by day with their times, places\nand attendees, loaded live from the user's calendars. Use it whenever\nan answer is about calendar events instead of listing them in text.",
+          "properties": {
+            "events": {
+              "items": {
+                "$ref": "#/$defs/AgendaEvent"
+              },
+              "type": "array"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "events",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "events"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Rich cards for the one to four specific items the answer is about: a\ndocument or spreadsheet, a database, an email thread, a calendar event,\na project, a channel, a routine, a form or an initiative. Each card opens its\nitem, and a routine's card can pause it or run it now. Use a list\nwidget for longer sets.",
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/CardItem"
+              },
+              "type": "array"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "cards",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tags as coloured pills, nested to any depth: the user's tags, a\ntaxonomy the answer proposes, or any other ontology of tags, each with\nwhat it is for. Use it whenever an answer is about tags, instead of a\ntable or a list in markdown.",
+          "properties": {
+            "tags": {
+              "items": {
+                "$ref": "#/$defs/TagNode"
+              },
+              "type": "array"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "tags",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "tags"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Live cards on which the user answers coding agents' waiting\npermission requests and questions, and sees stalled sessions. Pass the\nitems macro.agentSessions.updates() returned, unchanged, whenever it\nreturns any: these cards are the only place the user can answer them.",
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/AgentUpdateItem"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "agentUpdates",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A card on which the user mints a new token for a bot they manage and\nsees its secret, which never reaches you. Present it whenever the user\nasks for a bot token or credential.",
+          "properties": {
+            "botId": {
+              "description": "The bot's id.",
+              "type": "string"
+            },
+            "expiresAt": {
+              "description": "RFC 3339 expiry; omit for a token that does not expire.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "label": {
+              "description": "Where the token will be used, such as \"github-webhook\".",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "botCredential",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "botId"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A chart of numbers the program worked out from real data: amounts\nacross categories, a trend over time, or the shares of one whole.\nUse it when the shape of the numbers is the answer; use stats for one\nto six headline numbers and a table for exact values to look up.\nNever invent or estimate a value, and never draw a chart in markdown.\nThe chart shows the numbers: give only the takeaway in prose, in a\nsentence or two. Chart a Macro database's rows with a saved query\ninstead, which stays live.",
+          "properties": {
+            "format": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/NumberFormat"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How the values and the axis read; plain numbers when omitted."
+            },
+            "goal": {
+              "description": "A target drawn as a line across the chart, in the values' units;\nnot for a donut.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "horizontal": {
+              "description": "true lays the bars sideways, for long category names or a\nranking: bar charts only.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "kind": {
+              "$ref": "#/$defs/ChartKind",
+              "description": "\"bar\" compares amounts across categories, a few dozen at most, or\nup to about 14 days; \"line\" shows a trend over time and suits more\ndays than that, as do weekly buckets; \"area\" shows a running total\nor a volume over time; \"donut\" shows the shares of one whole (two\nto eight parts of a total, as one series of non-negative values)."
+            },
+            "labels": {
+              "description": "The points along the axis in order, one per value, or a donut's\nslices: calendar days as ISO dates (\"2026-11-20\") read as dates in\ncalendar order, on a time axis for a line or area; any other text\nis one category each.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 300,
+              "minItems": 1,
+              "type": "array"
+            },
+            "series": {
+              "description": "Each series is one set of bars, one line or one area; several get\na legend.",
+              "items": {
+                "$ref": "#/$defs/ChartSeries"
+              },
+              "maxItems": 5,
+              "minItems": 1,
+              "type": "array"
+            },
+            "stacked": {
+              "description": "true stacks the series into one bar or area per label, when they\nare parts of a total: bar and area charts of two or more series.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "subtitle": {
+              "description": "What the numbers are and their scope, such as \"Signups per week,\nlast quarter\".",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "summary": {
+              "description": "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.",
+              "maxLength": 200,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "type": "string"
+            },
+            "type": {
+              "const": "chart",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "kind",
+            "title",
+            "labels",
+            "series"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Exact values in rows and columns: records the reader looks up or\ncompares field by field, such as invoices with their dates and\namounts. Use it instead of a markdown table. Don't use it for\nworkspace items the reader opens (a list or cards widget), a trend (a\nchart), or options to weigh (a comparison). The table shows the\nvalues: don't restate them in prose.",
+          "properties": {
+            "caption": {
+              "description": "A note under the table: where the values come from, or what was\nleft out.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "columns": {
+              "description": "The columns in order; each row gives one cell per column.",
+              "items": {
+                "$ref": "#/$defs/TableColumn"
+              },
+              "maxItems": 8,
+              "minItems": 1,
+              "type": "array"
+            },
+            "rows": {
+              "description": "The rows, sorted the way the reader will scan them, such as by\ndate or largest first: in each, one cell per column, a number,\ntext, or null for an empty cell.",
+              "items": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/TableValue"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            "summary": {
+              "description": "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.",
+              "maxLength": 200,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "table",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "columns",
+            "rows"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "One to six headline numbers shown large, each with a label and\noptionally its change, a sparkline or progress toward a target:\ntotals, rates and counts that answer \"how much\" or \"how are we\ndoing\". Use it for a single number rather than a chart, and a chart\nor table for many values to compare. Don't repeat the numbers in\nprose.",
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/StatItem"
+              },
+              "maxItems": 6,
+              "minItems": 1,
+              "type": "array"
+            },
+            "summary": {
+              "description": "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.",
+              "maxLength": 200,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "stats",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Two to four options side by side for the user to weigh, such as\nplans, vendors, approaches or candidates, with your recommendation\nmarked. Use it when the user decides between alternatives; use a\ntable for many records with the same fields. Give only facts the data\nholds: leave one out, or say \"Unknown\", rather than fill it in. Don't\nrestate the facts in prose: say which you recommend and why in a\nsentence.",
+          "properties": {
+            "options": {
+              "items": {
+                "$ref": "#/$defs/ComparisonOption"
+              },
+              "maxItems": 4,
+              "minItems": 2,
+              "type": "array"
+            },
+            "summary": {
+              "description": "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.",
+              "maxLength": 200,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "comparison",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "options"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Buttons for the user's pick whenever they must choose among concrete\noptions (meeting times, vendors, plans, accounts) or decide before\nyou act: present choices instead of asking in prose. A pick sends its\nreply as the user's next message, so end your turn after presenting\nit and wait. Don't use it to suggest follow-ups the user did not ask\nfor.",
+          "properties": {
+            "allowOther": {
+              "description": "true also lets the user type an answer of their own.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "multiple": {
+              "description": "true lets the user pick several before sending: their picks'\nreplies are sent together in one message.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "options": {
+              "items": {
+                "$ref": "#/$defs/ChoiceOption"
+              },
+              "maxItems": 6,
+              "minItems": 2,
+              "type": "array"
+            },
+            "prompt": {
+              "description": "The question, in one short sentence.",
+              "type": "string"
+            },
+            "summary": {
+              "description": "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.",
+              "maxLength": 200,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "choices",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "prompt",
+            "options"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A highlighted note for the one thing the reader must not miss: a\nrisk, a blocker, a deadline or a decision. Use it rarely, at most one\nin a view: an ordinary takeaway is a sentence of prose, and narrative\nis an md widget.",
+          "properties": {
+            "markdown": {
+              "description": "The note: a sentence or two of plain markdown, with no inline code\naround numbers or names.",
+              "type": "string"
+            },
+            "summary": {
+              "description": "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.",
+              "maxLength": 200,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tone": {
+              "$ref": "#/$defs/CalloutTone",
+              "description": "\"warning\" for a real risk or something the user must check, and\n\"danger\" for a failure or a blocker, only then; \"info\" for\ncontext, \"success\" for something done, \"tip\" for a suggestion."
+            },
+            "type": {
+              "const": "callout",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "tone",
+            "markdown"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A plan or checklist: steps in order, each with its status and\noptionally an owner and a due date, such as a rollout plan or what is\ndone and what is left. Use it instead of a numbered list in markdown\nwhen steps have a status; past events are a timeline, and workspace\ntasks the user opens a list or cards widget.",
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/$defs/Step"
+              },
+              "maxItems": 30,
+              "minItems": 1,
+              "type": "array"
+            },
+            "summary": {
+              "description": "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.",
+              "maxLength": 200,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "steps",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A nestable flex container of widgets.",
+          "properties": {
+            "align": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Align"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "children": {
+              "items": {
+                "$ref": "#/$defs/Widget"
+              },
+              "type": "array"
+            },
+            "direction": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Direction"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "gap": {
+              "description": "Tailwind-ish gap step, 0-8. Defaults to 3.",
+              "format": "uint8",
+              "maximum": 8,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "justify": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Justify"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "container",
+              "type": "string"
+            },
+            "wrap": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "children"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Inside ExecuteCode, `await execution.views.present(view)` presents the user a rich, interactive view (item cards, lists, timelines, calendar agendas, tags, channel messages, charts, tables, headline numbers, comparisons, choices, callouts and plans) in the conversation. `view` is the view this schema describes, passed as it is: `{ title?, widgets: [...] }`, never wrapped as `{ view: ... }`. Nothing is saved and nothing comes back.\nDecide for yourself when to present something: the user will not ask. When a turn made, changed or sent something the user will want to open, end it by presenting that item. Present the smallest set that does the job: usually one to four cards for the items that matter, never every item a step touched. Leave out what you only read along the way, supporting or intermediate items, and items you already presented unless this turn changed them. Do not present a view when the answer is a sentence or two, or when nothing in the turn is worth opening.\nWhen the answer is a set of items, numbers, records, a sequence of events, a plan or a comparison, the view is the answer: present it, and never write a markdown table or a long list in the reply instead, which is the wrong output here. Typical triggers: \"what did I get done this week?\", \"what is a teammate working on?\", \"my open tasks\", \"summarize this project\", \"how many signups did we get each week?\", \"what happened in the incident?\", \"plan the launch\", \"group these tickets by category\", and \"what happened in this channel?\". If an earlier run read the data, run a program that reads it again and presents it.\nPick each widget by what the answer is: a chart for numbers across categories or over time (a donut for the shares of one whole, an area for a running total or volume over time, a line or weekly buckets for more than about 14 days); stats for one to six headline numbers; a table for exact records with several fields; a comparison to weigh two to four options; a timeline for what happened in order, such as an incident or a project's history, each event titled in a few words of what happened, never a quoted chat line; steps for a plan, rollout or checklist, such as a launch plan; a callout for the one risk, blocker or deadline the user must not miss; choices whenever the user must pick among concrete options (times, vendors, plans, accounts) or decide before you act - present choices instead of asking in prose, then end your turn and wait for the pick. Use only the widget types this schema names. A task is a document: show tasks in a list widget with source kind \"items\" and entities of type \"document\", whose rows show each task's status, assignees and dates live; never as cards, and never retype a task's fields into a table. Each widget must add something the others do not: stats for headline totals and changes, a chart for the shape or trend, a table only when the user needs the exact rows; never show the same numbers two ways. Callouts are rare: \"warning\" or \"danger\" only for a real risk or blocker; an ordinary takeaway is one sentence of prose, not a callout.\nThe program that reads the data computes every number and presents the view in the same run: pass the values it computed, never numbers typed from memory or copied from an earlier result. Show only facts the data holds: leave a fact out, or say \"Unknown\", rather than fill it in. Give money amounts a currency format in the workspace's currency, USD when the data names none, and shares a percent format: showing only the data's facts is about facts and claims, never about formatting. Never draw a chart, table or checklist in markdown. Keep a chart to 300 labels by bucketing finer data by week or month. Chart the rows of a Macro database with a saved query instead.\nAfter presenting, reply with one or two sentences: the takeaway. Everything else is in the view: never restate it. Compute any claim you will state (largest, smallest, a trend, a date range, a total) in the program, return it in the program's data, and state only claims it computed. Write plain text, in prose and in widgets: no LaTeX, and no inline code around numbers or names. Never add a mention or link in your reply for an item the view shows: the view already opens it. The one exception is a database table or view you built or changed: a database card opens the database on its first tab, so also give the table's or view's webUrl() in the reply.\nEntity-backed widgets take real workspace entity ids obtained from other tools such as ListEntities or search; never invent ids. Prefer list sources with kind \"items\" and those entity references. To present calendar events, use an events widget with the eventIds a calendar tool returned: it renders an agenda loaded live from the calendar, so never restate the times in prose. Present one to four specific items - a document or spreadsheet, a database, an email thread, an event, a routine - in a cards widget, and a longer set in a list widget. To present tags - the user's own, or a taxonomy or ontology of any depth - use a tags widget, never a table or a list in markdown. Nest narrower tags under the tags they belong to, and give a tag that exists the tagId a tag tool returned.\nIn a direct message with the user, the view is posted with your reply. The view is checked against this schema before it is presented: a view that does not match throws with what to fix. Present it again rather than running the program again.",
+  "properties": {
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "widgets": {
+      "items": {
+        "$ref": "#/$defs/Widget"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "widgets"
+  ],
+  "title": "PresentView",
+  "type": "object"
+}

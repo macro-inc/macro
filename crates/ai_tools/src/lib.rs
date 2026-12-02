@@ -16,6 +16,7 @@ mod crm_import;
 mod deferred;
 mod display_results;
 pub mod email_attachments;
+mod generative_ui;
 mod import_channels;
 mod import_jobs;
 mod import_trackers;
@@ -43,7 +44,7 @@ use cognition::inbound::toolset::cognition_toolset;
 use crm::inbound::toolset::{crm_toolset, pipelines::pipeline_toolset};
 use databases::inbound::toolset::{databases_read_only_toolset, databases_toolset};
 use databases_sql::toolset::{QueryDatabase, databases_sql_toolset};
-use display_results::DisplayResults;
+use display_results::{DisplayResults, GenerativeDisplayResults};
 use documents::inbound::toolset::document_toolset;
 use email::inbound::toolset::{email_toolset, mcp_toolset as email_mcp_toolset};
 use favorites::inbound::toolset::favorites_toolset;
@@ -62,6 +63,7 @@ use std::sync::Arc;
 use teams::inbound::toolset::team_toolset;
 use time_tracking::inbound::toolset::time_tracking_toolset;
 
+pub use agent_code_mode::domain::{GenerativeUiPolicy, NoGenerativeUi};
 pub use build_context::{
     build_cognition_tool_context, build_image_generator_from_env,
     build_tool_service_context_from_env, build_web_search_provider_from_env, import_rollout,
@@ -69,6 +71,8 @@ pub use build_context::{
 };
 pub use crm_import::CrmRecordWriter;
 pub use deferred::{DeferredToolSet, deferred_tools};
+pub use dynamic_ui::Offer;
+pub use generative_ui::FlaggedGenerativeUi;
 pub use import_jobs::{IMPORT_JOBS_HANDOVER_TIMEOUT, ImportJobs};
 pub use mcp_app_catalog::ConnectorsAppCatalog;
 pub use search::search_toolset;
@@ -269,14 +273,21 @@ pub const EAGER_TOOLS: &[&str] = &[
 /// Assemble the toolset and tool-use prompt for a host. These are actually
 /// sent to the AI provider.
 pub fn tools_for(host: AiHost) -> ToolSetWithPrompt {
-    tools_for_inner(host, false)
+    tools_for_inner(host, false, Offer::Views)
+}
+
+/// [`tools_for`] the chat, with the widgets `offer` tells the model about in
+/// `DisplayResults`: a host picks the offer per person
+/// ([`GenerativeUiPolicy`]).
+pub fn tools_for_chat(offer: Offer) -> ToolSetWithPrompt {
+    tools_for_inner(AiHost::Chat, false, offer)
 }
 
 /// Direct tools retained when an agent can use the full Macro SDK through code.
 /// Filtering happens before discovery and prompt construction, so lazy loading
 /// cannot reintroduce the hidden SDK methods as direct tools.
 pub fn tools_for_agent_code_mode() -> ToolSetWithPrompt {
-    tools_for_inner(AiHost::AgentSession, true)
+    tools_for_inner(AiHost::AgentSession, true, Offer::Views)
 }
 
 /// Existing agent-session tools exposed through the code-mode capability policy.
@@ -284,7 +295,7 @@ pub fn code_mode_tools() -> Arc<AiToolSet> {
     tools_for(AiHost::AgentSession).toolset
 }
 
-fn tools_for_inner(host: AiHost, code_mode_direct: bool) -> ToolSetWithPrompt {
+fn tools_for_inner(host: AiHost, code_mode_direct: bool, offer: Offer) -> ToolSetWithPrompt {
     let toolset = base_toolset()
         .add_subtoolset::<memory::ToolMemoryContext>(::memory::inbound::toolset::memory_toolset())
         .add_subtoolset::<ToolBookingManagementToolContext>(booking_management_toolset())
@@ -325,7 +336,12 @@ fn tools_for_inner(host: AiHost, code_mode_direct: bool) -> ToolSetWithPrompt {
     // Agent sessions present views with the harness's `execution.views.present`,
     // which checks a view before it is drawn and posts it with a DM reply.
     let toolset = match host {
-        AiHost::Chat => toolset.add_tool::<DisplayResults, ToolServiceContext>(),
+        AiHost::Chat => match offer {
+            Offer::Views => toolset.add_tool::<DisplayResults, ToolServiceContext>(),
+            Offer::GenerativeUi => {
+                toolset.add_tool::<GenerativeDisplayResults, ToolServiceContext>()
+            }
+        },
         AiHost::AgentSession | AiHost::ChannelBot | AiHost::Mcp => toolset,
     };
     // A direct upload needs a client that can PUT the bytes itself; in-app

@@ -1,12 +1,21 @@
 //! The view and its widgets. A field these types do not name is ignored, so a
 //! view keeps decoding when the model adds one.
 
-use crate::chart::{ChartKind, ChartSeries, MAX_CHART_LABELS, MAX_CHART_SERIES};
+use crate::chart::{ChartKind, ChartSeries, ChartValue, MAX_CHART_LABELS, MAX_CHART_SERIES};
+use crate::format::NumberFormat;
 use crate::query::Query;
+use crate::widgets::{
+    CalloutTone, ChoiceOption, ComparisonOption, MAX_CHOICES, MAX_COMPARISON_OPTIONS, MAX_STATS,
+    MAX_STEPS, MAX_SUMMARY_CHARS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, MIN_CHOICES,
+    MIN_COMPARISON_OPTIONS, StatItem, Step, TableColumn, TableValue,
+};
 use nutype::nutype;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
+
+/// The guidance on every generative widget's `summary`.
+const SUMMARY: &str = "One sentence under 15 words naming what this shows, read by screen readers and shown where the widget cannot be drawn. Write it last.";
 
 /// A top-level composed view: a flex column of widgets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
@@ -108,23 +117,186 @@ pub enum Widget {
         #[specta(optional, type = String)]
         expires_at: Option<String>,
     },
-    /// A bar or line chart of numbers you worked out, such as a count per day
-    /// or a total per person, drawn in the conversation: each series gives
-    /// one value per label. Chart a Macro database's rows with a saved query
+    /// A chart of numbers the program worked out from real data: amounts
+    /// across categories, a trend over time, or the shares of one whole.
+    /// Use it when the shape of the numbers is the answer; use stats for one
+    /// to six headline numbers and a table for exact values to look up.
+    /// Never invent or estimate a value, and never draw a chart in markdown.
+    /// The chart shows the numbers: give only the takeaway in prose, in a
+    /// sentence or two. Chart a Macro database's rows with a saved query
     /// instead, which stays live.
     Chart {
-        /// "bar" compares amounts, a few dozen at most; "line" shows a trend
-        /// over time and suits a longer series.
+        /// "bar" compares amounts across categories, a few dozen at most, or
+        /// up to about 14 days; "line" shows a trend over time and suits more
+        /// days than that, as do weekly buckets; "area" shows a running total
+        /// or a volume over time; "donut" shows the shares of one whole (two
+        /// to eight parts of a total, as one series of non-negative values).
         kind: ChartKind,
         title: String,
-        /// The points along the axis in order, one per value: calendar days as
-        /// ISO dates ("2026-11-20") read as dates in calendar order, on a time
-        /// axis for a line; any other text is one category each.
+        /// The points along the axis in order, one per value, or a donut's
+        /// slices: calendar days as ISO dates ("2026-11-20") read as dates in
+        /// calendar order, on a time axis for a line or area; any other text
+        /// is one category each.
         #[schemars(length(min = 1, max = MAX_CHART_LABELS))]
         labels: Vec<String>,
-        /// Each series is one set of bars or one line; several get a legend.
+        /// Each series is one set of bars, one line or one area; several get
+        /// a legend.
         #[schemars(length(min = 1, max = MAX_CHART_SERIES))]
         series: Vec<ChartSeries>,
+        /// What the numbers are and their scope, such as "Signups per week,
+        /// last quarter".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        subtitle: Option<String>,
+        /// true stacks the series into one bar or area per label, when they
+        /// are parts of a total: bar and area charts of two or more series.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = bool)]
+        stacked: Option<bool>,
+        /// true lays the bars sideways, for long category names or a
+        /// ranking: bar charts only.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = bool)]
+        horizontal: Option<bool>,
+        /// How the values and the axis read; plain numbers when omitted.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = NumberFormat)]
+        format: Option<NumberFormat>,
+        /// A target drawn as a line across the chart, in the values' units;
+        /// not for a donut.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "Option<f64>")]
+        #[specta(optional, type = f64)]
+        goal: Option<ChartValue>,
+        #[schemars(description = SUMMARY, length(max = MAX_SUMMARY_CHARS))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        summary: Option<String>,
+    },
+    /// Exact values in rows and columns: records the reader looks up or
+    /// compares field by field, such as invoices with their dates and
+    /// amounts. Use it instead of a markdown table. Don't use it for
+    /// workspace items the reader opens (a list or cards widget), a trend (a
+    /// chart), or options to weigh (a comparison). The table shows the
+    /// values: don't restate them in prose.
+    Table {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        title: Option<String>,
+        /// The columns in order; each row gives one cell per column.
+        #[schemars(length(min = 1, max = MAX_TABLE_COLUMNS))]
+        columns: Vec<TableColumn>,
+        /// The rows, sorted the way the reader will scan them, such as by
+        /// date or largest first: in each, one cell per column, a number,
+        /// text, or null for an empty cell.
+        #[schemars(length(min = 1, max = MAX_TABLE_ROWS))]
+        rows: Vec<Vec<Option<TableValue>>>,
+        /// A note under the table: where the values come from, or what was
+        /// left out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        caption: Option<String>,
+        #[schemars(description = SUMMARY, length(max = MAX_SUMMARY_CHARS))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        summary: Option<String>,
+    },
+    /// One to six headline numbers shown large, each with a label and
+    /// optionally its change, a sparkline or progress toward a target:
+    /// totals, rates and counts that answer "how much" or "how are we
+    /// doing". Use it for a single number rather than a chart, and a chart
+    /// or table for many values to compare. Don't repeat the numbers in
+    /// prose.
+    Stats {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        title: Option<String>,
+        #[schemars(length(min = 1, max = MAX_STATS))]
+        items: Vec<StatItem>,
+        #[schemars(description = SUMMARY, length(max = MAX_SUMMARY_CHARS))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        summary: Option<String>,
+    },
+    /// Two to four options side by side for the user to weigh, such as
+    /// plans, vendors, approaches or candidates, with your recommendation
+    /// marked. Use it when the user decides between alternatives; use a
+    /// table for many records with the same fields. Give only facts the data
+    /// holds: leave one out, or say "Unknown", rather than fill it in. Don't
+    /// restate the facts in prose: say which you recommend and why in a
+    /// sentence.
+    Comparison {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        title: Option<String>,
+        #[schemars(length(min = MIN_COMPARISON_OPTIONS, max = MAX_COMPARISON_OPTIONS))]
+        options: Vec<ComparisonOption>,
+        #[schemars(description = SUMMARY, length(max = MAX_SUMMARY_CHARS))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        summary: Option<String>,
+    },
+    /// Buttons for the user's pick whenever they must choose among concrete
+    /// options (meeting times, vendors, plans, accounts) or decide before
+    /// you act: present choices instead of asking in prose. A pick sends its
+    /// reply as the user's next message, so end your turn after presenting
+    /// it and wait. Don't use it to suggest follow-ups the user did not ask
+    /// for.
+    #[serde(rename_all = "camelCase")]
+    Choices {
+        /// The question, in one short sentence.
+        prompt: String,
+        #[schemars(length(min = MIN_CHOICES, max = MAX_CHOICES))]
+        options: Vec<ChoiceOption>,
+        /// true also lets the user type an answer of their own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = bool)]
+        allow_other: Option<bool>,
+        /// true lets the user pick several before sending: their picks'
+        /// replies are sent together in one message.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = bool)]
+        multiple: Option<bool>,
+        #[schemars(description = SUMMARY, length(max = MAX_SUMMARY_CHARS))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        summary: Option<String>,
+    },
+    /// A highlighted note for the one thing the reader must not miss: a
+    /// risk, a blocker, a deadline or a decision. Use it rarely, at most one
+    /// in a view: an ordinary takeaway is a sentence of prose, and narrative
+    /// is an md widget.
+    Callout {
+        /// "warning" for a real risk or something the user must check, and
+        /// "danger" for a failure or a blocker, only then; "info" for
+        /// context, "success" for something done, "tip" for a suggestion.
+        tone: CalloutTone,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        title: Option<String>,
+        /// The note: a sentence or two of plain markdown, with no inline code
+        /// around numbers or names.
+        markdown: String,
+        #[schemars(description = SUMMARY, length(max = MAX_SUMMARY_CHARS))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        summary: Option<String>,
+    },
+    /// A plan or checklist: steps in order, each with its status and
+    /// optionally an owner and a due date, such as a rollout plan or what is
+    /// done and what is left. Use it instead of a numbered list in markdown
+    /// when steps have a status; past events are a timeline, and workspace
+    /// tasks the user opens a list or cards widget.
+    Steps {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        title: Option<String>,
+        #[schemars(length(min = 1, max = MAX_STEPS))]
+        items: Vec<Step>,
+        #[schemars(description = SUMMARY, length(max = MAX_SUMMARY_CHARS))]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional, type = String)]
+        summary: Option<String>,
     },
     /// A nestable flex container of widgets.
     Container {

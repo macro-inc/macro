@@ -1,4 +1,7 @@
-import { plotChart } from '@app/features/database-query/core/query-chart-plot';
+import {
+  plotChart,
+  twoLines,
+} from '@app/features/database-query/core/query-chart-plot';
 import { describe, expect, it } from 'vitest';
 import type { WidgetOf } from '../view';
 import { chartData } from './chart';
@@ -183,5 +186,103 @@ describe('a chart widget', () => {
       chart('line', ['A', 'B'], [{ name: 'Trials', values: [1, null] }])
     );
     expect(data.points[1].value).toBeNull();
+  });
+});
+
+describe('a generative chart', () => {
+  const revenue = (extra: Partial<WidgetOf<'chart'>>): WidgetOf<'chart'> => ({
+    type: 'chart',
+    kind: 'bar',
+    title: 'Revenue by plan',
+    labels: ['Oct', 'Nov'],
+    series: [
+      { name: 'Team', values: [64800, 78400] },
+      { name: 'Enterprise', values: [71400, 76200] },
+    ],
+    ...extra,
+  });
+
+  it('stacks, formats its axis and tips, and draws its goal', () => {
+    const data = chartData(
+      revenue({
+        stacked: true,
+        format: { style: 'currency', currency: 'USD', decimals: 0 },
+        goal: 150000,
+      })
+    );
+    expect(data.stack).toBe(true);
+    expect(data.formatValue?.(40000)).toBe('$40K');
+    expect(data.points[1].tip).toBe('Nov\nTeam: $78,400');
+    expect(data.goal).toEqual({ value: 150000, label: 'Goal $150K' });
+
+    const plot = plotChart(
+      { ...data, orientation: 'columns' },
+      { width: 600, palette: ['red', 'blue'] }
+    );
+    const marks = plot.marks.map((mark) => mark.mark);
+    expect(marks).toContain('barY');
+    expect(marks).toContain('text');
+    expect(
+      plot.marks.find(
+        (mark) => mark.mark === 'ruleY' && mark.data[0] === 150000
+      )
+    ).toBeTruthy();
+  });
+
+  it('runs bars as rows when asked', () => {
+    const plot = plotChart(chartData(revenue({ horizontal: true })), {
+      width: 600,
+      palette: ['red', 'blue'],
+    });
+    expect(plot.marks[0].mark).toBe('barX');
+  });
+
+  it('is a pie’s data as a donut, with no goal', () => {
+    const data = chartData(
+      revenue({
+        kind: 'donut',
+        goal: 3,
+        series: [{ name: 'Hours', values: [1, 2] }],
+      })
+    );
+    expect(data.mark).toBe('pie');
+    expect(data.goal).toBeUndefined();
+  });
+
+  it('puts calendar days of an area on a time axis', () => {
+    const data = chartData(
+      revenue({
+        kind: 'area',
+        labels: ['2026-11-20', '2026-11-21'],
+        series: [{ name: 'Tickets', values: [3, 5] }],
+      })
+    );
+    expect(data.points[0].x).toEqual(new Date(2026, 10, 20));
+  });
+});
+
+describe('crowded labels', () => {
+  it('wrap a long row name onto two lines before cutting it', () => {
+    expect(twoLines('Checkout launches in 3 new currencies', 16)).toBe(
+      'Checkout\nlaunches in 3 ne…'
+    );
+    expect(twoLines('eNPS', 16)).toBe('eNPS');
+  });
+
+  it('label dated columns at a calendar step', () => {
+    const days = Array.from(
+      { length: 21 },
+      (_, index) => `2026-11-${String(index + 10).padStart(2, '0')}`
+    );
+    const data = {
+      ...chartData(
+        chart('bar', days, [{ name: 'Received', values: days.map(() => 5) }])
+      ),
+      orientation: 'columns' as const,
+      thinDates: true,
+    };
+    const plot = plotChart(data, { width: 340, palette: ['blue'] });
+    const ticks = (plot.x as { ticks?: string[] }).ticks;
+    expect(ticks).toEqual(['Nov 10', 'Nov 17', 'Nov 24']);
   });
 });

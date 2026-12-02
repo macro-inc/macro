@@ -7732,6 +7732,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 name = "dynamic_ui"
 version = "0.1.0"
 dependencies = [
+ "clap",
  "insta",
  "lazy-regex",
  "nutype",
@@ -9592,6 +9593,20 @@ dependencies = [
 name = "generic_email_domains"
 version = "0.1.0"
 dependencies = [
+ "workspace-hack",
+]
+
+[[package]]
+name = "genui_eval_interface"
+version = "0.1.0"
+dependencies = [
+ "agent",
+ "agent_code_mode",
+ "ai_tools",
+ "ai_toolset",
+ "dynamic_ui",
+ "prompt",
+ "serde_json",
  "workspace-hack",
 ]
 

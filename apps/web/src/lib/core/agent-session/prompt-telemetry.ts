@@ -116,6 +116,8 @@ export type PromptSubmitSurface =
   | 'drive'
   | 'agent_session'
   | 'prompt_block'
+  /** A pick in a view's choices, sent as the person's prompt. */
+  | 'view_choice'
   | 'other';
 
 /** How a new session was asked for, to tell its slower paths apart. */

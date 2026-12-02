@@ -9,6 +9,7 @@ import type {
   RuleXOptions,
   RuleYOptions,
   ScaleOptions,
+  TextOptions,
   TipOptions,
 } from '@observablehq/plot';
 import { differenceInCalendarDays, eachDayOfInterval } from 'date-fns';
@@ -34,6 +35,7 @@ export type PlotMark =
   | { mark: 'dot'; data: Points; options: DotOptions }
   | { mark: 'ruleX'; data: readonly number[]; options: RuleXOptions }
   | { mark: 'ruleY'; data: readonly number[]; options: RuleYOptions }
+  | { mark: 'text'; data: readonly number[] | Points; options: TextOptions }
   /** A tip for the point nearest the pointer along x (`Plot.pointerX`). */
   | { mark: 'tip'; data: Points; options: TipOptions };
 export type PlotChart = Omit<PlotOptions, 'marks'> & { marks: PlotMark[] };
@@ -253,67 +255,11 @@ export function plotChart(
   };
   const grouped = data.series.length > 1 && !data.stack;
   const base = { className: 'macro-chart', width: layout.width, style: STYLE };
-  if (data.mark === 'bar' && data.scale === 'category') {
-    // Categories read best as rows of bars with their labels beside them.
-    const marginLeft = Math.round(
-      Math.min(
-        layout.width * 0.4,
-        Math.max(48, longest(data.categories) * CHARACTER_WIDTH + 12)
-      )
-    );
-    const limit = Math.floor((marginLeft - 12) / CHARACTER_WIDTH);
-    const band = grouped ? data.series.length * 14 + 14 : 28;
-    const categoryAxis = {
-      label: null,
-      domain: data.categories,
-      tickSize: 0,
-      tickPadding: 8,
-      tickFormat: (label: string) => truncate(label, limit),
-    };
-    return {
-      ...base,
-      height: Math.max(96, data.categories.length * band + 32),
-      marginTop: 8,
-      marginRight: MARGIN_RIGHT,
-      marginBottom: 24,
-      marginLeft,
-      x: {
-        label: null,
-        grid: true,
-        nice: true,
-        ...zeroDomain(data.points),
-        ticks: Math.max(
-          2,
-          Math.floor((layout.width - marginLeft - MARGIN_RIGHT) / 80)
-        ),
-        tickFormat: valueFormat(data.points),
-      },
-      ...(grouped
-        ? {
-            fy: { ...categoryAxis, padding: 0.2 },
-            y: { axis: null, domain: data.series, padding: 0.1 },
-          }
-        : { y: { ...categoryAxis, padding: 0.3 } }),
-      color,
-      marks: [
-        {
-          mark: 'barX',
-          data: data.points,
-          options: {
-            x: 'value',
-            ...(grouped ? { y: 'series', fy: 'label' } : { y: 'label' }),
-            fill: 'series',
-            ...barEdges(data),
-            title: 'tip',
-            tip: CHART_TIP,
-          },
-        },
-        { mark: 'ruleX', data: [0], options: BASELINE },
-      ],
-    };
-  }
+  const rows = runsAsRows(data);
+  const formatValue = data.formatValue ?? valueFormat(data.points);
+  if (rows)
+    return rowsChart(data, layout, { base, color, grouped, formatValue });
 
-  const formatValue = valueFormat(data.points);
   const valueLabels = data.points.flatMap((point) =>
     point.value === null ? [] : [formatValue(point.value)]
   );
@@ -339,8 +285,7 @@ export function plotChart(
   };
   if (data.mark === 'bar') {
     // Dates and numbers keep reading left to right, as columns.
-    const labelWidth = longest(data.categories) * CHARACTER_WIDTH + 8;
-    const rotate = data.categories.length * labelWidth > plotWidth;
+    const { axis: columnAxis, rotate } = columnLabelAxis(data, plotWidth);
     const spacing = plotWidth / data.categories.length;
     // Plot rounds bands to whole pixels, so columns this crowded would all
     // round to nothing: their bands stay exact and each bar widens to a pixel
@@ -352,26 +297,8 @@ export function plotChart(
       : columnBand;
     const widen = Math.min(0, (barBand - 1) / 2);
     const exact = thin ? { round: false } : {};
-    const limit = rotate
-      ? 16
-      : Math.max(4, Math.floor(spacing / CHARACTER_WIDTH));
-    const columnAxis = {
-      label: null,
-      domain: data.categories,
-      tickSize: 0,
-      tickFormat: (label: string) => truncate(label, limit),
-      ...(rotate
-        ? {
-            tickRotate: -35,
-            ticks: spacedTicks(
-              data.categories,
-              spacing,
-              () => ROTATED_LABEL_ROOM
-            ),
-          }
-        : {}),
-    };
     const position = grouped ? { x: 'series', fx: 'label' } : { x: 'label' };
+    const columnLabels = thin ? undefined : barLabels(data, grouped);
     const columns: PlotMark[] = thin
       ? [
           {
@@ -416,7 +343,28 @@ export function plotChart(
             x: { axis: null, domain: data.series, padding: 0.1, ...exact },
           }
         : { x: { ...columnAxis, padding: 0.2, ...exact } }),
-      marks: [...columns, { mark: 'ruleY', data: [0], options: BASELINE }],
+      ...(columnLabels ? { marginTop: Math.max(18, data.goal ? 22 : 0) } : {}),
+      marks: [
+        ...columns,
+        { mark: 'ruleY', data: [0], options: BASELINE },
+        ...goalMarks(data, 'y'),
+        ...(columnLabels
+          ? [
+              {
+                mark: 'text' as const,
+                data: data.points,
+                options: {
+                  x: 'label',
+                  y: 'value',
+                  text: columnLabels.text,
+                  lineAnchor: 'bottom' as const,
+                  dy: -5,
+                  ...BAR_LABEL,
+                },
+              },
+            ]
+          : []),
+      ],
     };
   }
 
@@ -545,7 +493,288 @@ export function plotChart(
       throw new Error('A pie is drawn by the pie renderer, not Plot');
     })
     .exhaustive();
-  return { ...vertical, marginBottom: 28, x, marks };
+  return {
+    ...vertical,
+    marginBottom: 28,
+    x,
+    marks: [...marks, ...goalMarks(data, 'y')],
+  };
+}
+
+/**
+ * Whether bars run as rows: when the chart asks, or by default for
+ * categories, whose labels read best beside their bars.
+ */
+function runsAsRows(data: QueryChartData): boolean {
+  if (data.mark !== 'bar') return false;
+  return data.orientation
+    ? data.orientation === 'rows'
+    : data.scale === 'category';
+}
+
+/**
+ * The category axis under columns: labels side by side when they fit;
+ * otherwise dates skip some and other names turn, every so many printed.
+ */
+function columnLabelAxis(
+  data: QueryChartData,
+  plotWidth: number
+): { axis: ScaleOptions; rotate: boolean } {
+  const labelWidth = longest(data.categories) * CHARACTER_WIDTH + 8;
+  const crowded = data.categories.length * labelWidth > plotWidth;
+  const thinned = crowded && !!data.thinDates && data.scale === 'date';
+  const rotate = crowded && !thinned;
+  const spacing = plotWidth / data.categories.length;
+  const limit = crowded
+    ? 16
+    : Math.max(4, Math.floor(spacing / CHARACTER_WIDTH));
+  const room = rotate ? () => ROTATED_LABEL_ROOM : labelRoom;
+  return {
+    rotate,
+    axis: {
+      label: null,
+      domain: data.categories,
+      tickSize: 0,
+      tickFormat: (label: string) => truncate(label, limit),
+      ...(rotate ? { tickRotate: -35 } : {}),
+      ...(crowded
+        ? {
+            ticks: thinned
+              ? calendarTicks(data.categories, spacing)
+              : spacedTicks(data.categories, spacing, room),
+          }
+        : {}),
+    },
+  };
+}
+
+/**
+ * A label in at most two lines of `limit` characters, broken at a space
+ * where it can be; only what runs past the second line is cut.
+ */
+export function twoLines(label: string, limit: number): string {
+  if (label.length <= limit) return label;
+  const space = label.lastIndexOf(' ', limit);
+  const breakAt = space > 0 ? space : limit;
+  const first = label.slice(0, breakAt).trimEnd();
+  const rest = label.slice(breakAt).trimStart();
+  return `${first}\n${truncate(rest, limit)}`;
+}
+
+/** Steps between labelled days a reader counts by: days, then weeks. */
+const CALENDAR_STEPS = [1, 2, 7, 14, 28];
+
+/**
+ * Every nth day's label, n the first calendar step at which neighbouring
+ * labels fit side by side: a fortnight of days reads every other day, a
+ * month every week.
+ */
+function calendarTicks(
+  categories: readonly string[],
+  spacing: number
+): string[] {
+  const widest = Math.max(0, ...categories.map(labelRoom));
+  const step =
+    CALENDAR_STEPS.find((candidate) => candidate * spacing >= widest) ??
+    Math.ceil(widest / spacing);
+  return categories.filter((_, index) => index % step === 0);
+}
+
+/** Most bars that each print their value; past this the axis reads better. */
+const MAX_LABELLED_BARS = 8;
+const BAR_LABEL = {
+  fill: 'var(--color-ink-muted)',
+  fontSize: 11,
+  fontVariant: 'tabular-nums',
+  // A halo of the card behind it keeps a label clear of lines it crosses.
+  stroke: 'var(--color-surface)',
+  strokeWidth: 3,
+};
+
+/**
+ * Each bar's value as the chart asks to print it, and the room the longest
+ * takes: only one series of a few bars, not stacked.
+ */
+function barLabels(
+  data: QueryChartData,
+  grouped: boolean
+): { text: (point: QueryChartPoint) => string; room: number } | undefined {
+  const label = data.barLabel;
+  if (
+    !label ||
+    grouped ||
+    data.stack ||
+    data.series.length !== 1 ||
+    data.categories.length > MAX_LABELLED_BARS
+  )
+    return undefined;
+  const text = (point: QueryChartPoint) =>
+    point.value === null ? '' : label(point.value);
+  const room = Math.max(
+    0,
+    ...data.points.map((point) => text(point).length * CHARACTER_WIDTH)
+  );
+  return { text, room };
+}
+
+type ChartFrame = {
+  base: Pick<PlotChart, 'className' | 'width' | 'style'>;
+  color: PlotChart['color'];
+  grouped: boolean;
+  formatValue: (value: number) => string;
+};
+
+/** Categories as rows of bars, with their labels beside them. */
+function rowsChart(
+  data: QueryChartData,
+  layout: PlotChartLayout,
+  { base, color, grouped, formatValue }: ChartFrame
+): PlotChart {
+  // Categories read best as rows of bars with their labels beside them.
+  const marginLeft = Math.round(
+    Math.min(
+      layout.width * 0.4,
+      Math.max(48, longest(data.categories) * CHARACTER_WIDTH + 12)
+    )
+  );
+  const limit = Math.floor((marginLeft - 12) / CHARACTER_WIDTH);
+  const wraps =
+    !!data.wrapLabels && data.categories.some((label) => label.length > limit);
+  // Two lines need a taller row than one.
+  const single = wraps ? 34 : 28;
+  const band = grouped ? data.series.length * 14 + 14 : single;
+  const categoryAxis = {
+    label: null,
+    domain: data.categories,
+    tickSize: 0,
+    tickPadding: 8,
+    tickFormat: (label: string) =>
+      wraps ? twoLines(label, limit) : truncate(label, limit),
+  };
+  const labels = barLabels(data, grouped);
+  const marginRight = labels
+    ? Math.max(MARGIN_RIGHT, labels.room + 8)
+    : MARGIN_RIGHT;
+  return {
+    ...base,
+    height: Math.max(96, data.categories.length * band + 32),
+    // A goal's label sits above the plot, where its line meets the top.
+    marginTop: data.goal ? 22 : 8,
+    marginRight,
+    marginBottom: 24,
+    marginLeft,
+    x: {
+      label: null,
+      grid: true,
+      nice: true,
+      ...zeroDomain(data.points),
+      ticks: Math.max(
+        2,
+        Math.floor((layout.width - marginLeft - marginRight) / 80)
+      ),
+      tickFormat: formatValue,
+    },
+    ...(grouped
+      ? {
+          fy: { ...categoryAxis, padding: 0.2 },
+          y: { axis: null, domain: data.series, padding: 0.1 },
+        }
+      : { y: { ...categoryAxis, padding: 0.3 } }),
+    color,
+    marks: [
+      {
+        mark: 'barX',
+        data: data.points,
+        options: {
+          x: 'value',
+          ...(grouped ? { y: 'series', fy: 'label' } : { y: 'label' }),
+          fill: 'series',
+          ...barEdges(data),
+          title: 'tip',
+          tip: CHART_TIP,
+        },
+      },
+      { mark: 'ruleX', data: [0], options: BASELINE },
+      ...goalMarks(data, 'x'),
+      ...(labels
+        ? [
+            {
+              mark: 'text' as const,
+              data: data.points,
+              options: {
+                x: 'value',
+                y: 'label',
+                text: labels.text,
+                textAnchor: 'start' as const,
+                dx: 6,
+                ...BAR_LABEL,
+              },
+            },
+          ]
+        : []),
+    ],
+  };
+}
+
+/** The colour of a goal's line and label: ink, quieter than the data. */
+const GOAL_INK = 'var(--color-ink-muted)';
+
+/**
+ * A goal across the value axis: a dashed hairline, since it marks a
+ * threshold rather than a grid step, labelled at its end.
+ */
+function goalMarks(data: QueryChartData, axis: 'x' | 'y'): PlotMark[] {
+  const goal = data.goal;
+  if (!goal) return [];
+  const line = {
+    stroke: GOAL_INK,
+    strokeWidth: 1.25,
+    strokeDasharray: '4 3',
+  };
+  const label = {
+    text: () => goal.label,
+    fill: GOAL_INK,
+    fontSize: 11,
+    fontWeight: 500,
+    stroke: 'var(--color-surface)',
+    strokeWidth: 3,
+  };
+  return axis === 'y'
+    ? [
+        {
+          mark: 'ruleY',
+          data: [goal.value],
+          options: { y: (v) => v, ...line },
+        },
+        {
+          mark: 'text',
+          data: [goal.value],
+          options: {
+            y: (v: number) => v,
+            frameAnchor: 'right',
+            textAnchor: 'end',
+            dy: -7,
+            ...label,
+          },
+        },
+      ]
+    : [
+        {
+          mark: 'ruleX',
+          data: [goal.value],
+          options: { x: (v) => v, ...line },
+        },
+        {
+          mark: 'text',
+          data: [goal.value],
+          options: {
+            x: (v: number) => v,
+            frameAnchor: 'top',
+            dy: -10,
+            ...label,
+          },
+        },
+      ];
 }
 
 /** Stacked segments part with a hairline of the panel; lone bars round off. */

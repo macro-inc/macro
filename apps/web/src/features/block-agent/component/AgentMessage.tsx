@@ -143,6 +143,7 @@ function AgentMessagePart(props: {
               sessionId: props.message.agentSessionId,
               messageId: `${props.message.agentSessionId}:${props.message.key}`,
               partIndex: props.index,
+              turn: props.message.turn,
               inFlight: props.inFlight,
               followedBy: toolUsedAfter(props.message.parts, props.index),
             }}

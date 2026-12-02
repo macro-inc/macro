@@ -263,6 +263,7 @@ members = [
   "tooling/notification_sandbox",
   "tooling/ai_billing_cli",
   "tooling/seed_cli",
+  "tooling/genui-eval/interface",
   "tooling/xtask",
   "tooling/xtask/crates/*",
 ]

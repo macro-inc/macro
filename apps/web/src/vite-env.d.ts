@@ -24,6 +24,7 @@ interface ImportMetaEnv {
   readonly VITE_PERF_LOG?: string;
   readonly VITE_ENABLE_TASK_TEMPLATES?: string;
   readonly VITE_ENABLE_TASK_START_DATE?: string;
+  readonly VITE_ENABLE_GENERATIVE_UI?: string;
   readonly VITE_ENABLE_TIME_TRACKING?: string;
   readonly VITE_ENABLE_ATTIO_IMPORT?: string;
   readonly VITE_ENABLE_ENTITY_APPEARANCE?: string;

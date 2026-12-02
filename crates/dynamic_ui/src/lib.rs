@@ -10,14 +10,25 @@ mod decode;
 #[expect(missing_docs, reason = "doc comments grow the model's schema")]
 mod chart;
 #[expect(missing_docs, reason = "doc comments grow the model's schema")]
+mod format;
+mod offer;
+#[expect(missing_docs, reason = "doc comments grow the model's schema")]
 mod query;
 #[expect(missing_docs, reason = "doc comments grow the model's schema")]
 mod view;
+#[expect(missing_docs, reason = "doc comments grow the model's schema")]
+mod widgets;
 
-pub use chart::{ChartKind, ChartSeries, ChartValue, MAX_CHART_LABELS, MAX_CHART_SERIES};
-pub use decode::{decode_view, deserialize_view};
+pub use chart::{
+    ChartKind, ChartSeries, ChartValue, MAX_CHART_LABELS, MAX_CHART_SERIES, MAX_DONUT_SLICES,
+    MIN_DONUT_SLICES,
+};
+pub use decode::{decode_offered_view, decode_view, deserialize_generative_view, deserialize_view};
+pub use format::{Decimals, NumberFormat, NumberStyle};
+pub use offer::{GENERATIVE_UI_FLAG, Offer, ViewWithoutGenerativeUi};
 pub use query::*;
 pub use view::*;
+pub use widgets::*;
 
 use schemars::JsonSchema;
 
@@ -36,6 +47,9 @@ const PRESENT_VIEW_DESCRIPTION: &str = concat!(
     "The view is checked against this schema before it is presented: a view that does not match throws with what to fix. Present it again rather than running the program again.",
 );
 
+/// When and how to present a view, for a model offered generative UI.
+const GENERATIVE_PRESENT_VIEW_DESCRIPTION: &str = include_str!("present_view.md");
+
 /// The arguments of `execution.views.present`, as the model reads them.
 #[derive(JsonSchema)]
 #[schemars(title = "PresentView", description = PRESENT_VIEW_DESCRIPTION)]
@@ -45,10 +59,49 @@ struct PresentViewArguments {
 }
 
 /// The `PresentView` schema, as compact JSON since ExecuteCode's description
-/// includes it on every turn: a view, and when to present one.
-pub fn present_view_schema() -> String {
-    serde_json::to_string(&schemars::schema_for!(PresentViewArguments))
-        .expect("a generated schema serializes")
+/// includes it on every turn: a view, and when to present one, with the
+/// widgets `offer` tells the model about.
+pub fn present_view_schema(offer: Offer) -> String {
+    let schema = match offer {
+        Offer::Views => {
+            // Pruned in place after generation, so what is left keeps its
+            // order and the text reads as it did before generative UI.
+            let mut schema = schemars::schema_for!(PresentViewArguments);
+            if let Some(fields) = schema.as_object_mut() {
+                for value in fields.values_mut() {
+                    offer::without_generative_ui(value);
+                }
+                if let Some(serde_json::Value::Object(definitions)) = fields.get_mut("$defs") {
+                    offer::without_generative_definitions(definitions);
+                }
+            }
+            schema
+        }
+        Offer::GenerativeUi => return generative_present_view_schema(),
+    };
+    serde_json::to_string(&schema).expect("a generated schema serializes")
+}
+
+/// The view's own schema as `PresentView`: its root is the argument
+/// `execution.views.present` takes, so a model never wraps the view in an
+/// object of its own.
+fn generative_present_view_schema() -> String {
+    let view = schemars::schema_for!(View);
+    let mut root = serde_json::Map::new();
+    if let Some(dialect) = view.get("$schema") {
+        root.insert("$schema".to_owned(), dialect.clone());
+    }
+    root.insert("title".to_owned(), "PresentView".into());
+    root.insert(
+        "description".to_owned(),
+        GENERATIVE_PRESENT_VIEW_DESCRIPTION.trim_end().into(),
+    );
+    for (key, value) in view.as_object().into_iter().flatten() {
+        if !matches!(key.as_str(), "$schema" | "title" | "description") {
+            root.insert(key.clone(), value.clone());
+        }
+    }
+    serde_json::to_string(&root).expect("a generated schema serializes")
 }
 
 #[cfg(test)]

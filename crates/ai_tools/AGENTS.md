@@ -129,7 +129,7 @@ edit capability but calls no nested model and emits no additional model charge; 
   markdown/sync endpoints rather than rebuilding permission resolution in tests.
 - After adding/changing a tool: `cargo run -p ai_tools --bin gen_tool_schemas`
   and `--bin gen_ai_request_schemas` to refresh generated frontend schemas.
-- `DisplayResults` decodes its view with `dynamic_ui` and returns it; readers render the result, never the arguments. Its schema comes from `dynamic_ui::View`.
+- `DisplayResults` decodes its view with `dynamic_ui` and returns it; readers render the result, never the arguments. Its schema is `dynamic_ui::ViewWithoutGenerativeUi`, word for word what chat read before generative UI; `tools_for_chat(Offer::GenerativeUi)` swaps in `GenerativeDisplayResults` (same name, every widget, `display_results/generative_description.md`), which chat serves to owners `FlaggedGenerativeUi` (`enable-generative-ui`, cached a minute) answers for. `every_tool_schema_is_one_gemini_accepts` covers both.
 
 ## Related
 

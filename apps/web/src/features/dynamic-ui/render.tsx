@@ -1,6 +1,15 @@
 import { Telemetry } from '@macro-inc/observability';
-import { createMemo, ErrorBoundary, For, type JSX, Suspense } from 'solid-js';
+import {
+  createMemo,
+  ErrorBoundary,
+  For,
+  type JSX,
+  Match,
+  Suspense,
+  Switch,
+} from 'solid-js';
 import { match } from 'ts-pattern';
+import { useGenerativeUi } from './context/generative-ui';
 import { Col, Row, View } from './core/Layout';
 import { titledWidgets } from './core/view-title';
 import type {
@@ -11,12 +20,18 @@ import type {
 } from './view';
 import { AgentUpdates } from './widgets/AgentUpdates';
 import { BotCredential } from './widgets/BotCredential';
+import { Callout } from './widgets/Callout';
 import { Cards } from './widgets/Cards';
 import { ChannelMessage } from './widgets/ChannelMessage';
 import { Chart } from './widgets/Chart';
+import { Choices } from './widgets/Choices';
+import { Comparison } from './widgets/Comparison';
 import { Events } from './widgets/Events';
 import { List } from './widgets/List';
 import { Md } from './widgets/Md';
+import { Stats } from './widgets/Stats';
+import { Steps } from './widgets/Steps';
+import { Table } from './widgets/Table';
 import { Tags } from './widgets/Tags';
 import { Timeline } from './widgets/Timeline';
 
@@ -40,8 +55,64 @@ export function Render(props: { node: Widget }): JSX.Element {
     .with({ type: 'agentUpdates' }, (n) => <AgentUpdates {...n} />)
     .with({ type: 'botCredential' }, (n) => <BotCredential {...n} />)
     .with({ type: 'chart' }, (n) => <Chart {...n} />)
+    .with({ type: 'table' }, (n) => (
+      <Generative summary={n.summary}>
+        <Table {...n} />
+      </Generative>
+    ))
+    .with({ type: 'stats' }, (n) => (
+      <Generative summary={n.summary}>
+        <Stats {...n} />
+      </Generative>
+    ))
+    .with({ type: 'comparison' }, (n) => (
+      <Generative summary={n.summary}>
+        <Comparison {...n} />
+      </Generative>
+    ))
+    .with({ type: 'choices' }, (n) => (
+      <Generative summary={n.summary}>
+        <Choices {...n} />
+      </Generative>
+    ))
+    .with({ type: 'callout' }, (n) => (
+      <Generative summary={n.summary}>
+        <Callout {...n} />
+      </Generative>
+    ))
+    .with({ type: 'steps' }, (n) => (
+      <Generative summary={n.summary}>
+        <Steps {...n} />
+      </Generative>
+    ))
     .with({ type: 'container' }, (n) => <Container node={n} />)
     .exhaustive(() => null);
+}
+
+/**
+ * A widget generative UI added: drawn only with its flag on. Off, and while
+ * the flag loads, it is its one-line summary in muted text, or nothing.
+ */
+function Generative(props: {
+  summary?: string | null;
+  children: JSX.Element;
+}): JSX.Element {
+  const state = useGenerativeUi();
+  return (
+    <Switch>
+      <Match when={state() === 'on'}>{props.children}</Match>
+      <Match when={state() !== 'on' && props.summary}>
+        {(summary) => (
+          <p
+            data-generative-summary
+            class="text-sm leading-5 text-ink-muted wrap-break-word"
+          >
+            {summary()}
+          </p>
+        )}
+      </Match>
+    </Switch>
+  );
 }
 
 /**
@@ -54,6 +125,11 @@ const FULL_WIDTH_TYPES: ReadonlySet<WidgetType> = new Set<WidgetType>([
   'events',
   'tags',
   'agentUpdates',
+  'table',
+  'stats',
+  'comparison',
+  'choices',
+  'steps',
 ]);
 
 /**
@@ -133,6 +209,7 @@ function RowLayout(props: { node: WidgetOf<'container'> }): JSX.Element {
  */
 export function Compose(props: { view: ComposedView }): JSX.Element {
   const shown = createMemo(() => titledWidgets(props.view));
+  const generativeUi = useGenerativeUi();
   return (
     <ErrorBoundary
       fallback={(err) => {
@@ -152,7 +229,17 @@ export function Compose(props: { view: ComposedView }): JSX.Element {
       <Suspense
         fallback={<div class="text-ink-muted p-3 text-sm">Loading…</div>}
       >
-        <View title={shown().title}>
+        {/* With generative UI the view is one column at the cards' width,
+            its narrative at the cards' text size, so title, prose and cards
+            read as one answer. */}
+        <View
+          title={shown().title}
+          class={
+            generativeUi() === 'on'
+              ? 'mx-auto max-w-2xl text-sm leading-6 [&_[data-agent-card]]:max-w-none'
+              : undefined
+          }
+        >
           <For each={shown().widgets}>
             {(widget) => <Render node={widget} />}
           </For>

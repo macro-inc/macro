@@ -6,7 +6,7 @@
 //! user-visible; these functions merely flatten that already-decided
 //! representation.
 
-use dynamic_ui::{TagNode, View, Widget};
+use dynamic_ui::{StatValue, TableValue, TagNode, View, Widget};
 use nom::{
     IResult, Parser,
     branch::alt,
@@ -141,6 +141,12 @@ fn is_agent_context(payload: &str) -> bool {
 impl SearchText {
     fn finish(self) -> String {
         self.value
+    }
+
+    fn push_some(&mut self, value: &Option<String>) {
+        if let Some(value) = value {
+            self.push(value);
+        }
     }
 
     fn push(&mut self, value: &str) {
@@ -358,12 +364,85 @@ impl SearchText {
             // its axis and hover tips are a picture. Only the collapsed
             // transcript reaches here: a reader gets the view's JSON, every
             // label and value with it.
-            Widget::Chart { title, series, .. } => {
+            Widget::Chart {
+                title,
+                subtitle,
+                series,
+                ..
+            } => {
                 self.push(title);
+                self.push_some(subtitle);
                 if series.len() > 1 {
                     for series in series {
                         self.push(&series.name);
                     }
+                }
+            }
+            // A table shows its headings and cells; numbers are not words a
+            // search finds.
+            Widget::Table {
+                title,
+                columns,
+                rows,
+                caption,
+                ..
+            } => {
+                self.push_some(title);
+                for column in columns {
+                    self.push(&column.label);
+                }
+                for cell in rows.iter().flatten() {
+                    if let Some(TableValue::Text(text)) = cell {
+                        self.push(text);
+                    }
+                }
+                self.push_some(caption);
+            }
+            Widget::Stats { title, items, .. } => {
+                self.push_some(title);
+                for item in items {
+                    self.push(&item.label);
+                    if let StatValue::Text(text) = &item.value {
+                        self.push(text);
+                    }
+                    self.push_some(&item.caption);
+                }
+            }
+            Widget::Comparison { title, options, .. } => {
+                self.push_some(title);
+                for option in options {
+                    self.push(&option.name);
+                    self.push_some(&option.summary);
+                    self.push_some(&option.badge);
+                    for fact in option.facts.iter().flatten() {
+                        self.push(&fact.label);
+                        self.push(&fact.value);
+                    }
+                    for point in option.pros.iter().chain(&option.cons).flatten() {
+                        self.push(point);
+                    }
+                }
+            }
+            Widget::Choices {
+                prompt, options, ..
+            } => {
+                self.push(prompt);
+                for option in options {
+                    self.push(&option.label);
+                    self.push_some(&option.description);
+                }
+            }
+            Widget::Callout {
+                title, markdown, ..
+            } => {
+                self.push_some(title);
+                self.push(markdown);
+            }
+            Widget::Steps { title, items, .. } => {
+                self.push_some(title);
+                for step in items {
+                    self.push(&step.title);
+                    self.push_some(&step.description);
                 }
             }
             Widget::AgentUpdates { .. } | Widget::ChannelMessage { .. } => {}

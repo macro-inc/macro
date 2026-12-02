@@ -8,6 +8,10 @@ const TITLED_TYPES: ReadonlySet<WidgetType> = new Set<WidgetType>([
   'timeline',
   'tags',
   'chart',
+  'table',
+  'stats',
+  'comparison',
+  'steps',
 ]);
 
 /**

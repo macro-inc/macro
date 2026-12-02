@@ -226,6 +226,12 @@ fn searchable_text_keeps_only_what_the_collapsed_transcript_shows() {
                                     values: vec![ChartValue::try_new(40.0).unwrap()],
                                 },
                             ],
+                            subtitle: None,
+                            stacked: None,
+                            horizontal: None,
+                            format: None,
+                            goal: None,
+                            summary: None,
                         },
                         // One series draws no legend, so its name is not shown.
                         Widget::Chart {
@@ -236,6 +242,12 @@ fn searchable_text_keeps_only_what_the_collapsed_transcript_shows() {
                                 name: "error count".to_owned(),
                                 values: vec![ChartValue::try_new(2.0).unwrap()],
                             }],
+                            subtitle: None,
+                            stacked: None,
+                            horizontal: None,
+                            format: None,
+                            goal: None,
+                            summary: None,
                         },
                     ],
                 }),
@@ -438,4 +450,66 @@ fn searchable_text_leaves_out_the_agent_context_a_prompt_hides() {
     let mut reply = hidden.clone();
     reply.author = Author::Agent;
     assert!(reply.searchable_text().contains("Private instructions"));
+}
+
+/// Generative UI's widgets show their words, never their numbers.
+#[test]
+fn searchable_text_keeps_the_words_generative_widgets_show() {
+    let view = dynamic_ui::decode_offered_view(&json!({
+        "widgets": [
+            {
+                "type": "table",
+                "title": "Invoices",
+                "columns": [{ "label": "Customer" }, { "label": "Amount" }],
+                "rows": [["Acme", 12.5]],
+                "caption": "Unpaid only"
+            },
+            { "type": "stats", "items": [{ "label": "Signups", "value": 42, "caption": "this week" }] },
+            {
+                "type": "comparison",
+                "options": [
+                    { "name": "Annual", "badge": "Cheapest", "facts": [{ "label": "Price", "value": "$100" }], "pros": ["Cheaper"] },
+                    { "name": "Monthly", "cons": ["Pricier"] }
+                ]
+            },
+            { "type": "choices", "prompt": "Which plan?", "options": [{ "label": "Annual", "reply": "Go annual" }, { "label": "Monthly", "reply": "Go monthly" }] },
+            { "type": "callout", "tone": "tip", "markdown": "Renew early." },
+            { "type": "steps", "items": [{ "title": "Ship", "status": "done" }] }
+        ]
+    }), dynamic_ui::Offer::GenerativeUi)
+    .expect("a view of generative widgets");
+    let message = message(vec![MessagePart::ToolUse {
+        id: ToolUseId("tool-1".to_owned()),
+        name: ToolName::native("DisplayResults"),
+        status: ToolStatus::Completed,
+        detail: ToolDetail::View {
+            view: Some(view),
+            error: None,
+        },
+    }]);
+    assert_eq!(
+        message.searchable_text(),
+        [
+            "Invoices",
+            "Customer",
+            "Amount",
+            "Acme",
+            "Unpaid only",
+            "Signups",
+            "this week",
+            "Annual",
+            "Cheapest",
+            "Price",
+            "$100",
+            "Cheaper",
+            "Monthly",
+            "Pricier",
+            "Which plan?",
+            "Annual",
+            "Monthly",
+            "Renew early.",
+            "Ship",
+        ]
+        .join("\n")
+    );
 }

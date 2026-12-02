@@ -1,0 +1,18 @@
+[package]
+name = "genui_eval_interface"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# The model-facing interface the generative-UI eval runs against: the agent
+# session's system prompt and tools, legacy chat's, and the view decoder.
+
+[dependencies]
+agent = { path = "../../../crates/agent" }
+agent_code_mode = { path = "../../../crates/agent_code_mode" }
+ai_toolset = { path = "../../../crates/ai_toolset" }
+ai_tools = { path = "../../../crates/ai_tools" }
+dynamic_ui = { path = "../../../crates/dynamic_ui" }
+prompt = { path = "../../../crates/prompt" }
+serde_json = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../crates/workspace-hack" }
