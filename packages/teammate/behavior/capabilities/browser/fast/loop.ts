@@ -8,6 +8,7 @@
  * typed field value; never a selector, a coordinate or code.
  */
 import type { Trace } from '../../../agent/claude.ts';
+import { maskSecrets } from '../../../redaction/index.ts';
 import { type Step, type Stepped, staleMark, untrusted } from '../browse.ts';
 import {
   type Control,
@@ -276,7 +277,7 @@ export const runSubgoal = (
             goal,
             rules,
             page: {
-              url: observed.url.slice(0, mostUrl),
+              url: maskSecrets(observed.url).value.slice(0, mostUrl),
               title: observed.title,
               text: observed.text,
             },

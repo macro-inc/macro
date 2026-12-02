@@ -3,7 +3,7 @@
  * decision and text models replaced by a scripted policy: what is checked
  * is the browser side (one observation, refs, secrets, execution on the
  * observed node, the next observation), not the models.
- * Runs when `chromium` (or `google-chrome`) is on PATH.
+ * Runs when `chromium` is on PATH (the agent's image has it), like `chromium.test.ts`.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -16,7 +16,7 @@ import type { DecisionInput } from '../fast/decision.ts';
 import { type Answers, runSubgoal } from '../fast/loop.ts';
 import { browserSession } from '../session.ts';
 
-const executable = Bun.which('chromium') ?? Bun.which('google-chrome');
+const executable = Bun.which('chromium');
 const port = 9447;
 
 let profile = '';
