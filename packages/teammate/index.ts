@@ -255,12 +255,12 @@ const claudeAgent = agentClaude({
   wakeId: () => Bun.randomUUIDv7(),
   started: wakeIds.started,
   trace,
-  screenDriver: async () => {
+  screenDriver: async () => (await screen.driver()).kind,
+  // A desktop call a take-over refused: the hand-back wakes the agent to carry on.
+  ownerRefused: async () => {
     const current = await screen.driver();
-    // A desktop call a take-over refuses: the hand-back wakes the agent to carry on.
     if (current.kind === 'owner' && current.driveId !== undefined)
       await screenPorts(base).interrupt(current.driveId);
-    return current.kind;
   },
   // A reply's request lists its conversation's messages already.
   shownInRequest: [conversationsSource],

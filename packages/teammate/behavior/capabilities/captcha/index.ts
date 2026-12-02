@@ -206,8 +206,9 @@ const runSolver = (needs: Needs, runId: string): Promise<RunOutcome> =>
       span.set('captcha.attempts', attempts.length);
       const outcome = bestOutcome(attempts);
       if (outcome !== undefined) return outcome;
-      // An owner who took the screen mid-run holds the run's brain calls, so
-      // a run cut short then is theirs, not a solver failure.
+      // An owner who took the screen mid-run holds the run's brain calls
+      // and its browser, so a run cut short then is theirs, not a solver
+      // failure.
       if ((await needs.captcha.driving.driver()).kind === 'owner')
         return { outcome: 'ownerDriving' };
       return { outcome: 'solverFailed', exitCode: ran.code };

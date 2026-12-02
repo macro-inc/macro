@@ -105,6 +105,7 @@ export const agentClaude = ({
   wakeId,
   trace = passthrough,
   screenDriver,
+  ownerRefused,
   processStopped = () => 0,
   started,
   shownInRequest = [],
@@ -141,6 +142,8 @@ export const agentClaude = ({
   readonly trace?: Trace;
   /** Who drives the computer's screen: a desktop call runs only while the agent does, and its span records who drove. Required: without it nothing would hold a desktop call. */
   readonly screenDriver: () => Promise<ScreenDriver>;
+  /** A desktop call was refused because the owner drives (`desktopActions`' `ownerRefused`). */
+  readonly ownerRefused?: () => Promise<void>;
   /** How many times this process was stopped so far (`processStops`), so a desktop call that a take-over froze says so. */
   readonly processStopped?: () => number;
   /** Told each wake's id as it starts, with its event (`wakes.ts`). */
@@ -190,6 +193,7 @@ export const agentClaude = ({
     const desktop = desktopActions({
       trace,
       driver: screenDriver,
+      ownerRefused,
       stopped: processStopped,
       parent: span.traceparent(),
     });
