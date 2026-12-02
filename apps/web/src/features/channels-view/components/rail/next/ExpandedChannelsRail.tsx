@@ -267,13 +267,20 @@ function SectionStatus(props: {
           <RailListError retry={source().refresh} compact />
         </Match>
         <Match when={canLoadMore()}>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => fireAndForget(source().loadMore(), 'channels-view')}
-          >
-            {t('channelSections.loadMore')}
-          </Button>
+          <div class="flex flex-wrap items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                fireAndForget(source().loadMore(), 'channels-view')
+              }
+            >
+              {t('channelSections.loadMore')}
+            </Button>
+            <Show when={hidesInactive()}>
+              <ShowInactiveButton group={props.group} />
+            </Show>
+          </div>
         </Match>
         <Match when={!hasConversations()}>
           <ChannelSectionEmptyState>
