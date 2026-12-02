@@ -653,7 +653,7 @@ fn hosted_pairing(pairing_id: PairingId, secret: &str) -> NewPairing {
         id: pairing_id,
         code: format!("hosted:{pairing_id}"),
         device_secret_hash: harness_token::hash_token(secret),
-        requested_name: "Standard computer".to_owned(),
+        requested_name: "Team computer".to_owned(),
         host: None,
         // Already past expiry: an approved pairing stays claimable.
         expires_at: Utc::now() - Duration::minutes(1),
@@ -664,7 +664,7 @@ fn hosted_harness(team_id: Uuid, computer_id: ComputerId) -> NewHarness {
     NewHarness {
         allow_permission_bypass: false,
         id: HarnessId::new_from_uuid(Uuid::new_v4()),
-        name: "Standard computer".to_owned(),
+        name: "Team computer".to_owned(),
         owner: HarnessOwner::User {
             user_id: OWNER_ID.to_owned(),
         },
