@@ -7,5 +7,5 @@ pub mod domain;
 #[cfg(any(feature = "inbound", feature = "ai_tools"))]
 pub mod inbound;
 /// Database and external delivery adapters.
-#[cfg(any(feature = "outbound", feature = "broker"))]
+#[cfg(any(feature = "outbound", feature = "broker", feature = "static_media"))]
 pub mod outbound;
