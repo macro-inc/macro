@@ -1142,6 +1142,7 @@ not to account-wide paired machine count; a user can pair several computers.
 ### General
 
 - Reuse `InlineTitleEditor` for borderless entity renames; use a bare shared `Input` with focus styling for borderless draft names.
+- Reuse `EntityComposer.Expand` immediately before `EntityComposer.Close` in task/project composer headers; keep both in the shared header's action row.
 - Keep contact removal and restoration beside Copy contact link in both record
   headers; keep company actions on Overview. Reuse the hidden mutations and
   confirm company contact/email-sync effects.

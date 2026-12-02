@@ -7,9 +7,7 @@ import { TaskComposerPropertyEditor } from '@block-md/component/TaskComposerProp
 import { SimilarTasksSection } from '@block-md/component/TaskDuplicateList';
 import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownShell';
 import { fireAndForget } from '@core/util/fireAndForget';
-import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
 import PaperclipIcon from '@icon/system/regular/paperclip.svg';
-import XIcon from '@icon/system/regular/x.svg';
 import { Property } from '@property';
 import { Modals } from '@property/component/modal';
 import { PropertiesProvider } from '@property/context/PropertiesContext';
@@ -102,16 +100,10 @@ function ContinueInSplit() {
   const composer = useTaskComposer();
   return (
     <Show when={composer.isPopover() && !composer.isTemplateMode()}>
-      <Button
+      <EntityComposer.Expand
         onMouseDown={composer.continueInSplit}
         disabled={composer.isCreating()}
-        tabIndex={-1}
-        tooltip="Continue editing in split"
-        variant="ghost"
-        size="icon-md"
-      >
-        <ArrowsOutIcon class="size-4 shrink-0 pointer-events-none" />
-      </Button>
+      />
     </Show>
   );
 }
@@ -155,16 +147,10 @@ function Close() {
   const composer = useTaskComposer();
   return (
     <Show when={composer.isPopover()}>
-      <Button
+      <EntityComposer.Close
         onMouseDown={composer.close}
         disabled={composer.isSavingTemplate()}
-        tabIndex={-1}
-        tooltip="Close"
-        variant="ghost"
-        size="icon-md"
-      >
-        <XIcon class="size-4 shrink-0 pointer-events-none" />
-      </Button>
+      />
     </Show>
   );
 }

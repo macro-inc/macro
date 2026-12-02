@@ -1,3 +1,5 @@
+import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
+import XIcon from '@icon/system/regular/x.svg';
 import { type JSX, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
 import { Button, type ButtonProps } from './Button';
@@ -21,6 +23,43 @@ function Root(props: SlotProps) {
 function Header(props: SlotProps) {
   const [local, rest] = splitProps(props, ['class']);
   return <div {...rest} class={cn('flex items-center gap-1', local.class)} />;
+}
+
+type HeaderActionProps = Pick<
+  ButtonProps,
+  'disabled' | 'onClick' | 'onMouseDown'
+>;
+
+/** Shared expand action from the task composer header. */
+function Expand(props: HeaderActionProps) {
+  return (
+    <Button
+      {...props}
+      variant="ghost"
+      size="icon-md"
+      tabIndex={-1}
+      aria-label="Continue editing in split"
+      tooltip="Continue editing in split"
+    >
+      <ArrowsOutIcon class="size-4 shrink-0 pointer-events-none" />
+    </Button>
+  );
+}
+
+/** Shared close action from the task composer header. */
+function Close(props: HeaderActionProps) {
+  return (
+    <Button
+      {...props}
+      variant="ghost"
+      size="icon-md"
+      tabIndex={-1}
+      aria-label="Close"
+      tooltip="Close"
+    >
+      <XIcon class="size-4 shrink-0 pointer-events-none" />
+    </Button>
+  );
 }
 
 function Main(props: SlotProps) {
@@ -107,6 +146,8 @@ function Submit(props: ButtonProps & { hasContent: boolean }) {
 export const EntityComposer = {
   Root,
   Header,
+  Expand,
+  Close,
   Main,
   Title,
   Body,

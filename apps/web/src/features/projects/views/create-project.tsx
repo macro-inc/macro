@@ -3,8 +3,6 @@ import type { EditorControls } from '@core/component/LexicalMarkdown/builder/typ
 import { setEditorStateFromMarkdown } from '@core/component/LexicalMarkdown/utils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildStartDateDefaultProperty } from '@entity/extractors-property';
-import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
-import XIcon from '@icon/system/regular/x.svg';
 import { PropertyValuePill } from '@property/component/PropertyValuePill';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
@@ -219,19 +217,6 @@ export function CreateProject(props: {
                   : t('create.projectTemplateEdit')}
               </Button>
             </Show>
-            <Show when={props.onContinueInSplit}>
-              <Button
-                variant="ghost"
-                tabIndex={-1}
-                aria-label="Continue editing in split"
-                tooltip="Continue editing in split"
-                size="icon-md"
-                disabled={fieldsDisabled()}
-                onClick={() => props.onContinueInSplit?.(composer.snapshot())}
-              >
-                <ArrowsOutIcon class="size-4 shrink-0 pointer-events-none" />
-              </Button>
-            </Show>
           </div>
           <Show when={composer.edited()}>
             <Button
@@ -249,17 +234,13 @@ export function CreateProject(props: {
               Clear Draft
             </Button>
           </Show>
-          <Button
-            variant="ghost"
-            tabIndex={-1}
-            aria-label="Close"
-            tooltip="Close"
-            size="icon-md"
-            disabled={pending()}
-            onClick={props.onClose}
-          >
-            <XIcon class="size-4 shrink-0 pointer-events-none" />
-          </Button>
+          <Show when={props.onContinueInSplit}>
+            <EntityComposer.Expand
+              disabled={fieldsDisabled()}
+              onClick={() => props.onContinueInSplit?.(composer.snapshot())}
+            />
+          </Show>
+          <EntityComposer.Close disabled={pending()} onClick={props.onClose} />
         </EntityComposer.Header>
         <EntityComposer.Main class="min-h-28 justify-between">
           <Show when={props.templateEditor}>
