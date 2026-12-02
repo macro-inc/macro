@@ -137,7 +137,7 @@ file = "crates/email/src/inbound/toolset.rs"
 glob = "services/email_*_handler"
 
 [[lambda]]
-glob = "services/user_link_cleanup_handler"
+glob = "services/user_link_cleanup_service"
 
 # kind `provider`: the provider API methods the emulators tell apart, by the
 # name their request logs print.

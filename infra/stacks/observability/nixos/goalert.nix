@@ -18,7 +18,7 @@ let
     partOf = [ "observability-secrets.service" ];
   };
   relayUrl = "http://127.0.0.1:8090/goalert";
-  # services/bots/goalert-bot: posts alerts to Macro Alerts with thread replies and
+  # services/bots_service/goalert-bot: posts alerts to Macro Alerts with thread replies and
   # mentions. The webhook secret follows this prefix in the escalation step URL.
   goalertBotUrl = "https://goalert-bot.macroverse.workers.dev/goalert/";
   # GoAlert's config.Config, applied with `goalert set-config` before every

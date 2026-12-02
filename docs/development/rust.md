@@ -63,7 +63,7 @@ worktree that no longer exists. To build without it, `export RUSTC_WRAPPER=`
 (or point it at `sccache`, which CI uses) after entering the shell.
 
 For deployable Lambda artifacts, use `just build_lambdas` or the relevant
-service's build recipe, e.g. `just services/document_text_extractor/build`.
+service's build recipe, e.g. `just services/document_text_extractor_service/build`.
 Use `just --show <recipe>` to check prerequisites; do not assume all Lambdas
 have the same build requirements.
 

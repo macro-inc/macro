@@ -5,7 +5,7 @@
 //! - control plane ↔ agent: a WebSocket on `GET /v1/computers/{computer_id}/exec`; each
 //!   binary message is one encoded frame.
 //! - agent ↔ guest: a vsock stream to [`GUEST_AGENT_PORT`], where the guest
-//!   agent (`services/firecracker_guest_agent`) listens as root; each frame is
+//!   agent (`services/firecracker_guest_agent_service`) listens as root; each frame is
 //!   preceded by its length as a big-endian `u32` ([`write_frame`],
 //!   [`read_frame`]). Through Firecracker's hybrid vsock, the agent first
 //!   writes `CONNECT 1024\n` on the VM's vsock socket and reads `OK <port>\n`.

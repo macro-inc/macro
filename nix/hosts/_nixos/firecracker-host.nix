@@ -1,5 +1,5 @@
 # Firecracker host for Macro computers: the host agent
-# (services/firecracker_host) restoring computers from golden snapshots in
+# (services/firecracker_host_service) restoring computers from golden snapshots in
 # jailed Firecracker microVMs, one netns each.
 #
 # This module owns the host around the agent: pinned Firecracker + jailer,

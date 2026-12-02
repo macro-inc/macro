@@ -3,7 +3,7 @@
 ## What it is
 
 Part of shared infrastructure: the HTTP client for
-`services/connection_gateway`, pushing best-effort realtime messages
+`services/connection_gateway_service`, pushing best-effort realtime messages
 (invalidation events, channel messages, feature-specific refreshes) to
 connected users.
 
@@ -22,7 +22,7 @@ connected users.
 
 - Owns: the reqwest-based client to the connection gateway and its
   feature-specific convenience methods.
-- Not here: the gateway service itself → `services/connection_gateway`; a
+- Not here: the gateway service itself → `services/connection_gateway_service`; a
   domain port wrapping this client → `crates/connection`.
 
 ## Boundaries

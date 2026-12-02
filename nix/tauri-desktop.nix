@@ -117,7 +117,7 @@
           && !(lib.hasPrefix "apps/web/src/lib/graphql-cache/wasm/" rel)
           && builtins.match "apps/web/src/lib/core/[^/]+/wasm(/.*)?" rel == null
           && !(lib.hasPrefix "packages/lexical-core/node_modules/" rel)
-          && !(lib.hasPrefix "services/lexical-service/node_modules/" rel)
+          && !(lib.hasPrefix "services/lexical_service/node_modules/" rel)
           && !(lib.hasPrefix "packages/loro-mirror/node_modules/" rel)
           && !(lib.hasInfix "/node_modules/" rel)
           && !(lib.hasInfix "/target/" rel)

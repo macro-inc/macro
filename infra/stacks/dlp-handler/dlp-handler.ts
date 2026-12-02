@@ -5,7 +5,7 @@ import { CLOUD_TRAIL_SNS_TOPIC_ARN, stack } from '../../packages/shared';
 
 const LAMBA_BASE_NAME = 'dataloss_prevention_handler';
 const REPO_ROOT = '../../..';
-const HANDLER_BASE = `${REPO_ROOT}/services/${LAMBA_BASE_NAME}`;
+const HANDLER_BASE = `${REPO_ROOT}/services/dataloss_prevention_service`;
 const ZIP_LOCATION = `${REPO_ROOT}/target/lambda/${LAMBA_BASE_NAME}/bootstrap.zip`;
 
 export type EnvVars = {

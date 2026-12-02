@@ -87,7 +87,7 @@ export class NotificationRetention extends pulumi.ComponentResource {
       `${BASE_NAME}-lambda`,
       {
         baseName: BASE_NAME,
-        handlerBase: `${REPO_ROOT}/services/${BASE_NAME}`,
+        handlerBase: `${REPO_ROOT}/services/notification_retention_service`,
         zipLocation: `${REPO_ROOT}/target/lambda/${BASE_NAME}/bootstrap.zip`,
         envVars: {
           DATABASE_URL: databaseUrl,

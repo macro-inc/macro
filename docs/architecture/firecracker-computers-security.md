@@ -1,7 +1,7 @@
 # Firecracker computers: security and isolation
 
 The threat model and isolation design of Macro computers: Firecracker microVMs
-run by the host agent (`services/firecracker_host`,
+run by the host agent (`services/firecracker_host_service`,
 `crates/firecracker_host_api`) from the `nix/macro-box` image. How computers
 work is in [Macro computers](macro-computers.md) and
 [Firecracker computers: the host agent](firecracker-computers.md). The checks

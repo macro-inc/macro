@@ -6,7 +6,7 @@ on:
     branches:
       - main
     paths:
-      - services/analytics-proxy/**
+      - services/analytics_proxy_service/**
       - .github/workflows/deploy-analytics-proxy-dev.yml
   workflow_dispatch: {}
 permissions:
@@ -16,7 +16,7 @@ jobs:
     runs-on: namespace-profile-linux-small;job.priority=50
     defaults:
       run:
-        working-directory: services/analytics-proxy
+        working-directory: services/analytics_proxy_service
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:

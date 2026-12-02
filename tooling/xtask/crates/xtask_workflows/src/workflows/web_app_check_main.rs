@@ -229,12 +229,12 @@ const TYPECHECKS: [(&str, &str, &str); 15] = [
     ),
     (
         "Check Lexical Service Types",
-        "services/lexical-service",
+        "services/lexical_service",
         "bun run check",
     ),
     (
         "Test Lexical Service Endpoints",
-        "services/lexical-service",
+        "services/lexical_service",
         "bun test src",
     ),
     (
@@ -244,7 +244,7 @@ const TYPECHECKS: [(&str, &str, &str); 15] = [
     ),
     (
         "Check Editing Worker",
-        "services/ai-editing-worker",
+        "services/ai_editing_service",
         "bun run type-check",
     ),
     (
@@ -259,7 +259,7 @@ const TYPECHECKS: [(&str, &str, &str); 15] = [
     ),
     (
         "Check MCP ChatGPT Worker",
-        "services/mcp-chatgpt-worker",
+        "services/mcp_chatgpt_service",
         "bun run type-check && bun run test",
     ),
     (
@@ -544,7 +544,7 @@ const DETECT_SCHEMA_CHANGES: &str = indoc::indoc! {r#"
 fn paths_filter() -> Step<Use> {
     let artifact_paths = crate::workflows::web_artifact_paths::yaml_list("  ");
     let static_paths = crate::workflows::web_artifact_paths::yaml_list_without_rust_build("  ");
-    let also_checked = "  - 'services/lexical-service/**'\n  - 'packages/sdk/**'\n  - 'packages/sdk-docs/**'\n  - 'services/ai-editing-worker/**'\n  - 'services/mcp-chatgpt-worker/**'\n  - 'packages/code-mode-sdk/**'\n  - 'packages/muppet/**'\n  - 'packages/teammate/**'\n  - 'packages/starter-agent/**'\n  - 'tooling/scripts/starter-agent-lock.sh'\n  - 'crates/agent_code_mode/SKILL.md'\n  - '.github/actions/setup-reqs-web/**'\n";
+    let also_checked = "  - 'services/lexical_service/**'\n  - 'packages/sdk/**'\n  - 'packages/sdk-docs/**'\n  - 'services/ai_editing_service/**'\n  - 'services/mcp_chatgpt_service/**'\n  - 'packages/code-mode-sdk/**'\n  - 'packages/muppet/**'\n  - 'packages/teammate/**'\n  - 'packages/starter-agent/**'\n  - 'tooling/scripts/starter-agent-lock.sh'\n  - 'crates/agent_code_mode/SKILL.md'\n  - '.github/actions/setup-reqs-web/**'\n";
 
     // `static_should_run` starts Typecheck and Biome, which build no wasm, so
     // the workspace manifests and toolchain are left out of it.
