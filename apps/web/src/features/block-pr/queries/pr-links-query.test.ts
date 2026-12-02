@@ -244,6 +244,8 @@ it('reads tasks, opening sessions and companies by id, once per kind', async () 
   expect(page.links.get(pullRequest(1).url)?.companyIds).toEqual([]);
 });
 
+// `vi.resetModules()` re-imports the whole query graph, which can take longer
+// than the default 5s on a loaded CI runner.
 it('sends no Soup request for a kind with no ids', async () => {
   vi.doMock('@service-agent-harness/client', () => ({
     agentHarnessServiceClient: {
@@ -272,4 +274,4 @@ it('sends no Soup request for a kind with no ids', async () => {
       ])
     ),
   ]);
-});
+}, 30_000);

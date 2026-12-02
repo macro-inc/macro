@@ -1,3 +1,4 @@
+import { PLAN_BY_TIER } from '@app/features/paywall/plans';
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowRight from '@icon/system/regular/arrow-right.svg';
@@ -73,13 +74,25 @@ export function ModelSelectionList(props: {
       .slice(0, 5)
       .flatMap((id) => catalog().find((model) => model.id === id) ?? []);
   };
-  const suggested = () => {
+  const suggestedCandidates = () => {
     const recentIds = new Set(recent().map((model) => model.id));
-    return filtered()
-      .suggested.filter(
-        (model) => model.id !== auto()?.id && !recentIds.has(model.id)
-      )
+    return filtered().suggested.filter(
+      (model) => model.id !== auto()?.id && !recentIds.has(model.id)
+    );
+  };
+  // Models the plan locks get their own section, below what the user can run.
+  const suggested = () =>
+    suggestedCandidates()
+      .filter((model) => !model.locked)
       .slice(0, 5);
+  const planModels = () =>
+    suggestedCandidates()
+      .filter((model) => model.locked)
+      .slice(0, 5);
+  // The paywall replaces the selector; the model stays as it was.
+  const upgrade = (id?: string) => {
+    nav.changeOpen(false);
+    state.onUpgrade?.(id);
   };
   const agentModels = createMemo(() =>
     modelSelection(state.models, [], nav.query(), true)
@@ -130,6 +143,12 @@ export function ModelSelectionList(props: {
   };
   const pickModel = (id: string, override = false) => {
     if (state.disabled || (!override && state.suggestedDisabled)) return;
+    const options = override ? state.models : catalog();
+    if (options.find((model) => model.id === id)?.locked) {
+      // The paywall replaces the selector; the model stays as it was.
+      upgrade(id);
+      return;
+    }
     finishPick(
       (override ? state.onModel : (state.onSuggestedModel ?? state.onModel))(id)
     );
@@ -409,6 +428,39 @@ export function ModelSelectionList(props: {
                             ? state.model
                             : undefined
                         }
+                        disabled={state.disabled || state.suggestedDisabled}
+                        onPick={pickModel}
+                      />
+                    </ModelSelectionSection>
+                  </Show>
+                  <Show when={planModels().length}>
+                    <ModelSelectionSection
+                      title={t('agentControls.planModels', {
+                        plan: PLAN_BY_TIER.premium.name,
+                      })}
+                      mobile={props.mobile}
+                      action={
+                        <Button
+                          variant="link"
+                          size="xs"
+                          class={cn(
+                            'h-4 min-h-0 gap-0.5 p-0 leading-4 touch:min-h-0 not-data-disabled:hover:no-underline',
+                            props.mobile && 'h-5 text-sm leading-5'
+                          )}
+                          disabled={state.disabled}
+                          onClick={() => upgrade()}
+                        >
+                          {t('agentControls.upgrade')}
+                          <ArrowRight
+                            aria-hidden="true"
+                            class="size-3.5 shrink-0"
+                          />
+                        </Button>
+                      }
+                    >
+                      <ModelRows
+                        models={planModels()}
+                        mobile={props.mobile}
                         disabled={state.disabled || state.suggestedDisabled}
                         onPick={pickModel}
                       />

@@ -25,6 +25,14 @@ export default defineConfig({
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: false,
   },
-  // The fixture mounts the desktop composer; the phone composer is not covered.
-  projects: [{ name: 'desktop', use: { ...devices['Desktop Chrome'] } }],
+  // Phones float the composer into the fixture's bottom chrome; only the
+  // model selector's locked models run there.
+  projects: [
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'phone',
+      testMatch: 'locked-models.browser.e2e.ts',
+      use: { ...devices['Pixel 7'] },
+    },
+  ],
 });

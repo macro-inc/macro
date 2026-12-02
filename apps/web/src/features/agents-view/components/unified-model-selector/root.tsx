@@ -37,6 +37,9 @@ export type UnifiedModelSelectorState = {
   speedValue?: string;
   onModel: (model: string) => SelectorActionResult;
   onSuggestedModel?: (model: string) => SelectorActionResult;
+  /** Upgrade was asked for: a `locked` model chosen (its id), or the
+   * selector's own Upgrade action (no id). */
+  onUpgrade?: (model?: string) => void;
   onAgent?: (agent: RosterAgent) => SelectorActionResult;
   onConnect?: (agent: RosterAgent) => void;
   onCreate?: () => void;

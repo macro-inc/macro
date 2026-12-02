@@ -32,6 +32,7 @@ vi.mock('./home-view-context', () => ({
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'viewer-1',
   useHasPermission: () => () => false,
+  useLicenseStatus: () => () => 'active',
 }));
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanelOrThrow: () => ({ handle: { replace: mocks.replace } }),
