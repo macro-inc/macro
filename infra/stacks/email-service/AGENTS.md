@@ -51,8 +51,9 @@ attachment storage, and Redis. Runtime code lives in `services/email_service`.
   lets Tauri's native HTTP client (`platformFetch`) fetch attachments under its
   existing `https://*.macro.com` scope without a native app release.
 - `services/email_service` reads `EMAIL_SERVICE_CLOUDFRONT_DISTRIBUTION_URL`
-  from Doppler (`email-service` project). Keep Doppler pointing at the aliased
-  `https://email-attachments[-dev].macro.com` URL after deploying the alias.
+  from Doppler (`email-service` project). After deploying the alias, update
+  Doppler to `https://email-attachments[-dev].macro.com` (no trailing slash)
+  and roll `email-service` ECS tasks so `APP_SECRETS_JSON` picks up the new URL.
 
 ## Checks
 

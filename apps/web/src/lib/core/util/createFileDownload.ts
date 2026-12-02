@@ -193,13 +193,14 @@ export function createFileDownload(
   };
 
   let readyNoticeOpen = false;
-  const handOffFromNotice = async (
-    nextAction: 'save' | 'share',
-    notice: number
-  ) => {
-    await handOff(nextAction);
-    toast.dismiss(notice);
+  let readyNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearReadyNoticeTimer = () => {
+    if (readyNoticeTimer !== undefined) {
+      clearTimeout(readyNoticeTimer);
+      readyNoticeTimer = undefined;
+    }
   };
+  onCleanup(clearReadyNoticeTimer);
 
   const handOffWhenReady = async (nextAction: 'save' | 'share') => {
     const usesWebShare =
@@ -223,31 +224,60 @@ export function createFileDownload(
           return;
         }
         const { onClosed } = options.readyNotice;
-        readyNoticeOpen = true;
+        let dismissed = false;
+        let handOffStarted = false;
+        const finishReadyNotice = () => {
+          if (dismissed) return;
+          dismissed = true;
+          readyNoticeOpen = false;
+          clearReadyNoticeTimer();
+          onClosed();
+        };
         const notice = toast.custom(
           {
             title,
             actions: [
               {
                 label: nextAction === 'share' ? 'Share' : 'Save file',
-                // The tap's own activation reaches the share sheet before
-                // the handler's first await.
-                onClick: () =>
+                // Start the share call synchronously inside the tap's user
+                // activation, then dismiss the notice without tearing down the
+                // controller while the OS share sheet is open.
+                onClick: () => {
+                  if (handOffStarted) return;
+                  handOffStarted = true;
+                  clearReadyNoticeTimer();
                   fireAndForget(
-                    handOffFromNotice(nextAction, notice),
+                    (async () => {
+                      try {
+                        await handOff(nextAction);
+                      } finally {
+                        finishReadyNotice();
+                      }
+                    })(),
                     'file-download'
-                  ),
+                  );
+                  toast.dismiss(notice);
+                },
               },
             ],
           },
           {
-            duration: READY_NOTICE_MS,
+            // Opt out of the single transient mobile toast slot so passing
+            // notices cannot evict the prompt and discard the prepared file.
+            persistent: true,
             onDismiss: () => {
-              readyNoticeOpen = false;
-              onClosed();
+              clearReadyNoticeTimer();
+              if (!handOffStarted) finishReadyNotice();
             },
           }
         );
+        if (!dismissed) {
+          readyNoticeOpen = true;
+          readyNoticeTimer = setTimeout(
+            () => toast.dismiss(notice),
+            READY_NOTICE_MS
+          );
+        }
         return;
       }
     }

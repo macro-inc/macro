@@ -28,6 +28,7 @@ export function emailAttachmentDownloadSource(
         getEmailAttachmentDownloadUrl(attachment.db_id)
       );
       if (url.isErr()) return err(url.error);
+      signal.throwIfAborted();
       const blob = await fetchPresignedBlobWithProgress(url.value, onProgress, {
         signal,
       });

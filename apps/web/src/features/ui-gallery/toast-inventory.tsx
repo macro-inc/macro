@@ -882,7 +882,7 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     }),
   },
   {
-    name: 'File download failed',
+    name: 'Unable to download file',
     category: 'File transfer',
     source: 'lib/core/util/createFileDownload.ts',
     trigger:
