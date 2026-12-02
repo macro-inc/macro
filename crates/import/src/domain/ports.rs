@@ -1847,14 +1847,15 @@ pub struct StaleCopy {
 /// renewal carried over), with a recorded fingerprint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StaleCopyOutcome {
-    /// The copy was as the import made it and is removed.
-    Removed,
+    /// The copy was as the import made it and is in its owner's trash,
+    /// whole: they can restore it, and the trash's expiry purges it.
+    Trashed,
     /// Not provably as the import made it: the owner renamed, moved,
     /// trashed or saved it again, or it is a Doc (whose body may have been
     /// edited). It is theirs now and is kept for good.
     Kept,
-    /// No document has the id (not created, or not yet): content stored
-    /// under it is nobody's, and the copy stays a candidate.
+    /// No document has the id (not created, or not yet): the copy stays a
+    /// candidate until its reservation is an hour old.
     Absent,
     /// Not resolvable now (no committed replacement yet, or the run is
     /// another attempt's): left as it is.
@@ -1939,11 +1940,6 @@ pub trait DriveImportWriter: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         id: Uuid,
     ) -> anyhow::Result<DriveTarget>;
-
-    /// Delete markdown content stored under `id` for a document that no
-    /// longer exists. Called only once the import's fenced cleanup confirmed
-    /// that no document holds `id` and the item is still this attempt's.
-    async fn delete_orphaned_content(&self, id: Uuid) -> anyhow::Result<()>;
 
     /// The name a copy of Drive item `name` is created with: as it is for a
     /// Doc (`file_type` `None`), without the file type's extension for a

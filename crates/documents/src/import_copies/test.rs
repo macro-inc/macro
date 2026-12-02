@@ -185,8 +185,8 @@ async fn only_a_copy_as_the_import_made_it_is_deleted(pool: PgPool) {
         );
     }
     let imported = content_sha(IMPORTED);
-    let delete = async |transaction: &mut Transaction<'static, Postgres>, copy, owner: &str| {
-        delete_copy(transaction, copy, owner, "Launch plan", None, &imported)
+    let trash = async |transaction: &mut Transaction<'static, Postgres>, copy, owner: &str| {
+        trash_copy(transaction, copy, owner, "Launch plan", None, &imported)
             .await
             .unwrap()
     };
@@ -194,17 +194,17 @@ async fn only_a_copy_as_the_import_made_it_is_deleted(pool: PgPool) {
     // Doc, Pending or Ready (its body may have been edited).
     for copy in [trashed, renamed, moved, saved, pending_doc, published_doc] {
         assert_eq!(
-            delete(&mut transaction, copy, &owner).await,
+            trash(&mut transaction, copy, &owner).await,
             CopyRemoval::Touched
         );
     }
     assert_eq!(
-        delete(&mut transaction, theirs, &owner).await,
+        trash(&mut transaction, theirs, &owner).await,
         CopyRemoval::Touched
     );
     // Kept: a file whose only version is not made from the import's bytes.
     assert_eq!(
-        delete_copy(
+        trash_copy(
             &mut transaction,
             untouched,
             &owner,
@@ -216,22 +216,22 @@ async fn only_a_copy_as_the_import_made_it_is_deleted(pool: PgPool) {
         .unwrap(),
         CopyRemoval::Touched
     );
-    // Removed: a Pending file as made, and one the finalizer made Ready.
+    // Trashed: a Pending file as made, and one the finalizer made Ready.
     assert_eq!(
-        delete(&mut transaction, untouched, &owner).await,
-        CopyRemoval::Deleted
+        trash(&mut transaction, untouched, &owner).await,
+        CopyRemoval::Trashed
     );
     assert_eq!(
-        delete(&mut transaction, finalized_file, &owner).await,
-        CopyRemoval::Deleted
+        trash(&mut transaction, finalized_file, &owner).await,
+        CopyRemoval::Trashed
     );
     assert_eq!(
-        delete(&mut transaction, missing, &owner).await,
+        trash(&mut transaction, missing, &owner).await,
         CopyRemoval::Missing
     );
     // A copy filed in a folder is removed against that folder.
     assert_eq!(
-        delete_copy(
+        trash_copy(
             &mut transaction,
             moved,
             &owner,
@@ -241,15 +241,26 @@ async fn only_a_copy_as_the_import_made_it_is_deleted(pool: PgPool) {
         )
         .await
         .unwrap(),
-        CopyRemoval::Deleted
+        CopyRemoval::Trashed
     );
     transaction.commit().await.unwrap();
     for gone in [untouched, finalized_file, moved] {
-        assert_eq!(state(&pool, gone).await, None);
+        let row = test_support::read(&pool, gone).await.unwrap().unwrap();
+        assert!(row.trashed, "in the owner's trash, whole");
     }
-    for kept in [theirs, trashed, renamed, saved, pending_doc, published_doc] {
-        assert!(state(&pool, kept).await.is_some());
+    for kept in [theirs, renamed, saved, pending_doc, published_doc] {
+        let row = test_support::read(&pool, kept).await.unwrap().unwrap();
+        assert!(!row.trashed);
     }
+    // A trashed copy is restored like any trashed document.
+    test_support::restore(&pool, untouched).await.unwrap();
+    assert!(
+        !test_support::read(&pool, untouched)
+            .await
+            .unwrap()
+            .unwrap()
+            .trashed
+    );
 }
 
 #[sqlx::test(
@@ -272,7 +283,7 @@ async fn nothing_changes_when_the_callers_transaction_rolls_back(pool: PgPool) {
         .unwrap()
     );
     assert_eq!(
-        delete_copy(
+        trash_copy(
             &mut transaction,
             doomed,
             &owner,
@@ -282,12 +293,18 @@ async fn nothing_changes_when_the_callers_transaction_rolls_back(pool: PgPool) {
         )
         .await
         .unwrap(),
-        CopyRemoval::Deleted
+        CopyRemoval::Trashed
     );
     transaction.rollback().await.unwrap();
     assert_eq!(
         state(&pool, copy).await.unwrap().0.as_deref(),
         Some("pending")
     );
-    assert!(state(&pool, doomed).await.is_some());
+    assert!(
+        !test_support::read(&pool, doomed)
+            .await
+            .unwrap()
+            .unwrap()
+            .trashed
+    );
 }

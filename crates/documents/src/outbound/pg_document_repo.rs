@@ -386,7 +386,8 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
     }
 
     // pg_released_attachments::trash restates these writes, set-based, for
-    // email attachments whose mail is gone; change the two together.
+    // email attachments whose mail is gone, and import_copies::trash_copy
+    // for one stale import copy; change the three together.
     #[tracing::instrument(err, skip(self))]
     async fn soft_delete_document(&self, document_id: &str) -> Result<(), Self::Err> {
         let mut transaction = self.pool.begin().await?;

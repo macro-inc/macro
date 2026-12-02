@@ -314,9 +314,14 @@ impl<S: ApiConnectionsService> Session<S> {
             if rate_limited(response.status, response.body.as_bytes(), self.provider)
                 || graphql_limited
             {
-                if attempt == 4 && response.status == StatusCode::TOO_MANY_REQUESTS {
-                    // Out of retries: the window still applies to every other
-                    // request on this account, with the same fallback.
+                // Never immediately retry a rate error, including Linear's
+                // 200 rate error. Out of retries, a quota's window still
+                // applies to every other request on this account, with the
+                // same fallback.
+                if attempt < 4
+                    || graphql_limited
+                    || quota_limited(response.status, response.body.as_bytes(), self.provider)
+                {
                     self.pacer
                         .hold(
                             response
@@ -327,16 +332,6 @@ impl<S: ApiConnectionsService> Session<S> {
                         .await;
                 }
                 if attempt < 4 {
-                    // Never immediately retry a rate error, including
-                    // Linear's 200 rate error.
-                    self.pacer
-                        .hold(
-                            response
-                                .retry_after()
-                                .or_else(|| self.limits.reset(&response.headers))
-                                .unwrap_or_else(|| backoff(attempt, self.provider)),
-                        )
-                        .await;
                     continue;
                 }
             } else if response.status.is_success() {
@@ -402,7 +397,9 @@ impl<S: ApiConnectionsService> Session<S> {
                 });
             }
             if rate_limited(response.status, &response.body, self.provider) {
-                if attempt < 4 {
+                // As in `read`: out of retries, a quota's window still holds
+                // the account.
+                if attempt < 4 || quota_limited(response.status, &response.body, self.provider) {
                     self.pacer
                         .hold(
                             response
@@ -411,6 +408,8 @@ impl<S: ApiConnectionsService> Session<S> {
                                 .unwrap_or_else(|| backoff(attempt, self.provider)),
                         )
                         .await;
+                }
+                if attempt < 4 {
                     continue;
                 }
             } else if response.status.is_success() {
@@ -486,6 +485,13 @@ fn rate_limited(status: StatusCode, body: &[u8], provider: Provider) -> bool {
                     GoogleReason::UserRateLimit | GoogleReason::RateLimit
                 )
             }))
+}
+
+/// Whether a rate-limited answer is a quota (429, Google's 403 rate
+/// limits), whose wait binds the account even after the last retry; a 5xx
+/// is an outage, not a quota.
+fn quota_limited(status: StatusCode, body: &[u8], provider: Provider) -> bool {
+    rate_limited(status, body, provider) && !status.is_server_error()
 }
 
 /// Exponential backoff, jittered by up to a second for Google as its backoff

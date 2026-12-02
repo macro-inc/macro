@@ -134,3 +134,61 @@ pub async fn finalize_upload(pool: &PgPool, id: Uuid) -> Result<(), sqlx::Error>
     .await?;
     Ok(())
 }
+
+/// Highlight a passage of PDF document `id` as `owner`, through the writer
+/// the PDF viewer's highlight uses (an anchor and its rectangles), returning
+/// the anchor's id.
+pub async fn highlight(pool: &PgPool, id: Uuid, owner: &str) -> anyhow::Result<Uuid> {
+    use model::annotations::create::{
+        CreateUnthreadedAnchorRequest, CreateUnthreadedPdfAnchorRequest, PdfHighlightAnchorRequest,
+        PdfHighlightRectAnchorRequest,
+    };
+    let anchor = Uuid::now_v7();
+    macro_db_client::annotations::create_anchor::create_unthreaded_anchor(
+        pool,
+        owner,
+        &id.to_string(),
+        CreateUnthreadedAnchorRequest::Pdf(CreateUnthreadedPdfAnchorRequest::Highlight(
+            PdfHighlightAnchorRequest {
+                uuid: Some(anchor),
+                page: 1,
+                red: 255,
+                green: 230,
+                blue: 0,
+                alpha: 0.4,
+                highlight_type: model::annotations::HighlightType::Highlight,
+                text: "a passage".to_owned(),
+                page_viewport_width: 612.0,
+                page_viewport_height: 792.0,
+                highlight_rects: vec![PdfHighlightRectAnchorRequest {
+                    top: 100.0,
+                    left: 72.0,
+                    width: 200.0,
+                    height: 14.0,
+                }],
+            },
+        )),
+    )
+    .await?;
+    Ok(anchor)
+}
+
+/// Whether highlight `anchor` is still saved, with its rectangles.
+pub async fn highlight_saved(pool: &PgPool, anchor: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT EXISTS (SELECT 1 FROM "PdfHighlightAnchor" WHERE uuid = $1)
+           AND EXISTS (SELECT 1 FROM "PdfHighlightRect" WHERE "pdfHighlightAnchorId" = $1)
+           AS "saved!"
+        "#,
+        anchor,
+    )
+    .fetch_one(pool)
+    .await
+}
+
+/// Restore document `id` from its owner's trash, as their restore does.
+pub async fn restore(pool: &PgPool, id: Uuid) -> anyhow::Result<()> {
+    macro_db_client::document::revert_delete::revert_delete_document(pool, &id.to_string(), None)
+        .await
+}

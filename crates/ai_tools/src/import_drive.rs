@@ -216,15 +216,6 @@ impl DriveImportWriter for DriveDocumentWriter {
         })
     }
 
-    #[tracing::instrument(name = "import.drive.delete_orphaned_content", skip_all, fields(document_id = %id), err)]
-    async fn delete_orphaned_content(&self, id: Uuid) -> anyhow::Result<()> {
-        let key = id.to_string();
-        if self.sync.exists(&key).await? {
-            self.sync.delete(&key).await?;
-        }
-        Ok(())
-    }
-
     fn copy_name(&self, name: &str, file_type: Option<FileType>) -> String {
         match file_type {
             Some(file_type) => without_extension(name, file_type.as_str()).to_owned(),

@@ -1403,10 +1403,13 @@ impl PgImportRepo {
 /// (a committed replacement), the copy is linked by no row, and it is one of
 /// the row's earlier generations (not the latest) or a copy a renewal carried
 /// over (`stale_copy`), with the fingerprint recorded when it was reserved.
-/// The document goes only while it is as the import made it
-/// (`import_copies::delete_copy`: same name and folder, a Doc still Pending);
-/// a copy the owner touched is kept for good (`stale_copy_kept`). A copy not
-/// created (yet) stays a candidate. Any other case waits.
+/// Only a file, with the digest of its bytes in the fingerprint, can go,
+/// and only to its owner's trash, while the documents crate proves it is as
+/// the import made it (`import_copies::trash_copy`: under the document's row
+/// lock, same name and folder, untrashed, one version of those bytes). A Doc,
+/// a copy without a digest, or one not proven untouched is kept for good
+/// (`stale_copy_kept`). A copy not created (yet) stays a candidate until its
+/// reservation is an hour old. Any other case waits.
 async fn resolve_stale_copy_in(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     user: &MacroUserIdStr<'static>,
@@ -1460,7 +1463,7 @@ async fn resolve_stale_copy_in(
     };
     let fingerprint: CopyFingerprint = serde_json::from_value(candidate.fingerprint)?;
     let removal = match &fingerprint.content {
-        Some(content) => import_copies::delete_copy(
+        Some(content) => import_copies::trash_copy(
             tx,
             document,
             user.as_ref(),
@@ -1484,10 +1487,10 @@ async fn resolve_stale_copy_in(
         }
     };
     Ok(match removal {
-        import_copies::CopyRemoval::Deleted => {
+        import_copies::CopyRemoval::Trashed => {
             settle_stale_marker(tx, row, &candidate.kind, &candidate.object, document, false)
                 .await?;
-            StaleCopyOutcome::Removed
+            StaleCopyOutcome::Trashed
         }
         import_copies::CopyRemoval::Touched => {
             settle_stale_marker(tx, row, &candidate.kind, &candidate.object, document, true)

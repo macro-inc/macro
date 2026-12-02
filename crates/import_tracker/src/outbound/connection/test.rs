@@ -636,6 +636,105 @@ async fn google_quota_still_exhausted_after_every_retry_is_typed_rate_limited() 
     );
 }
 
+/// The last quota answer of a download that gave up still holds the
+/// account: the next request waits for its `Retry-After`, for a 429 and for
+/// both of Google's 403 rate limits.
+#[tokio::test(start_paused = true)]
+async fn a_final_quota_answer_on_a_download_still_holds_the_account() {
+    for (status, reason) in [
+        (StatusCode::TOO_MANY_REQUESTS, "rateLimitExceeded"),
+        (StatusCode::FORBIDDEN, "rateLimitExceeded"),
+        (StatusCode::FORBIDDEN, "userRateLimitExceeded"),
+    ] {
+        let mut limited = bytes(
+            status,
+            format!(
+                r#"{{"error":{{"code":{},"errors":[{{"domain":"usageLimits","reason":"{reason}"}}]}}}}"#,
+                status.as_u16()
+            )
+            .as_bytes(),
+            "application/json",
+        );
+        limited
+            .headers
+            .insert(http::header::RETRY_AFTER, "40".parse().unwrap());
+        let fake = FakeConnectors::new()
+            .with_catalog_app("google_drive")
+            .with_connection(
+                &support::user(),
+                FakeConnection::app("google_drive").answering_in_turn(
+                    std::iter::repeat_n(limited, 5).chain([bytes(
+                        StatusCode::OK,
+                        br#"{"size":"1"}"#,
+                        "application/json",
+                    )]),
+                ),
+            );
+        let connections =
+            Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
+        let session = connections.open(&support::user()).await.unwrap();
+
+        assert!(
+            session
+                .read_bytes(
+                    "https://www.googleapis.com/drive/v3/files/f1?alt=media",
+                    "*/*",
+                    1024,
+                )
+                .await
+                .is_err(),
+            "{status} {reason}"
+        );
+        let gave_up = Instant::now();
+        session
+            .read(
+                Method::GET,
+                "https://www.googleapis.com/drive/v3/files/f2",
+                None,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            Instant::now() - gave_up,
+            Duration::from_secs(40),
+            "{status} {reason}"
+        );
+    }
+}
+
+/// The same on the JSON path for Google's 403 rate limits.
+#[tokio::test(start_paused = true)]
+async fn a_final_google_403_rate_limit_on_a_read_still_holds_the_account() {
+    let mut limited = bytes(
+        StatusCode::FORBIDDEN,
+        br#"{"error":{"code":403,"errors":[{"domain":"usageLimits","reason":"userRateLimitExceeded"}]}}"#,
+        "application/json",
+    );
+    limited
+        .headers
+        .insert(http::header::RETRY_AFTER, "40".parse().unwrap());
+    let fake = FakeConnectors::new()
+        .with_catalog_app("google_drive")
+        .with_connection(
+            &support::user(),
+            FakeConnection::app("google_drive").answering_in_turn(
+                std::iter::repeat_n(limited, 5).chain([bytes(
+                    StatusCode::OK,
+                    br#"{"files":[]}"#,
+                    "application/json",
+                )]),
+            ),
+        );
+    let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
+    let session = connections.open(&support::user()).await.unwrap();
+    let url = "https://www.googleapis.com/drive/v3/files";
+
+    assert!(session.read(Method::GET, url, None).await.is_err());
+    let gave_up = Instant::now();
+    session.read(Method::GET, url, None).await.unwrap();
+    assert_eq!(Instant::now() - gave_up, Duration::from_secs(40));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_google_failure_keeps_none_of_googles_text() {
     let failing = bytes(

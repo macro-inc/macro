@@ -95,12 +95,21 @@ async fn generation(pool: &PgPool, row: Uuid, object: &str) -> Uuid {
     .unwrap()
 }
 
+/// Whether document `id` is in its owner's trash (a trashed stale copy).
+async fn in_trash(pool: &PgPool, id: Uuid) -> bool {
+    documents::import_copies::test_support::read(pool, id)
+        .await
+        .unwrap()
+        .is_some_and(|row| row.trashed)
+}
+
+/// 1 when document `id` exists outside the trash (visible to its owner).
 async fn document_rows(pool: &PgPool, id: Uuid) -> i64 {
     i64::from(
         documents::import_copies::test_support::read(pool, id)
             .await
             .unwrap()
-            .is_some(),
+            .is_some_and(|row| !row.trashed),
     )
 }
 
@@ -481,7 +490,7 @@ async fn a_retry_by_the_same_process_fences_the_writer_it_replaced(pool: PgPool)
     assert_eq!(status, "imported");
     assert_eq!(entity, Some(second.to_string()));
     assert!(writer.documents.lock().unwrap()[&second].ready);
-    assert_eq!(document_rows(&pool, first).await, 0);
+    assert!(in_trash(&pool, first).await);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -629,14 +638,14 @@ fn ready_named(writer: &Macro, name: &str) -> Vec<Uuid> {
         .collect()
 }
 
-/// The live copies named `name` and whether each is Ready.
+/// The live (untrashed) copies named `name` and whether each is Ready.
 fn copies_named(writer: &Macro, name: &str) -> Vec<(Uuid, bool)> {
     writer
         .documents
         .lock()
         .unwrap()
         .iter()
-        .filter(|(_, made)| made.name == name)
+        .filter(|(_, made)| made.name == name && !made.trashed)
         .map(|(id, made)| (*id, made.ready))
         .collect()
 }
@@ -666,7 +675,7 @@ async fn a_file_the_upload_finalizer_made_ready_first_is_still_imported(pool: Pg
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_copy_made_after_the_adopter_finished_is_removed_by_its_own_writer(pool: PgPool) {
+async fn a_copy_made_after_the_adopter_finished_is_trashed_by_its_own_writer(pool: PgPool) {
     let owner = teammate(&pool, "drive-late-copy", Uuid::now_v7()).await;
     let reader = Arc::new(reader());
     let writer = Arc::new(Macro::default());
@@ -704,7 +713,7 @@ async fn a_copy_made_after_the_adopter_finished_is_removed_by_its_own_writer(poo
     let second = generation(&pool, row, "generation:1").await;
     assert_eq!(status, "imported");
     assert_eq!(entity, Some(second.to_string()));
-    assert_eq!(document_rows(&pool, first).await, 0);
+    assert!(in_trash(&pool, first).await);
     assert_eq!(copies_named(&writer, "Brief.pdf"), vec![(second, true)]);
 }
 
@@ -736,7 +745,8 @@ async fn a_doc_left_by_a_writer_that_died_after_creating_it_is_kept(pool: PgPool
         .unwrap();
     b_read.reached.notified().await;
 
-    // A creates its copy after B's cleanup, then dies.
+    // A creates its copy, and stores its body, after B's cleanup found
+    // that generation absent; then A dies.
     *writer.stop_after_create.lock().unwrap() = Some(("Launch plan".into(), a_shutdown.clone()));
     a_create.release.notify_one();
     a_jobs.close();
@@ -756,6 +766,10 @@ async fn a_doc_left_by_a_writer_that_died_after_creating_it_is_kept(pool: PgPool
     assert_eq!(status, "imported");
     assert_eq!(entity, Some(second.to_string()));
     assert_eq!(document_rows(&pool, first).await, 1);
+    // Nothing stored under its id was touched: its body is still there.
+    let made = writer.documents.lock().unwrap()[&first].clone();
+    assert!(made.stored && !made.trashed);
+    assert!(!writer.orphans.lock().unwrap().contains(&first));
     assert_eq!(ready_named(&writer, "Launch plan"), vec![second]);
 }
 
@@ -807,7 +821,7 @@ async fn leave_a_late_copy(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_late_copy_after_its_review_finished_is_removed_later(pool: PgPool) {
+async fn a_late_copy_after_its_review_finished_is_trashed_later(pool: PgPool) {
     for cleanup in [
         LateCleanup::LaterReview,
         LateCleanup::Reaper,
@@ -879,10 +893,9 @@ async fn a_late_copy_after_its_review_finished_is_removed_later(pool: PgPool) {
         }
         writer.refresh().await;
 
-        assert_eq!(
-            document_rows(&pool, late).await,
-            0,
-            "{cleanup:?}: A's copy is gone"
+        assert!(
+            in_trash(&pool, late).await,
+            "{cleanup:?}: A's copy is in the trash"
         );
         let (_, status, entity) = ledger_row(&pool, &owner, BRIEF).await;
         assert_eq!(status, "imported", "{cleanup:?}");
@@ -928,6 +941,44 @@ async fn a_copy_the_owner_renamed_or_moved_is_never_removed(pool: PgPool) {
         .await
         .unwrap();
     assert!(again.iter().all(|copy| copy.document != late), "{again:?}");
+    let _ = writer;
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_trashed_late_pdf_keeps_its_highlights_and_can_be_restored(pool: PgPool) {
+    let (owner, _reader, writer, b) = leave_a_late_copy(&pool, "drive-late-highlight").await;
+    let (row, _, _) = ledger_row(&pool, &owner, BRIEF).await;
+    let late = generation(&pool, row, "").await;
+    // The finalizer makes A's late upload Ready, and the owner highlights a
+    // passage in it: an edit that adds no version.
+    documents::import_copies::test_support::finalize_upload(&pool, late)
+        .await
+        .unwrap();
+    let highlight = documents::import_copies::test_support::highlight(&pool, late, owner.as_ref())
+        .await
+        .unwrap();
+
+    b.sweep_round().await;
+
+    assert!(
+        in_trash(&pool, late).await,
+        "the stale copy is in the trash"
+    );
+    assert!(
+        documents::import_copies::test_support::highlight_saved(&pool, highlight)
+            .await
+            .unwrap(),
+        "its highlight and rectangle are kept"
+    );
+    documents::import_copies::test_support::restore(&pool, late)
+        .await
+        .unwrap();
+    assert!(!in_trash(&pool, late).await, "the owner restores it");
+    assert!(
+        documents::import_copies::test_support::highlight_saved(&pool, highlight)
+            .await
+            .unwrap()
+    );
     let _ = writer;
 }
 
@@ -993,10 +1044,9 @@ async fn a_reaper_round_reaches_a_stale_copy_behind_a_batch_of_copies_that_must_
 
     b.sweep_round().await;
 
-    assert_eq!(
-        document_rows(&pool, late).await,
-        0,
-        "one round removes the copy behind them"
+    assert!(
+        in_trash(&pool, late).await,
+        "one round trashes the copy behind them"
     );
     let _ = writer;
 }

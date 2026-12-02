@@ -54,7 +54,7 @@ where
         };
         // Stale copies an earlier write left (a writer that lost its run
         // and created its copy late) are resolved first.
-        self.sweep_stale(user, attempt, &drive).await;
+        self.sweep_stale(user, attempt).await;
         let todo = parent_first(todo, &by_id);
         let ids: Vec<Uuid> = todo.iter().map(|row| row.id).collect();
         let mut state = WriteState {
@@ -178,7 +178,7 @@ where
             }
         }
         if !control.handed_over() {
-            self.sweep_stale(user, attempt, &drive).await;
+            self.sweep_stale(user, attempt).await;
         }
         let span = tracing::Span::current();
         span.record("written", written);
@@ -262,7 +262,7 @@ where
         if target == DriveTarget::Complete || target == DriveTarget::Stored {
             let publish = target == DriveTarget::Stored;
             if self
-                .publish_copy(user, row, id, publish, &older, state, drive)
+                .publish_copy(user, row, id, publish, &older, state)
                 .await?
             {
                 return Ok(CopyTarget::Settled(id));
@@ -298,10 +298,6 @@ where
     /// replaced (`superseded`), fenced the same way. `false` when the copy
     /// could not be settled as it stands. A superseded attempt stops the
     /// write and changes nothing.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the write state and Drive handles travel with each copy"
-    )]
     async fn publish_copy(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -310,7 +306,6 @@ where
         publish: bool,
         superseded: &[Uuid],
         state: &WriteState<'_>,
-        drive: &super::super::DriveImport,
     ) -> Result<bool> {
         let copy = DriveCopy {
             row: row.id,
@@ -345,7 +340,7 @@ where
                 .remove_superseded_drive_copy(user, state.attempt, row.id, *old)
                 .await
             {
-                Ok(outcome) => self.after_stale(*old, outcome, drive).await,
+                Ok(outcome) => Self::after_stale(*old, outcome),
                 Err(error) => {
                     tracing::warn!(error = %error, document_id = %old, "a superseded Drive copy was left in place");
                 }
@@ -365,7 +360,6 @@ where
         row: &ImportEntity,
         id: Uuid,
         state: &WriteState<'_>,
-        drive: &super::super::DriveImport,
     ) -> Result<()> {
         if self
             .repo
@@ -375,40 +369,23 @@ where
             return Ok(());
         }
         let outcome = self.repo.discard_stale_drive_copy(user, row.id, id).await?;
-        self.after_stale(id, outcome, drive).await;
+        Self::after_stale(id, outcome);
         state.control.superseded();
         Err(ImportError::NotReady(SUPERSEDED))
     }
 
-    /// Content stored under `document` belongs to no document once the
-    /// stale copy is removed or was never created (no generation reuses an
-    /// id), so it goes too. Best effort.
-    async fn after_stale(
-        &self,
-        document: Uuid,
-        outcome: StaleCopyOutcome,
-        drive: &super::super::DriveImport,
-    ) {
+    /// A stale copy is trashed, kept or left for later, never deleted, and
+    /// nothing stored under its id is touched: the trash's expiry purges a
+    /// trashed copy's content with it.
+    fn after_stale(document: Uuid, outcome: StaleCopyOutcome) {
         tracing::debug!(document_id = %document, outcome = ?outcome, "stale Drive copy");
-        if matches!(
-            outcome,
-            StaleCopyOutcome::Removed | StaleCopyOutcome::Absent
-        ) && let Err(error) = drive.writer.delete_orphaned_content(document).await
-        {
-            tracing::warn!(error = %error, document_id = %document, "a stale Drive copy's content was left in place");
-        }
     }
 
     /// Resolve `user`'s stale Drive copies (earlier generations of rows
     /// settled on another copy, and copies a renewal carried over), fenced
     /// on this write's attempt. Run when a write starts and when it ends.
     /// Best effort.
-    async fn sweep_stale(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        attempt: RunAttempt,
-        drive: &super::super::DriveImport,
-    ) {
+    async fn sweep_stale(&self, user: &MacroUserIdStr<'static>, attempt: RunAttempt) {
         let stale = match self.repo.stale_drive_copies(Some(user), SWEEP_LIMIT).await {
             Ok(stale) => stale,
             Err(error) => {
@@ -422,7 +399,7 @@ where
                 .remove_superseded_drive_copy(user, attempt, copy.row, copy.document)
                 .await
             {
-                Ok(outcome) => self.after_stale(copy.document, outcome, drive).await,
+                Ok(outcome) => Self::after_stale(copy.document, outcome),
                 Err(error) => {
                     tracing::warn!(error = %error, document_id = %copy.document, "a stale Drive copy was left in place");
                 }
@@ -438,9 +415,9 @@ where
     /// imports again. Best effort.
     #[tracing::instrument(name = "import.drive.sweep_stale", skip_all, fields(stale))]
     pub(in crate::domain::service) async fn sweep_stale_drive_copies(&self) {
-        let Some(drive) = self.drive.clone() else {
+        if self.drive.is_none() {
             return;
-        };
+        }
         let stale = match self.repo.stale_drive_copies(None, SWEEP_LIMIT).await {
             Ok(stale) => stale,
             Err(error) => {
@@ -456,7 +433,7 @@ where
                 .discard_stale_drive_copy(&copy.user, copy.row, copy.document)
                 .await
             {
-                Ok(outcome) => self.after_stale(copy.document, outcome, &drive).await,
+                Ok(outcome) => Self::after_stale(copy.document, outcome),
                 Err(error) => {
                     tracing::warn!(error = %error, document_id = %copy.document, "a stale Drive copy was left in place");
                 }
@@ -761,13 +738,13 @@ where
             }
         };
         if reserved.is_some() {
-            self.check_created(user, row, id, state, drive).await?;
+            self.check_created(user, row, id, state).await?;
         }
         match reserved {
             // A Doc or file is published and settled together, fenced.
             Some(copy) => {
                 if self
-                    .publish_copy(user, row, id, true, &copy.superseded, state, drive)
+                    .publish_copy(user, row, id, true, &copy.superseded, state)
                     .await?
                 {
                     Ok(Some(id))

@@ -307,6 +307,8 @@ struct Made {
     /// Whether its content is stored (a process that dies before the
     /// content write leaves a row without it).
     stored: bool,
+    /// Whether it is in its owner's trash, as the documents table says.
+    trashed: bool,
 }
 
 /// A create held mid-upload until the test releases it.
@@ -389,8 +391,6 @@ struct Macro {
     /// once its row is made and before its content is stored (an upload in
     /// flight).
     pauses: Mutex<HashMap<String, std::collections::VecDeque<Arc<Pause>>>>,
-    /// Ids whose stored content the import deleted.
-    content_deleted: Mutex<HashSet<Uuid>>,
     /// Creating the item with this name fails before anything is stored
     /// (an upload or validation failure), once each.
     failing_creates: Mutex<HashSet<String>>,
@@ -481,8 +481,8 @@ impl Macro {
     }
 
     /// Read back what the import's statements did to the documents table:
-    /// published copies are ready, removed ones gone (their stored content
-    /// an orphan unless the import deleted it).
+    /// published copies are ready, trashed ones trashed, removed ones gone
+    /// (their stored content an orphan).
     async fn refresh(&self) {
         let ids: Vec<Uuid> = self.documents.lock().unwrap().keys().copied().collect();
         for id in ids {
@@ -492,13 +492,13 @@ impl Macro {
                 Some(row) => {
                     if let Some(made) = documents.get_mut(&id) {
                         made.ready = row.ready;
+                        made.trashed = row.trashed;
                     }
                 }
                 None => {
                     if let Some(made) = documents.remove(&id)
                         && made.stored
                         && made.file_type == "md"
-                        && !self.content_deleted.lock().unwrap().contains(&id)
                     {
                         self.orphans.lock().unwrap().insert(id);
                     }
@@ -579,7 +579,6 @@ impl Macro {
             pause.reached.notify_one();
             pause.release.notified().await;
             // The upload lands now, whatever happened to the row meanwhile.
-            self.content_deleted.lock().unwrap().remove(&id);
             if pause.fails.load(std::sync::atomic::Ordering::SeqCst) {
                 anyhow::bail!("the upload failed");
             }
@@ -603,9 +602,19 @@ impl Macro {
             .lock()
             .unwrap()
             .values()
-            .find(|made| made.name == name)
+            .find(|made| made.name == name && !made.trashed)
             .unwrap()
             .clone()
+    }
+
+    /// How many documents are made and not in the trash.
+    fn live(&self) -> usize {
+        self.documents
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|made| !made.trashed)
+            .count()
     }
 }
 
@@ -637,11 +646,6 @@ impl DriveImportWriter for Macro {
             Some(made) if made.stored && made.file_type == "md" => DriveTarget::Stored,
             _ => DriveTarget::Unfinished,
         })
-    }
-    async fn delete_orphaned_content(&self, id: Uuid) -> anyhow::Result<()> {
-        self.orphans.lock().unwrap().remove(&id);
-        self.content_deleted.lock().unwrap().insert(id);
-        Ok(())
     }
     async fn folder_is_shared(
         &self,
@@ -722,6 +726,7 @@ impl DriveImportWriter for Macro {
                 dates,
                 ready: false,
                 stored: true,
+                trashed: false,
             },
         )
         .await
@@ -749,6 +754,7 @@ impl DriveImportWriter for Macro {
                 dates,
                 ready: false,
                 stored: true,
+                trashed: false,
             },
         )
         .await

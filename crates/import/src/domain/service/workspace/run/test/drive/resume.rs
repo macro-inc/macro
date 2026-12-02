@@ -107,7 +107,8 @@ async fn a_file_whose_upload_never_finished_is_written_again_on_resume(pool: PgP
     let file = writer.made("Brief.pdf");
     assert!(file.ready);
     assert_eq!(file.body, b"%PDF\xff\x00");
-    assert_eq!(writer.documents.lock().unwrap().len(), 3);
+    // The unfinished first copy is in the trash.
+    assert_eq!(writer.live(), 3);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -289,8 +290,8 @@ async fn an_unfinished_copy_is_kept_until_drive_gives_its_replacement(pool: PgPo
     }
 }
 
-/// Live copies of `name`: ready documents, plus pending ones and orphaned
-/// content an attempt left (none of which may be lost before a replacement).
+/// Live copies of `name`: ready documents, plus untrashed pending ones and
+/// orphaned content an attempt left (none of which may be lost before a replacement).
 fn copies(writer: &Macro, name: &str) -> (usize, usize) {
     let documents = writer.documents.lock().unwrap();
     let ready = documents
@@ -299,7 +300,7 @@ fn copies(writer: &Macro, name: &str) -> (usize, usize) {
         .count();
     let left = documents
         .values()
-        .filter(|made| made.name == name && !made.ready)
+        .filter(|made| made.name == name && !made.ready && !made.trashed)
         .count()
         + writer.orphans.lock().unwrap().len();
     (ready, left)
@@ -380,12 +381,11 @@ async fn a_failed_replacement_never_costs_the_old_copy_and_a_retry_leaves_one(po
             "{case}: {retried:?}"
         );
         // One live copy. The earlier Pending Doc is never removed (nothing
-        // proves its body untouched); content whose row the creator
-        // removed is nobody's and goes.
-        let kept = usize::from(case != "orphan");
+        // proves its body untouched), and stored content is never deleted:
+        // content whose row the creator removed stays too.
         assert_eq!(
             copies(&writer, "Launch plan"),
-            (1, kept),
+            (1, 1),
             "{case}: exactly one live copy"
         );
         assert_eq!(
