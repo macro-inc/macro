@@ -778,7 +778,9 @@ async fn a_later_run_respawning_an_unchanged_sub_routine_is_recorded_as_its_spaw
         .await
         .unwrap();
     let spawn = || {
-        spawn_request(json!({ "subRoutine": "check_replies", "inputs": { "threadId": "t1" }, "key": "t1" }))
+        spawn_request(
+            json!({ "subRoutine": "check_replies", "inputs": { "threadId": "t1" }, "key": "t1" }),
+        )
     };
     start_run_in(&repo, &parent, PARENT_RUN);
     let SavedAction::Created(child) = service
