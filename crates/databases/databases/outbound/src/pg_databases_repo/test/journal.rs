@@ -3,6 +3,7 @@
 //! change's inverse puts the table back as it was.
 
 mod fixture;
+mod inverse_replay;
 pub(super) use fixture::{
     JULIA, WOLF, edit_as, insert_guests, julia_deletes_omar, julia_says_maybe, person, table_state,
     user, wolf_deletes_plus_ones,

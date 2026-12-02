@@ -62,6 +62,7 @@ utoipa = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+databases_core = { workspace = true, default-features = false, features = ["test-utils"] }
 entity_access = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 macro_db_migrator = { workspace = true }

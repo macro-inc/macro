@@ -3,7 +3,7 @@
 mod apply_writes;
 
 use databases_types::position::key_between;
-use properties::TagColor;
+use properties_core::TagColor;
 
 use super::*;
 use crate::models::ReferencingRow;
