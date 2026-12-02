@@ -38,6 +38,7 @@ import { createConversationList } from '../../primitives/conversation-list';
 import { useFavoriteConversationIdentities } from '../../primitives/favorite-conversations';
 import { ConversationContextMenu } from '../shared/conversation-context-menu/conversation-context-menu';
 import { ConversationRow } from '../shared/conversation-row/conversation-row';
+import { focusConversationRow } from '../shared/conversation-row/focus-conversation-row';
 
 export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
   ownerId?: string;
@@ -123,7 +124,12 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
     getKey: (row) => row.id,
     isSelectable: () => false,
   });
-  const list = toEntityActionListState({ controller, getEntity: (row) => row });
+  let rowsRoot: HTMLDivElement | undefined;
+  const list = toEntityActionListState({
+    controller,
+    getEntity: (row) => row,
+    restoreFocus: (id) => focusConversationRow(rowsRoot, id),
+  });
   const changeSearchOpen = (open: boolean) => {
     setSearchOpen(open);
     if (!open) props.onSearchChange('');
@@ -194,6 +200,9 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
           />
         </ViewSidebar.Primary>
         <ViewSidebar.Content
+          ref={(element) => {
+            rowsRoot = element;
+          }}
           class="gap-2 overflow-hidden pt-2"
           style={{ '--pinned-section-cap': pinnedSectionCap() }}
         >
