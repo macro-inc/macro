@@ -6,18 +6,9 @@ publish = false
 
 [features]
 default = []
-outbound = ["dep:sqlx"]
+outbound = ["dep:teammate_billing_outbound"]
 
 [dependencies]
-agent_wake = { workspace = true }
-chrono = { workspace = true }
-macro_user_id = { workspace = true }
-rootcause = { workspace = true }
-sqlx = { workspace = true, optional = true }
-thiserror = { workspace = true }
-tracing = { workspace = true }
-uuid = { workspace = true, features = ["v5", "v7"] }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-
-[dev-dependencies]
-macro_db_migrator = { workspace = true }
+teammate_billing_core = { workspace = true, default-features = false }
+teammate_billing_outbound = { workspace = true, default-features = false, optional = true }

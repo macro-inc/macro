@@ -1,22 +1,13 @@
 #![deny(missing_docs)]
-//! Agent teammates' wakes, the runs of their brain that a spending limit lets
-//! finish.
-//!
-//! - The Anthropic gateway stamps each of a teammate's model calls on its
-//!   wake, by the server's clock; the runtime marks the wake finished.
-//! - What a teammate costs is not measured here: its model calls are priced
-//!   at API prices in `ai_usage` and charged by `ai_billing`, like any
-//!   seat's.
-//!
-//! # Architecture
-//!
-//! - **domain**: wakes, ports and the service.
-//! - **outbound**: the Postgres wake ledger (feature `outbound`).
-//!
-//! The HTTP routes and the gateway hook live in `agent_harness_service`,
-//! which authenticates teammates by their own API key.
+//! Facade over the split `teammate_billing` crates, kept so imports such as
+//! `teammate_billing::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `teammate_billing_core`: the domain: models, ports and services. No I/O.
+//! - `teammate_billing_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`teammate_billing_core`).
+pub use teammate_billing_core as domain;
 
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`teammate_billing_outbound`).
 #[cfg(feature = "outbound")]
-pub mod outbound;
+pub use teammate_billing_outbound as outbound;

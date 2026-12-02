@@ -28,7 +28,7 @@ fn stamp(id: u128) -> WakeStamp {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("team"))
+    fixtures(path = "../../fixtures", scripts("team"))
 )]
 async fn stamps_open_extend_and_ignore_finished_or_foreign_wakes(pool: PgPool) {
     let ledger = PgWakeLedger::new(pool.clone());
