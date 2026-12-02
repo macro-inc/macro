@@ -13,6 +13,9 @@ for their fixed property catalogs.
 - `src/domain/service.rs`: `SystemPropertiesServiceImpl`, the entry point for
   setting/reading system property values.
 - `src/domain/port.rs`: the repository port.
+- `src/domain/model/constants/options/status.rs`: public `StatusOption` enum
+  backed by the five builtin IDs and categories in
+  `models_properties::shared::task_status`.
 - `src/outbound/pgpool.rs`: the Postgres adapter.
 
 ## Scope
@@ -38,6 +41,7 @@ for their fixed property catalogs.
   counts) → a migration seeding its `property_definitions` row at the same
   UUID → `src/domain/port.rs` (repository method, if new storage shape) →
   `src/domain/service.rs` → `src/outbound/pgpool.rs`.
+- Regenerate web builtin IDs and categories with `cargo run -q -p system_properties --example task_status_typescript > apps/web/src/features/property/task-statuses.generated.ts`, then format the generated file with the web formatter.
 
 ## Gotchas
 

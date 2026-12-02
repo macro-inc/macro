@@ -47,6 +47,7 @@ impl std::convert::TryFrom<PropertyOption> for crate::service::property_option::
             display_order: db.display_order,
             value,
             color: db.color,
+            status_metadata: None,
             created_at: db.created_at,
             updated_at: db.updated_at,
         })

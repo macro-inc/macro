@@ -49,6 +49,9 @@ pub struct PropertyOption {
     pub value: PropertyOptionValue,
     #[schema(required = true)]
     pub color: Option<String>,
+    /// Authoritative task status metadata, absent for unrelated or unresolved options.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status_metadata: Option<crate::shared::task_status::EffectiveTaskStatus>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -72,6 +75,7 @@ impl From<PropertyOption> for crate::api::PropertyOptionResponse {
             display_order: svc.display_order,
             value: svc.value.into(),
             color: svc.color,
+            status_metadata: svc.status_metadata,
         }
     }
 }

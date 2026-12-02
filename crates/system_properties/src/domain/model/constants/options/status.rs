@@ -1,5 +1,6 @@
 //! Status option enum.
 
+use models_properties::shared::task_status::{BuiltinTaskStatus, TaskStatusCategory};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -30,43 +31,53 @@ impl TryFrom<&str> for StatusOption {
 }
 
 impl StatusOption {
-    pub const NOT_STARTED_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000001);
-    pub const IN_PROGRESS_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000002);
-    pub const IN_REVIEW_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000003);
-    pub const COMPLETED_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000004);
-    pub const CANCELED_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000005);
+    /// Every selectable system status, in the canonical workflow order.
+    pub const ALL: &'static [Self] = &[
+        Self::NotStarted,
+        Self::InProgress,
+        Self::InReview,
+        Self::Completed,
+        Self::Canceled,
+    ];
+    pub const NOT_STARTED_UUID: Uuid = BuiltinTaskStatus::NOT_STARTED_UUID;
+    pub const IN_PROGRESS_UUID: Uuid = BuiltinTaskStatus::IN_PROGRESS_UUID;
+    pub const IN_REVIEW_UUID: Uuid = BuiltinTaskStatus::IN_REVIEW_UUID;
+    pub const COMPLETED_UUID: Uuid = BuiltinTaskStatus::COMPLETED_UUID;
+    pub const CANCELED_UUID: Uuid = BuiltinTaskStatus::CANCELED_UUID;
 
     /// Get the UUID for this option.
     pub const fn uuid(&self) -> Uuid {
-        match self {
-            Self::NotStarted => Self::NOT_STARTED_UUID,
-            Self::InProgress => Self::IN_PROGRESS_UUID,
-            Self::InReview => Self::IN_REVIEW_UUID,
-            Self::Completed => Self::COMPLETED_UUID,
-            Self::Canceled => Self::CANCELED_UUID,
-        }
+        self.builtin().uuid()
     }
 
     /// Get the display value for this option.
     pub const fn display_value(&self) -> &'static str {
-        match self {
-            Self::NotStarted => "Not Started",
-            Self::InProgress => "In Progress",
-            Self::InReview => "In Review",
-            Self::Completed => "Completed",
-            Self::Canceled => "Canceled",
-        }
+        self.builtin().display_value()
     }
 
     /// Try to get a StatusOption from an option UUID.
     pub fn from_uuid(uuid: Uuid) -> Option<Self> {
-        match uuid {
-            u if u == Self::NOT_STARTED_UUID => Some(Self::NotStarted),
-            u if u == Self::IN_PROGRESS_UUID => Some(Self::InProgress),
-            u if u == Self::IN_REVIEW_UUID => Some(Self::InReview),
-            u if u == Self::COMPLETED_UUID => Some(Self::Completed),
-            u if u == Self::CANCELED_UUID => Some(Self::Canceled),
-            _ => None,
+        match BuiltinTaskStatus::from_uuid(uuid)? {
+            BuiltinTaskStatus::NotStarted => Some(Self::NotStarted),
+            BuiltinTaskStatus::InProgress => Some(Self::InProgress),
+            BuiltinTaskStatus::InReview => Some(Self::InReview),
+            BuiltinTaskStatus::Completed => Some(Self::Completed),
+            BuiltinTaskStatus::Canceled => Some(Self::Canceled),
+        }
+    }
+
+    /// Semantic category of this builtin status.
+    pub const fn category(self) -> TaskStatusCategory {
+        self.builtin().category()
+    }
+
+    const fn builtin(self) -> BuiltinTaskStatus {
+        match self {
+            Self::NotStarted => BuiltinTaskStatus::NotStarted,
+            Self::InProgress => BuiltinTaskStatus::InProgress,
+            Self::InReview => BuiltinTaskStatus::InReview,
+            Self::Completed => BuiltinTaskStatus::Completed,
+            Self::Canceled => BuiltinTaskStatus::Canceled,
         }
     }
 }
