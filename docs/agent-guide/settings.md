@@ -297,10 +297,14 @@ their two initials.
 
 **Face**, **Role** and **Personality** are work in progress until the native
 creator replaces them: each heading carries a **Work in progress** badge, and
-each step is optional. **Face** picks the name's **Initial** (the default) or
-one of four preset faces (**Sky**, **Moss**, **Ember**, **Dusk**; static files
-under `/agent-faces/`, sent as the agent's `avatarUrl` on the app's origin;
-the server takes only `https://` pictures). **Role** is free text, sent as
+each step is optional. **Face** is the agents view's portrait picker: a
+banner and a generated portrait (a two-tone gradient with eyes) in a
+**Color** (six swatches; a random one to start) over a **Background**
+(**Waves**, **Dunes**, **Orbit**), or a picture uploaded with the pencil.
+Add draws the portrait to a PNG, stores it as a static file and sends that
+address as the agent's `avatarUrl`, so mentions and messages show the same
+face; if storing it fails the agent is added without a picture (the server
+takes only `https://` pictures). **Role** is free text, sent as
 `jobDescription`. **Personality** offers **Concise**, **Friendly** and
 **Thorough**, each filling the field with a start to edit, sent as
 `personality`. All three are stored on the agent; left empty, the agent asks

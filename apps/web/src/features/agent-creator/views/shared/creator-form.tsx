@@ -52,6 +52,7 @@ export function CreatorForm(props: {
       <Match when={creator().state.step === 'name'}>
         <NameStep
           name={creator().state.name}
+          face={creator().state.face}
           onName={creator().setName}
           problem={creator().nameProblem()}
           asked={creator().state.nameAsked}

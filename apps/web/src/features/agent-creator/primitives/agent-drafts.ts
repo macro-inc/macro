@@ -1,4 +1,5 @@
 import { createStore, produce } from 'solid-js/store';
+import { randomLook } from '../core/agent-portrait';
 import type { AgentFace } from '../core/character';
 
 /**
@@ -36,7 +37,7 @@ export function openAgentDraftId(): string {
   setDrafts(id, {
     id,
     name: '',
-    face: { kind: 'initial' },
+    face: { kind: 'portrait', look: randomLook() },
     role: '',
     personality: '',
   });
