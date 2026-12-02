@@ -301,6 +301,8 @@ export interface StepsRoutineOptions extends RoutineCommonOptions {
   /**
    * Routines its runs spawn, defined once here instead of written as
    * `macro.routines.create` calls inside code: see {@link SubRoutineOptions}.
+   * An update that omits it is refused while the routine defines some; pass
+   * `[]` to remove them.
    */
   subRoutines?: readonly SubRoutineOptions[];
   prompt?: never;
@@ -747,7 +749,7 @@ function taskBody(options: RoutineOptions): RoutineTask {
       steps: program.steps.map(stepBody),
       dangerously_operate_as_user: program.dangerouslyOperateAsUser,
       mcp_servers: mcpServers,
-      ...(program.subRoutines?.length
+      ...(program.subRoutines
         ? { sub_routines: program.subRoutines.map(subRoutineBody) }
         : {}),
     }))

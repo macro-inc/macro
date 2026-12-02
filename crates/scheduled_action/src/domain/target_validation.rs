@@ -31,6 +31,10 @@ pub enum TargetValidationError {
     ExplicitAppsRequired,
     #[error("this routine has steps; reload or upgrade your client before updating")]
     ExplicitStepsRequired,
+    #[error("this routine defines sub-routines; reload or upgrade your client before updating")]
+    ExplicitSubRoutinesRequired,
+    #[error("this routine was started with inputs; reload or upgrade your client before updating")]
+    ExplicitInputsRequired,
     /// Entity knobs naming items the owner can't use, one problem each.
     #[error("{}", .0.join("; "))]
     UnusableItems(Vec<String>),
@@ -250,7 +254,21 @@ pub(super) fn require_explicit_selection(previous: &Value, incoming: &Value) -> 
     {
         return Err(TargetValidationError::ExplicitStepsRequired.into());
     }
+    // A client that predates sub-routines would delete a routine's
+    // definitions, or the values a spawned one was started with.
+    if non_empty(previous, "sub_routines") && incoming.get("sub_routines").is_none() {
+        return Err(TargetValidationError::ExplicitSubRoutinesRequired.into());
+    }
+    if non_empty(previous, "inputs") && incoming.get("inputs").is_none() {
+        return Err(TargetValidationError::ExplicitInputsRequired.into());
+    }
     Ok(())
+}
+
+fn non_empty(task: &Value, key: &str) -> bool {
+    task.get(key)
+        .and_then(Value::as_array)
+        .is_some_and(|items| !items.is_empty())
 }
 
 #[cfg(test)]

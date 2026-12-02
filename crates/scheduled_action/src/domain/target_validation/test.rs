@@ -195,6 +195,29 @@ fn requires_explicit_null_to_remove_even_an_unparseable_historical_selection() {
     require_explicit_selection(&json!({"model":"old"}), &json!({"model":"new"})).unwrap();
 }
 
+#[test]
+fn an_update_must_restate_sub_routines_and_inputs_to_keep_or_clear_them() {
+    let steps = json!([{ "type": "agent", "model": "m", "instructions": "Go" }]);
+    let defining = json!({ "steps": steps, "sub_routines": [{ "id": "a" }] });
+    let error = require_explicit_selection(&defining, &json!({ "steps": steps })).unwrap_err();
+    assert_eq!(
+        error.downcast_ref(),
+        Some(&TargetValidationError::ExplicitSubRoutinesRequired)
+    );
+    require_explicit_selection(&defining, &json!({ "steps": steps, "sub_routines": [] })).unwrap();
+
+    let spawned =
+        json!({ "steps": steps, "inputs": [{ "name": "a", "type": "text", "value": "x" }] });
+    let error = require_explicit_selection(&spawned, &json!({ "steps": steps })).unwrap_err();
+    assert_eq!(
+        error.downcast_ref(),
+        Some(&TargetValidationError::ExplicitInputsRequired)
+    );
+    require_explicit_selection(&spawned, &spawned).unwrap();
+    // Neither is asked of a routine that has none.
+    require_explicit_selection(&json!({ "steps": steps }), &json!({ "steps": steps })).unwrap();
+}
+
 #[tokio::test]
 async fn hands_the_routine_apps_to_the_session_check() {
     let sessions = Arc::new(Sessions::default());

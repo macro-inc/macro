@@ -1108,7 +1108,9 @@ impl IntoResponse for ScheduledActionApiError {
                 | TargetValidationError::ItemsUnavailable => StatusCode::BAD_REQUEST,
                 TargetValidationError::ExplicitAgentRequired
                 | TargetValidationError::ExplicitAppsRequired
-                | TargetValidationError::ExplicitStepsRequired => StatusCode::CONFLICT,
+                | TargetValidationError::ExplicitStepsRequired
+                | TargetValidationError::ExplicitSubRoutinesRequired
+                | TargetValidationError::ExplicitInputsRequired => StatusCode::CONFLICT,
             };
             return (status, validation.to_string()).into_response();
         }

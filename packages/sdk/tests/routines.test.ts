@@ -5,7 +5,10 @@ import type {
   ScheduledActionResponse,
 } from '../generated/scheduled-action/types.gen';
 import { Link } from '../src/entities/email/link';
-import type { RoutineKnobOptions } from '../src/entities/routines/routine';
+import {
+  type RoutineKnobOptions,
+  routineBody,
+} from '../src/entities/routines/routine';
 import { Macro } from '../src/macro';
 import { MacroApiError } from '../src/utils';
 
@@ -721,6 +724,18 @@ test('sub-routine definitions are sent on the task with their steps and apps', a
       },
     ],
   });
+});
+
+test('an empty subRoutines list is sent, to remove them; an omitted one is not', () => {
+  const base = {
+    name: 'Watch threads',
+    trigger: { type: 'cron', schedule: '0 0 9 * * *', timezone: 'UTC' },
+    steps: [{ type: 'agent', instructions: 'Go.' }],
+  } as const;
+  expect(routineBody({ ...base, subRoutines: [] }).task).toMatchObject({
+    sub_routines: [],
+  });
+  expect(routineBody(base).task).not.toHaveProperty('sub_routines');
 });
 
 test('spawning a sub-routine sends its id, inputs and when, and refuses an unknown option', async () => {
