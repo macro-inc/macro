@@ -211,14 +211,18 @@ export function createDriveDataSource(options: {
 
   const isFetching = () =>
     search.isSearching()
-      ? search.isFetching() || search.isLocalSearchSettling()
+      ? search.isFetching() ||
+        search.isLocalSearchSettling() ||
+        (catalog.isEnabled && catalog.isFetching)
       : query.isFetching;
 
   const hasMore = () =>
     search.isSearching() ? search.hasNextPage() : query.hasNextPage;
 
   const error = () =>
-    search.isSearching() ? search.error() : (query.error ?? undefined);
+    search.isSearching()
+      ? (search.error() ?? catalog.error ?? undefined)
+      : (query.error ?? undefined);
 
   return {
     items,

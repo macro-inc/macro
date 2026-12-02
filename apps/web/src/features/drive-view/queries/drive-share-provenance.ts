@@ -1,4 +1,5 @@
 import { NIL_UUID } from '@app/features/soup/filters';
+import { useFlowTrace } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
@@ -136,6 +137,7 @@ export function createDriveShareProvenanceSource(options: {
   >(new Map());
   const [pending, setPending] = createSignal(0);
   const [epoch, setEpoch] = createSignal(0);
+  const flow = useFlowTrace();
 
   // Read, being read or queued since the list was last refreshed.
   const seen = new Set<string>();
@@ -195,21 +197,24 @@ export function createDriveShareProvenanceSource(options: {
           } satisfies DriveShareProvenance,
         ];
       });
-      // A missing edge settles the row only in a whole answer: an error
-      // can null the edge of a row that was shared.
+      // A missing edge settles the row only in a whole answer, and clears
+      // its label: an error can null the edge of a row that was shared.
+      const answered = new Map(
+        found.map((entry) => [
+          driveShareProvenanceKey(entry.entityType, entry.entityId),
+          entry,
+        ])
+      );
       settled = result.error
-        ? new Set(
-            found.map((e) => driveShareProvenanceKey(e.entityType, e.entityId))
-          )
+        ? new Set(answered.keys())
         : new Set(batch.map((entry) => entry.key));
-      if (found.length === 0) return;
       setByKey((previous) => {
         const next = new Map(previous);
-        for (const entry of found)
-          next.set(
-            driveShareProvenanceKey(entry.entityType, entry.entityId),
-            entry
-          );
+        for (const key of settled) {
+          const entry = answered.get(key);
+          if (entry) next.set(key, entry);
+          else next.delete(key);
+        }
         return next;
       });
     } finally {
@@ -227,10 +232,15 @@ export function createDriveShareProvenanceSource(options: {
     const current = generation;
     try {
       while (queue.length > 0 && current === generation) {
-        const batch = queue.shift();
-        if (!batch) break;
+        const queued = queue.shift();
+        if (!queued) break;
+        // Skip rows the list no longer shows; they are read when they return.
+        const shown = new Set(wanted().map((entry) => entry.key));
+        const batch = queued.filter((entry) => shown.has(entry.key));
+        for (const entry of queued)
+          if (!shown.has(entry.key)) seen.delete(entry.key);
         try {
-          await context.run(() => read(batch));
+          if (batch.length > 0) await context.run(() => read(batch));
         } finally {
           if (current === generation)
             setPending((count) => Math.max(0, count - 1));
@@ -266,7 +276,11 @@ export function createDriveShareProvenanceSource(options: {
       queue.push(batch);
       setPending((count) => count + 1);
     }
-    fireAndForget(drain(Telemetry.captureContext()), 'drive-share-provenance');
+    // Under the Drive load while it loads; after, under whatever is active.
+    const context = flow
+      ? flow.run(() => Telemetry.captureContext())
+      : Telemetry.captureContext();
+    fireAndForget(drain(context), 'drive-share-provenance');
   });
 
   onCleanup(reset);

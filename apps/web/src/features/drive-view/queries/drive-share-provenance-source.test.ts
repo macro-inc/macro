@@ -112,3 +112,31 @@ describe('createDriveShareProvenanceSource', () => {
     view.dispose();
   });
 });
+
+describe('createDriveShareProvenanceSource, as the list changes', () => {
+  it('skips queued rows the list stopped showing', async () => {
+    const view = setup(databases(400));
+    await settle();
+    view.setEntities(databases(3));
+    requests[0]?.resolve({ data: page(requests[0].ids, []) });
+    await settle();
+    expect(requests).toHaveLength(1);
+    expect(view.source.isLoading()).toBe(false);
+    view.dispose();
+  });
+
+  it('clears a label a whole answer no longer carries', async () => {
+    const view = setup(databases(1));
+    await settle();
+    requests[0]?.resolve({ data: page(['db-0'], ['db-0']) });
+    await settle();
+    expect(view.source.get({ type: 'database', id: 'db-0' })).toBeDefined();
+
+    view.source.refresh();
+    await settle();
+    requests[1]?.resolve({ data: page(['db-0'], []) });
+    await settle();
+    expect(view.source.get({ type: 'database', id: 'db-0' })).toBeUndefined();
+    view.dispose();
+  });
+});
