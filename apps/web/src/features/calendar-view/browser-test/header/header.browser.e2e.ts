@@ -1,0 +1,202 @@
+import { expect, type Page, test } from '@playwright/test';
+import { CALENDAR_HEADER_BROWSER_PORT } from './port';
+
+const ORIGIN = `http://127.0.0.1:${CALENDAR_HEADER_BROWSER_PORT}`;
+
+type Sidebar = 'open' | 'closed';
+type Setup = {
+  width: number;
+  sidebar: Sidebar;
+  month?: string;
+  search?: boolean;
+};
+type Layout = {
+  title: string;
+  titleCut: boolean;
+  rows: number;
+  height: number;
+  gridTop: number;
+  outside: string[];
+};
+type Measured = Setup & { header: Layout; skeleton: Layout };
+
+// One page for every case: each relays it out in place, and loading it is
+// most of the cost.
+test.describe.configure({ mode: 'serial', timeout: 120_000 });
+
+let page: Page;
+
+test.beforeAll(async ({ browser }) => {
+  page = await browser.newPage({ viewport: { width: 1960, height: 480 } });
+  await page.goto(ORIGIN);
+  await expect(
+    page.locator('[data-fixture-pane="header"]').getByRole('heading')
+  ).toBeVisible();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+});
+
+test.afterAll(async () => {
+  await page.close();
+});
+
+// Lays the page out for each setup in turn, in place, and measures the header
+// and its skeleton two frames later: the header picks its labels from the
+// pane width a resize observer reports in the first. Rows are counted from where the
+// wrapping row's items sit, leaving out the hidden widest-month copy.
+function measure(setups: Setup[]): Promise<Measured[]> {
+  return page.evaluate(async (setups) => {
+    const settle = () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
+    const layout = (pane: 'header' | 'skeleton') => {
+      const root = document.querySelector(`[data-fixture-pane="${pane}"]`);
+      const bar = root?.querySelector<HTMLElement>('[data-view-shell-top-bar]');
+      const wrap = bar?.querySelector<HTMLElement>('.flex-wrap');
+      const title = bar?.querySelector<HTMLElement>(
+        pane === 'header' ? 'h1 button span' : 'h1 > span:last-child'
+      );
+      if (!bar || !wrap || !title) throw new Error(`No ${pane} bar`);
+      const box = bar.getBoundingClientRect();
+      const centers = new Set(
+        [...wrap.children]
+          .map((item) => item.getBoundingClientRect())
+          .filter((rect) => rect.height > 0)
+          .map((rect) => Math.round((rect.top + rect.height / 2) / 8))
+      );
+      const outside = [
+        ...bar.querySelectorAll<HTMLElement>(
+          'button, .skeleton-shimmer, [data-calendar-header-search], h1'
+        ),
+      ]
+        .filter((control) => !control.closest('[data-month-title-width]'))
+        .filter((control) => {
+          const rect = control.getBoundingClientRect();
+          return rect.left < box.left - 0.5 || rect.right > box.right + 0.5;
+        })
+        .map(
+          (control) =>
+            control.getAttribute('aria-label') ?? control.textContent ?? ''
+        );
+      const grid = root?.querySelector<HTMLElement>('[data-fixture-grid]');
+      return {
+        title: title.textContent ?? '',
+        titleCut: title.scrollWidth > title.clientWidth,
+        rows: centers.size,
+        height: Math.round(box.height),
+        gridTop: Math.round(grid?.getBoundingClientRect().top ?? 0),
+        outside,
+      };
+    };
+    const measured = [];
+    for (const setup of setups) {
+      window.calendarHeader.setWidth(setup.width);
+      window.calendarHeader.setSidebarClosed(setup.sidebar === 'closed');
+      window.calendarHeader.setSearchEnabled(setup.search ?? true);
+      if (setup.month) window.calendarHeader.setMonth(setup.month);
+      await settle();
+      measured.push({
+        ...setup,
+        header: layout('header'),
+        skeleton: layout('skeleton'),
+      });
+    }
+    return measured;
+  }, setups);
+}
+
+const widths = (from: number, to: number, step: number) =>
+  Array.from(
+    { length: Math.floor((to - from) / step) + 1 },
+    (_, index) => from + index * step
+  );
+
+// 1100-1920px windows: the sidebar takes 256px, and the app around the pane
+// 65px. The labels change at 860, 1040 and 1180px panes, so each band's
+// narrowest pane is checked too.
+const WINDOW_PANES: Setup[] = [
+  ...[...widths(779, 1599, 8), 860, 1040, 1180].map((width) => ({
+    width,
+    sidebar: 'open' as const,
+  })),
+  ...[...widths(1035, 1855, 8), 1040, 1180].map((width) => ({
+    width,
+    sidebar: 'closed' as const,
+  })),
+];
+
+test('keeps the whole month and year on one row in 1100-1920px windows', async () => {
+  for (const search of [true, false]) {
+    const measured = await measure(
+      WINDOW_PANES.map((pane) => ({ ...pane, search, month: '2026-09' }))
+    );
+    for (const { width, sidebar, header } of measured)
+      expect(
+        header,
+        `${width}px, sidebar ${sidebar}, search ${search}`
+      ).toMatchObject({
+        title: 'September 2026',
+        titleCut: false,
+        rows: 1,
+        outside: [],
+      });
+  }
+});
+
+const NARROW_PANES = [400, 420, 440, 460, 480, 520, 560, 620, 700, 779, 860];
+
+test('pages through a year without moving the grid', async () => {
+  const next = page.getByRole('button', { name: 'Next month' });
+  for (const sidebar of ['open', 'closed'] as const) {
+    for (const width of [...NARROW_PANES, 1040, 1119]) {
+      const setup = { width, sidebar };
+      const [january] = await measure([{ ...setup, month: '2026-01' }]);
+      if (!january) throw new Error('Not measured');
+      expect(
+        january.header.rows,
+        `${width}px, sidebar ${sidebar}`
+      ).toBeLessThan(3);
+      for (let month = 1; month < 12; month++) {
+        await next.click();
+        const [shown] = await measure([setup]);
+        if (!shown) throw new Error('Not measured');
+        const { rows, height, gridTop, outside } = shown.header;
+        expect(
+          { rows, height, gridTop, outside },
+          `${shown.header.title} at ${width}px, sidebar ${sidebar}`
+        ).toEqual({
+          rows: january.header.rows,
+          height: january.header.height,
+          gridTop: january.header.gridTop,
+          outside: january.header.outside,
+        });
+      }
+    }
+  }
+});
+
+// Within 8px of where the header wraps, its labels' exact widths decide, and
+// the skeleton's placeholders only approximate them (labels vary by language).
+test('the loading skeleton takes as many rows as the header', async () => {
+  for (const search of [true, false]) {
+    for (const sidebar of ['open', 'closed'] as const) {
+      const measured = await measure(
+        [...widths(380, 1300, 4), 1599, 1855].map((width) => ({
+          width,
+          sidebar,
+          search,
+        }))
+      );
+      measured.forEach(({ width, header, skeleton }, index) => {
+        const near = measured.slice(Math.max(0, index - 2), index + 3);
+        if (near.some((other) => other.header.rows !== header.rows)) return;
+        expect(
+          skeleton.rows,
+          `${width}px, sidebar ${sidebar}, search ${search}`
+        ).toBe(header.rows);
+      });
+    }
+  }
+});

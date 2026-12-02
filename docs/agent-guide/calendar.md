@@ -609,8 +609,9 @@ Calendar button beside the switch, with a sample `23m` pill only while it is on.
 
 Desktop `Booking links` uses the existing dropdown in the header's right group,
 before the view switcher and New. It collapses to a link icon below 1180px pane width,
-and Today and New collapse to icons below 860px, so the full month and year stay visible;
-when they still don't fit, the actions wrap below the title instead of cutting it.
+and below 860px Today shows today's date and New becomes +, so the full month and year
+stay visible; when they still don't fit, the actions wrap below the title instead of
+cutting it.
 Its entries copy existing links, and Manage opens Scheduling. Phone booking links
 stay in the navigation drawer. The first header, drawer, or Scheduling mount after a
 primary writable calendar connects sets up the default personal booking link
@@ -794,9 +795,12 @@ The desktop Calendar header uses one navigation-first row with existing 32px
 controls. Previous/next and Today precede the month title on the left; view tabs
 and New stay on the right. The hidden sidebar's toggle leads the same row.
 Breakpoints use the calendar pane's width, including inline previews: below 760px
-views become a menu; below 600px Today shows its date and New becomes +. Below
+views become a menu; below 860px Today shows its date and New becomes +. Below
 420px the title becomes a short month/year, and below 340px only the short month.
-Booking links collapses to a link icon below 600px. Search adds no lane while its feature flag
+Booking links collapses to a link icon below 1180px. The title keeps the width of
+the year's longest month, so the header and grid stay put while paging between
+months. When the title and date controls leave no room for the actions, the actions
+wrap to a second row, and the loading skeleton wraps the same way. Search adds no lane while its feature flag
 is off. When enabled, it retains its existing inline field above 1040px and
 expanding icon treatment below that width, without making another header row.
 Click Search or press Cmd/Ctrl+F to expand and focus the wider inline search field.
@@ -1029,6 +1033,13 @@ checks that a named guest's address and an address-only guest's address, neither
 wrap inside the popover and the phone drawer. CI runs it (`just test-calendar-details-browser`
 in `apps/web`) when calendar details or the calendar queries change; its `preview-adapters.tsx`
 stands in for those queries, so give it every export and callback argument the components use.
+
+The same command runs the desktop header's case (`browser-test/header/`, its own
+Vite server, whose `stubs/` stand in for app state): in 1100–1920px windows,
+sidebar open or closed, the whole month and year sit on one row; paging through a
+year at narrow pane widths never changes the header's rows or height or moves the
+grid; and the loading skeleton takes as many rows as the header, except within 8px
+of where the header wraps.
 
 The `New event` composer (also opened by dragging a range on the grid) has an `Event kind`
 pill choosing between `Event` and `Out of office`. Picking `Out of office` hides the guests,

@@ -66,6 +66,7 @@ import {
 import { CalendarCreateMenu } from './CalendarCreateMenu';
 import { CalendarSearch } from './CalendarSearch';
 import './header.css';
+import { MonthTitleWidth, monthTitlesOfYear } from './month-title-width';
 
 const TODAY_BUTTON_SIZES = {
   touch: 'icon-md',
@@ -199,13 +200,18 @@ export function Header(props: {
     ).toLowerCase();
   });
   const isNarrow = () => shell?.aside.isCollapsed() ?? true;
-  const title = () => {
-    if (breakpoints.fullTitle()) return calendarMonthLabel(currentDate());
+  const formatTitle = (date: Date) => {
+    if (breakpoints.fullTitle()) return calendarMonthLabel(date);
     return new Intl.DateTimeFormat(formatLocale(), {
       month: 'short',
       ...(breakpoints.titleWithYear() ? { year: 'numeric' as const } : {}),
-    }).format(currentDate());
+    }).format(date);
   };
+  const title = () => formatTitle(currentDate());
+  const titleYear = createMemo(() => currentDate().getFullYear());
+  const titleWidthLabels = createMemo(() =>
+    monthTitlesOfYear(titleYear(), formatTitle)
+  );
   const usesTouchHeader = () => isTouchDevice();
   function TouchHeader(props: ParentProps) {
     return (
@@ -372,51 +378,55 @@ export function Header(props: {
             }}
             onClick={() => setSearchExpanded(false)}
           >
-            <div
-              ref={setLeadingControls}
-              class="flex min-w-0 shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1"
-              classList={{
-                invisible: searchCoversControls(),
-                'pointer-events-none': searchCoversControls(),
-              }}
-            >
-              <ViewNavigationControls size="icon-md" />
-              {props.leading}
-              <HeaderActionGroup label="Calendar navigation" size="md">
-                {previous()}
-                {next()}
-              </HeaderActionGroup>
-              {todayButton(breakpoints.labeledActions() ? 'label' : 'date')}
-            </div>
-            {/* The actions wrap below once the full title no longer fits
-                beside them; the title truncates only when it can't fit on its
-                own row. */}
-            <h1
-              class="min-w-0 truncate"
-              classList={{
-                invisible: searchCoversControls(),
-                'pointer-events-none': searchCoversControls(),
-              }}
-            >
-              <MonthYearPickerPopover
-                value={currentDate()}
-                open={monthPicker.open}
-                focusGoToDate={monthPicker.focusGoToDate}
-                onOpenChange={(open) =>
-                  setMonthPicker({ open, focusGoToDate: false })
-                }
-                onChange={chooseMonth}
-                onGoToDate={selectDate}
-                showGoToDateHotkey
-                triggerSize="md"
+            {/* The title stays beside the date controls, sized to the widest
+                month: the actions wrap below once it no longer fits beside
+                them, and the title truncates only when it can't fit there. */}
+            <div class="flex min-w-0 items-center gap-2 @max-[420px]/split-header:gap-1">
+              <div
+                ref={setLeadingControls}
+                class="flex min-w-0 shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1"
+                classList={{
+                  invisible: searchCoversControls(),
+                  'pointer-events-none': searchCoversControls(),
+                }}
               >
-                <span class="min-w-0 truncate text-xl font-semibold text-ink">
-                  {title()}
-                </span>
-                <CaretDownIcon class="size-3 shrink-0 text-ink-muted" />
-              </MonthYearPickerPopover>
-            </h1>
-            <div class="min-w-0 flex-1" />
+                <ViewNavigationControls size="icon-md" />
+                {props.leading}
+                <HeaderActionGroup label="Calendar navigation" size="md">
+                  {previous()}
+                  {next()}
+                </HeaderActionGroup>
+                {todayButton(breakpoints.labeledActions() ? 'label' : 'date')}
+              </div>
+              <h1
+                class="grid min-w-0 grid-cols-[minmax(0,max-content)] overflow-hidden"
+                classList={{
+                  invisible: searchCoversControls(),
+                  'pointer-events-none': searchCoversControls(),
+                }}
+              >
+                <MonthTitleWidth labels={titleWidthLabels()} />
+                <div class="col-start-1 row-start-1 flex min-w-0">
+                  <MonthYearPickerPopover
+                    value={currentDate()}
+                    open={monthPicker.open}
+                    focusGoToDate={monthPicker.focusGoToDate}
+                    onOpenChange={(open) =>
+                      setMonthPicker({ open, focusGoToDate: false })
+                    }
+                    onChange={chooseMonth}
+                    onGoToDate={selectDate}
+                    showGoToDateHotkey
+                    triggerSize="md"
+                  >
+                    <span class="min-w-0 truncate text-xl font-semibold text-ink">
+                      {title()}
+                    </span>
+                    <CaretDownIcon class="size-3 shrink-0 text-ink-muted" />
+                  </MonthYearPickerPopover>
+                </div>
+              </h1>
+            </div>
             <div
               class="ml-auto flex shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1"
               classList={{

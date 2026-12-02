@@ -59,10 +59,13 @@ export default defineConfig({
       replacement: previewAdapters,
     })),
   },
+  // header/ is the calendar header's own fixture, with its own server.
+  optimizeDeps: { entries: ['index.html'] },
   server: {
     host: '127.0.0.1',
     port: 3096,
     strictPort: true,
     fs: { allow: [workspaceDirectory] },
+    watch: { ignored: ['**/header/**'] },
   },
 });
