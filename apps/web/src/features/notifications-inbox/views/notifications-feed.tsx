@@ -513,6 +513,7 @@ function FeedRowCard(props: FeedRowCardProps) {
                         component={props.host.MessageThread}
                         channelId={shown().channelId}
                         messageId={messageId}
+                        revision={props.row.revision}
                       />
                     </div>
                   )}
@@ -553,6 +554,7 @@ function FeedRowCard(props: FeedRowCardProps) {
                         component={props.host.CommentThread}
                         document={shown().document}
                         threadId={threadId}
+                        revision={props.row.revision}
                         shown={props.selected}
                       />
                     </div>

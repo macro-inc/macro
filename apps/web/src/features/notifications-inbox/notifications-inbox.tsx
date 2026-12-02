@@ -52,8 +52,8 @@ import { NotificationsView } from './views/notifications-view';
 // What the feed's cards embed loads with the first card that shows it, so the
 // list, which every reader without the feed's rollout has, loads none of it.
 const InboxMessageThread = lazyNamed(
-  () => import('@channel/StandaloneThread'),
-  'EditableThread'
+  () => import('./inbox-message-thread'),
+  'InboxMessageThread'
 );
 const InboxEmailThread = lazyNamed(
   () => import('./inbox-email-thread'),
@@ -132,8 +132,8 @@ function createAppNotificationsInboxContext(
 
 /**
  * What the desktop feed of cards takes from the app: on a conversation's card
- * the channel's own messages (the standalone thread, which marks nothing read)
- * and its composer, on an email's its thread view, on a document comment's
+ * the channel's own messages (the standalone thread, which marks nothing read,
+ * untracked) and its composer, on an email's its thread view, on a document comment's
  * its comment thread, and for a row's More menu the app's own mute menu, copy
  * link and Mark Unread.
  */

@@ -263,6 +263,9 @@ Reads follow the list: showing a row marks it seen, exactly as previewing it
 does, and so do the rail's Mark done and Open. A card being on screen, or the
 keys passing over it, marks nothing, whatever the card embeds: a visible
 channel message, email thread or comment is unread until its row is shown.
+Nor does a card show the reader as present: it doesn't add them to the live
+viewers of its channel or document, and the messages on it update when the
+row gets a new notification, not live.
 Showing an email's row marks its thread read as opening it does (following
 **Mark as read when opened**). Answering or reacting in a comment's card marks
 its row seen without showing it, so no document mounts under the reply being

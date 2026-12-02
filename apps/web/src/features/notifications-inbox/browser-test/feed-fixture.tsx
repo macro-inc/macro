@@ -4,7 +4,6 @@
 // is made up here, and what they try to write is recorded for the tests.
 import { makeMuteAction } from '@app/features/next-soup/actions/make-mute-action';
 import { EmailThreadLoadGate } from '@block-email/component/EmailThreadLoadGate';
-import { EditableThread } from '@channel/StandaloneThread';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import { $dfs } from '@lexical/utils';
@@ -55,6 +54,7 @@ import type {
 import type { NotificationInboxRow } from '../context/notifications-inbox-context';
 import { InboxCommentThread } from '../inbox-comment-thread';
 import { InboxEmailThreadFrame } from '../inbox-email-thread';
+import { InboxMessageThread } from '../inbox-message-thread';
 import { InboxReplyComposer } from '../inbox-reply-composer';
 
 declare global {
@@ -686,7 +686,7 @@ export function createFixtureFeedHost(): NotificationsFeedHost {
   const mute = makeMuteAction({ notificationSource: () => notificationSource });
   return {
     ReplyComposer: InboxReplyComposer,
-    MessageThread: EditableThread,
+    MessageThread: InboxMessageThread,
     EmailThread: FixtureEmailThread,
     CommentThread: FixtureCommentThread,
     muteMenu: (entity) =>

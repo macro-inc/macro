@@ -258,6 +258,7 @@ function setup(
         data-testid="message-thread"
         data-channel={props.channelId}
         data-message={props.messageId}
+        data-revision={props.revision}
       >
         <button type="button">React to {props.messageId}</button>
       </div>
@@ -468,6 +469,7 @@ describe('NotificationsFeed', () => {
     setRows([
       dmRow('ana', 'Ana', [], {
         count: 2,
+        revision: 'rev-2',
         content: {
           entity: {
             type: 'channel',
@@ -486,6 +488,8 @@ describe('NotificationsFeed', () => {
     expect(input.value).toBe('On it');
     expect(composers).toHaveLength(1);
     expect(threads('ana')).toEqual(['ana-0', 'ana-new']);
+    // Its messages are told the row has news: they read again.
+    expect(first.getAttribute('data-revision')).toBe('rev-2');
     // The message already shown is the same one, not a new mount of it.
     expect(within(card('ana')).getAllByTestId('message-thread')[0]).toBe(first);
   });

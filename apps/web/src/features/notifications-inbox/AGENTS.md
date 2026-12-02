@@ -53,8 +53,9 @@ without it, or on touch, nothing changes.
   build it in `notifications-inbox.tsx` or an entry file beside
   `inbox-reply-composer.tsx`.
   - A conversation (`feedConversation`: a direct message, a channel's
-    messages, a thread, a mention): one `host.MessageThread` (the channel's
-    `EditableThread`) per top-level message its notifications name, oldest
+    messages, a thread, a mention): one `host.MessageThread`
+    (`inbox-message-thread.tsx`: the channel's `EditableThread`) per top-level
+    message its notifications name, oldest
     first, a notification inside a thread standing for its thread; then
     `host.ReplyComposer` with no thread id, for a new message to the channel.
     A thread is answered in its own reply input. A message sent from the card
@@ -77,6 +78,14 @@ without it, or on touch, nothing changes.
   `MessageReadVisibilityProvider` with `held` until then. A new embed needs
   the same: find every read its component makes when mounted or visible, and
   hold it or don't embed it.
+- A card never shows the reader as having its channel or document open
+  either. A message thread tracks its parent on the connection gateway
+  (`useMessageSubscription`), which lists the reader among the parent's live
+  viewers and counts as an open among their recents, so both thread entries
+  sit under `UntrackedMessagesProvider`. An untracked thread gets no live
+  updates: it reads again as it mounts and when its row's `revision` changes
+  (`refreshMessageThreads`). A shown comment's document tracks itself, as in
+  the pane.
 - The reader at work in a card shows its row: a press on a control of a
   conversation's messages or an email's thread, or the keyboard entering one,
   selects the row as a press on the card does (`selectOnControl`). A comment's
@@ -102,8 +111,9 @@ without it, or on touch, nothing changes.
   feed (`returnLostKeyboard`).
 - What a mounted card fetches is its components' own reads, through their own
   query hooks and keys, so the caches are shared with the views they come
-  from; nothing is fetched for an unmounted card, and nothing polls. Per
-  mounted card: a conversation reads each top-level message by id
+  from; nothing is fetched for an unmounted card, and nothing polls. A
+  mounted thread reads again when its card mounts and when its row has news,
+  in place of the live updates tracking would bring. Per mounted card: a conversation reads each top-level message by id
   (`useMessageTimelineByIdsQuery`) and its thread's replies when it has any
   (`useThreadRepliesQuery`), and its channel input reads the channel's
   participants and bots as in the channel; an email reads its thread

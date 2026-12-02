@@ -19,6 +19,11 @@ export type FeedMessageThreadProps = {
   channelId: string;
   /** The thread's first message, a top-level message of the channel. */
   messageId: string;
+  /**
+   * The row's revision. A card doesn't follow its channel live, so a change
+   * here, the row having news, is when the thread reads again.
+   */
+  revision: string;
 };
 
 export type FeedEmailThreadProps = {
@@ -42,6 +47,8 @@ export type FeedCommentThreadProps = {
   document: FeedCommentDocument;
   /** The thread's first comment. */
   threadId: string;
+  /** As for a channel's message: the thread reads again when it changes. */
+  revision: string;
   /** As for an email's thread: nothing is read before the row is shown. */
   shown: boolean;
 };
@@ -49,7 +56,8 @@ export type FeedCommentThreadProps = {
 /**
  * What the feed of cards takes from the app. The host passes
  * one only while the feed's rollout is on. None of its components may mark
- * anything read by mounting or by being in view.
+ * anything read, or show the reader as having its channel or document open,
+ * by mounting or by being in view.
  */
 export type NotificationsFeedHost = {
   /** The channel input, bound to a conversation or to one thread of it. */

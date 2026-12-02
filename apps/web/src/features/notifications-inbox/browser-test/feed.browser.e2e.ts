@@ -430,9 +430,13 @@ test.describe('desktop', () => {
       .toContain('MarkEmailThreadSeen');
     await expect(page.locator('[data-feed-embed]')).toHaveCount(0);
 
-    // Esc from the reply returns the keyboard to the feed.
-    await draft.click();
-    await expect(draft).toBeFocused();
+    // Esc from the reply returns the keyboard to the feed. The card is still
+    // growing around the messages just opened, so the press is repeated until
+    // it lands in the reply.
+    await expect(async () => {
+      await draft.click();
+      await expect(draft).toBeFocused({ timeout: 1_000 });
+    }).toPass();
     await page.keyboard.press('Escape');
     await expect(feed(page)).toBeFocused();
   });
