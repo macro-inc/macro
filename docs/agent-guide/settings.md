@@ -956,7 +956,8 @@ GitHub's connection is the GitHub account link (the same GitHub App), the
 server answers with `/app/connect/github`, which starts the link and returns
 to Integrations; someone on Macro Connect gets Connect's consent page instead,
 and a linked account then reads Not connected. A link needing reauthorization
-reads as such, and disconnecting GitHub (`DELETE /connectors/app/github`)
+reads as such, with **Reconnect** and, in its menu, **Disconnect** (needed to
+link a different account); disconnecting GitHub (`DELETE /connectors/app/github`)
 unlinks the account.
 The Agents workspace opens this same Integrations page. The list includes featured providers, a searchable catalog,
 and `Add Custom`. Slack is available in production and development from the
