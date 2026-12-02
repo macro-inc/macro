@@ -1,3 +1,5 @@
+SET LOCAL lock_timeout = '5s';
+
 -- Teams connected to a channel shared by several teams. Members of each
 -- connected team join the channel when they join the team and leave it when
 -- they leave the team. A connected channel is private, so it never carries
