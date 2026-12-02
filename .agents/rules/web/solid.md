@@ -126,3 +126,10 @@ State ownership, reactivity, and async error handling.
   Run such a mutation from module-scope options with
   `queryClient.getMutationCache().build(...).execute(...)`, which leaves no
   observer behind, as `recordHistoryView` in `queries/history` does.
+- **FE-77** Never read a memo, or a prop or accessor that may be backed by
+  one, in a cleanup or in anything it calls synchronously: if the update
+  disposing the owner left the memo out of date, reading it re-runs that
+  owner in the middle of its disposal, which runs the same cleanups again,
+  even under `untrack`. Lexical calls a root listener once more as it
+  unregisters it, so stop such a listener before unregistering it
+  (`searchOperatorHighlights`).
