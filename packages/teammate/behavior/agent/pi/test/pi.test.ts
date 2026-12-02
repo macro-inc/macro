@@ -624,20 +624,48 @@ test('a wake stops at its budget', async () => {
   expect(recorded.at(-1)).toMatchObject({ result: 'budget' });
 });
 
-test('a wake stops at its turn cap, as a capped diagnosis wake does', async () => {
+test.each(['toolUse', 'length'] as const)(
+  'a wake stops at its turn cap when a %s response contains a tool call',
+  async (stopReason) => {
+    const { agent, faux, recorded } = await rig({ maxTurns: 1 });
+    faux.setResponses([
+      fauxAssistantMessage(fauxToolCall('bash', { command: 'true' }), {
+        stopReason,
+      }),
+      fauxAssistantMessage('never'),
+    ]);
+    expect(await agent.wake(wake())).toEqual({
+      kind: 'failed',
+      error: "stopped at the run's 1 turns",
+    });
+    expect(faux.state.callCount).toBe(1);
+    expect(recorded.at(-1)).toMatchObject({ result: 'turns' });
+  }
+);
+
+test('a wake can finish on its last allowed turn', async () => {
+  const { agent, faux, recorded } = await rig({ maxTurns: 1 });
+  faux.setResponses([fauxAssistantMessage('Checked.')]);
+  expect(await agent.wake(wake())).toEqual({ kind: 'done', reply: 'Checked.' });
+  expect(faux.state.callCount).toBe(1);
+  expect(recorded.at(-1)).toMatchObject({ result: 'success', turns: 1 });
+});
+
+test('a retryable provider error keeps its outcome at the turn cap', async () => {
   const { agent, faux, recorded } = await rig({ maxTurns: 1 });
   faux.setResponses([
-    fauxAssistantMessage(fauxToolCall('bash', { command: 'true' }), {
-      stopReason: 'toolUse',
+    fauxAssistantMessage('', {
+      stopReason: 'error',
+      errorMessage: '503 Service Unavailable',
     }),
     fauxAssistantMessage('never'),
   ]);
   expect(await agent.wake(wake())).toEqual({
     kind: 'failed',
-    error: "stopped at the run's 1 turns",
+    error: 'provider_error: 503 Service Unavailable',
   });
   expect(faux.state.callCount).toBe(1);
-  expect(recorded.at(-1)).toMatchObject({ result: 'turns' });
+  expect(recorded.at(-1)).toMatchObject({ result: 'provider_error', turns: 1 });
 });
 
 test('a wake stops at its time limit, and the command it was running is killed', async () => {
@@ -669,7 +697,7 @@ test('a wake stops at its time limit, and the command it was running is killed',
 });
 
 test("a provider error fails the wake, and its prompt leaves the session's context", async () => {
-  const { agent, faux, file } = await rig();
+  const { agent, faux, file } = await rig({ maxTurns: 1 });
   faux.setResponses([
     fauxAssistantMessage('', {
       stopReason: 'error',

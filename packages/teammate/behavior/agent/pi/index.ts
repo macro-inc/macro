@@ -433,7 +433,16 @@ export const agentPi = ({
           });
           currentTurn = undefined;
           if (costUsd >= budgetUsd) stop('budget');
-          else if (maxTurns !== undefined && turns >= maxTurns) stop('turns');
+          else if (maxTurns !== undefined && turns >= maxTurns) {
+            const terminal =
+              message.stopReason === 'error' ||
+              message.stopReason === 'aborted' ||
+              (message.stopReason === 'stop' &&
+                !message.content.some((part) => part.type === 'toolCall'));
+            // Block Pi's retries and compaction without replacing the final outcome.
+            if (terminal) void session?.abort();
+            else stop('turns');
+          }
           return undefined;
         });
         pi.on('tool_execution_start', ({ toolCallId, toolName }) => {
