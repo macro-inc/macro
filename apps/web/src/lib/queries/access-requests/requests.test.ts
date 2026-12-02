@@ -16,6 +16,7 @@ import {
 type State = { canReview: boolean; accessLevel?: string | null };
 const mocks = vi.hoisted(() => ({
   invalidate: vi.fn(async (_filters: unknown) => {}),
+  cancel: vi.fn(async (_filters: unknown) => {}),
   lists: vi.fn(),
   /** The request state cached before a push. */
   cached: vi.fn<(key: unknown) => State | undefined>(),
@@ -27,6 +28,7 @@ let client: Client;
 vi.mock('@queries/client', () => ({
   queryClient: {
     invalidateQueries: mocks.invalidate,
+    cancelQueries: mocks.cancel,
     getQueryData: mocks.cached,
     fetchQuery: mocks.read,
   },
@@ -127,7 +129,7 @@ it('drops cached search answers, which only a new search filters by current acce
   });
 });
 
-it('reads the Soup lists the cache keeps only without a live cache', () => {
+it('reads every Soup list, kept by the cache or not: a grant publishes no Soup patch', () => {
   const maintained = vi.fn(async () => {});
   const unmaintained = vi.fn(async () => {});
   disposers.push(
@@ -144,8 +146,7 @@ it('reads the Soup lists the cache keeps only without a live cache', () => {
   );
   mocks.host = { disabled: false };
   refreshGrantedAccess({ entityType: 'document', entityId: 'document' });
-  expect(mocks.lists).not.toHaveBeenCalled();
-  expect(maintained).not.toHaveBeenCalled();
+  expect(maintained).toHaveBeenCalledOnce();
   expect(unmaintained).toHaveBeenCalledOnce();
 });
 
@@ -183,14 +184,34 @@ const requestsInvalidated = () =>
       })
   );
 
-it('a request change refreshes only the request state', () => {
+it('a request change refreshes only the request state', async () => {
   const readers = watchAccessReaders();
   refreshAccessRequests(DOCUMENT);
-  expect(requestsInvalidated()).toBe(true);
+  await vi.waitFor(() => expect(requestsInvalidated()).toBe(true));
   expect(readers.readAny()).toBe(false);
   expect(mocks.invalidate).not.toHaveBeenCalledWith({
     queryKey: soupKeys.search._def,
   });
+});
+
+it('cancels a state read from before the push, then reads the state again', async () => {
+  const order: string[] = [];
+  mocks.cancel.mockImplementation(async () => {
+    order.push('cancel');
+  });
+  mocks.invalidate.mockImplementation(async () => {
+    order.push('invalidate');
+  });
+  mocks.cached.mockReturnValue({ canReview: false, accessLevel: null });
+  mocks.read.mockImplementation(async () => {
+    order.push('read');
+    return { canReview: false, accessLevel: null };
+  });
+  await refreshAfterAccessRequestsChanged(DOCUMENT);
+  expect(mocks.cancel).toHaveBeenCalledWith({
+    queryKey: accessRequestKeys.entity('document', 'document').queryKey,
+  });
+  expect(order.slice(0, 3)).toEqual(['cancel', 'invalidate', 'read']);
 });
 
 it('a reviewer reads nothing but the request state for any push', async () => {
