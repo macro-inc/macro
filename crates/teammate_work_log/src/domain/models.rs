@@ -89,8 +89,8 @@ pub enum WorkLogEvent {
 
 /// A change the teammate made to its own layer: what caused it and each
 /// file, by its git blob before and after (`null`: it didn't exist). Its
-/// summary says why. `SelfChangeRow` in
-/// `packages/teammate/behavior/capabilities/self/activity.ts`.
+/// summary says why. The teammate runtime writes it when it changes its
+/// own layer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SelfChange {
