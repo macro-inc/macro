@@ -226,6 +226,8 @@ export function EmailList(props: EmailListProps) {
 
     if (sourceRow?.kind !== 'entity') return;
 
+    // The row opens now, not the one a keyboard move left the pane to follow.
+    paneThread.cancelFollow();
     trackFocusThreadOpen(sourceRow);
 
     const newSplit =
@@ -349,10 +351,8 @@ export function EmailList(props: EmailListProps) {
   const paneThread = createEmailOpenThread({
     shownThreadId: () => (props.pane ? selectedThread()?.id : undefined),
     rowIdOf: (threadId) => swipeRowsByEntityId().get(threadId)?.rowId,
-    focusRow: (rowId) => {
-      list.focus.set(rowId, { reason: 'programmatic', force: true });
-      grid()?.focus({ preventScroll: true });
-    },
+    list,
+    focusList: () => grid()?.focus({ preventScroll: true }),
     openInPane: (entity) => {
       if (!props.pane || entity.type !== 'email') return;
       props.pane.focusReader(undefined);
@@ -396,15 +396,11 @@ export function EmailList(props: EmailListProps) {
       },
     },
     onFocus: (target) => {
-      // An action moved the cursor past the row a keyboard move was opening.
-      paneThread.cancelFollow();
+      // Mark done moved past the open thread: the pane follows. An action
+      // on another row (under the pointer) leaves the pane where it is.
+      paneThread.actionMovedCursor(target?.entity, previousCursorId);
       if (target) {
         virtualizer()?.scrollToIndex(target.index, { align: 'nearest' });
-        // Mark done moved past the open thread: the pane follows. An action
-        // on another row (under the pointer) leaves the pane where it is.
-        if (previousCursorId === selectedThread()?.id) {
-          paneThread.followInPane(target.entity);
-        }
       }
 
       grid()?.focus();

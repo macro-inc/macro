@@ -1,6 +1,6 @@
 import { createListController } from '@app/components/list';
 import type { EntityData } from '@entity';
-import { createRoot, createSignal } from 'solid-js';
+import { createComputed, createRoot, createSignal, on } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The real module reaches the query clients, which open websockets under jsdom.
@@ -25,10 +25,11 @@ const rows = THREADS.map((id) => ({
 const entityOf = (id: string) => rows.find((row) => row.entity.id === id)!;
 
 /**
- * Mail's list beside its reading pane. The helpers make the calls EmailList
- * makes: `open` as a row opens in the pane, `navigate` as a keyboard move
- * schedules the pane to follow, `focusActionRow` as a menu, hover action or
- * swipe takes focus.
+ * Mail's list beside its reading pane, wired as EmailList wires it. The
+ * helpers make the calls EmailList makes: `open` as a row opens in the pane,
+ * `navigate` as an arrow key moves the cursor, `focusActionRow` as a menu,
+ * hover action or swipe takes the cursor, and `moveOn` as an action moves
+ * the cursor past the rows it took.
  */
 function createMailList() {
   const [shown, setShown] = createSignal<string>();
@@ -42,18 +43,29 @@ function createMailList() {
   const paneThread = createEmailOpenThread({
     shownThreadId: () => (hasPane() ? shown() : undefined),
     rowIdOf: (threadId) => rows.find((row) => row.entity.id === threadId)?.key,
-    focusRow: (rowId) =>
-      list.focus.set(rowId, { reason: 'programmatic', force: true }),
+    list,
+    focusList: () => {},
     openInPane,
   });
+  let previousCursorId: string | undefined;
+  createComputed(
+    on(
+      () => list.focus.result()?.item.entity.id,
+      (_id, previous) => {
+        previousCursorId = previous;
+      }
+    )
+  );
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => row.entity,
-    onFocus: () => paneThread.cancelFollow(),
+    onFocus: (target) =>
+      paneThread.actionMovedCursor(target?.entity, previousCursorId),
     openEntity: paneThread.openEntity,
   });
   const open = (id: string) => {
     list.focus.set(rowKey(id), { reason: 'pointer' });
+    list.selection.setAnchor(rowKey(id));
     setShown(id);
   };
   const navigate = (id: string) => {
@@ -67,6 +79,7 @@ function createMailList() {
     list.focus.set(rowKey(id), { reason: 'pointer', force: true });
     list.selection.setAnchor(rowKey(id));
   };
+  const moveOn = (id: string) => actionState.focus.set(rowKey(id));
   const selectedIds = () =>
     list.selection
       .items()
@@ -77,12 +90,14 @@ function createMailList() {
     paneThread,
     actionState,
     openInPane,
+    shown,
     setShown,
     setHasPane,
     open,
     navigate,
     select,
     focusActionRow,
+    moveOn,
     selectedIds,
     openId: () => paneThread.openEntity()?.id,
   };
@@ -96,7 +111,7 @@ describe('createEmailOpenThread', () => {
     vi.useRealTimers();
   });
 
-  it('keeps the open thread and the selection when another thread is marked done', () => {
+  it('keeps the open thread, its row and the selection when another thread is marked done', () => {
     createRoot((dispose) => {
       const { list, actionState, open, select, focusActionRow, selectedIds } =
         createMailList();
@@ -109,28 +124,13 @@ describe('createEmailOpenThread', () => {
       expect(movesOnWithout(actionState, marked)).toBe(false);
       stayOnOpenEntity(actionState, marked);
       expect(list.focus.key()).toBe(rowKey('alder'));
+      expect(list.selection.anchor()).toBe(rowKey('alder'));
       expect(selectedIds()).toEqual(['cedar', 'dogwood']);
       dispose();
     });
   });
 
-  it('moves on when the open thread is marked done', () => {
-    createRoot((dispose) => {
-      const { actionState, open, select, focusActionRow } = createMailList();
-
-      open('alder');
-      select('cedar', 'dogwood');
-      focusActionRow('alder');
-
-      expect(movesOnWithout(actionState, new Set(['alder']))).toBe(true);
-      expect(
-        movesOnWithout(actionState, new Set(['alder', 'cedar', 'dogwood']))
-      ).toBe(true);
-      dispose();
-    });
-  });
-
-  it('clears the selection it marks done and keeps the open thread', () => {
+  it('clears a selection it marks done and keeps the open thread', () => {
     createRoot((dispose) => {
       const { list, actionState, open, select, selectedIds } = createMailList();
 
@@ -146,9 +146,46 @@ describe('createEmailOpenThread', () => {
     });
   });
 
-  it('moves on from focus while the pane is due to follow a keyboard move', () => {
+  it('moves on when the open thread is marked done, and the pane follows', () => {
     createRoot((dispose) => {
-      const { actionState, openInPane, open, navigate, openId } =
+      const { actionState, openInPane, shown, open, select, moveOn } =
+        createMailList();
+
+      open('alder');
+      select('cedar');
+      expect(movesOnWithout(actionState, new Set(['alder']))).toBe(true);
+      expect(movesOnWithout(actionState, new Set(['alder', 'cedar']))).toBe(
+        true
+      );
+
+      moveOn('birch');
+      vi.advanceTimersByTime(60);
+      expect(openInPane).toHaveBeenCalledOnce();
+      expect(shown()).toBe('birch');
+      dispose();
+    });
+  });
+
+  it('leaves the pane when an action moves on from another thread', () => {
+    createRoot((dispose) => {
+      const { openInPane, shown, setShown, focusActionRow, moveOn, openId } =
+        createMailList();
+
+      // A thread the list doesn't show: nothing is open for actions.
+      setShown('larch');
+      expect(openId()).toBeUndefined();
+      focusActionRow('cedar');
+      moveOn('dogwood');
+      vi.advanceTimersByTime(60);
+      expect(openInPane).not.toHaveBeenCalled();
+      expect(shown()).toBe('larch');
+      dispose();
+    });
+  });
+
+  it('marks an arrowed thread before the pane follows it, then follows the next', () => {
+    createRoot((dispose) => {
+      const { actionState, openInPane, shown, open, navigate, moveOn, openId } =
         createMailList();
 
       open('alder');
@@ -156,26 +193,56 @@ describe('createEmailOpenThread', () => {
       expect(openId()).toBeUndefined();
       expect(movesOnWithout(actionState, new Set(['birch']))).toBe(true);
 
+      moveOn('cedar');
       vi.advanceTimersByTime(60);
-      expect(openInPane).toHaveBeenCalledWith(entityOf('birch').entity);
-      expect(openId()).toBe('birch');
+      expect(openInPane).toHaveBeenCalledOnce();
+      expect(shown()).toBe('cedar');
       dispose();
     });
   });
 
-  it('never opens the row a keyboard move was opening once an action moves focus', () => {
+  it('follows the cursor when the open thread and the next are marked back to back', () => {
     createRoot((dispose) => {
-      const { list, actionState, openInPane, open, navigate, openId } =
+      const { actionState, openInPane, shown, open, moveOn } = createMailList();
+
+      open('alder');
+      moveOn('birch');
+      expect(movesOnWithout(actionState, new Set(['birch']))).toBe(true);
+      moveOn('cedar');
+      vi.advanceTimersByTime(60);
+      expect(openInPane).toHaveBeenCalledOnce();
+      expect(shown()).toBe('cedar');
+      dispose();
+    });
+  });
+
+  it('opens nothing when an action leaves no row under the cursor', () => {
+    createRoot((dispose) => {
+      const { actionState, openInPane, shown, open, navigate } =
         createMailList();
 
       open('alder');
       navigate('birch');
-      actionState.focus.set(rowKey('cedar'));
-      expect(list.focus.key()).toBe(rowKey('cedar'));
-
+      actionState.focus.set(undefined);
       vi.advanceTimersByTime(60);
       expect(openInPane).not.toHaveBeenCalled();
-      expect(openId()).toBe('alder');
+      expect(shown()).toBe('alder');
+      dispose();
+    });
+  });
+
+  it('keeps a row opened before the pane follows the cursor', () => {
+    createRoot((dispose) => {
+      const { paneThread, openInPane, shown, open, navigate } =
+        createMailList();
+
+      open('alder');
+      navigate('birch');
+      paneThread.cancelFollow();
+      open('dogwood');
+      vi.advanceTimersByTime(60);
+      expect(openInPane).not.toHaveBeenCalled();
+      expect(shown()).toBe('dogwood');
       dispose();
     });
   });
