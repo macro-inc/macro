@@ -44,6 +44,26 @@ impl PgChannelsRepo {
         .await
         .context("unable to lock connected teams")?;
 
+        // The service checked the owner's team before this transaction; a
+        // removal committed since would already have run its channel leaves,
+        // so the owner would keep a channel no roster explains. With the
+        // teams locked, no removal can land between this check and commit.
+        let owner_on_team = sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM team_user WHERE user_id = $1 AND team_id = ANY($2)
+            ) AS "on_team!"
+            "#,
+            owner_id.as_ref(),
+            &team_ids,
+        )
+        .fetch_one(&mut *transaction)
+        .await
+        .context("unable to check the owner's team")?;
+        if !owner_on_team {
+            anyhow::bail!("the owner is no longer on any of the connected teams");
+        }
+
         sqlx::query!(
             r#"
             INSERT INTO comms_channels (id, name, owner_id, channel_type)

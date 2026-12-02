@@ -265,3 +265,31 @@ async fn a_connected_channel_is_never_reused_as_a_groups_private_conversation(po
     assert!(repo.is_connected_teams_channel(created.id).await.unwrap());
     assert!(!repo.is_connected_teams_channel(TEAM_B_AUTO).await.unwrap());
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_owner_no_longer_on_any_connected_team_gets_no_channel(pool: PgPool) {
+    seed(&pool).await;
+    sqlx::query!("DELETE FROM team_user WHERE user_id = $1", TEAM_A_MEMBER)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let repo = PgChannelsRepo::new(pool.clone());
+
+    let result = repo
+        .create_connected_teams_channel(
+            user(TEAM_A_MEMBER),
+            CreateConnectedTeamsChannelRequest {
+                name: "Team A x Team B".to_string(),
+                team_ids: BTreeSet::from([TEAM_A, TEAM_B]),
+            },
+        )
+        .await;
+
+    assert!(result.is_err());
+    let channels =
+        sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM comms_channel_connected_teams"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(channels, 0);
+}
