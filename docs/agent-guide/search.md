@@ -235,7 +235,18 @@ opened at a location goes to the router with `allowDuplicate`, so when a split
 already shows it (`findOpenView`) the row opens it without the hit and that
 split is reused where it is; other opens hand the hit to the split holding the
 result through the router's claim. Shift and a clicked hit keep their
-location, and Enter passes an email's one hit as before. Email rows keep their
+location, and Enter passes an email's one hit as before. Shift-click and
+Shift+Enter open a result beside the list, except when another split already
+shows it: `openEntity` asks `paneShowing` (the split holding the result's
+claim, outside the list's own, so a hosted detail and a preview inside a split
+count too, which `findOpenView` can't tell from a host view) and then opens it
+from the list's pane without `allowDuplicate`, so the router's claim yields to
+that split as a plain click does: it keeps its route, takes the hit and comes
+up, and with `focusShownPane` `openThroughRouter` gives it the keyboard on an
+`activated` outcome, as `bringForward` does (other router opens that bring up
+a pane leave the keyboard where it was). The split the open starts from (the list's, or the
+active one for Command-K) doesn't count, so Home's preview still opens beside,
+and stacked panes on touch keep opening a new pane. Email rows keep their
 own rule, and channel messages and threads keep their own message target. Of
 the kinds Drive files (chats, folders, databases, forms, and documents other
 than tasks; `FILED_TYPES`), a result at
