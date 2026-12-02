@@ -32,6 +32,7 @@ export function PhoneMonthBars(props: {
   initialDate: Date;
   events: CalendarEvent[];
   showWeekends: boolean;
+  weekStartsOn: 0 | 1;
   timeFormat: CalendarTimeFormat;
   loading: boolean;
   focusTarget?: CalendarFocusTarget;
@@ -52,7 +53,9 @@ export function PhoneMonthBars(props: {
   const today = createLocalToday();
   const currentMonth = () =>
     props.range?.view.currentStart ?? props.initialDate;
-  const range = createMemo(() => phoneMonthRange(currentMonth()));
+  const range = createMemo(() =>
+    phoneMonthRange(currentMonth(), props.weekStartsOn)
+  );
   const month = createPhoneMonth({
     start: () => range().start,
     month: currentMonth,

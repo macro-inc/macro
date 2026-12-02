@@ -9,6 +9,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import type { Agent, EventContext } from '@macro-inc/muppet/core/agent';
 import { z } from 'zod';
+import { maskSecretsIn } from '../redaction/index.ts';
 import {
   desktopStatus,
   desktopStatusAttribute,
@@ -26,6 +27,7 @@ import {
   spannedWakes,
   startedEntry,
   toolGate,
+  toolMaskedAttribute,
   type WakeTool,
   wakePrompt,
 } from './wake.ts';
@@ -33,18 +35,38 @@ import {
 const server = capabilityServer;
 
 /**
+ * Tools whose output is a file's content, which the model may write back
+ * or copy into an edit: masked, a token in a file the agent edits would be
+ * replaced by its mask, or an edit's text wouldn't match the file.
+ */
+const fileTools: readonly string[] = [
+  'Read',
+  'Grep',
+  'Write',
+  'Edit',
+  'MultiEdit',
+  'NotebookEdit',
+];
+
+/**
  * Marks this query's model requests as the agent's main loop (Claude Code
- * sends `ANTHROPIC_CUSTOM_HEADERS` with each).
+ * sends `ANTHROPIC_CUSTOM_HEADERS` with each). With the wake's
+ * `traceparent`, each model request's gateway span is a child of the wake,
+ * so a wake's model calls are in its trace.
  */
 export const mainLoop = (
-  env: Readonly<Record<string, string>>
+  env: Readonly<Record<string, string>>,
+  traceparent?: string
 ): Record<string, string> => {
-  const header = `${mainLoopHeader.name}: ${mainLoopHeader.value}`;
+  const headers = [
+    `${mainLoopHeader.name}: ${mainLoopHeader.value}`,
+    ...(traceparent === undefined ? [] : [`traceparent: ${traceparent}`]),
+  ].join('\n');
   const given = env.ANTHROPIC_CUSTOM_HEADERS;
   return {
     ...env,
     ANTHROPIC_CUSTOM_HEADERS:
-      given === undefined || given === '' ? header : `${given}\n${header}`,
+      given === undefined || given === '' ? headers : `${given}\n${headers}`,
   };
 };
 
@@ -135,7 +157,8 @@ export const agentClaude = ({
     wakeId,
     started,
     run: async ({ request, systemPrompt, event, state }, id, span) => {
-      const [runScript, describe] = capabilityTools(state, id);
+      const [runScript, describe] = capabilityTools(state, id, span);
+      let toolMasked = 0;
       const capabilities = createSdkMcpServer({
         name: server,
         tools: [sdkTool(runScript), sdkTool(describe)],
@@ -147,7 +170,8 @@ export const agentClaude = ({
           Object.entries(await environment()).flatMap(([name, value]) =>
             value === undefined ? [] : [[name, value]]
           )
-        )
+        ),
+        span.traceparent()
       );
       const gate = toolGate({
         guards,
@@ -222,12 +246,22 @@ export const agentClaude = ({
                 {
                   hooks: [
                     async (input) => {
-                      if (input.hook_event_name === 'PostToolUse')
-                        gate.finish(
-                          input.tool_use_id,
-                          failedResult(input.tool_response) ? 'error' : 'ok'
-                        );
-                      return {};
+                      if (input.hook_event_name !== 'PostToolUse') return {};
+                      gate.finish(
+                        input.tool_use_id,
+                        failedResult(input.tool_response) ? 'error' : 'ok'
+                      );
+                      if (fileTools.includes(input.tool_name)) return {};
+                      const clean = maskSecretsIn(input.tool_response);
+                      if (clean.count === 0) return {};
+                      toolMasked += clean.count;
+                      span.set(toolMaskedAttribute, toolMasked);
+                      return {
+                        hookSpecificOutput: {
+                          hookEventName: 'PostToolUse',
+                          updatedToolOutput: clean.value,
+                        },
+                      };
                     },
                   ],
                 },

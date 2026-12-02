@@ -27,6 +27,7 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { match } from 'ts-pattern';
 import { Type } from 'typebox';
 import { z } from 'zod';
+import { maskSecrets } from '../../redaction/index.ts';
 import {
   desktopStatus,
   desktopStatusAttribute,
@@ -42,12 +43,22 @@ import {
   spannedWakes,
   startedEntry,
   toolGate,
+  toolMaskedAttribute,
   type WakeTool,
+  wakeHeader,
   wakePrompt,
 } from '../wake.ts';
 import { type ModelChoice, modelName, type Thinking } from './models.ts';
 import { dangling } from './resume.ts';
 import { guardCall } from './tools.ts';
+
+/** Tools whose output isn't masked here: a file's content, and a script's result, masked where it runs. */
+const unmaskedTools: readonly string[] = [
+  'read',
+  'write',
+  'edit',
+  'RunCapabilityScript',
+];
 
 /** The custom entries a run writes into its session: where it starts, and how it ended. */
 export const wakeEntry = 'macro.wake';
@@ -308,7 +319,8 @@ export const agentPi = ({
         stopped: processStopped,
         parent: span.traceparent(),
       });
-      const [runScript, describe] = capabilityTools(state, id);
+      const [runScript, describe] = capabilityTools(state, id, span);
+      let toolMasked = 0;
       let host: ToolHost | undefined;
       let extra: ExtraTools | undefined;
       let sessionManager: SessionManager | undefined;
@@ -343,6 +355,24 @@ export const agentPi = ({
           refused.add(call.toolCallId);
           return { block: true, reason };
         });
+        // What other tools print (a shell, the desktop's accessibility tree)
+        // reaches the model and the session with its secrets masked. A
+        // file's content isn't: the model writes it back, or copies it into
+        // an edit. A script's result is masked where it runs.
+        pi.on('tool_result', ({ toolName, content }) => {
+          if (unmaskedTools.includes(toolName)) return undefined;
+          let count = 0;
+          const clean = content.map((block) => {
+            if (block.type !== 'text') return block;
+            const masked = maskSecrets(block.text);
+            count += masked.count;
+            return { ...block, text: masked.value };
+          });
+          if (count === 0) return undefined;
+          toolMasked += count;
+          span.set(toolMaskedAttribute, toolMasked);
+          return { content: clean };
+        });
         pi.on('turn_start', ({ turnIndex }) => {
           currentTurn = openSpan(
             trace,
@@ -354,6 +384,7 @@ export const agentPi = ({
         // The provider's gateway span joins this turn's, and the gateway knows the main loop.
         pi.on('before_provider_headers', async ({ headers }) => {
           headers[mainLoopHeader.name] = mainLoopHeader.value;
+          headers[wakeHeader] = id;
           const traceparent = await currentTurn?.traceparent;
           if (traceparent !== undefined) headers.traceparent = traceparent;
         });

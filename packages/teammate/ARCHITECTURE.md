@@ -27,6 +27,7 @@ behavior/
   events/sources/<area>.ts     where events come from
   events/handlers/<area>.ts    what happens when one fires
   prompt/                      the charter (`charter.ts`, `charter/*.md`) and `fill`
+  redaction/                   secrets masked out of what the agent sees and records
   capabilities/<area>/         what the agent can do, its prompts (`*.md`), and all of the area's logic
 ```
 
@@ -170,6 +171,11 @@ keep the same rules as this package's code.
   environment (`behavior/context/children.ts`), never this process's. Only
   the agent's own process can read one; in a script's process `get` refuses.
   A hosted agent's credentials are its enrollment's and can't be `set`.
+- **What the agent sees or records is masked** (`behavior/redaction`:
+  known token shapes and long random strings): browser snapshots, script
+  results, other tools' output (not a file's content, which may be written
+  back), `log.event` entries and span attributes. It is best effort, not a
+  reason to print a secret.
 - **State by bucket.** Choose the bucket by what the data is; anything about
   a person or from a person is `private`. One writer per file. Whole-file
   writes go through `disk.write` (atomic).

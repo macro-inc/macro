@@ -12,6 +12,7 @@ import type {
   Woke,
 } from '@macro-inc/muppet/core/agent';
 import { z } from 'zod';
+import { maskedJson } from '../redaction/index.ts';
 import {
   type ComputerOutcome,
   desktopActions,
@@ -41,6 +42,14 @@ export type Profile = {
  * harness gives it, and no side call, the notices of a person taking over
  * its screen.
  */
+/**
+ * The header that names the wake a model request belongs to: the wake id,
+ * the same on every request of the wake, whatever its provider. The harness
+ * bills the request to that wake, and lets a wake already running finish
+ * when the spending limit refuses new work.
+ */
+export const wakeHeader = 'x-macro-agent-session-id';
+
 export const mainLoopHeader = {
   name: 'x-macro-agent-loop',
   value: 'main',
@@ -82,11 +91,24 @@ export type WakeTool<Shape extends z.ZodRawShape> = {
   ) => Promise<ToolAnswer>;
 };
 
+/** How many secrets were masked out of a wake's script results; never which. */
+export const scriptMaskedAttribute = 'agent.script_secrets_masked';
+
+/** How many were masked out of its other tools' output (a shell, the desktop's accessibility tree). */
+export const toolMaskedAttribute = 'agent.tool_output_secrets_masked';
+
 /**
  * The two tools a wake uses its capabilities with (code mode): run a script,
- * and read capabilities' docs. Scripts run with the wake's id.
+ * and read capabilities' docs. Scripts run with the wake's id. What a script
+ * returns or logs goes to the model and its transcript with the secrets in
+ * it masked, and the wake's span counts them.
  */
-export const capabilityTools = (state: AgentState, wakeId: string) => {
+export const capabilityTools = (
+  state: AgentState,
+  wakeId: string,
+  span: Pick<TraceSpan, 'set'>
+) => {
+  let masked = 0;
   const runScript: WakeTool<{ source: z.ZodString }> = {
     name: 'RunCapabilityScript',
     description:
@@ -97,8 +119,13 @@ export const capabilityTools = (state: AgentState, wakeId: string) => {
         wakeId,
         ...(invocationId === undefined ? {} : { invocationId }),
       });
+      const result = maskedJson(executed);
+      if (result.count > 0) {
+        masked += result.count;
+        span.set(scriptMaskedAttribute, masked);
+      }
       return {
-        text: JSON.stringify(executed),
+        text: result.value,
         isError: executed.kind === 'failed',
       };
     },
