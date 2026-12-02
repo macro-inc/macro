@@ -1165,9 +1165,18 @@ once, which records the account if the flow made one.
   write is pending and for 30 seconds after it commits: an inbox page read
   issued before the commit, or answered by a replica behind it, lands
   afterwards and would flash the rows back. A failed write, a thread the
-  server refused, Undo and Restore show the rows again at once. A replayed
+  server refused, Undo and Restore show the rows again at once. Undo also
+  predicts each thread back as it was: the Trash reads the fields its answer
+  replaces (`EmailTrashRestoreFields`) from the cache before it is sent
+  (giving up after 250 ms), and the restore sends them as its optimistic
+  answer. The restore waits only until the Trash is in the cache's queue
+  (`onEnqueued`), never for its answer; without the queue it waits for the
+  answer. A restore queued behind the Trash is reported done when admitted,
+  and one the server refuses later still raises "Failed to restore from
+  Trash" (`onRestoreRefused`). A thread the cache did not hold yet comes
+  back when the restore is answered. A replayed
   Trash's settlement says only that it committed, so the mailbox effects
-  exchange publishes which threads each Trash's answer accepted
+  exchange publishes which threads each Trash's or restore's answer accepted
   (`onEmailTrashAcknowledged`), live or replayed.
 
 Agent split headers show live viewers through `BlockLiveIndicators` with the
