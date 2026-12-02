@@ -101,7 +101,8 @@ pub trait ReleaseChannels: Send + Sync {
     ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
 
     /// Make image release `version` `name`'s image target directly, by hand,
-    /// leaving its image candidate; returns the target it replaced.
+    /// leaving its image candidate, and record `actor` and `now` as who set
+    /// it and when; returns the target it replaced.
     /// [`ReleaseChannelError::ImageVersion`] unless it is a plain
     /// major.minor.patch. Callers check the image catalog first
     /// ([`crate::domain::operator::channel_images::set_image_target`]).
@@ -109,6 +110,7 @@ pub trait ReleaseChannels: Send + Sync {
         &self,
         name: &ChannelName,
         version: &Version,
+        actor: &str,
         now: DateTime<Utc>,
     ) -> impl Future<Output = ChannelResult<Option<Version>, Self::Err>> + Send;
 

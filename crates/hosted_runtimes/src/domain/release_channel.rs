@@ -334,6 +334,16 @@ pub struct ChannelPause {
     pub notified_at: Option<DateTime<Utc>>,
 }
 
+/// The last time someone set a channel's image target by hand
+/// (`release-channel set-image`): the audit of that write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageTargetSet {
+    /// Who set it, as they named themselves (`--actor`).
+    pub by: String,
+    /// When.
+    pub at: DateTime<Utc>,
+}
+
 /// A stored release channel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReleaseChannel {
@@ -352,6 +362,9 @@ pub struct ReleaseChannel {
     /// The image release waiting to become the image target, once every
     /// admitting host holds it.
     pub image_candidate: Option<Version>,
+    /// Who last set the image target by hand, and when; `None` while no one
+    /// has (promotions leave it).
+    pub image_target_set: Option<ImageTargetSet>,
     /// How it rolls out.
     pub settings: ChannelSettings,
     /// Set while it is paused.

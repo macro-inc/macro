@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE release_channel channel\n            SET image_version = $2, image_target_set_by = $4, image_target_set_at = $3,\n                updated_at = $3\n            FROM (\n                SELECT channel, image_version FROM release_channel\n                WHERE channel = $1\n                FOR UPDATE\n            ) previous\n            WHERE channel.channel = previous.channel\n            RETURNING previous.image_version AS previous_image_version\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "previous_image_version",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "763fe11e9b8c2f8ef00c596103249f8bd0d429cc9fe6216974d0cb69a1fa3dea"
+}

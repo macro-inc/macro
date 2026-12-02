@@ -105,6 +105,7 @@ impl ReleaseChannels for FakeReleaseChannels {
             candidate: None,
             image_target: None,
             image_candidate: None,
+            image_target_set: None,
             settings: channel.settings,
             pause: None,
             resumed_at: None,
@@ -198,12 +199,17 @@ impl ReleaseChannels for FakeReleaseChannels {
         &self,
         name: &ChannelName,
         version: &Version,
+        actor: &str,
         now: DateTime<Utc>,
     ) -> FakeResult<Option<Version>> {
         check_image_version(version)?;
         let mut previous = None;
         self.change(name, |channel| {
             previous = channel.image_target.replace(version.clone());
+            channel.image_target_set = Some(crate::domain::release_channel::ImageTargetSet {
+                by: actor.to_owned(),
+                at: now,
+            });
             channel.updated_at = now;
             true
         })?;
