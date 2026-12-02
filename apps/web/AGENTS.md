@@ -1091,6 +1091,9 @@ The Activity feed puts the viewer's own pushed events (`ActivityUpdates`) on top
 without a read; the team feed reads again only for someone else's events, and
 the overview once per run of the viewer's own (`OVERVIEW_PUSH_THROTTLE_MS`).
 Only a reconnect or an invalidation that names no events reads all of them.
+A gateway reconnect (native mobile) invalidates only the TanStack roots in
+`GATEWAY_FED_QUERY_ROOTS` (`invalidate-on-reconnect.ts`); add the root of a
+query a new gateway frame feeds there, unless an Open handler reads it again.
 
 Resolve server date-group keys through the shared `DATE_GROUP_BUCKETS` metadata
 in `lib/queries/soup/grouped/api.ts` for labels and display order; cached Mail

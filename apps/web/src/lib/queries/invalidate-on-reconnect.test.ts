@@ -1,0 +1,115 @@
+import { databaseViewKeys } from '@app/features/block-database/queries/keys';
+import { scheduledActionKeys } from '@app/features/routines/queries/keys';
+import { accessRequestKeys } from '@queries/access-requests/keys';
+import {
+  agentSessionChangesKeys,
+  agentSessionKeys,
+} from '@queries/agent-session/keys';
+import { agentKeys } from '@queries/agents/keys';
+import { botKeys } from '@queries/bots/keys';
+import { calendarKeys } from '@queries/calendar/keys';
+import { calendarTeamKeys } from '@queries/calendar/team-keys';
+import { callKeys } from '@queries/call/keys';
+import { channelKeys } from '@queries/channel/keys';
+import { emailKeys } from '@queries/email/keys';
+import { externalChatsKeys } from '@queries/external-chats/keys';
+import { harnessKeys } from '@queries/harnesses/keys';
+import { historyKeys } from '@queries/history/keys';
+import { importKeys } from '@queries/import/keys';
+import { previewKeys } from '@queries/preview/keys';
+import { slackImportKeys } from '@queries/slack-import/keys';
+import { soupKeys } from '@queries/soup/keys';
+import { databasesKeys, entityKeys, formsKeys } from '@queries/storage/keys';
+import { systemStatusKeys } from '@queries/system-status/keys';
+import { whatsappLinkedKeys } from '@queries/whatsapp-linked/keys';
+import { QueryClient } from '@tanstack/solid-query';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  client: undefined as unknown as QueryClient,
+  onReconnect: undefined as undefined | (() => void),
+}));
+vi.mock('./client', async () => {
+  const { QueryClient } = await import('@tanstack/solid-query');
+  mocks.client = new QueryClient();
+  return { queryClient: mocks.client };
+});
+vi.mock('@service-connection/websocket', () => ({ ws: {} }));
+vi.mock('@macro-inc/collaboration/websocket', () => ({
+  createReconnectEffect: (_ws: unknown, callback: () => void) => {
+    mocks.onReconnect = callback;
+  },
+}));
+
+const { GATEWAY_FED_QUERY_ROOTS, useInvalidateQueriesOnReconnect } =
+  await import('./invalidate-on-reconnect');
+
+afterEach(() => mocks.client.clear());
+
+const seed = (queryKey: readonly unknown[]) => {
+  mocks.client.setQueryData(queryKey, { seeded: true });
+  return () => mocks.client.getQueryState(queryKey)?.isInvalidated;
+};
+
+describe('gateway reconnect', () => {
+  it('marks the gateway-fed queries stale and leaves the rest', () => {
+    useInvalidateQueriesOnReconnect();
+    const allActiveCalls = seed(callKeys.allActive.queryKey);
+    const requestState = seed(
+      accessRequestKeys.entity('document', 'doc-1')._ctx.state(0).queryKey
+    );
+    const recentlyViewed = seed([...soupKeys.recentlyViewed._def, 'x']);
+    const chat = seed(['chat', 'chat-1']);
+    const unrelated = [
+      seed(['properties', 'catalog']),
+      seed(['contacts', 'all']),
+      seed(['team', 'members']),
+      // The Open handler and tracked-entity replay read these again.
+      seed(['messages', 'channel-1']),
+      seed(['bot-owner-profiles', 'bot-1']),
+    ];
+
+    mocks.onReconnect?.();
+
+    expect(allActiveCalls()).toBe(true);
+    expect(requestState()).toBe(true);
+    expect(recentlyViewed()).toBe(true);
+    expect(chat()).toBe(true);
+    expect(unrelated.map((invalidated) => invalidated())).toEqual(
+      unrelated.map(() => false)
+    );
+  });
+
+  it('names only real query-key roots', () => {
+    const factories = [
+      accessRequestKeys,
+      agentSessionChangesKeys,
+      agentSessionKeys,
+      agentKeys,
+      botKeys,
+      calendarKeys,
+      calendarTeamKeys,
+      callKeys,
+      channelKeys,
+      databaseViewKeys,
+      databasesKeys,
+      emailKeys,
+      entityKeys,
+      externalChatsKeys,
+      formsKeys,
+      harnessKeys,
+      historyKeys,
+      importKeys,
+      previewKeys,
+      scheduledActionKeys,
+      slackImportKeys,
+      soupKeys,
+      systemStatusKeys,
+      whatsappLinkedKeys,
+    ];
+    // `chat` is keyed inline in `chatQueryOptions`.
+    expect(new Set(GATEWAY_FED_QUERY_ROOTS)).toEqual(
+      new Set([...factories.map((keys) => keys._def[0]), 'chat'])
+    );
+  });
+});
