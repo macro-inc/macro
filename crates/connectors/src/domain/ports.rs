@@ -180,6 +180,17 @@ pub(crate) trait Source: Send + Sync {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), rootcause::Report>;
+
+    /// Remove the connection as [`remove`](Self::remove) does, for closing
+    /// the account: where this source revokes with a provider, a revocation
+    /// that fails keeps the connection and fails, so a repeat can revoke it.
+    async fn close(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<(), rootcause::Report> {
+        self.remove(user, key).await
+    }
 }
 
 /// A connection that serves MCP.

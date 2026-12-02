@@ -17,6 +17,9 @@ a local stack, without Google accounts.
 - It holds any number of mailboxes. An access token names its mailbox, so
   `users/me` is whoever the bearer token belongs to. Unknown, expired and
   revoked tokens answer 401.
+- A message that gains TRASH loses INBOX, through `messages.trash`,
+  `modify` and `batchModify` alike, as at Gmail; taking TRASH away leaves it
+  archived.
 - Every change (delivery, send, label change, delete) gets the mailbox's next
   history id. `history.list` answers 404 for a `startHistoryId` older than a
   week of the emulator's clock, or after `expire_history`.

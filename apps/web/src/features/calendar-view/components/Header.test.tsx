@@ -15,6 +15,8 @@ type SearchProps = {
 };
 const state = vi.hoisted(() => ({
   touch: false,
+  sidebarHidden: false,
+  searchEnabled: true,
   previous: vi.fn(),
   next: vi.fn(),
   today: vi.fn(),
@@ -31,11 +33,12 @@ vi.mock('@app/routes/routes', () => ({
   calendarSearchRoute: { id: 'view-calendar-search', path: 'calendar/search' },
 }));
 vi.mock('@app/features/calendar/hooks/use-calendar-ui-flag', () => ({
-  useCalendarSearchUiFlag: () => () => true,
+  useCalendarSearchUiFlag: () => () => state.searchEnabled,
 }));
 
 vi.mock('@ui', async () => ({
   Button: (await import('@app/components/ui/components/Button')).Button,
+  Dropdown: (await import('@app/components/ui/components/Dropdown')).Dropdown,
   ButtonGroup: (await import('@app/components/ui/components/ButtonGroup'))
     .ButtonGroup,
   Layer: (await import('@app/components/ui/components/Layer')).Layer,
@@ -48,11 +51,12 @@ vi.mock('@ui', async () => ({
 }));
 vi.mock('@app/components/view-shell', async () => ({
   useViewShell: () => ({
-    aside: { isCollapsed: () => false, isOverlay: () => false },
+    aside: { isCollapsed: () => state.sidebarHidden, isOverlay: () => false },
     breakpoints: { narrow: () => false },
   }),
   ViewSidebar: { Toggle: () => <button>Show sidebar</button> },
-  ViewNavigationControls: () => <button>Show navigation</button>,
+  ViewNavigationControls: () =>
+    state.sidebarHidden ? <button>Show navigation</button> : null,
   ViewShell: {
     TopBar: (await import('@app/components/view-shell/ViewShell')).ViewShell
       .TopBar,
@@ -127,9 +131,14 @@ vi.mock('@app/features/calendar/components/CalendarSettingsDropdown', () => ({
 vi.mock('@app/features/calendar/availability/CopyAvailabilityButton', () => ({
   CopyAvailabilityButton: () => null,
 }));
-vi.mock('@app/features/scheduling/calendar-actions', () => ({
-  CalendarSchedulingActions: () => <button>Booking links</button>,
+vi.mock('@app/features/scheduling/queries/source', () => ({
+  usePersonalBookingProfile: () => ({
+    profile: { isSuccess: false, isPending: false },
+    canTakeBookings: () => true,
+  }),
 }));
+vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
+vi.mock('@core/email-link', () => ({ useAddInboxFlow: () => vi.fn() }));
 vi.mock('./CalendarSearch', () => ({
   CalendarSearch: (props: SearchProps) => (
     <button
@@ -160,6 +169,8 @@ vi.mock('../tour', () => ({
 afterEach(() => {
   cleanup();
   state.touch = false;
+  state.sidebarHidden = false;
+  state.searchEnabled = true;
   state.width = () => 1200;
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -167,6 +178,12 @@ afterEach(() => {
 });
 
 describe('calendar headers', () => {
+  it('does not allocate a desktop search lane when its feature flag is off', () => {
+    state.searchEnabled = false;
+    const { container } = render(() => <Header presentation="workspace" />);
+    expect(screen.queryByRole('button', { name: 'Search events' })).toBeNull();
+    expect(container.querySelector('[data-calendar-header-search]')).toBeNull();
+  });
   it.each([320, 640, 1280])(
     'renders the real month/year trigger at desktop width %i',
     async (width) => {
@@ -174,7 +191,8 @@ describe('calendar headers', () => {
       state.width = () => width;
       document.documentElement.setAttribute('data-touch-device', 'false');
       render(() => <Header presentation="workspace" />);
-      const heading = screen.getByRole('heading', { name: 'October 2026' });
+      const label = width < 340 ? 'Oct' : 'October 2026';
+      const heading = screen.getByRole('heading', { name: label });
       const topBar = heading.closest('[data-view-shell-top-bar]');
       expect(topBar?.classList.contains('@container/split-header')).toBe(true);
       expect(topBar?.classList.contains('@container/calendar-toolbar')).toBe(
@@ -182,7 +200,7 @@ describe('calendar headers', () => {
       );
       const trigger = screen.getByRole('button', { name: 'Choose month' });
       expect(heading.contains(trigger)).toBe(true);
-      expect(trigger.textContent).toContain('October 2026');
+      expect(trigger.textContent).toContain(label);
       fireEvent.click(trigger);
       await waitFor(() =>
         expect(
@@ -215,6 +233,9 @@ describe('calendar headers', () => {
       expect(
         screen.getByRole('button', { name: 'New event or call' })
       ).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'Booking links' })
+      ).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
       fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
       fireEvent.click(screen.getByRole('button', { name: 'Go to today' }));
@@ -227,6 +248,69 @@ describe('calendar headers', () => {
       expect(state.changeView).toHaveBeenCalledWith('agenda');
     }
   );
+
+  it.each([
+    [760, 'October 2026', true, false],
+    [759, 'October 2026', false, true],
+    [600, 'October 2026', false, true],
+    [599, 'October 2026', false, true],
+    [420, 'October 2026', false, true],
+    [419, 'Oct 2026', false, true],
+    [340, 'Oct 2026', false, true],
+    [339, 'Oct', false, true],
+  ] as const)(
+    'collapses desktop controls at pane width %i',
+    (width, heading, tabs, menu) => {
+      state.width = () => width;
+      render(() => <Header presentation="workspace" />);
+      expect(screen.getByRole('heading', { name: heading })).toBeTruthy();
+      expect(Boolean(screen.queryByRole('radio', { name: 'Agenda' }))).toBe(
+        tabs
+      );
+      expect(
+        Boolean(screen.queryByRole('button', { name: 'Choose calendar view' }))
+      ).toBe(menu);
+      const today = screen.getByRole('button', { name: 'Go to today' });
+      expect(today.textContent).toBe(
+        width < 600 ? String(new Date().getDate()) : 'Today'
+      );
+      expect(
+        screen.getByRole('button', { name: 'Search events' })
+      ).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'New event or call' })
+      ).toBeTruthy();
+      const booking = screen.getByRole('button', { name: 'Booking links' });
+      expect(booking.parentElement?.dataset.compact).toBe(String(width < 600));
+      expect(booking.dataset.size).toBe(width < 600 ? 'icon-md' : 'md');
+      expect(
+        booking.parentElement?.nextElementSibling?.contains(
+          screen.queryByRole('button', { name: 'Choose calendar view' }) ??
+            screen.getByRole('radio', { name: 'Agenda' })
+        )
+      ).toBe(true);
+    }
+  );
+
+  it('uses the preview pane width to collapse its desktop header', () => {
+    state.width = () => 339;
+    render(() => <Header presentation="preview" />);
+    expect(screen.getByRole('heading', { name: 'Oct' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Choose calendar view' })
+    ).toBeTruthy();
+  });
+
+  it('places the sidebar toggle before calendar navigation when hidden', () => {
+    state.sidebarHidden = true;
+    render(() => <Header presentation="workspace" />);
+    const topBar = screen
+      .getByRole('heading')
+      .closest('[data-view-shell-top-bar]');
+    const buttons = topBar?.querySelectorAll('button');
+    expect(buttons?.[0]?.textContent).toBe('Show navigation');
+    expect(screen.getByRole('button', { name: 'Previous week' })).toBeTruthy();
+  });
 
   it('keeps an active search expanded when the pane becomes compact', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
