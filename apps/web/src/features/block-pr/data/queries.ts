@@ -51,7 +51,7 @@ export type PrForeignEntityData = {
   linkedMacroUsers: Record<string, string>;
 };
 
-/** Refetch active detail readers after a PR action, sharing push burst coordination. */
+/** Refetch active detail readers after a PR action, cancelling superseded reads. */
 export function invalidatePrForeignEntity(id: string): void {
   fireAndForget(invalidateActivePrDetail(queryClient, id), 'pr-detail-refresh');
 }

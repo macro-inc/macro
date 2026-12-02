@@ -142,12 +142,12 @@ unrelated lists and details stay untouched.
 Freshness is compared per stored record, so a newer personal copy does not suppress
 an update to a team copy of the same GitHub pull request.
 
-Detail and mergeability reads coalesce independently, so slow mergeability never
-holds up live checks. Each running read has at most one pending refresh; pushes
-received during a trailing read queue one more read rather than losing that
-update. Drain every pre-push read, including replacement reads, before the next
-invalidation. The push itself never replaces detail data, since typed columns and
-current linked people are only returned by the detail read.
+Detail and mergeability queries cancel in-flight reads and invalidate
+independently through TanStack, including first loads without cached data, so
+slow mergeability never holds up live checks and a superseded read cannot replace
+its newer response. Inactive queries become stale without refetching.
+The push itself never replaces detail data, since typed columns and current
+linked people are only returned by the detail read.
 The same push refreshes the linked PR title and additions/deletions in an agent
 session's Changes header, across mounted captures of that PR only. Those statistics
 have no timer: a 30-second stale time, window focus, and connection recovery cover
