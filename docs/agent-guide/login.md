@@ -139,7 +139,9 @@ quietly, `admin_consent_required` shows the Microsoft approval dialog,
 screen, so nothing was connected and the auth service tried, best effort, to
 revoke the partial grant at Google unless an inbox for that address still
 works on it) shows a persistent `Email access required`
-prompt whose `Try again` reopens `Connect email`, `expired` (the browser
+prompt whose `Try again` reopens the account chooser with the same
+permissions (titled `Connect calendar` when they include calendar, `Connect
+email` otherwise), `expired` (the browser
 finished a consent whose attempt had expired, or that a newer connect had
 replaced, also while the callback was exchanging its code) shows `Account not
 connected` with `Connect again`, `identity_conflict` (the address is already

@@ -614,7 +614,10 @@ its links and keeps saving. Each of those `Connect calendar` actions
 (`useConnectCalendar`) first asks the viewer's own inbox that lacks working
 calendar access for it, primary first, at its provider with its address
 preselected, as the Enable calendar prompt's Grant access (or Reconnect) does;
-only with no such inbox does it connect a new account. Public
+a calendar the viewer turned off comes last, and only with no such inbox does
+it connect a new account. The Booking links button's tooltip stays down when
+the menu closes, or focus comes back to it, until the pointer enters it or
+keyboard focus reaches it. Public
 `/app/book/:profile/:slug?` pages accept bookings without Macro sign-in. Guests
 choose an event on the profile landing page, then choose their timezone, date,
 and time before entering attendee details. Date & time and Your details steps

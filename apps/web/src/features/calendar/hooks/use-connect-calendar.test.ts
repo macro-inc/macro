@@ -1,6 +1,5 @@
 import type { Link } from '@service-email/generated/schemas';
 import { expect, it } from 'vitest';
-import { toCalendarAccounts } from './use-calendar-accounts';
 import { connectCalendarOptions } from './use-connect-calendar';
 
 const VIEWER = 'macro|viewer@example.com';
@@ -21,8 +20,7 @@ function link(overrides: Partial<Link>): Link {
   } as Link;
 }
 
-const optionsFor = (links: Link[]) =>
-  connectCalendarOptions(toCalendarAccounts(links, VIEWER));
+const optionsFor = (links: Link[]) => connectCalendarOptions(links, VIEWER);
 
 it('grants calendar access to an inbox connected without it, as Grant access does', () => {
   expect(
@@ -74,6 +72,38 @@ it('fixes the primary inbox first', () => {
       link({ id: 'primary', needs_calendar_permission: true }),
     ])
   ).toMatchObject({ reconnectLinkId: 'primary' });
+});
+
+it('passes over a calendar the person turned off for an inbox that never had one', () => {
+  expect(
+    optionsFor([
+      link({
+        id: 'turned-off',
+        needs_calendar_permission: true,
+        calendar_disabled: true,
+      }),
+      link({
+        id: 'never-granted',
+        is_primary: false,
+        provider: 'OUTLOOK',
+        email_address: 'work@example.com',
+        needs_calendar_permission: true,
+      }),
+    ])
+  ).toMatchObject({ reconnectLinkId: 'never-granted', provider: 'OUTLOOK' });
+});
+
+it('turns a calendar the person turned off back on when it is the only one', () => {
+  expect(
+    optionsFor([
+      link({ needs_calendar_permission: true, calendar_disabled: true }),
+    ])
+  ).toEqual({
+    scopes: 'calendar',
+    provider: 'GMAIL',
+    reconnectLinkId: 'link-1',
+    emailAddress: 'viewer@example.com',
+  });
 });
 
 it("connects a new account when the person's inboxes all have calendar access", () => {

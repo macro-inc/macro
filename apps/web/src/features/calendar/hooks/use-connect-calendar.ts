@@ -1,24 +1,33 @@
+import { useUserId } from '@core/context/user';
 import { useAddInboxFlow } from '@core/email-link';
-import {
-  type CalendarAccount,
-  useCalendarAccounts,
-} from './use-calendar-accounts';
+import { useEmailLinksQuery } from '@queries/email/link';
+import type { Link as EmailLink } from '@service-email/generated/schemas';
+import { toCalendarAccounts } from './use-calendar-accounts';
 
 type ConnectCalendarOptions = NonNullable<
   Parameters<ReturnType<typeof useAddInboxFlow>>[0]
 >;
 
 /**
- * What Connect calendar asks for. An account the person already connected
+ * What Connect calendar asks for. An inbox the person already connected
  * without working calendar access gets the consent its own Grant access or
  * Reconnect runs, at its provider with its address preselected, rather than a
- * chooser for another account; the first such account wins, the primary inbox
- * first. With none, a new account connects its mailbox and calendar together.
+ * chooser for another account; the primary inbox goes first. A calendar the
+ * person turned off is taken only when no other inbox needs calendar access,
+ * as the Enable calendar prompt never offers one. With none, a new account
+ * connects its mailbox and calendar together.
  */
 export function connectCalendarOptions(
-  accounts: readonly CalendarAccount[]
+  links: readonly EmailLink[],
+  userId: string | undefined
 ): ConnectCalendarOptions {
-  const account = accounts.find((candidate) => candidate.action !== 'turnOff');
+  const needing = toCalendarAccounts(links, userId).filter(
+    (account) => account.action !== 'turnOff'
+  );
+  const turnedOff = (linkId: string) =>
+    links.some((link) => link.id === linkId && link.calendar_disabled);
+  const account =
+    needing.find((candidate) => !turnedOff(candidate.linkId)) ?? needing[0];
   if (!account) return { scopes: 'gmail_and_calendar' };
   return {
     scopes: account.consentScopes,
@@ -28,9 +37,16 @@ export function connectCalendarOptions(
   };
 }
 
-/** Starts {@link connectCalendarOptions} for the viewer's own inboxes. */
+/** Starts {@link connectCalendarOptions} for the viewer's inboxes. */
 export function useConnectCalendar() {
-  const accounts = useCalendarAccounts();
+  const linksQuery = useEmailLinksQuery();
+  const userId = useUserId();
   const startAddInbox = useAddInboxFlow();
-  return () => startAddInbox(connectCalendarOptions(accounts()));
+  return () =>
+    startAddInbox(
+      connectCalendarOptions(
+        linksQuery.isSuccess ? linksQuery.data.links : [],
+        userId()
+      )
+    );
 }
