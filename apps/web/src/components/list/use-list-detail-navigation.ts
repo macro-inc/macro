@@ -93,11 +93,17 @@ export function useListDetailNavigation<
   });
 
   // The items steps from the open entity have tried to open, in one
-  // direction. While the open entity hasn't changed (each open was refused:
-  // another split shows that item), the next step the same way passes over
-  // them, wherever they now sit, instead of reaching one again.
+  // direction, and whether another split held each one then. While the open
+  // entity hasn't changed, the next step the same way passes over them,
+  // wherever they now sit, instead of reaching one again: an item still
+  // opening here (a fast second press), and an item another split showed
+  // for as long as it still does.
   let passedSteps:
-    | { fromId: string; direction: -1 | 1; passed: string[] }
+    | {
+        fromId: string;
+        direction: -1 | 1;
+        passed: { id: string; wasHeld: boolean }[];
+      }
     | undefined;
   createComputed(
     on(
@@ -159,10 +165,11 @@ export function useListDetailNavigation<
       const entity = options.getEntity(item);
       // The open entity itself may have moved into the path.
       if (entity?.id === options.currentId()) continue;
+      const tried = entity && passed.find((item) => item.id === entity.id);
       if (
         entity &&
-        passed.includes(entity.id) &&
-        (options.isHeldElsewhere?.(entity) ?? true)
+        tried &&
+        (!tried.wasHeld || (options.isHeldElsewhere?.(entity) ?? true))
       )
         continue;
       if (entity) return { kind: 'entity', entity };
@@ -221,16 +228,16 @@ export function useListDetailNavigation<
       if (!isCurrent(currentId)) return;
       if (navigationOptions.beforeOpen?.(next, current) === false) return;
       if (next) {
+        const tried = { id: next.id, wasHeld: true };
         passedSteps =
           passedSteps?.fromId === currentId &&
           passedSteps.direction === stepDirection
-            ? { ...passedSteps, passed: [...passedSteps.passed, next.id] }
-            : {
-                fromId: currentId,
-                direction: stepDirection,
-                passed: [next.id],
-              };
+            ? { ...passedSteps, passed: [...passedSteps.passed, tried] }
+            : { fromId: currentId, direction: stepDirection, passed: [tried] };
         open(next);
+        // A refused open leaves another split holding the item; an accepted
+        // one is still routing here.
+        tried.wasHeld = options.isHeldElsewhere?.(next) ?? true;
       }
     } catch (error) {
       if (isCurrent(currentId)) options.onError?.(error);

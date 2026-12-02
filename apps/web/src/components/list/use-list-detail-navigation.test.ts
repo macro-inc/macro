@@ -15,7 +15,12 @@ afterEach(() => {
  * is refused, as when another split already shows that item: the detail
  * stays where it is.
  */
-function stepper(ids: string[], current: string, held: string[] = []) {
+function stepper(
+  ids: string[],
+  current: string,
+  held: string[] = [],
+  routing: string[] = []
+) {
   const [rows, setIds] = createSignal(ids);
   const [currentId, setCurrentId] = createSignal(current);
   const opened: string[] = [];
@@ -32,7 +37,9 @@ function stepper(ids: string[], current: string, held: string[] = []) {
       getEntity: (row) => row,
       open: (row) => {
         opened.push(row.id);
-        if (!held.includes(row.id)) setCurrentId(row.id);
+        // A held item is refused; a routing one opens later, not yet.
+        if (!held.includes(row.id) && !routing.includes(row.id))
+          setCurrentId(row.id);
       },
       isHeldElsewhere: (row) => held.includes(row.id),
     });
@@ -139,4 +146,13 @@ it('reaches an item again once the other split lets it go', async () => {
 
   expect(opened).toEqual(['b', 'b']);
   expect(currentId()).toBe('b');
+});
+
+it('goes on past an item still opening when pressed again quickly', async () => {
+  const { navigation, opened } = stepper(['a', 'b', 'c'], 'a', [], ['b']);
+
+  await navigation.navigate(1);
+  await navigation.navigate(1);
+
+  expect(opened).toEqual(['b', 'c']);
 });
