@@ -11,8 +11,9 @@ use agent_mailbox_core::service::MailboxAddress;
 pub const FAKE_VENDOR_NOTICE: &str = "fake vendor, not live";
 
 /// Why a request was refused, stable for callers to match on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, strum::Display)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, strum::Display, utoipa::ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum AgentMailboxErrorCode {
@@ -49,8 +50,7 @@ impl AgentMailboxErrorCode {
 }
 
 /// An error answer.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentMailboxErrorBody {
     /// Why.
@@ -63,8 +63,7 @@ pub struct AgentMailboxErrorBody {
 }
 
 /// The caller's mailbox, with the fake-provider notice when there is one.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentMailboxResponse {
     /// The mailbox's email address.
@@ -91,8 +90,7 @@ impl From<MailboxAddress> for AgentMailboxResponse {
 }
 
 /// A new message from the agent's mailbox.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SendAgentMessageRequest {
     /// Retry-stable: repeating a send with the same key sends once.
@@ -109,8 +107,7 @@ pub struct SendAgentMessageRequest {
 }
 
 /// A reply from the agent's mailbox.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ReplyAgentMessageRequest {
     /// Retry-stable: repeating a reply with the same key sends once.

@@ -26,9 +26,9 @@ flowchart LR
 
 | Piece | Where |
 | --- | --- |
-| Domain service, port, models | `crates/agents/agent_mailbox/src/domain` |
-| Provider adapter, Postgres | `crates/agents/agent_mailbox/src/outbound` |
-| Routes and wire bodies | `crates/agents/agent_mailbox/src/inbound`, `src/wire.rs` |
+| Domain service, port, models | `crates/agents/agent_mailbox/core` |
+| Provider adapter, Postgres | `crates/agents/agent_mailbox/outbound` |
+| Routes and wire bodies | `crates/agents/agent_mailbox/inbound` (`src/wire.rs`) |
 | Host | `services/email_service` (`composition/agent_mailboxes.rs`) |
 | Release callers | `services/authentication_service` (`outbound/agent_mailboxes.rs`): `team_agents` removal and account deletion |
 | Fake provider | `crates/testing/agent_mailbox_fake_vendor`, run by `xtask_local` on keyless stacks |

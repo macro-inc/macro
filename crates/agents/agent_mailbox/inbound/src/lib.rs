@@ -5,5 +5,4 @@
 
 pub mod axum_router;
 
-#[cfg(feature = "wire")]
 pub mod wire;

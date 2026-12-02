@@ -17,5 +17,6 @@ pub use agent_mailbox_inbound as inbound;
 #[cfg(feature = "outbound")]
 pub use agent_mailbox_outbound as outbound;
 
-#[cfg(all(feature = "wire", any(feature = "inbound")))]
+/// Request and response bodies of the agent mailbox routes.
+#[cfg(feature = "inbound")]
 pub use agent_mailbox_inbound::wire;

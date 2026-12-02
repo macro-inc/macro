@@ -4,10 +4,6 @@ name = "agent_mailbox_outbound"
 publish = false
 version = "0.1.0"
 
-[features]
-inbound = ["macro_user_id/schema", "wire", "agent_mailbox_core/inbound"]
-wire = ["uuid/serde", "agent_mailbox_core/wire"]
-
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_credentials = { workspace = true }

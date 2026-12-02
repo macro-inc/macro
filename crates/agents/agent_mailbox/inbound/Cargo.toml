@@ -4,17 +4,11 @@ name = "agent_mailbox_inbound"
 publish = false
 version = "0.1.0"
 
-[features]
-inbound = ["macro_user_id/schema", "wire", "agent_mailbox_core/inbound"]
-wire = ["uuid/serde", "agent_mailbox_core/wire"]
-outbound = ["dep:http", "agent_mailbox_core/outbound"]
-
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_mailbox_core = { workspace = true, default-features = false, features = ["inbound", "wire"] }
 axum = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
-http = { workspace = true, optional = true }
 macro_authorization = { workspace = true, features = ["axum"] }
 macro_user_id = { workspace = true, features = ["schema"] }
 serde = { workspace = true }
