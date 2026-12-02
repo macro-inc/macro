@@ -1,20 +1,8 @@
 import { createSteadyFlag } from '@core/util/steady-flag';
-import {
-  type Accessor,
-  createEffect,
-  createSignal,
-  on,
-  untrack,
-} from 'solid-js';
+import { type Accessor, createEffect, createSignal, untrack } from 'solid-js';
 
 /** How long the "Searching…" line under listed rows takes to fade in. */
 export const SEARCHING_LINE_FADE_MS = 150;
-const DELAY_MS = 300;
-const HOLD_MS = 500;
-// The flag drops a line at once when its search answers within the fade of
-// it turning on. This side reads that off the same clock, with slack so such
-// a drop is never taken for the end of the hold.
-const ANSWERED_EARLY_MS = SEARCHING_LINE_FADE_MS + 50;
 
 const fades = () =>
   typeof Element !== 'undefined' &&
@@ -23,6 +11,15 @@ const fades = () =>
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
+
+/** Plays a fade the other way from where it is. A running one takes a new
+ * rate, which never rewinds it: `reverse()` on a fade that has not advanced
+ * yet jumps to its far end. A finished one does not resume on a new rate, so
+ * `reverse()` plays it back from the end it reached. */
+const turn = (animation: Animation, rate: 1 | -1) => {
+  if (animation.playState === 'finished') animation.reverse();
+  else animation.updatePlaybackRate(rate);
+};
 
 /**
  * The "Searching…" line under rows already listed while a slower source is
@@ -39,33 +36,18 @@ export function createSearchingLine(
   listed: Accessor<boolean>
 ) {
   const motion = fades();
+  // With the fade, a search answered within it drops the flag at once, so the
+  // next search waits out the delay again instead of bringing the line back.
   const steady = createSteadyFlag(
     searching,
-    DELAY_MS,
-    HOLD_MS,
+    undefined,
+    undefined,
     motion ? SEARCHING_LINE_FADE_MS : 0
   );
   const [present, setPresent] = createSignal(false);
   // The direction is kept here: `playbackRate` reads the old rate until the
   // frame after it changes.
-  let fade: { animation: Animation; out: boolean } | undefined;
-  let steadyAt = 0;
-  let answeredEarly = false;
-  createEffect(
-    on(steady, (shown) => {
-      if (!shown) return;
-      steadyAt = Date.now();
-      answeredEarly = false;
-    })
-  );
-  // Decided when the answer lands, not when the drop runs, which a busy
-  // thread can hold back past the end of the fade.
-  createEffect(
-    on(searching, (running, wasRunning) => {
-      if (wasRunning && !running)
-        answeredEarly = steady() && Date.now() - steadyAt < ANSWERED_EARLY_MS;
-    })
-  );
+  let fade: { animation: Animation; out: boolean; at: number } | undefined;
   const remove = () => {
     fade?.animation.cancel();
     fade = undefined;
@@ -73,27 +55,32 @@ export function createSearchingLine(
   };
   createEffect(() => {
     const rows = listed();
-    // A line starts only while the search runs; one already up keeps the
-    // flag's hold.
-    if (steady() && rows && (searching() || untrack(present))) {
+    const running = searching();
+    const on = steady();
+    // A line whose rows went away goes with them.
+    if (!rows) return remove();
+    if (on && running) {
       if (fade?.out) {
-        fade.animation.updatePlaybackRate(1);
+        turn(fade.animation, 1);
         fade.out = false;
       }
       setPresent(true);
       return;
     }
-    // A line whose rows went away goes with them, and one that waited out
-    // its hold goes at once.
-    if (!rows || !fade || !answeredEarly) return remove();
-    if (fade.out) return;
-    // A fade still running turns around where it is: unlike `reverse()`, a
-    // new rate never rewinds one that has not advanced yet to its end. A
-    // finished one does not resume on a new rate, so it is played back from
-    // its end.
-    if (fade.animation.playState === 'finished') fade.animation.reverse();
-    else fade.animation.updatePlaybackRate(-1);
-    fade.out = true;
+    // A line starts only while the search runs, never under rows the answer
+    // brought.
+    if (!untrack(present) || fade?.out) return;
+    // Answered while the line was still fading in, by the line's own clock
+    // (its rows can be listed after the flag turned on): it fades back out
+    // now, whatever the flag does. Not yet started, it was never painted.
+    if (motion && (!fade || Date.now() - fade.at < SEARCHING_LINE_FADE_MS)) {
+      if (!fade) return remove();
+      turn(fade.animation, -1);
+      fade.out = true;
+      return;
+    }
+    // A line that has faded in keeps the flag's hold, then goes at once.
+    if (!on) remove();
   });
   const fadeIn = (element: HTMLElement) => {
     if (!motion) return;
@@ -108,7 +95,7 @@ export function createSearchingLine(
         easing: 'ease-in',
         fill: 'both',
       });
-      const current = { animation, out: false };
+      const current = { animation, out: false, at: Date.now() };
       fade = current;
       animation.onfinish = () => {
         if (fade !== current || !current.out) return;
