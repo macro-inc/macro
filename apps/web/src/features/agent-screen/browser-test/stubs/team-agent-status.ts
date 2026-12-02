@@ -8,6 +8,5 @@ export function useTeamAgentStatus(userId: () => string | undefined) {
   return {
     agent,
     state: () => (agent() ? ('offline' as const) : undefined),
-    removed: () => false,
   };
 }

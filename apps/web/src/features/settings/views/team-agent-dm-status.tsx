@@ -5,7 +5,7 @@ import {
 import { t } from '@app/lib/i18n';
 import { useChannelParticipants } from '@channel/use-channel-participants';
 import { useUserId } from '@core/context/user';
-import { isAgentAccount, tryMacroId } from '@core/user';
+import { isAgentAccount, isDeactivatedAccount, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import { useIsTeamAdmin } from '@queries/team/teams';
@@ -60,11 +60,15 @@ export type NotRunning = Exclude<TeamAgentRunState, 'running'>;
 /** What a DM says about its agent: not running, or removed from the team. */
 export type DmAgentState = NotRunning | 'removed';
 
-/** The state worth showing for the agent teammate `status` reads, if any. */
+/**
+ * The state worth showing for the agent account `userId`, which `status`
+ * reads, if any: removed when its account is deactivated.
+ */
 function dmAgentState(
+  userId: string | undefined,
   status: ReturnType<typeof useTeamAgentStatus>
 ): DmAgentState | undefined {
-  if (status.removed()) return 'removed';
+  if (userId && isDeactivatedAccount(tryMacroId(userId))) return 'removed';
   const state = status.state();
   return state === undefined || state === 'running' ? undefined : state;
 }
@@ -104,7 +108,7 @@ export function TeamAgentStatusBanner(props: { userId: string | undefined }) {
   const status = useTeamAgentStatus(() => props.userId);
   const isAdmin = useIsTeamAdmin();
   const retry = useRetryTeamAgentSetup();
-  const state = () => dmAgentState(status);
+  const state = () => dmAgentState(props.userId, status);
 
   return (
     <Show when={state()}>
@@ -171,7 +175,7 @@ export function TeamAgentStatusChip(props: {
   collapser?: PriorityCollapser;
 }) {
   const status = useTeamAgentStatus(() => props.userId);
-  const state = () => dmAgentState(status);
+  const state = () => dmAgentState(props.userId, status);
 
   return (
     <Show when={state()}>

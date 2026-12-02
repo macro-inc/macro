@@ -7588,6 +7588,11 @@
         "type": "string",
         "enum": ["A", "B"]
       },
+      "AccountStatus": {
+        "type": "string",
+        "description": "Whether an account is active or deactivated.",
+        "enum": ["active", "deactivated"]
+      },
       "AgentApiKey": {
         "type": "object",
         "description": "An agent's API key, and whether its turns can run on it.",
@@ -11536,6 +11541,10 @@
           },
           "last_name": {
             "type": ["string", "null"]
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus",
+            "description": "Whether the account can still act. A removed agent teammate's account\nis deactivated: it stays, with what it shared, but answers nothing."
           }
         }
       },

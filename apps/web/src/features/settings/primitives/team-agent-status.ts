@@ -5,7 +5,7 @@ import { enableAgentTeammates } from '@core/constant/featureFlags';
 import { throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
 import { computerKeys } from '@queries/computers/keys';
-import { useCurrentTeamQuery, useUserTeamsQuery } from '@queries/team/teams';
+import { useCurrentTeamQuery } from '@queries/team/teams';
 import { teamAgentKeys } from '@queries/team-agents/keys';
 import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
 import { computersClient } from '@service-auth/computers';
@@ -15,17 +15,6 @@ import {
   type TeamAgentRunState,
   teamAgentRunState,
 } from '../core/team-agent-setup';
-
-/**
- * The email domain every hosted agent teammate's account has
- * (`team_agents::domain::models::AGENT_EMAIL_DOMAIN`); an agent account that
- * signed itself up has its own.
- */
-const HOSTED_AGENT_DOMAIN = 'agents.macro.invalid';
-
-function isHostedAgentAccount(userId: string): boolean {
-  return userId.split('@').at(-1)?.toLowerCase() === HOSTED_AGENT_DOMAIN;
-}
 
 /**
  * Whether the agent teammate `userId` names can answer, from the same
@@ -54,24 +43,7 @@ export function useTeamAgentStatus(userId: Accessor<string | undefined>) {
     return teamAgentRunState(current);
   };
 
-  const teams = useUserTeamsQuery();
-
-  /**
-   * A hosted agent teammate's account that is no longer one of the team's
-   * agents: it was removed, and its account stays deactivated. Only said
-   * when it can be known: the viewer is on one team (another team's agent
-   * isn't in this list), and its agents have loaded, so a slow list never
-   * reads as removed.
-   */
-  const removed = (): boolean => {
-    const id = userId();
-    if (!id || !isHostedAgentAccount(id) || !enabled()) return false;
-    if (!agents.isSuccess || !teams.isSuccess || teams.data.length !== 1)
-      return false;
-    return agent() === undefined;
-  };
-
-  return { agent, state, removed };
+  return { agent, state };
 }
 
 /**
