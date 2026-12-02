@@ -1,13 +1,14 @@
-//! Records the consumer has taken but not finished. Offsets are committed at
-//! handoff while the consumer runs; when it stops gracefully, it commits each
-//! partition it still owns back to its first record that no worker started,
-//! so the partition's next owner redelivers what was still queued. A record a
-//! worker had started is never rewound to: if it hangs or kills its worker,
+//! Records the consumer has taken but not finished, and how far each
+//! partition can be marked handled. A partition's mark is its first record no
+//! worker started, so the group's committed offset (the mark, committed every
+//! second, on revocation and when the consumer closes) redelivers what was
+//! still queued after a stop, a rebalance or a crash. A record a worker had
+//! started is never marked back to: if it hangs or kills its worker,
 //! redelivering it on every stop would repeat that forever. Workers finish
 //! records out of partition order, since a partition's records spread across
-//! workers by ordering key.
+//! workers by ordering key, so a mark can trail records already finished.
 
-use std::collections::{BTreeMap, HashMap, btree_map::Entry, hash_map};
+use std::collections::{BTreeMap, HashMap, HashSet, btree_map::Entry, hash_map};
 
 #[cfg(test)]
 mod test;
@@ -58,6 +59,12 @@ pub(super) struct OffsetLedger {
     /// still open, so each offset counts its deliveries.
     open: HashMap<(&'static str, i32), BTreeMap<i64, OpenRecord>>,
     newest_received: HashMap<(&'static str, i32), RecordTime>,
+    /// The highest mark taken for each partition. A mark never moves back:
+    /// the client commits only a higher one, and closing it hung after a
+    /// lower one.
+    marked: HashMap<(&'static str, i32), i64>,
+    /// Partitions changed since marks were last taken.
+    changed: HashSet<(&'static str, i32)>,
 }
 
 impl OffsetLedger {
@@ -79,6 +86,7 @@ impl OffsetLedger {
                 produced_at_ms,
             },
         );
+        self.changed.insert((position.topic, position.partition));
     }
 
     /// Applies a worker's report.
@@ -98,6 +106,7 @@ impl OffsetLedger {
         {
             record.started = (record.started + 1).min(record.deliveries);
         }
+        self.changed.insert((position.topic, position.partition));
     }
 
     /// Marks a delivery a worker started as finished, whatever its outcome.
@@ -114,6 +123,7 @@ impl OffsetLedger {
     }
 
     fn close(&mut self, position: RecordPosition, release: impl FnOnce(&mut OpenRecord)) {
+        self.changed.insert((position.topic, position.partition));
         let hash_map::Entry::Occupied(mut partition) =
             self.open.entry((position.topic, position.partition))
         else {
@@ -133,31 +143,68 @@ impl OffsetLedger {
         }
     }
 
-    /// For each partition `assigned` accepts, the offset of its first record
-    /// no worker has started: where its next owner must start. An offset with
-    /// any started delivery is never a target, even when a second delivery of
-    /// it is queued, since Kafka cannot replay one delivery without the other.
-    /// Started records at later offsets are still replayed from the target.
-    pub(super) fn rewind_points(
-        &self,
-        assigned: impl Fn(&str, i32) -> bool,
-    ) -> Vec<RecordPosition> {
-        let mut points: Vec<RecordPosition> = self
+    /// The marks that moved up since the last call: for each changed
+    /// partition, the offset of its first record no worker has started, or
+    /// the one after the newest received when none is queued. An offset with
+    /// any started delivery is never a mark, even when a second delivery of
+    /// it is queued, since Kafka cannot replay one delivery without the
+    /// other. Started records at later offsets are replayed from the mark.
+    pub(super) fn take_marks(&mut self) -> Vec<RecordPosition> {
+        let mut marks = Vec::new();
+        for key in std::mem::take(&mut self.changed) {
+            let Some(offset) = self.resume_point(key) else {
+                continue;
+            };
+            match self.marked.entry(key) {
+                hash_map::Entry::Occupied(marked) if *marked.get() >= offset => continue,
+                hash_map::Entry::Occupied(mut marked) => {
+                    marked.insert(offset);
+                }
+                hash_map::Entry::Vacant(marked) => {
+                    marked.insert(offset);
+                }
+            }
+            marks.push(RecordPosition {
+                topic: key.0,
+                partition: key.1,
+                offset,
+            });
+        }
+        marks.sort_by_key(|mark| (mark.topic, mark.partition));
+        marks
+    }
+
+    /// Where the partition's next owner must start reading.
+    fn resume_point(&self, key: (&'static str, i32)) -> Option<i64> {
+        self.open.get(&key).and_then(first_queued).or_else(|| {
+            self.newest_received
+                .get(&key)
+                .map(|newest| newest.offset + 1)
+        })
+    }
+
+    /// Records a worker started and did not finish that no queued record
+    /// precedes on their partition, so the partition's mark has passed them
+    /// and a stop does not redeliver them.
+    pub(super) fn cut_off(&self) -> Vec<RecordPosition> {
+        let mut positions: Vec<RecordPosition> = self
             .open
             .iter()
-            .filter(|((topic, partition), _)| assigned(topic, *partition))
-            .filter_map(|(&(topic, partition), open)| {
+            .flat_map(|(&(topic, partition), open)| {
+                let queued_from = first_queued(open);
                 open.iter()
-                    .find(|(_, record)| record.started == 0)
-                    .map(|(&offset, _)| RecordPosition {
+                    .filter(move |(offset, record)| {
+                        record.started > 0 && queued_from.is_none_or(|queued| **offset < queued)
+                    })
+                    .map(move |(&offset, _)| RecordPosition {
                         topic,
                         partition,
                         offset,
                     })
             })
             .collect();
-        points.sort_by_key(|point| (point.topic, point.partition));
-        points
+        positions.sort_by_key(|position| (position.topic, position.partition, position.offset));
+        positions
     }
 
     /// The partition's lowest record not finished yet, started or not.
@@ -206,4 +253,11 @@ impl OffsetLedger {
         positions.sort_by_key(|position| (position.topic, position.partition, position.offset));
         positions
     }
+}
+
+/// The offset of a partition's first record no worker has started.
+fn first_queued(open: &BTreeMap<i64, OpenRecord>) -> Option<i64> {
+    open.iter()
+        .find(|(_, record)| record.started == 0)
+        .map(|(&offset, _)| offset)
 }
