@@ -800,9 +800,11 @@ views become a menu; below 860px Today shows its date and New becomes +. Below
 Booking links collapses to a link icon below 1180px. The title keeps the width of
 the year's longest month, so the header and grid stay put while paging between
 months. When the title and date controls leave no room for the actions, the actions
-wrap to a second row, and the loading skeleton wraps the same way. Search adds no lane while its feature flag
+wrap to a second row; every row ends at the right edge, Search included when it
+wraps alone, and the loading skeleton wraps the same way in every view. Search adds no lane while its feature flag
 is off. When enabled, it retains its existing inline field above 1040px and
-expanding icon treatment below that width, without making another header row.
+expanding icon treatment below that width: it expands over the controls on a
+one-row header, and onto a row of its own once the header has wrapped.
 Click Search or press Cmd/Ctrl+F to expand and focus the wider inline search field.
 The field slides out with a short width transition and focuses immediately.
 The results popup stays hidden, letting clicks through to the controls under

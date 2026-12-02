@@ -60,6 +60,7 @@ declare global {
     calendarHeader: {
       setWidth: (width: number) => void;
       setMonth: (month: string) => void;
+      setView: (view: CalendarPeriodView) => void;
       setSidebarClosed: (closed: boolean) => void;
       setSearchEnabled: (enabled: boolean) => void;
     };
@@ -68,6 +69,7 @@ declare global {
 window.calendarHeader = {
   setWidth,
   setMonth: (month) => setDate(monthDate(month)),
+  setView,
   setSidebarClosed: HEADER_FIXTURE.setSidebarClosed,
   setSearchEnabled: HEADER_FIXTURE.setSearchEnabled,
 };
@@ -93,7 +95,7 @@ if (root)
           class="flex flex-col rounded-xl bg-surface"
           style={{ width: `${width()}px` }}
         >
-          <CalendarHeaderSkeleton month={date()} period={initialView} />
+          <CalendarHeaderSkeleton month={date()} period={view()} />
         </div>
       </div>
     ),

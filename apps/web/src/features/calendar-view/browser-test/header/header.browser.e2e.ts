@@ -1,3 +1,5 @@
+import { CALENDAR_PERIODS } from '@app/features/calendar/core/periods';
+import type { CalendarPeriodView } from '@app/features/calendar/types';
 import { expect, type Page, test } from '@playwright/test';
 import { CALENDAR_HEADER_BROWSER_PORT } from './port';
 
@@ -8,12 +10,14 @@ type Setup = {
   width: number;
   sidebar: Sidebar;
   month?: string;
+  view?: CalendarPeriodView;
   search?: boolean;
 };
 type Layout = {
   title: string;
   titleCut: boolean;
   rows: number;
+  endsAtRight: boolean;
   height: number;
   gridTop: number;
   outside: string[];
@@ -60,6 +64,8 @@ function measure(setups: Setup[]): Promise<Measured[]> {
       );
       if (!bar || !wrap || !title) throw new Error(`No ${pane} bar`);
       const box = bar.getBoundingClientRect();
+      const row = wrap.getBoundingClientRect();
+      const last = wrap.lastElementChild?.getBoundingClientRect();
       const centers = new Set(
         [...wrap.children]
           .map((item) => item.getBoundingClientRect())
@@ -85,6 +91,7 @@ function measure(setups: Setup[]): Promise<Measured[]> {
         title: title.textContent ?? '',
         titleCut: title.scrollWidth > title.clientWidth,
         rows: centers.size,
+        endsAtRight: Math.abs((last?.right ?? 0) - row.right) < 1,
         height: Math.round(box.height),
         gridTop: Math.round(grid?.getBoundingClientRect().top ?? 0),
         outside,
@@ -96,6 +103,7 @@ function measure(setups: Setup[]): Promise<Measured[]> {
       window.calendarHeader.setSidebarClosed(setup.sidebar === 'closed');
       window.calendarHeader.setSearchEnabled(setup.search ?? true);
       if (setup.month) window.calendarHeader.setMonth(setup.month);
+      window.calendarHeader.setView(setup.view ?? 'dayGridMonth');
       await settle();
       measured.push({
         ...setup,
@@ -140,6 +148,7 @@ test('keeps the whole month and year on one row in 1100-1920px windows', async (
         title: 'September 2026',
         titleCut: false,
         rows: 1,
+        endsAtRight: true,
         outside: [],
       });
   }
@@ -147,7 +156,7 @@ test('keeps the whole month and year on one row in 1100-1920px windows', async (
 
 const NARROW_PANES = [400, 420, 440, 460, 480, 520, 560, 620, 700, 779, 860];
 
-test('pages through a year without moving the grid', async () => {
+test('pages from January into the next year without moving the grid', async () => {
   const next = page.getByRole('button', { name: 'Next month' });
   for (const sidebar of ['open', 'closed'] as const) {
     for (const width of [...NARROW_PANES, 1040, 1119]) {
@@ -158,16 +167,17 @@ test('pages through a year without moving the grid', async () => {
         january.header.rows,
         `${width}px, sidebar ${sidebar}`
       ).toBeLessThan(3);
-      for (let month = 1; month < 12; month++) {
+      for (let month = 1; month <= 12; month++) {
         await next.click();
         const [shown] = await measure([setup]);
         if (!shown) throw new Error('Not measured');
-        const { rows, height, gridTop, outside } = shown.header;
+        const { rows, endsAtRight, height, gridTop, outside } = shown.header;
         expect(
-          { rows, height, gridTop, outside },
+          { rows, endsAtRight, height, gridTop, outside },
           `${shown.header.title} at ${width}px, sidebar ${sidebar}`
         ).toEqual({
           rows: january.header.rows,
+          endsAtRight: true,
           height: january.header.height,
           gridTop: january.header.gridTop,
           outside: january.header.outside,
@@ -177,24 +187,30 @@ test('pages through a year without moving the grid', async () => {
   }
 });
 
-// Within 8px of where the header wraps, its labels' exact widths decide, and
-// the skeleton's placeholders only approximate them (labels vary by language).
+// Within 8px of where the header wraps, subpixel rounding decides, so those
+// widths are skipped. Below 760px the view menu shows the current view's name,
+// so each view is checked there.
+const SKELETON_PANES = CALENDAR_PERIODS.flatMap((view) =>
+  (view === 'dayGridMonth'
+    ? [...widths(380, 1300, 4), 1599, 1855]
+    : widths(380, 860, 4)
+  ).map((width) => ({ width, view }))
+);
+
 test('the loading skeleton takes as many rows as the header', async () => {
   for (const search of [true, false]) {
     for (const sidebar of ['open', 'closed'] as const) {
       const measured = await measure(
-        [...widths(380, 1300, 4), 1599, 1855].map((width) => ({
-          width,
-          sidebar,
-          search,
-        }))
+        SKELETON_PANES.map((pane) => ({ ...pane, sidebar, search }))
       );
-      measured.forEach(({ width, header, skeleton }, index) => {
-        const near = measured.slice(Math.max(0, index - 2), index + 3);
+      measured.forEach(({ width, view, header, skeleton }, index) => {
+        const near = measured
+          .slice(Math.max(0, index - 2), index + 3)
+          .filter((other) => other.view === view);
         if (near.some((other) => other.header.rows !== header.rows)) return;
         expect(
           skeleton.rows,
-          `${width}px, sidebar ${sidebar}, search ${search}`
+          `${view} at ${width}px, sidebar ${sidebar}, search ${search}`
         ).toBe(header.rows);
       });
     }

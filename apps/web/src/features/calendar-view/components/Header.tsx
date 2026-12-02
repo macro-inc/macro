@@ -370,7 +370,7 @@ export function Header(props: {
           )}
         >
           <div
-            class="relative flex min-w-0 flex-1 flex-wrap items-center gap-2 @max-[420px]/split-header:gap-1"
+            class="relative flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 @max-[420px]/split-header:gap-1"
             data-calendar-period-controls=""
             ref={(element) => {
               setPeriodControls(element);
@@ -380,8 +380,10 @@ export function Header(props: {
           >
             {/* The title stays beside the date controls, sized to the widest
                 month: the actions wrap below once it no longer fits beside
-                them, and the title truncates only when it can't fit there. */}
-            <div class="flex min-w-0 items-center gap-2 @max-[420px]/split-header:gap-1">
+                them, and the title truncates only when it can't fit there.
+                Every row ends at the right edge, Search included when it
+                wraps alone; the unit's margin keeps it at the left. */}
+            <div class="mr-auto flex min-w-0 items-center gap-2 @max-[420px]/split-header:gap-1">
               <div
                 ref={setLeadingControls}
                 class="flex min-w-0 shrink-0 items-center gap-2 @max-[420px]/split-header:gap-1"
@@ -406,7 +408,7 @@ export function Header(props: {
                 }}
               >
                 <MonthTitleWidth labels={titleWidthLabels()} />
-                <div class="col-start-1 row-start-1 flex min-w-0">
+                <span class="col-start-1 row-start-1 flex min-w-0">
                   <MonthYearPickerPopover
                     value={currentDate()}
                     open={monthPicker.open}
@@ -419,12 +421,12 @@ export function Header(props: {
                     showGoToDateHotkey
                     triggerSize="md"
                   >
-                    <span class="min-w-0 truncate text-xl font-semibold text-ink">
+                    <span class="min-w-0 truncate text-xl font-semibold text-ink tabular-nums">
                       {title()}
                     </span>
                     <CaretDownIcon class="size-3 shrink-0 text-ink-muted" />
                   </MonthYearPickerPopover>
-                </div>
+                </span>
               </h1>
             </div>
             <div

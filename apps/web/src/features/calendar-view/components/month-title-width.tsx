@@ -16,7 +16,7 @@ export function MonthTitleWidth(props: { labels: readonly string[] }) {
       data-month-title-width=""
     >
       <Button as="span" variant="ghost" size="md" tabIndex={-1}>
-        <span class="grid text-xl font-semibold">
+        <span class="grid text-xl font-semibold tabular-nums">
           <For each={props.labels}>
             {(label) => (
               <span
