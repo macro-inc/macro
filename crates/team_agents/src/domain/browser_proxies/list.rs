@@ -1,17 +1,21 @@
 //! A provider's proxy list: one `host:port:username:password` per line (the
 //! password is the rest of the line), blank lines and `#` comments skipped.
-//! Hosts are lowercased, so one endpoint is one proxy however it is spelled.
+//! Hosts are normalized ([`Host`]), so one endpoint is one proxy however it
+//! is spelled.
+
+use std::num::NonZeroU16;
+use std::str::FromStr;
 
 use chrono::{DateTime, Utc};
 use nom::{
     IResult, Parser,
     bytes::complete::take_till1,
-    character::complete::{char, u16 as port},
-    combinator::{all_consuming, rest, verify},
+    character::complete::{char, u16 as port_number},
+    combinator::{all_consuming, map_opt, map_res, rest, verify},
 };
 
 use super::{ImportedProxy, ProxyCredentials};
-use crate::domain::browser_network::{ProxyCountry, ProxyScheme, ProxySecret};
+use crate::domain::browser_network::{Host, ProxyCountry, ProxyScheme, ProxySecret};
 
 /// What is wrong with a list. Names lines, never their text: it holds
 /// passwords.
@@ -33,21 +37,56 @@ pub enum ProxyListError {
     },
 }
 
-type Fields<'a> = (&'a str, u16, &'a str, &'a str);
+/// A line that isn't `host:port:username:password`. Says nothing of the
+/// line: it holds a password.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("not host:port:username:password")]
+pub struct MalformedProxyLine;
 
-fn line(input: &str) -> IResult<&str, Fields<'_>> {
+/// One line of a list: `host:port:username:password`, the password being the
+/// rest of the line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProxyLine {
+    /// The proxy's host.
+    pub host: Host,
+    /// The proxy's port.
+    pub port: NonZeroU16,
+    /// The username.
+    pub username: ProxySecret,
+    /// The password.
+    pub password: ProxySecret,
+}
+
+fn proxy_line(input: &str) -> IResult<&str, ProxyLine> {
     let field = || take_till1(|c: char| c == ':');
     let (input, (host, _, port, _, username, _, password)) = (
-        field(),
+        map_res(field(), |host: &str| host.trim().parse::<Host>()),
         char(':'),
-        verify(port, |port: &u16| *port != 0),
+        map_opt(port_number, NonZeroU16::new),
         char(':'),
         field(),
         char(':'),
         verify(rest, |password: &str| !password.is_empty()),
     )
         .parse(input)?;
-    Ok((input, (host, port, username, password)))
+    let line = ProxyLine {
+        host,
+        port,
+        username: ProxySecret::new(username.to_owned()),
+        password: ProxySecret::new(password.to_owned()),
+    };
+    Ok((input, line))
+}
+
+impl FromStr for ProxyLine {
+    type Err = MalformedProxyLine;
+
+    fn from_str(line: &str) -> Result<Self, Self::Err> {
+        all_consuming(proxy_line)
+            .parse(line)
+            .map(|(_, line)| line)
+            .map_err(|_| MalformedProxyLine)
+    }
 }
 
 /// The proxies in `list`, all in `country`, spoken to over `scheme`, served
@@ -67,17 +106,17 @@ pub fn parse_proxy_list(
         if text.is_empty() || text.starts_with('#') {
             continue;
         }
-        let (_, (host, port, username, password)) = all_consuming(line)
-            .parse(text)
+        let line: ProxyLine = text
+            .parse()
             .map_err(|_| ProxyListError::Malformed { line: line_number })?;
         let proxy = ImportedProxy {
             scheme,
-            host: host.trim().to_lowercase(),
-            port,
+            host: line.host,
+            port: line.port,
             country,
             credentials: ProxyCredentials {
-                username: ProxySecret::new(username.to_owned()),
-                password: ProxySecret::new(password.to_owned()),
+                username: line.username,
+                password: line.password,
             },
             expires_at,
         };

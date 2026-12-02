@@ -2,13 +2,15 @@
 //! the waiting line on `team_agents`, and `agent_browser_network_events`.
 //!
 //! Every operation that changes a lease or the line is one transaction that
-//! first takes the pool's advisory lock ([`POOL_LOCK`]) and reads the
-//! database's clock, then lapses expired proxies, so each decision sees
-//! everything committed before it and no replica's clock matters. Events are
-//! stamped `clock_timestamp()` as they are written, so they sort in the order
-//! they happened. The pool is a finite list Macro bought (tens to hundreds of
-//! proxies), so queries over it are bounded by its size; the waiting line and
-//! events are reached through their indexes.
+//! first takes the pool's advisory lock ([`POOL_LOCK`]), reads the
+//! database's clock and the pool, and then writes what the pool's decisions
+//! ([`crate::domain::browser_proxies::lease`]) say: the SQL here only reads
+//! and writes. Lapsing expired proxies comes first, so each decision sees
+//! everything committed before it and no replica's clock matters. Events
+//! are stamped `clock_timestamp()` as they are written, so they sort in the
+//! order they happened. The pool is a finite list Macro bought (tens to
+//! hundreds of proxies), so it is read whole under the lock; the waiting
+//! line and events are reached through their indexes.
 
 use chrono::{DateTime, Utc};
 use macro_user_id::cowlike::CowLike;
@@ -16,12 +18,17 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::domain::browser_network::{ProxyCountry, ProxyScheme};
+use std::num::NonZeroU16;
+
+use crate::domain::browser_network::{FallbackReason, Host, ProxyCountry, ProxyScheme};
+use crate::domain::browser_proxies::lease::{
+    self, Assignment, CheckOutcome, CheckWeight, FreeProxy, LeaseDecision, NewestEvent, PoolLease,
+    PoolProxy, RoundAction, StaleLease, Waiter,
+};
 use crate::domain::browser_proxies::{
-    BAD_AFTER_FAILURES, BrowserNetworkEvent, BrowserNetworkEventKind, BrowserNetworkEventReason,
-    BrowserProxyStore, CHECK_EVERY, CheckRecorded, EncryptedProxyCredentials, EventCursor,
-    ExistingProxy, LEASE_STALE_AFTER, PAUSED_GRACE, PoolCounts, ProxyAtGeneration, ProxyStatus,
-    StaleLease, StoredProxy,
+    BrowserNetworkEvent, BrowserNetworkEventKind, BrowserNetworkEventReason, BrowserProxyStore,
+    CHECK_EVERY, CheckRecorded, EncryptedProxyCredentials, EventCursor, ExistingProxy,
+    LEASE_STALE_AFTER, PoolCounts, ProxyAtGeneration, ProxyStatus, StoredProxy,
 };
 
 #[cfg(test)]
@@ -30,6 +37,28 @@ mod test;
 /// The advisory lock every change to the pool's leases and line takes, so
 /// they happen one at a time across replicas ("agentpxy" in ASCII).
 pub const POOL_LOCK: i64 = 0x6167_656e_7470_7879;
+
+/// A stored column whose value the domain doesn't know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display)]
+#[strum(serialize_all = "snake_case")]
+pub enum StoredColumn {
+    /// An agent's user id.
+    UserId,
+    /// A proxy's or an event's country.
+    ProxyCountry,
+    /// A proxy's scheme.
+    ProxyScheme,
+    /// A proxy's host.
+    ProxyHost,
+    /// A proxy's port.
+    ProxyPort,
+    /// A proxy's status.
+    ProxyStatus,
+    /// An event's kind.
+    EventKind,
+    /// An event's reason.
+    EventReason,
+}
 
 /// Errors from the Postgres proxy pool.
 #[derive(Debug, thiserror::Error)]
@@ -40,7 +69,7 @@ pub enum PgBrowserProxiesError {
     /// A stored value is not one the domain knows; names the column, never
     /// the value.
     #[error("a stored {0} is malformed")]
-    Malformed(&'static str),
+    Malformed(StoredColumn),
 }
 
 /// The residential proxy pool in MacroDB.
@@ -55,9 +84,8 @@ impl PgBrowserProxyStore {
         Self { pool }
     }
 
-    /// Begin a change to the pool: take its lock, read the database's
-    /// clock, and lapse proxies past their expiry. Returns the transaction,
-    /// the time, and the agents a lapse put in line.
+    /// Begin a change to the pool: take its lock, read the database's clock
+    /// and the pool, and lapse proxies past their expiry.
     async fn begin_change(&self) -> Result<Change, PgBrowserProxiesError> {
         let mut transaction = self.pool.begin().await?;
         sqlx::query!("SET LOCAL statement_timeout = '10s'")
@@ -69,13 +97,16 @@ impl PgBrowserProxyStore {
         let now = sqlx::query_scalar!(r#"SELECT clock_timestamp() AS "now!""#)
             .fetch_one(&mut *transaction)
             .await?;
-        let (lapsed, entered_line) = lapse_due(&mut transaction, now).await?;
-        Ok(Change {
+        let pool = read_pool(&mut transaction).await?;
+        let mut change = Change {
             transaction,
             now,
-            lapsed,
-            entered_line,
-        })
+            pool,
+            lapsed: 0,
+            entered_line: Vec::new(),
+        };
+        change.lapse_due().await?;
+        Ok(change)
     }
 }
 
@@ -84,6 +115,9 @@ struct Change {
     transaction: Transaction<'static, Postgres>,
     /// The database's clock once the lock was held.
     now: DateTime<Utc>,
+    /// The pool as read under the lock, kept in step with this change's
+    /// writes.
+    pool: Vec<PoolProxy>,
     /// Proxies that lapsed at the start.
     lapsed: u32,
     /// Agents put in line during the change, who are told `direct` at its
@@ -100,7 +134,7 @@ impl Change {
             sqlx::query!(
                 r#"
                 INSERT INTO agent_browser_network_events (id, agent_id, at, kind, reason)
-                SELECT event.id, event.agent_id, clock_timestamp(), 'direct', 'pool_empty'
+                SELECT event.id, event.agent_id, clock_timestamp(), 'direct', 'none_free'
                 FROM UNNEST($1::uuid[], $2::text[]) WITH ORDINALITY AS event (id, agent_id, position)
                 JOIN team_agents t
                   ON t.user_id = event.agent_id AND t.browser_proxy_waiting_since IS NOT NULL
@@ -115,27 +149,275 @@ impl Change {
         self.transaction.commit().await?;
         Ok(())
     }
+
+    /// Lapse the proxies past their expiry, end their leases and put those
+    /// agents in line.
+    async fn lapse_due(&mut self) -> Result<(), PgBrowserProxiesError> {
+        let due: Vec<Uuid> = lease::round(&self.pool, self.now)
+            .into_iter()
+            .filter_map(|action| match action {
+                RoundAction::Lapse(proxy_id) => Some(proxy_id),
+                RoundAction::Stale(_) => None,
+            })
+            .collect();
+        if due.is_empty() {
+            return Ok(());
+        }
+        sqlx::query!(
+            r#"
+            UPDATE agent_browser_proxies
+            SET status = 'lapsed', lease_agent_id = NULL, leased_at = NULL,
+                lease_renewed_at = NULL
+            WHERE id = ANY($1)
+            "#,
+            &due,
+        )
+        .execute(&mut *self.transaction)
+        .await?;
+
+        self.lapsed = count_rows(due.len());
+        for proxy_id in due {
+            let Some(proxy) = self.pool.iter_mut().find(|proxy| proxy.id == proxy_id) else {
+                continue;
+            };
+            proxy.status = ProxyStatus::Lapsed;
+            let Some(ended) = proxy.lease.take() else {
+                continue;
+            };
+            self.end_lease(&ended.agent, proxy_id, BrowserNetworkEventReason::Lapsed)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// After `agent`'s lease on `proxy_id` ended (already written): record
+    /// it and put the agent in line.
+    async fn end_lease(
+        &mut self,
+        agent: &MacroUserIdStr<'_>,
+        proxy_id: Uuid,
+        reason: BrowserNetworkEventReason,
+    ) -> Result<(), PgBrowserProxiesError> {
+        record_release(&mut self.transaction, agent.as_ref(), proxy_id, reason).await?;
+        self.get_in_line(agent).await
+    }
+
+    /// Put `agent` in line at `now` unless it is already in line or leases a
+    /// proxy.
+    async fn get_in_line(&mut self, agent: &MacroUserIdStr<'_>) -> Result<(), PgBrowserProxiesError> {
+        let entered = sqlx::query!(
+            r#"
+            UPDATE team_agents
+            SET browser_proxy_waiting_since = $2
+            WHERE user_id = $1
+              AND browser_proxy_waiting_since IS NULL
+              AND NOT EXISTS (SELECT 1 FROM agent_browser_proxies WHERE lease_agent_id = $1)
+            "#,
+            agent.as_ref(),
+            self.now,
+        )
+        .execute(&mut *self.transaction)
+        .await?;
+        if entered.rows_affected() == 1 {
+            self.entered_line.push(agent.as_ref().to_owned());
+        }
+        Ok(())
+    }
+
+    /// The free proxies now.
+    fn free(&self) -> Vec<FreeProxy> {
+        lease::free_proxies(&self.pool, self.now)
+    }
+
+    /// Serve the line: read as many asking waiters, in order, as proxies are
+    /// free (an exhausted pool reads none), and lease what
+    /// [`lease::serve_line`] assigns.
+    async fn serve_line(&mut self) -> Result<Vec<Assignment>, PgBrowserProxiesError> {
+        let free = self.free();
+        if free.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = sqlx::query!(
+            r#"
+            SELECT w.user_id, w.browser_proxy_country, w.browser_last_proxy_id,
+                   newest.kind AS "newest_kind?", newest.reason AS "newest_reason?"
+            FROM (
+                SELECT user_id, browser_proxy_country, browser_last_proxy_id, browser_proxy_waiting_since
+                FROM team_agents t
+                WHERE t.browser_proxy_waiting_since IS NOT NULL
+                  AND t.browser_network_asked_at > $1
+                  AND NOT EXISTS (
+                      SELECT 1 FROM agent_browser_proxies p WHERE p.lease_agent_id = t.user_id
+                  )
+                ORDER BY t.browser_proxy_waiting_since, t.user_id
+                LIMIT $2
+            ) w
+            LEFT JOIN LATERAL (
+                SELECT e.kind, e.reason
+                FROM agent_browser_network_events e
+                WHERE e.agent_id = w.user_id
+                ORDER BY e.at DESC, e.id DESC
+                LIMIT 1
+            ) newest ON true
+            ORDER BY w.browser_proxy_waiting_since, w.user_id
+            "#,
+            self.now - LEASE_STALE_AFTER,
+            i64::try_from(free.len()).unwrap_or(i64::MAX),
+        )
+        .fetch_all(&mut *self.transaction)
+        .await?;
+
+        let waiters = rows
+            .into_iter()
+            .map(|row| {
+                let newest = match row.newest_kind.as_deref().map(kind).transpose()? {
+                    Some(kind) => Some(NewestEvent {
+                        kind,
+                        reason: row.newest_reason.as_deref().map(reason_of).transpose()?,
+                    }),
+                    None => None,
+                };
+                Ok(Waiter {
+                    agent: user_id(row.user_id)?,
+                    country: country(&row.browser_proxy_country)?,
+                    last_proxy: row.browser_last_proxy_id,
+                    newest,
+                })
+            })
+            .collect::<Result<Vec<_>, PgBrowserProxiesError>>()?;
+
+        let (assigned, _) = lease::serve_line(waiters, free);
+        for assignment in &assigned {
+            self.take_lease(&assignment.agent, assignment.proxy.id, assignment.moved_for)
+                .await?;
+        }
+        Ok(assigned)
+    }
+
+    /// Lease `proxy_id` to `agent` at the proxy's next generation, take it
+    /// out of line, and write the event (`moved` with `moved_for`, else
+    /// `leased`).
+    async fn take_lease(
+        &mut self,
+        agent: &MacroUserIdStr<'static>,
+        proxy_id: Uuid,
+        moved_for: Option<BrowserNetworkEventReason>,
+    ) -> Result<(), PgBrowserProxiesError> {
+        let event_kind = match moved_for {
+            Some(_) => BrowserNetworkEventKind::Moved,
+            None => BrowserNetworkEventKind::Leased,
+        };
+        sqlx::query!(
+            r#"
+            WITH leased AS (
+                UPDATE agent_browser_proxies
+                SET lease_agent_id = $1, leased_at = $3, lease_renewed_at = $3,
+                    generation = generation + 1
+                WHERE id = $2
+                RETURNING country
+            ), agent AS (
+                UPDATE team_agents
+                SET browser_proxy_waiting_since = NULL, browser_last_proxy_id = $2
+                WHERE user_id = $1
+            )
+            INSERT INTO agent_browser_network_events (id, agent_id, at, kind, reason, country)
+            SELECT $4, $1, clock_timestamp(), $5, $6, leased.country
+            FROM leased
+            "#,
+            agent.as_ref(),
+            proxy_id,
+            self.now,
+            Uuid::now_v7(),
+            event_kind.to_string(),
+            moved_for.map(|reason| reason.to_string()),
+        )
+        .execute(&mut *self.transaction)
+        .await?;
+        if let Some(proxy) = self.pool.iter_mut().find(|proxy| proxy.id == proxy_id) {
+            proxy.lease = Some(PoolLease {
+                agent: agent.clone(),
+                renewed_at: self.now,
+            });
+            proxy.generation += 1;
+        }
+        Ok(())
+    }
+
+    /// End `agent`'s lease on `proxy_id` without putting it in line.
+    async fn drop_lease(&mut self, proxy_id: Uuid) -> Result<(), PgBrowserProxiesError> {
+        sqlx::query!(
+            r#"
+            UPDATE agent_browser_proxies
+            SET lease_agent_id = NULL, leased_at = NULL, lease_renewed_at = NULL
+            WHERE id = $1
+            "#,
+            proxy_id,
+        )
+        .execute(&mut *self.transaction)
+        .await?;
+        if let Some(proxy) = self.pool.iter_mut().find(|proxy| proxy.id == proxy_id) {
+            proxy.lease = None;
+        }
+        Ok(())
+    }
+}
+
+/// The whole pool, oldest first.
+async fn read_pool(connection: &mut PgConnection) -> Result<Vec<PoolProxy>, PgBrowserProxiesError> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT id, country, status, expires_at, generation, lease_agent_id, lease_renewed_at
+        FROM agent_browser_proxies
+        ORDER BY created_at, id
+        "#,
+    )
+    .fetch_all(connection)
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            let lease = match (row.lease_agent_id, row.lease_renewed_at) {
+                (Some(agent), Some(renewed_at)) => Some(PoolLease {
+                    agent: user_id(agent)?,
+                    renewed_at,
+                }),
+                _ => None,
+            };
+            Ok(PoolProxy {
+                id: row.id,
+                country: country(&row.country)?,
+                status: status(&row.status)?,
+                expires_at: row.expires_at,
+                generation: row.generation,
+                lease,
+            })
+        })
+        .collect()
 }
 
 fn user_id(raw: String) -> Result<MacroUserIdStr<'static>, PgBrowserProxiesError> {
     MacroUserIdStr::parse_from_str(&raw)
         .map(MacroUserIdStr::into_owned)
-        .map_err(|_| PgBrowserProxiesError::Malformed("user id"))
+        .map_err(|_| PgBrowserProxiesError::Malformed(StoredColumn::UserId))
 }
 
 fn country(raw: &str) -> Result<ProxyCountry, PgBrowserProxiesError> {
     raw.parse()
-        .map_err(|_| PgBrowserProxiesError::Malformed("proxy country"))
+        .map_err(|_| PgBrowserProxiesError::Malformed(StoredColumn::ProxyCountry))
+}
+
+fn status(raw: &str) -> Result<ProxyStatus, PgBrowserProxiesError> {
+    raw.parse()
+        .map_err(|_| PgBrowserProxiesError::Malformed(StoredColumn::ProxyStatus))
 }
 
 fn kind(raw: &str) -> Result<BrowserNetworkEventKind, PgBrowserProxiesError> {
     raw.parse()
-        .map_err(|_| PgBrowserProxiesError::Malformed("browser network event kind"))
+        .map_err(|_| PgBrowserProxiesError::Malformed(StoredColumn::EventKind))
 }
 
-fn reason(raw: &str) -> Result<BrowserNetworkEventReason, PgBrowserProxiesError> {
+fn reason_of(raw: &str) -> Result<BrowserNetworkEventReason, PgBrowserProxiesError> {
     raw.parse()
-        .map_err(|_| PgBrowserProxiesError::Malformed("browser network event reason"))
+        .map_err(|_| PgBrowserProxiesError::Malformed(StoredColumn::EventReason))
 }
 
 fn count(value: i64) -> u32 {
@@ -169,10 +451,15 @@ impl TryFrom<ProxyRow> for ProxyAtGeneration {
                 scheme: row
                     .scheme
                     .parse::<ProxyScheme>()
-                    .map_err(|_| PgBrowserProxiesError::Malformed("proxy scheme"))?,
-                host: row.host,
+                    .map_err(|_| PgBrowserProxiesError::Malformed(StoredColumn::ProxyScheme))?,
+                host: row
+                    .host
+                    .parse::<Host>()
+                    .map_err(|_| PgBrowserProxiesError::Malformed(StoredColumn::ProxyHost))?,
                 port: u16::try_from(row.port)
-                    .map_err(|_| PgBrowserProxiesError::Malformed("proxy port"))?,
+                    .ok()
+                    .and_then(NonZeroU16::new)
+                    .ok_or(PgBrowserProxiesError::Malformed(StoredColumn::ProxyPort))?,
                 country: country(&row.country)?,
                 credentials: EncryptedProxyCredentials {
                     ciphertext: row.credentials_ciphertext,
@@ -184,52 +471,6 @@ impl TryFrom<ProxyRow> for ProxyAtGeneration {
             generation: row.generation,
         })
     }
-}
-
-/// Mark healthy proxies past their expiry lapsed, end their leases and put
-/// those agents in line. Returns how many lapsed and who got in line.
-async fn lapse_due(
-    transaction: &mut Transaction<'static, Postgres>,
-    now: DateTime<Utc>,
-) -> Result<(u32, Vec<String>), PgBrowserProxiesError> {
-    let lapsed = sqlx::query!(
-        r#"
-        WITH due AS (
-            SELECT id, lease_agent_id
-            FROM agent_browser_proxies
-            WHERE status = 'healthy' AND expires_at <= $1
-            FOR UPDATE
-        ), lapsed AS (
-            UPDATE agent_browser_proxies p
-            SET status = 'lapsed', lease_agent_id = NULL, leased_at = NULL,
-                lease_renewed_at = NULL
-            FROM due
-            WHERE p.id = due.id
-        )
-        SELECT id AS "id!", lease_agent_id FROM due ORDER BY id
-        "#,
-        now,
-    )
-    .fetch_all(&mut **transaction)
-    .await?;
-
-    let mut entered_line = Vec::new();
-    for row in &lapsed {
-        let Some(agent) = &row.lease_agent_id else {
-            continue;
-        };
-        record_release(
-            transaction,
-            agent,
-            row.id,
-            BrowserNetworkEventReason::Lapsed,
-        )
-        .await?;
-        if get_in_line(transaction, agent, now).await? {
-            entered_line.push(agent.clone());
-        }
-    }
-    Ok((count_rows(lapsed.len()), entered_line))
 }
 
 /// After `agent`'s lease on `proxy_id` ended: remember it as the agent's
@@ -260,194 +501,16 @@ async fn record_release(
     Ok(())
 }
 
-/// Put `agent` in line at `now` unless it is already in line or leases a
-/// proxy. True if it got in line just now.
-async fn get_in_line(
-    connection: &mut PgConnection,
-    agent: &str,
-    now: DateTime<Utc>,
-) -> Result<bool, PgBrowserProxiesError> {
-    let entered = sqlx::query!(
-        r#"
-        UPDATE team_agents
-        SET browser_proxy_waiting_since = $2
-        WHERE user_id = $1
-          AND browser_proxy_waiting_since IS NULL
-          AND NOT EXISTS (SELECT 1 FROM agent_browser_proxies WHERE lease_agent_id = $1)
-        "#,
-        agent,
-        now,
-    )
-    .execute(connection)
-    .await?;
-    Ok(entered.rows_affected() == 1)
-}
-
-/// A free healthy proxy unexpired at `now`: in `country` if one is free
-/// (only there, with `only_country`), the one with id `last` among equals,
-/// else the oldest.
-async fn choose_free(
-    connection: &mut PgConnection,
-    country: &str,
-    last: Option<Uuid>,
-    only_country: bool,
-    now: DateTime<Utc>,
-) -> Result<Option<Uuid>, PgBrowserProxiesError> {
-    let chosen = sqlx::query_scalar!(
-        r#"
-        SELECT id
-        FROM agent_browser_proxies
-        WHERE status = 'healthy'
-          AND lease_agent_id IS NULL
-          AND (expires_at IS NULL OR expires_at > $1)
-          AND (country = $2 OR NOT $4)
-        ORDER BY (country = $2) DESC, (id = $3) DESC, created_at, id
-        LIMIT 1
-        "#,
-        now,
-        country,
-        last,
-        only_country,
-    )
-    .fetch_optional(connection)
-    .await?;
-    Ok(chosen)
-}
-
-/// Lease `proxy_id` to `agent` at the proxy's next generation, take it out
-/// of line, and write the event (`moved` with `moved_for`, else `leased`).
-async fn take_lease(
-    connection: &mut PgConnection,
-    agent: &str,
-    proxy_id: Uuid,
-    moved_for: Option<BrowserNetworkEventReason>,
-    now: DateTime<Utc>,
-) -> Result<(), PgBrowserProxiesError> {
-    let event_kind = if moved_for.is_some() {
-        BrowserNetworkEventKind::Moved
-    } else {
-        BrowserNetworkEventKind::Leased
-    };
-    sqlx::query!(
-        r#"
-        WITH leased AS (
-            UPDATE agent_browser_proxies
-            SET lease_agent_id = $1, leased_at = $3, lease_renewed_at = $3,
-                generation = generation + 1
-            WHERE id = $2
-            RETURNING country
-        ), agent AS (
-            UPDATE team_agents
-            SET browser_proxy_waiting_since = NULL, browser_last_proxy_id = $2
-            WHERE user_id = $1
-        )
-        INSERT INTO agent_browser_network_events (id, agent_id, at, kind, reason, country)
-        SELECT $4, $1, clock_timestamp(), $5, $6, leased.country
-        FROM leased
-        "#,
-        agent,
-        proxy_id,
-        now,
-        Uuid::now_v7(),
-        event_kind.to_string(),
-        moved_for.map(|reason| reason.to_string()),
-    )
-    .execute(connection)
-    .await?;
-    Ok(())
-}
-
-/// Serve the line, first come first served, until no proxy is free or no
-/// waiter whose computer is asking is left: any free proxy serves any
-/// waiter, so the first left without means the rest are too.
-async fn serve_line(
-    connection: &mut PgConnection,
-    now: DateTime<Utc>,
-) -> Result<Vec<(MacroUserIdStr<'static>, Uuid)>, PgBrowserProxiesError> {
-    // Only as many waiters as free proxies can be served, so the line is
-    // read no further: an exhausted pool reads none under the lock. Each
-    // waiter's newest event decides `moved` over `leased`: a lease ended
-    // for its proxy's sake with nothing since.
-    let waiters = sqlx::query!(
-        r#"
-        SELECT w.user_id, w.browser_proxy_country, w.browser_last_proxy_id,
-               newest.kind AS "newest_kind?", newest.reason AS "newest_reason?"
-        FROM (
-            SELECT user_id, browser_proxy_country, browser_last_proxy_id, browser_proxy_waiting_since
-            FROM team_agents t
-            WHERE t.browser_proxy_waiting_since IS NOT NULL
-              AND t.browser_network_asked_at > $1
-              AND NOT EXISTS (
-                  SELECT 1 FROM agent_browser_proxies p WHERE p.lease_agent_id = t.user_id
-              )
-            ORDER BY t.browser_proxy_waiting_since, t.user_id
-            LIMIT (
-                SELECT count(*)
-                FROM agent_browser_proxies
-                WHERE status = 'healthy'
-                  AND lease_agent_id IS NULL
-                  AND (expires_at IS NULL OR expires_at > $2)
-            )
-        ) w
-        LEFT JOIN LATERAL (
-            SELECT e.kind, e.reason
-            FROM agent_browser_network_events e
-            WHERE e.agent_id = w.user_id
-            ORDER BY e.at DESC, e.id DESC
-            LIMIT 1
-        ) newest ON true
-        ORDER BY w.browser_proxy_waiting_since, w.user_id
-        "#,
-        now - LEASE_STALE_AFTER,
-        now,
-    )
-    .fetch_all(&mut *connection)
-    .await?;
-
-    let mut assigned = Vec::new();
-    for waiter in waiters {
-        let Some(proxy_id) = choose_free(
-            connection,
-            &waiter.browser_proxy_country,
-            waiter.browser_last_proxy_id,
-            false,
-            now,
-        )
-        .await?
-        else {
-            break;
-        };
-
-        let newest_kind = waiter.newest_kind.as_deref().map(kind).transpose()?;
-        let newest_reason = waiter.newest_reason.as_deref().map(reason).transpose()?;
-        let moved_for = match (newest_kind, newest_reason) {
-            (
-                Some(BrowserNetworkEventKind::Released),
-                Some(
-                    reason @ (BrowserNetworkEventReason::Bad
-                    | BrowserNetworkEventReason::Lapsed
-                    | BrowserNetworkEventReason::Country),
-                ),
-            ) => Some(reason),
-            _ => None,
-        };
-        take_lease(connection, &waiter.user_id, proxy_id, moved_for, now).await?;
-        assigned.push((user_id(waiter.user_id)?, proxy_id));
-    }
-    Ok(assigned)
-}
-
 impl BrowserProxyStore for PgBrowserProxyStore {
     type Err = PgBrowserProxiesError;
 
-    #[tracing::instrument(skip_all, fields(assigned = tracing::field::Empty, moved = tracing::field::Empty), err)]
+    #[tracing::instrument(skip_all, fields(assigned = tracing::field::Empty, decision = tracing::field::Empty), err)]
     async fn settle(
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> Result<Option<ProxyAtGeneration>, Self::Err> {
         let mut change = self.begin_change().await?;
         let now = change.now;
-        let transaction = &mut change.transaction;
 
         let Some(preferred) = sqlx::query_scalar!(
             r#"
@@ -459,61 +522,53 @@ impl BrowserProxyStore for PgBrowserProxyStore {
             agent.as_ref(),
             now,
         )
-        .fetch_optional(&mut **transaction)
+        .fetch_optional(&mut *change.transaction)
         .await?
         else {
             change.finish().await?;
             return Ok(None);
         };
+        let preferred = country(&preferred)?;
 
         // A bad or lapsed proxy's lease has already ended, so this is a
         // usable one.
-        let current = sqlx::query!(
-            "SELECT id, country FROM agent_browser_proxies WHERE lease_agent_id = $1",
-            agent.as_ref(),
-        )
-        .fetch_optional(&mut **transaction)
-        .await?;
-
-        if current.is_none() && get_in_line(transaction, agent.as_ref(), now).await? {
-            change.entered_line.push(agent.as_ref().to_owned());
+        let held = |pool: &[PoolProxy]| {
+            pool.iter()
+                .find(|proxy| {
+                    proxy
+                        .lease
+                        .as_ref()
+                        .is_some_and(|lease| lease.agent.as_ref() == agent.as_ref())
+                })
+                .map(|proxy| (proxy.id, proxy.country))
+        };
+        if held(&change.pool).is_none() {
+            change.get_in_line(agent).await?;
         }
-        let transaction = &mut change.transaction;
-        let assigned = serve_line(transaction, now).await?;
+        let assigned = change.serve_line().await?;
         tracing::Span::current().record("assigned", assigned.len());
 
         // The line was served first, so a proxy still free in the agent's
         // country is owed to nobody ahead of it.
-        if let Some(current) = current
-            && current.country != preferred
-            && let Some(replacement) = choose_free(transaction, &preferred, None, true, now).await?
-        {
-            sqlx::query!(
-                r#"
-                UPDATE agent_browser_proxies
-                SET lease_agent_id = NULL, leased_at = NULL, lease_renewed_at = NULL
-                WHERE id = $1
-                "#,
-                current.id,
-            )
-            .execute(&mut **transaction)
-            .await?;
-            record_release(
-                transaction,
-                agent.as_ref(),
-                current.id,
-                BrowserNetworkEventReason::Country,
-            )
-            .await?;
-            take_lease(
-                transaction,
-                agent.as_ref(),
-                replacement,
-                Some(BrowserNetworkEventReason::Country),
-                now,
-            )
-            .await?;
-            tracing::Span::current().record("moved", true);
+        let current = held(&change.pool);
+        let decision = lease::settle(current.map(|(_, country)| country), preferred, &change.free());
+        tracing::Span::current().record("decision", tracing::field::debug(decision));
+        match (decision, current) {
+            (LeaseDecision::Move(replacement), Some((current_id, _))) => {
+                let agent = agent.clone().into_owned();
+                change.drop_lease(current_id).await?;
+                record_release(
+                    &mut change.transaction,
+                    agent.as_ref(),
+                    current_id,
+                    BrowserNetworkEventReason::Country,
+                )
+                .await?;
+                change
+                    .take_lease(&agent, replacement.id, Some(BrowserNetworkEventReason::Country))
+                    .await?;
+            }
+            (LeaseDecision::Move(_) | LeaseDecision::Keep | LeaseDecision::Wait, _) => {}
         }
 
         // The computer asked, so it is alive: whatever it leases now is
@@ -530,11 +585,66 @@ impl BrowserProxyStore for PgBrowserProxyStore {
             agent.as_ref(),
             now,
         )
-        .fetch_optional(&mut **transaction)
+        .fetch_optional(&mut *change.transaction)
         .await?;
 
         change.finish().await?;
         lease.map(ProxyAtGeneration::try_from).transpose()
+    }
+
+    #[tracing::instrument(skip_all, fields(%reason, recorded = tracing::field::Empty), err)]
+    async fn record_fallback(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        reason: FallbackReason,
+    ) -> Result<bool, Self::Err> {
+        let mut transaction = self.pool.begin().await?;
+        // One agent's events: its row serializes its own fallbacks.
+        let found = sqlx::query_scalar!(
+            "SELECT 1 AS \"found!\" FROM team_agents WHERE user_id = $1 FOR UPDATE",
+            agent.as_ref(),
+        )
+        .fetch_optional(&mut *transaction)
+        .await?;
+        if found.is_none() {
+            return Ok(false);
+        }
+        let newest = sqlx::query!(
+            r#"
+            SELECT kind, reason
+            FROM agent_browser_network_events
+            WHERE agent_id = $1
+            ORDER BY at DESC, id DESC
+            LIMIT 1
+            "#,
+            agent.as_ref(),
+        )
+        .fetch_optional(&mut *transaction)
+        .await?
+        .map(|row| {
+            Ok::<_, PgBrowserProxiesError>(NewestEvent {
+                kind: kind(&row.kind)?,
+                reason: row.reason.as_deref().map(reason_of).transpose()?,
+            })
+        })
+        .transpose()?;
+        let news = lease::fallback_is_news(newest, reason);
+        if news {
+            sqlx::query!(
+                r#"
+                INSERT INTO agent_browser_network_events (id, agent_id, at, kind, reason)
+                VALUES ($1, $2, clock_timestamp(), 'direct', $3)
+                "#,
+                Uuid::now_v7(),
+                agent.as_ref(),
+                BrowserNetworkEventReason::from(reason).to_string(),
+            )
+            .execute(&mut *transaction)
+            .await?;
+        }
+        transaction.commit().await?;
+        tracing::Span::current().record("recorded", news);
+        Ok(news)
     }
 
     #[tracing::instrument(skip_all, err)]
@@ -560,44 +670,32 @@ impl BrowserProxyStore for PgBrowserProxyStore {
     }
 
     #[tracing::instrument(skip_all, fields(assigned = tracing::field::Empty), err)]
-    async fn assign_waiting(&self) -> Result<Vec<(MacroUserIdStr<'static>, Uuid)>, Self::Err> {
+    async fn assign_waiting(&self) -> Result<Vec<Assignment>, Self::Err> {
         let mut change = self.begin_change().await?;
-        let assigned = serve_line(&mut change.transaction, change.now).await?;
+        let assigned = change.serve_line().await?;
         change.finish().await?;
         tracing::Span::current().record("assigned", assigned.len());
         Ok(assigned)
     }
 
+    /// Reads the pool without its lock: `release_stale` decides again
+    /// against the row.
     #[tracing::instrument(skip_all, fields(leases = tracing::field::Empty), err)]
     async fn stale_leases(&self) -> Result<Vec<StaleLease>, Self::Err> {
-        let rows = sqlx::query!(
-            r#"
-            SELECT id, lease_agent_id AS "lease_agent_id!", generation,
-                   lease_renewed_at AS "lease_renewed_at!",
-                   lease_renewed_at < now() - $2::bigint * interval '1 second' AS "past_grace!"
-            FROM agent_browser_proxies
-            WHERE lease_agent_id IS NOT NULL
-              AND lease_renewed_at < now() - $1::bigint * interval '1 second'
-            ORDER BY lease_renewed_at
-            "#,
-            LEASE_STALE_AFTER.num_seconds(),
-            PAUSED_GRACE.num_seconds(),
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        tracing::Span::current().record("leases", rows.len());
-
-        rows.into_iter()
-            .map(|row| {
-                Ok(StaleLease {
-                    agent: user_id(row.lease_agent_id)?,
-                    proxy_id: row.id,
-                    generation: row.generation,
-                    renewed_at: row.lease_renewed_at,
-                    past_grace: row.past_grace,
-                })
+        let mut connection = self.pool.acquire().await?;
+        let now = sqlx::query_scalar!(r#"SELECT clock_timestamp() AS "now!""#)
+            .fetch_one(&mut *connection)
+            .await?;
+        let pool = read_pool(&mut connection).await?;
+        let leases: Vec<StaleLease> = lease::round(&pool, now)
+            .into_iter()
+            .filter_map(|action| match action {
+                RoundAction::Stale(lease) => Some(lease),
+                RoundAction::Lapse(_) => None,
             })
-            .collect()
+            .collect();
+        tracing::Span::current().record("leases", leases.len());
+        Ok(leases)
     }
 
     #[tracing::instrument(skip_all, fields(proxy_id = %lease.proxy_id, %reason), err)]
@@ -634,7 +732,11 @@ impl BrowserProxyStore for PgBrowserProxyStore {
     }
 
     #[tracing::instrument(skip_all, err)]
-    async fn find(&self, host: &str, port: u16) -> Result<Option<ExistingProxy>, Self::Err> {
+    async fn find(
+        &self,
+        host: &Host,
+        port: NonZeroU16,
+    ) -> Result<Option<ExistingProxy>, Self::Err> {
         let row = sqlx::query!(
             r#"
             SELECT id, scheme, host, port, country, credentials_ciphertext, kms_key_id,
@@ -642,8 +744,8 @@ impl BrowserProxyStore for PgBrowserProxyStore {
             FROM agent_browser_proxies
             WHERE host = $1 AND port = $2
             "#,
-            host,
-            i32::from(port),
+            host.as_str(),
+            i32::from(port.get()),
         )
         .fetch_optional(&self.pool)
         .await?;
@@ -651,10 +753,7 @@ impl BrowserProxyStore for PgBrowserProxyStore {
         let Some(row) = row else {
             return Ok(None);
         };
-        let status = row
-            .status
-            .parse::<ProxyStatus>()
-            .map_err(|_| PgBrowserProxiesError::Malformed("proxy status"))?;
+        let status = status(&row.status)?;
         let current = ProxyAtGeneration::try_from(ProxyRow {
             id: row.id,
             scheme: row.scheme,
@@ -684,8 +783,8 @@ impl BrowserProxyStore for PgBrowserProxyStore {
             "#,
             proxy.id,
             proxy.scheme.to_string(),
-            proxy.host,
-            i32::from(proxy.port),
+            proxy.host.as_str(),
+            i32::from(proxy.port.get()),
             proxy.country.to_string(),
             proxy.credentials.ciphertext,
             proxy.credentials.kms_key_id,
@@ -793,17 +892,16 @@ impl BrowserProxyStore for PgBrowserProxyStore {
         rows.into_iter().map(ProxyAtGeneration::try_from).collect()
     }
 
-    #[tracing::instrument(skip_all, fields(%proxy_id, generation, passed, conclusive), err)]
+    #[tracing::instrument(skip_all, fields(%proxy_id, generation, passed, ?weight, outcome = tracing::field::Empty), err)]
     async fn record_check(
         &self,
         proxy_id: Uuid,
         generation: i64,
         passed: bool,
-        conclusive: bool,
+        weight: CheckWeight,
     ) -> Result<CheckRecorded, Self::Err> {
         let mut change = self.begin_change().await?;
         let now = change.now;
-        let transaction = &mut change.transaction;
 
         let Some(proxy) = sqlx::query!(
             r#"
@@ -814,74 +912,36 @@ impl BrowserProxyStore for PgBrowserProxyStore {
             proxy_id,
             generation,
         )
-        .fetch_optional(&mut **transaction)
+        .fetch_optional(&mut *change.transaction)
         .await?
         else {
             change.finish().await?;
             return Ok(CheckRecorded::Superseded);
         };
 
-        let failures = if passed {
-            0
-        } else {
-            proxy.consecutive_failures.saturating_add(1)
+        let outcome = lease::judge_check(proxy.consecutive_failures, passed, weight);
+        tracing::Span::current().record("outcome", tracing::field::debug(outcome));
+        let failures = match outcome {
+            CheckOutcome::Passed => 0,
+            CheckOutcome::Failed { failures } => failures,
+            CheckOutcome::Bad { failures } => {
+                return self.mark_bad(change, proxy_id, failures, proxy.lease_agent_id).await;
+            }
         };
-        let goes_bad = !passed && (conclusive || failures >= BAD_AFTER_FAILURES);
-
-        if !goes_bad {
-            sqlx::query!(
-                r#"
-                UPDATE agent_browser_proxies
-                SET consecutive_failures = $2, last_checked_at = $3
-                WHERE id = $1
-                "#,
-                proxy_id,
-                failures,
-                now,
-            )
-            .execute(&mut **transaction)
-            .await?;
-            change.finish().await?;
-            return Ok(CheckRecorded::Counted);
-        }
-
         sqlx::query!(
             r#"
             UPDATE agent_browser_proxies
-            SET status = 'bad',
-                consecutive_failures = $2,
-                last_checked_at = $3,
-                lease_agent_id = NULL,
-                leased_at = NULL,
-                lease_renewed_at = NULL
+            SET consecutive_failures = $2, last_checked_at = $3
             WHERE id = $1
             "#,
             proxy_id,
             failures,
             now,
         )
-        .execute(&mut **transaction)
+        .execute(&mut *change.transaction)
         .await?;
-
-        let released = match proxy.lease_agent_id {
-            Some(agent) => {
-                record_release(
-                    transaction,
-                    &agent,
-                    proxy_id,
-                    BrowserNetworkEventReason::Bad,
-                )
-                .await?;
-                if get_in_line(transaction, &agent, now).await? {
-                    change.entered_line.push(agent.clone());
-                }
-                Some(user_id(agent)?)
-            }
-            None => None,
-        };
-        serve_line(&mut change.transaction, now).await?;
         change.finish().await?;
-        Ok(CheckRecorded::MarkedBad { released })
+        Ok(CheckRecorded::Counted)
     }
 
     #[tracing::instrument(skip_all, fields(lapsed = tracing::field::Empty), err)]
@@ -889,7 +949,7 @@ impl BrowserProxyStore for PgBrowserProxyStore {
         let mut change = self.begin_change().await?;
         let lapsed = change.lapsed;
         if !change.entered_line.is_empty() {
-            serve_line(&mut change.transaction, change.now).await?;
+            change.serve_line().await?;
         }
         change.finish().await?;
         tracing::Span::current().record("lapsed", lapsed);
@@ -970,10 +1030,58 @@ impl BrowserProxyStore for PgBrowserProxyStore {
                     id: row.id,
                     at: row.at,
                     kind: kind(&row.kind)?,
-                    reason: row.reason.as_deref().map(reason).transpose()?,
+                    reason: row.reason.as_deref().map(reason_of).transpose()?,
                     country: row.country.as_deref().map(country).transpose()?,
                 })
             })
             .collect()
+    }
+}
+
+impl PgBrowserProxyStore {
+    /// Make `proxy_id` bad with `failures` counted, end its lease, put that
+    /// agent in line, and serve the line.
+    async fn mark_bad(
+        &self,
+        mut change: Change,
+        proxy_id: Uuid,
+        failures: i16,
+        holder: Option<String>,
+    ) -> Result<CheckRecorded, PgBrowserProxiesError> {
+        sqlx::query!(
+            r#"
+            UPDATE agent_browser_proxies
+            SET status = 'bad',
+                consecutive_failures = $2,
+                last_checked_at = $3,
+                lease_agent_id = NULL,
+                leased_at = NULL,
+                lease_renewed_at = NULL
+            WHERE id = $1
+            "#,
+            proxy_id,
+            failures,
+            change.now,
+        )
+        .execute(&mut *change.transaction)
+        .await?;
+        if let Some(proxy) = change.pool.iter_mut().find(|proxy| proxy.id == proxy_id) {
+            proxy.status = ProxyStatus::Bad;
+            proxy.lease = None;
+        }
+
+        let released = match holder {
+            Some(agent) => {
+                let agent = user_id(agent)?;
+                change
+                    .end_lease(&agent, proxy_id, BrowserNetworkEventReason::Bad)
+                    .await?;
+                Some(agent)
+            }
+            None => None,
+        };
+        change.serve_line().await?;
+        change.finish().await?;
+        Ok(CheckRecorded::MarkedBad { released })
     }
 }

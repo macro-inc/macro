@@ -680,6 +680,7 @@ dependencies = [
  "analytics_client",
  "anyhow",
  "async-stream",
+ "async-stripe",
  "async-trait",
  "attachment",
  "authentication_service_client",
@@ -2400,7 +2401,6 @@ dependencies = [
  "calendar_events",
  "channels",
  "chrono",
- "clap",
  "codex_cloud_agents",
  "codex_connection",
  "comms_db_client",
@@ -12251,6 +12251,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
+name = "isocountry"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ea1dc4bf0fb4904ba83ffdb98af3d9c325274e92e6e295e4151e86c96363e04"
+dependencies = [
+ "serde",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "item-filter-index"
 version = "0.1.0"
 dependencies = [
@@ -21668,11 +21678,13 @@ dependencies = [
  "axum",
  "bot_id",
  "chrono",
+ "chrono-tz",
  "entity_access",
  "feature_flags",
  "futures",
  "harness_id",
  "hosted_runtimes",
+ "isocountry",
  "macro_authorization",
  "macro_db_migrator",
  "macro_service_urls",

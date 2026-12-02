@@ -38,8 +38,8 @@ fn the_browser_bypasses_every_macro_host_the_computer_was_given_once_each() {
 fn debug_never_shows_a_proxys_credentials() {
     let upstream = ProxyUpstream {
         scheme: ProxyScheme::Http,
-        host: "gate.example".to_owned(),
-        port: 8000,
+        host: "gate.example".parse().unwrap(),
+        port: std::num::NonZeroU16::new(8000).unwrap(),
         username: ProxySecret::new("pool-user".to_owned()),
         password: ProxySecret::new("s3cret".to_owned()),
     };
@@ -53,19 +53,54 @@ fn debug_never_shows_a_proxys_credentials() {
 
 #[test]
 fn a_teammate_exits_in_the_united_states_until_an_admin_picks_another_country() {
-    assert_eq!(ProxyCountry::default(), ProxyCountry::Us);
-    assert_eq!("FR".parse::<ProxyCountry>(), Ok(ProxyCountry::Fr));
+    assert_eq!(ProxyCountry::default(), ProxyCountry::US);
+    assert_eq!("FR".parse::<ProxyCountry>(), Ok(ProxyCountry::FR));
+    assert_eq!(
+        "ZW".parse::<ProxyCountry>(),
+        Err(ProxyCountryError::Unsupported(CountryCode::ZWE))
+    );
+    assert_eq!(
+        "us".parse::<ProxyCountry>(),
+        Err(ProxyCountryError::NotACountry)
+    );
 }
 
 #[test]
-fn every_country_has_a_valid_looking_time_zone_and_a_locale_of_its_own_region() {
-    use strum::IntoEnumIterator;
-
-    for country in ProxyCountry::iter() {
-        assert!(country.time_zone().contains('/'), "{country}");
-        assert!(
-            country.locale().ends_with(&format!("-{country}")),
-            "{country}"
+fn a_country_is_its_alpha_2_code_on_the_wire_and_the_browser_takes_its_place() {
+    for country in ProxyCountry::ALL {
+        let code = country.to_string();
+        assert_eq!(code.parse::<ProxyCountry>(), Ok(country));
+        assert_eq!(
+            serde_json::to_value(country).unwrap(),
+            serde_json::json!(code)
         );
+        assert!(country.locale().ends_with(&format!("-{code}")), "{code}");
+    }
+
+    let network = serde_json::to_value(ProxyCountry::IN.time_zone()).unwrap();
+    assert_eq!(network, serde_json::json!("Asia/Kolkata"));
+    assert_eq!(ProxyCountry::JP.locale(), "ja-JP");
+}
+
+#[test]
+fn a_host_has_one_spelling_and_nothing_else_is_a_host() {
+    assert_eq!(
+        "Gate.Example.COM"
+            .parse::<Host>()
+            .map(|host| host.to_string()),
+        Ok("gate.example.com".to_owned())
+    );
+    assert_eq!(
+        "203.0.113.10".parse::<Host>().map(|host| host.to_string()),
+        Ok("203.0.113.10".to_owned())
+    );
+    for not_a_host in [
+        "",
+        "gate example",
+        "203.0.113.999",
+        "[2001:db8::1]",
+        "gate/x",
+    ] {
+        assert_eq!(not_a_host.parse::<Host>(), Err(InvalidHost), "{not_a_host}");
     }
 }

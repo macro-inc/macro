@@ -99,7 +99,7 @@ impl TeamAgentRepository for FakeRepository {
                 persona_seed: account.persona_seed.clone(),
                 created_at: chrono::DateTime::UNIX_EPOCH,
                 first_online_at: None,
-                browser_country: ProxyCountry::Us,
+                browser_country: ProxyCountry::US,
                 activity: None,
             },
             account.purchase_key.clone(),
@@ -625,7 +625,7 @@ async fn a_repeated_invite_before_the_first_bought_its_computer_is_refused_and_c
             },
             created_at: chrono::DateTime::UNIX_EPOCH,
             first_online_at: None,
-            browser_country: ProxyCountry::Us,
+            browser_country: ProxyCountry::US,
             activity: None,
         },
         PurchaseKey::try_new("invite-1".to_owned()).unwrap(),
@@ -1403,7 +1403,7 @@ fn agent_without_a_computer(created_at: chrono::DateTime<chrono::Utc>) -> TeamAg
         },
         created_at,
         first_online_at: None,
-        browser_country: ProxyCountry::Us,
+        browser_country: ProxyCountry::US,
         activity: None,
     }
 }
@@ -1443,7 +1443,7 @@ async fn an_admin_changes_the_country_an_agents_browser_should_exit_in() {
     let (service, journal) = service(true, FakeComputers::default());
     let created = service.create(receipt(), request()).await.unwrap();
     let germany = BrowserCountry {
-        country: ProxyCountry::De,
+        country: ProxyCountry::DE,
     };
 
     assert_eq!(
@@ -1483,7 +1483,7 @@ async fn browser_countries_of_other_teams_agents_or_without_the_rollout_are_refu
                 other_team,
                 &created.user_id,
                 BrowserCountry {
-                    country: ProxyCountry::De
+                    country: ProxyCountry::DE
                 }
             )
             .await,
@@ -1496,7 +1496,7 @@ async fn browser_countries_of_other_teams_agents_or_without_the_rollout_are_refu
                 receipt(),
                 &created.user_id,
                 BrowserCountry {
-                    country: ProxyCountry::De
+                    country: ProxyCountry::DE
                 }
             )
             .await,

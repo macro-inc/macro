@@ -4,7 +4,11 @@
 
 Agent teammates: AI members of a team, each a real Macro account with its own
 Macro computer and workspace repository, behind the `enable-agent-teammates`
-PostHog flag. Served at `/team_agents` in authentication_service.
+PostHog flag. Served at `/team_agents` in authentication_service, except the
+browser network routes (`inbound::browser_network_router`), which
+agent_harness_service serves with the proxy pool. Both build
+`outbound/agent_addresses.rs`, the computer-facing addresses
+(`EnrollmentEnvironment`) that enrollments carry and the browser bypasses.
 
 ## How it works
 
@@ -73,9 +77,12 @@ The computer reads `GET /team_agents/me/browser_network` (the agent's own key,
 `no-store`) before starting its browser: its lease (the proxy, its
 generation, its country's time zone and locale, its sign-in, and Macro's
 hosts to bypass), taken then if a proxy is free, or `direct`
-(`noResidentialIp`). It renews every few minutes
-(`POST /me/browser_network/renew` with the proxy and generation it runs on,
-or neither while direct): `kept` only when both match its current lease,
+(`noResidentialIp`). The browser always starts: whenever residential isn't
+working the computer runs it directly and says why. It renews every few
+minutes (`POST /me/browser_network/renew` with the proxy and generation it
+holds, or neither while it has none, and `fallback`: `unreachable`,
+`probeFailed` or `forwarderExited` while it runs directly for its own
+reason, its lease kept): `kept` only when both match its current lease,
 `changed` (read the network again and restart the browser) when it leases
 another proxy or the same one at another generation, `none` with no lease.
 A generation (`agent_browser_proxies.generation`) is bumped by every new
@@ -87,11 +94,19 @@ again or moved keeps it. It ends when renewals stop (`LEASE_STALE_AFTER`,
 agent moves to a free proxy in its preferred country, or when its proxy goes
 bad (three failed checks in a row, or one failed check after the computer
 reports it failing for its current generation, `POST
-/me/browser_network/failed`) or passes its provider's expiry.
+/me/browser_network/failed` with `probeFailed` or `forwarderExited`) or
+passes its provider's expiry.
 
-Every change to leases or the line is one store operation in one
-transaction under the pool's advisory lock (`POOL_LOCK`), deciding with the
-database's clock: `settle` (each read and renewal: lapse expired proxies,
+The decisions are pure, synchronous functions of what the store read, in
+`domain/browser_proxies/lease.rs` (tested with plain values in its
+`test.rs`): `serve_line` (who gets which free proxy), `settle` (keep, move
+to the preferred country, or wait), `renewal`, `judge_check` (strikes),
+`round` (lapses and stale leases), `stale_action` (the grace window),
+`import_action` and `fallback_is_news`; they take the time and every fact
+as arguments. Every change to leases or the line is one store operation in
+one transaction under the pool's advisory lock (`POOL_LOCK`) that reads the
+database's clock and the whole pool (bounded by its size), calls them and
+writes what they decide: `settle` (each read and renewal: lapse expired proxies,
 stamp `team_agents.browser_network_asked_at`, get in line without a lease,
 serve the line, then swap to a free proxy in the preferred country, which no
 waiter ahead is owed since the line was just served, and renew the lease),
@@ -105,26 +120,30 @@ free healthy proxy in its country, preferring its last one
 waiter is left. Checks are claimed (`claim_due_checks`, `FOR UPDATE SKIP
 LOCKED`, `last_checked_at` set as claimed) so replicas never check one proxy
 twice an interval, run eight at a time, and count only at the generation they
-started. The auth service runs `round` every minute: lapse, stale leases,
+started. agent_harness_service runs `round` every minute: lapse, stale leases,
 checks, serving the line and gauges are separate steps, and one that fails
 is logged with its step (`agent browser proxy round step failed`) while the
 rest run. Imports (its `agent_browser_proxies` command,
-`services/authentication_service/AGENTS.md`) lowercase hosts, refuse a list
+`services/agent_harness_service/AGENTS.md`) lowercase hosts, refuse a list
 giving one `host:port` two sign-ins, and report `added`, `rotated`,
 `revived` (a bad proxy listed again unchanged is healthy again) and
 `unchanged` from what the store actually wrote.
 
 Every change writes an `agent_browser_network_events` row stamped with the
 database's clock (`leased`, `moved` with why, `released` with why, and
-`direct` with `pool_empty` once per wait, when an agent gets in line and no
-proxy serves it), which team admins and owners page newest first with
+`direct` with `none_free` once per wait, when an agent gets in line and no
+proxy serves it, or with the computer's `unreachable`, `probe_failed` or
+`forwarder_exited` once per fallback; each is also the log line `agent
+browser runs direct` with its `reason` and the counter
+`agent_browser_proxy.direct` by reason), which team admins and owners page newest first with
 `GET /team_agents/{agent_user_id}/browser_network/events` (cursor
 `beforeAt` + `beforeId`). Spans: `team_agents.browser_network`
 (`.renew`, `.failed`, `.events`), `team_agents.browser_proxies.round`,
 `.import`, `.drain` and `.probe`, recording proxy ids, generations and
 counts, never hosts or sign-ins. The probe passes on any answer from
 Macro's gateway; to an `http://` gateway (local stacks) the proxy's own
-407/502/503/504 fail it (`failure` = `proxy_status_<code>`). Gauges
+407/502/503/504 fail it (`failure` = `proxy_status`, the code in
+`proxy_status`; otherwise `timeout`, `connect`, `builder` or `request`). Gauges
 `agent_browser_proxy.{usable,leased,free,bad,lapsed,waiting,waiting_asking}`
 and the counter `agent_browser_proxy.rounds`; the log lines `agent browser
 proxy pool exhausted` (error: waiters whose computers are asking browse

@@ -145,7 +145,7 @@ fn ada(created_by: Option<&str>) -> TeamAgentRecord {
         },
         created_at: chrono::DateTime::UNIX_EPOCH,
         first_online_at: None,
-        browser_country: ProxyCountry::Us,
+        browser_country: ProxyCountry::US,
         activity: None,
     }
 }

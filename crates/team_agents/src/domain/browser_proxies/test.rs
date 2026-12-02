@@ -8,7 +8,9 @@ use entity_access::domain::models::EntityType;
 use macro_user_id::cowlike::CowLike;
 
 use super::*;
-use crate::domain::browser_network::{ProxyCountry, ProxyScheme, ProxySecret};
+use crate::domain::browser_network::{
+    FailureReason, FallbackReason, ProxyCountry, ProxyScheme, ProxySecret,
+};
 use crate::domain::models::{
     ComputerDetails, ComputerId, ComputerPurchase, CreatedAccount, NewAgentAccount, PersonaSeed,
     TeamAgentRecord,
@@ -44,8 +46,8 @@ fn admin_receipt() -> EntityAccessReceipt<AdminTeamRole> {
 fn imported(host: &str, country: ProxyCountry, password: &str) -> ImportedProxy {
     ImportedProxy {
         scheme: ProxyScheme::Http,
-        host: host.to_owned(),
-        port: 8000,
+        host: host.parse().unwrap(),
+        port: std::num::NonZeroU16::new(8000).unwrap(),
         country,
         credentials: ProxyCredentials {
             username: ProxySecret::new("pool-user".to_owned()),
@@ -155,6 +157,7 @@ impl TeamAgentRepository for World {
             },
             created_at: at(0),
             first_online_at: None,
+            activity: None,
             browser_country: country,
         }))
     }
@@ -271,7 +274,7 @@ impl World {
             .unwrap()
             .proxies
             .iter()
-            .find(|row| row.proxy.host == host)
+            .find(|row| row.proxy.host.as_str() == host)
             .map(|row| row.proxy.id)
             .unwrap()
     }
@@ -309,8 +312,8 @@ fn kinds(
 async fn an_agent_leases_a_free_proxy_in_its_country_with_its_sign_in_and_macros_hosts_bypassed() {
     let (pool, world, _) = pool();
     pool.import(vec![
-        imported("de.gate.example", ProxyCountry::De, "pw"),
-        imported("us.gate.example", ProxyCountry::Us, "pw"),
+        imported("de.gate.example", ProxyCountry::DE, "pw"),
+        imported("us.gate.example", ProxyCountry::US, "pw"),
     ])
     .await
     .unwrap();
@@ -330,10 +333,10 @@ async fn an_agent_leases_a_free_proxy_in_its_country_with_its_sign_in_and_macros
         panic!("expected residential");
     };
     assert_eq!(generation, 1);
-    assert_eq!(country, ProxyCountry::Us);
-    assert_eq!(time_zone, "America/New_York");
+    assert_eq!(country, ProxyCountry::US);
+    assert_eq!(time_zone, chrono_tz::America::New_York);
     assert_eq!(locale, "en-US");
-    assert_eq!(upstream.host, "us.gate.example");
+    assert_eq!(upstream.host.as_str(), "us.gate.example");
     assert_eq!(upstream.username.expose(), "pool-user");
     assert_eq!(upstream.password.expose(), "pw");
     assert_eq!(bypass, vec!["gateway.example.com"]);
@@ -346,7 +349,7 @@ async fn an_agent_leases_a_free_proxy_in_its_country_with_its_sign_in_and_macros
 #[tokio::test]
 async fn with_no_proxy_free_the_browser_runs_direct_and_moves_to_one_a_refill_frees() {
     let (pool, world, _) = pool();
-    pool.import(vec![imported("one.gate.example", ProxyCountry::Us, "pw")])
+    pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
     lease(&pool.own_network(agent_receipt(ADA)).await.unwrap());
@@ -366,6 +369,7 @@ async fn with_no_proxy_free_the_browser_runs_direct_and_moves_to_one_a_refill_fr
             RenewLease {
                 proxy_id: None,
                 generation: None,
+                fallback: None,
             },
         )
         .await
@@ -375,7 +379,7 @@ async fn with_no_proxy_free_the_browser_runs_direct_and_moves_to_one_a_refill_fr
 
     world.set_clock(at(5));
     let report = pool
-        .import(vec![imported("two.gate.example", ProxyCountry::Us, "pw")])
+        .import(vec![imported("two.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
 
@@ -387,6 +391,7 @@ async fn with_no_proxy_free_the_browser_runs_direct_and_moves_to_one_a_refill_fr
             RenewLease {
                 proxy_id: None,
                 generation: None,
+                fallback: None,
             },
         )
         .await
@@ -399,7 +404,7 @@ async fn with_no_proxy_free_the_browser_runs_direct_and_moves_to_one_a_refill_fr
         vec![
             (
                 BrowserNetworkEventKind::Direct,
-                Some(BrowserNetworkEventReason::PoolEmpty)
+                Some(BrowserNetworkEventReason::NoneFree)
             ),
             (BrowserNetworkEventKind::Leased, None),
         ]
@@ -420,7 +425,7 @@ async fn the_line_is_served_oldest_first() {
     ));
 
     world.set_clock(at(5));
-    pool.import(vec![imported("one.gate.example", ProxyCountry::Us, "pw")])
+    pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
 
@@ -428,6 +433,7 @@ async fn the_line_is_served_oldest_first() {
     let direct = RenewLease {
         proxy_id: None,
         generation: None,
+        fallback: None,
     };
     assert_eq!(
         pool.renew(agent_receipt(BOB), direct).await.unwrap().lease,
@@ -443,8 +449,8 @@ async fn the_line_is_served_oldest_first() {
 async fn a_proxy_failing_mid_use_moves_the_agent_to_another_never_direct_while_one_is_free() {
     let (pool, world, prober) = pool();
     pool.import(vec![
-        imported("one.gate.example", ProxyCountry::Us, "pw"),
-        imported("two.gate.example", ProxyCountry::Us, "pw"),
+        imported("one.gate.example", ProxyCountry::US, "pw"),
+        imported("two.gate.example", ProxyCountry::US, "pw"),
     ])
     .await
     .unwrap();
@@ -456,6 +462,7 @@ async fn a_proxy_failing_mid_use_moves_the_agent_to_another_never_direct_while_o
         ProxyFailed {
             proxy_id: first,
             generation,
+            reason: FailureReason::ProbeFailed,
         },
     )
     .await
@@ -467,6 +474,7 @@ async fn a_proxy_failing_mid_use_moves_the_agent_to_another_never_direct_while_o
             RenewLease {
                 proxy_id: Some(first),
                 generation: Some(generation),
+                fallback: None,
             },
         )
         .await
@@ -478,6 +486,10 @@ async fn a_proxy_failing_mid_use_moves_the_agent_to_another_never_direct_while_o
         kinds(&world, ADA),
         vec![
             (BrowserNetworkEventKind::Leased, None),
+            (
+                BrowserNetworkEventKind::Direct,
+                Some(BrowserNetworkEventReason::ProbeFailed)
+            ),
             (
                 BrowserNetworkEventKind::Released,
                 Some(BrowserNetworkEventReason::Bad)
@@ -496,6 +508,7 @@ async fn a_proxy_failing_mid_use_moves_the_agent_to_another_never_direct_while_o
         ProxyFailed {
             proxy_id: second,
             generation: second_generation,
+            reason: FailureReason::ProbeFailed,
         },
     )
     .await
@@ -506,6 +519,7 @@ async fn a_proxy_failing_mid_use_moves_the_agent_to_another_never_direct_while_o
             RenewLease {
                 proxy_id: Some(second),
                 generation: Some(second_generation),
+                fallback: None,
             }
         )
         .await
@@ -514,15 +528,65 @@ async fn a_proxy_failing_mid_use_moves_the_agent_to_another_never_direct_while_o
         LeaseRenewal::None
     );
     assert_eq!(
-        kinds(&world, ADA)[3..],
+        kinds(&world, ADA)[4..],
         [
+            (
+                BrowserNetworkEventKind::Direct,
+                Some(BrowserNetworkEventReason::ProbeFailed)
+            ),
             (
                 BrowserNetworkEventKind::Released,
                 Some(BrowserNetworkEventReason::Bad)
             ),
             (
                 BrowserNetworkEventKind::Direct,
-                Some(BrowserNetworkEventReason::PoolEmpty)
+                Some(BrowserNetworkEventReason::NoneFree)
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_computer_browsing_directly_for_its_own_reason_keeps_its_lease_and_is_recorded_once() {
+    let (pool, world, _) = pool();
+    pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
+        .await
+        .unwrap();
+    let (proxy_id, generation) = lease(&pool.own_network(agent_receipt(ADA)).await.unwrap());
+    let fallen_back = |fallback| RenewLease {
+        proxy_id: Some(proxy_id),
+        generation: Some(generation),
+        fallback: Some(fallback),
+    };
+
+    for _ in 0..2 {
+        assert_eq!(
+            pool.renew(agent_receipt(ADA), fallen_back(FallbackReason::Unreachable))
+                .await
+                .unwrap()
+                .lease,
+            LeaseRenewal::Kept
+        );
+    }
+    assert_eq!(
+        pool.renew(agent_receipt(ADA), fallen_back(FallbackReason::ForwarderExited))
+            .await
+            .unwrap()
+            .lease,
+        LeaseRenewal::Kept
+    );
+
+    assert_eq!(
+        kinds(&world, ADA),
+        vec![
+            (BrowserNetworkEventKind::Leased, None),
+            (
+                BrowserNetworkEventKind::Direct,
+                Some(BrowserNetworkEventReason::Unreachable)
+            ),
+            (
+                BrowserNetworkEventKind::Direct,
+                Some(BrowserNetworkEventReason::ForwarderExited)
             ),
         ]
     );
@@ -532,8 +596,8 @@ async fn a_proxy_failing_mid_use_moves_the_agent_to_another_never_direct_while_o
 async fn an_agent_can_only_report_its_own_current_lease_and_only_macros_check_makes_it_bad() {
     let (pool, world, prober) = pool();
     pool.import(vec![
-        imported("one.gate.example", ProxyCountry::Us, "pw"),
-        imported("two.gate.example", ProxyCountry::Us, "pw"),
+        imported("one.gate.example", ProxyCountry::US, "pw"),
+        imported("two.gate.example", ProxyCountry::US, "pw"),
     ])
     .await
     .unwrap();
@@ -547,6 +611,7 @@ async fn an_agent_can_only_report_its_own_current_lease_and_only_macros_check_ma
         ProxyFailed {
             proxy_id: bobs,
             generation: bobs_generation,
+            reason: FailureReason::ProbeFailed,
         },
     )
     .await
@@ -556,6 +621,7 @@ async fn an_agent_can_only_report_its_own_current_lease_and_only_macros_check_ma
         ProxyFailed {
             proxy_id: adas,
             generation: adas_generation - 1,
+            reason: FailureReason::ProbeFailed,
         },
     )
     .await
@@ -566,6 +632,7 @@ async fn an_agent_can_only_report_its_own_current_lease_and_only_macros_check_ma
         ProxyFailed {
             proxy_id: adas,
             generation: adas_generation,
+            reason: FailureReason::ProbeFailed,
         },
     )
     .await
@@ -587,17 +654,18 @@ async fn an_agent_can_only_report_its_own_current_lease_and_only_macros_check_ma
 #[tokio::test]
 async fn an_agent_moves_to_its_country_once_a_proxy_there_is_free() {
     let (pool, world, _) = pool();
-    pool.import(vec![imported("us.gate.example", ProxyCountry::Us, "pw")])
+    pool.import(vec![imported("us.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
     let (us, generation) = lease(&pool.own_network(agent_receipt(ADA)).await.unwrap());
     world
-        .set_browser_country(&user(ADA), ProxyCountry::De)
+        .set_browser_country(&user(ADA), ProxyCountry::DE)
         .await
         .unwrap();
     let running = RenewLease {
         proxy_id: Some(us),
         generation: Some(generation),
+        fallback: None,
     };
 
     // Nothing in Germany yet: it keeps its IP.
@@ -606,7 +674,7 @@ async fn an_agent_moves_to_its_country_once_a_proxy_there_is_free() {
         LeaseRenewal::Kept
     );
 
-    pool.import(vec![imported("de.gate.example", ProxyCountry::De, "pw")])
+    pool.import(vec![imported("de.gate.example", ProxyCountry::DE, "pw")])
         .await
         .unwrap();
 
@@ -620,8 +688,8 @@ async fn an_agent_moves_to_its_country_once_a_proxy_there_is_free() {
     else {
         panic!("expected residential");
     };
-    assert_eq!(country, ProxyCountry::De);
-    assert_eq!(time_zone, "Europe/Berlin");
+    assert_eq!(country, ProxyCountry::DE);
+    assert_eq!(time_zone, chrono_tz::Europe::Berlin);
     assert_eq!(
         kinds(&world, ADA)[1..],
         [
@@ -640,7 +708,7 @@ async fn an_agent_moves_to_its_country_once_a_proxy_there_is_free() {
 #[tokio::test]
 async fn a_rotated_sign_in_changes_the_generation_so_the_computer_reloads() {
     let (pool, _, _) = pool();
-    pool.import(vec![imported("one.gate.example", ProxyCountry::Us, "pw")])
+    pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
     let (proxy, generation) = lease(&pool.own_network(agent_receipt(ADA)).await.unwrap());
@@ -648,7 +716,7 @@ async fn a_rotated_sign_in_changes_the_generation_so_the_computer_reloads() {
     let report = pool
         .import(vec![imported(
             "one.gate.example",
-            ProxyCountry::Us,
+            ProxyCountry::US,
             "rotated",
         )])
         .await
@@ -661,6 +729,7 @@ async fn a_rotated_sign_in_changes_the_generation_so_the_computer_reloads() {
             RenewLease {
                 proxy_id: Some(proxy),
                 generation: Some(generation),
+                fallback: None,
             }
         )
         .await
@@ -685,9 +754,9 @@ async fn a_rotated_sign_in_changes_the_generation_so_the_computer_reloads() {
 async fn an_agent_back_after_its_lease_ended_gets_its_last_proxy_when_it_is_free() {
     let (pool, world, _) = pool();
     pool.import(vec![
-        imported("one.gate.example", ProxyCountry::Us, "pw"),
-        imported("two.gate.example", ProxyCountry::Us, "pw"),
-        imported("three.gate.example", ProxyCountry::Us, "pw"),
+        imported("one.gate.example", ProxyCountry::US, "pw"),
+        imported("two.gate.example", ProxyCountry::US, "pw"),
+        imported("three.gate.example", ProxyCountry::US, "pw"),
     ])
     .await
     .unwrap();
@@ -707,7 +776,7 @@ async fn an_agent_back_after_its_lease_ended_gets_its_last_proxy_when_it_is_free
 #[tokio::test]
 async fn a_lease_ends_when_renewals_stop_but_a_sleeping_computer_keeps_it_through_the_grace() {
     let (pool, world, _) = pool();
-    pool.import(vec![imported("one.gate.example", ProxyCountry::Us, "pw")])
+    pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
     let (proxy, _) = lease(&pool.own_network(agent_receipt(ADA)).await.unwrap());
@@ -750,11 +819,11 @@ async fn a_lease_ends_when_renewals_stop_but_a_sleeping_computer_keeps_it_throug
 #[tokio::test]
 async fn a_lapsed_proxy_moves_its_agent_to_another() {
     let (pool, world, _) = pool();
-    let mut lapsing = imported("old.gate.example", ProxyCountry::Us, "pw");
+    let mut lapsing = imported("old.gate.example", ProxyCountry::US, "pw");
     lapsing.expires_at = Some(at(10));
     pool.import(vec![lapsing]).await.unwrap();
     let (old, generation) = lease(&pool.own_network(agent_receipt(ADA)).await.unwrap());
-    pool.import(vec![imported("new.gate.example", ProxyCountry::Us, "pw")])
+    pool.import(vec![imported("new.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
 
@@ -769,6 +838,7 @@ async fn a_lapsed_proxy_moves_its_agent_to_another() {
             RenewLease {
                 proxy_id: Some(old),
                 generation: Some(generation),
+                fallback: None,
             }
         )
         .await
@@ -789,8 +859,8 @@ async fn a_lapsed_proxy_moves_its_agent_to_another() {
 async fn reimporting_a_list_is_idempotent_and_revives_a_bad_proxy_rotated_or_not() {
     let (pool, world, prober) = pool();
     let list = vec![
-        imported("one.gate.example", ProxyCountry::Us, "shared"),
-        imported("two.gate.example", ProxyCountry::Us, "shared"),
+        imported("one.gate.example", ProxyCountry::US, "shared"),
+        imported("two.gate.example", ProxyCountry::US, "shared"),
     ];
     let first = pool.import(list.clone()).await.unwrap();
     assert_eq!(first.added, 2);
@@ -812,8 +882,8 @@ async fn reimporting_a_list_is_idempotent_and_revives_a_bad_proxy_rotated_or_not
 
     let report = pool
         .import(vec![
-            imported("one.gate.example", ProxyCountry::Us, "rotated"),
-            imported("two.gate.example", ProxyCountry::Us, "shared"),
+            imported("one.gate.example", ProxyCountry::US, "rotated"),
+            imported("two.gate.example", ProxyCountry::US, "shared"),
         ])
         .await
         .unwrap();
@@ -827,7 +897,7 @@ async fn reimporting_a_list_is_idempotent_and_revives_a_bad_proxy_rotated_or_not
 #[tokio::test]
 async fn a_proxy_goes_bad_after_three_failed_checks_in_a_row_and_a_pass_resets_the_count() {
     let (pool, world, prober) = pool();
-    pool.import(vec![imported("one.gate.example", ProxyCountry::Us, "pw")])
+    pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
 
@@ -851,7 +921,7 @@ async fn a_proxy_goes_bad_after_three_failed_checks_in_a_row_and_a_pass_resets_t
 #[tokio::test]
 async fn a_proxy_is_checked_once_per_interval_however_many_rounds_run() {
     let (pool, world, prober) = pool();
-    pool.import(vec![imported("one.gate.example", ProxyCountry::Us, "pw")])
+    pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
     prober.0.store(false, Ordering::SeqCst);
@@ -874,7 +944,7 @@ async fn a_failing_step_doesnt_stop_the_rest_of_the_round() {
     let (pool, world, _) = pool();
     // A proxy whose sign-in won't decrypt fails its check; the line is
     // still served from the healthy one.
-    pool.import(vec![imported("good.gate.example", ProxyCountry::Us, "pw")])
+    pool.import(vec![imported("good.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
     world.store.0.lock().unwrap().proxies.insert(
@@ -883,9 +953,9 @@ async fn a_failing_step_doesnt_stop_the_rest_of_the_round() {
             proxy: StoredProxy {
                 id: Uuid::from_u128(9),
                 scheme: ProxyScheme::Http,
-                host: "broken.gate.example".to_owned(),
-                port: 8000,
-                country: ProxyCountry::Us,
+                host: "broken.gate.example".parse().unwrap(),
+                port: std::num::NonZeroU16::new(8000).unwrap(),
+                country: ProxyCountry::US,
                 credentials: EncryptedProxyCredentials {
                     ciphertext: b"undecryptable".to_vec(),
                     kms_key_id: "test-key".to_owned(),
@@ -935,7 +1005,7 @@ async fn a_round_reports_a_pool_with_asking_agents_waiting_as_exhausted() {
 #[tokio::test]
 async fn an_account_that_isnt_an_agent_of_the_team_gets_nothing() {
     let (pool, _, _) = pool();
-    pool.import(vec![imported("one.gate.example", ProxyCountry::Us, "pw")])
+    pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
 
@@ -968,8 +1038,8 @@ async fn an_admin_pages_an_agents_events_newest_first() {
     pool.own_network(agent_receipt(ADA)).await.unwrap();
     world.set_clock(at(1));
     pool.import(vec![
-        imported("one.gate.example", ProxyCountry::Us, "pw"),
-        imported("two.gate.example", ProxyCountry::Us, "pw"),
+        imported("one.gate.example", ProxyCountry::US, "pw"),
+        imported("two.gate.example", ProxyCountry::US, "pw"),
     ])
     .await
     .unwrap();
@@ -1010,7 +1080,7 @@ async fn a_computer_waiting_for_a_quiet_moment_keeps_the_lease_it_was_given() {
         pool.own_network(agent_receipt(ADA)).await.unwrap(),
         AgentBrowserNetwork::Direct { .. }
     ));
-    pool.import(vec![imported("one.gate.example", ProxyCountry::Us, "pw")])
+    pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
 
@@ -1022,6 +1092,7 @@ async fn a_computer_waiting_for_a_quiet_moment_keeps_the_lease_it_was_given() {
             RenewLease {
                 proxy_id: None,
                 generation: None,
+                fallback: None,
             }
         )
         .await
@@ -1041,18 +1112,18 @@ async fn a_computer_waiting_for_a_quiet_moment_keeps_the_lease_it_was_given() {
 fn a_provider_list_parses_with_shared_credentials_comments_and_colons_in_passwords() {
     let proxies = parse_proxy_list(
         "# ten static IPs\n\n203.0.113.10:12323:shared:p@ss:word\nGate.Example.COM :12323:shared:p@ss:word\n",
-        ProxyCountry::Us,
+        ProxyCountry::US,
         ProxyScheme::Http,
         None,
     )
     .unwrap();
 
     assert_eq!(proxies.len(), 2);
-    assert_eq!(proxies[0].host, "203.0.113.10");
-    assert_eq!(proxies[0].port, 12323);
+    assert_eq!(proxies[0].host.as_str(), "203.0.113.10");
+    assert_eq!(proxies[0].port.get(), 12323);
     assert_eq!(proxies[0].credentials.username.expose(), "shared");
     assert_eq!(proxies[0].credentials.password.expose(), "p@ss:word");
-    assert_eq!(proxies[1].host, "gate.example.com");
+    assert_eq!(proxies[1].host.as_str(), "gate.example.com");
 }
 
 #[test]
@@ -1063,7 +1134,7 @@ fn a_bad_line_is_named_by_number_never_by_its_text() {
         "203.0.113.10:not-a-port:shared:secret\n",
         ":12323:shared:secret\n",
     ] {
-        let error = parse_proxy_list(list, ProxyCountry::Us, ProxyScheme::Http, None).unwrap_err();
+        let error = parse_proxy_list(list, ProxyCountry::US, ProxyScheme::Http, None).unwrap_err();
         assert_eq!(error, ProxyListError::Malformed { line: 1 });
         assert!(!error.to_string().contains("secret"));
     }
@@ -1073,7 +1144,7 @@ fn a_bad_line_is_named_by_number_never_by_its_text() {
 fn one_endpoint_listed_twice_is_one_proxy_and_with_two_sign_ins_is_refused() {
     let repeated = parse_proxy_list(
         "gate.example:8000:user:secret\nGATE.example:8000:user:secret\n",
-        ProxyCountry::Us,
+        ProxyCountry::US,
         ProxyScheme::Http,
         None,
     )
@@ -1082,7 +1153,7 @@ fn one_endpoint_listed_twice_is_one_proxy_and_with_two_sign_ins_is_refused() {
 
     let error = parse_proxy_list(
         "gate.example:8000:user:secret\n# rotated\nGate.Example:8000:user:other-secret\n",
-        ProxyCountry::Us,
+        ProxyCountry::US,
         ProxyScheme::Http,
         None,
     )

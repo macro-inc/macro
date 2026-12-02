@@ -79,29 +79,32 @@ const PROXY_FAILURE_STATUSES: [reqwest::StatusCode; 4] = [
 
 /// Why a check failed: a fixed category, never the error's text (it can
 /// name the proxy).
-enum Failure {
-    Request(&'static str),
-    ProxyStatus(reqwest::StatusCode),
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display)]
+#[strum(serialize_all = "snake_case")]
+enum ProbeFailure {
+    /// No answer within [`CHECK_TIMEOUT`].
+    Timeout,
+    /// The proxy couldn't be reached, or refused the tunnel.
+    Connect,
+    /// The client for the proxy couldn't be built.
+    Builder,
+    /// Any other failed request.
+    Request,
+    /// The proxy answered with one of [`PROXY_FAILURE_STATUSES`] itself.
+    ProxyStatus,
 }
 
-impl std::fmt::Display for Failure {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Request(kind) => formatter.write_str(kind),
-            Self::ProxyStatus(status) => write!(formatter, "proxy_status_{}", status.as_u16()),
+impl From<&reqwest::Error> for ProbeFailure {
+    fn from(error: &reqwest::Error) -> Self {
+        if error.is_timeout() {
+            Self::Timeout
+        } else if error.is_connect() {
+            Self::Connect
+        } else if error.is_builder() {
+            Self::Builder
+        } else {
+            Self::Request
         }
-    }
-}
-
-fn failure_kind(error: &reqwest::Error) -> &'static str {
-    if error.is_timeout() {
-        "timeout"
-    } else if error.is_connect() {
-        "connect"
-    } else if error.is_builder() {
-        "builder"
-    } else {
-        "request"
     }
 }
 
@@ -109,7 +112,12 @@ impl ProxyProber for HttpProxyProber {
     #[tracing::instrument(
         name = "team_agents.browser_proxies.probe",
         skip_all,
-        fields(scheme = %upstream.scheme, passed = tracing::field::Empty, failure = tracing::field::Empty)
+        fields(
+            scheme = %upstream.scheme,
+            passed = tracing::field::Empty,
+            failure = tracing::field::Empty,
+            proxy_status = tracing::field::Empty,
+        )
     )]
     async fn passes(&self, upstream: &ProxyUpstream) -> bool {
         let span = tracing::Span::current();
@@ -131,10 +139,11 @@ impl ProxyProber for HttpProxyProber {
             Ok(response)
                 if proxy_answers && PROXY_FAILURE_STATUSES.contains(&response.status()) =>
             {
-                Err(Failure::ProxyStatus(response.status()))
+                span.record("proxy_status", response.status().as_u16());
+                Err(ProbeFailure::ProxyStatus)
             }
             Ok(_) => Ok(()),
-            Err(error) => Err(Failure::Request(failure_kind(&error))),
+            Err(error) => Err(ProbeFailure::from(&error)),
         };
 
         match outcome {

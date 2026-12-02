@@ -23,8 +23,8 @@ async fn stand_in_proxy(status_line: &'static str) -> u16 {
 fn upstream(port: u16) -> ProxyUpstream {
     ProxyUpstream {
         scheme: ProxyScheme::Http,
-        host: "127.0.0.1".to_owned(),
-        port,
+        host: "127.0.0.1".parse().unwrap(),
+        port: std::num::NonZeroU16::new(port).unwrap(),
         username: ProxySecret::new("pool-user".to_owned()),
         password: ProxySecret::new("pw".to_owned()),
     }

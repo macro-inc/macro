@@ -5,24 +5,27 @@ use std::future::Future;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
+use super::lease::{Assignment, CheckWeight, StaleLease};
 use super::models::{
     BrowserNetworkEvent, BrowserNetworkEventReason, CheckRecorded, EncryptedProxyCredentials,
-    EventCursor, ExistingProxy, PoolCounts, ProxyAtGeneration, ProxyCredentials, StaleLease,
-    StoredProxy,
+    EventCursor, ExistingProxy, PoolCounts, ProxyAtGeneration, ProxyCredentials, StoredProxy,
 };
-use crate::domain::browser_network::ProxyUpstream;
+use std::num::NonZeroU16;
+
+use crate::domain::browser_network::{FallbackReason, Host, ProxyUpstream};
 
 /// The pool's storage.
 ///
 /// Every operation that changes a lease or the line runs in one transaction
-/// under one pool-wide lock and decides with the database's clock, so
+/// under one pool-wide lock, decides with the database's clock and the
+/// pool's decisions ([`super::lease`]) and only reads and writes itself, so
 /// replicas serve the line strictly first come first served and never act
 /// on a read another one has since changed. Every change of a lease writes a
 /// [`BrowserNetworkEvent`] for its agent in that transaction, stamped with
 /// the database's clock: a lease taken (`leased` with its country, or
 /// `moved` with the reason when the agent's previous lease ended for `bad`,
 /// `lapsed` or `country` with nothing in between), one ended (`released`,
-/// with why), and `direct` (`pool_empty`) when an agent gets in line and no
+/// with why), and `direct` (`none_free`) when an agent gets in line and no
 /// proxy serves it in the same transaction, once per wait.
 ///
 /// The line: an agent without a lease waits, keeping its place
@@ -45,6 +48,16 @@ pub trait BrowserProxyStore: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Option<ProxyAtGeneration>, Self::Err>> + Send;
 
+    /// `agent`'s computer runs its browser directly for `reason`: write a
+    /// `direct` event with it unless
+    /// [`fallback_is_news`](super::lease::fallback_is_news) says the agent's
+    /// newest event already does. True if it was written.
+    fn record_fallback(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        reason: FallbackReason,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// The healthy, unexpired proxy `agent` leases, if any, without changing
     /// anything.
     fn lease_of(
@@ -53,9 +66,7 @@ pub trait BrowserProxyStore: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<ProxyAtGeneration>, Self::Err>> + Send;
 
     /// Serve the whole line. Returns who got which proxy.
-    fn assign_waiting(
-        &self,
-    ) -> impl Future<Output = Result<Vec<(MacroUserIdStr<'static>, Uuid)>, Self::Err>> + Send;
+    fn assign_waiting(&self) -> impl Future<Output = Result<Vec<Assignment>, Self::Err>> + Send;
 
     /// Leases not renewed for [`LEASE_STALE_AFTER`](super::LEASE_STALE_AFTER).
     fn stale_leases(&self) -> impl Future<Output = Result<Vec<StaleLease>, Self::Err>> + Send;
@@ -72,8 +83,8 @@ pub trait BrowserProxyStore: Send + Sync + 'static {
     /// The proxy at `host:port`, whatever its status.
     fn find(
         &self,
-        host: &str,
-        port: u16,
+        host: &Host,
+        port: NonZeroU16,
     ) -> impl Future<Output = Result<Option<ExistingProxy>, Self::Err>> + Send;
 
     /// Add a proxy; false if one is already at its `host:port`.
@@ -108,16 +119,15 @@ pub trait BrowserProxyStore: Send + Sync + 'static {
 
     /// Record a check of `proxy_id` started at `generation`; it doesn't
     /// count if the proxy is no longer healthy at that generation. A pass
-    /// clears its failures; a failure counts one, and the
-    /// [`BAD_AFTER_FAILURES`](super::BAD_AFTER_FAILURES)th in a row (or any,
-    /// with `conclusive`) makes it bad, ends its lease, puts that agent in
-    /// line and serves the line.
+    /// clears its failures; a failure counts one, and one that
+    /// [`judge_check`](super::lease::judge_check) finds makes it bad ends
+    /// its lease, puts that agent in line and serves the line.
     fn record_check(
         &self,
         proxy_id: Uuid,
         generation: i64,
         passed: bool,
-        conclusive: bool,
+        weight: CheckWeight,
     ) -> impl Future<Output = Result<CheckRecorded, Self::Err>> + Send;
 
     /// Mark healthy proxies past their expiry lapsed, ending their leases,

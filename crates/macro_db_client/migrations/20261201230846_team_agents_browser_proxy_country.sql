@@ -69,17 +69,6 @@ CREATE TABLE public.agent_browser_proxies (
     UNIQUE (host, port)
 );
 
--- The free healthy proxies, by country: what a waiting agent leases, and
--- whether a proxy is free in an agent's country.
-CREATE INDEX agent_browser_proxies_free_idx
-    ON public.agent_browser_proxies (country, created_at, id)
-    WHERE status = 'healthy' AND lease_agent_id IS NULL;
-
--- Leases by last renewal, for ending those their computers stopped renewing.
-CREATE INDEX agent_browser_proxies_lease_renewed_idx
-    ON public.agent_browser_proxies (lease_renewed_at)
-    WHERE lease_agent_id IS NOT NULL;
-
 -- What happened to an agent's browser network, for its Activity: a lease
 -- taken (leased, or moved after losing one), one ended (released), or the
 -- agent browsing directly for want of a free proxy (direct). Removing the
@@ -92,7 +81,10 @@ CREATE TABLE public.agent_browser_network_events (
     kind TEXT NOT NULL CHECK (kind IN ('leased', 'moved', 'released', 'direct')),
     -- BrowserNetworkEventReason, when it says more than the kind.
     reason TEXT CHECK (
-        reason IN ('pool_empty', 'country', 'bad', 'lapsed', 'stale', 'paused_grace')
+        reason IN (
+            'none_free', 'unreachable', 'probe_failed', 'forwarder_exited', 'country', 'bad',
+            'lapsed', 'stale', 'paused_grace'
+        )
     ),
     -- The exit country, for a lease.
     country TEXT

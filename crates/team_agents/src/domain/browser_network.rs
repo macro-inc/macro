@@ -5,7 +5,11 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
+use std::num::NonZeroU16;
+use std::str::FromStr;
 
+use chrono_tz::Tz;
+use isocountry::CountryCode;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -13,100 +17,165 @@ use zeroize::Zeroizing;
 #[cfg(test)]
 mod test;
 
-/// A country a residential exit can be in, with the time zone and locale the
-/// browser takes there, so the page sees one consistent place.
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    Default,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    strum::EnumString,
-    strum::Display,
-    strum::EnumIter,
-)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "UPPERCASE")]
-#[strum(serialize_all = "UPPERCASE")]
-pub enum ProxyCountry {
-    /// Australia.
-    Au,
-    /// Brazil.
-    Br,
-    /// Canada.
-    Ca,
-    /// Germany.
-    De,
-    /// Spain.
-    Es,
-    /// France.
-    Fr,
-    /// The United Kingdom.
-    Gb,
-    /// Ireland.
-    Ie,
-    /// India.
-    In,
-    /// Italy.
-    It,
-    /// Japan.
-    Jp,
-    /// Mexico.
-    Mx,
-    /// The Netherlands.
-    Nl,
-    /// Singapore.
-    Sg,
-    /// The United States, every teammate's country until an admin picks
-    /// another.
-    #[default]
-    Us,
+/// A country a residential exit can be in: one of the ISO 3166-1 countries
+/// Macro buys exits in, with the time zone and language the browser takes
+/// there, so the page sees one consistent place. Its string form is the
+/// alpha-2 code (`US`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProxyCountry {
+    country: CountryCode,
+    /// The country's most populous zone.
+    time_zone: Tz,
+    /// The ISO 639-1 language the browser's interface and
+    /// `Accept-Language` use there.
+    language: &'static str,
 }
 
 impl ProxyCountry {
-    /// The IANA time zone the browser runs in: the country's most populous.
-    pub fn time_zone(self) -> &'static str {
-        match self {
-            Self::Au => "Australia/Sydney",
-            Self::Br => "America/Sao_Paulo",
-            Self::Ca => "America/Toronto",
-            Self::De => "Europe/Berlin",
-            Self::Es => "Europe/Madrid",
-            Self::Fr => "Europe/Paris",
-            Self::Gb => "Europe/London",
-            Self::Ie => "Europe/Dublin",
-            Self::In => "Asia/Kolkata",
-            Self::It => "Europe/Rome",
-            Self::Jp => "Asia/Tokyo",
-            Self::Mx => "America/Mexico_City",
-            Self::Nl => "Europe/Amsterdam",
-            Self::Sg => "Asia/Singapore",
-            Self::Us => "America/New_York",
+    /// Australia.
+    pub const AU: Self = Self::new(CountryCode::AUS, Tz::Australia__Sydney, "en");
+    /// Brazil.
+    pub const BR: Self = Self::new(CountryCode::BRA, Tz::America__Sao_Paulo, "pt");
+    /// Canada.
+    pub const CA: Self = Self::new(CountryCode::CAN, Tz::America__Toronto, "en");
+    /// Germany.
+    pub const DE: Self = Self::new(CountryCode::DEU, Tz::Europe__Berlin, "de");
+    /// Spain.
+    pub const ES: Self = Self::new(CountryCode::ESP, Tz::Europe__Madrid, "es");
+    /// France.
+    pub const FR: Self = Self::new(CountryCode::FRA, Tz::Europe__Paris, "fr");
+    /// The United Kingdom.
+    pub const GB: Self = Self::new(CountryCode::GBR, Tz::Europe__London, "en");
+    /// Ireland.
+    pub const IE: Self = Self::new(CountryCode::IRL, Tz::Europe__Dublin, "en");
+    /// India.
+    pub const IN: Self = Self::new(CountryCode::IND, Tz::Asia__Kolkata, "en");
+    /// Italy.
+    pub const IT: Self = Self::new(CountryCode::ITA, Tz::Europe__Rome, "it");
+    /// Japan.
+    pub const JP: Self = Self::new(CountryCode::JPN, Tz::Asia__Tokyo, "ja");
+    /// Mexico.
+    pub const MX: Self = Self::new(CountryCode::MEX, Tz::America__Mexico_City, "es");
+    /// The Netherlands.
+    pub const NL: Self = Self::new(CountryCode::NLD, Tz::Europe__Amsterdam, "nl");
+    /// Singapore.
+    pub const SG: Self = Self::new(CountryCode::SGP, Tz::Asia__Singapore, "en");
+    /// The United States, every teammate's country until an admin picks
+    /// another.
+    pub const US: Self = Self::new(CountryCode::USA, Tz::America__New_York, "en");
+
+    /// Every country a teammate may exit in.
+    pub const ALL: [Self; 15] = [
+        Self::AU,
+        Self::BR,
+        Self::CA,
+        Self::DE,
+        Self::ES,
+        Self::FR,
+        Self::GB,
+        Self::IE,
+        Self::IN,
+        Self::IT,
+        Self::JP,
+        Self::MX,
+        Self::NL,
+        Self::SG,
+        Self::US,
+    ];
+
+    const fn new(country: CountryCode, time_zone: Tz, language: &'static str) -> Self {
+        Self {
+            country,
+            time_zone,
+            language,
         }
     }
 
-    /// The BCP 47 locale the browser's interface and `Accept-Language` use.
-    pub fn locale(self) -> &'static str {
-        match self {
-            Self::Au => "en-AU",
-            Self::Br => "pt-BR",
-            Self::Ca => "en-CA",
-            Self::De => "de-DE",
-            Self::Es => "es-ES",
-            Self::Fr => "fr-FR",
-            Self::Gb => "en-GB",
-            Self::Ie => "en-IE",
-            Self::In => "en-IN",
-            Self::It => "it-IT",
-            Self::Jp => "ja-JP",
-            Self::Mx => "es-MX",
-            Self::Nl => "nl-NL",
-            Self::Sg => "en-SG",
-            Self::Us => "en-US",
-        }
+    /// The ISO 3166-1 country.
+    pub fn country(self) -> CountryCode {
+        self.country
+    }
+
+    /// The time zone the browser runs in: the country's most populous.
+    pub fn time_zone(self) -> Tz {
+        self.time_zone
+    }
+
+    /// The BCP 47 locale the browser's interface and `Accept-Language` use:
+    /// the country's language in the country (`en-US`).
+    pub fn locale(self) -> String {
+        format!("{}-{}", self.language, self.country.alpha2())
+    }
+}
+
+impl Default for ProxyCountry {
+    fn default() -> Self {
+        Self::US
+    }
+}
+
+impl fmt::Display for ProxyCountry {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.country.alpha2())
+    }
+}
+
+/// Why a string isn't a [`ProxyCountry`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ProxyCountryError {
+    /// Not an upper-case ISO 3166-1 alpha-2 code.
+    #[error("not an ISO 3166-1 alpha-2 country code")]
+    NotACountry,
+    /// A country Macro buys no residential exits in.
+    #[error("{} is not a country agent browsers can exit in", .0.alpha2())]
+    Unsupported(CountryCode),
+}
+
+impl FromStr for ProxyCountry {
+    type Err = ProxyCountryError;
+
+    fn from_str(code: &str) -> Result<Self, Self::Err> {
+        let country = CountryCode::for_alpha2(code).map_err(|_| ProxyCountryError::NotACountry)?;
+        Self::ALL
+            .into_iter()
+            .find(|supported| supported.country == country)
+            .ok_or(ProxyCountryError::Unsupported(country))
+    }
+}
+
+impl Serialize for ProxyCountry {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.country.alpha2())
+    }
+}
+
+impl<'de> Deserialize<'de> for ProxyCountry {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let code = String::deserialize(deserializer)?;
+        code.parse().map_err(serde::de::Error::custom)
+    }
+}
+
+#[cfg(feature = "inbound")]
+impl utoipa::ToSchema for ProxyCountry {
+    fn name() -> std::borrow::Cow<'static, str> {
+        std::borrow::Cow::Borrowed("ProxyCountry")
+    }
+}
+
+/// The alpha-2 codes of [`ProxyCountry::ALL`], so clients get the closed set.
+#[cfg(feature = "inbound")]
+impl utoipa::PartialSchema for ProxyCountry {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        let schema = utoipa::openapi::schema::ObjectBuilder::new()
+            .schema_type(utoipa::openapi::schema::Type::String)
+            .description(Some(
+                "A country a residential exit can be in: one of the ISO 3166-1 countries\n\
+                 Macro buys exits in, as its alpha-2 code.",
+            ))
+            .enum_values(Some(Self::ALL.map(|supported| supported.country.alpha2())))
+            .build();
+        utoipa::openapi::RefOr::T(utoipa::openapi::schema::Schema::Object(schema))
     }
 }
 
@@ -144,9 +213,11 @@ pub struct ProxyUpstream {
     /// How the forwarder talks to the proxy.
     pub scheme: ProxyScheme,
     /// The proxy's host.
-    pub host: String,
+    #[cfg_attr(feature = "inbound", schema(value_type = String))]
+    pub host: Host,
     /// The proxy's port.
-    pub port: u16,
+    #[cfg_attr(feature = "inbound", schema(value_type = u16))]
+    pub port: NonZeroU16,
     /// The username.
     #[cfg_attr(feature = "inbound", schema(value_type = String))]
     pub username: ProxySecret,
@@ -161,6 +232,59 @@ impl fmt::Debug for ProxyUpstream {
             .debug_struct("ProxyUpstream")
             .field("scheme", &self.scheme)
             .finish_non_exhaustive()
+    }
+}
+
+/// A proxy's host: a domain name, IDNA-normalized and lowercase, or an IPv4
+/// address, so one endpoint has one spelling.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Host(String);
+
+impl TryFrom<String> for Host {
+    type Error = InvalidHost;
+
+    fn try_from(host: String) -> Result<Self, Self::Error> {
+        host.parse()
+    }
+}
+
+impl From<Host> for String {
+    fn from(host: Host) -> Self {
+        host.0
+    }
+}
+
+/// A string that isn't a domain name or an IPv4 address. Says nothing of
+/// the string.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("not a proxy host")]
+pub struct InvalidHost;
+
+impl Host {
+    /// The host, as the forwarder dials it.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl FromStr for Host {
+    type Err = InvalidHost;
+
+    fn from_str(host: &str) -> Result<Self, Self::Err> {
+        // Unbracketed, so never an IPv6 address: a proxy list's fields are
+        // separated by colons.
+        match url::Host::parse(host).map_err(|_| InvalidHost)? {
+            url::Host::Domain(domain) => Ok(Self(domain)),
+            url::Host::Ipv4(address) => Ok(Self(address.to_string())),
+            url::Host::Ipv6(_) => Err(InvalidHost),
+        }
+    }
+}
+
+impl fmt::Display for Host {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
     }
 }
 
@@ -228,7 +352,8 @@ pub enum AgentBrowserNetwork {
         /// Where the exit is: the proxy's country.
         country: ProxyCountry,
         /// The browser's IANA time zone, the country's.
-        time_zone: String,
+        #[cfg_attr(feature = "inbound", schema(value_type = String))]
+        time_zone: Tz,
         /// The browser's locale, the country's.
         locale: String,
         /// Where the forwarder connects.
@@ -272,6 +397,10 @@ pub struct RenewLease {
     pub proxy_id: Option<Uuid>,
     /// The lease generation the browser runs on, or none.
     pub generation: Option<i64>,
+    /// Why the browser runs directly though residential was wanted, if it
+    /// does: its lease (if any) is still named above and kept.
+    #[serde(default)]
+    pub fallback: Option<FallbackReason>,
 }
 
 /// The renewal's answer.
@@ -294,7 +423,51 @@ pub struct ProxyFailed {
     /// The lease generation it ran on; a report for an older one is
     /// ignored.
     pub generation: i64,
+    /// How it failed; the browser runs directly meanwhile.
+    pub reason: FailureReason,
 }
+
+/// How a proxy failed on the computer.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
+)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "snake_case")]
+pub enum FailureReason {
+    /// Its probe through the proxy failed.
+    ProbeFailed,
+    /// Its forwarder to the proxy exited.
+    ForwarderExited,
+}
+
+impl From<FailureReason> for FallbackReason {
+    fn from(reason: FailureReason) -> Self {
+        match reason {
+            FailureReason::ProbeFailed => Self::ProbeFailed,
+            FailureReason::ForwarderExited => Self::ForwarderExited,
+        }
+    }
+}
+
+/// Why a computer runs its agent's browser directly though residential was
+/// wanted, as it tells Macro.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
+)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+#[strum(serialize_all = "snake_case")]
+pub enum FallbackReason {
+    /// It couldn't reach Macro for its network, or its setting was
+    /// unreadable.
+    Unreachable,
+    /// Its probe through the proxy failed.
+    ProbeFailed,
+    /// Its forwarder to the proxy exited.
+    ForwarderExited,
+}
+
 
 /// The distinct hosts of `addresses`' URL values, sorted.
 pub fn bypass_hosts(addresses: &[(&'static str, String)]) -> Vec<String> {

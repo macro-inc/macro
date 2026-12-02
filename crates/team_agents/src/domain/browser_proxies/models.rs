@@ -6,7 +6,11 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::domain::browser_network::{ProxyCountry, ProxyScheme, ProxySecret};
+use std::num::NonZeroU16;
+
+use crate::domain::browser_network::{
+    FallbackReason, Host, ProxyCountry, ProxyScheme, ProxySecret,
+};
 
 /// A proxy's sign-in, decrypted.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,10 +39,10 @@ pub struct StoredProxy {
     pub id: Uuid,
     /// How to talk to it.
     pub scheme: ProxyScheme,
-    /// Its host, lowercase.
-    pub host: String,
+    /// Its host.
+    pub host: Host,
     /// Its port.
-    pub port: u16,
+    pub port: NonZeroU16,
     /// Where its exit IP is.
     pub country: ProxyCountry,
     /// Its sign-in.
@@ -96,10 +100,10 @@ pub struct ExistingProxy {
 pub struct ImportedProxy {
     /// How to talk to it.
     pub scheme: ProxyScheme,
-    /// Its host, lowercase.
-    pub host: String,
+    /// Its host.
+    pub host: Host,
     /// Its port.
-    pub port: u16,
+    pub port: NonZeroU16,
     /// Where its exit IP is.
     pub country: ProxyCountry,
     /// Its sign-in.
@@ -150,8 +154,9 @@ pub enum BrowserNetworkEventKind {
     Moved,
     /// Its lease ended (see the reason); it reads again or waits.
     Released,
-    /// It got in line with no proxy free: its browser runs directly until
-    /// one frees up. Once per wait.
+    /// Its browser runs directly: it got in line with no proxy free (once
+    /// per wait), or its computer fell back for a local reason (once per
+    /// fallback). It goes back to residential at a quiet point.
     Direct,
 }
 
@@ -164,7 +169,16 @@ pub enum BrowserNetworkEventKind {
 #[strum(serialize_all = "snake_case")]
 pub enum BrowserNetworkEventReason {
     /// The pool had no healthy proxy free.
-    PoolEmpty,
+    NoneFree,
+    /// The computer couldn't reach Macro for its network (or its setting was
+    /// unreadable), so its browser ran directly.
+    Unreachable,
+    /// The computer's probe through its proxy failed, so its browser ran
+    /// directly.
+    ProbeFailed,
+    /// The computer's forwarder to its proxy exited, so its browser ran
+    /// directly.
+    ForwarderExited,
     /// Moved to a proxy in the agent's own country.
     Country,
     /// Its proxy failed Macro's checks.
@@ -176,6 +190,16 @@ pub enum BrowserNetworkEventReason {
     /// Its computer stayed asleep or stopped past
     /// [`PAUSED_GRACE`](super::PAUSED_GRACE).
     PausedGrace,
+}
+
+impl From<FallbackReason> for BrowserNetworkEventReason {
+    fn from(reason: FallbackReason) -> Self {
+        match reason {
+            FallbackReason::Unreachable => Self::Unreachable,
+            FallbackReason::ProbeFailed => Self::ProbeFailed,
+            FallbackReason::ForwarderExited => Self::ForwarderExited,
+        }
+    }
 }
 
 /// One change of an agent's browser network.
@@ -218,23 +242,6 @@ pub struct BrowserNetworkEvents {
     /// Where the next page starts, when there may be one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_cursor: Option<EventCursor>,
-}
-
-/// A lease its computer stopped renewing for
-/// [`LEASE_STALE_AFTER`](super::LEASE_STALE_AFTER).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StaleLease {
-    /// The agent holding it.
-    pub agent: MacroUserIdStr<'static>,
-    /// The proxy.
-    pub proxy_id: Uuid,
-    /// The lease's generation.
-    pub generation: i64,
-    /// When its computer last renewed it.
-    pub renewed_at: DateTime<Utc>,
-    /// Whether that was longer ago than [`PAUSED_GRACE`](super::PAUSED_GRACE)
-    /// too, so even a sleeping computer loses it.
-    pub past_grace: bool,
 }
 
 /// What a proxy check changed.

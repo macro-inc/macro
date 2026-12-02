@@ -9,8 +9,12 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
+use super::super::lease::{
+    self, Assignment, CheckOutcome, CheckWeight, LeaseDecision, NewestEvent, PoolLease, PoolProxy,
+    RoundAction, StaleLease, Waiter,
+};
 use super::super::*;
-use crate::domain::browser_network::ProxyCountry;
+use crate::domain::browser_network::{Host, ProxyCountry};
 
 #[derive(Debug, Clone)]
 pub(super) struct ProxyRow {
@@ -129,28 +133,29 @@ impl PoolState {
         self.event(agent, kind, moved_for, Some(proxy.country));
     }
 
-    fn choose_free(
-        &self,
-        country: ProxyCountry,
-        last: Option<Uuid>,
-        only_country: bool,
-    ) -> Option<usize> {
+    /// The pool as the store's decisions read it.
+    fn pool(&self) -> Vec<PoolProxy> {
         self.proxies
             .iter()
-            .enumerate()
-            .filter(|(_, row)| row.lease.is_none() && self.usable(row))
-            .filter(|(_, row)| !only_country || row.proxy.country == country)
-            .max_by_key(|(index, row)| {
-                (
-                    row.proxy.country == country,
-                    Some(row.proxy.id) == last,
-                    std::cmp::Reverse(*index),
-                )
+            .map(|row| PoolProxy {
+                id: row.proxy.id,
+                country: row.proxy.country,
+                status: row.status,
+                expires_at: row.proxy.expires_at,
+                generation: row.generation,
+                lease: row.lease.clone().map(|(agent, renewed_at)| PoolLease { agent, renewed_at }),
             })
-            .map(|(index, _)| index)
+            .collect()
     }
 
-    fn serve_line(&mut self) -> Vec<(MacroUserIdStr<'static>, Uuid)> {
+    fn index_of(&self, proxy_id: Uuid) -> usize {
+        self.proxies
+            .iter()
+            .position(|row| row.proxy.id == proxy_id)
+            .unwrap()
+    }
+
+    fn serve_line(&mut self) -> Vec<Assignment> {
         let cutoff = self.clock - LEASE_STALE_AFTER;
         let mut line: Vec<_> = self
             .waiting
@@ -163,37 +168,32 @@ impl PoolState {
             .cloned()
             .collect();
         line.sort_by_key(|(_, since)| *since);
+        let waiters: Vec<Waiter> = line
+            .into_iter()
+            .map(|(agent, _)| Waiter {
+                country: self.country_of(&agent),
+                last_proxy: self
+                    .last
+                    .iter()
+                    .find(|(holder, _)| holder == &agent)
+                    .map(|(_, id)| *id),
+                newest: self
+                    .events
+                    .iter()
+                    .rev()
+                    .find(|(holder, _)| holder == &agent)
+                    .map(|(_, event)| NewestEvent {
+                        kind: event.kind,
+                        reason: event.reason,
+                    }),
+                agent,
+            })
+            .collect();
 
-        let mut assigned = Vec::new();
-        for (agent, _) in line {
-            let last = self
-                .last
-                .iter()
-                .find(|(holder, _)| holder == &agent)
-                .map(|(_, id)| *id);
-            let Some(index) = self.choose_free(self.country_of(&agent), last, false) else {
-                break;
-            };
-            let moved_for = self
-                .events
-                .iter()
-                .rev()
-                .find(|(holder, _)| holder == &agent)
-                .and_then(|(_, event)| {
-                    (event.kind == BrowserNetworkEventKind::Released)
-                        .then_some(event.reason)
-                        .flatten()
-                })
-                .filter(|reason| {
-                    matches!(
-                        reason,
-                        BrowserNetworkEventReason::Bad
-                            | BrowserNetworkEventReason::Lapsed
-                            | BrowserNetworkEventReason::Country
-                    )
-                });
-            self.take(&agent, index, moved_for);
-            assigned.push((agent, self.proxies[index].proxy.id));
+        let (assigned, _) = lease::serve_line(waiters, lease::free_proxies(&self.pool(), self.clock));
+        for assignment in &assigned {
+            let index = self.index_of(assignment.proxy.id);
+            self.take(&assignment.agent, index, assignment.moved_for);
         }
         assigned
     }
@@ -205,7 +205,7 @@ impl PoolState {
                 self.event(
                     &agent,
                     BrowserNetworkEventKind::Direct,
-                    Some(BrowserNetworkEventReason::PoolEmpty),
+                    Some(BrowserNetworkEventReason::NoneFree),
                     None,
                 );
             }
@@ -213,28 +213,25 @@ impl PoolState {
     }
 
     fn lapse_due(&mut self) -> (u32, Vec<MacroUserIdStr<'static>>) {
-        let now = self.clock;
-        let mut lapsed = 0;
-        let mut released = Vec::new();
-        for row in &mut self.proxies {
-            if row.status == ProxyStatus::Healthy
-                && row.proxy.expires_at.is_some_and(|expiry| expiry <= now)
-            {
-                row.status = ProxyStatus::Lapsed;
-                lapsed += 1;
-                if let Some((agent, _)) = row.lease.take() {
-                    released.push((agent, row.proxy.id));
+        let due: Vec<Uuid> = lease::round(&self.pool(), self.clock)
+            .into_iter()
+            .filter_map(|action| match action {
+                RoundAction::Lapse(proxy_id) => Some(proxy_id),
+                RoundAction::Stale(_) => None,
+            })
+            .collect();
+        let mut entered = Vec::new();
+        for proxy_id in &due {
+            let index = self.index_of(*proxy_id);
+            self.proxies[index].status = ProxyStatus::Lapsed;
+            if let Some((agent, _)) = self.proxies[index].lease.take() {
+                self.release(&agent, *proxy_id, BrowserNetworkEventReason::Lapsed);
+                if self.get_in_line(&agent) {
+                    entered.push(agent);
                 }
             }
         }
-        let mut entered = Vec::new();
-        for (agent, proxy_id) in released {
-            self.release(&agent, proxy_id, BrowserNetworkEventReason::Lapsed);
-            if self.get_in_line(&agent) {
-                entered.push(agent);
-            }
-        }
-        (lapsed, entered)
+        (u32::try_from(due.len()).unwrap(), entered)
     }
 
     fn current(&self, index: usize) -> ProxyAtGeneration {
@@ -266,13 +263,18 @@ impl BrowserProxyStore for FakeStore {
         state.serve_line();
 
         let preferred = state.country_of(&agent);
-        if let Some(index) = current
-            && state.proxies[index].proxy.country != preferred
-            && let Some(replacement) = state.choose_free(preferred, None, true)
-        {
+        let current = state.leases(&agent);
+        let free = lease::free_proxies(&state.pool(), now);
+        let decision = lease::settle(
+            current.map(|index| state.proxies[index].proxy.country),
+            preferred,
+            &free,
+        );
+        if let (LeaseDecision::Move(replacement), Some(index)) = (decision, current) {
             let old = state.proxies[index].proxy.id;
             state.proxies[index].lease = None;
             state.release(&agent, old, BrowserNetworkEventReason::Country);
+            let replacement = state.index_of(replacement.id);
             state.take(
                 &agent,
                 replacement,
@@ -288,6 +290,34 @@ impl BrowserProxyStore for FakeStore {
         Ok(Some(state.current(index)))
     }
 
+    async fn record_fallback(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        reason: FallbackReason,
+    ) -> Result<bool, FakeError> {
+        let mut state = self.0.lock().unwrap();
+        let agent = agent.clone().into_owned();
+        let newest = state
+            .events
+            .iter()
+            .rev()
+            .find(|(holder, _)| holder == &agent)
+            .map(|(_, event)| NewestEvent {
+                kind: event.kind,
+                reason: event.reason,
+            });
+        let news = lease::fallback_is_news(newest, reason);
+        if news {
+            state.event(
+                &agent,
+                BrowserNetworkEventKind::Direct,
+                Some(reason.into()),
+                None,
+            );
+        }
+        Ok(news)
+    }
+
     async fn lease_of(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -299,7 +329,7 @@ impl BrowserProxyStore for FakeStore {
             .map(|index| state.current(index)))
     }
 
-    async fn assign_waiting(&self) -> Result<Vec<(MacroUserIdStr<'static>, Uuid)>, FakeError> {
+    async fn assign_waiting(&self) -> Result<Vec<Assignment>, FakeError> {
         let mut state = self.0.lock().unwrap();
         let (_, entered) = state.lapse_due();
         let assigned = state.serve_line();
@@ -309,18 +339,11 @@ impl BrowserProxyStore for FakeStore {
 
     async fn stale_leases(&self) -> Result<Vec<StaleLease>, FakeError> {
         let state = self.0.lock().unwrap();
-        Ok(state
-            .proxies
-            .iter()
-            .filter_map(|row| {
-                let (agent, renewed_at) = row.lease.clone()?;
-                (renewed_at < state.clock - LEASE_STALE_AFTER).then_some(StaleLease {
-                    agent,
-                    proxy_id: row.proxy.id,
-                    generation: row.generation,
-                    renewed_at,
-                    past_grace: renewed_at < state.clock - PAUSED_GRACE,
-                })
+        Ok(lease::round(&state.pool(), state.clock)
+            .into_iter()
+            .filter_map(|action| match action {
+                RoundAction::Stale(lease) => Some(lease),
+                RoundAction::Lapse(_) => None,
             })
             .collect())
     }
@@ -345,12 +368,16 @@ impl BrowserProxyStore for FakeStore {
         Ok(true)
     }
 
-    async fn find(&self, host: &str, port: u16) -> Result<Option<ExistingProxy>, FakeError> {
+    async fn find(
+        &self,
+        host: &Host,
+        port: std::num::NonZeroU16,
+    ) -> Result<Option<ExistingProxy>, FakeError> {
         let state = self.0.lock().unwrap();
         Ok(state
             .proxies
             .iter()
-            .position(|row| row.proxy.host == host && row.proxy.port == port)
+            .position(|row| &row.proxy.host == host && row.proxy.port == port)
             .map(|index| ExistingProxy {
                 current: state.current(index),
                 status: state.proxies[index].status,
@@ -433,7 +460,7 @@ impl BrowserProxyStore for FakeStore {
         proxy_id: Uuid,
         generation: i64,
         passed: bool,
-        conclusive: bool,
+        weight: CheckWeight,
     ) -> Result<CheckRecorded, FakeError> {
         let mut state = self.0.lock().unwrap();
         let (_, mut entered) = state.lapse_due();
@@ -446,13 +473,16 @@ impl BrowserProxyStore for FakeStore {
             return Ok(CheckRecorded::Superseded);
         };
         let row = &mut state.proxies[index];
-        if passed {
-            row.failures = 0;
-            return Ok(CheckRecorded::Counted);
-        }
-        row.failures += 1;
-        if row.failures < BAD_AFTER_FAILURES && !conclusive {
-            return Ok(CheckRecorded::Counted);
+        match lease::judge_check(row.failures, passed, weight) {
+            CheckOutcome::Passed => {
+                row.failures = 0;
+                return Ok(CheckRecorded::Counted);
+            }
+            CheckOutcome::Failed { failures } => {
+                row.failures = failures;
+                return Ok(CheckRecorded::Counted);
+            }
+            CheckOutcome::Bad { failures } => row.failures = failures,
         }
         row.status = ProxyStatus::Bad;
         let released = row.lease.take().map(|(agent, _)| agent);

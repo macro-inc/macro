@@ -24,12 +24,18 @@ use opentelemetry::global;
 use uuid::Uuid;
 
 use super::browser_network::{
-    AgentBrowserNetwork, DirectReason, LeaseRenewal, LeaseRenewed, ProxyFailed, ProxyUpstream,
+    AgentBrowserNetwork, DirectReason, FallbackReason, LeaseRenewal, LeaseRenewed, ProxyFailed,
+    ProxyUpstream,
     RenewLease, bypass_hosts,
+};
+use lease::{
+    CheckWeight, ComputerPause, ImportAction, Listed, StaleAction, import_action,
+    stale_action,
 };
 use super::models::{ComputerState, TeamAgentError, TeamAgentRecord};
 use super::ports::{Computers, EnrollmentEnvironment, TeamAgentRepository};
 
+pub mod lease;
 mod list;
 mod models;
 mod ports;
@@ -38,7 +44,7 @@ pub use models::{
     BrowserNetworkEvent, BrowserNetworkEventKind, BrowserNetworkEventReason, BrowserNetworkEvents,
     CheckRecorded, EncryptedProxyCredentials, EventCursor, ExistingProxy, ImportReport,
     ImportedProxy, PoolCounts, ProxyAtGeneration, ProxyCredentials, ProxyStatus, RoundReport,
-    StaleLease, StoredProxy,
+    StoredProxy,
 };
 pub use ports::{BrowserProxyStore, ProxyCredentialsCipher, ProxyProber};
 
@@ -175,6 +181,27 @@ enum Imported {
     Unchanged,
 }
 
+/// A step of a round, for its failure log.
+#[derive(Debug, Clone, Copy, strum::Display)]
+#[strum(serialize_all = "snake_case")]
+enum RoundStep {
+    Lapse,
+    StaleLeases,
+    StaleLease,
+    Checks,
+    Check,
+    Assign,
+    Counts,
+}
+
+/// How an agent's browser reaches the web, for its span.
+#[derive(Debug, Clone, Copy, strum::Display)]
+#[strum(serialize_all = "snake_case")]
+enum NetworkMode {
+    Residential,
+    Direct,
+}
+
 /// Another change to a proxy kept winning over the import's.
 #[derive(Debug, thiserror::Error)]
 #[error("a proxy kept changing during its import; import the list again")]
@@ -205,6 +232,21 @@ fn count(items: usize) -> u32 {
 /// want of a proxy (the line was just served, so none is free for them);
 /// running low means most of the pool is leased, or none is free though
 /// nobody waits yet.
+/// Say an agent's browser runs directly, and why: one log line
+/// (`agent browser runs direct`, which the monitors read) and the
+/// `agent_browser_proxy.direct` counter by reason.
+fn runs_direct(agent: &MacroUserIdStr<'_>, reason: BrowserNetworkEventReason) {
+    tracing::warn!(
+        agent_user_id = %telemetry_id(agent),
+        %reason,
+        "agent browser runs direct"
+    );
+    global::meter("team_agents")
+        .u64_counter("agent_browser_proxy.direct")
+        .build()
+        .add(1, &[opentelemetry::KeyValue::new("reason", reason.to_string())]);
+}
+
 fn report_pool(counts: PoolCounts) {
     let meter = global::meter("team_agents");
     for (name, value) in [
@@ -242,9 +284,9 @@ fn report_pool(counts: PoolCounts) {
 }
 
 /// Log a round's failed step or item and count it; the round goes on.
-fn round_failed(report: &mut RoundReport, step: &'static str, error: &TeamAgentError) {
+fn round_failed(report: &mut RoundReport, step: RoundStep, error: &TeamAgentError) {
     report.errors += 1;
-    tracing::error!(step, error = ?error, "agent browser proxy round step failed");
+    tracing::error!(%step, error = ?error, "agent browser proxy round step failed");
 }
 
 impl<Store, Cipher, Prober, Agents, Computer, Env>
@@ -292,10 +334,10 @@ where
             .assign_waiting()
             .await
             .map_err(TeamAgentError::internal)?;
-        for (agent, proxy_id) in &assigned {
+        for assignment in &assigned {
             tracing::info!(
-                agent_user_id = %telemetry_id(agent),
-                %proxy_id,
+                agent_user_id = %telemetry_id(&assignment.agent),
+                proxy_id = %assignment.proxy.id,
                 "agent browser proxy leased"
             );
         }
@@ -312,89 +354,99 @@ where
                 .find(&imported.host, imported.port)
                 .await
                 .map_err(TeamAgentError::internal)?;
-
-            let Some(existing) = existing else {
-                let id = Uuid::now_v7();
-                let credentials = self
-                    .cipher
-                    .encrypt(id, &imported.credentials)
-                    .await
-                    .map_err(TeamAgentError::internal)?;
-                let added = self
-                    .store
-                    .add(&StoredProxy {
-                        id,
-                        scheme: imported.scheme,
-                        host: imported.host.clone(),
-                        port: imported.port,
-                        country: imported.country,
-                        credentials,
-                        expires_at: imported.expires_at,
-                    })
-                    .await
-                    .map_err(TeamAgentError::internal)?;
-                if added {
-                    return Ok(Imported::Added);
+            let listed = match &existing {
+                None => Listed::New,
+                Some(ExistingProxy { current, status }) => {
+                    // Ciphertexts differ every time, so compare the plaintext.
+                    let stored_credentials = self
+                        .cipher
+                        .decrypt(current.proxy.id, &current.proxy.credentials)
+                        .await
+                        .map_err(TeamAgentError::internal)?;
+                    let same = stored_credentials == imported.credentials
+                        && current.proxy.scheme == imported.scheme
+                        && current.proxy.country == imported.country
+                        && current.proxy.expires_at == imported.expires_at;
+                    if same {
+                        Listed::Same(*status)
+                    } else {
+                        Listed::Changed
+                    }
                 }
-                continue;
             };
 
-            let ExistingProxy { current, status } = existing;
-            // Ciphertexts differ every time, so compare the plaintext.
-            let stored_credentials = self
-                .cipher
-                .decrypt(current.proxy.id, &current.proxy.credentials)
-                .await
-                .map_err(TeamAgentError::internal)?;
-            let same = stored_credentials == imported.credentials
-                && current.proxy.scheme == imported.scheme
-                && current.proxy.country == imported.country
-                && current.proxy.expires_at == imported.expires_at;
-
-            if same && status != ProxyStatus::Bad {
-                return Ok(Imported::Unchanged);
-            }
-
-            // Listing a bad proxy again as it is means the operator vouches
-            // for it: healthy again, and checked like any other.
-            if same {
-                let revived = self
+            let done = match (import_action(listed), existing) {
+                (ImportAction::Unchanged, _) => Some(Imported::Unchanged),
+                (ImportAction::Add, _) => self.add_listed(imported).await?.then_some(Imported::Added),
+                (ImportAction::Revive, Some(ExistingProxy { current, .. })) => self
                     .store
                     .revive(current.proxy.id, current.generation)
                     .await
-                    .map_err(TeamAgentError::internal)?;
-                if revived {
-                    return Ok(Imported::Revived);
-                }
-                continue;
-            }
-
-            let credentials = self
-                .cipher
-                .encrypt(current.proxy.id, &imported.credentials)
-                .await
-                .map_err(TeamAgentError::internal)?;
-            let replaced = self
-                .store
-                .replace(
-                    &StoredProxy {
-                        id: current.proxy.id,
-                        scheme: imported.scheme,
-                        host: current.proxy.host,
-                        port: current.proxy.port,
-                        country: imported.country,
-                        credentials,
-                        expires_at: imported.expires_at,
-                    },
-                    current.generation,
-                )
-                .await
-                .map_err(TeamAgentError::internal)?;
-            if replaced {
-                return Ok(Imported::Rotated);
+                    .map_err(TeamAgentError::internal)?
+                    .then_some(Imported::Revived),
+                (ImportAction::Replace, Some(ExistingProxy { current, .. })) => self
+                    .replace_listed(imported, current)
+                    .await?
+                    .then_some(Imported::Rotated),
+                // Only a proxy found is revived or replaced.
+                (ImportAction::Revive | ImportAction::Replace, None) => None,
+            };
+            if let Some(done) = done {
+                return Ok(done);
             }
         }
         Err(TeamAgentError::internal(ImportContended))
+    }
+
+    /// Add `imported` as a new proxy; false if one appeared at its address.
+    async fn add_listed(&self, imported: &ImportedProxy) -> Result<bool, TeamAgentError> {
+        let id = Uuid::now_v7();
+        let credentials = self
+            .cipher
+            .encrypt(id, &imported.credentials)
+            .await
+            .map_err(TeamAgentError::internal)?;
+        self.store
+            .add(&StoredProxy {
+                id,
+                scheme: imported.scheme,
+                host: imported.host.clone(),
+                port: imported.port,
+                country: imported.country,
+                credentials,
+                expires_at: imported.expires_at,
+            })
+            .await
+            .map_err(TeamAgentError::internal)
+    }
+
+    /// Replace `current` with what `imported` lists; false if it changed
+    /// meanwhile.
+    async fn replace_listed(
+        &self,
+        imported: &ImportedProxy,
+        current: ProxyAtGeneration,
+    ) -> Result<bool, TeamAgentError> {
+        let credentials = self
+            .cipher
+            .encrypt(current.proxy.id, &imported.credentials)
+            .await
+            .map_err(TeamAgentError::internal)?;
+        self.store
+            .replace(
+                &StoredProxy {
+                    id: current.proxy.id,
+                    scheme: imported.scheme,
+                    host: current.proxy.host,
+                    port: current.proxy.port,
+                    country: imported.country,
+                    credentials,
+                    expires_at: imported.expires_at,
+                },
+                current.generation,
+            )
+            .await
+            .map_err(TeamAgentError::internal)
     }
 
     /// End leases their computers stopped renewing, unless the computer is
@@ -408,21 +460,16 @@ where
             .map_err(TeamAgentError::internal)?;
 
         for lease in leases {
-            let paused = match self.paused(&lease.agent).await {
-                Ok(paused) => paused,
+            let pause = match self.paused(&lease.agent).await {
+                Ok(pause) => pause,
                 Err(error) => {
-                    round_failed(report, "stale_lease", &error);
+                    round_failed(report, RoundStep::StaleLease, &error);
                     continue;
                 }
             };
-            if paused && !lease.past_grace {
-                continue;
-            }
-
-            let reason = if paused {
-                BrowserNetworkEventReason::PausedGrace
-            } else {
-                BrowserNetworkEventReason::Stale
+            let reason = match stale_action(&lease, pause) {
+                StaleAction::Keep => continue,
+                StaleAction::Release(reason) => reason,
             };
             match self.store.release_stale(&lease, reason).await {
                 Ok(true) => {
@@ -430,15 +477,37 @@ where
                     tracing::info!(
                         agent_user_id = %telemetry_id(&lease.agent),
                         proxy_id = %lease.proxy_id,
-                        paused,
+                        %reason,
                         "agent browser proxy lease expired"
                     );
                 }
                 Ok(false) => {}
                 Err(error) => {
-                    round_failed(report, "stale_lease", &TeamAgentError::internal(error));
+                    round_failed(
+                        report,
+                        RoundStep::StaleLease,
+                        &TeamAgentError::internal(error),
+                    );
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// The agent's computer runs its browser directly for `reason`: record
+    /// it once per fallback, and say so each time it is news.
+    async fn fell_back(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        reason: FallbackReason,
+    ) -> Result<(), TeamAgentError> {
+        let news = self
+            .store
+            .record_fallback(agent, reason)
+            .await
+            .map_err(TeamAgentError::internal)?;
+        if news {
+            runs_direct(agent, reason.into());
         }
         Ok(())
     }
@@ -451,7 +520,12 @@ where
             .await;
         let recorded = self
             .store
-            .record_check(claimed.proxy.id, claimed.generation, passed, false)
+            .record_check(
+                claimed.proxy.id,
+                claimed.generation,
+                passed,
+                CheckWeight::Routine,
+            )
             .await
             .map_err(TeamAgentError::internal)?;
         if let CheckRecorded::MarkedBad { .. } = recorded {
@@ -482,7 +556,7 @@ where
                     report.marked_bad += 1;
                 }
                 Ok(CheckRecorded::Superseded) => {}
-                Err(error) => round_failed(report, "check", &error),
+                Err(error) => round_failed(report, RoundStep::Check, &error),
             }
         }
         Ok(())
@@ -526,17 +600,17 @@ where
             .await
             .map_err(TeamAgentError::internal)?;
         let Some(ProxyAtGeneration { proxy, generation }) = lease else {
-            span.record("browser_network", "direct");
-            tracing::warn!(
-                agent_user_id = %telemetry_id(&agent),
-                "agent browser runs direct: no residential IP free"
-            );
+            span.record("browser_network", tracing::field::display(NetworkMode::Direct));
+            runs_direct(&agent, BrowserNetworkEventReason::NoneFree);
             return Ok(AgentBrowserNetwork::Direct {
                 reason: DirectReason::NoResidentialIp,
             });
         };
 
-        span.record("browser_network", "residential");
+        span.record(
+            "browser_network",
+            tracing::field::display(NetworkMode::Residential),
+        );
         span.record("proxy_id", tracing::field::display(proxy.id));
         span.record("generation", generation);
         span.record(
@@ -562,6 +636,7 @@ where
             agent_user_id = tracing::field::Empty,
             proxy_id = ?renewal.proxy_id,
             generation = ?renewal.generation,
+            fallback = ?renewal.fallback,
             lease = tracing::field::Empty,
         ),
         err
@@ -585,17 +660,14 @@ where
             .await
             .map_err(TeamAgentError::internal)?;
 
-        let renewed = match lease {
-            Some(current)
-                if renewal.proxy_id == Some(current.proxy.id)
-                    && renewal.generation == Some(current.generation) =>
-            {
-                LeaseRenewal::Kept
-            }
-            Some(_) => LeaseRenewal::Changed,
-            None => LeaseRenewal::None,
-        };
+        let renewed = lease::renewal(
+            &renewal,
+            lease.map(|current| (current.proxy.id, current.generation)),
+        );
         span.record("lease", tracing::field::display(renewed));
+        if let Some(reason) = renewal.fallback {
+            self.fell_back(&agent, reason).await?;
+        }
         if renewed != LeaseRenewal::Kept {
             tracing::info!(
                 agent_user_id = %telemetry_id(&agent),
@@ -613,6 +685,7 @@ where
             agent_user_id = tracing::field::Empty,
             proxy_id = %failed.proxy_id,
             generation = failed.generation,
+            reason = %failed.reason,
             passed = tracing::field::Empty,
         ),
         err
@@ -626,6 +699,7 @@ where
         let span = tracing::Span::current();
         span.record("agent_user_id", telemetry_id(&agent));
         self.agent_of_team(&agent, team).await?;
+        self.fell_back(&agent, failed.reason.into()).await?;
 
         // Only the agent's own current lease, and only Macro's own check
         // decides; the check counts only if the lease is unchanged when it
@@ -648,7 +722,12 @@ where
         span.record("passed", passed);
         let recorded = self
             .store
-            .record_check(lease.proxy.id, lease.generation, passed, true)
+            .record_check(
+                lease.proxy.id,
+                lease.generation,
+                passed,
+                CheckWeight::Conclusive,
+            )
             .await
             .map_err(TeamAgentError::internal)?;
         if let CheckRecorded::MarkedBad { .. } = recorded {
@@ -695,24 +774,32 @@ where
 
         match self.store.lapse().await {
             Ok(lapsed) => report.lapsed = lapsed,
-            Err(error) => round_failed(&mut report, "lapse", &TeamAgentError::internal(error)),
+            Err(error) => round_failed(
+                &mut report,
+                RoundStep::Lapse,
+                &TeamAgentError::internal(error),
+            ),
         }
         if let Err(error) = self.end_stale_leases(&mut report).await {
-            round_failed(&mut report, "stale_leases", &error);
+            round_failed(&mut report, RoundStep::StaleLeases, &error);
         }
         if let Err(error) = self.run_checks(&mut report).await {
-            round_failed(&mut report, "checks", &error);
+            round_failed(&mut report, RoundStep::Checks, &error);
         }
         match self.assign().await {
             Ok(assigned) => report.assigned = assigned,
-            Err(error) => round_failed(&mut report, "assign", &error),
+            Err(error) => round_failed(&mut report, RoundStep::Assign, &error),
         }
         match self.store.counts().await {
             Ok(counts) => {
                 report.counts = counts;
                 report_pool(counts);
             }
-            Err(error) => round_failed(&mut report, "counts", &TeamAgentError::internal(error)),
+            Err(error) => round_failed(
+                &mut report,
+                RoundStep::Counts,
+                &TeamAgentError::internal(error),
+            ),
         }
 
         global::meter("team_agents")
@@ -777,23 +864,31 @@ where
     /// Whether the agent's computer is asleep, stopped or waking, so its
     /// lease keeps the grace window. An agent with no record or computer
     /// isn't paused: its lease ends.
-    async fn paused(&self, agent: &MacroUserIdStr<'_>) -> Result<bool, TeamAgentError> {
+    async fn paused(&self, agent: &MacroUserIdStr<'_>) -> Result<ComputerPause, TeamAgentError> {
         let Some(record) = self
             .agents
             .get(agent)
             .await
             .map_err(TeamAgentError::internal)?
         else {
-            return Ok(false);
+            return Ok(ComputerPause::NotPaused);
         };
         let Some(computer) = self
             .computers
             .computer_for_agent(record.team_id, agent)
             .await?
         else {
-            return Ok(false);
+            return Ok(ComputerPause::NotPaused);
         };
-        let state = self.computers.state(record.team_id, computer).await?;
-        Ok(matches!(state, ComputerState::Paused))
+        Ok(match self.computers.state(record.team_id, computer).await? {
+            ComputerState::Paused => ComputerPause::Paused,
+            ComputerState::Purchasing
+            | ComputerState::SettingUp
+            | ComputerState::Ready
+            | ComputerState::AwaitingAgent
+            | ComputerState::Unhealthy
+            | ComputerState::Failed
+            | ComputerState::Released => ComputerPause::NotPaused,
+        })
     }
 }

@@ -78,6 +78,13 @@ async fn insert_team_and_agents(pool: &PgPool) {
     }
 }
 
+fn pairs(assigned: Vec<Assignment>) -> Vec<(MacroUserIdStr<'static>, Uuid)> {
+    assigned
+        .into_iter()
+        .map(|assignment| (assignment.agent, assignment.proxy.id))
+        .collect()
+}
+
 fn agent(raw: &'static str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(raw).unwrap()
 }
@@ -86,8 +93,8 @@ fn proxy(id: Uuid, port: u16, country: ProxyCountry) -> StoredProxy {
     StoredProxy {
         id,
         scheme: ProxyScheme::Http,
-        host: "203.0.113.7".to_owned(),
-        port,
+        host: "203.0.113.7".parse().unwrap(),
+        port: std::num::NonZeroU16::new(port).unwrap(),
         country,
         credentials: EncryptedProxyCredentials {
             // Many proxies of one provider share a sign-in; the ciphertexts
@@ -163,7 +170,7 @@ async fn the_oldest_waiter_leases_first_and_the_rest_browse_directly_once(pool: 
     assert_eq!(waiting_since(&pool, BEN).await, bens_place);
     assert!(
         store
-            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
             .await
             .unwrap()
     );
@@ -171,11 +178,11 @@ async fn the_oldest_waiter_leases_first_and_the_rest_browse_directly_once(pool: 
     let assigned = store.assign_waiting().await.unwrap();
     store.assign_waiting().await.unwrap();
 
-    assert_eq!(assigned, vec![(agent(BEN), US_1)]);
+    assert_eq!(pairs(assigned), vec![(agent(BEN), US_1)]);
     assert_eq!(
         store.lease_of(&agent(BEN)).await.unwrap().unwrap(),
         ProxyAtGeneration {
-            proxy: proxy(US_1, 8001, ProxyCountry::Us),
+            proxy: proxy(US_1, 8001, ProxyCountry::US),
             generation: 1,
         }
     );
@@ -185,12 +192,12 @@ async fn the_oldest_waiter_leases_first_and_the_rest_browse_directly_once(pool: 
         newest_events(&pool, BEN).await,
         vec![
             ("leased".to_owned(), None, Some("US".to_owned())),
-            ("direct".to_owned(), Some("pool_empty".to_owned()), None),
+            ("direct".to_owned(), Some("none_free".to_owned()), None),
         ]
     );
     assert_eq!(
         newest_events(&pool, ANN).await,
-        vec![("direct".to_owned(), Some("pool_empty".to_owned()), None)]
+        vec![("direct".to_owned(), Some("none_free".to_owned()), None)]
     );
     assert_eq!(
         store.counts().await.unwrap(),
@@ -228,9 +235,9 @@ async fn a_waiter_leases_in_its_country_then_its_last_proxy_then_any(pool: PgPoo
         assert_eq!(store.settle(&agent(waiter)).await.unwrap(), None);
     }
     for (id, port, country) in [
-        (US_1, 8001, ProxyCountry::Us),
-        (US_2, 8002, ProxyCountry::Us),
-        (GB_1, 8011, ProxyCountry::Gb),
+        (US_1, 8001, ProxyCountry::US),
+        (US_2, 8002, ProxyCountry::US),
+        (GB_1, 8011, ProxyCountry::GB),
     ] {
         assert!(store.add(&proxy(id, port, country)).await.unwrap());
     }
@@ -238,7 +245,7 @@ async fn a_waiter_leases_in_its_country_then_its_last_proxy_then_any(pool: PgPoo
     let assigned = store.assign_waiting().await.unwrap();
 
     assert_eq!(
-        assigned,
+        pairs(assigned),
         vec![(agent(ANN), GB_1), (agent(BEN), US_2), (agent(CY), US_1)]
     );
     assert_eq!(
@@ -256,13 +263,13 @@ async fn concurrent_settles_for_one_agent_never_double_its_lease_or_undo_another
     let store = PgBrowserProxyStore::new(pool.clone());
     assert!(
         store
-            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
             .await
             .unwrap()
     );
     assert!(
         store
-            .add(&proxy(US_2, 8002, ProxyCountry::Us))
+            .add(&proxy(US_2, 8002, ProxyCountry::US))
             .await
             .unwrap()
     );
@@ -333,13 +340,13 @@ async fn concurrent_assigners_serve_the_line_strictly_oldest_first(pool: PgPool)
     }
     assert!(
         store
-            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
             .await
             .unwrap()
     );
     assert!(
         store
-            .add(&proxy(US_2, 8002, ProxyCountry::Us))
+            .add(&proxy(US_2, 8002, ProxyCountry::US))
             .await
             .unwrap()
     );
@@ -350,7 +357,7 @@ async fn concurrent_assigners_serve_the_line_strictly_oldest_first(pool: PgPool)
         .unwrap()
         .into_iter()
         .chain(second.unwrap())
-        .map(|(agent, _)| agent.as_ref().to_owned())
+        .map(|assignment| assignment.agent.as_ref().to_owned())
         .collect();
     assigned.sort();
 
@@ -380,14 +387,14 @@ async fn a_waiter_whose_computer_stopped_asking_keeps_its_place_but_isnt_served(
     assert_eq!(store.counts().await.unwrap().waiting_asking, 1);
     assert!(
         store
-            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
             .await
             .unwrap()
     );
 
     let assigned = store.assign_waiting().await.unwrap();
 
-    assert_eq!(assigned, vec![(agent(BEN), US_1)]);
+    assert_eq!(pairs(assigned), vec![(agent(BEN), US_1)]);
     assert_eq!(waiting_since(&pool, ANN).await, anns_place);
 
     // Back and asking, she is first in line for the next proxy.
@@ -395,12 +402,12 @@ async fn a_waiter_whose_computer_stopped_asking_keeps_its_place_but_isnt_served(
     assert_eq!(waiting_since(&pool, ANN).await, anns_place);
     assert!(
         store
-            .add(&proxy(US_2, 8002, ProxyCountry::Us))
+            .add(&proxy(US_2, 8002, ProxyCountry::US))
             .await
             .unwrap()
     );
     assert_eq!(
-        store.assign_waiting().await.unwrap(),
+        pairs(store.assign_waiting().await.unwrap()),
         vec![(agent(ANN), US_2)]
     );
 }
@@ -411,7 +418,7 @@ async fn a_new_sign_in_moves_the_generation_so_an_older_one_no_longer_matches(po
     let store = PgBrowserProxyStore::new(pool.clone());
     assert!(
         store
-            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
             .await
             .unwrap()
     );
@@ -422,7 +429,7 @@ async fn a_new_sign_in_moves_the_generation_so_an_older_one_no_longer_matches(po
             kms_key_id: "arn:aws:kms:us-east-1:1:key/proxy".to_owned(),
             encryption_version: 1,
         },
-        ..proxy(US_1, 8001, ProxyCountry::Us)
+        ..proxy(US_1, 8001, ProxyCountry::US)
     };
 
     assert!(store.replace(&rotated, leased.generation).await.unwrap());
@@ -446,7 +453,7 @@ async fn a_check_started_before_a_rotation_doesnt_count(pool: PgPool) {
     let store = PgBrowserProxyStore::new(pool.clone());
     assert!(
         store
-            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
             .await
             .unwrap()
     );
@@ -454,13 +461,13 @@ async fn a_check_started_before_a_rotation_doesnt_count(pool: PgPool) {
     assert_eq!(claimed.len(), 1);
     assert!(
         store
-            .replace(&proxy(US_1, 8001, ProxyCountry::Gb), 0)
+            .replace(&proxy(US_1, 8001, ProxyCountry::GB), 0)
             .await
             .unwrap()
     );
 
     let recorded = store
-        .record_check(US_1, claimed[0].generation, false, true)
+        .record_check(US_1, claimed[0].generation, false, CheckWeight::Conclusive)
         .await
         .unwrap();
 
@@ -473,7 +480,7 @@ async fn concurrent_claims_never_check_one_proxy_twice_an_interval(pool: PgPool)
     insert_team_and_agents(&pool).await;
     let store = PgBrowserProxyStore::new(pool.clone());
     for (id, port) in [(US_1, 8001), (US_2, 8002), (US_3, 8003)] {
-        assert!(store.add(&proxy(id, port, ProxyCountry::Us)).await.unwrap());
+        assert!(store.add(&proxy(id, port, ProxyCountry::US)).await.unwrap());
     }
     let other = PgBrowserProxyStore::new(pool.clone());
 
@@ -496,7 +503,7 @@ async fn the_third_failed_check_makes_a_proxy_bad_and_moves_its_agent(pool: PgPo
     let store = PgBrowserProxyStore::new(pool.clone());
     assert!(
         store
-            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
             .await
             .unwrap()
     );
@@ -506,7 +513,7 @@ async fn the_third_failed_check_makes_a_proxy_bad_and_moves_its_agent(pool: PgPo
     for passed in [false, true, false, false] {
         checks.push(
             store
-                .record_check(US_1, leased.generation, passed, false)
+                .record_check(US_1, leased.generation, passed, CheckWeight::Routine)
                 .await
                 .unwrap(),
         );
@@ -514,13 +521,13 @@ async fn the_third_failed_check_makes_a_proxy_bad_and_moves_its_agent(pool: PgPo
     assert_eq!(checks, vec![CheckRecorded::Counted; 4]);
     assert!(
         store
-            .add(&proxy(US_2, 8002, ProxyCountry::Us))
+            .add(&proxy(US_2, 8002, ProxyCountry::US))
             .await
             .unwrap()
     );
 
     let bad = store
-        .record_check(US_1, leased.generation, false, false)
+        .record_check(US_1, leased.generation, false, CheckWeight::Routine)
         .await
         .unwrap();
 
@@ -564,28 +571,28 @@ async fn an_identical_reimport_revives_a_bad_proxy_once(pool: PgPool) {
     let store = PgBrowserProxyStore::new(pool.clone());
     assert!(
         store
-            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
             .await
             .unwrap()
     );
     assert_eq!(
-        store.record_check(US_1, 0, false, true).await.unwrap(),
+        store.record_check(US_1, 0, false, CheckWeight::Conclusive).await.unwrap(),
         CheckRecorded::MarkedBad { released: None }
     );
-    let found = store.find("203.0.113.7", 8001).await.unwrap().unwrap();
+    let found = store.find(&"203.0.113.7".parse().unwrap(), std::num::NonZeroU16::new(8001).unwrap()).await.unwrap().unwrap();
     assert_eq!(found.status, ProxyStatus::Bad);
 
     assert!(store.revive(US_1, found.current.generation).await.unwrap());
     assert!(!store.revive(US_1, found.current.generation).await.unwrap());
 
-    let found = store.find("203.0.113.7", 8001).await.unwrap().unwrap();
+    let found = store.find(&"203.0.113.7".parse().unwrap(), std::num::NonZeroU16::new(8001).unwrap()).await.unwrap().unwrap();
     assert_eq!(found.status, ProxyStatus::Healthy);
     assert_eq!(found.current.generation, 1);
     assert_eq!(store.claim_due_checks(10).await.unwrap().len(), 1);
     // The same host:port again adds nothing.
     assert!(
         !store
-            .add(&proxy(US_2, 8001, ProxyCountry::Us))
+            .add(&proxy(US_2, 8001, ProxyCountry::US))
             .await
             .unwrap()
     );
@@ -600,13 +607,13 @@ async fn events_follow_the_database_clock_with_one_direct_per_wait(pool: PgPool)
     }
     assert!(
         store
-            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
             .await
             .unwrap()
     );
     let leased = store.settle(&agent(ANN)).await.unwrap().unwrap();
     store
-        .record_check(US_1, leased.generation, false, true)
+        .record_check(US_1, leased.generation, false, CheckWeight::Conclusive)
         .await
         .unwrap();
     assert_eq!(store.settle(&agent(ANN)).await.unwrap(), None);
@@ -621,7 +628,7 @@ async fn events_follow_the_database_clock_with_one_direct_per_wait(pool: PgPool)
         vec![
             (
                 BrowserNetworkEventKind::Direct,
-                Some(BrowserNetworkEventReason::PoolEmpty)
+                Some(BrowserNetworkEventReason::NoneFree)
             ),
             (
                 BrowserNetworkEventKind::Released,
@@ -630,7 +637,7 @@ async fn events_follow_the_database_clock_with_one_direct_per_wait(pool: PgPool)
             (BrowserNetworkEventKind::Leased, None),
             (
                 BrowserNetworkEventKind::Direct,
-                Some(BrowserNetworkEventReason::PoolEmpty)
+                Some(BrowserNetworkEventReason::NoneFree)
             ),
         ]
     );
@@ -645,7 +652,7 @@ async fn a_renewal_that_raced_the_stale_sweep_keeps_the_lease(pool: PgPool) {
     let store = PgBrowserProxyStore::new(pool.clone());
     assert!(
         store
-            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
             .await
             .unwrap()
     );
@@ -705,14 +712,14 @@ async fn a_proxy_past_its_expiry_lapses_and_its_agent_moves(pool: PgPool) {
         store
             .add(&StoredProxy {
                 expires_at: Some(Utc::now() + chrono::Duration::hours(1)),
-                ..proxy(US_1, 8001, ProxyCountry::Us)
+                ..proxy(US_1, 8001, ProxyCountry::US)
             })
             .await
             .unwrap()
     );
     assert!(
         store
-            .add(&proxy(US_2, 8002, ProxyCountry::Us))
+            .add(&proxy(US_2, 8002, ProxyCountry::US))
             .await
             .unwrap()
     );
@@ -752,7 +759,7 @@ async fn an_agent_moves_to_a_free_proxy_in_its_country_in_one_step(pool: PgPool)
     let store = PgBrowserProxyStore::new(pool.clone());
     assert!(
         store
-            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
             .await
             .unwrap()
     );
@@ -768,7 +775,7 @@ async fn an_agent_moves_to_a_free_proxy_in_its_country_in_one_step(pool: PgPool)
     assert_eq!(store.settle(&agent(BEN)).await.unwrap(), None);
     assert!(
         store
-            .add(&proxy(GB_1, 8011, ProxyCountry::Gb))
+            .add(&proxy(GB_1, 8011, ProxyCountry::GB))
             .await
             .unwrap()
     );
@@ -811,7 +818,7 @@ async fn removing_a_teammate_ends_its_lease(pool: PgPool) {
     let store = PgBrowserProxyStore::new(pool.clone());
     assert!(
         store
-            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
             .await
             .unwrap()
     );
@@ -834,7 +841,7 @@ async fn events_page_newest_first_from_a_cursor(pool: PgPool) {
     assert_eq!(store.settle(&agent(ANN)).await.unwrap(), None);
     assert!(
         store
-            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
             .await
             .unwrap()
     );
@@ -848,7 +855,7 @@ async fn events_page_newest_first_from_a_cursor(pool: PgPool) {
     let second = store.events(&agent(ANN), Some(cursor), 2).await.unwrap();
 
     assert_eq!(first[0].kind, BrowserNetworkEventKind::Leased);
-    assert_eq!(first[0].country, Some(ProxyCountry::Us));
+    assert_eq!(first[0].country, Some(ProxyCountry::US));
     assert_eq!(
         second.iter().map(|event| event.kind).collect::<Vec<_>>(),
         vec![BrowserNetworkEventKind::Direct]

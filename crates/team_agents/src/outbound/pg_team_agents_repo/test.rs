@@ -201,16 +201,16 @@ async fn an_agent_exits_in_the_united_states_until_its_country_is_changed(pool: 
             .unwrap()
             .unwrap()
             .browser_country,
-        ProxyCountry::Us
+        ProxyCountry::US
     );
 
-    repo.set_browser_country(&account.user_id, ProxyCountry::Gb)
+    repo.set_browser_country(&account.user_id, ProxyCountry::GB)
         .await
         .unwrap();
 
     assert_eq!(
         repo.list_for_team(TEAM).await.unwrap()[0].browser_country,
-        ProxyCountry::Gb
+        ProxyCountry::GB
     );
 }
 
