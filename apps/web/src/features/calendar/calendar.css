@@ -279,13 +279,12 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 /* Rich, opaque blocks keep busy schedules readable. A provider's color gets
    bounded lightness for dark-text contrast and boosted chroma without turning
    neutral calendars colorful; a color the person picked fills the event as
-   picked. The ink turns light on a dark fill, at the lightness where light and
-   dark ink contrast equally with it. */
+   picked. */
 .calendar-view .fc .fc-event,
 .calendar-agenda-event,
 .phone-month-bar {
 	--calendar-event-fill: var(--event-calendar-picked-color, oklch(from var(--event-calendar-color, var(--color-calendar)) clamp(0.67, l, 0.72) min(calc(c * 1.65), 0.2) h));
-	--calendar-event-ink: oklch(from var(--fc-event-bg-color) clamp(0.2, (0.58 - l) * 1000, 1) 0 0);
+	--calendar-event-ink: oklch(0.2 0 0);
 	--fc-event-bg-color: var(--calendar-event-fill);
 	--fc-event-border-color: var(--color-panel);
 	--fc-event-text-color: var(--calendar-event-ink);
@@ -296,6 +295,17 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	color: var(--fc-event-text-color);
 	box-shadow: var(--calendar-event-ring);
 	transition: filter 120ms ease-out, opacity 120ms ease-out;
+}
+
+/* The ink turns light on a dark fill, at the lightness where light and dark
+   ink contrast equally with it, reading the final fill of each response state.
+   A browser without math on color channels keeps the dark ink. */
+@supports (color: oklch(from red clamp(0.2, (0.58 - l) * 1000, 1) 0 0)) {
+	.calendar-view .fc .fc-event,
+	.calendar-agenda-event,
+	.phone-month-bar {
+		--calendar-event-ink: oklch(from var(--fc-event-bg-color) clamp(0.2, (0.58 - l) * 1000, 1) 0 0);
+	}
 }
 
 .calendar-view .fc .fc-event.fc-event-draggable {
