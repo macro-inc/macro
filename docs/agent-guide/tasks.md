@@ -1350,12 +1350,14 @@ even between launch and mount. The next opening uses the current context.
 
 Every create (the composer, a project's or the Tasks view's New task, a subtask,
 the universal input) names the task with a UUIDv7 chosen on the device and sends
-it through GraphQL `createTask`. The task appears at once, under that id,
+it through GraphQL `createTask`. With the on-device cache running, the task
+appears at once, under that id,
 before the server answers, in mounted lists whose filters can include it (a
 mounted grouped list whose filter requires another project or status than the
 task is created with gets no row and no count; other lists may show it until
 they read again); a refused create removes it again and
-the composer offers **Recover draft**. Before the request, the composer saves a
+the composer offers **Recover draft**. Without the cache, lists show the task
+once the create commits and they read again. Before the request, the composer saves a
 separate copy of the title, description/editor state, properties, sharing
 choice and that id on this device. Pending submissions do not expire and survive
 an app restart. Reopen the same task composer context and choose **Recover:
