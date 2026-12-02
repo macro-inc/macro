@@ -5,8 +5,8 @@
 //! needs no new agent image.
 //!
 //! [`build`] runs beside the computer image build: it builds
-//! `.#macro-agent-runtime`'s halves, lays them over each other as the
-//! derivation does and packs them with the release workflows' own
+//! `.#macro-agent-runtime`'s halves, lays them over each other and fills
+//! their transpiler cache as the derivation does, and packs them with the release workflows' own
 //! `agent_runtime_pack.sh` into the instance's artifact dir. [`publish`]
 //! runs once LocalStack and the database are up: it writes the bucket
 //! layout the `Teammate runtime release` workflow writes on `main`
@@ -43,6 +43,10 @@ const RUNTIME_ATTRIBUTE: &str = ".#macro-agent-runtime";
 /// The bundle format, shared with the release workflows.
 const PACK_SCRIPT: &str =
     include_str!("../../../xtask_workflows/src/workflows/scripts/agent_runtime_pack.sh");
+/// Fills a laid-out runtime's `transpiler-cache`, as `.#macro-agent-runtime`
+/// does.
+const PREWARM_SCRIPT: &str =
+    include_str!("../../../../../../nix/macro-box/files/agent-runtime-prewarm");
 /// Where the bundles, contracts and release records live in the bucket.
 const BUNDLES: &str = "agent-runtime-bundles";
 /// The default channel a fresh stack gets, following the newest release.
@@ -72,11 +76,13 @@ struct Built {
 }
 
 /// `.#macro-agent-runtime`'s `base` (packages and SDK) and `sources` (the
-/// TypeScript, lockfile and template), which it lays over each other.
+/// TypeScript, lockfile and template), which it lays over each other, and
+/// the agent's Bun, which fills its transpiler cache.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct Halves {
     base: String,
     sources: String,
+    bun: String,
 }
 
 /// The manifest fields a release is numbered by.
@@ -150,15 +156,24 @@ fn nix_build(dir: &Path) -> Result<(Halves, String)> {
         RUNTIME_ATTRIBUTE,
         "--apply",
         "runtime: { runtime = runtime.drvPath; base = runtime.base.drvPath; \
-         sources = runtime.sources.drvPath; }",
+         sources = runtime.sources.drvPath; bun = runtime.agentBun.drvPath; }",
     ])?)
     .context("reading the runtime's derivations")?;
     let out_link = dir.join(OUT_LINK).display().to_string();
     let base = format!("{}^out", derivations.base);
     let sources = format!("{}^out", derivations.sources);
-    let printed = nix(&["build", "--json", "--out-link", &out_link, &base, &sources])?;
-    let [base, sources] = built_outputs(&printed)?;
-    Ok((Halves { base, sources }, derivations.runtime))
+    let bun = format!("{}^out", derivations.bun);
+    let printed = nix(&[
+        "build",
+        "--json",
+        "--out-link",
+        &out_link,
+        &base,
+        &sources,
+        &bun,
+    ])?;
+    let [base, sources, bun] = built_outputs(&printed)?;
+    Ok((Halves { base, sources, bun }, derivations.runtime))
 }
 
 /// The derivations [`nix_build`] evaluates.
@@ -167,6 +182,7 @@ struct Derivations {
     runtime: String,
     base: String,
     sources: String,
+    bun: String,
 }
 
 /// Run `nix` with `args` at the repository root; its stdout.
@@ -186,8 +202,8 @@ fn nix(args: &[&str]) -> Result<String> {
     String::from_utf8(output.stdout).context("reading nix's output")
 }
 
-/// The two outputs `nix build --json` printed, in order.
-fn built_outputs(stdout: &str) -> Result<[String; 2]> {
+/// The `N` outputs `nix build --json` printed, in order.
+fn built_outputs<const N: usize>(stdout: &str) -> Result<[String; N]> {
     #[derive(Deserialize)]
     struct NixBuilt {
         outputs: Outputs,
@@ -198,10 +214,14 @@ fn built_outputs(stdout: &str) -> Result<[String; 2]> {
     }
     let built: Vec<NixBuilt> =
         serde_json::from_str(stdout).with_context(|| format!("reading nix build's {stdout}"))?;
-    match <[NixBuilt; 2]>::try_from(built) {
-        Ok([first, second]) => Ok([first.outputs.out, second.outputs.out]),
-        Err(built) => bail!("nix build printed {} results, expected 2", built.len()),
-    }
+    let printed = built.len();
+    <[String; N]>::try_from(
+        built
+            .into_iter()
+            .map(|built| built.outputs.out)
+            .collect::<Vec<_>>(),
+    )
+    .map_err(|_| anyhow::anyhow!("nix build printed {printed} results, expected {N}"))
 }
 
 fn read_built(dir: &Path) -> Option<Built> {
@@ -231,6 +251,19 @@ while IFS= read -r -d '' path; do
 done < <(find "$sources" -mindepth 1 -print0)
 "#;
 
+/// Fill the tree's transpiler cache afresh with the agent's Bun (`$5`), as
+/// the runtime derivation does after laying out its halves, and leave it
+/// read-only as in the store. The start it loads prints to stdout, which
+/// carries the template contract, so its output goes to stderr.
+const FILL_CACHE: &str = r#"chmod u+w "$tree"
+if [[ -e $tree/transpiler-cache ]]; then
+  chmod -R u+w "$tree/transpiler-cache" && rm -rf "$tree/transpiler-cache"
+fi
+prewarm "$5/bin/bun" "$tree" >&2
+chmod -R a-w "$tree/transpiler-cache"
+chmod a-w "$tree"
+"#;
+
 /// Lay the halves out in `dir` and pack them with the workflows' format; the
 /// source is the archive's digest (see the module docs).
 fn pack(dir: &Path, halves: Halves, drv_path: String) -> Result<()> {
@@ -241,6 +274,7 @@ fn pack(dir: &Path, halves: Halves, drv_path: String) -> Result<()> {
     let contract = run_pack_script(
         &format!(
             r#"{ASSEMBLE}
+{FILL_CACHE}
 pack_runtime_bundle "$tree" "$4"
 rm -f "$4/runtime.tar"
 write_runtime_manifest "$tree" "${{digest:0:40}}" "$4/manifest.json"
@@ -251,6 +285,7 @@ runtime_template_contract"#
             &halves.sources,
             &tree,
             &dir.display().to_string(),
+            &halves.bun,
         ],
     )?;
     let built = Built {
@@ -266,7 +301,9 @@ runtime_template_contract"#
 /// nixpkgs (as the workflows resolve them), at the repository root. Returns
 /// its stdout.
 fn run_pack_script(script: &str, args: &[&str]) -> Result<String> {
-    let full = format!("set -euo pipefail\ntool() {{ \"$@\"; }}\n{PACK_SCRIPT}\n{script}\n");
+    let full = format!(
+        "set -euo pipefail\ntool() {{ \"$@\"; }}\nprewarm() (\n{PREWARM_SCRIPT}\n)\n{PACK_SCRIPT}\n{script}\n"
+    );
     let output = Command::new("nix")
         .args([
             "shell",

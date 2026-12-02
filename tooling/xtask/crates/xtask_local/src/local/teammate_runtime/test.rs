@@ -93,7 +93,7 @@ fn nix_build_json_names_both_halves_in_order() {
             "/nix/store/dddd-sources".to_owned()
         ]
     );
-    assert!(built_outputs("[]").is_err());
+    assert!(built_outputs::<2>("[]").is_err());
 }
 
 /// Write `files` (path, contents) under `root`, then make it read-only as
