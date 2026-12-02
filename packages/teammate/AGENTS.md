@@ -21,9 +21,10 @@ version it was made for. The repository's `cli.ts` imports this package's.
   woken through each arm's real brain, charter, requests and guards, in a world
   of stand-in Macro capabilities. Each stand-in is checked against the real
   function with `mirror` (`eval/world/mirror.ts`), so a changed signature fails
-  the typecheck: change the stand-in with it. Runs need no teammate
-  environment; arm A uses the machine's Claude Code login, browser tasks need
-  `EVAL_CHROMIUM` or `chromium` on PATH. Results land in `results.md`.
+  the typecheck: change the stand-in with it. Pi runs on the configured arm's
+  model roles, using an existing teammate relay or `MUPPET_CREDENTIALS_FILE`.
+  Browser tasks need `EVAL_CHROMIUM` or `chromium` on PATH. Results land in
+  `results.md`.
 
 ## Prompts
 
@@ -75,10 +76,12 @@ in `packages/sdk`:
   `behavior/context/pi.ts` (runtime and sessions; nothing discovered, only the packaged skills, `behavior/agent/skills.ts`),
   `behavior/context/tool-host/` (`bash`/`read`/`write`/`edit` in a sandboxed
   child) and `behavior/context/sessions.ts` (the live session files, one
-  writer each). `agent.json`'s `model` is `<provider>/<model>`, and its
-  `thinking` (Pi's reasoning level for a wake) is `low` unless set. A call's
-  brain still runs Claude Code; side questions (people, a call's judge and
-  ask-weigher) are single model calls through `behavior/context/side.ts`. `offline.test.ts` needs
+  writer each). Code asks for a model role, never a model
+  (`behavior/agent/roles.ts`). See `ARCHITECTURE.md` for overrides, escalation,
+  and eval arms. Voice calls have their own Pi session on the `call` role,
+  copied scrubbed to `state/private/sessions/call/<month>/` at the end.
+  Side questions use single model calls through `behavior/context/side.ts`.
+  `offline.test.ts` needs
   `unshare` and `strace` and is skipped without them.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.

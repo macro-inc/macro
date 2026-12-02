@@ -436,14 +436,21 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   32-bit true-colour pixels only (any other SetPixelFormat closes it),
   and fails closed on anything it can't parse; `RfbServerFilter` frames
   Xvnc's side without decoding pixels and drops ServerCutText unless this
-  socket drives (Xvnc runs with `-SendPrimary=0`); typed `input` goes through
+  socket drives (Xvnc runs with `-SendPrimary=0`); a driver's is held whole
+  (at most 1 MiB, longer ones dropped) and passes only once
+  `clipboard_secrets.rs` asked the guest whether a vault secret is on its
+  clipboard (a mark under `/home/macro/agent/state/shared/clipboard-secrets`
+  whose Unix time is still to come, which the teammate's secrets capability
+  writes for the whole time it serves one; a check that fails or takes 3 s,
+  or a mark that isn't a number, counts as a secret), the frames behind it
+  waiting meanwhile (span `computer.screen.clipboard`); typed `input` goes through
   `RfbInjector`'s own RFB connection (handshake and each input bounded to
   10 s; its tunnel opens in a task of its own, bounded by the tunnel's 20 s
   ready timeout, so a connect given up never drops a guest program before
   its reaper exists; a connect is bounded by the lease's end and
   followed by one read of the lease, so input goes in only while it is still
-  this socket's unexpired drive; each send is bounded by the lease's end). A drive that ends in the middle of the guest's
-  clipboard ends the socket rather than pass the rest. Xvnc is reached only by a `socat`
+  this socket's unexpired drive; each send is bounded by the lease's end). A drive that ends while the guest's
+  clipboard is held drops it. Xvnc is reached only by a `socat`
   tunnel over `tunnel.rs` `GuestExec` (the operator's `Fleet::exec`,
   implemented in `computers.rs`). The Bash wrapper marks the helper pid
   before it starts, and maps a refused loopback connection to a reserved

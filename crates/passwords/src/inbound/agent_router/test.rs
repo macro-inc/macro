@@ -202,3 +202,22 @@ async fn a_fetch_with_the_delivery_header_reaches_admission() {
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body, serde_json::json!({"code": "invalid_agent"}));
 }
+
+#[tokio::test]
+async fn a_malformed_use_is_an_invalid_request_after_admission() {
+    let admitted = vault();
+    *admitted.directory.agent.lock().unwrap() = Some(key_user_agent(0x7e));
+    let request = Request::post(FETCH)
+        .header("authorization", "Bearer key")
+        .header("x-macro-passwords", "1")
+        .header(CREDENTIAL_DELIVERY_HEADER, "1")
+        .header(WAKE_HEADER, Uuid::now_v7().to_string())
+        .header("content-type", "application/json")
+        .body(Body::from(
+            r#"{"field":{"kind":"api","field":"secret"},"use":{"hosts":["http://api.example.com"],"scheme":"bearer"}}"#,
+        ))
+        .unwrap();
+    let (status, body) = json(app(admitted), request).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body, serde_json::json!({"code": "invalid_request"}));
+}

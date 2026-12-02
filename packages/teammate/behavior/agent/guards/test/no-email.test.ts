@@ -6,7 +6,7 @@ import { noEmailReason, sendsEmail } from '../no-email.ts';
 const script = 'mcp__capabilities__RunCapabilityScript';
 const call = (tool: string, input: unknown) =>
   sendsEmail({ tool, input, cwd: '/agent', environment: {} });
-const bash = (command: string) => call('Bash', { command });
+const bash = (command: string) => call('bash', { command });
 const run = (source: string) => call(script, { source });
 
 test('connected mail still never sends: Gmail, mail programs, mail tools', () => {
@@ -78,8 +78,8 @@ test("the mailbox capability, and reading the agent's own mail, go through", () 
     ),
     bash('cd /work/agent-mailbox && bin/agent listMyEmail'),
     // Reading the capability's code sends nothing.
-    call('Read', {
-      file_path: '/agent/behavior/capabilities/mailbox/macro.ts',
+    call('read', {
+      path: '/agent/behavior/capabilities/mailbox/macro.ts',
     }),
   ])
     expect(allowed).toBeUndefined();

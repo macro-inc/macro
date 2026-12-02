@@ -1,3 +1,6 @@
+vi.mock('@property/tags/drop-deleted-tags', () => ({
+  useDropDeletedTags: () => {},
+}));
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({}),
 }));

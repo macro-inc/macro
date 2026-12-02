@@ -1,5 +1,5 @@
 import { type Caps, capsOf } from '../agent/budget.ts';
-import type { ModelChoice, Thinking } from '../agent/pi/models.ts';
+import type { Roles } from '../agent/roles.ts';
 import type { Settings } from './settings.ts';
 
 /**
@@ -25,10 +25,8 @@ export type Config = {
   readonly settings: string;
   /** The home directory of the user the agent runs as. */
   readonly home: string;
-  /** The model every wake runs on. */
-  readonly model: ModelChoice;
-  /** How hard that model reasons on a wake. */
-  readonly thinking: Thinking;
+  /** The model and reasoning of each role (`agent/roles.ts`): the package's, under the teammate's `config/models.json`. */
+  readonly roles: Roles;
   /** What one run, and one day of the owner's, may spend. */
   readonly budget: Caps;
   /** Who the agent is in Macro, and who its owner is: the one `agent.json` names while they are on the team, else the team's owner (`agent/authority.ts`). Only the owner's id gives orders. */
@@ -66,6 +64,7 @@ export const config = ({
   home,
   join,
   settings,
+  roles,
   owner = () => settings.owner,
 }: {
   readonly root: string;
@@ -74,6 +73,7 @@ export const config = ({
   readonly home: string;
   readonly join: (...parts: readonly string[]) => string;
   readonly settings: Settings;
+  readonly roles: Roles;
   /** Who gives orders now; the owner `agent.json` names when not given. */
   readonly owner?: () => string;
 }): Config => ({
@@ -86,8 +86,7 @@ export const config = ({
   scriptType: join(behavior, behaviorFile),
   settings: join(root, settingsFile),
   home,
-  model: settings.model,
-  thinking: settings.thinking,
+  roles,
   budget: capsOf(settings),
   me: settings.me,
   get owner() {

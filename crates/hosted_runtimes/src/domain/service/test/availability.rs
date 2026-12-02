@@ -23,7 +23,6 @@ async fn detached_fleet_precedes_missing_rows_and_all_side_effects() {
                 purchase_key: key("buy-dialog-1"),
                 team_id: TEAM,
                 created_by: MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
-                size: ComputerSize::Standard,
                 name: None,
                 extra_items: vec![],
             })
@@ -46,8 +45,10 @@ async fn detached_catalog_needs_no_prices() {
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Detached),
     );
-    assert_eq!(service.catalog().len(), 3);
-    assert!(service.size_spec(ComputerSize::Standard).is_ok());
+    assert_eq!(
+        service.offer(),
+        &crate::domain::spec::COMPUTER_SPEC.catalog_entry()
+    );
     assert!(service.billing.calls.lock().unwrap().is_empty());
 }
 

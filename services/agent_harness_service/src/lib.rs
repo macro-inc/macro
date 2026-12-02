@@ -2484,7 +2484,13 @@ pub async fn run() -> anyhow::Result<()> {
                 Arc::new(move |harness| runtimes.connection_of(harness))
             },
             medias: computers::screen::ScreenMedias {
-                vnc: Arc::new(computers::screen::media::VncMedia),
+                vnc: Arc::new(computers::screen::media::VncMedia {
+                    clipboard: Arc::new(
+                        computers::screen::clipboard_secrets::GuestClipboardSecrets::new(
+                            Arc::clone(operator) as _,
+                        ),
+                    ),
+                }),
             },
             shutdown: service_shutdown.clone(),
             authorization_state: MacroAuthorizationState::new(Arc::new(
