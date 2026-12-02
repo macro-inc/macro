@@ -76,7 +76,9 @@ pub trait TaskCreation: Send + Sync {
 /// does: aliased `createTask` fields after the first are refused.
 #[derive(Clone)]
 pub struct TaskCreationContext {
+    /// The host's create path.
     creation: Arc<dyn TaskCreation>,
+    /// Set by the first `createTask` field of the request.
     used: Arc<AtomicBool>,
 }
 
