@@ -489,9 +489,10 @@ breadcrumb header shows rounded view tabs for `Overview`, `Team`, `Emails`,
 `Files`, `Tasks`, and `Calls`, collapsing to icons when narrow.
 Touch headers use the section drawer described above. Its top bar, on the
 record's page and in the Customers workspace, has **Ask Macro** and **Share**
-with Copy link, each its own island. Beside the name sit **Add to pipeline**,
-**Email** and **Task** (icons alone on phones). Overview shows the name, then
-pills for each domain and `Last interacted`, then the generated description, a
+with Copy link, each its own island. Overview shows the name, then a row with
+the domain pills, **Add to pipeline**, **Email** and **Task** (icons alone on
+phones), then the generated description and `Last interacted`, each row 12px
+apart, then a
 **Pipelines** section, **Recent emails**, and the Discussion. Email addresses
 the people on the company's first Team page that have an email, in a new
 composer where the sending account can be changed. Ask Macro opens a new agent
@@ -569,16 +570,16 @@ inaccessible), it replaces its rows with `Couldn't load this list.` and
 load more.`
 A contact has the same layout with `Overview`, `Emails`, `Files`, `Tasks`,
 `Projects`, and `Calls`: the name sits beside a profile photo when one exists,
-otherwise initials, with **Add to pipeline**, **Email** and **Task** beside
-it; its top bar has **Ask Macro** and **Share** with Copy link. Email opens a new composer to that
+otherwise initials; its top bar has **Ask Macro** and **Share** with Copy link. Email opens a new composer to that
 person, where the sending account can be changed; it is disabled without an
 address. Ask Macro opens a new agent split with this person attached. Task opens the task composer with
 the record (and a person's company) already in Companies and Contacts, as
 the Tasks section does; it is on companies too. Share, on both records, sends the record to a
 channel or a direct message with an optional note; its dialog's lower card says
 the record is shared with everyone on the team who can use CRM and that sending
-attaches it without changing who can open it. Overview pills show the email, the company (opens it) and `Last
-interacted`, followed by the contact's Pipelines cards and up to five recent emails
+attaches it without changing who can open it. Overview's row under the name holds the email and
+company (opens it) pills, then **Add to pipeline**, **Email** and **Task**;
+`Last interacted` sits under it, followed by the contact's Pipelines cards and up to five recent emails
 (collapsible; View all opens Emails) above the Discussion. Its Files, Tasks, Projects,
 Calls, and References show items associated with the contact itself (its `Contacts`
 property, an @mention of it, or for a task a custom entity property that names

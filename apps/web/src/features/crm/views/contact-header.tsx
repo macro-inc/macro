@@ -3,7 +3,7 @@ import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
 import { formatDateAndTime, formatRelativeTimestamp } from '@entity';
 import ContactIcon from '@icon/system/regular/address-book.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
-import { Avatar, Badge, Tooltip } from '@ui';
+import { Avatar, Tooltip } from '@ui';
 import { Show } from 'solid-js';
 import { AddToPipeline } from '../add-to-pipeline';
 import { useCrmContext } from '../context/crm-context';
@@ -62,7 +62,7 @@ export function ContactHeader(props: {
   };
 
   return (
-    <div>
+    <div class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Avatar size="lg" class="shrink-0">
           <Show when={props.contact?.email} keyed>
@@ -99,42 +99,38 @@ export function ContactHeader(props: {
             />
           )}
         </Show>
-        <Show when={props.contact}>
-          {(contact) => (
-            <AddToPipeline
-              record={{
-                type: 'contact',
-                id: contact().id,
-                name: contact().name || (contact().email ?? ''),
-                detail: contact().email ?? '',
-              }}
-            />
-          )}
-        </Show>
-        <Show when={props.contact}>
-          {(contact) => <ContactHeadingActions contact={contact()} />}
-        </Show>
       </div>
       <Show when={props.contact}>
         {(contact) => (
-          <div
-            class="mt-3 flex flex-wrap items-center gap-2"
-            aria-label="Contact details"
-          >
-            <ContactEmailField contact={contact()} surface="header" />
-            <ContactCompanyField
-              contact={contact()}
-              surface="header"
-              onOpenCompany={props.onOpenCompany}
-            />
+          <>
+            <div
+              class="flex flex-wrap items-center gap-2"
+              aria-label="Contact details"
+            >
+              <ContactEmailField contact={contact()} surface="header" />
+              <ContactCompanyField
+                contact={contact()}
+                surface="header"
+                onOpenCompany={props.onOpenCompany}
+              />
+              <AddToPipeline
+                record={{
+                  type: 'contact',
+                  id: contact().id,
+                  name: contact().name || (contact().email ?? ''),
+                  detail: contact().email ?? '',
+                }}
+              />
+              <ContactHeadingActions contact={contact()} />
+            </div>
             <Tooltip label={formatDateAndTime(contact().lastInteraction)}>
-              <Badge variant="ghost" size="sm">
+              <span class="inline-flex items-center gap-1 self-start text-xs text-ink-muted">
                 <ClockIcon class="size-3" />
                 Last interacted{' '}
                 {formatRelativeTimestamp(contact().lastInteraction)}
-              </Badge>
+              </span>
             </Tooltip>
-          </div>
+          </>
         )}
       </Show>
     </div>
