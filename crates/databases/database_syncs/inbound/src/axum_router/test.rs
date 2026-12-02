@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use super::*;
 
 async fn answer(error: DatabaseSyncError) -> (StatusCode, Value) {
-    let response = error.into_response();
+    let response = DatabaseSyncApiError::from(error).into_response();
     let status = response.status();
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     (status, serde_json::from_slice(&body).unwrap())
