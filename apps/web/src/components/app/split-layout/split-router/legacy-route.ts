@@ -493,7 +493,8 @@ export function splitContentFromLocation(
   if (
     root.id === 'agents' ||
     root.id === 'coders' ||
-    root.id === 'agent-chats'
+    root.id === 'agent-chats' ||
+    root.id === 'agent-dms'
   ) {
     const id = typeof params.id === 'string' ? params.id : undefined;
     const componentId = id ? agentsRouteFromSegments(root.id, id) : undefined;
