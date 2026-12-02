@@ -24,18 +24,19 @@ index 598bb190db7..138be9d7c2a 100644
 -tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 -tokio-util = { workspace = true, features = ["rt"] }
 diff --git a/crates/agents/computer_screen/core/src/service.rs b/crates/agents/computer_screen/core/src/service.rs
-index c2e7406e99f..69c42dc9a8a 100644
+index c2e7406e99f..048e2cfed6e 100644
 --- a/crates/agents/computer_screen/core/src/service.rs
 +++ b/crates/agents/computer_screen/core/src/service.rs
-@@ -19,8 +19,6 @@ use super::models::{
+@@ -19,9 +19,6 @@ use super::models::{
  };
  use super::ports::{DriverSignal, LeaseChanges, People, ScreenAccess, ScreenRepo, TicketHash};
  
 -#[cfg(test)]
 -mod test;
- 
+-
  /// How long a ticket works.
  pub const TICKET_TTL: Duration = Duration::from_secs(60);
+ /// How long a lease holds without input, and how long it outlives its
 diff --git a/crates/agents/computer_screen/outbound/src/lib.rs b/crates/agents/computer_screen/outbound/src/lib.rs
 index ac6da7dc222..012a8866be8 100644
 --- a/crates/agents/computer_screen/outbound/src/lib.rs

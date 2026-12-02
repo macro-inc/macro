@@ -19,7 +19,6 @@ use super::models::{
 };
 use super::ports::{DriverSignal, LeaseChanges, People, ScreenAccess, ScreenRepo, TicketHash};
 
-
 /// How long a ticket works.
 pub const TICKET_TTL: Duration = Duration::from_secs(60);
 /// How long a lease holds without input, and how long it outlives its
