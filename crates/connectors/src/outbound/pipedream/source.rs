@@ -401,7 +401,7 @@ impl PipedreamSource {
 
         for row in &held {
             let revoked = self.vendor.revoke(user, &row.account_id).await;
-            revocation.settle(revoked, "failed to delete the Pipedream account")?;
+            revocation.settle(revoked, "pipedream_account")?;
         }
 
         self.repo.delete(user, &slugs).await

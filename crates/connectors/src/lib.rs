@@ -19,7 +19,7 @@ pub mod inbound;
 mod outbound;
 
 pub use domain::models::{
-    AddedBy, ApiHandle, ApiRequest, ApiResponse, ConnectStep, Connector, ConnectorId, ConnectorKey,
+    AddedBy, AgentAccount, ApiHandle, ApiRequest, ApiResponse, ClosedConnections, ConnectStep, Connector, ConnectorId, ConnectorKey,
     ConnectorsError, InvalidConnectorId, InvalidServerUrl, McpConnections, McpHandle,
     PermitRefused, Permitted, Result, Selection, ServerUrl, Sought, Status, Upstream, UserMcpTools,
 };
