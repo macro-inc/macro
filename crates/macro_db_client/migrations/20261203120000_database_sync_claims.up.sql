@@ -49,11 +49,11 @@ $$;
 -- the id is tombstoned, so no create claims it again and collides with the
 -- deleted table's history; the source's next create claims a fresh id.
 --
--- In the order every path that changes a sync id's rows takes: the id's
--- advisory lock (the key `lock_sync_id` uses), then the sync or claim row,
--- then the tombstone. A stop, a claim or a finish of the id therefore waits
--- for this delete or runs before it, never across it. A finish locks the
--- table's row before the id, as this delete does.
+-- In the syncs' lock order (crates/database_syncs/AGENTS.md): the table
+-- delete already holds the entity, database and table rows; this takes the
+-- id's advisory lock (the key `lock_sync_id` uses), then the sync or claim
+-- row, then the tombstone. A stop, a claim or a finish of the id therefore
+-- waits for this delete or runs before it, never across it.
 CREATE FUNCTION database_sync_table_deleted()
 RETURNS trigger
 LANGUAGE plpgsql

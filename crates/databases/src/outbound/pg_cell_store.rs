@@ -211,49 +211,47 @@ where
     ) -> Result<WritesOutcome, Self::Error> {
         let mut transaction = self.pool.begin().await?;
 
-        if !rows::lock_live_database(&mut transaction, writes.database_id).await?
-            || !schema::lock_database(
-                &mut transaction,
-                writes.database_id,
-                writes.changes_tables(),
-            )
-            .await?
-        {
+        if !rows::lock_live_database(&mut transaction, writes.database_id).await? {
             return Ok(missing_database(writes));
         }
-        // The sync's row, or its create's claim, stays locked until this
-        // transaction ends, so its delete, takeover, stop or finish waits for
-        // these writes to commit or roll back. It is locked after the
-        // database's own lock, as a table delete cascading to the sync takes
-        // them, so the two never deadlock.
-        let held = match fence {
-            SyncWriteFence::Lease {
+        // The fence is checked inside the batch, after its table locks.
+        self.apply_in_fenced(transaction, writes, Some(fence)).await
+    }
+}
+
+/// Whether a synced table's write may commit. The sync's row, or its
+/// create's claim, stays locked until the write's transaction ends, so its
+/// delete, takeover, stop or finish waits for the write to commit or roll
+/// back. Taken after the database's and the tables' locks, the order every
+/// path touching a sync takes them (see `crates/database_syncs`' lock
+/// order).
+async fn fence_holds(
+    transaction: &mut Transaction<'static, Postgres>,
+    fence: &SyncWriteFence,
+) -> Result<bool, sqlx::Error> {
+    match fence {
+        SyncWriteFence::Lease {
+            sync_id,
+            lease,
+            ledger_rows,
+        } => {
+            sqlx::query_scalar!(
+                r#"SELECT database_sync_fenced_write($1, $2, $3) AS "held!""#,
                 sync_id,
                 lease,
                 ledger_rows,
-            } => {
-                sqlx::query_scalar!(
-                    r#"SELECT database_sync_fenced_write($1, $2, $3) AS "held!""#,
-                    sync_id,
-                    lease,
-                    ledger_rows,
-                )
-                .fetch_one(&mut *transaction)
-                .await?
-            }
-            SyncWriteFence::Claim { sync_id } => {
-                sqlx::query_scalar!(
-                    r#"SELECT database_sync_claim_fenced_write($1) AS "held!""#,
-                    sync_id,
-                )
-                .fetch_one(&mut *transaction)
-                .await?
-            }
-        };
-        if !held {
-            return Ok(WritesOutcome::SyncLeaseLost);
+            )
+            .fetch_one(&mut **transaction)
+            .await
         }
-        self.apply_in(transaction, writes).await
+        SyncWriteFence::Claim { sync_id } => {
+            sqlx::query_scalar!(
+                r#"SELECT database_sync_claim_fenced_write($1) AS "held!""#,
+                sync_id,
+            )
+            .fetch_one(&mut **transaction)
+            .await
+        }
     }
 }
 
@@ -277,10 +275,21 @@ where
     /// Commit a core storage batch; the app wrapper takes its entity lock first.
     async fn apply_in(
         &self,
-        mut transaction: Transaction<'static, Postgres>,
+        transaction: Transaction<'static, Postgres>,
         writes: &Writes,
     ) -> Result<WritesOutcome, PgCellStoreError> {
-        let outcome = self.apply_within(&mut transaction, writes).await?;
+        self.apply_in_fenced(transaction, writes, None).await
+    }
+
+    async fn apply_in_fenced(
+        &self,
+        mut transaction: Transaction<'static, Postgres>,
+        writes: &Writes,
+        fence: Option<&SyncWriteFence>,
+    ) -> Result<WritesOutcome, PgCellStoreError> {
+        let outcome = self
+            .apply_within_fenced(&mut transaction, writes, fence)
+            .await?;
         if matches!(outcome, WritesOutcome::Applied { .. }) {
             transaction.commit().await?;
         }
@@ -294,6 +303,17 @@ where
         &self,
         transaction: &mut Transaction<'static, Postgres>,
         writes: &Writes,
+    ) -> Result<WritesOutcome, PgCellStoreError> {
+        self.apply_within_fenced(transaction, writes, None).await
+    }
+
+    /// [`Self::apply_within`], checking a synced table's `fence` once the
+    /// batch's database and table locks are held, before it writes.
+    async fn apply_within_fenced(
+        &self,
+        transaction: &mut Transaction<'static, Postgres>,
+        writes: &Writes,
+        fence: Option<&SyncWriteFence>,
     ) -> Result<WritesOutcome, PgCellStoreError> {
         // Parent locks precede table locks, as every writer takes them.
         if !schema::lock_database(
@@ -355,6 +375,11 @@ where
         let live = schema::lock_table_versions(&mut *transaction, &locked).await?;
         if let Some(gone) = required.iter().find(|table| !live.contains_key(table)) {
             return Ok(WritesOutcome::TableNotFound(*gone));
+        }
+        if let Some(fence) = fence
+            && !fence_holds(transaction, fence).await?
+        {
+            return Ok(WritesOutcome::SyncLeaseLost);
         }
         let read_versions = writes.writes.iter().filter_map(|write| match write {
             Write::ReplaceColumn {

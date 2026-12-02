@@ -116,10 +116,7 @@ minutes and Notion every 30.
   `BEFORE DELETE` trigger on `database_tables` from the claims migration): the
   claim ends and the id is tombstoned, since the table's history keeps its
   id from being made again; the source's next create claims a fresh id.
-  Every path that changes a sync id's rows takes one order: the table's row
-  (a table delete; a finish locks it `FOR KEY SHARE`), then the id's
-  advisory lock (`lock_sync_id`'s key, which the trigger reuses), then the
-  sync or claim row, then the tombstone. A
+  Every path follows the lock order below. A
   recovered table publishes mappings only for
   the columns it has; fields the source gained meanwhile get columns on the
   first run. `finish_claim` answers the slot's live sync, and drops the
@@ -138,6 +135,26 @@ minutes and Notion every 30.
   at two thirds), so no second worker takes the sync while it still writes.
   Never extend a run past `LEASE`. A run links its span to the request that
   made the sync due (`due_traceparent`).
+
+## Lock order
+
+One hierarchy for everything that touches a synced table's sync; a path
+takes a prefix-ordered subset, never a lower level and then a higher one.
+The full per-path table is the module doc of
+`src/outbound/pg_syncs_repo/claims.rs`; change both together.
+
+1. `database_entities` row, 2. `databases` row, 3. `database_tables` row
+(its version), 4. the slot's advisory lock, 5. the sync id's advisory lock
+(`lock_sync_id`), 6. `database_syncs` / `database_sync_claims` row,
+7. tombstone and row ledger.
+
+- Fenced writes (a run's lease, a create's claim) check the fence after the
+  batch's table locks, inside `PgCellStore`.
+- A finish answers an already promoted claim with two plain reads and no
+  lock; only a finish that may insert takes 1, 3, 4, 5, 6.
+- A permanent database delete holds 1 exclusively first; its cascade below
+  it runs in Postgres' order, safe because every other holder of 2 or 3
+  holds 1 first.
 
 ## Related
 

@@ -800,7 +800,7 @@ async fn a_claim_refuses_an_id_already_live_in_another_database(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_claim_of_a_busy_slot_is_answered_instead_of_waiting(pool: PgPool) {
     insert_user(&pool, ALICE).await;
-    let (database, _) = insert_database(&pool, ALICE).await;
+    let (database, table) = insert_database(&pool, ALICE).await;
     let repository = PgSyncsRepo::new(pool.clone());
     let alice = MacroUserIdStr::parse_from_str(ALICE).unwrap();
     let slot = slot_key(database, &SyncSource::GranolaMeetings, &alice).unwrap();
@@ -832,7 +832,7 @@ async fn a_claim_of_a_busy_slot_is_answered_instead_of_waiting(pool: PgPool) {
         Duration::from_secs(15),
         repository.finish_claim(new_sync(
             database,
-            TableId::from_uuid(Uuid::now_v7()),
+            table,
             ALICE,
             SyncSource::GranolaMeetings,
         )),

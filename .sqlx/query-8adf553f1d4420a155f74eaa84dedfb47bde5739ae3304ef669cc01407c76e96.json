@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM database_sync_claims WHERE sync_id = $1) AS \"stands!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stands!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8adf553f1d4420a155f74eaa84dedfb47bde5739ae3304ef669cc01407c76e96"
+}

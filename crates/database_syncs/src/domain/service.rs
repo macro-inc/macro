@@ -617,6 +617,7 @@ where
             SourceClaim::Live(existing) => return Ok((existing, CreateOutcome::Deduplicated)),
             SourceClaim::IdTaken => return Err(DatabaseSyncError::IdTaken),
             SourceClaim::Busy => return Err(DatabaseSyncError::SlotBusy),
+            SourceClaim::DatabaseGone => return Err(DatabaseSyncError::NotFound),
             SourceClaim::Pending(claimed) => claimed,
         };
         let (name, wanted) = self.source_columns(&creator, claimed, &sync.source).await?;

@@ -273,6 +273,8 @@ pub enum SourceClaim {
     IdTaken,
     /// Another create held the slot longer than a claim waits for it.
     Busy,
+    /// The database was deleted.
+    DatabaseGone,
 }
 
 /// How a claim's finish ended.

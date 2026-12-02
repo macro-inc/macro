@@ -1,6 +1,39 @@
 //! A create's claim on a database's slot for one source, and its
 //! promotion to a stored sync: short transactions whose lock waits are
 //! bounded.
+//!
+//! # Lock order
+//!
+//! Every path that touches a synced table's sync takes its locks in this
+//! order, each a prefix-ordered subset, never a lower level and then a
+//! higher one:
+//!
+//! 1. the `database_entities` row (the database's lifecycle);
+//! 2. the `databases` row (its storage);
+//! 3. the `database_tables` row, which carries the table's version;
+//! 4. the slot's advisory lock (claims and finishes only);
+//! 5. the sync id's advisory lock (`lock_sync_id`'s key);
+//! 6. the `database_syncs` or `database_sync_claims` row;
+//! 7. the id's tombstone and the sync's row ledger.
+//!
+//! | Path | Locks, in order |
+//! | --- | --- |
+//! | claim (`claim_slot`) | 1 key share, 4, 5, 6 (insert) |
+//! | a create's table write (claim fence) | 1 share, 2, 3 for update, 6 share |
+//! | a run's write (lease fence) | 1 share, 2, 3 for update, 6 key share, 7 |
+//! | finish (`finish_slot`), already promoted | none: two plain reads |
+//! | finish, otherwise | 1 key share, 3 key share, 4, 5, 6, 7 |
+//! | stop (`unlink`) | 5, 6, 7 |
+//! | table delete (`database_sync_table_deleted`) | 1 share, 2, 3, then the trigger's 5, 6, 7 |
+//! | permanent database delete | 1 exclusive, then its cascade (below) |
+//!
+//! A permanent database delete holds the entity exclusively before
+//! anything else, and Postgres then runs its cascade in its own order: the
+//! syncs and claims (6, 7) by their foreign keys, then the storage cleanup
+//! trigger deletes the `databases` row and its tables (2, 3), whose trigger
+//! finds no sync left. Every other path that would hold 2 or 3 holds 1
+//! first, so it waits for the delete or finishes before it, and nothing
+//! below 1 can be held against the cascade.
 
 use macro_user_id::user_id::MacroUserIdStr;
 use models_databases::DatabaseId;
@@ -108,6 +141,35 @@ fn foreign_key_violated(error: &sqlx::Error) -> bool {
         .is_some_and(|database| database.is_foreign_key_violation())
 }
 
+/// Hold the database entity against its permanent deletion until the
+/// transaction ends; `false` when it is gone. `FOR KEY SHARE`, as the
+/// foreign keys of claims and syncs take it, so it never waits for an edit.
+async fn lock_database_entity(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    database_id: DatabaseId,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_scalar!(
+        "SELECT database_id FROM database_entities WHERE database_id = $1 FOR KEY SHARE",
+        database_id.as_uuid(),
+    )
+    .fetch_optional(&mut **transaction)
+    .await?
+    .is_some())
+}
+
+/// Whether a claim under `sync_id` still stands, read without a lock.
+async fn claim_stands(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    sync_id: SyncId,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM database_sync_claims WHERE sync_id = $1) AS "stands!""#,
+        sync_id,
+    )
+    .fetch_one(&mut **transaction)
+    .await
+}
+
 /// Begin a claim's or a finish's transaction, its lock waits bounded.
 async fn begin_bounded(
     pool: &PgPool,
@@ -129,6 +191,7 @@ pub(super) fn claim_outcome(claim: &SourceClaim) -> &'static str {
         SourceClaim::Pending(_) => "pending",
         SourceClaim::IdTaken => "id_taken",
         SourceClaim::Busy => "busy",
+        SourceClaim::DatabaseGone => "database_gone",
     }
 }
 
@@ -153,6 +216,11 @@ impl PgSyncsRepo {
         let (kind, config) = stored_source(source)?;
         let owner = slot_owner(source, creator);
         let mut transaction = begin_bounded(&self.pool).await?;
+        // The lock order (see the module doc): the database entity, then the
+        // slot, then the id. A database deleted meanwhile has nothing to sync.
+        if !lock_database_entity(&mut transaction, database_id).await? {
+            return Ok(SourceClaim::DatabaseGone);
+        }
         // Serializes this against other claims and finishes of the slot, so
         // the live sync and the claim are read as one.
         lock_source_slot(&mut transaction, database_id, source, creator).await?;
@@ -220,20 +288,44 @@ impl PgSyncsRepo {
     ) -> Result<FinishedClaim, ClaimError> {
         let (kind, config) = stored_source(&sync.source)?;
         let mut transaction = begin_bounded(&self.pool).await?;
+        // Already promoted, by another create of the claim: answered before
+        // any lock, so a late finish never waits behind the sync's run or
+        // stop.
+        if let Some(live) = live_source_sync(
+            &mut transaction,
+            sync.database_id,
+            &sync.source,
+            &sync.created_by,
+        )
+        .await?
+            && !claim_stands(&mut transaction, sync.id).await?
+        {
+            transaction.rollback().await?;
+            return Ok(FinishedClaim::Live(live));
+        }
+        // Only a finish that may insert takes the lock order: the database
+        // entity, the table, the slot, then the id. Either gone means the
+        // claim was retired with it.
+        if !lock_database_entity(&mut transaction, sync.database_id).await? {
+            transaction.rollback().await?;
+            return Ok(FinishedClaim::Ended);
+        }
+        let table = sqlx::query_scalar!(
+            "SELECT id FROM database_tables WHERE id = $1 FOR KEY SHARE",
+            sync.table_id.as_uuid(),
+        )
+        .fetch_optional(&mut *transaction)
+        .await?;
+        if table.is_none() {
+            transaction.rollback().await?;
+            return Ok(FinishedClaim::Ended);
+        }
         lock_source_slot(
             &mut transaction,
             sync.database_id,
             &sync.source,
             &sync.created_by,
         )
-        .await?;
-        // The table's row before the id's lock, in the order a delete of the
-        // table takes them; a table already gone fails the insert below.
-        sqlx::query_scalar!(
-            "SELECT id FROM database_tables WHERE id = $1 FOR KEY SHARE",
-            sync.table_id.as_uuid(),
-        )
-        .fetch_optional(&mut *transaction)
         .await?;
         lock_sync_id(&mut transaction, sync.id).await?;
         // The slot's live sync wins: this claim's, stored by another create,
