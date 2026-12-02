@@ -44,7 +44,7 @@ adapters are `crates/comms/contacts/outbound`.
 
 ## Boundaries
 
-- Depends on: `macro_user_id`, `subsequence_match`, `feature_flags`, `macro_env`,
+- Depends on: `macro_user_id`, `subsequence_match`, `feature_flags_core`, `macro_env`,
   `chrono`, `tokio` (domain policy and synchronization).
 - Used by: `graphql_contacts` (paged directory reads), `complete_graph`,
   `teams` (backfill on team join), `channels`, `database_sql_runner`, the

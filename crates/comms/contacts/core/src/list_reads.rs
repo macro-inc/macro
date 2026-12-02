@@ -17,7 +17,7 @@ use crate::ports::{
     CorrespondentsService, PeopleNamingService, PeopleSearchService,
 };
 use crate::service::{people_named_with, search_people_with};
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::collections::{HashMap, HashSet};

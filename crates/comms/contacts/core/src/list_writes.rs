@@ -6,7 +6,7 @@
 
 use crate::models::{list::InboxSource, messages::ContactConnection};
 use crate::ports::{ContactListIngress, ContactsIngress};
-use feature_flags::{ServiceContext, ServiceFeatureFlags};
+use feature_flags_core::{ServiceContext, ServiceFeatureFlags};
 use macro_env::Environment;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;

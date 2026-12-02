@@ -5,7 +5,7 @@ use crate::models::{
     listed::ListedContact,
     page::ContactIdEntry,
 };
-use feature_flags::{FlagSnapshot, FlagValue};
+use feature_flags_core::{FlagSnapshot, FlagValue};
 use macro_user_id::cowlike::CowLike;
 use std::sync::atomic::{AtomicUsize, Ordering};
 

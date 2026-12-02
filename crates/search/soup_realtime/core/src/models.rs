@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use entity_kind::Entity;
-use macro_event_broker::{Event, MacroEvent, TopicEvent};
+use macro_event_broker_core::models::{Event, MacroEvent, TopicEvent};
 use macro_event_topics::MacroSoupRealtimeTopic;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};

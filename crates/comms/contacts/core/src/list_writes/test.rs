@@ -3,7 +3,7 @@ use crate::models::list::InboxProvider;
 use crate::models::messages::{ContactConnections, ContactsNodes, DirectoryChange};
 use crate::ports::ContactsIngressQueue;
 use crate::service::SqsContactsIngress;
-use feature_flags::{FlagSnapshot, FlagValue};
+use feature_flags_core::{FlagSnapshot, FlagValue};
 use std::sync::Mutex as StdMutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use uuid::Uuid;
