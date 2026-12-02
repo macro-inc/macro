@@ -66,9 +66,16 @@ if [[ -n $query ]]; then
     key=${pair%%=*}
     value=${pair#*=}
     case "$key" in
-      sslmode) [[ $value == verify-ca || $value == verify-full ]] && sslmode=$value ;;
+      sslmode)
+        case "$value" in
+          disable | allow | prefer | require) ;;
+          verify-ca | verify-full) sslmode=$value ;;
+          *) fail "the $secret URL's sslmode is not one this run knows" ;;
+        esac
+        ;;
       sslrootcert | application_name) params+=("$pair") ;;
-      *) fail "the $secret URL has a parameter this run does not accept: '$key'" ;;
+      # Not even the key: it comes from the secret.
+      *) fail "the $secret URL has a parameter this run does not accept" ;;
     esac
   done
 fi

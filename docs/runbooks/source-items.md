@@ -65,7 +65,7 @@ maintenance state (triggers enabled, `maintained_since`, `backfilled_at`,
 `source_items_exact()`), missing or invalid read indexes, logical
 replication slots, estimated items and table size, the session's
 `statement_timeout`, and the server's WAL position: on the primary the
-position written, ending with `Backfill preconditions: met.` or the steps
+position inserted, ending with `Backfill preconditions: met.` or the steps
 still to do; on a replica the position replayed, how long ago the last
 transaction it replayed committed (which also grows while the primary is
 idle, so it is not the lag), `hot_standby_feedback` and

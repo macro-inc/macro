@@ -164,7 +164,21 @@ fn a_parameter_that_could_redirect_or_log_the_connection_stops_the_run() {
                 "primary",
                 &url(CREDENTIALS, PROD_HOST, &format!("/macrodb?{param}")),
             ),
-            "a parameter this run does not accept",
+            "a parameter this run does not accept\n",
+        );
+    }
+}
+
+#[test]
+fn an_sslmode_the_run_does_not_know_stops_it_rather_than_weakening_it() {
+    for mode in ["VERIFY-FULL", "verify%2Dfull"] {
+        refused(
+            &run(
+                "prod",
+                "primary",
+                &url(CREDENTIALS, PROD_HOST, &format!("/macrodb?sslmode={mode}")),
+            ),
+            "sslmode is not one this run knows",
         );
     }
 }
