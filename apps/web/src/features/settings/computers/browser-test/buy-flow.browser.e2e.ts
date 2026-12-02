@@ -941,16 +941,26 @@ test('a declined card keeps Buy open with Update card, and no room reads as sold
       body: { message: 'No room', code: 'no_room' },
     },
   ];
+  // After the no-room refusal the offer is read again; that read waits
+  // until the test releases it, so the refusal's sold-out state holds.
+  let offerHeld: Promise<void> | undefined;
+  let releaseOffer = () => {};
   await page.route('**/auth/team/computers', (route) => {
     if (route.request().method() === 'GET') return json(route, 200, []);
     const refusal = refusals.shift();
+    if (refusal?.body.code === 'no_room') {
+      offerHeld = new Promise<void>((resolve) => {
+        releaseOffer = resolve;
+      });
+    }
     return refusal
       ? json(route, refusal.status, refusal.body)
       : json(route, 500, { message: 'unexpected' });
   });
-  await page.route('**/auth/team/computers/offer', (route) =>
-    json(route, 200, offer)
-  );
+  await page.route('**/auth/team/computers/offer', async (route) => {
+    if (offerHeld) await offerHeld;
+    return json(route, 200, offer);
+  });
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Get a computer' }).click();
@@ -972,4 +982,10 @@ test('a declined card keeps Buy open with Update card, and no room reads as sold
   await expect(
     dialog(page).getByRole('button', { name: 'Buy', exact: true })
   ).toBeDisabled();
+
+  // The offer read again after the refusal has room: Buy is priced again.
+  releaseOffer();
+  await expect(
+    dialog(page).getByRole('button', { name: 'Buy · $40.00/month' })
+  ).toBeEnabled();
 });

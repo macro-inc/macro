@@ -137,6 +137,10 @@ async function scriptAuthService(
     voiceSaves: [] as unknown[],
     failedVoiceSaves: options.failedVoiceSaves ?? 0,
     failedCreates: options.failedCreates ?? 0,
+    // After a no-room refusal the offer is read again; that read waits
+    // until the test releases it, so the refusal's sold-out state holds.
+    offerHeld: undefined as Promise<void> | undefined,
+    releaseOffer: () => {},
     samples: [] as string[],
     computerConnected: options.computerConnected ?? false,
     // The agent computer's Claude: its mode, and the sign-in calls it saw.
@@ -276,9 +280,13 @@ async function scriptAuthService(
       backend.created.push(body);
       if (backend.failedCreates > 0) {
         backend.failedCreates -= 1;
-        return options.refusal === 'no_room'
-          ? json(409, { message: 'No room', code: 'no_room' })
-          : json(402, { message: 'Declined', code: 'payment_declined' });
+        if (options.refusal === 'no_room') {
+          backend.offerHeld = new Promise<void>((resolve) => {
+            backend.releaseOffer = resolve;
+          });
+          return json(409, { message: 'No room', code: 'no_room' });
+        }
+        return json(402, { message: 'Declined', code: 'payment_declined' });
       }
       backend.reads = 0;
       const agent: Agent = {
@@ -337,7 +345,10 @@ async function scriptAuthService(
 
     if (path.endsWith('/team/computers/rollout'))
       return json(200, { enabled: true });
-    if (path.endsWith('/team/computers/offer')) return json(200, OFFER);
+    if (path.endsWith('/team/computers/offer')) {
+      if (backend.offerHeld) await backend.offerHeld;
+      return json(200, OFFER);
+    }
 
     if (path.endsWith('/team/computers') && request.method() === 'GET')
       return json(
@@ -821,7 +832,10 @@ test('a long name keeps the Add agent label and live price on one row', async ({
 test('a computer with no room reads as sold out and buys nothing more', async ({
   page,
 }, testInfo) => {
-  await scriptAuthService(page, 0, { failedCreates: 1, refusal: 'no_room' });
+  const backend = await scriptAuthService(page, 0, {
+    failedCreates: 1,
+    refusal: 'no_room',
+  });
   await page.goto('/');
   const dialog = await openInviteAgent(page);
   await fillAda(page);
@@ -834,6 +848,12 @@ test('a computer with no room reads as sold out and buys nothing more', async ({
   await screenshot(page, testInfo, 'add-agent-no-room');
   await dialog.getByRole('button', { name: 'Add agent', exact: true }).click();
   await expect(dialog).toBeVisible();
+
+  // The offer read again after the refusal has room: Add is priced again.
+  backend.releaseOffer();
+  await expect(
+    dialog.getByRole('button', { name: 'Add agent · $40.00/month' })
+  ).toBeVisible();
 });
 
 test('the inviter hears when the agent is ready: Message Ada, and Connect Claude plan, closable', async ({
