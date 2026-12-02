@@ -720,8 +720,8 @@ earlier plan's. A Doc or file row's copy has generations: the first is
 That marker is the generation's reservation (`reserve_drive_copy`, fenced on
 the attempt like a publish, run then ledger row): a generation reserved
 before belongs to an earlier attempt that may still create it, so the write
-takes the next generation and removes the earlier one only after its own
-publish. An adopter therefore never creates under an id a superseded writer
+takes the next generation and resolves the earlier one only after its own
+publish (see the stale copies below). An adopter therefore never creates under an id a superseded writer
 can still create; a superseded writer that already reserved may still
 create its copy (see the stale copies below).
 `DriveImportWriter::prepare_target` reads the latest generation, never
@@ -758,15 +758,12 @@ attempt check (`DriveRowFailure`); a failed check is an error, never a
 fall-through to the update. A write that finds itself superseded (a publish
 or failure mark that changed nothing because another attempt holds the run)
 stops as handed over and changes no row. Only after its
-own acknowledged publish are earlier generations removed
+own acknowledged publish are earlier generations resolved
 (`remove_superseded_drive_copy`, under the same fence and the stale-copy
-rules below). A snapshot left under a
-removed id is deleted outside the database (`delete_orphaned_content`) only
-when that statement confirmed no document holds the id and the item is still
-this attempt's. That check-then-delete is safe without a lock because a
-superseded writer never reaches it, and no generation reuses an earlier id,
-so nothing can be written under that id afterwards except by a writer that
-was already superseded. Stale copies: a writer superseded after reserving
+rules below). The import never deletes a document or anything stored
+under a copy's id (no sync-service or storage call): a snapshot whose
+document is gone is simply never reused, since no generation reuses an
+earlier id. Stale copies: a writer superseded after reserving
 can still create its copy, which is a document like any other, listed in
 its folder, and Ready once the upload finalizer handles a binary. Each
 generation's reservation records a fingerprint of what the copy is
@@ -777,20 +774,27 @@ folder and, for a file, the digest of the bytes it is created from,
 resolved (`StaleCopyOutcome`) only once its row is `imported` on a
 different copy, a committed replacement (a successor that only reserved
 is not one: the copy may be the only durable one), no row links it, and it
-is an earlier generation of the row or a copy a renewal carried over. When
-in doubt it is kept: a leftover duplicate is a nuisance, a removed edit is
-a loss. Only a file is ever removed, and only while
-`documents::import_copies::delete_copy` proves it is as the import made it:
-under the document's row lock (the lock `save_document` takes before adding
-a version), same name and folder, not trashed, and its one version is the
+is an earlier generation of the row or a copy a renewal carried over. It
+is never deleted: at most it is moved to its owner's trash
+(`documents::import_copies::trash_copy`, the same writes as the owner's own
+delete: `"deletedAt"`, the registry's deleted mark, pins and history), whole,
+with its versions, annotations, comments and stored content, so the owner
+can restore it and the trash's 30-day expiry (`deleted_item_poller` -> the
+document delete worker) purges it, its storage objects and any sync
+snapshot like any trashed document. No event is published for it, so a
+list already open shows it until it is next read. Only a file is trashed,
+and only while `trash_copy` proves it as the import made it: under the
+document's row lock (the lock `save_document` takes before adding a
+version), same name and folder, not trashed, and its one version is the
 recorded bytes (a binary may be Ready: the upload finalizer makes it so).
-A Doc is never removed, Pending or not: its body lives in sync-service,
-which can be edited while the row is Pending, and nothing proves it
-untouched; an earlier generation's Doc (a crash or an adoption mid-create)
-stays as a Pending duplicate. One the owner renamed, moved, trashed or
-saved again, and every Doc, is theirs: marked `stale_copy_kept` and never
-looked at again. A copy with no fingerprint, or a file without a recorded
-digest, is never removed.
+Edits that add no version (a PDF highlight, a comment, a Canvas session)
+are not looked for: trashing keeps them and the owner can restore it. A
+Doc is never trashed, Pending or not: its body lives in sync-service,
+which can be edited while the row is Pending; an earlier generation's Doc
+(a crash or an adoption mid-create) stays as a Pending duplicate. One the
+owner renamed, moved, trashed or saved again, and every Doc, is theirs:
+marked `stale_copy_kept` and never looked at again. A copy with no
+fingerprint, or a file without a recorded digest, is never trashed.
 Discovery does not depend on the review: `stale_drive_copies` reads the
 owner's unresolved candidates, and a renewal
 (`renew_deleted_target`, Drive only) carries the old generation's
@@ -804,17 +808,19 @@ carried over, cleared by `finish_stale_sweep` once no marker keeps a
 fingerprint; a published copy's marker drops its fingerprint, and a
 reserved copy never created stops being a candidate after an hour). A
 write that stops on a fatal error skips its end sweep; the reaper resolves
-what it left. Discovery returns only candidates a resolution decides
-(reserved over an hour ago, or whose copy exists, read in pages of the
-batch size, at most `STALE_PAGES`), so a batch never fills with
-reservations that must wait: a late copy is resolved within a reaper round
-once its replacement is settled, unless more than `STALE_PAGES` batches of
-recent never-created reservations precede it, and then within their hour.
+what it left. Discovery returns only candidates a resolution decides, at
+most `SWEEP_LIMIT` (200) per round: those reserved over an hour ago
+first, then recent ones whose copy exists, scanning at most `STALE_PAGES`
+pages of 200 (2,000) recent reservations. A late copy whose replacement is
+settled is usually resolved in the next reaper round; it waits for a
+later round when 200 earlier candidates fill the round, and for earlier
+reservations to expire (an hour) when 2,000 recent never-created ones
+precede it.
 Bounded residual: a writer stalled for more than an hour
 after reserving (its candidate expired meanwhile) that then creates its
 copy and dies before its own check leaves that copy for good. Never a
-loss: the linked copy and any copy not proven untouched
-stay. Rollout: `stale_copy` / `stale_copy_kept` markers are new written
+loss: the linked copy and any copy not proven untouched stay visible, and
+a trashed one stays restorable until the trash expires. Rollout: `stale_copy` / `stale_copy_kept` markers are new written
 kinds; deploy readers before writers, as for `TaskNotice`. Markdown is created with an awaited snapshot write
 (`DocumentToolContext::awaited_creator`), so a document is Ready only once
 sync-service holds it. Word files and native spreadsheets are typed skips (they use other creation
