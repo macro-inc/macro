@@ -7,6 +7,8 @@ pub mod conversation_turns;
 pub mod conversations;
 pub mod error;
 pub mod external_replies;
+/// How many sessions in one agent teammate's chain may run a turn at once.
+pub mod fanout;
 pub mod model;
 /// Which lifecycle facts become notifications for people, and for whom.
 pub mod notifications;
