@@ -1,11 +1,15 @@
+import { mentionPeopleMembers } from '@core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention';
 import type { MessageParent } from '@service-storage/messages';
 import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useMessageParticipants } from './use-message-participants';
 
 const team = vi.hoisted(() => ({ pending: false }));
+const channel = vi.hoisted(() => ({ loaded: true, failed: false }));
 beforeEach(() => {
   team.pending = false;
+  channel.loaded = true;
+  channel.failed = false;
 });
 
 vi.mock('./use-channel-participants', () => ({
@@ -15,6 +19,9 @@ vi.mock('./use-channel-participants', () => ({
         ? [{ id: 'macro|member@example.com', email: '', name: 'Member' }]
         : [],
     ids: () => [],
+    loaded: () => channel.loaded,
+    failed: () => channel.failed,
+    retry: async () => {},
   }),
 }));
 vi.mock('@queries/team/teams', () => ({
@@ -53,13 +60,16 @@ it('keeps CRM/channel rosters scoped and delegates discussion people to bounded 
       id: 'company',
     });
     const participants = useMessageParticipants(parent);
-    const ids = () => participants()?.map((user) => user.id);
+    const ids = () =>
+      mentionPeopleMembers(participants()).map((user) => user.id);
 
     expect(ids()).toEqual([
       'macro|seller@example.com',
       'macro|owner@example.com',
     ]);
-    expect(participants()?.[0].email).toBe('seller@example.com');
+    expect(mentionPeopleMembers(participants())[0]?.email).toBe(
+      'seller@example.com'
+    );
 
     setParent({ type: 'crm_contact', id: 'contact' });
     expect(ids()).toEqual([
@@ -77,6 +87,42 @@ it('keeps CRM/channel rosters scoped and delegates discussion people to bounded 
 
     setParent({ type: 'channel', id: 'channel' });
     expect(ids()).toEqual(['macro|member@example.com']);
+    dispose();
+  });
+});
+
+it("offers a channel's members, waits while they load, and says when reading them failed", () => {
+  createRoot((dispose) => {
+    const participants = useMessageParticipants(() => ({
+      type: 'channel',
+      id: 'channel',
+    }));
+    expect(participants()).toMatchObject({
+      kind: 'conversation',
+      members: [{ id: 'macro|member@example.com', email: '', name: 'Member' }],
+      failed: false,
+    });
+    dispose();
+  });
+  channel.loaded = false;
+  createRoot((dispose) => {
+    const participants = useMessageParticipants(() => ({
+      type: 'channel',
+      id: 'channel',
+    }));
+    expect(participants()).toMatchObject({
+      kind: 'conversation',
+      members: undefined,
+    });
+    dispose();
+  });
+  channel.failed = true;
+  createRoot((dispose) => {
+    const participants = useMessageParticipants(() => ({
+      type: 'channel',
+      id: 'channel',
+    }));
+    expect(participants()).toMatchObject({ members: undefined, failed: true });
     dispose();
   });
 });
