@@ -6,6 +6,7 @@ import {
 import { type CategoryFilter, CommandState } from '@app/features/command';
 import {
   createMenuOpen,
+  openCreateMenuFromShortcut,
   setCreateMenuOpen,
   useCreateCommands,
 } from '@app/features/command/Launcher';
@@ -254,9 +255,10 @@ export default function GlobalShortcuts() {
 
       if (willOpen) {
         analytics.track('create_menu_open', { from: 'global_hotkey' });
+        openCreateMenuFromShortcut();
+      } else {
+        setCreateMenuOpen(false);
       }
-
-      setCreateMenuOpen((prev) => !prev);
       return true;
     },
     displayPriority: 10,

@@ -962,6 +962,30 @@ export const [createMenuOpen, setCreateMenuOpen] = createControlledOpenSignal(
   { id: 'launcher' }
 );
 
+// True from the `c` shortcut until the next key: that key finishes a
+// "C then X" chord even in search mode, and later keys type as usual.
+const [createChordPending, setCreateChordPending] = createSignal(false);
+
+function endCreateChord() {
+  setCreateChordPending(false);
+  document.removeEventListener('keydown', endChordOnKey, { capture: true });
+}
+
+const endChordOnKey = (e: KeyboardEvent) => {
+  if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) endCreateChord();
+};
+
+/** Opens the create menu from its `c` shortcut. */
+export function openCreateMenuFromShortcut() {
+  // Added after the hotkey root's listener, so it runs once the next key has
+  // been dispatched. Ending first drops any earlier listener, which would
+  // otherwise also run for this `c`; one added during its dispatch skips it.
+  endCreateChord();
+  setCreateChordPending(true);
+  document.addEventListener('keydown', endChordOnKey, { capture: true });
+  setCreateMenuOpen(true);
+}
+
 type LauncherMenuItemProps = {
   creatableBlock: CreatableBlock;
   selected?: boolean;
@@ -1044,6 +1068,7 @@ export const LauncherShell = (
   );
   const [searchQuery, setSearchQuery] = createSignal('');
   const searchMode = launcherSearchMode;
+  const itemHotkeysActive = () => !searchMode() || createChordPending();
   const recentBlocks = useRecentCreateMenuBlocks(availableBlocks);
   const filteredBlocks = createMemo(() => {
     if (!searchMode()) return sortedBlocks();
@@ -1118,9 +1143,9 @@ export const LauncherShell = (
       hotkey: item.hotkey,
       scopeId: launcherScope,
       description: item.description,
-      condition: () => !searchMode() && availableBlocks().includes(item),
+      condition: () => itemHotkeysActive() && availableBlocks().includes(item),
       registrationType: item.registrationType,
-      runWithInputFocused: item.runWithInputFocused,
+      runWithInputFocused: true,
       keyDownHandler: () => {
         return runLauncherItem(item, false);
       },
@@ -1135,9 +1160,10 @@ export const LauncherShell = (
           t('create.descriptionInNewSplit', {
             description: creatableDescription(item),
           }),
-        condition: () => !searchMode() && availableBlocks().includes(item),
+        condition: () =>
+          itemHotkeysActive() && availableBlocks().includes(item),
         registrationType: item.registrationType,
-        runWithInputFocused: item.runWithInputFocused,
+        runWithInputFocused: true,
         keyDownHandler: () => {
           return runLauncherItem(item);
         },
@@ -1266,6 +1292,9 @@ export const LauncherShell = (
   });
 
   onCleanup(hkGroup.dispose);
+  // A menu closed without a key (a click outside) must not leave the chord
+  // pending for the next opening.
+  onCleanup(endCreateChord);
 
   const bodyState: LauncherBodyState = {
     sections,
