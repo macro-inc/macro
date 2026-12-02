@@ -979,7 +979,8 @@ Behind `routine-usage`, a routine's owner sees what it spent on AI, as a share
 of the plan's monthly allowance (tokens on plans without one), never dollars.
 The tab reads **Runs & Usage**; the Overview's meta row shows the last 30 days,
 which opens the summary; a pinned **Usage summary** row above the runs opens
-it too, with This cycle, 7d, 30d and All windows, totals, a daily chart, and
+it too, with This cycle, 7d, 30d and All windows, totals, a daily chart (weeks over a
+window longer than a month), and
 usage by step, by model, by routine it created, and the heaviest runs. Each
 run row shows its share (a skipped run its condition check, tiny ones
 `<0.01%`, none when it spent nothing), and a run's

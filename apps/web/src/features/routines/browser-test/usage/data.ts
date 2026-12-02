@@ -461,8 +461,11 @@ export function usageSummary(
   to: string | null
 ): RoutineUsageSummary {
   const end = to ? Date.parse(to) : now;
-  const start = from ? Date.parse(from) : now - 60 * DAY;
-  const days = Math.max(1, Math.round((end - start) / DAY));
+  // All reads half a year, long enough that the chart draws weeks.
+  const start = from ? Date.parse(from) : now - 180 * DAY;
+  // Whole days, so a window that ends now counts today: rounding made the
+  // 30 days 29 before noon.
+  const days = Math.max(1, Math.ceil((end - start) / DAY));
   const scale = days / 30;
   const askAi = 780_000 * scale;
   const code = 220_000 * scale;

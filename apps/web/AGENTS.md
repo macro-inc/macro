@@ -402,7 +402,7 @@ Routine AI usage (the real routine page and Routines list, with their real
 sources and usage queries, over scheduled-action and billing answers held in
 `browser-test/usage/data.ts`) has a backend-free desktop/phone, light/dark
 regression: the Overview's 30-day chip opening the summary, the pinned summary
-row and its windows, each run's share and its usage popover or sheet, the
+row and its windows, the All window's chart in weeks fitting a phone, each run's share and its usage popover or sheet, the
 list's 30 days, and nothing shown or read with the flag off.
 `ROUTINE_USAGE_SCREENSHOT_DIR` saves its screenshots. Run it under
 `tests/view-parity/isolated-network.sh ""` where interfaces change:

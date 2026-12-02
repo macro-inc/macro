@@ -365,6 +365,8 @@ export type ChartDay = {
   /** `yyyy-MM-dd` in the viewer's time zone. */
   day: string;
   date: Date;
+  /** The last day it covers: `date` itself, unless it is a bar of days. */
+  end: Date;
   usage: Record<DaySeries, UsageTotals>;
   runs: number;
 };
@@ -373,6 +375,7 @@ function emptyDay(date: Date): ChartDay {
   return {
     day: format(date, 'yyyy-MM-dd'),
     date,
+    end: date,
     usage: {
       askAi: NO_USAGE,
       code: NO_USAGE,
@@ -381,6 +384,48 @@ function emptyDay(date: Date): ChartDay {
     },
     runs: 0,
   };
+}
+
+function seriesTotal(days: readonly ChartDay[], series: DaySeries) {
+  return days.reduce<UsageTotals>(
+    (sum, day) => addTotals(sum, day.usage[series]),
+    NO_USAGE
+  );
+}
+
+/** Most bars the chart draws; more would leave a phone's bars no width. */
+const MAX_CHART_BARS = 31;
+
+/**
+ * The chart's bars: a day each, or for a longer window whole weeks each,
+ * as few as keep it at 31 bars or under. The last bar can be shorter.
+ */
+export function chartBars(days: readonly ChartDay[]): {
+  bars: ChartDay[];
+  /** Days per bar. */
+  span: number;
+} {
+  if (days.length <= MAX_CHART_BARS) return { bars: [...days], span: 1 };
+  const span = 7 * Math.ceil(days.length / (7 * MAX_CHART_BARS));
+  const bars: ChartDay[] = [];
+  for (let start = 0; start < days.length; start += span) {
+    const group = days.slice(start, start + span);
+    const [first] = group;
+    if (!first) continue;
+    bars.push({
+      day: first.day,
+      date: first.date,
+      end: group.at(-1)?.date ?? first.date,
+      usage: {
+        askAi: seriesTotal(group, 'askAi'),
+        code: seriesTotal(group, 'code'),
+        condition: seriesTotal(group, 'condition'),
+        created: seriesTotal(group, 'created'),
+      },
+      runs: group.reduce((sum, day) => sum + day.runs, 0),
+    });
+  }
+  return { bars, span };
 }
 
 /**

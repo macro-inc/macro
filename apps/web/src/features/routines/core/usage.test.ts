@@ -9,6 +9,7 @@ import type { StepDraft } from './routine-steps';
 import {
   addTotals,
   allowancePercent,
+  chartBars,
   billedTotal,
   chartDays,
   createdTotals,
@@ -469,6 +470,51 @@ describe('chartDays', () => {
   it('is empty for an empty window', () => {
     const at = new Date(2026, 10, 1).toISOString();
     expect(chartDays(summary({ from: at, to: at }), [])).toEqual([]);
+  });
+});
+
+describe('chartBars', () => {
+  const window = (days: number) =>
+    chartDays(
+      summary({
+        from: new Date(2026, 5, 1).toISOString(),
+        to: new Date(2026, 5, 1 + days).toISOString(),
+        days: [
+          {
+            ...totals({ countedCostMicros: 3 }),
+            day: '2026-06-02',
+            direct: true,
+            source: 'code',
+          },
+          {
+            ...totals({ countedCostMicros: 4 }),
+            day: '2026-06-08',
+            direct: true,
+            source: 'code',
+          },
+        ],
+      }),
+      [run(new Date(2026, 5, 2, 9)), run(new Date(2026, 5, 8, 9))]
+    );
+
+  it('draws a bar a day for a month or less', () => {
+    const { bars, span } = chartBars(window(31));
+    expect(span).toBe(1);
+    expect(bars).toHaveLength(31);
+  });
+
+  it('draws weeks for a longer window, at most 31 bars, the last shorter', () => {
+    const { bars, span } = chartBars(window(180));
+    expect(span).toBe(7);
+    expect(bars).toHaveLength(26);
+    expect(bars[0]?.usage.code.countedCostMicros).toBe(3);
+    expect(bars[0]?.runs).toBe(1);
+    expect(bars[0]?.end).toEqual(new Date(2026, 5, 7));
+    expect(bars[1]?.date).toEqual(new Date(2026, 5, 8));
+    expect(bars[1]?.usage.code.countedCostMicros).toBe(4);
+    // 180 days: 25 whole weeks and a bar of five days.
+    expect(bars.at(-1)?.end).toEqual(new Date(2026, 10, 27));
+    expect(chartBars(window(400)).bars.length).toBeLessThanOrEqual(31);
   });
 });
 

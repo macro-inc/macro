@@ -1,11 +1,12 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import type { UsageTotals } from '@service-scheduled-action/generated/schemas';
 import { cn, Tooltip } from '@ui';
-import { For, type JSX, Show } from 'solid-js';
+import { createMemo, For, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   addTotals,
   type ChartDay,
+  chartBars,
   DAY_SERIES,
   type DaySeries,
   hasUsage,
@@ -13,7 +14,7 @@ import {
   type UsageUnit,
   usageAmount,
 } from '../core/usage';
-import { shortDay, usageShort } from './usage-text';
+import { shortDay, shortDays, usageShort } from './usage-text';
 
 function seriesLabel(series: DaySeries): string {
   return match(series)
@@ -44,7 +45,7 @@ function SeriesSwatch(props: {
   );
 }
 
-/** The widest a day's bar is drawn, gap included, in pixels. */
+/** The widest a bar is drawn, gap included, in pixels. */
 const MAX_DAY_WIDTH = 28;
 
 function dayTotal(day: ChartDay): UsageTotals {
@@ -56,9 +57,12 @@ function dayTotal(day: ChartDay): UsageTotals {
 
 /**
  * What the routine spent each day of the window, stacked by source, over
- * the runs that started that day.
+ * the runs that started that day; a long window's bars are weeks.
  */
 export function UsageChart(props: { days: ChartDay[]; unit: UsageUnit }) {
+  const chart = createMemo(() => chartBars(props.days));
+  const bars = () => chart().bars;
+  const weeks = () => chart().span / 7;
   const totals = () =>
     DAY_SERIES.map((series) => ({
       series,
@@ -70,9 +74,9 @@ export function UsageChart(props: { days: ChartDay[]; unit: UsageUnit }) {
   const peak = () =>
     Math.max(
       0,
-      ...props.days.map((day) => usageAmount(dayTotal(day), props.unit))
+      ...bars().map((day) => usageAmount(dayTotal(day), props.unit))
     );
-  const peakRuns = () => Math.max(1, ...props.days.map((day) => day.runs));
+  const peakRuns = () => Math.max(1, ...bars().map((day) => day.runs));
   const share = (amount: number) =>
     peak() > 0 ? `${(amount / peak()) * 100}%` : '0%';
   const peakLabel = () => {
@@ -85,16 +89,18 @@ export function UsageChart(props: { days: ChartDay[]; unit: UsageUnit }) {
       maximumFractionDigits: max < 1 ? 2 : 1,
     }).format(max)}%`;
   };
-  const first = () => props.days[0];
-  const last = () => props.days.at(-1);
-  // A day's bar is at most this wide, so a routine a few days old doesn't
-  // draw its first days as slabs across the whole chart.
-  const barsWidth = () => `${props.days.length * MAX_DAY_WIDTH}px`;
+  const first = () => bars()[0];
+  const last = () => bars().at(-1);
+  // A bar is at most this wide, so a routine a few days old doesn't draw
+  // its first days as slabs across the whole chart.
+  const barsWidth = () => `${bars().length * MAX_DAY_WIDTH}px`;
   return (
     <figure class="grid min-w-0 gap-3">
       <figcaption class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <span class="text-sm text-ink-muted">
-          {t('routineUsage.chartTitle')}
+          {chart().span === 1
+            ? t('routineUsage.chartTitle')
+            : t('routineUsage.chartTitleWeeks', { count: weeks() })}
         </span>
         <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
           <For each={totals()}>
@@ -112,16 +118,20 @@ export function UsageChart(props: { days: ChartDay[]; unit: UsageUnit }) {
       </figcaption>
       <div class="flex gap-x-3">
         <ol
-          aria-label={t('routineUsage.chartLabel')}
+          aria-label={
+            chart().span === 1
+              ? t('routineUsage.chartLabel')
+              : t('routineUsage.chartLabelWeeks', { count: weeks() })
+          }
           class="flex h-36 min-w-0 flex-1 items-stretch gap-[3px]"
           style={{ 'max-width': barsWidth() }}
         >
-          <For each={props.days}>
+          <For each={bars()}>
             {(day) => {
               const total = () => dayTotal(day);
               const detail = () =>
                 t('routineUsage.dayDetail', {
-                  date: shortDay(day.date),
+                  date: shortDays(day.date, day.end),
                   usage: usageShort(total(), props.unit),
                   count: day.runs,
                 });
@@ -192,9 +202,9 @@ export function UsageChart(props: { days: ChartDay[]; unit: UsageUnit }) {
           >
             <span>{shortDay(start().date)}</span>
             <Show
-              when={last()?.date.getTime() !== start().date.getTime() && last()}
+              when={last()?.end.getTime() !== start().date.getTime() && last()}
             >
-              {(end) => <span>{shortDay(end().date)}</span>}
+              {(end) => <span>{shortDay(end().end)}</span>}
             </Show>
           </div>
         )}

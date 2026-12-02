@@ -76,6 +76,28 @@ for (const theme of THEMES) {
         await expect(pinned).not.toContainText('6.4%');
       }
       await shoot(page, info, 'summary-7d', theme);
+
+      // Half a year draws weeks, each bar with room inside the plot, even
+      // on a phone.
+      await page
+        .getByRole('radiogroup', { name: 'Usage window' })
+        .getByText('All', { exact: true })
+        .click();
+      const chart = page.getByRole('list', { name: 'Usage and runs by week' });
+      await expect(chart).toBeVisible();
+      await chart.scrollIntoViewIfNeeded();
+      const plot = await chart.boundingBox();
+      const bars = await chart.getByRole('listitem').all();
+      expect(bars.length).toBeGreaterThan(20);
+      expect(bars.length).toBeLessThanOrEqual(31);
+      for (const bar of bars) {
+        const box = await bar.boundingBox();
+        expect(box?.width).toBeGreaterThan(2);
+        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+          (plot?.x ?? 0) + (plot?.width ?? 0) + 0.5
+        );
+      }
+      await shoot(page, info, 'summary-all', theme);
     });
 
     test('runs show their share, and a run’s chip opens its usage', async ({

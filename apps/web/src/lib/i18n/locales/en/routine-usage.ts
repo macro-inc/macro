@@ -51,6 +51,15 @@ export default {
   countedInTotal: '{{amount}}, counted in the total',
   chartTitle: 'Daily usage and runs',
   chartLabel: 'Usage and runs by day',
+  /** A long window's chart, whose bars are weeks. */
+  chartTitleWeeks: {
+    one: 'Weekly usage and runs',
+    other: 'Usage and runs per {{count}} weeks',
+  },
+  chartLabelWeeks: {
+    one: 'Usage and runs by week',
+    other: 'Usage and runs by {{count}} weeks',
+  },
   seriesAskAi: 'Ask AI',
   seriesCode: 'macro.ai in code',
   seriesCondition: 'Condition checks',

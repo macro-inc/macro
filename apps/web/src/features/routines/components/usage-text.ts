@@ -113,6 +113,15 @@ export function rangeText(from: string, to: string): string {
 }
 
 /** A day in usage lists: "Today", "Yesterday" or "Nov 18". */
+/** A bar's days, `Nov 3 – 9`, or its one day as `shortDay` writes it. */
+export function shortDays(from: Date, to: Date): string {
+  if (from.toDateString() === to.toDateString()) return shortDay(from);
+  return new Intl.DateTimeFormat(formatLocale(), {
+    month: 'short',
+    day: 'numeric',
+  }).formatRange(from, to);
+}
+
 export function shortDay(date: Date): string {
   const today = new Date();
   if (date.toDateString() === today.toDateString())
