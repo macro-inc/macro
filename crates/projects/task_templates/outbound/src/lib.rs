@@ -1,6 +1,10 @@
+#![deny(missing_docs)]
+//! Part of `task_templates`: the outbound adapters behind the core's ports: storage, queues and external clients.
+//!
 //! Primary PostgreSQL persistence for task templates.
-use crate::domain::{Repository, TaskTemplate, TaskTemplateConfiguration};
+
 use sqlx::{PgPool, types::Json};
+use task_templates_core::{Repository, TaskTemplate, TaskTemplateConfiguration};
 use uuid::Uuid;
 
 /// Primary-backed template storage; the domain service owns authorization.

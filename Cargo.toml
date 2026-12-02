@@ -551,6 +551,8 @@ members = [
   "crates/integrations/unfurl/outbound",
   "crates/projects/task_dedup/core",
   "crates/projects/task_dedup/outbound",
+  "crates/projects/task_templates/core",
+  "crates/projects/task_templates/outbound",
 ]
 
 [workspace.dependencies]
@@ -1459,6 +1461,8 @@ task_dedup = { path = "crates/projects/task_dedup" }
 task_dedup_core = { path = "crates/projects/task_dedup/core", default-features = false }
 task_dedup_outbound = { path = "crates/projects/task_dedup/outbound", default-features = false }
 task_templates = { path = "crates/projects/task_templates" }
+task_templates_core = { path = "crates/projects/task_templates/core", default-features = false }
+task_templates_outbound = { path = "crates/projects/task_templates/outbound", default-features = false }
 team_agents = { path = "crates/agents/team_agents" }
 team_id = { path = "crates/types/team_id" }
 team_types = { path = "crates/types/team_types" }

@@ -12,6 +12,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`task_templates`](task_templates/AGENTS.md) | Personal and team task configurations with current membership authorization and replay-safe writes. |
+| [`task_templates/core`](task_templates/core/AGENTS.md) (package `task_templates_core`) | Part of `task_templates`: the domain: models, ports and services. No I/O. |
+| [`task_templates/outbound`](task_templates/outbound/AGENTS.md) (package `task_templates_outbound`) | Part of `task_templates`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`folder`](folder/AGENTS.md) | Part of the Projects feature (folder organization for documents and other entities). |
 | [`folder/core`](folder/core/AGENTS.md) (package `folder_core`) | Part of `folder`: the domain: models, ports and services. No I/O. |
 | [`folder/inbound`](folder/inbound/AGENTS.md) (package `folder_inbound`) | Part of `folder`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

@@ -1,4 +1,8 @@
+#![deny(missing_docs)]
+//! Task-template persistence and authorization.
+//!
 //! Task-template content, authorization, and persistence ports.
+
 use chrono::{DateTime, Utc};
 use properties_types::api::SetPropertyValue;
 use serde::{Deserialize, Serialize};
