@@ -134,6 +134,7 @@ import { makeMarkNotDoneAction } from '../actions/make-mark-not-done-action';
 import { SOUP_TOUR } from '../tour';
 import { createFirstRowFocus } from './first-row-focus';
 import { SearchAskAiButton } from './search-ask-ai-button';
+import { SearchFurther } from './search-further';
 import { SearchMoreChats } from './search-more-chats';
 import { searchViewTips } from './search-tips';
 import { SoupEntitySelectionToolbar } from './soup-entity-selection-toolbar';
@@ -923,6 +924,14 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     source.fetchNextPage().catch(reportSoupViewError);
   }, 15);
 
+  const searchFurther = async () => {
+    try {
+      await source.fetchNextPage();
+    } catch (error) {
+      reportSoupViewError(error);
+    }
+  };
+
   type EntityClickArgs = {
     type: 'entity' | 'project';
     entity: EntityData;
@@ -1281,6 +1290,9 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                     {t('searchResults.searching')}
                   </div>
                 </Match>
+                <Match when={!rows().length && source.stoppedShort?.()}>
+                  <SearchFurther onSearchFurther={searchFurther} />
+                </Match>
                 <Match when={showEmptyState()}>
                   <div
                     ref={setEmptyStateRef}
@@ -1603,6 +1615,17 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                                       ? t('searchResults.loadingMore')
                                       : t('searchResults.searching')}
                                   </div>
+                                </Show>
+                                <Show
+                                  when={
+                                    i() === rows().length - 1 &&
+                                    !source.isFetchingNextPage() &&
+                                    source.stoppedShort?.()
+                                  }
+                                >
+                                  <SearchFurther
+                                    onSearchFurther={searchFurther}
+                                  />
                                 </Show>
                                 <Show when={i() === rows().length - 1}>
                                   {/* Desktop-only: mobile clearance comes
