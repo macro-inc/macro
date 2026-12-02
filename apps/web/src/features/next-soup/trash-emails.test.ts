@@ -53,6 +53,7 @@ vi.mock('@queries/client', () => ({
   },
 }));
 vi.mock('@queries/email/mailbox-state', () => ({
+  emailFolderWritesQueued: () => operationMocks.queues,
   emailTrashRestorePoint: () => ({ threads: new Map() }),
   // The cache queues every request as it is made, so dispatch is immediate.
   setEmailMailboxFolderStates: (
@@ -87,7 +88,7 @@ vi.mock('@service-email/client', () => ({
   },
 }));
 
-import { trashEmails } from './utils';
+import { trashEmails, undoTrashWithNotice } from './utils';
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -213,6 +214,69 @@ describe('trashEmails', () => {
     expect(operationMocks.setMailboxState).not.toHaveBeenCalledWith(
       expect.objectContaining({ value: false })
     );
+  });
+
+  it('waits for the trash before restoring once the queue it went into is gone', async () => {
+    let answerTrash = () => {};
+    operationMocks.setMailboxState.mockImplementation((args) =>
+      args.value
+        ? new Promise<void>((resolve) => {
+            answerTrash = resolve;
+          })
+        : Promise.resolve()
+    );
+    const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
+    // The trash is in the queue; then the cache pauses before Undo.
+    operationMocks.queues = false;
+    const undone = handle.undo();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(operationMocks.setMailboxState).not.toHaveBeenCalledWith(
+      expect.objectContaining({ value: false })
+    );
+
+    answerTrash();
+    await undone;
+    expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
+      threadId: 'thread-a',
+      field: 'TRASHED',
+      value: false,
+    });
+  });
+
+  it('says once how an Undo went, whenever a refusal arrives', async () => {
+    const notices = async (
+      undo: (options?: { onRefused?: () => void }) => Promise<void>
+    ) => {
+      const said: string[] = [];
+      const handle = { done: Promise.resolve(), undo };
+      await undoTrashWithNotice(handle, {
+        restored: () => said.push('restored'),
+        failed: () => said.push('failed'),
+      });
+      return said;
+    };
+
+    // One batch of several is refused before the others are admitted.
+    expect(
+      await notices(async (options) => {
+        options?.onRefused?.();
+      })
+    ).toEqual(['failed']);
+    expect(
+      await notices(async (options) => {
+        options?.onRefused?.();
+        throw new Error('refused');
+      })
+    ).toEqual(['failed']);
+    expect(await notices(async () => {})).toEqual(['restored']);
+
+    // Admitted, then refused once the queue reaches it.
+    let refuse = () => {};
+    const said = await notices(async (options) => {
+      refuse = () => options?.onRefused?.();
+    });
+    refuse();
+    expect(said).toEqual(['restored', 'failed']);
   });
 
   it('reverts nothing more when a trash Undo already restored fails in part', async () => {

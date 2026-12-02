@@ -7,7 +7,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { type EmailEntity, type EntityData, isEmailEntity } from '@entity';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg?component-solid';
 import type { SoupRow } from '../create-soup-state';
-import { restoreSoupFocus, trashEmails } from '../utils';
+import { restoreSoupFocus, trashEmails, undoTrashWithNotice } from '../utils';
 import type { EntityActionListState } from './entity-action-context';
 
 /**
@@ -50,14 +50,15 @@ function reportTrashedEmails(
           icon: ArrowCounterClockwise,
           onClick: () => {
             if (toastId != null) toast.dismiss(toastId);
-            const failed = () =>
-              toast.failure(t('entityActions.toastRestoreFromTrashFailed'));
-            handle
-              .undo({ onRefused: failed })
-              .then(
-                () => toast.success(t('entityActions.toastRestoredFromTrash')),
-                failed
-              );
+            fireAndForget(
+              undoTrashWithNotice(handle, {
+                restored: () =>
+                  toast.success(t('entityActions.toastRestoredFromTrash')),
+                failed: () =>
+                  toast.failure(t('entityActions.toastRestoreFromTrashFailed')),
+              }),
+              'email.trash.undo'
+            );
           },
         },
       ],

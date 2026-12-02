@@ -57,6 +57,12 @@ export function emailTrashRestorePoint(): EmailTrashRestorePoint {
   return { threads: new Map() };
 }
 
+/** Whether a folder write made now goes through the cache's ordered queue;
+ * otherwise it goes straight to the network, ahead of writes still queued. */
+export function emailFolderWritesQueued(): boolean {
+  return getGraphqlCacheHost() !== undefined;
+}
+
 type FolderStateOptions = {
   /** Every batch is in the cache's queue: a later write runs after them. */
   onDispatched?: () => void;

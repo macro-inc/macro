@@ -107,6 +107,7 @@ import {
   type EmailArchiveDisposition,
 } from '@queries/email/integration';
 import {
+  emailFolderWritesQueued,
   emailTrashRestorePoint,
   setEmailMailboxFolderStates,
 } from '@queries/email/mailbox-state';
@@ -1121,7 +1122,7 @@ function getEntitySplitContent(entity: Exclude<EntityData, { type: 'team' }>) {
   );
 }
 
-type TrashEmailsHandle = {
+export type TrashEmailsHandle = {
   /** Fire-and-forget promise for the API calls. Rejects on failure (rolls back optimistic update). */
   done: Promise<void>;
   /** Optimistically restores all entities and asks the API to restore them
@@ -1131,6 +1132,27 @@ type TrashEmailsHandle = {
 };
 
 export type TrashEmailTarget = { id: string; linkId?: string };
+
+/** Undoes a Trash and says how it went, once: a restore the queue admitted
+ * can be refused before Undo resolves (one batch of several) or after. */
+export async function undoTrashWithNotice(
+  handle: TrashEmailsHandle,
+  notice: { restored: () => void; failed: () => void }
+): Promise<void> {
+  let failed = false;
+  const fail = () => {
+    if (failed) return;
+    failed = true;
+    notice.failed();
+  };
+  try {
+    await handle.undo({ onRefused: fail });
+  } catch {
+    fail();
+    return;
+  }
+  if (!failed) notice.restored();
+}
 
 /**
  * Trash one or more email threads.
@@ -1224,6 +1246,9 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       // for the answer, which can say the trash failed.
       rollback();
       await dispatched;
+      // Sent without the cache's queue (it paused or retired since the trash
+      // went in), the restore would overtake the trash: wait for its answer.
+      if (!emailFolderWritesQueued()) await Promise.allSettled([done]);
       if (failed) return;
       undone = true;
 
