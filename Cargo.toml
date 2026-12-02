@@ -705,6 +705,9 @@ members = [
   "crates/databases/database_syncs/core",
   "crates/databases/database_syncs/inbound",
   "crates/databases/database_syncs/outbound",
+  "crates/agents/brain_gateway/core",
+  "crates/agents/brain_gateway/inbound",
+  "crates/agents/brain_gateway/outbound",
 ]
 
 [workspace.dependencies]
@@ -1184,6 +1187,9 @@ bots_core = { path = "crates/agents/bots/core", default-features = false }
 bots_inbound = { path = "crates/agents/bots/inbound", default-features = false }
 bots_outbound = { path = "crates/agents/bots/outbound", default-features = false }
 brain_gateway = { path = "crates/agents/brain_gateway" }
+brain_gateway_core = { path = "crates/agents/brain_gateway/core", default-features = false }
+brain_gateway_inbound = { path = "crates/agents/brain_gateway/inbound", default-features = false }
+brain_gateway_outbound = { path = "crates/agents/brain_gateway/outbound", default-features = false }
 broadcast = { path = "crates/platform/broadcast" }
 bulk_upload_types = { path = "crates/types/bulk_upload_types" }
 cache-core = { path = "crates/clients/cache-core" }

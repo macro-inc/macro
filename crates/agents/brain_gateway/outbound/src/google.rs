@@ -2,12 +2,12 @@
 
 use std::time::Duration;
 
-use axum::http::{HeaderMap, HeaderValue, header};
+use reqwest::header::{self, HeaderMap, HeaderValue};
 
-use crate::domain::STREAM_IDLE_TIMEOUT;
-use crate::domain::models::{BrainModel, Provider};
-use crate::domain::ports::{ProviderCall, ProviderWire, WireError, WireResponse};
-use crate::domain::request::Operation;
+use brain_gateway_core::STREAM_IDLE_TIMEOUT;
+use brain_gateway_core::models::{BrainModel, Provider};
+use brain_gateway_core::ports::{ProviderCall, ProviderWire, WireError, WireResponse};
+use brain_gateway_core::request::Operation;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Google's request id header.

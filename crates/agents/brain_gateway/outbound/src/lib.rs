@@ -1,12 +1,15 @@
+#![deny(missing_docs)]
+//! Part of `brain_gateway`: the outbound adapters behind the core's ports: storage, queues and external clients.
+//!
 //! One adapter per provider, each forwarding with Macro's key.
 
 pub mod google;
 pub mod openai;
 
-use axum::http::header;
 use futures::StreamExt;
+use reqwest::header;
 
-use crate::domain::ports::{WireError, WireResponse};
+use brain_gateway_core::ports::{WireError, WireResponse};
 
 /// The parts of a provider's answer the gateway passes on, and its body as
 /// a stream.

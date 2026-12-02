@@ -66,6 +66,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`bots/inbound`](bots/inbound/AGENTS.md) (package `bots_inbound`) | Part of `bots`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`bots/outbound`](bots/outbound/AGENTS.md) (package `bots_outbound`) | Part of `bots`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`brain_gateway`](brain_gateway/AGENTS.md) | Part of agent teammates: the harness routes a teammate's brain (Pi, in `@macro-inc/teammate`) calls for providers other than Anthropic, on Macro credits: `/brain/openai/v1/responses` and … |
+| [`brain_gateway/core`](brain_gateway/core/AGENTS.md) (package `brain_gateway_core`) | Part of `brain_gateway`: the domain: models, ports and services. No I/O. |
+| [`brain_gateway/inbound`](brain_gateway/inbound/AGENTS.md) (package `brain_gateway_inbound`) | Part of `brain_gateway`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`brain_gateway/outbound`](brain_gateway/outbound/AGENTS.md) (package `brain_gateway_outbound`) | Part of `brain_gateway`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`computer_screen`](computer_screen/AGENTS.md) | Computer screen frame and live-view storage for agent sessions. |
 | [`computer_screen/core`](computer_screen/core/AGENTS.md) (package `computer_screen_core`) | Part of `computer_screen`: the domain: models, ports and services. No I/O. |
 | [`computer_screen/outbound`](computer_screen/outbound/AGENTS.md) (package `computer_screen_outbound`) | Part of `computer_screen`: the outbound adapters behind the core's ports: storage, queues and external clients. |

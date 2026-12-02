@@ -16,11 +16,11 @@ use axum::{
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 use tracing::{Instrument, Span, field::Empty};
 
-use crate::domain::models::Provider;
-use crate::domain::ports::{BrainCallers, ProviderWire, ScreenNotices};
-use crate::domain::rejection::{Rejection, RejectionKind};
-use crate::domain::request::Target;
-use crate::domain::service::{BrainAnswer, BrainGateway, BrainRequest};
+use brain_gateway_core::models::Provider;
+use brain_gateway_core::ports::{BrainCallers, ProviderWire, ScreenNotices};
+use brain_gateway_core::rejection::{Rejection, RejectionKind};
+use brain_gateway_core::request::Target;
+use brain_gateway_core::service::{BrainAnswer, BrainGateway, BrainRequest};
 
 #[cfg(test)]
 mod test;
