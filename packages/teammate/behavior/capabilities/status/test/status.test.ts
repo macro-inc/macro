@@ -159,20 +159,15 @@ test('the structured line names the most telling signal, redacted and clamped', 
   expect(
     structuredLine(
       {
-        wakes: [
-          {
-            ...wake,
-            subgoal:
-              'Find the cheapest flight to Lisbon in March for two adults',
-          },
-        ],
+        wakes: [wake],
+        job: 'Find the cheapest flight to Lisbon in March for two adults',
       },
       guard
     )
   ).toBe('Working on find the cheapest flight to Lisbon');
   expect(
     structuredLine(
-      { wakes: [{ ...wake, subgoal: `Paste ${secret} into the form` }] },
+      { wakes: [wake], job: `Paste ${secret} into the form` },
       guard
     )
   ).toBe('Working on a task');
@@ -189,10 +184,7 @@ test('the structured line names the most telling signal, redacted and clamped', 
     structuredLine({ wakes: [wake], job: 'Reply\u0007 to the bell' }, guard)
   ).toBe('Working on a task');
   expect(
-    structuredLine(
-      { wakes: [{ ...wake, captcha: {}, subgoal: 'Sign up' }], job: 'Sign up' },
-      guard
-    )
+    structuredLine({ wakes: [{ ...wake, captcha: {} }], job: 'Sign up' }, guard)
   ).toBe('Solving a CAPTCHA');
 });
 
@@ -458,9 +450,9 @@ for (const [why, bad] of [
   test(`a model line with ${why} falls back to the structured line`, async () => {
     const r = rig({ watched: true, answer: bad });
     r.signals.started('w1', conversation);
-    r.signals.signal({ kind: 'subgoal', goal: 'Sign up for the conference' });
+    r.signals.signal({ kind: 'job', label: 'Sign up for the conference' });
     await r.settled();
-    // The subgoal came within 5 s of the first line: its own waits the gap.
+    // The job came within 5 s of the first line: its own waits the gap.
     await r.fire();
     expect(r.posts.map(({ line }) => line)).not.toContain(bad);
     expect(r.posts.at(-1)).toEqual({
@@ -475,7 +467,7 @@ for (const [why, bad] of [
 test('when the last wake ends, the line is idle; telemetry never carries a line or what it was written from', async () => {
   const r = rig({ watched: true });
   r.signals.started('w1', conversation);
-  r.signals.signal({ kind: 'subgoal', goal: 'Find the cheapest flight' });
+  r.signals.signal({ kind: 'job', label: 'Find the cheapest flight' });
   await r.settled();
   r.signals.ended('w1');
   await r.settled();
@@ -525,9 +517,9 @@ test('a script’s signal reaches the agent’s board over the relay, under its 
     trace: (_name, run) =>
       run({ set: () => undefined, traceparent: () => undefined }),
   });
-  await send({ kind: 'subgoal', goal: 'Find a page' });
+  await send({ kind: 'capability', name: 'solveCaptcha' });
   expect(told).toEqual([
-    { signal: { kind: 'subgoal', goal: 'Find a page' }, wake: 'w7' },
+    { signal: { kind: 'capability', name: 'solveCaptcha' }, wake: 'w7' },
   ]);
   expect(seen).toEqual([
     { url: 'http://127.0.0.1:4000/local/status/signal', key: 'capability' },
@@ -645,7 +637,7 @@ test('a line the harness refused goes up on the next refresh, without asking the
   r.clock.advance(6_000);
   r.answer.text = 'Booking the conference hotel';
   r.faults.refuse = { line: 'Booking the conference hotel' };
-  r.signals.signal({ kind: 'subgoal', goal: 'Book a hotel' });
+  r.signals.signal({ kind: 'job', label: 'Book a hotel' });
   await r.settled();
   expect(r.asked.length).toBe(2);
   expect(r.posts.at(-1)).toEqual({ line: null, kind: 'working' });
@@ -671,7 +663,7 @@ test('a structured line the harness refused is posted again on refresh, without 
   await r.settled();
   r.clock.advance(6_000);
   r.faults.refuse = { line: 'Working on book a hotel' };
-  r.signals.signal({ kind: 'subgoal', goal: 'Book a hotel' });
+  r.signals.signal({ kind: 'job', label: 'Book a hotel' });
   await r.settled();
   expect(r.asked.length).toBe(2);
   expect(r.posts.map(({ line }) => line)).not.toContain(
@@ -731,8 +723,8 @@ test('a change during a round runs another round after it', async () => {
     release = resolve;
   });
   r.signals.started('w1', conversation);
-  // The first round waits on its post; the subgoal comes meanwhile.
-  r.signals.signal({ kind: 'subgoal', goal: 'Book a hotel' });
+  // The first round waits on its post; the job comes meanwhile.
+  r.signals.signal({ kind: 'job', label: 'Book a hotel' });
   release();
   await r.settled();
   expect(r.posts.at(-1)).toEqual({
@@ -751,13 +743,16 @@ test('two wakes at once: each keeps its own signals, and the line follows what s
     request: 'Book the hotel',
     messages: [],
   });
-  r.signals.signal({ kind: 'subgoal', goal: 'Book a hotel' }, 'w2');
+  r.signals.signal(
+    { kind: 'captcha', phase: 'start', host: 'hotel.example' },
+    'w2'
+  );
   // A signal for a wake that isn't running is dropped.
   expect(r.signals.signal({ kind: 'desktop', action: 'type' }, 'w9')).toBe(
     false
   );
   await r.settled();
-  expect(r.posts.at(-1)?.line).toBe('Working on book a hotel');
+  expect(r.posts.at(-1)?.line).toBe('Solving a CAPTCHA');
   r.signals.ended('w2');
   await r.settled();
   expect(r.posts.at(-1)?.line).toBe('Replying to a message');
@@ -794,7 +789,7 @@ test('a stopping agent puts the idle line up, and nothing after it', async () =>
   await r.published.stop();
   expect(r.posts.at(-1)).toEqual({ line: 'Idle', kind: 'idle' });
   expect(live(r)).toEqual([]);
-  r.signals.signal({ kind: 'subgoal', goal: 'Book a hotel' });
+  r.signals.signal({ kind: 'job', label: 'Book a hotel' });
   expect(live(r)).toEqual([]);
   expect(r.posts.at(-1)).toEqual({ line: 'Idle', kind: 'idle' });
 });

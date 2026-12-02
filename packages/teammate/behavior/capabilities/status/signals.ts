@@ -21,8 +21,6 @@ export const StatusSignalSchema = z.discriminatedUnion('kind', [
     phase: z.enum(['start', 'end']),
     host: z.string().optional(),
   }),
-  /** A browser subgoal's goal text. */
-  z.object({ kind: z.literal('subgoal'), goal: z.string() }),
 ]);
 
 export type StatusSignal = z.infer<typeof StatusSignalSchema>;
@@ -52,7 +50,6 @@ export type WakeView = {
   readonly capabilities: readonly string[];
   readonly desktop?: string;
   readonly captcha?: { readonly host?: string };
-  readonly subgoal?: string;
 };
 
 export type View = {
@@ -91,8 +88,8 @@ export type Board = {
 
 /**
  * What the line depends on, coarsely: which wakes run, on which events,
- * what job, which capabilities, whether the desktop is in use, the CAPTCHA
- * and the subgoal. A new desktop action alone isn't a change, or a busy
+ * what job, which capabilities, whether the desktop is in use and the
+ * CAPTCHA. A new desktop action alone isn't a change, or a busy
  * desktop would recompose the line every few seconds.
  */
 const keyOf = (
@@ -107,7 +104,6 @@ const keyOf = (
       [...wake.capabilities].sort(),
       wake.desktop !== undefined,
       wake.captcha?.host ?? (wake.captcha === undefined ? null : ''),
-      wake.subgoal ?? null,
     ]),
   });
 
@@ -181,10 +177,6 @@ export const board = ({
           const { captcha: _, ...rest } = wake;
           return rest;
         })
-        .with(
-          { kind: 'subgoal' },
-          ({ goal }): WakeView => ({ ...wake, subgoal: goal })
-        )
         .exhaustive();
       wakes.set(wake.id, next);
       settle();

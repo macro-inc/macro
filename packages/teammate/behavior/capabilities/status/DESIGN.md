@@ -7,7 +7,7 @@ it out (`POST /brain/status`); this area decides what it says.
 ```
 wake start/end, tool calls (agent/claude.ts WakeStatus) ─┐
 job label (events/handlers/later.ts runJob)              ├─ board (signals.ts) ─ publisher (publisher.ts)
-captcha start/end, subgoals: context.status.signal ──────┘     │ POST {brain}/status {line|null, kind}
+captcha start/end: context.status.signal ────────────────┘     │ POST {brain}/status {line|null, kind}
    in a script's process: relay POST /local/status/signal      │ POST {brain}/anthropic/v1/messages (Haiku 4.5)
 ```
 
@@ -20,10 +20,8 @@ captcha start/end, subgoals: context.status.signal ──────┘     │
 
 - **Signals are structured and free.** Names and kinds only: a capability a script imports (from its
   import specifiers against the catalog, never its arguments), a desktop tool's name, a CAPTCHA's
-  host, a job's label, a subgoal's goal (already sanitized by its sender). A wake's end clears its
-  own signals; with no wake running the line is idle.
-- **`subgoal` is sent by the browser's `runSubgoal`** (in flight, not yet on main), as
-  `context.status.signal({ kind: 'subgoal', goal })`; until it lands nothing sends it.
+  host, a job's label. A wake's end clears its own signals; with no wake running the line is idle.
+  The browser's `runSubgoal` adds its own signal kind when it lands.
 - **One board, in the agent's process.** A script's process has no board: `signal` posts to the
   relay's `/local/status/signal` with the wake id it was started with (`MUPPET_WAKE_ID`), fire and
   forget, one after another so a solve's end never overtakes its start; with no wake id it sends
@@ -33,7 +31,7 @@ captcha start/end, subgoals: context.status.signal ──────┘     │
 - **A model only when it pays.** Every round tells the harness the current line (or, when the line
   shown is of older signals, only asks who watches: `line: null`). Only when someone watches (the
   screen or a DM), the signals changed since the last model line, and that line is 5 s old is
-  Haiku asked. Unwatched, the structured line ("Solving a CAPTCHA", "Working on <goal>") is the
+  Haiku asked. Unwatched, the structured line ("Solving a CAPTCHA", "Working on <job>") is the
   line. A new desktop action alone is not a change, or a busy desktop would recompose constantly.
   The decided line is kept with its revision, so one whose post failed goes up on the next round
   without asking the model again.

@@ -195,7 +195,6 @@ test('side models', () => {
             capabilities: ['solveCaptcha'],
             desktop: 'left_click',
             captcha: { host: 'conference.example' },
-            subgoal: 'Fill in the registration form',
           },
         ],
       },

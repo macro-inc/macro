@@ -281,8 +281,7 @@ exports[`side models: status line, facts 1`] = `
   - A message: Can you sign me up for the conference?
   - Using: solve captcha
   - On the desktop: left click
-  - Solving a CAPTCHA on conference.example
-  - Goal in the browser: Fill in the registration form"
+  - Solving a CAPTCHA on conference.example"
 `;
 
 exports[`side models: join a call 1`] = `

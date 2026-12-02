@@ -179,8 +179,7 @@ export const publisher = (ports: PublisherPorts): Publisher => {
             count +
             wake.capabilities.length +
             (wake.desktop === undefined ? 0 : 1) +
-            (wake.captcha === undefined ? 0 : 1) +
-            (wake.subgoal === undefined ? 0 : 1),
+            (wake.captcha === undefined ? 0 : 1),
           view.job === undefined ? 0 : 1
         )
       );

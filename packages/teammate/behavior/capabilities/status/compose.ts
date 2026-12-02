@@ -172,9 +172,6 @@ export const structuredLine = (
   const latestWith = <Key extends keyof WakeView>(key: Key) =>
     newestFirst.find((wake) => wake[key] !== undefined);
   if (latestWith('captcha') !== undefined) return 'Solving a CAPTCHA';
-  const goal = latestWith('subgoal')?.subgoal;
-  if (goal !== undefined)
-    return clampLine(`Working on ${subject(goal, guard)}`);
   if (view.job !== undefined)
     return clampLine(`Working on ${subject(view.job, guard)}`);
   if (latestWith('desktop') !== undefined) return 'Using the desktop';
@@ -228,9 +225,6 @@ export const statusFacts = (
         : [
             `  - Solving a CAPTCHA${wake.captcha.host === undefined ? '' : ` on ${clean(wake.captcha.host, 100)}`}`,
           ]),
-      ...(wake.subgoal === undefined
-        ? []
-        : [`  - Goal in the browser: ${clean(wake.subgoal, 200)}`]),
     ]),
   ];
   return fill(factsText, { facts: lines.join('\n') });
