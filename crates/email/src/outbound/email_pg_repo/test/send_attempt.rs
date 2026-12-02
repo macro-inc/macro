@@ -7,6 +7,7 @@ use crate::domain::{
 mod deferred_deletion;
 mod independent_outbox;
 mod lock_timeouts;
+mod pending_send_changes;
 mod preparation_cancel;
 mod provider_deletion;
 mod provider_draft_trash;

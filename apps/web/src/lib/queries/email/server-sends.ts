@@ -1,5 +1,11 @@
 import { anyAbortSignal } from '@core/util/abort-signal';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { WebsocketEvent } from '@macro-inc/collaboration/websocket';
+import {
+  type ConnectionGatewayWebsocket,
+  type FromWebsocketMessage,
+  ws,
+} from '@service-connection/websocket';
 import { readPendingEmailSends } from '@service-storage/email-send';
 import type { PendingEmailSendsQuery } from '@service-storage/graphql/generated/graphql';
 import { createSignal } from 'solid-js';
@@ -36,28 +42,29 @@ export const loadMoreServerEmailSends = async () => {
 };
 
 const MOVING_POLL_MS = 10_000;
-/** How soon an idle, visible tab learns of a send from another device. */
-const IDLE_POLL_MS = 60_000;
+const MAX_TIMER_MS = 2_147_483_647;
 
-/**
- * A failed send waits on a person and a send due later on its time. An
- * unconfirmed one is reconciled by the server but can stay listed for good, so
- * it keeps the idle pace too.
- */
-function isMoving(row: ServerEmailSend, now: number) {
-  const { status, sendTime } = row.attempt;
-  if (status === 'SENDING' || status === 'SENT') return true;
-  if (status !== 'ACCEPTED') return false;
-  return !sendTime || !(Date.parse(sendTime) > now + IDLE_POLL_MS);
+function fallbackDelay(rows: ServerEmailSend[], now: number) {
+  let delay = Infinity;
+  for (const { attempt } of rows) {
+    if (attempt.status === 'SENDING') {
+      delay = Math.min(delay, MOVING_POLL_MS);
+      continue;
+    }
+    if (attempt.status !== 'ACCEPTED') continue;
+
+    const dueAt = attempt.sendTime ? Date.parse(attempt.sendTime) : now;
+    const untilDue = Number.isFinite(dueAt) ? dueAt - now : 0;
+    delay = Math.min(delay, untilDue > 0 ? untilDue : MOVING_POLL_MS);
+  }
+  return delay;
 }
 
 /** Shared by the app shell, composers and status panel; never grants send authority. */
 function createServerSendObserver(accountId: string) {
   let disposed = false;
-  let moving = false;
-  let failed = false;
+  let needsRefresh = false;
   let journalRead = 0;
-  // Unknown until the journal is read, so the first reads keep the fast pace.
   let localSends: number | undefined;
   let pages = 1;
   let running: Promise<void> | undefined;
@@ -66,7 +73,11 @@ function createServerSendObserver(accountId: string) {
   let controller: AbortController | undefined;
   async function load() {
     try {
-      if (navigator.onLine === false) return;
+      if (navigator.onLine === false) {
+        needsRefresh = true;
+        return;
+      }
+      needsRefresh = false;
       controller = new AbortController();
       const signal = anyAbortSignal([
         controller.signal,
@@ -83,27 +94,18 @@ function createServerSendObserver(accountId: string) {
         if (!after) break;
       }
       if (disposed) return;
-      const now = Date.now();
-      moving = [...collected.values()].some((row) => isMoving(row, now));
       setServerEmailSends([...collected.values()]);
       setHasMore(!!after);
       setError(undefined);
-      failed = false;
     } catch {
-      failed = true;
+      needsRefresh = true;
       if (!disposed)
         setError(
           'Could not refresh server delivery status. Previously confirmed sends are preserved.'
         );
     } finally {
       running = undefined;
-      // A hidden tab reads again when it is shown, not on a timer.
-      if (!disposed && document.visibilityState === 'visible')
-        timer = setTimeout(
-          wake,
-          moving || failed || localSends !== 0 ? MOVING_POLL_MS : IDLE_POLL_MS
-        );
-      if (!disposed && localSends === undefined) journalChanged();
+      scheduleFallback();
     }
   }
   /** Resolves after a read that started after this call, so callers see their change. */
@@ -125,9 +127,45 @@ function createServerSendObserver(accountId: string) {
   const wake = () => {
     if (!running) fireAndForget(refresh(), 'email-server-sends');
   };
+  function scheduleFallback() {
+    if (timer !== undefined) clearTimeout(timer);
+    if (
+      disposed ||
+      running ||
+      document.visibilityState !== 'visible' ||
+      navigator.onLine === false
+    ) {
+      return;
+    }
+
+    const delay = fallbackDelay(serverEmailSends(), Date.now());
+    if (!Number.isFinite(delay)) return;
+    if (delay > MAX_TIMER_MS) {
+      timer = setTimeout(scheduleFallback, MAX_TIMER_MS);
+    } else {
+      timer = setTimeout(wake, delay);
+    }
+  }
+
+  const scheduleRefresh = () => {
+    if (document.visibilityState !== 'visible' || navigator.onLine === false) {
+      needsRefresh = true;
+      return;
+    }
+    fireAndForget(refresh(), 'email-server-sends');
+  };
+  const onGatewayMessage = (
+    _socket: ConnectionGatewayWebsocket,
+    event: MessageEvent<FromWebsocketMessage>
+  ) => {
+    if (event.data?.type === 'pending_email_sends_changed') scheduleRefresh();
+  };
   const visible = () => {
-    if (document.visibilityState === 'visible') wake();
-    else if (timer !== undefined) clearTimeout(timer);
+    if (document.visibilityState === 'visible' && needsRefresh) {
+      scheduleRefresh();
+    } else {
+      scheduleFallback();
+    }
   };
   /** Sends queued by any tab of this browser; drafts share the journal and are ignored. */
   async function readLocalSends() {
@@ -143,16 +181,16 @@ function createServerSendObserver(accountId: string) {
     localSends = count;
     // The sign-in read is already under way, and showing a hidden tab reads.
     // A read already in flight may predate the change, so one more follows it.
-    if ((!first || count !== 0) && document.visibilityState === 'visible')
-      fireAndForget(refresh(), 'email-server-sends');
+    if (!first || count !== 0) scheduleRefresh();
   }
   const journalChanged = () =>
     fireAndForget(readLocalSends(), 'email-server-sends');
   const stopWatchingJournal = watchEmailSends(journalChanged);
-  window.addEventListener('online', wake);
+  ws.addEventListener(WebsocketEvent.Message, onGatewayMessage);
+  ws.addEventListener(WebsocketEvent.Open, scheduleRefresh);
   document.addEventListener('visibilitychange', visible);
   journalChanged();
-  wake();
+  scheduleRefresh();
   return {
     refresh,
     async more() {
@@ -164,7 +202,8 @@ function createServerSendObserver(accountId: string) {
       controller?.abort();
       if (timer !== undefined) clearTimeout(timer);
       stopWatchingJournal();
-      window.removeEventListener('online', wake);
+      ws.removeEventListener(WebsocketEvent.Message, onGatewayMessage);
+      ws.removeEventListener(WebsocketEvent.Open, scheduleRefresh);
       document.removeEventListener('visibilitychange', visible);
     },
   };
