@@ -1111,6 +1111,87 @@ async fn an_app_connected_from_a_card_before_someone_elses_turn_acts_for_nobody(
     assert!(prompter.acting_user().is_none());
 }
 
+/// Somebody else's turn offered the card and the owner prompted after it:
+/// connecting continues what that person asked, so it acts for nobody,
+/// even though the owner prompted last.
+#[tokio::test]
+async fn an_app_connected_from_someone_elses_card_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, "Here are your tasks.").await;
+    turns.settled(id).await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        forward_message("connect confluence for me"),
+        4,
+        ASKS_FOR_CONFLUENCE,
+    )
+    .await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        owners_prompt("thanks"),
+        5,
+        "Glad to help.",
+    )
+    .await;
+    assert_eq!(
+        repo.turn_prompter(id).await.unwrap().unwrap().acting_user(),
+        Some(&sender()),
+        "the owner prompted last"
+    );
+    app_connected(&outbox, id).await;
+    let prompter = woken_prompter(&service, &repo, &container, id, 6).await;
+    assert_eq!(
+        prompter.kind,
+        agent_session::domain::model::PrompterKind::System
+    );
+    assert!(prompter.acting_user().is_none());
+}
+
+/// A system turn between the owner's card and their latest turn: nobody
+/// typed it, so the card no longer continues only the owner's own work and
+/// the continuation acts for nobody.
+#[tokio::test]
+async fn an_app_connected_from_a_card_before_a_system_turn_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    event(&outbox, id, "import", true).await;
+    let woken = woken_prompter(&service, &repo, &container, id, 4).await;
+    assert_eq!(
+        woken.kind,
+        agent_session::domain::model::PrompterKind::System
+    );
+    answers(&container, "The import is planned.").await;
+    turns.settled(id).await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        owners_prompt("and now?"),
+        5,
+        "Nothing else yet.",
+    )
+    .await;
+    app_connected(&outbox, id).await;
+    let prompter = woken_prompter(&service, &repo, &container, id, 6).await;
+    assert_eq!(
+        prompter.kind,
+        agent_session::domain::model::PrompterKind::System
+    );
+    assert!(prompter.acting_user().is_none());
+}
+
 /// No turn of the owner's offered the connected app's button: the turn that
 /// asked for it, if any, is not theirs, so the continuation acts for nobody.
 #[tokio::test]

@@ -172,3 +172,38 @@ fn recorded_turns_is_empty_for_an_action_never_prompted() {
         .collect();
     assert!(recorded_turns(entries, AgentActionId::mint()).is_empty());
 }
+
+/// A system turn's prompt is logged as a notification: it reads as a system
+/// turn whoever the log names beside it.
+#[test]
+fn recorded_turns_marks_a_notification_prompt_as_a_system_turn() {
+    let session = AgentSessionId::new();
+    let action = AgentActionId::mint();
+    let log = format!(
+        r#"{{"direction":"to_runtime","content":{{"type":"acp","jsonrpc":"2.0","id":"{action}","method":"session/prompt","params":{{"sessionId":"s1","prompt":[]}}}}}}"#
+    );
+    let owner = macro_user_id::user_id::MacroUserIdStr::try_from_email("eric@example.com").unwrap();
+    let entries = agent_fold::testing::parse_log_as(session, &log)
+        .into_iter()
+        .map(|mut entry| {
+            entry.user_id = Some(owner.clone());
+            if let Message::ToRuntime(prompt) = entry.content {
+                entry.content = Message::Notification(prompt);
+            }
+            StoredAgentSessionLog {
+                id: macro_uuid::generate_uuid_v7(),
+                created_at: chrono::Utc::now(),
+                entry,
+            }
+        })
+        .collect();
+    assert_eq!(
+        recorded_turns(entries, action),
+        vec![RecordedTurn {
+            action,
+            actor: Some(owner),
+            system: true,
+            last_text: None,
+        }]
+    );
+}

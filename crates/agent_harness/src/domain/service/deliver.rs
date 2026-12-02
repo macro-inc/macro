@@ -434,14 +434,21 @@ where
             .sessions
             .recorded_turns(session_id, previous.action_id)
             .await?;
-        for turn in turns.iter().rev() {
+        // Walks the whole log on purpose: a card offered any number of the
+        // owner's turns ago still continues their own work.
+        let mut decided = "not_offered";
+        for (walked, turn) in turns.iter().rev().enumerate() {
             // The latest turn's authority is its recorded prompter, checked
             // above; an older one counts only when it was prompted for the
             // owner, never a system turn.
-            let owners = turn.action == previous.action_id
-                || (!turn.system && turn.actor.as_ref() == Some(owner));
-            if !owners {
-                return Ok(None);
+            let latest = turn.action == previous.action_id;
+            if !latest && turn.system {
+                decided = "system_turn";
+                break;
+            }
+            if !latest && turn.actor.as_ref() != Some(owner) {
+                decided = "other_prompter";
+                break;
             }
             let offered = turn
                 .last_text
@@ -450,9 +457,11 @@ where
                 .unwrap_or_default();
             unoffered.retain(|app| !offered.iter().any(|button| button == app));
             if unoffered.is_empty() {
+                tracing::info!(%session_id, turns_walked = walked + 1, "app.connected continues the owner's turn");
                 return Ok(Some(owner.clone()));
             }
         }
+        tracing::info!(%session_id, reason = decided, "app.connected continuation acts for nobody");
         Ok(None)
     }
 
