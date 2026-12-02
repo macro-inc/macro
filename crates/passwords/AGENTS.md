@@ -145,15 +145,22 @@ metadata revision, so losing a lease cannot restore stale grants or TOTP pointer
 
 - Agents authenticate with their own user API key (`CredentialOrigin::UserApiKey`
   only) and an untrusted `X-Macro-Agent-Session-Id` UUIDv7 wake. Admission order:
-  both `enable-passwords-v1` and `enable-agent-vault` in the agent's own per-user
-  snapshot, never its owner's (off, missing or failed → `404`), then
-  `AgentDirectory` (`403 invalid_agent`), wake (`400 invalid_session_attribution`),
-  provider configuration presence (`503`), and only then catalog, policy, kind and
-  provider I/O. Authority is rechecked after provider reads (disclosure, codes and an
-  update's own read); writes are authorized when staged and are not retroactive. Body
+  `AgentDirectory` lookup (unknown caller → `404`, failed lookup → `503`), then
+  both `enable-passwords-v1` and `enable-agent-vault` in the per-user snapshot of
+  the agent's responsible human, never the agent's own, because rollout targeting
+  never matches an agent account (off, missing or failed → `404`), then directory
+  admission: enabled, live computer, path team (`403 invalid_agent`), wake
+  (`400 invalid_session_attribution`), provider configuration presence (`503`),
+  and only then catalog, policy, kind and provider I/O. An unknown caller and a
+  disabled rollout share the `404`, so a non-agent learns nothing about rollout.
+  Authority is rechecked after provider reads (disclosure, codes and an update's
+  own read); writes are authorized when staged and are not retroactive. Body
   errors surface only after admission.
-- Composition wires `NoAgents`, which admits nobody, until the agent platform
-  supplies the authoritative directory adapter.
+- The directory is `team_agents` admission, composed in document_storage_service
+  (`outbound/agent_directory.rs`): an admitted agent teammate is enabled with a
+  live computer, on its own team, owned by its creator or, once the creator's
+  account is deleted, its team's owner (as the teammates rollout); a failed
+  read is `Unavailable` (`503`), never admission.
 - Human review routes require the reviewer's own snapshot of both keys; request
   event delivery, like the other vault jobs, evaluates no flags.
 - Use requires `G && (C || A)`: a current Agent grant, plus creator attribution or
@@ -191,9 +198,9 @@ those tags and a code-mode catalog entry.
 
 - **Prerequisites:** the agent's own user API key (code-mode credentials,
   `MacroApiJwt` or `ScopedMacroApiJwt`, are refused); `enable-passwords-v1` and
-  `enable-agent-vault` on the agent's own account; an `AgentDirectory` that admits
-  it (composition wires `NoAgents`, so today nobody is); and a fresh UUIDv7 wake
-  per wake, never reused.
+  `enable-agent-vault` on its responsible human's account; admission as an agent
+  teammate (`team_agents`: its team, a human who answers for it, a live
+  computer); and a fresh UUIDv7 wake per wake, never reused.
 - **Vault first:** on a sign-in wall or a missing credential, `vault.search(query)`
   before asking a person. It lists team-shared items, items granted to the agent and
   items it created, metadata only. An item neither shared with the team nor granted to

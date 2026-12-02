@@ -1,11 +1,13 @@
 //! `Preview cloud storage pulumi stack`: `pulumi preview` for one service's
-//! stack, commenting on the PR when given a token.
+//! stack, commenting on the PR when given a token. It runs from the caller's
+//! checkout (`reusable_preview_service`), which needs one before it can call a
+//! local action at all.
 
 use gh_workflow::expr::typed::{Str, input};
-use gh_workflow::{ActionInput, CompositeAction, ZizmorRule};
+use gh_workflow::{ActionInput, CompositeAction};
 
 use super::cloud_storage_pulumi::{
-    CHECK_LAMBDAS, build_lambdas, check_lambdas, checkout, configure_aws_credentials,
+    CHECK_LAMBDAS, build_lambdas, check_lambdas, configure_aws_credentials,
     install_infra_dependencies, login_to_ecr, pulumi, pulumi_step, setup_bun,
 };
 use crate::workflows::actions::DockerSetupBuildxAction;
@@ -20,10 +22,6 @@ pub fn preview_cloud_storage_pulumi() -> CompositeAction {
     .add_input(
         "use-docker",
         ActionInput::optional("Whether to setup docker", "true"),
-    )
-    .add_input(
-        "use-lfs",
-        ActionInput::optional("Whether to checkout LFS content", "false"),
     )
     .add_input(
         "environment",
@@ -64,10 +62,6 @@ pub fn preview_cloud_storage_pulumi() -> CompositeAction {
             "",
         ),
     )
-    .add_step(checkout().zizmor_ignore(
-        ZizmorRule::Artipacked,
-        "Pulumi programs and builds run after the checkout",
-    ))
     .add_step(check_lambdas("Check Lambda config", has_service()))
     .add_step(build_lambdas(
         "Build Lambda artifacts for preview",
