@@ -25,5 +25,5 @@ export function cardBrandName(brand: CardBrand): string | undefined {
     .with('unionpay', () => 'UnionPay')
     .with('eftpos_au', () => 'eftpos')
     .with('unknown', () => undefined)
-    .exhaustive(() => undefined);
+    .exhaustive();
 }
