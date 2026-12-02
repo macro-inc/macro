@@ -275,7 +275,7 @@ pub struct ComputerPurchase {
 /// The coarse status of an agent's computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComputerState {
-    /// The charge is being confirmed.
+    /// Reserved, not yet a computer.
     Purchasing,
     /// Being created, booted or connected for the first time.
     SettingUp,
@@ -324,9 +324,9 @@ impl TeamAgentStatus {
 
 /// How long an invited agent may have no computer before its invite counts
 /// as dead. The invite reserves the computer in the request that made the
-/// account, and the slowest step it waits on, the charge, hands over to a
-/// worker after `hosted_runtimes::domain::lifecycle::CHARGE_TAKEOVER` (two
-/// minutes); this leaves ample room past that.
+/// account and converts the reservation at once; a reservation the request
+/// didn't convert is converted by the confirm worker within minutes, and this
+/// leaves ample room past that.
 pub const ORPHANED_INVITE_AFTER: chrono::Duration = chrono::Duration::minutes(10);
 
 /// Why an invite was refused or failed. Its snake_case variant name is the
@@ -358,19 +358,15 @@ pub enum TeamAgentError {
     /// The caller is not on a team that can have agent teammates.
     #[error("agent teammates aren't available for this account yet")]
     NotEnabled,
-    /// The computer can't be bought (sold out, no subscription, no fleet,
-    /// billing refused). The message is safe for clients.
+    /// The computer can't be had (no subscription, a trial, no fleet). The
+    /// message is safe for clients.
     #[error("the computer can't be bought: {0}")]
     ComputerUnavailable(String),
-    /// No host has room for a computer, checked before any charge; nothing
-    /// was created or charged.
+    /// No host has room for a computer; nothing was created.
     #[error("there's no room for a computer right now")]
     NoRoom,
-    /// The card was declined; nothing was created or charged.
-    #[error("the card was declined")]
-    PaymentDeclined,
-    /// The workspace repository could not be created; nothing was charged.
-    #[error("the workspace repository could not be created; nothing was charged")]
+    /// The workspace repository could not be created; nothing was bought.
+    #[error("the workspace repository could not be created; no computer was set up")]
     RepoUnavailable(rootcause::Report),
     /// The agent's computer purchase is still confirming; try again once it
     /// settles.

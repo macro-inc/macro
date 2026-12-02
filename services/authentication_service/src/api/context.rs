@@ -111,7 +111,6 @@ pub(crate) type AiBillingServiceType = ai_billing::domain::BillingServiceImpl<
 pub(crate) type StripePlanGatewayType = crate::outbound::subscription_plan::StripePlanGateway<
     teams::outbound::customer_repo::CustomerRepositoryImpl,
     teams::outbound::team_repo::TeamRepositoryImpl,
-    hosted_runtimes::outbound::pg::PgComputerRepo,
 >;
 
 pub(crate) type SubscriptionStatusServiceType =
@@ -190,10 +189,10 @@ pub(crate) type GithubLinkServiceType = GithubLinkServiceImpl<
 
 pub(crate) type EntityAccessServiceType = EntityAccessServiceImpl<PgAccessRepository>;
 
-/// Buys and manages Macro computers on team subscriptions.
+/// Gives paying teams Macro computers and manages them.
 pub(crate) type ComputerServiceType = hosted_runtimes::domain::service::ComputerService<
     hosted_runtimes::outbound::pg::PgComputerRepo,
-    crate::outbound::computer_billing::TeamComputerBilling<TeamsServiceType>,
+    crate::outbound::paid_plan::TeamPaidPlan<TeamsServiceType>,
     hosted_runtimes::domain::service::SystemClock,
     hosted_runtimes::outbound::pg::PgComputerRepo,
 >;
@@ -227,10 +226,9 @@ pub(crate) type TeamAgentsServiceType = team_agents::domain::service::TeamAgentS
     team_agents::outbound::agent_git_repos::AgentGitRepos,
     team_agents::outbound::hosted_runtimes_computers::HostedRuntimesComputers<
         hosted_runtimes::outbound::pg::PgComputerRepo,
-        crate::outbound::computer_billing::TeamComputerBilling<TeamsServiceType>,
+        crate::outbound::paid_plan::TeamPaidPlan<TeamsServiceType>,
         hosted_runtimes::domain::service::SystemClock,
         hosted_runtimes::outbound::pg::PgComputerRepo,
-        hosted_runtimes::domain::ports::NoComps,
         hosted_runtimes::outbound::pg::PgComputerRepo,
     >,
     agent_credentials::rollout::PgAgentCreators,
@@ -345,9 +343,7 @@ pub(crate) struct ApiContext {
     pub event_broker: AuthenticationEventBroker,
     /// The stripe price ids for each paid plan's seat
     pub stripe_prices: crate::api::user::stripe::StripePrices,
-    /// The Stripe prices Macro computers bill at.
-    pub computer_prices: crate::domain::computer_billing::ComputerPrices,
-    /// Buys and manages Macro computers; also runs their billing effects.
+    /// Gives paying teams Macro computers and manages them.
     pub computer_service: Arc<ComputerServiceType>,
     /// Stores verified Stripe events for the inbox's consumers to apply.
     pub stripe_inbox: Arc<StripeInboxType>,

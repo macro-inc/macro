@@ -9,20 +9,14 @@ use std::{
 mod test;
 
 mod billing;
-mod item_changes;
 mod subscription_items;
-use subscription_items::{cadence, item_quantity_updates, update_error};
-mod computer_items;
-mod computer_refunds;
-mod payment_terms;
+use subscription_items::cadence;
 mod personal_plans;
-pub use computer_items::{
-    COMPUTER_ID_KEY, item_computer_id, item_computer_uuid, list_subscription_items,
-};
+mod subscription_terms;
+pub use subscription_items::list_subscription_items;
 mod stripe_calls;
 mod subscription_error;
-use computer_items::ComputerItem;
-use stripe_calls::{CatalogPrices, stripe_span, traced};
+use stripe_calls::{stripe_span, traced};
 use subscription_error::SubscriptionDataError;
 
 use anyhow::Context;
@@ -32,10 +26,8 @@ use stripe::{UpdateSubscription, UpdateSubscriptionItems};
 use crate::domain::{
     customer_repo::CustomerRepository,
     model::{
-        BillingCadence, ComputerPurchaseCredit, CustomerError, ItemChangeSettlement,
-        ItemChangeStatus, ItemProration, ItemQuantityChange, ItemRemoval, PaymentTerms, PriceInfo,
-        ProratedCharge, ScheduledSeatPlan, SeatDowngrade, SeatPlan, SeatPrices,
-        SubscriptionItemView, SubscriptionTerms,
+        BillingCadence, CustomerError, ScheduledSeatPlan, SeatDowngrade, SeatPlan, SeatPrices,
+        SubscriptionTerms,
     },
 };
 
@@ -50,21 +42,6 @@ pub struct CustomerRepositoryImpl {
     pool: sqlx::PgPool,
     team_locks: sqlx::PgPool,
     subscription_locks: sqlx::PgPool,
-    /// Catalog prices read once per process.
-    catalog_prices: CatalogPrices,
-}
-
-/// How an item update is sent beyond the items themselves.
-#[derive(Default)]
-struct ItemUpdateOptions<'a> {
-    /// Journals the request and marks the provider object with this key,
-    /// also sent as Stripe's idempotency key, so a retry applies once.
-    idempotency_key: Option<&'a str>,
-    /// Fail the update when its invoice cannot be paid, instead of leaving
-    /// the subscription past due.
-    error_if_incomplete: bool,
-    /// Seat changes always invoice their proration.
-    proration: ItemProration,
 }
 
 /// One plan's seat item on a subscription.
@@ -134,7 +111,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
         plan: SeatPlan,
         amount: u64,
     ) -> Result<(), CustomerError> {
-        let _billing = self.subscription_guard(subscription_id, None).await?;
+        let _billing = self.subscription_guard(subscription_id).await?;
         let items = self.get_seat_items(subscription_id).await?;
         let existing = items.by_plan.get(&plan);
         let quantity = existing
@@ -143,8 +120,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
             .context("seat count overflow")?;
         let update = self.seat_item_update(plan, existing, quantity, items.cadence)?;
 
-        self.update_items(subscription_id, vec![update], ItemUpdateOptions::default())
-            .await
+        self.update_items(subscription_id, vec![update]).await
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -154,7 +130,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
         plan: SeatPlan,
         amount: u64,
     ) -> Result<(), CustomerError> {
-        let _billing = self.subscription_guard(subscription_id, None).await?;
+        let _billing = self.subscription_guard(subscription_id).await?;
         let items = self.get_seat_items(subscription_id).await?;
         let Some(existing) = items.by_plan.get(&plan) else {
             return Err(CustomerError::NoMatchingLineItem);
@@ -168,8 +144,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
         }
         let update = self.seat_item_update(plan, Some(existing), quantity, items.cadence)?;
 
-        self.update_items(subscription_id, vec![update], ItemUpdateOptions::default())
-            .await
+        self.update_items(subscription_id, vec![update]).await
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -192,7 +167,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
         plan: SeatPlan,
         quantity: u64,
     ) -> Result<(), CustomerError> {
-        let _billing = self.subscription_guard(subscription_id, None).await?;
+        let _billing = self.subscription_guard(subscription_id).await?;
         let items = self.get_seat_items(subscription_id).await?;
         let existing = items.by_plan.get(&plan);
         if existing.map_or(0, |item| item.quantity) == quantity {
@@ -200,8 +175,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
         }
         let update = self.seat_item_update(plan, existing, quantity, items.cadence)?;
 
-        self.update_items(subscription_id, vec![update], ItemUpdateOptions::default())
-            .await
+        self.update_items(subscription_id, vec![update]).await
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -214,7 +188,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
         if from == to {
             return Ok(());
         }
-        let _billing = self.subscription_guard(subscription_id, None).await?;
+        let _billing = self.subscription_guard(subscription_id).await?;
         let items = self.get_seat_items(subscription_id).await?;
         let Some(source) = items.by_plan.get(&from) else {
             return Err(CustomerError::NoMatchingLineItem);
@@ -239,8 +213,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
             target_update,
         ];
 
-        self.update_items(subscription_id, updates, ItemUpdateOptions::default())
-            .await
+        self.update_items(subscription_id, updates).await
     }
 
     async fn schedule_seat_plan(
@@ -254,14 +227,14 @@ impl CustomerRepository for CustomerRepositoryImpl {
         {
             return Err(CustomerError::PlanUnavailable(downgrade.to));
         }
-        let _billing = self.subscription_guard(id, None).await?;
+        let _billing = self.subscription_guard(id).await?;
         let subscription = stripe::Subscription::retrieve(&self.client, id, &[])
             .await
             .map_err(storage)?;
         if let Some(downgrade) = downgrade {
             // The renewal phase bills the target plan, so it must be sold at
             // the subscription's interval (Premium has no annual price).
-            let cadence = payment_terms::terms_of(&subscription)?.interval;
+            let cadence = subscription_terms::terms_of(&subscription)?.interval;
             self.seat_prices.price_id(downgrade.to, cadence)?;
         }
         let existing = if let Some(id) = subscription.schedule.as_ref().map(|s| s.id()) {
@@ -318,7 +291,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
             }
         };
         let current = phase_parameters(current_phase(&schedule, &subscription)?)?;
-        self.write_schedule(&schedule, &subscription, current, pending, "none", None)
+        self.write_schedule(&schedule, &subscription, current, pending, "none")
             .await
     }
 
@@ -328,7 +301,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
         plan: SeatPlan,
         end_trial: bool,
     ) -> Result<(), CustomerError> {
-        let _billing = self.subscription_guard(id, None).await?;
+        let _billing = self.subscription_guard(id).await?;
         let subscription = stripe::Subscription::retrieve(&self.client, id, &[])
             .await
             .map_err(storage)?;
@@ -353,7 +326,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
             })
             .ok_or(CustomerError::NoMatchingLineItem)?;
         let end_trial = end_trial && subscription.status == stripe::SubscriptionStatus::Trialing;
-        let cadence = payment_terms::terms_of(&subscription)?.interval;
+        let cadence = subscription_terms::terms_of(&subscription)?.interval;
         let price = self.seat_prices.price_id(plan, cadence)?.to_string();
         let mut params = UpdateSubscription {
             items: Some(vec![UpdateSubscriptionItems { id: Some(item.id.to_string()), price: Some(price), ..Default::default() }]),
@@ -400,7 +373,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
         &self,
         id: &stripe::SubscriptionId,
     ) -> Result<(), CustomerError> {
-        let _billing = self.subscription_guard(id, None).await?;
+        let _billing = self.subscription_guard(id).await?;
         let params = stripe::UpdateSubscription {
             metadata: Some(HashMap::from([(APPLIED_KEY.to_string(), String::new())])),
             ..Default::default()
@@ -409,119 +382,6 @@ impl CustomerRepository for CustomerRepositoryImpl {
             .await
             .map_err(storage)?;
         Ok(())
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn replay_item_change(&self, idempotency_key: &str) -> Result<bool, CustomerError> {
-        CustomerRepositoryImpl::replay_item_change(self, idempotency_key).await
-    }
-
-    async fn change_item_quantities(
-        &self,
-        subscription_id: &stripe::SubscriptionId,
-        changes: Vec<ItemQuantityChange>,
-        proration: ItemProration,
-        idempotency_key: &str,
-    ) -> Result<(), CustomerError> {
-        self.apply_item_changes(subscription_id, changes, None, proration, idempotency_key)
-            .await
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn create_computer_price(
-        &self,
-        base: &stripe::PriceId,
-        computer_id: &str,
-        idempotency_key: &str,
-    ) -> Result<stripe::PriceId, CustomerError> {
-        CustomerRepositoryImpl::create_computer_price(self, base, computer_id, idempotency_key)
-            .await
-    }
-
-    #[tracing::instrument(skip(self, extra), fields(extra = extra.len()), err)]
-    async fn add_computer_item(
-        &self,
-        subscription_id: &stripe::SubscriptionId,
-        computer_price: &stripe::PriceId,
-        computer_id: &str,
-        mut extra: Vec<ItemQuantityChange>,
-        proration: ItemProration,
-        idempotency_key: &str,
-    ) -> Result<(), CustomerError> {
-        extra.insert(
-            0,
-            ItemQuantityChange {
-                price_id: computer_price.clone(),
-                delta: 1,
-            },
-        );
-        self.apply_item_changes(
-            subscription_id,
-            extra,
-            Some(ComputerItem {
-                price_id: computer_price,
-                computer_id,
-            }),
-            proration,
-            idempotency_key,
-        )
-        .await
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn remove_subscription_item(
-        &self,
-        subscription_id: &stripe::SubscriptionId,
-        item_id: &stripe::SubscriptionItemId,
-        idempotency_key: &str,
-    ) -> Result<ItemRemoval, CustomerError> {
-        CustomerRepositoryImpl::remove_subscription_item(
-            self,
-            subscription_id,
-            item_id,
-            idempotency_key,
-        )
-        .await
-    }
-
-    async fn refund_computer_purchase(
-        &self,
-        subscription_id: &stripe::SubscriptionId,
-        computer_id: computer_id::ComputerId,
-        idempotency_key: &str,
-    ) -> Result<Option<ComputerPurchaseCredit>, CustomerError> {
-        CustomerRepositoryImpl::refund_computer_purchase(
-            self,
-            subscription_id,
-            computer_id,
-            idempotency_key,
-        )
-        .await
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn subscription_items(
-        &self,
-        subscription_id: &stripe::SubscriptionId,
-    ) -> Result<Vec<SubscriptionItemView>, CustomerError> {
-        CustomerRepositoryImpl::subscription_items(self, subscription_id).await
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn settle_item_change(
-        &self,
-        idempotency_key: &str,
-        fence: Option<&stripe::SubscriptionId>,
-    ) -> Result<ItemChangeSettlement, CustomerError> {
-        CustomerRepositoryImpl::settle_item_change(self, idempotency_key, fence).await
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn item_change_status(
-        &self,
-        idempotency_key: &str,
-    ) -> Result<Option<ItemChangeStatus>, CustomerError> {
-        CustomerRepositoryImpl::item_change_status(self, idempotency_key).await
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -535,42 +395,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
         )
         .await
         .map_err(storage)?;
-        payment_terms::terms_of(&subscription)
-    }
-
-    #[tracing::instrument(skip(self), fields(card = tracing::field::Empty), err)]
-    async fn payment_terms(
-        &self,
-        subscription_id: &stripe::SubscriptionId,
-    ) -> Result<PaymentTerms, CustomerError> {
-        self.read_payment_terms(subscription_id).await
-    }
-
-    #[tracing::instrument(skip(self, prices), fields(prices = prices.len()), err)]
-    async fn preview_prorations(
-        &self,
-        subscription_id: &stripe::SubscriptionId,
-        prices: &[stripe::PriceId],
-    ) -> Result<Vec<ProratedCharge>, CustomerError> {
-        self.read_prorations(subscription_id, prices).await
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn price(&self, price_id: &stripe::PriceId) -> Result<PriceInfo, CustomerError> {
-        let id: stripe::PriceId = price_id.as_str().parse().map_err(|error| {
-            SubscriptionDataError::Internal(rootcause::Report::new(error).into_dynamic())
-        })?;
-        let price = self.catalog_price(&id).await?;
-        Ok(PriceInfo {
-            amount: price
-                .unit_amount
-                .ok_or(SubscriptionDataError::MissingUnitAmount)?,
-            currency: price
-                .currency
-                .ok_or(SubscriptionDataError::MissingCurrency)?
-                .to_string(),
-            interval: price.recurring.map(|recurring| cadence(recurring.interval)),
-        })
+        subscription_terms::terms_of(&subscription)
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -578,7 +403,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
         &self,
         subscription_id: &stripe::SubscriptionId,
     ) -> Result<(), CustomerError> {
-        let _billing = self.subscription_guard(subscription_id, None).await?;
+        let _billing = self.subscription_guard(subscription_id).await?;
         // Cancelling is idempotent: a subscription that is already cancelled,
         // or that went away with its customer, needs nothing further.
         match stripe::Subscription::retrieve(&self.client, subscription_id, &[]).await {
@@ -617,7 +442,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
         team_id: &uuid::Uuid,
         team_owner_id: &macro_user_id::user_id::MacroUserIdStr<'_>,
     ) -> Result<(), CustomerError> {
-        let _billing = self.subscription_guard(subscription_id, None).await?;
+        let _billing = self.subscription_guard(subscription_id).await?;
         let mut metadata = HashMap::new();
         metadata.insert("team_id".to_string(), team_id.to_string());
         metadata.insert("owner_id".to_string(), team_owner_id.to_string());
@@ -672,8 +497,6 @@ fn paying_subscription(subscriptions: Vec<stripe::Subscription>) -> Option<strip
 }
 
 const OWNED_KEY: &str = "macro_plan_schedule";
-/// Provider metadata holding the key of the last atomically applied item change.
-const ITEM_CHANGE_KEY: &str = "macro_item_change";
 const PENDING_KEY: &str = "macro_pending_seats";
 const APPLIED_KEY: &str = "macro_renewed_seats";
 
