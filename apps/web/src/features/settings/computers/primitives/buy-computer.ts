@@ -1,6 +1,8 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import {
   fetchComputers,
+  refetchComputerOffer,
   usePurchaseComputerMutation,
 } from '@queries/computers/computers';
 import { createSignal, onCleanup } from 'solid-js';
@@ -17,14 +19,15 @@ import { waitForProgress } from './wait-for-progress';
  * Where the Buy step is. A refusal keeps the dialog open with the name:
  * - `declined`: the card was refused; nothing was bought. Try again buys
  *   with a new purchase key.
- * - `no_room`: no host has room for the computer; nothing was charged.
+ * - `no_room`: no host had room for the computer at `at`; nothing was
+ *   charged. The offer is read again, and a newer one ends it.
  * - `failed`: any other failure, in the computer flow's words.
  */
 export type BuyComputerState =
   | { kind: 'choosing' }
   | { kind: 'buying' }
   | { kind: 'declined' }
-  | { kind: 'no_room' }
+  | { kind: 'no_room'; at: number }
   | { kind: 'failed'; error: unknown };
 
 /** The bought computer, and whether it came up within the wait. */
@@ -79,9 +82,11 @@ export function useBuyComputer(options: {
           match(refused)
             .returnType<BuyComputerState>()
             .with('PAYMENT_DECLINED', () => ({ kind: 'declined' }))
-            .with('NO_ROOM', () => ({ kind: 'no_room' }))
+            .with('NO_ROOM', () => ({ kind: 'no_room', at: Date.now() }))
             .otherwise(() => ({ kind: 'failed', error }))
         );
+        if (refused === 'NO_ROOM')
+          fireAndForget(refetchComputerOffer(), 'macro-computers');
         return;
       }
       span.setAttr('computer.id', computerId);

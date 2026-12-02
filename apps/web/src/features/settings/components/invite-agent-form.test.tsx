@@ -37,6 +37,7 @@ it('shows the first letter of the name as the picture, and adds the agent with t
           priceId: 'price_computer',
         },
       }}
+      offerUpdatedAt={1}
       offerFailed={false}
       onRetryOffer={noop}
       state={{ kind: 'editing' }}
@@ -110,6 +111,7 @@ it('adds Macronaught when the name is left as it starts', () => {
           priceId: 'price_computer',
         },
       }}
+      offerUpdatedAt={1}
       offerFailed={false}
       onRetryOffer={noop}
       state={{ kind: 'editing' }}
@@ -149,6 +151,7 @@ it('starts from the name a retry passes in, such as after Update card', () => {
           priceId: 'price_computer',
         },
       }}
+      offerUpdatedAt={1}
       offerFailed={false}
       onRetryOffer={noop}
       state={{ kind: 'editing' }}
@@ -186,6 +189,7 @@ it('marks the name instead of adding when it is cleared', () => {
           priceId: 'price_computer',
         },
       }}
+      offerUpdatedAt={1}
       offerFailed={false}
       onRetryOffer={noop}
       state={{ kind: 'editing' }}
@@ -227,6 +231,7 @@ it('says computers are sold out when Add is pressed with none for sale', () => {
           priceId: 'price_computer',
         },
       }}
+      offerUpdatedAt={1}
       offerFailed={false}
       onRetryOffer={noop}
       state={{ kind: 'editing' }}
@@ -273,6 +278,7 @@ it('shows the live price alongside the fixed label when a quote is paid', () => 
               },
             }
       }
+      offerUpdatedAt={1}
       offerFailed={false}
       onRetryOffer={noop}
       state={{ kind: 'editing' }}
@@ -299,4 +305,62 @@ it('shows the live price alongside the fixed label when a quote is paid', () => 
   setAmount(0);
   expect(add.textContent).toBe('Add agent');
   expect(name).toHaveProperty('value', longName);
+});
+
+it('reads a computer with no room as sold out until the offer is read again', () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  const noop = () => {};
+  const [state, setState] = createSignal<
+    { kind: 'editing' } | { kind: 'no_room'; at: number }
+  >({ kind: 'editing' });
+  const [offerUpdatedAt, setOfferUpdatedAt] = createSignal(1);
+  render(() => (
+    <InviteAgentForm
+      offer={{
+        vcpus: 4,
+        memoryGb: 8,
+        diskGb: 100,
+        soldOut: false,
+        quote: {
+          amount: 4000,
+          currency: 'usd',
+          interval: 'month',
+          priceId: 'price_computer',
+        },
+      }}
+      offerUpdatedAt={offerUpdatedAt()}
+      offerFailed={false}
+      onRetryOffer={noop}
+      state={state()}
+      purchaseKey="example"
+      onCancel={noop}
+      onSubmit={noop}
+      onRetryStart={noop}
+      onEdit={noop}
+      onBilling={noop}
+    />
+  ));
+
+  setState({ kind: 'no_room', at: 1_000 });
+  expect(screen.getByText('4 vCPU · 8 GB · 100 GB · Sold out')).toBeTruthy();
+  expect(
+    screen.getByText(
+      'No room for a computer right now. Nothing was charged. Try again later.'
+    )
+  ).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Add agent' })).toBeTruthy();
+
+  // The offer read before the refusal answered still says nothing new.
+  setOfferUpdatedAt(1_000);
+  expect(screen.getByText('4 vCPU · 8 GB · 100 GB · Sold out')).toBeTruthy();
+
+  // The refetch after the refusal says there is room again.
+  setOfferUpdatedAt(1_001);
+  expect(
+    screen.getByText('4 vCPU · 8 GB · 100 GB · $40.00/month')
+  ).toBeTruthy();
+  expect(screen.queryByText(/No room for a computer/)).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Add agent · $40.00/month' })
+  ).toBeTruthy();
 });

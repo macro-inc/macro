@@ -62,7 +62,8 @@ export type AddAgentEnding = Exclude<AddedAgentProgress, 'waiting'> | 'slow';
  * Where the Add dialog is. Every failure keeps the dialog open with the name,
  * and says what happened to the money:
  * - `declined`: the card was refused; nothing was bought or kept.
- * - `no_room`: no host has room for the computer; nothing was charged.
+ * - `no_room`: no host had room for the computer at `at`; nothing was
+ *   charged. The offer is read again, and a newer one ends it.
  * - `not_started`: the computer or agent failed to start; Add agent starts it
  *   again on the same computer, without a new charge.
  * - `refunded`: it failed again; the charge was undone and the computer
@@ -73,7 +74,7 @@ export type AddAgentState =
   | { kind: 'editing' }
   | { kind: 'adding' }
   | { kind: 'declined' }
-  | { kind: 'no_room' }
+  | { kind: 'no_room'; at: number }
   | { kind: 'not_started'; agent: TeamAgent }
   | { kind: 'refunded' }
   | { kind: 'refused'; reason: AddRefusal };

@@ -318,7 +318,7 @@ from it until the agent is added or Cancel is pressed) and **Add agent ·
 $X/month**, which sends a new purchase key; no room for the computer (409
 `no_room`, checked before any charge), which says "No room for a computer
 right now. Nothing was charged. Try again later." and reads the computer as
-**Sold out** until the name is edited; a computer that didn't start, whose **Add agent** is the
+**Sold out** until the offer, read again after the refusal, answers (or the name is edited); a computer that didn't start, whose **Add agent** is the
 computer's own retry (`POST /team/computers/{id}/retry`, no new charge); and a
 second failed start, which the server undoes (computer released, charge
 refunded, agent taken back), with **Add agent** buying afresh. Other refusals
@@ -1193,7 +1193,7 @@ To buy one as a team admin:
    **Try again · <price>/month**, which uses a new key; no room for the
    computer (409 `no_room`): "No room for a computer right now. Nothing was
    charged. Try again later.", the line reading **Sold out** and **Buy**
-   disabled until the name is edited;
+   disabled until the offer, read again after the refusal, answers (or the name is edited);
    a key used for another purchase (409), a trial (403 `team_on_trial`), a
    subscription that can't add computers (422), the billing provider failing
    (502), a timeout, or sales unavailable (503). Agents are added through

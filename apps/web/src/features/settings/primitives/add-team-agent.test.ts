@@ -25,6 +25,9 @@ vi.mock('@queries/team-agents/team-agents', () => ({
   useCreateTeamAgentMutation: () => ({ mutateAsync: mocks.mutateAsync }),
 }));
 vi.mock('./team-agent-status', () => ({ retryTeamAgentComputer: vi.fn() }));
+vi.mock('@queries/computers/computers', () => ({
+  refetchComputerOffer: vi.fn(),
+}));
 
 import { useAddTeamAgent } from './add-team-agent';
 

@@ -35,6 +35,7 @@ export function InviteAgentPanel(props: {
   return (
     <InviteAgentForm
       offer={offer.isSuccess ? offer.data : undefined}
+      offerUpdatedAt={offer.dataUpdatedAt}
       offerFailed={offer.isError}
       onRetryOffer={() => fireAndForget(offer.refetch(), 'team-agent.offer')}
       state={add.state()}

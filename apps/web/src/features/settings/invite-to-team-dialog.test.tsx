@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
   createAgent: vi.fn(),
+  refetchOffer: vi.fn(),
   startSignIn: vi.fn(),
   completeSignIn: vi.fn(),
   flag: () => ({ enabled: false, loading: false }),
@@ -40,10 +41,12 @@ vi.mock('@queries/computers/claude', () => ({
   }),
 }));
 vi.mock('@queries/computers/computers', () => ({
+  refetchComputerOffer: mocks.refetchOffer,
   useMacroComputersRollout: () => () => mocks.computersFlag(),
   useComputerOfferQuery: () => ({
     isSuccess: true,
     isError: false,
+    dataUpdatedAt: 1,
     data: {
       vcpus: 4,
       memoryGb: 8,
@@ -400,6 +403,8 @@ describe('InviteToTeamDialog agent teammates', () => {
     expect(addButton().textContent).toBe('Add agent');
     fireEvent.click(addButton());
     expect(mocks.createAgent).toHaveBeenCalledTimes(1);
+    // The refusal reads the offer again.
+    expect(mocks.refetchOffer).toHaveBeenCalledOnce();
   });
 
   it('retries a computer that did not start on the same computer, then shows the refund', async () => {
