@@ -1,6 +1,8 @@
 {
   "1": {
-    "agents/claude-code.ts": ["claudeCode"],
+    "agents/claude-code.ts": [
+      "claudeCode"
+    ],
     "core/agent.ts": [
       "Agent",
       "AgentState",
@@ -54,13 +56,34 @@
       "inSubprocess",
       "resultLine"
     ],
-    "core/error.ts": ["describeError", "errorMessage"],
-    "core/event.ts": ["Source", "channel", "source"],
-    "core/hook.ts": ["Failure", "Hooks", "Lifecycle", "lifecycle"],
-    "core/prompt.ts": ["framework"],
-    "core/runtime.ts": ["Runtime"],
-    "core/state.ts": ["Files", "StatePaths"],
-    "runtimes/parallel.ts": ["parallel"],
+    "core/error.ts": [
+      "describeError",
+      "errorMessage"
+    ],
+    "core/event.ts": [
+      "Source",
+      "channel",
+      "source"
+    ],
+    "core/hook.ts": [
+      "Failure",
+      "Hooks",
+      "Lifecycle",
+      "lifecycle"
+    ],
+    "core/prompt.ts": [
+      "framework"
+    ],
+    "core/runtime.ts": [
+      "Runtime"
+    ],
+    "core/state.ts": [
+      "Files",
+      "StatePaths"
+    ],
+    "runtimes/parallel.ts": [
+      "parallel"
+    ],
     "runtimes/pieces.ts": [
       "Options",
       "Scripts",
@@ -73,7 +96,9 @@
       "wakeContext",
       "wakeFromHandlers"
     ],
-    "runtimes/simple.ts": ["simple"],
+    "runtimes/simple.ts": [
+      "simple"
+    ],
     "utilities/browser/index.ts": [
       "Running",
       "Tab",
@@ -195,7 +220,9 @@
       "epoch",
       "kindOf"
     ],
-    "utilities/schedules/scheduler.ts": ["scheduler"],
+    "utilities/schedules/scheduler.ts": [
+      "scheduler"
+    ],
     "utilities/schedules/schedules.ts": [
       "Changed",
       "Fired",
@@ -207,7 +234,11 @@
       "fileStore",
       "memoryStore"
     ],
-    "utilities/scripts/index.ts": ["Checker", "checker", "loader"],
+    "utilities/scripts/index.ts": [
+      "Checker",
+      "checker",
+      "loader"
+    ],
     "utilities/time/index.ts": [
       "Clock",
       "instant",
@@ -218,8 +249,12 @@
     ]
   },
   "2": {
-    "agents/claude-code.ts": ["claudeCode"],
-    "agents/code-tools.ts": ["codeTools"],
+    "agents/claude-code.ts": [
+      "claudeCode"
+    ],
+    "agents/code-tools.ts": [
+      "codeTools"
+    ],
     "core/agent.ts": [
       "Agent",
       "AgentState",
@@ -273,13 +308,34 @@
       "inSubprocess",
       "resultLine"
     ],
-    "core/error.ts": ["describeError", "errorMessage"],
-    "core/event.ts": ["Source", "channel", "source"],
-    "core/hook.ts": ["Failure", "Hooks", "Lifecycle", "lifecycle"],
-    "core/prompt.ts": ["framework"],
-    "core/runtime.ts": ["Runtime"],
-    "core/state.ts": ["Files", "StatePaths"],
-    "runtimes/parallel.ts": ["parallel"],
+    "core/error.ts": [
+      "describeError",
+      "errorMessage"
+    ],
+    "core/event.ts": [
+      "Source",
+      "channel",
+      "source"
+    ],
+    "core/hook.ts": [
+      "Failure",
+      "Hooks",
+      "Lifecycle",
+      "lifecycle"
+    ],
+    "core/prompt.ts": [
+      "framework"
+    ],
+    "core/runtime.ts": [
+      "Runtime"
+    ],
+    "core/state.ts": [
+      "Files",
+      "StatePaths"
+    ],
+    "runtimes/parallel.ts": [
+      "parallel"
+    ],
     "runtimes/pieces.ts": [
       "Options",
       "Scripts",
@@ -292,7 +348,9 @@
       "wakeContext",
       "wakeFromHandlers"
     ],
-    "runtimes/simple.ts": ["simple"],
+    "runtimes/simple.ts": [
+      "simple"
+    ],
     "utilities/browser/index.ts": [
       "Running",
       "Tab",
@@ -443,7 +501,9 @@
       "epoch",
       "kindOf"
     ],
-    "utilities/schedules/scheduler.ts": ["scheduler"],
+    "utilities/schedules/scheduler.ts": [
+      "scheduler"
+    ],
     "utilities/schedules/schedules.ts": [
       "Changed",
       "Fired",
@@ -455,7 +515,11 @@
       "fileStore",
       "memoryStore"
     ],
-    "utilities/scripts/index.ts": ["Checker", "checker", "loader"],
+    "utilities/scripts/index.ts": [
+      "Checker",
+      "checker",
+      "loader"
+    ],
     "utilities/time/index.ts": [
       "Clock",
       "instant",
@@ -466,8 +530,12 @@
     ]
   },
   "3": {
-    "agents/claude-code.ts": ["claudeCode"],
-    "agents/code-tools.ts": ["codeTools"],
+    "agents/claude-code.ts": [
+      "claudeCode"
+    ],
+    "agents/code-tools.ts": [
+      "codeTools"
+    ],
     "core/agent.ts": [
       "Agent",
       "AgentState",
@@ -521,13 +589,34 @@
       "inSubprocess",
       "resultLine"
     ],
-    "core/error.ts": ["describeError", "errorMessage"],
-    "core/event.ts": ["Source", "channel", "source"],
-    "core/hook.ts": ["Failure", "Hooks", "Lifecycle", "lifecycle"],
-    "core/prompt.ts": ["framework"],
-    "core/runtime.ts": ["Runtime"],
-    "core/state.ts": ["Files", "StatePaths"],
-    "runtimes/parallel.ts": ["parallel"],
+    "core/error.ts": [
+      "describeError",
+      "errorMessage"
+    ],
+    "core/event.ts": [
+      "Source",
+      "channel",
+      "source"
+    ],
+    "core/hook.ts": [
+      "Failure",
+      "Hooks",
+      "Lifecycle",
+      "lifecycle"
+    ],
+    "core/prompt.ts": [
+      "framework"
+    ],
+    "core/runtime.ts": [
+      "Runtime"
+    ],
+    "core/state.ts": [
+      "Files",
+      "StatePaths"
+    ],
+    "runtimes/parallel.ts": [
+      "parallel"
+    ],
     "runtimes/pieces.ts": [
       "Options",
       "Scripts",
@@ -540,7 +629,9 @@
       "wakeContext",
       "wakeFromHandlers"
     ],
-    "runtimes/simple.ts": ["simple"],
+    "runtimes/simple.ts": [
+      "simple"
+    ],
     "utilities/browser/index.ts": [
       "Running",
       "Tab",
@@ -692,7 +783,9 @@
       "epoch",
       "kindOf"
     ],
-    "utilities/schedules/scheduler.ts": ["scheduler"],
+    "utilities/schedules/scheduler.ts": [
+      "scheduler"
+    ],
     "utilities/schedules/schedules.ts": [
       "Changed",
       "Fired",
@@ -704,7 +797,11 @@
       "fileStore",
       "memoryStore"
     ],
-    "utilities/scripts/index.ts": ["Checker", "checker", "loader"],
+    "utilities/scripts/index.ts": [
+      "Checker",
+      "checker",
+      "loader"
+    ],
     "utilities/time/index.ts": [
       "Clock",
       "instant",
@@ -715,8 +812,12 @@
     ]
   },
   "4": {
-    "agents/claude-code.ts": ["claudeCode"],
-    "agents/code-tools.ts": ["codeTools"],
+    "agents/claude-code.ts": [
+      "claudeCode"
+    ],
+    "agents/code-tools.ts": [
+      "codeTools"
+    ],
     "core/agent.ts": [
       "Agent",
       "AgentState",
@@ -770,9 +871,21 @@
       "inSubprocess",
       "resultLine"
     ],
-    "core/error.ts": ["describeError", "errorMessage"],
-    "core/event.ts": ["Source", "channel", "source"],
-    "core/hook.ts": ["Failure", "Hooks", "Lifecycle", "lifecycle"],
+    "core/error.ts": [
+      "describeError",
+      "errorMessage"
+    ],
+    "core/event.ts": [
+      "Source",
+      "channel",
+      "source"
+    ],
+    "core/hook.ts": [
+      "Failure",
+      "Hooks",
+      "Lifecycle",
+      "lifecycle"
+    ],
     "core/maintenance.ts": [
       "hostedMaintenance",
       "installHostedMaintenance",
@@ -780,10 +893,19 @@
       "maintenanceReceipts",
       "trackMaintenanceTask"
     ],
-    "core/prompt.ts": ["framework"],
-    "core/runtime.ts": ["Runtime"],
-    "core/state.ts": ["Files", "StatePaths"],
-    "runtimes/parallel.ts": ["parallel"],
+    "core/prompt.ts": [
+      "framework"
+    ],
+    "core/runtime.ts": [
+      "Runtime"
+    ],
+    "core/state.ts": [
+      "Files",
+      "StatePaths"
+    ],
+    "runtimes/parallel.ts": [
+      "parallel"
+    ],
     "runtimes/pieces.ts": [
       "Options",
       "Scripts",
@@ -796,7 +918,9 @@
       "wakeContext",
       "wakeFromHandlers"
     ],
-    "runtimes/simple.ts": ["simple"],
+    "runtimes/simple.ts": [
+      "simple"
+    ],
     "utilities/browser/index.ts": [
       "Running",
       "Tab",
@@ -948,7 +1072,9 @@
       "epoch",
       "kindOf"
     ],
-    "utilities/schedules/scheduler.ts": ["scheduler"],
+    "utilities/schedules/scheduler.ts": [
+      "scheduler"
+    ],
     "utilities/schedules/schedules.ts": [
       "Changed",
       "Fired",
@@ -960,7 +1086,11 @@
       "fileStore",
       "memoryStore"
     ],
-    "utilities/scripts/index.ts": ["Checker", "checker", "loader"],
+    "utilities/scripts/index.ts": [
+      "Checker",
+      "checker",
+      "loader"
+    ],
     "utilities/time/index.ts": [
       "Clock",
       "instant",
@@ -971,8 +1101,12 @@
     ]
   },
   "5": {
-    "agents/claude-code.ts": ["claudeCode"],
-    "agents/code-tools.ts": ["codeTools"],
+    "agents/claude-code.ts": [
+      "claudeCode"
+    ],
+    "agents/code-tools.ts": [
+      "codeTools"
+    ],
     "core/agent.ts": [
       "Agent",
       "AgentState",
@@ -1026,9 +1160,21 @@
       "inSubprocess",
       "resultLine"
     ],
-    "core/error.ts": ["describeError", "errorMessage"],
-    "core/event.ts": ["Source", "channel", "source"],
-    "core/hook.ts": ["Failure", "Hooks", "Lifecycle", "lifecycle"],
+    "core/error.ts": [
+      "describeError",
+      "errorMessage"
+    ],
+    "core/event.ts": [
+      "Source",
+      "channel",
+      "source"
+    ],
+    "core/hook.ts": [
+      "Failure",
+      "Hooks",
+      "Lifecycle",
+      "lifecycle"
+    ],
     "core/maintenance.ts": [
       "hostedMaintenance",
       "installHostedMaintenance",
@@ -1036,10 +1182,19 @@
       "maintenanceReceipts",
       "trackMaintenanceTask"
     ],
-    "core/prompt.ts": ["framework"],
-    "core/runtime.ts": ["Runtime"],
-    "core/state.ts": ["Files", "StatePaths"],
-    "runtimes/parallel.ts": ["parallel"],
+    "core/prompt.ts": [
+      "framework"
+    ],
+    "core/runtime.ts": [
+      "Runtime"
+    ],
+    "core/state.ts": [
+      "Files",
+      "StatePaths"
+    ],
+    "runtimes/parallel.ts": [
+      "parallel"
+    ],
     "runtimes/pieces.ts": [
       "Options",
       "Scripts",
@@ -1052,7 +1207,9 @@
       "wakeContext",
       "wakeFromHandlers"
     ],
-    "runtimes/simple.ts": ["simple"],
+    "runtimes/simple.ts": [
+      "simple"
+    ],
     "utilities/boot/index.ts": [
       "Boot",
       "BootRecord",
@@ -1216,7 +1373,9 @@
       "epoch",
       "kindOf"
     ],
-    "utilities/schedules/scheduler.ts": ["scheduler"],
+    "utilities/schedules/scheduler.ts": [
+      "scheduler"
+    ],
     "utilities/schedules/schedules.ts": [
       "Changed",
       "Fired",
@@ -1228,7 +1387,11 @@
       "fileStore",
       "memoryStore"
     ],
-    "utilities/scripts/index.ts": ["Checker", "checker", "loader"],
+    "utilities/scripts/index.ts": [
+      "Checker",
+      "checker",
+      "loader"
+    ],
     "utilities/time/index.ts": [
       "Clock",
       "instant",
@@ -1239,8 +1402,12 @@
     ]
   },
   "6": {
-    "agents/claude-code.ts": ["claudeCode"],
-    "agents/code-tools.ts": ["codeTools"],
+    "agents/claude-code.ts": [
+      "claudeCode"
+    ],
+    "agents/code-tools.ts": [
+      "codeTools"
+    ],
     "core/agent.ts": [
       "Agent",
       "AgentState",
@@ -1294,9 +1461,21 @@
       "inSubprocess",
       "resultLine"
     ],
-    "core/error.ts": ["describeError", "errorMessage"],
-    "core/event.ts": ["Source", "channel", "source"],
-    "core/hook.ts": ["Failure", "Hooks", "Lifecycle", "lifecycle"],
+    "core/error.ts": [
+      "describeError",
+      "errorMessage"
+    ],
+    "core/event.ts": [
+      "Source",
+      "channel",
+      "source"
+    ],
+    "core/hook.ts": [
+      "Failure",
+      "Hooks",
+      "Lifecycle",
+      "lifecycle"
+    ],
     "core/maintenance.ts": [
       "hostedMaintenance",
       "installHostedMaintenance",
@@ -1304,10 +1483,19 @@
       "maintenanceReceipts",
       "trackMaintenanceTask"
     ],
-    "core/prompt.ts": ["framework"],
-    "core/runtime.ts": ["Runtime"],
-    "core/state.ts": ["Files", "StatePaths"],
-    "runtimes/parallel.ts": ["parallel"],
+    "core/prompt.ts": [
+      "framework"
+    ],
+    "core/runtime.ts": [
+      "Runtime"
+    ],
+    "core/state.ts": [
+      "Files",
+      "StatePaths"
+    ],
+    "runtimes/parallel.ts": [
+      "parallel"
+    ],
     "runtimes/pieces.ts": [
       "Options",
       "Scripts",
@@ -1320,7 +1508,9 @@
       "wakeContext",
       "wakeFromHandlers"
     ],
-    "runtimes/simple.ts": ["simple"],
+    "runtimes/simple.ts": [
+      "simple"
+    ],
     "utilities/boot/index.ts": [
       "Boot",
       "BootRecord",
@@ -1485,7 +1675,10 @@
       "epoch",
       "kindOf"
     ],
-    "utilities/schedules/scheduler.ts": ["NextWake", "scheduler"],
+    "utilities/schedules/scheduler.ts": [
+      "NextWake",
+      "scheduler"
+    ],
     "utilities/schedules/schedules.ts": [
       "Changed",
       "Fired",
@@ -1497,7 +1690,316 @@
       "fileStore",
       "memoryStore"
     ],
-    "utilities/scripts/index.ts": ["Checker", "checker", "loader"],
+    "utilities/scripts/index.ts": [
+      "Checker",
+      "checker",
+      "loader"
+    ],
+    "utilities/time/index.ts": [
+      "Clock",
+      "instant",
+      "isoText",
+      "lengthText",
+      "milliseconds",
+      "timeZone"
+    ]
+  },
+  "7": {
+    "agents/claude-code.ts": [
+      "claudeCode"
+    ],
+    "agents/code-tools.ts": [
+      "codeTools"
+    ],
+    "core/agent.ts": [
+      "Agent",
+      "AgentState",
+      "EventContext",
+      "WakeContext",
+      "Woke"
+    ],
+    "core/behavior.ts": [
+      "Accept",
+      "Behavior",
+      "ContextOf",
+      "Event",
+      "FailuresHandled",
+      "FailuresUnhandled",
+      "Handle",
+      "Handled",
+      "Wake",
+      "WakeFor",
+      "WithHooks",
+      "behavior",
+      "serve"
+    ],
+    "core/capability.ts": [
+      "Capability",
+      "Catalog",
+      "Dependency",
+      "Functions",
+      "Module",
+      "Signatures",
+      "Skill",
+      "describe",
+      "module",
+      "moduleOf",
+      "npm",
+      "program",
+      "skill",
+      "summarize"
+    ],
+    "core/code.ts": [
+      "CodeMode",
+      "Execute",
+      "ExecuteOptions",
+      "Executed",
+      "Exited",
+      "Exported",
+      "Load",
+      "Loaded",
+      "Log",
+      "Script",
+      "calling",
+      "codeMode",
+      "execute",
+      "inSubprocess",
+      "resultLine"
+    ],
+    "core/error.ts": [
+      "describeError",
+      "errorMessage"
+    ],
+    "core/event.ts": [
+      "Source",
+      "channel",
+      "source"
+    ],
+    "core/hook.ts": [
+      "Failure",
+      "Hooks",
+      "Lifecycle",
+      "lifecycle"
+    ],
+    "core/maintenance.ts": [
+      "hostedMaintenance",
+      "installHostedMaintenance",
+      "maintenance",
+      "maintenanceReceipts",
+      "trackMaintenanceTask"
+    ],
+    "core/prompt.ts": [
+      "framework"
+    ],
+    "core/runtime.ts": [
+      "Runtime"
+    ],
+    "core/state.ts": [
+      "Files",
+      "StatePaths"
+    ],
+    "runtimes/parallel.ts": [
+      "parallel"
+    ],
+    "runtimes/pieces.ts": [
+      "Options",
+      "Scripts",
+      "agentState",
+      "oneAtATime",
+      "reportFailures",
+      "scriptStart",
+      "systemPromptFor",
+      "wakeAgent",
+      "wakeContext",
+      "wakeFromHandlers"
+    ],
+    "runtimes/simple.ts": [
+      "simple"
+    ],
+    "utilities/boot/index.ts": [
+      "Boot",
+      "BootRecord",
+      "CleanStop",
+      "Reason",
+      "Started",
+      "Versions",
+      "aliveEveryMs",
+      "boot",
+      "reasonOf",
+      "startedOf"
+    ],
+    "utilities/browser/index.ts": [
+      "Running",
+      "Tab",
+      "Target",
+      "asTab",
+      "browser",
+      "chromium",
+      "withTab"
+    ],
+    "utilities/credentials/index.ts": [
+      "Credentials",
+      "ParsedEnvFile",
+      "envFileCredentials",
+      "memoryCredentials",
+      "parseEnvFile",
+      "sopsCredentials",
+      "withheldCredentials"
+    ],
+    "utilities/failures/index.ts": [
+      "Logged",
+      "entry",
+      "failureLog",
+      "failures",
+      "owner",
+      "recentFailures"
+    ],
+    "utilities/greeting/index.ts": [
+      "Around",
+      "FailureKind",
+      "Failures",
+      "Greeted",
+      "Greeter",
+      "GreetingChat",
+      "GreetingClock",
+      "GreetingModel",
+      "GreetingOptions",
+      "GreetingPrompt",
+      "GreetingSpan",
+      "GreetingStore",
+      "GreetingTrace",
+      "attemptDeadlineMs",
+      "greet",
+      "greeting",
+      "greetingRequest",
+      "mostFailures",
+      "parseGreeting",
+      "retryDelaysMs",
+      "said",
+      "unsayable",
+      "untraced"
+    ],
+    "utilities/jobs/index.ts": [
+      "Job",
+      "Jobs",
+      "Start",
+      "Status",
+      "carries",
+      "herdrJobs",
+      "jobControl",
+      "jobs",
+      "listJobs",
+      "memoryJobs",
+      "readJob",
+      "sendToJob",
+      "stopJob"
+    ],
+    "utilities/macro/chat/index.ts": [
+      "Attachment",
+      "CatchUpReport",
+      "Chat",
+      "EmailLine",
+      "Line",
+      "Message",
+      "Posted",
+      "Typing",
+      "TypingIndicators",
+      "TypingTimers",
+      "chat",
+      "chatting",
+      "dmPerson",
+      "joinChannel",
+      "leaveChannel",
+      "listChannels",
+      "messagesSince",
+      "nameFromId",
+      "postMessage",
+      "pushed",
+      "react",
+      "readConversation",
+      "readEmailThread",
+      "replyInThread",
+      "sdkChat",
+      "typing",
+      "typingIndicators",
+      "typingOn"
+    ],
+    "utilities/macro/index.ts": [
+      "Presence",
+      "gateway",
+      "macroClient",
+      "nextWait",
+      "stayOnline"
+    ],
+    "utilities/schedules/due.ts": [
+      "Entry",
+      "Fire",
+      "Miss",
+      "Next",
+      "Run",
+      "Table",
+      "Verdict",
+      "due",
+      "grace",
+      "nextFire",
+      "nextWake"
+    ],
+    "utilities/schedules/index.ts": [
+      "Changed",
+      "Fired",
+      "NextWake",
+      "Schedule",
+      "ScheduleStore",
+      "Schedules",
+      "Status",
+      "fileStore",
+      "listSchedules",
+      "memoryStore",
+      "pauseSchedule",
+      "removeSchedule",
+      "resumeSchedule",
+      "scheduleControl",
+      "scheduler",
+      "scheduling",
+      "setSchedule"
+    ],
+    "utilities/schedules/rrule.ts": [
+      "Anchor",
+      "checkRule",
+      "nextOccurrence",
+      "previousOccurrence",
+      "ruleText"
+    ],
+    "utilities/schedules/schedule.ts": [
+      "Every",
+      "Kind",
+      "Once",
+      "Rule",
+      "Schedule",
+      "check",
+      "epoch",
+      "kindOf"
+    ],
+    "utilities/schedules/scheduler.ts": [
+      "NextWake",
+      "scheduler"
+    ],
+    "utilities/schedules/schedules.ts": [
+      "Changed",
+      "Fired",
+      "Schedules",
+      "Status"
+    ],
+    "utilities/schedules/store.ts": [
+      "ScheduleStore",
+      "fileStore",
+      "memoryStore"
+    ],
+    "utilities/scripts/index.ts": [
+      "Checker",
+      "checker",
+      "loader"
+    ],
     "utilities/time/index.ts": [
       "Clock",
       "instant",
