@@ -1,4 +1,4 @@
-use entity_access::domain::models::AccessError;
+use entity_access_core::models::AccessError;
 use thiserror::Error;
 
 /// A `Result` alias where the error type is [`ChatErr`].

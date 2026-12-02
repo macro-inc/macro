@@ -20,6 +20,6 @@ fn maps_domain_errors_to_status_codes() {
     ];
 
     for (error, status) in cases {
-        assert_eq!(error.into_response().status(), status);
+        assert_eq!(ChatApiError::from(error).into_response().status(), status);
     }
 }

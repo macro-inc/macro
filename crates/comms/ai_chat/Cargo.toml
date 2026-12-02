@@ -47,3 +47,7 @@ ai_chat_outbound = { workspace = true, default-features = false, optional = true
 entity_access = { workspace = true }
 entity_access_management = { workspace = true, features = ["ports"] }
 macro_event_broker = { workspace = true }
+
+[package.metadata.cargo-shear]
+# Preserve the original facade dependency activation; the layer crates use the core crates.
+ignored = ["activity", "entity_access_management", "macro_event_broker"]

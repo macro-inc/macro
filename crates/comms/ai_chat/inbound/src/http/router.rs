@@ -22,8 +22,9 @@ use serde::{Deserialize, Serialize};
 use shared_types::response::StringIDResponse;
 use utoipa::ToSchema;
 
+use crate::error_response::Result;
 use crate::http::extractors::UserPermissionsState;
-use ai_chat_core::models::{ChatErr, CreateChatArgs, GetChatResponse, PatchChatArgs, Result};
+use ai_chat_core::models::{ChatErr, CreateChatArgs, GetChatResponse, PatchChatArgs};
 use ai_chat_core::ports::ChatService;
 
 /// Shared state for the chat router, wrapping a [`ChatService`] implementation,

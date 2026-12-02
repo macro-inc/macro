@@ -8,11 +8,11 @@ version = "0.1.0"
 default = ["ai_tools", "inbound"]
 ai_tools = ["inbound"]
 attachment = ["inbound"]
-inbound = ["entity_access/inbound"]
+inbound = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-activity = { workspace = true }
+activity_core = { workspace = true, default-features = false }
 ai_toolset = { workspace = true }
 anyhow = { workspace = true }
 attachment = { workspace = true }
@@ -20,11 +20,11 @@ bot_id = { workspace = true }
 chat_id = { workspace = true }
 chat_message = { workspace = true, features = ["schema"] }
 chrono = { workspace = true }
-entity_access = { workspace = true }
-entity_access_management = { workspace = true, features = ["ports"] }
+entity_access_core = { workspace = true, default-features = false }
+entity_access_management_core = { workspace = true, default-features = false, features = ["ports"] }
 entity_kind = { workspace = true }
 entity_mutation = { workspace = true }
-macro_event_broker = { workspace = true }
+macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 model_owner = { workspace = true }

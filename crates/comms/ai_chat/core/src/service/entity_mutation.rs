@@ -1,6 +1,6 @@
 //! Unified entity-mutation capability impls for chats.
 
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AccessError, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
 };
 use entity_kind::{Entity, EntityType};

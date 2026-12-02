@@ -8,10 +8,10 @@ use crate::{
     models::ChatErr,
     ports::{ChatRepo, ChatService},
 };
-use entity_access::domain::models::EntityAccessReceipt;
-use entity_access_management::domain::ports::EntityAccessManagementService;
+use entity_access_core::models::EntityAccessReceipt;
+use entity_access_management_core::ports::EntityAccessManagementService;
 use entity_kind::EntityType;
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use model_owner::Owner;
 use rootcause::{Report, prelude::*};
 use shared_entity_registry::{OwnedPurgeOutcome, PurgeOwnedEntity};

@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use attachment::{AttachmentContent, AttachmentPart, Attachments};
 use chat_message::Role;
 use chrono::Utc;
-use macro_event_broker::{EventBrokerError, MacroEvent};
+use macro_event_broker_core::{EventBrokerError, MacroEvent};
 use serde_json::json;
 use shared_types::chat::{ChatMessageWithAttachments, NewAttachment};
 

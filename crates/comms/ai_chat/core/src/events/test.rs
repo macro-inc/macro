@@ -1,4 +1,4 @@
-use macro_event_broker::{Event, MacroEvent};
+use macro_event_broker_core::{Event, MacroEvent};
 use macro_event_topics::{MacroChatsTopic, Topic};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};

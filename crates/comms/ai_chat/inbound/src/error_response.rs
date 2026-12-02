@@ -11,9 +11,29 @@ use entity_access::domain::models::AccessError;
 
 use ai_chat_core::models::ChatErr;
 
-impl IntoResponse for ChatErr {
+/// A chat domain error on its way out of an HTTP handler.
+#[derive(Debug)]
+pub struct ChatApiError(pub ChatErr);
+
+impl std::fmt::Display for ChatApiError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+impl From<ChatErr> for ChatApiError {
+    fn from(error: ChatErr) -> Self {
+        Self(error)
+    }
+}
+
+/// The result of a chat HTTP handler.
+pub type Result<T, E = ChatApiError> = std::result::Result<T, E>;
+
+impl IntoResponse for ChatApiError {
     fn into_response(self) -> Response {
-        let (status, msg) = match &self {
+        let ChatApiError(error) = self;
+        let (status, msg) = match &error {
             ChatErr::NotFound => (StatusCode::NOT_FOUND, "Not found"),
             ChatErr::BadRequest(_) => (StatusCode::BAD_REQUEST, "Bad request"),
             ChatErr::Conflict(_) => (StatusCode::CONFLICT, "Conflict"),
@@ -24,7 +44,7 @@ impl IntoResponse for ChatErr {
             ChatErr::Access(AccessError::NotFound(_)) => (StatusCode::NOT_FOUND, "Not found"),
             ChatErr::Access(AccessError::BadRequest(_)) => (StatusCode::BAD_REQUEST, "Bad request"),
             ChatErr::Unknown(_) | ChatErr::Access(_) => {
-                tracing::error!(error=?self, "chat handler error");
+                tracing::error!(error=?error, "chat handler error");
                 (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error")
             }
         };

@@ -17,13 +17,13 @@ use crate::{
 };
 use ai_toolset::{AsyncToolCollection, RequestContext, tool_object::UserToolResponse};
 use chat_message::{AssistantMessagePart, ChatMessageContent};
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AccessError, AccessLevel, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt,
     EntityPermission, OwnerAccessLevel, ViewAccessLevel,
 };
-use entity_access_management::domain::ports::EntityAccessManagementService;
+use entity_access_management_core::ports::EntityAccessManagementService;
 use entity_kind::EntityType;
-use macro_event_broker::{MacroEventBroker, NoopMacroEventBroker};
+use macro_event_broker_core::{MacroEventBroker, NoopMacroEventBroker};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
 use permissions_types::share_permission::SharePermissionV2;

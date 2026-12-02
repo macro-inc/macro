@@ -5,7 +5,7 @@ use crate::models::{
 use ai_toolset::tool_object::UserToolResponse;
 use attachment::FormattedParts;
 use chat_message::ChatMessageContent;
-use entity_access::domain::models::{
+use entity_access_core::models::{
     EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, ViewAccessLevel,
 };
 use macro_user_id::user_id::MacroUserIdStr;

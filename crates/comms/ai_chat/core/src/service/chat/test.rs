@@ -5,8 +5,8 @@ use ai_toolset::{
 };
 use attachment::FormattedParts;
 use chat_message::{AssistantMessagePart, ChatMessageContent};
-use entity_access_management::domain::models::EntityAccessManagementError;
-use macro_event_broker::{EventBrokerError, MacroEvent};
+use entity_access_management_core::models::EntityAccessManagementError;
+use macro_event_broker_core::{EventBrokerError, MacroEvent};
 use model_owner::Owner;
 use shared_types::chat::Chat;
 
@@ -781,7 +781,7 @@ async fn copy_chat_by_bot_receipt_is_rejected() {
     let service = build_service(repo.clone(), broker.clone());
     let receipt = EntityAccessReceipt::<ViewAccessLevel>::dangerously_assert_bot(
         bot_id::BotId::TEST_A.into_storage_id(),
-        entity_access::domain::models::BotReceiptScope::Team { team_id: TEAM_ID },
+        entity_access_core::models::BotReceiptScope::Team { team_id: TEAM_ID },
         CHAT_ID,
         EntityType::Chat,
     );
