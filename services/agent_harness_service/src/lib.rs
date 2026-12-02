@@ -26,6 +26,7 @@ mod bots_directory;
 #[cfg(feature = "brain-bench")]
 pub mod brain_bench;
 mod brain_gateways;
+mod brain_status;
 mod captcha_gateway;
 mod code_mode;
 mod coding_agent;
@@ -1478,6 +1479,11 @@ pub async fn run() -> anyhow::Result<()> {
         redis.clone(),
     )
     .await?;
+    // Agent teammates' computers, woken for messages, mentions and mail.
+    let agent_waker = computer_operator
+        .clone()
+        .map(|operator| Arc::new(computers::agent_wake::CoalescedWaker::new(operator)));
+    let message_waker = agent_waker.clone();
     let computer_tasks = tokio_util::task::TaskTracker::new();
     // Watching and driving agents' screens; the hold below keeps an agent's
     // brain waiting while a person drives its computer.
@@ -1508,6 +1514,18 @@ pub async fn run() -> anyhow::Result<()> {
                 hosted_runtimes::outbound::pg::PgComputerAgents::new(pool.clone()),
             ),
             computers::screen::access::MacroPeople::new(pool.clone()),
+        ));
+    // Agents' status lines for the screen sockets, changes heard from
+    // every replica.
+    let screen_activity: Arc<computers::screen::ScreenActivity> =
+        Arc::new(team_agents::domain::activity::ActivityFeed::new(
+            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
+            team_agents::outbound::pg_activity::PgActivityChanges::listen(
+                pool.clone(),
+                &computer_tasks,
+                service_shutdown.clone(),
+            )
+            .await,
         ));
     // Releases lapsed leases nobody read, in case a notification was lost or
     // the process that would have read them died. One span per round.
@@ -1552,6 +1570,20 @@ pub async fn run() -> anyhow::Result<()> {
             )
         })
         .unwrap_or_default();
+    // Agents' live status lines: reported on the egress listener, shown on
+    // screen sockets through every replica's listener.
+    let brain_status = brain_status::BrainStatus::new(
+        pool.clone(),
+        brain_rollout.clone(),
+        team_agents::domain::activity::ActivityReports::new(
+            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
+            brain_status::HarnessActivityAudience::new(
+                pool.clone(),
+                channels::outbound::pg_channels_repo::PgChannelsRepo::new(pool.clone()),
+                connection_gateway.clone(),
+            ),
+        ),
+    );
     let speech = Arc::new(speech_gateway::SpeechGateway::new(
         brains.clone(),
         brain_rollout.clone(),
@@ -1564,8 +1596,16 @@ pub async fn run() -> anyhow::Result<()> {
         speech_gateway::LIVEKIT_INFERENCE_URL,
         speech_gateway::DEEPGRAM_MODELS_URL,
     )?);
+    // The routes that drive the computer wait while a person drives it.
     let brain_access = anthropic_gateway::brain::BrainAccess {
         brains: computer_brains,
+        rollout: brain_rollout.clone(),
+        admission: admission.clone(),
+    };
+    // The agent's own model calls keep answering: a take-over pauses only
+    // its computer use.
+    let thinking_access = anthropic_gateway::brain::BrainAccess {
+        brains: brains.clone(),
         rollout: brain_rollout.clone(),
         admission: admission.clone(),
     };
@@ -1597,7 +1637,7 @@ pub async fn run() -> anyhow::Result<()> {
                 brain_gateway::outbound::openai::OPENAI_API_URL,
                 config.openai_api_key.as_ref(),
             )?,
-            brain_gateways::AccessCallers(brain_access.clone()),
+            brain_gateways::AccessCallers(thinking_access.clone()),
             Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
             recorder.clone(),
             brain_tasks.clone(),
@@ -1615,7 +1655,7 @@ pub async fn run() -> anyhow::Result<()> {
                     .gemini_4_api_key()
                     .map(|key| (gemini_4_host.as_str(), key)),
             )?,
-            brain_gateways::AccessCallers(brain_access.clone()),
+            brain_gateways::AccessCallers(thinking_access.clone()),
             Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
             recorder.clone(),
             brain_tasks.clone(),
@@ -1645,7 +1685,8 @@ pub async fn run() -> anyhow::Result<()> {
     .merge(captcha_gateway::router(captcha))
     .merge(fireworks_gateway::router(fireworks))
     .merge(openai_brain)
-    .merge(google_brain);
+    .merge(google_brain)
+    .merge(brain_status::router(brain_status));
     let sign_in_ahead = Arc::new(std::sync::OnceLock::new());
     let runtimes = RuntimeRegistry::with_presence(
         Arc::new(computers::ComputerPresence::new(
@@ -2376,6 +2417,7 @@ pub async fn run() -> anyhow::Result<()> {
     let screen_router = computer_operator.as_ref().map(|operator| {
         computers::screen::router(computers::screen::ScreenRoutes {
             screens: Arc::clone(&screens),
+            activity: Arc::clone(&screen_activity),
             tunnel: Arc::new(computers::screen::tunnel::FleetTunnel::new(
                 Arc::clone(operator) as _,
                 computer_tasks.clone(),
@@ -2420,14 +2462,22 @@ pub async fn run() -> anyhow::Result<()> {
             .with_routine_sessions(routine_sessions)
             .with_conversations(conversations)
             .with_coding_agents(coding_agents)
-            .with_claude_access(match &computer_operator {
-                Some(operator) => computer_claude
+            .with_claude_access(match (&computer_operator, &agent_waker) {
+                (Some(operator), Some(agent_waker)) => computer_claude
                     .merge(computers::moves::router(
                         Arc::clone(operator),
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ))
+                    .merge(computers::agent_wake::router(
+                        Arc::clone(agent_waker),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
+                    .merge(computers::next_wake::router(
+                        Arc::clone(operator),
+                        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+                    ))
                     .merge(screen_router.unwrap_or_default()),
-                None => computer_claude,
+                _ => computer_claude,
             })
             .with_capabilities(capabilities)
             .with_voices(voices)
@@ -2658,6 +2708,26 @@ pub async fn run() -> anyhow::Result<()> {
             pull_request_archive_shutdown.cancel();
         }
     });
+
+    if let Some(agent_waker) = message_waker {
+        let agent_wake_shutdown = service_shutdown.clone();
+        let agent_wake_brokers = config.kafka_brokers.as_ref().to_owned();
+        let agent_wake_audience =
+            computers::agent_wake::messages::PgTeammateAudience::new(pool.clone());
+        tokio::spawn(async move {
+            if let Err(error) = computers::agent_wake::messages::run(
+                &agent_wake_brokers,
+                agent_wake_audience,
+                agent_waker,
+                agent_wake_shutdown.clone(),
+            )
+            .await
+            {
+                tracing::error!(error = ?error, "agent teammate wake consumer stopped");
+                agent_wake_shutdown.cancel();
+            }
+        });
+    }
 
     let egress_port = config.egress_port;
     let egress_shutdown = service_shutdown.clone();

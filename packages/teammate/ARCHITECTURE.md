@@ -37,7 +37,7 @@ An agent's repository (rendered from `packages/starter-agent`):
 cli.ts, bin/agent              this package's cli.ts
 agent.json                     who it is in Macro, who owns it, the name it commits under
 AGENT.md                       the owner's standing instructions, part of the charter
-config/                        data it reads: screen.json (tuned by the agent), persona.json (from the invite)
+config/                        data it reads: screen.json (tuned by the agent), persona.json (from the invite), skills.json (skills the owner turned off)
 capabilities/<name>/index.ts   its own capabilities, exporting `capability`, in its catalog beside these
 state/
   memory/<owner>/              committed: what the agent knows, and its durable records

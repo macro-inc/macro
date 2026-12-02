@@ -7,6 +7,10 @@
 /// from the (HTTP 200, partial) response.
 pub(crate) const HIGHLIGHT_MAX_ANALYZER_OFFSET: u32 = 999_999;
 
+/// Characters of a message or call segment returned as its text when it is
+/// listed by its sender or speaker with no word, so nothing in it matched.
+pub(crate) const SENDERS_ALONE_CONTENT_CHARS: u32 = 300;
+
 pub mod agent_sessions;
 mod builder;
 pub mod calendar_events;

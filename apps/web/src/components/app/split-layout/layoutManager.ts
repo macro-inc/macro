@@ -22,6 +22,7 @@ import type {
   BlockName,
 } from '@core/block';
 import { isBlockAlias, resolveBlockAlias } from '@core/constant/allBlocks';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type {
   BlockInstanceHandle,
   BlockOrchestrator,
@@ -29,6 +30,7 @@ import type {
 import { useFocusLock } from '@core/util/createControlledOpenSignal';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
+import { debounce } from '@solid-primitives/scheduled';
 import {
   type Accessor,
   batch,
@@ -681,6 +683,21 @@ export function createSplitLayout(
   onCleanup(unregisterContentInstances);
   const canOpenContent = (content: SplitContent, owner?: SplitId) =>
     !contentInstances.isOpenElsewhere(contentIdentity(content), owner);
+
+  // An open that reuses a view gives it the keyboard, as a new split takes
+  // focus: otherwise focus stays where the open started, in a split that is
+  // no longer active, whose keys then stop working. Focus moves after the
+  // event that asked for the open, because the browser focuses a row that
+  // opens on mousedown once its handler returns.
+  const returnFocusAfterOpen = debounce(
+    () => dispatchEvent(SplitEvent.ReturnFocus, undefined),
+    0
+  );
+  function bringForward(view: OpenView) {
+    if (!view.activate) return;
+    view.activate();
+    if (!isTouchDevice()) returnFocusAfterOpen();
+  }
 
   /** Resolve an entity to its owning view, regardless of how that view renders it. */
   function findOpenView(content: SplitContent): OpenView | undefined {
@@ -1443,7 +1460,7 @@ export function createSplitLayout(
     // Direct split creation permits duplicate shells, but never duplicate entities.
     const existing = findOpenView(initialContent);
     if (existing && existing.content.type !== 'component') {
-      if (activate) existing.activate?.();
+      if (activate) bringForward(existing);
       return existing.topLevelSplit;
     }
 
@@ -1876,7 +1893,7 @@ export function createSplitLayout(
         });
       }
 
-      if (options.activate !== false) existing.activate?.();
+      if (options.activate !== false) bringForward(existing);
       return {
         status: 'reused',
         owner: existing.owner,

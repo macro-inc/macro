@@ -45,28 +45,28 @@ for (const provider of PROVIDERS) {
       await emailTab(page, 'Drafts').click();
       const row = page.getByRole('main').getByText('Quarterly numbers');
       await expect(row).toBeVisible();
-      const notice = unreadable(page, 'Unable to load this draft.');
+      const retry = unreadable(page).getByRole('button', { name: 'Retry' });
 
       await storage.failReads();
       await row.click();
-      await expect(notice).toHaveText('Unable to load this draft. Retry');
+      await expect(retry).toBeVisible();
       await storage.release();
-      await notice.getByRole('button', { name: 'Retry' }).click();
+      await retry.click();
       did('AC-063', 'F-116');
       await expect(subjectField(page)).toHaveValue('Quarterly numbers');
       await expect(body(page)).toHaveText('The numbers are in.');
 
       await storage.failReads();
       await page.reload();
-      await expect(notice).toHaveText('Unable to load this draft. Retry');
+      await expect(retry).toBeVisible();
       await storage.release();
-      await notice.getByRole('button', { name: 'Retry' }).click();
+      await retry.click();
       did('AC-063', 'F-118');
       await expect(subjectField(page)).toHaveValue('Quarterly numbers');
       await expect(body(page)).toHaveText('The numbers are in.');
     });
 
-    // When this fails, Retry in "Unable to load local draft" does not read
+    // When this fails, a reply's Retry in "Unable to load this draft" does not read
     // a reply's draft again once this browser's storage works: the thread
     // keeps the notice, or its reply box opens empty, whether the thread was
     // reopened from Inbox or after a reload.
@@ -79,21 +79,21 @@ for (const provider of PROVIDERS) {
       const row = page.getByRole('main').getByText('Site visit').first();
       await emailTab(page, 'Inbox').click();
       await expect(row).toBeVisible();
-      const notice = unreadable(page, 'Unable to load local draft.');
+      const retry = unreadable(page).getByRole('button', { name: 'Retry' });
 
       await storage.failReads();
       await row.click();
-      await expect(notice).toHaveText('Unable to load local draft. Retry');
+      await expect(retry).toBeVisible();
       await storage.release();
-      await notice.getByRole('button', { name: 'Retry' }).click();
+      await retry.click();
       did('AC-102', 'F-117');
       await expect(replyBody(page)).toContainText('Noted.');
 
       await storage.failReads();
       await page.reload();
-      await expect(notice).toHaveText('Unable to load local draft. Retry');
+      await expect(retry).toBeVisible();
       await storage.release();
-      await notice.getByRole('button', { name: 'Retry' }).click();
+      await retry.click();
       did('AC-102', 'F-118');
       await expect(replyBody(page)).toContainText('Noted.');
     });

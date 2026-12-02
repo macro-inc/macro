@@ -188,6 +188,20 @@ impl crate::domain::agent::ComputerAgents for FakeRepo {
     ) -> Result<bool, Self::Error> {
         Ok(self.computer_for_agent(team_id, agent).await?.is_some())
     }
+
+    async fn live_computer_of_agent(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ComputerId>, Self::Error> {
+        let computers = self.computers.lock().unwrap();
+        Ok(self
+            .agents
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(id, linked)| linked.as_ref() == agent.as_ref() && computers.contains_key(id))
+            .map(|(id, _)| *id))
+    }
 }
 
 impl FakeRepo {

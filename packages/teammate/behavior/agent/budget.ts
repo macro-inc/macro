@@ -92,9 +92,25 @@ export const fileLedger = ({
   },
 });
 
+/** The directory, in the run bucket, the ledger is kept in. */
+const budgetOwner = 'budget';
+
+/** The agent's one ledger, in its run bucket: what the budget holds wakes to, and what others read. */
+export const agentLedger = ({
+  disk,
+  join,
+  state,
+}: {
+  readonly disk: Disk;
+  readonly join: (...parts: readonly string[]) => string;
+  readonly state: { readonly run: (owner: string) => string };
+}): Ledger => fileLedger({ disk, join, directory: state.run(budgetOwner) });
+
 /** The owner's calendar day at `now`. */
-const dayAt = (now: Temporal.Instant, timeZone: string): Temporal.PlainDate =>
-  now.toZonedDateTimeISO(timeZone).toPlainDate();
+export const dayAt = (
+  now: Temporal.Instant,
+  timeZone: string
+): Temporal.PlainDate => now.toZonedDateTimeISO(timeZone).toPlainDate();
 
 /** What Claude's `record` reports when a run ends; anything else it records is not a spend. */
 const Finished = z.object({
