@@ -370,12 +370,12 @@ describe('unresolvedSearchPeople', () => {
 });
 
 describe('searchNeedsWord', () => {
-  it('holds a sender alone, which the feed cannot check', () => {
-    expect(searchNeedsWord('type:channel from:julia@example.com')).toBe(true);
+  it('sends a sender alone to the service, which lists what they sent', () => {
+    expect(searchNeedsWord('type:channel from:julia@example.com')).toBe(false);
     expect(searchNeedsWord('type:channel from:julia@example.com budget')).toBe(
       false
     );
-    expect(searchNeedsWord('type:call from:me')).toBe(true);
+    expect(searchNeedsWord('type:call from:me')).toBe(false);
     expect(searchNeedsWord('type:task assignee:me')).toBe(false);
   });
 });

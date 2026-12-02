@@ -295,13 +295,16 @@ export function NotificationsView(props: NotificationsViewProps) {
   /**
    * Show a row in the preview, at one of its notifications when one is named:
    * a calendar event in the Calendar, anything else in its block. A row with
-   * no inline preview opens instead. Each shown row is a history entry.
+   * no inline preview opens instead. Each shown row is a history entry. Only
+   * a click or Enter brings forward another pane already showing the row; a
+   * preview following the keyboard or moving on from a done leaves this list
+   * active, so its keys keep working.
    */
   const preview = (
     row: NotificationInboxRow,
     notification?: UnifiedNotification,
     history: HistoryOptions = {},
-    yieldOptions: PreviewYieldOptions = {}
+    yieldOptions: PreviewYieldOptions = { keepActive: true }
   ) => {
     const calendarEvent = calendarSelection(rowEntity(row, notification));
     if (
@@ -334,8 +337,8 @@ export function NotificationsView(props: NotificationsViewProps) {
   };
 
   // Back and forward change the shown row too; the preview claims what it
-  // shows, and yields to another split that already shows it. Touch has no
-  // preview to claim for.
+  // shows, and yields to another split that already shows it, leaving this
+  // list active as a keyboard move does. Touch has no preview to claim for.
   createEffect(
     on(
       previewTarget,
@@ -347,7 +350,10 @@ export function NotificationsView(props: NotificationsViewProps) {
         ) {
           return;
         }
-        if (projectHeldElsewhere(target) || !guard(target)) {
+        if (
+          projectHeldElsewhere(target) ||
+          !guard(target, undefined, { keepActive: true })
+        ) {
           selection.clear({ replace: true });
         }
       },

@@ -29,7 +29,7 @@ import {
   authority,
   authorityFiles,
 } from '../agent/authority.ts';
-import type { Trace } from '../agent/claude.ts';
+import type { Trace } from '../agent/trace.ts';
 import {
   type Addresses,
   addresses as addressesFrom,
@@ -145,6 +145,20 @@ export const disk: Disk = {
     const temporary = `${path}.${crypto.randomUUID()}.tmp`;
     await writeFile(temporary, text);
     await rename(temporary, path);
+  },
+  create: async (path, text) => {
+    await mkdir(dirname(path), { recursive: true });
+    return writeFile(path, text, { flag: 'wx' })
+      .then(() => true)
+      .catch((error: unknown) => {
+        if (
+          error instanceof Error &&
+          'code' in error &&
+          error.code === 'EEXIST'
+        )
+          return false;
+        throw error;
+      });
   },
   append: async (path, text) => {
     await mkdir(dirname(path), { recursive: true });

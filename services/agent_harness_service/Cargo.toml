@@ -132,6 +132,7 @@ import_notion = { path = "../../crates/import_notion" }
 import_linear = { path = "../../crates/import_linear" }
 import_clickup = { path = "../../crates/import_clickup" }
 import_hubspot = { path = "../../crates/import_hubspot" }
+import_attio = { path = "../../crates/import_attio" }
 import_jira = { path = "../../crates/import_jira" }
 import_asana = { path = "../../crates/import_asana" }
 initiative = { path = "../../crates/initiative", default-features = false, features = ["postgres"] }

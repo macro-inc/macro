@@ -198,7 +198,7 @@ describe('searchQueryParts', () => {
     expect(parts.read.operators).toBe(2);
   });
 
-  it('sends a sender or an in: name alone, which searches the mail it reaches', () => {
+  it('sends a sender or an in: name alone: the mail it reaches, and a sender’s messages and calls', () => {
     expect(searchQueryParts('from:me').serviceText).toBe('from:me');
     expect(searchQueryParts('in:travel').serviceText).toBe('in:travel');
     expect(searchQueryParts('in:travel').channelNamesAlone).toEqual(['travel']);
@@ -206,13 +206,21 @@ describe('searchQueryParts', () => {
       searchQueryParts('from:me in:travel').channelNamesAlone,
       'a sender keeps it to mail'
     ).toEqual([]);
-    expect(searchQueryParts('type:channel from:me').serviceText).toBe('');
-    expect(searchQueryParts('from:me in:#launch').serviceText).toBe('');
+    expect(searchQueryParts('type:channel from:me').serviceText).toBe(
+      'type:channel from:me'
+    );
+    expect(searchQueryParts('from:me in:#launch').serviceText).toBe(
+      'from:me in:#launch'
+    );
     expect(
       searchQueryParts('from:me -draft').waitsForWord,
       'mail is searched by a sender and minus words alone'
     ).toBe(false);
     expect(searchQueryParts('in:#launch -draft').waitsForWord).toBe(true);
+    expect(
+      searchQueryParts('type:channel from:me -draft').waitsForWord,
+      'a sender lists their messages beside minus words too'
+    ).toBe(false);
   });
 
   it('needs a word with a letter or digit, as the service drops the rest', () => {
@@ -661,9 +669,14 @@ describe('searchOperatorPersonNames', () => {
     ).toEqual(['ana', 'bo chen']);
     expect(
       searchOperatorPersonNames(
-        'from:a OR from:b OR from:c OR from:d OR from:e OR from:f'
+        'assignee:a OR assignee:b OR assignee:c OR assignee:d OR assignee:e OR assignee:f'
       )
     ).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('asks about none for a sender alone, which the service lists', () => {
+    expect(searchOperatorPersonNames('from:ana')).toEqual([]);
+    expect(searchOperatorPersonNames('type:channel from:ana')).toEqual([]);
   });
 
   it('asks about none beside a word, which the service resolves itself', () => {

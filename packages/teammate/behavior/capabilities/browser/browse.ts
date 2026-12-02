@@ -9,11 +9,11 @@
  */
 import type { Page } from 'playwright-core';
 import { match, P } from 'ts-pattern';
-import type { Trace } from '../../agent/claude.ts';
 import {
   type ComputerOutcome,
   computerAttributes,
 } from '../../agent/computer.ts';
+import type { Trace } from '../../agent/trace.ts';
 import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
 import { type Driver, refusal } from './driver.ts';
 import { type BrowserEvent, eventLine } from './events.ts';

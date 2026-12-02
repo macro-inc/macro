@@ -74,6 +74,8 @@ export type HomeViewContext = {
   previewNavigationRequest: Accessor<number>;
   /** Whether the route opens the Calendar view inline. */
   calendarOpen: Accessor<boolean>;
+  /** The event Home's calendar shows, while it shows one. */
+  calendarEventId: Accessor<string | undefined>;
   /** Bumped when the open calendar event is requested again, to re-aim in place. */
   calendarRefocus: Accessor<number>;
   openPreview: (
@@ -168,7 +170,7 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
       tab: state.tab,
     }),
   });
-  const { calendarOpen, calendarRefocus, openCalendarEvent } =
+  const { calendarOpen, calendarEventId, calendarRefocus, openCalendarEvent } =
     useHomeCalendarPreview(withTab);
   const navigateDetail = (
     { params, search }: HomePreviewNavigation,
@@ -290,6 +292,7 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
     previewTarget,
     previewNavigationRequest,
     calendarOpen,
+    calendarEventId,
     calendarRefocus,
     openPreview,
     composerFocusRequest,

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { passthrough } from '../../../agent/claude.ts';
+import { passthrough } from '../../../agent/trace.ts';
 import { batches } from '../../../context/stream.ts';
 import { join, memoryDisk } from '../../../context/test/fakes.ts';
 import { type Listening, listen } from '../../../events/handlers/chat.ts';

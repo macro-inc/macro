@@ -16,7 +16,10 @@ import { browserCapabilities } from './capabilities/browser/index.ts';
 import { callsContext } from './capabilities/calls/context.ts';
 import { callsCapabilities } from './capabilities/calls/index.ts';
 import { captchaContext } from './capabilities/captcha/context.ts';
-import { captchaCapabilities } from './capabilities/captcha/index.ts';
+import {
+  captchaCapabilities,
+  solveCaptcha,
+} from './capabilities/captcha/index.ts';
 import { type ChatContext, chatContext } from './capabilities/chat/context.ts';
 import { chatCapabilities } from './capabilities/chat/index.ts';
 import { commit } from './capabilities/heartbeat/commit.ts';
@@ -39,6 +42,7 @@ import type { LaterContext } from './capabilities/later/index.ts';
 import { laterCapabilities } from './capabilities/later/index.ts';
 import { mailboxContext } from './capabilities/mailbox/context.ts';
 import { mailboxCapabilities } from './capabilities/mailbox/index.ts';
+import { memoryCapabilities } from './capabilities/memory/index.ts';
 import type { PeopleClaude } from './capabilities/people/ask.ts';
 import {
   type PeopleContext,
@@ -50,6 +54,14 @@ import {
   type Needs as SecretsNeeds,
   secretsCapabilities,
 } from './capabilities/secrets/index.ts';
+import { selfCapabilities } from './capabilities/self/index.ts';
+import { skillsContext } from './capabilities/skills/context.ts';
+import {
+  type SkillsContext,
+  showSkills,
+  skillsCapabilities,
+} from './capabilities/skills/index.ts';
+import { catalogEntries } from './capabilities/skills/library.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
 import type { Base } from './context/index.ts';
@@ -161,6 +173,23 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   const mailbox = mailboxContext(base);
+  // A skill's steps go through the areas above: the browser, the vault,
+  // the mailbox, and the human-check solver.
+  const skills = skillsContext(base, {
+    browser: browser.decorations.browser,
+    secrets: { ...base, ...secrets.decorations },
+    mailbox: mailbox.decorations.mailbox,
+    captcha: async (reason) => {
+      const answer = await solveCaptcha(
+        { ...base, ...captcha.decorations, ...later.decorations },
+        { reason }
+      );
+      return answer.outcome === 'solved' || answer.outcome === 'noChallenge';
+    },
+    claude,
+    decide: chat.decorations.chat.decide,
+    schedules: scheduled.decorations.schedules,
+  });
   const built = behavior()
     .decorate(base)
     .decorate({ agent, wakes })
@@ -184,6 +213,7 @@ export const assistant = (
     .use(chatCapabilities)
     .use(chatHandlers(chatEvents))
     .use(identityCapabilities)
+    .use(memoryCapabilities)
     .use(later)
     .use(laterCapabilities)
     .use(laterHandlers(chatEvents, scheduled, booted, later.sources.digests))
@@ -192,6 +222,7 @@ export const assistant = (
     .use(peopleHandlers())
     .use(heartbeat)
     .use(heartbeatCapabilities)
+    .use(selfCapabilities)
     .use(heartbeatHandlers(scheduled))
     .use(tools)
     .use(toolsCapabilities)
@@ -208,16 +239,29 @@ export const assistant = (
     .use(secretsHandlers(scheduled))
     .use(mailbox)
     .use(mailboxCapabilities)
+    .use(skills)
+    .use(skillsCapabilities)
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<
-        Base & LaterContext & PeopleContext & ChatContext & SecretsNeeds
-      >([showIdentity, showTasks, showPeople, noteAccess])
+        Base &
+          LaterContext &
+          PeopleContext &
+          ChatContext &
+          SecretsNeeds &
+          SkillsContext
+      >([showIdentity, showTasks, showPeople, noteAccess, showSkills])
     );
+  // Each skill is in the catalog by its full name, for describe; the
+  // always-shown list carries only the skills module's line.
+  const withSkills = catalogEntries(
+    skills.decorations.skills.all(),
+    skills.decorations.skills.guides()
+  ).reduce((behavior, entry) => behavior.capability(entry), built);
   // The agent's own capabilities join the catalog beside the package's.
-  const withOwn = unclaimed(built.capabilities, own).reduce(
+  const withOwn = unclaimed(withSkills.capabilities, own).reduce(
     (behavior, capability) => behavior.capability(capability),
-    built
+    withSkills
   );
   functionNames = Object.values(withOwn.capabilities).flatMap((capability) =>
     capability.kind === 'module' ? Object.keys(capability.functions) : []
