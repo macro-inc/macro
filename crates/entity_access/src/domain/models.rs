@@ -144,6 +144,34 @@ pub struct CrmEntityAccess {
     pub team_role: TeamRole,
 }
 
+/// The caller's team membership, as an import check read it beside the
+/// entity it decides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImportMembership {
+    /// The caller's team.
+    pub team_id: Uuid,
+    /// The caller's role in it.
+    pub team_role: TeamRole,
+    /// Whether they may use its CRM: CRM access, or an admin or owner role.
+    pub crm_allowed: bool,
+}
+
+/// An import check: the caller's membership and their access to one entity,
+/// both read in one statement, so a team removal or CRM-access change is
+/// either seen by both or by neither.
+#[derive(Debug)]
+pub struct ImportAccess<Access> {
+    /// The caller's membership; `None` when they are in no team.
+    pub membership: Option<ImportMembership>,
+    /// The caller's access to the entity, as the interactive check decides it.
+    pub access: Access,
+}
+
+/// A permission on a CRM record with its owning team and the caller's role
+/// on it, as [`crate::domain::ports::EntityAccessService::get_crm_entity_permission_with_team`]
+/// returns them.
+pub type CrmPermissionWithTeam = (EntityPermission, Uuid, TeamRole);
+
 /// Access levels for a batch of email threads, from a check whose parts can
 /// fail independently.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
