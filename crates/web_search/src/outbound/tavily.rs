@@ -1,7 +1,8 @@
 //! Tavily (<https://docs.tavily.com>) search and extract adapter.
 //!
 //! Tavily keeps no query data by default (zero data retention). Requests use
-//! basic depth: one credit per search, one per five extracted URLs.
+//! basic depth: one credit per search, one per five extracted URLs (this adapter
+//! extracts one URL per call, so one credit).
 
 use std::time::Duration;
 
