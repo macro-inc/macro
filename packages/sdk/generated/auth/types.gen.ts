@@ -1903,7 +1903,7 @@ export type PurchaseOffers = {
  * show their own way. One vocabulary for `/team/computers` and
  * `/team_agents`.
  */
-export type PurchaseRefusalCode = 'team_on_trial' | 'payment_declined' | 'no_room' | 'invite_in_progress';
+export type PurchaseRefusalCode = 'team_on_trial' | 'payment_declined' | 'no_room' | 'invite_in_progress' | 'has_computer' | 'purchase_confirming';
 
 /**
  * A size on sale and what buying it charges today.
@@ -5465,7 +5465,7 @@ export type BuyTeamAgentComputerErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     /**
-     * No room for the size (`no_room`, with `size`), the agent already has a computer, or its declined computer is still settling (try again shortly)
+     * No room for the size (`no_room`, with `size`), the agent already has a computer (`has_computer`), or its declined computer is still settling (`purchase_confirming`, try again shortly)
      */
     409: TeamAgentErrorBody;
     500: ErrorResponse;
