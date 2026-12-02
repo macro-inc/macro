@@ -53,21 +53,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 
 | Task | Guide |
 | --- | --- |
-| Any repeated code shape (the full list of pattern skills) | `pattern-pattern` skill |
-| Rust crate layout: domain, inbound, outbound, ports | `hex-pattern` skill |
-| Postgres tables, queries, repos, migrations, the `.sqlx` cache | `sqlx-pattern` skill, [Database development](docs/development/database.md) |
-| SQS queues, Kafka events, workers, DLQs | `queues-pattern` skill |
-| Authentication, entity access, receipts, grants | `permissions-pattern` skill |
-| Config values, secrets, service URLs, queue names; URL types | `config-pattern`, `typed-urls-pattern` skills |
-| HTTP endpoints and clients; GraphQL fields; service-to-service calls | `http-pattern`, `graphql-pattern`, `rpc-pattern` skills |
-| Live updates, websockets, subscriptions | `realtime-pattern` skill |
-| Redis: rate limits, caches, streams | `redis-pattern` skill |
-| Workers, schedules, leases, outboxes; Lambdas; Cloudflare Workers | `background-jobs-pattern`, `lambda-pattern`, `cloudflare-worker-pattern` skills |
-| AI tools and attachments; paid provider calls and usage metering | `ai-tool-pattern`, `attachment-pattern`, `metered-gateway-pattern` skills |
-| A new entity kind; notifications; inbound webhooks | `entity-pattern`, `notifications-pattern`, `webhooks-pattern` skills |
-| Third-party APIs, user OAuth connections, importers | `external-provider-pattern`, `connected-accounts-pattern`, `importer-pattern` skills |
-| Writing or fixing tests | `testing-pattern` skill |
-| Web queries, mutations, GraphQL documents, the normalized cache | `web-data-pattern` skill |
+| Building or changing a repeated code shape (endpoint, repo, queue, tool, …) | `pattern-pattern` skill: the index of `*-pattern` skills |
 | Reusing database storage or separating it from an app entity | `database-pattern` skill |
 | Adding collaborative markdown to a feature | `collab-surface-pattern` skill |
 | Editing frontend or backend code that adds a flow, view, or hot path, or tracing one | `observability-pattern` skill |
@@ -75,6 +61,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 | Finding why agent sessions are slow, costly, or wrong | `agent-session-analysis` skill |
 | Adding, reading or removing a feature flag (web or backend) | `feature-flags-pattern` skill |
 | Rust code, builds, or tests | [Rust development](docs/development/rust.md) |
+| SQLx queries, migrations, DB tests, or cache errors | [Database development](docs/development/database.md) |
 | Reviewing a diff before a push: query cost, migration locks | `review` skill |
 | Web frontend | [Web agent guide](apps/web/AGENTS.md) |
 | Writing TypeScript unit tests (`.test.ts` / `.test.tsx`) | `writing-typescript-unit-tests` skill, [web testing rule](.agents/rules/web/testing.md) |

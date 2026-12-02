@@ -13,20 +13,23 @@ that already holds it.
 
 ## Role model
 
-`metered-gateway-pattern` and `rpc-pattern`: each names one crate to copy, says
-why it is the model, names what not to copy, and states in one line the
-extraction target that isn't built yet.
+`queues-pattern`: it names one crate on `main` to copy (`crates/calendar_events`),
+says why it is the model, and names what not to copy; the crate's `AGENTS.md`
+carries the role-model line.
 
 ## How we do it
 
 - **Three levels.** Move a pattern up a level only when the one below fails:
   1. **Convention.** The skill and its role model are enough. Most patterns.
-  2. **Canonical crate.** When copies drift or repeat real logic, the shared
-     part moves into one crate (`macro_rpc`, `macro_service_urls`,
-     `kafka_util`) and the skill says "use it".
-  3. **Extract, then lint.** Once the crate exists and every caller uses it,
-     an ast-grep rule in `rules/ast-grep/` or a clippy ban stops new
-     hand-rolled copies. Lint only what the crate already replaces.
+  2. **Canonical crate.** Look for logic nested in or copied across crates
+     (crypto, retries, egress guards, claim loops) and pull it into one
+     canonical crate (`macro_service_urls`, `kafka_util`); the skill says
+     "use it".
+  3. **Extract, then lint.** The lint lands right after the crate, in
+     `rules/ast-grep/` or as a clippy ban, with an allowlist of the remaining
+     hand-rolled copies, each tagged `# remove in <PR>`. Each migration PR
+     deletes its line, so the allowlist is the remaining work and new copies
+     fail at once.
 - **Role model.** Exactly one crate or file that is the best current example,
   named by crate (crate paths move; see PR #10111). Its `AGENTS.md` gets one
   line: "Role model for `<name>-pattern`; keep it exemplary, change the skill
@@ -54,8 +57,8 @@ extraction target that isn't built yet.
 
 - **Add** a pattern when a change starts a shape that a second change will
   copy, or when review keeps correcting the same shape. Pick the role model in
-  the same change, add the skill to the index below, and add a row to the
-  root `CLAUDE.md` "Read when relevant" table if agents won't otherwise find it.
+  the same change and add the skill to the index below. The index is the only
+  list: don't add `CLAUDE.md` rows; the description makes the skill findable.
 - **Change** the skill in the same PR that changes its role model's shape.
   Moving the role model to a better crate updates both `AGENTS.md` lines.
 - **Retire** a pattern when the shape is gone or a canonical crate makes it
