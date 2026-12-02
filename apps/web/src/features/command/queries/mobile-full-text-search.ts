@@ -14,6 +14,10 @@ import {
   searchQueryParts,
 } from '@app/features/next-soup/core/search-operators';
 import {
+  type SearchWait,
+  searchWaitReason,
+} from '@app/features/next-soup/core/search-unmatched';
+import {
   bothGraphqlFilterTrees,
   compileGraphqlFilterTrees,
   type QueryState,
@@ -57,12 +61,17 @@ export function createMobileCategoryFullTextSearch(
         search
       ),
   });
+  // The service reads a minus and operators in the text too, and refuses
+  // them alone for want of a word: that waits, as in the Search view.
+  const refused = () => searchWantsAWord(search.searchQuery.error);
   return {
     data: search.data,
     isSettling: () =>
       search.isSettling() ||
       (search.searchQuery.isEnabled && search.searchQuery.isPending),
-    error: search.error,
+    error: () => (refused() ? undefined : search.error()),
+    waits: (): SearchWait | undefined =>
+      refused() ? searchWaitReason(text(), []) : undefined,
     refetch: search.refetch,
     hasNextPage: search.hasNextPage,
     isFetchingNextPage: search.isFetchingNextPage,
@@ -132,7 +141,10 @@ export function createMobileFullTextSearch(
       searchOperatorQuery(searchOperatorFilters(bound, operatorLookup()))
     );
   };
-  const serviceText = () => searchServiceText(parts(), operatorLookup());
+  const readText = () => searchServiceText(parts(), operatorLookup());
+  // Words a minus leaves out need a word beside them, so until one is typed
+  // nothing goes to the service, as in the Search view.
+  const serviceText = () => (parts().waitsForWord ? '' : readText());
   const search = createSearchState({
     surface: () => 'mobile_search',
     text: serviceText,
@@ -145,7 +157,7 @@ export function createMobileFullTextSearch(
   const needsWord = () =>
     parts().read.groups.some((group) => group.name === 'from');
   const browsing = () =>
-    !serviceText().trim() && operatorFilters() !== undefined && !needsWord();
+    !readText().trim() && operatorFilters() !== undefined && !needsWord();
   // A name the operators give is still loading: the list waits for it.
   const namesPending = () => operatorFilters()?.namesPending === true;
   const browse = useSoupItemsQuery(
@@ -174,6 +186,15 @@ export function createMobileFullTextSearch(
     !namesPending()
       ? browse.data.entities
       : [];
+  const refused = () => searchWantsAWord(search.searchQuery.error);
+  // Typed text that gives nothing to send or list searches for nothing yet,
+  // nor does a search the service refused for want of a word; the Search
+  // view's rule says why.
+  const waits = (): SearchWait | undefined => {
+    if (!text().trim() || browsing()) return undefined;
+    if (serviceText().trim() && !refused()) return undefined;
+    return searchWaitReason(text(), bindings());
+  };
   return {
     data: () => (browsing() ? browsed() : search.data()).filter(matches()),
     isSettling: () =>
@@ -189,9 +210,10 @@ export function createMobileFullTextSearch(
           : undefined
         : // A service that wants a word for the operators lists nothing
           // rather than failing.
-          searchWantsAWord(search.searchQuery.error)
+          refused()
           ? undefined
           : search.error(),
+    waits,
     refetch: () => (browsing() ? browse.refetch() : search.refetch()),
     hasNextPage: () =>
       browsing() ? (browse.hasNextPage ?? false) : search.hasNextPage(),
