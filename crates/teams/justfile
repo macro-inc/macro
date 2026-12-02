@@ -65,3 +65,38 @@ _backfill_teammate_dms_run env rds_id secret:
     eval "$(aws configure export-credentials --format env)"
     RUST_LOG="${RUST_LOG:-info}" ENVIRONMENT="{{ env }}" DATABASE_URL="$DATABASE_URL" \
         cargo run -p teams --features backfill_binary --bin backfill_teammate_dms
+
+# Dev: report each --team's unbilled seats; with --apply, bill them at the next invoice.
+bill_unbilled_seats_dev *args:
+    "{{ just_executable() }}" _bill_unbilled_seats_run dev dev macro-db-dev macrodb-password-dev {{ args }}
+
+# Prod: report each --team's unbilled seats; with --apply (approved runs only), bill them at the next invoice.
+bill_unbilled_seats_prod *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ " {{ args }} " == *" --apply "* ]]; then
+        echo -e "\033[31mWARNING: this changes what PRODUCTION customers are billed at their next invoice.\033[0m"
+        echo -n "Type 'bill at renewal' to continue: "
+        read -r response
+        if [[ "$response" != "bill at renewal" ]]; then
+            echo "Cancelled."
+            exit 0
+        fi
+    fi
+    "{{ just_executable() }}" _bill_unbilled_seats_run prod prd macro-db-prod macrodb-password-prod {{ args }}
+
+_bill_unbilled_seats_run env doppler_config rds_id secret *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    config() { doppler secrets get "$1" --project authentication-service --config {{ doppler_config }} --plain 2>/dev/null || true; }
+    DATABASE_URL="$(../../tooling/scripts/rds_database_url.sh {{ rds_id }} {{ secret }} macrodb)"
+    STRIPE_SECRET_KEY="$(aws secretsmanager get-secret-value --region us-east-1 --secret-id "$(config STRIPE_SECRET_KEY)" --query SecretString --output text)"
+    export DATABASE_URL STRIPE_SECRET_KEY
+    export STRIPE_PRICE_ID="$(config STRIPE_PRICE_ID)"
+    export STRIPE_BUSINESS_MONTHLY_PRICE_ID="$(config STRIPE_BUSINESS_MONTHLY_PRICE_ID)"
+    export STRIPE_BUSINESS_YEARLY_PRICE_ID="$(config STRIPE_BUSINESS_YEARLY_PRICE_ID)"
+    export STRIPE_MAX_PRICE_ID="$(config STRIPE_MAX_PRICE_ID)"
+    export STRIPE_MAX_MONTHLY_PRICE_ID="$(config STRIPE_MAX_MONTHLY_PRICE_ID)"
+    export STRIPE_MAX_YEARLY_PRICE_ID="$(config STRIPE_MAX_YEARLY_PRICE_ID)"
+    RUST_LOG="${RUST_LOG:-info}" ENVIRONMENT="{{ env }}" \
+        cargo run -p teams --features seat_repair_binary --bin bill_unbilled_seats -- {{ args }}

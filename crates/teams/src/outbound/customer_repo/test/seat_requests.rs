@@ -360,7 +360,7 @@ async fn setting_the_seat_count_sends_the_whole_quantity(pool: sqlx::PgPool) {
         repo.seat_counts(&sub.id).await.unwrap(),
         std::collections::BTreeMap::from([(SeatPlan::Premium, 1)])
     );
-    repo.set_seat_count(&sub.id, SeatPlan::Premium, 4)
+    repo.set_seat_count(&sub.id, SeatPlan::Premium, 4, ItemProration::InvoiceNow)
         .await
         .unwrap();
 
@@ -392,9 +392,38 @@ async fn setting_the_seat_count_already_billed_sends_nothing(pool: sqlx::PgPool)
     mount(&server, "GET", "/v1/subscriptions/sub_team", &sub, 1).await;
 
     repo(&server, pool)
-        .set_seat_count(&sub.id, SeatPlan::Premium, 3)
+        .set_seat_count(&sub.id, SeatPlan::Premium, 3, ItemProration::InvoiceNow)
         .await
         .unwrap();
 
     assert_eq!(sent(&server).await, vec![get_subscription()]);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn setting_the_seat_count_for_the_next_invoice_sends_no_proration(pool: sqlx::PgPool) {
+    let server = MockServer::start().await;
+    let mut sub = subscription();
+    sub.items.data = vec![item("si_pro", "price_pro", 1)];
+    mount(&server, "GET", "/v1/subscriptions/sub_team", &sub, 1).await;
+    mount(&server, "POST", "/v1/subscriptions/sub_team", &sub, 1).await;
+
+    repo(&server, pool)
+        .set_seat_count(&sub.id, SeatPlan::Premium, 3, ItemProration::NoProration)
+        .await
+        .unwrap();
+
+    let update = sent(&server).await.pop().unwrap();
+    assert_eq!(
+        update,
+        (
+            "POST".to_string(),
+            "/v1/subscriptions/sub_team".to_string(),
+            pairs(&[
+                ("items[0][id]", "si_pro"),
+                ("items[0][quantity]", "3"),
+                ("proration_behavior", "none"),
+            ]),
+            false,
+        )
+    );
 }

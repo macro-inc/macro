@@ -9,6 +9,11 @@ name = "backfill_teammate_dms"
 path = "src/bin/backfill_teammate_dms.rs"
 required-features = ["backfill_binary"]
 
+[[bin]]
+name = "bill_unbilled_seats"
+path = "src/bin/bill_unbilled_seats.rs"
+required-features = ["seat_repair_binary"]
+
 [features]
 ai_tools = [
   "dep:ai_toolset",
@@ -34,6 +39,7 @@ backfill_binary = [
   "ports",
 ]
 default = ["ai_tools", "axum", "inbound", "outbound", "ports"]
+seat_repair_binary = ["backfill_binary", "dep:clap"]
 inbound = ["axum", "ports"]
 outbound = [
   "model_user/sqlx",
@@ -67,6 +73,7 @@ async-stripe = { workspace = true, default-features = false, features = [
 async-trait = { workspace = true, optional = true }
 bot_id = { path = "../bot_id" }
 chrono = { workspace = true }
+clap = { workspace = true, optional = true, features = ["derive", "env"] }
 channels = { path = "../channels", default-features = false, features = ["ports"] }
 contacts = { path = "../contacts", default-features = false, optional = true }
 database_env_vars = { path = "../database_env_vars", optional = true }

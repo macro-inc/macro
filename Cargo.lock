@@ -21779,6 +21779,7 @@ dependencies = [
  "bot_id",
  "channels",
  "chrono",
+ "clap",
  "computer_id",
  "contacts",
  "database_env_vars",

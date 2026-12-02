@@ -90,14 +90,18 @@ pub trait CustomerRepository: Clone + Send + Sync + 'static {
         subscription_id: &stripe::SubscriptionId,
     ) -> impl Future<Output = Result<BTreeMap<SeatPlan, u64>, CustomerError>> + Send;
 
-    /// Bill exactly `quantity` seats on `plan`, invoicing any proration at
-    /// once. Setting a count the subscription already bills sends nothing,
-    /// so a retry is safe.
+    /// Bill exactly `quantity` seats on `plan`, adding the plan's seat item
+    /// when it has none. `proration` says how the change bills the period
+    /// already under way: [`ItemProration::InvoiceNow`] charges the rest of
+    /// it at once, [`ItemProration::NoProration`] leaves the new count to the
+    /// next invoice. Setting a count the subscription already bills sends
+    /// nothing, so a retry is safe.
     fn set_seat_count(
         &self,
         subscription_id: &stripe::SubscriptionId,
         plan: SeatPlan,
         quantity: u64,
+        proration: ItemProration,
     ) -> impl Future<Output = Result<(), CustomerError>> + Send;
 
     /// Move one seat from `from` to `to`, invoicing the proration at once.

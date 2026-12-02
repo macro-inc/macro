@@ -108,6 +108,13 @@ event contract (schema, sanitization, delivery semantics).
   `src/inbound/axum_router.rs`.
 - Repair missed teammate DMs: `just crates/teams/backfill_teammate_dms_local`
   (see README's "Delivery semantics" for when this is needed).
+- Bill a paying team's unbilled members at its next invoice (teams whose
+  checkout bought one seat before checkout bought one per member):
+  `just crates/teams/bill_unbilled_seats_prod --team <uuid> ...` reports each
+  plan's billed seats against its members; add `--apply` (an approved
+  production change) to raise each short plan's seat count to its members
+  with no proration (`team_service/seat_repair.rs`). It never lowers a count
+  and a rerun changes nothing.
 
 ## Gotchas
 

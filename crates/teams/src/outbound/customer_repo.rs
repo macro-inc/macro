@@ -191,6 +191,7 @@ impl CustomerRepository for CustomerRepositoryImpl {
         subscription_id: &stripe::SubscriptionId,
         plan: SeatPlan,
         quantity: u64,
+        proration: ItemProration,
     ) -> Result<(), CustomerError> {
         let _billing = self.subscription_guard(subscription_id, None).await?;
         let items = self.get_seat_items(subscription_id).await?;
@@ -199,8 +200,12 @@ impl CustomerRepository for CustomerRepositoryImpl {
             return Ok(());
         }
         let update = self.seat_item_update(plan, existing, quantity, items.cadence)?;
+        let options = ItemUpdateOptions {
+            proration,
+            ..Default::default()
+        };
 
-        self.update_items(subscription_id, vec![update], ItemUpdateOptions::default())
+        self.update_items(subscription_id, vec![update], options)
             .await
     }
 

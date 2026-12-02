@@ -74,6 +74,7 @@ mod delete_team;
 mod directory_changes;
 mod invite_link;
 mod personal_plans;
+mod seat_repair;
 mod team_agent;
 
 use delete_team::{Journal, RecordingOwnedEntityCleanup, Step};
@@ -1139,6 +1140,8 @@ struct MockCustomerRepository {
     /// Seats the subscription bills per plan; `set_seat_count` updates it.
     seat_counts: Arc<Mutex<BTreeMap<SeatPlan, u64>>>,
     set_seat_count_calls: Arc<Mutex<Vec<(String, SeatPlan, u64)>>>,
+    /// How each `set_seat_count` call billed the period under way.
+    set_seat_count_prorations: Arc<Mutex<Vec<ItemProration>>>,
     /// Personal subscriptions the customer pays for; ending them empties it.
     personal_subscriptions: Arc<Mutex<Vec<stripe::SubscriptionId>>>,
     /// Customers whose personal plans were ended, in order.
@@ -1176,6 +1179,7 @@ impl Default for MockCustomerRepository {
             item_change_calls: Arc::new(Mutex::new(Vec::new())),
             seat_counts: Arc::new(Mutex::new(BTreeMap::from([(SeatPlan::Premium, 1)]))),
             set_seat_count_calls: Arc::new(Mutex::new(Vec::new())),
+            set_seat_count_prorations: Arc::new(Mutex::new(Vec::new())),
             personal_subscriptions: Arc::new(Mutex::new(Vec::new())),
             ended_personal_calls: Arc::new(Mutex::new(Vec::new())),
             fail_end_personal: false,
@@ -1339,7 +1343,12 @@ impl CustomerRepository for MockCustomerRepository {
         subscription_id: &stripe::SubscriptionId,
         plan: SeatPlan,
         quantity: u64,
+        proration: ItemProration,
     ) -> impl Future<Output = Result<(), CustomerError>> + Send {
+        self.set_seat_count_prorations
+            .lock()
+            .unwrap()
+            .push(proration);
         self.set_seat_count_calls.lock().unwrap().push((
             subscription_id.to_string(),
             plan,

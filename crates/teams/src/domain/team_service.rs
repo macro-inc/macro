@@ -4,6 +4,7 @@ mod admission;
 mod invite_link;
 #[cfg(feature = "ports")]
 pub mod invite_reminders;
+pub mod seat_repair;
 mod subscription_items;
 #[cfg(test)]
 mod test;
@@ -52,7 +53,7 @@ use crate::domain::{
     },
     invite_rewards::{InviteRewardEvent, InviteRewarder, NoOpInviteRewarder},
     model::{
-        CreateTeamError, CustomerError, DeleteTeamError, InviteUsersToTeamError,
+        CreateTeamError, CustomerError, DeleteTeamError, InviteUsersToTeamError, ItemProration,
         JoinTeamDirectlyError, JoinTeamError, PatchTeamCrmSettingsResponse, PatchTeamRequest,
         RemoveTeamInviteError, RemoveUserFromAllTeamsError, RemoveUserFromTeamError,
         RemovedTeamMember, RestorePermissionsForTeamMembersError,
@@ -566,7 +567,7 @@ where
             .map_err(|error| TeamError::StorageLayerError(error.into()))?;
         if quantity > 0 {
             self.customer_repository
-                .set_seat_count(subscription_id, plan, quantity)
+                .set_seat_count(subscription_id, plan, quantity, ItemProration::InvoiceNow)
                 .await?;
         }
         tracing::info!(
