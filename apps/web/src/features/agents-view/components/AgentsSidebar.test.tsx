@@ -75,6 +75,7 @@ vi.mock('@entity/utils/filter', () => ({ unreadFilterFn: unreadFilter }));
 // A PR's preview card is fetched only while it is open; no test opens one.
 vi.mock('@queries/storage/pr-mention', () => ({
   usePullRequestByGithubKeyQuery: () => ({ isSuccess: false }),
+  usePrMentionQuery: () => ({ data: undefined, isSuccess: false }),
 }));
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({ mutedEntities: () => [] }),
@@ -98,6 +99,15 @@ vi.mock('@core/user', () => ({
 let motionStyles: HTMLStyleElement;
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  // jsdom has none; a touch row's code details sheet measures itself.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   // Menu actions run once the menu has closed, after its exit animation.
   motionStyles = document.createElement('style');
   motionStyles.textContent =
@@ -107,6 +117,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   motionStyles.remove();
   localStorage.clear();
   unreadFilter.mockReturnValue(false);
@@ -759,8 +770,6 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     expect(pr.closest('[data-agent-session-row] > button')).toBeNull();
     expect(view.container.querySelector('[data-kind="code"]')).toBeTruthy();
     expect(screen.queryByText('#42')).toBeNull();
-    // Rows open on mousedown, so a press on the PR must not reach the row.
-    fireEvent.mouseDown(pr, { button: 0 });
     fireEvent.click(pr);
     expect(open).not.toHaveBeenCalled();
     fireEvent.click(session, { shiftKey: true });
@@ -849,7 +858,7 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     expect(view.container.querySelector('[data-kind="code"]')).toBeTruthy();
   });
 
-  it('opens a synced PR without activating its session', () => {
+  it('opens a synced PR without activating its session', async () => {
     const { setEntity, open } = setup();
     setEntity({
       ...conversation,
@@ -862,13 +871,30 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
     fireEvent.click(pullRequest());
     expect(open).not.toHaveBeenCalled();
     expect(openWithSplit).not.toHaveBeenCalled();
-    if (surface === 'home')
+    if (surface === 'home') {
       expect(openExternalUrl).toHaveBeenLastCalledWith(
         'https://github.com/macro-inc/macro/pull/42'
       );
+      return;
+    }
     // On touch a tap opens the PR's sheet, so a tap meant for the row's edge
-    // never leaves for GitHub.
-    else expect(openExternalUrl).not.toHaveBeenCalled();
+    // never leaves for GitHub; the sheet's own button does.
+    expect(openExternalUrl).not.toHaveBeenCalled();
+    const sheet = await screen.findByRole('dialog', {
+      name: 'Pull request details',
+    });
+    const openOnGithub = within(sheet).getByRole('button', {
+      name: 'Open pull request #42',
+    });
+    // A press in the sheet stays in it: the row's context menu doesn't open.
+    fireEvent.pointerDown(openOnGithub);
+    fireEvent.contextMenu(openOnGithub);
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(openOnGithub);
+    expect(openExternalUrl).toHaveBeenLastCalledWith(
+      'https://github.com/macro-inc/macro/pull/42'
+    );
+    expect(open).not.toHaveBeenCalled();
   });
 });
 

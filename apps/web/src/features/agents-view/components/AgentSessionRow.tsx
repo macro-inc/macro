@@ -1,5 +1,5 @@
 import { ViewSidebar } from '@app/components/view-shell';
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { cn, pressHandlers } from '@ui';
 import { children, type JSX, Show } from 'solid-js';
 import type { ConversationState } from '../core/conversation-state';
@@ -35,7 +35,11 @@ export function AgentSessionRow(props: {
       labels.push(t('agentWork.rowWorking'));
     else if (props.state === 'waiting') labels.push(t('agentWork.rowWaiting'));
     if (props.unread) labels.push(t('agentWork.rowUnread'));
-    return labels.join(', ') || undefined;
+    if (labels.length === 0) return undefined;
+    return new Intl.ListFormat(formatLocale(), {
+      style: 'short',
+      type: 'unit',
+    }).format(labels);
   };
   const unreadDot = (hideOnHover: boolean) => (
     <Show when={props.unread}>
