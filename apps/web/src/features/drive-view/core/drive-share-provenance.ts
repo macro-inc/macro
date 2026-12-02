@@ -84,7 +84,7 @@ export function matchesDriveShareScope(
   return isTeamOrChannelShareProvenance(provenance);
 }
 
-export type SharedSectionBucketId = 'direct' | 'team_or_channel';
+export type SharedSectionBucketId = 'direct' | 'team_or_channel' | 'pending';
 
 export type SharedSectionGroup<T> = {
   bucket: SharedSectionBucketId;
@@ -92,13 +92,11 @@ export type SharedSectionGroup<T> = {
 };
 
 /**
- * Splits items on Shared with me ("All" scope) into two clear sections:
+ * Splits items on Shared with me ("All" scope) into distinct sections:
  * - `direct`: shared directly with the viewer, via `@mention`, or in a DM
  * - `team_or_channel`: shared with a team or non-DM channel
- *
- * Items whose provenance hasn't resolved yet stay in `team_or_channel` only
- * when at least one resolved item exists (otherwise caller renders flat to
- * avoid premature bucketing before provenance loads).
+ * - `pending`: items whose provenance has not resolved yet (never mislabeled as
+ *   `team_or_channel`, so direct shares don't jump sections while loading)
  */
 export function partitionSharedByProvenance<T>(
   items: readonly T[],
@@ -109,6 +107,7 @@ export function partitionSharedByProvenance<T>(
 } {
   const direct: T[] = [];
   const teamOrChannel: T[] = [];
+  const pending: T[] = [];
   let hasResolvedProvenance = false;
 
   for (const item of items) {
@@ -121,7 +120,7 @@ export function partitionSharedByProvenance<T>(
         teamOrChannel.push(item);
       }
     } else {
-      teamOrChannel.push(item);
+      pending.push(item);
     }
   }
 
@@ -131,6 +130,9 @@ export function partitionSharedByProvenance<T>(
   }
   if (teamOrChannel.length > 0) {
     groups.push({ bucket: 'team_or_channel', items: teamOrChannel });
+  }
+  if (pending.length > 0) {
+    groups.push({ bucket: 'pending', items: pending });
   }
 
   return { groups, hasResolvedProvenance };

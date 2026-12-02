@@ -24,7 +24,6 @@ import SquaresFourIcon from '@icon/system/regular/squares-four.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import { Button, ButtonGroup, Dropdown, Tabs } from '@ui';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
-import { DriveDesktopFilterBar } from '../../components/redesign/drive-filter-bar';
 import {
   type RedesignBreadcrumbSegment,
   RedesignBreadcrumbs,
@@ -43,6 +42,7 @@ import {
   folderToProjectEntity,
   useDriveDisplayItems,
 } from '../shared/use-drive-display-items';
+import { DriveDesktopFilterBar } from './drive-filter-bar';
 
 export function DriveRedesignHeader(props: {
   onStartInlineFolder: () => void;

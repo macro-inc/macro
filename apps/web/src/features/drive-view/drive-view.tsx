@@ -41,6 +41,7 @@ import {
 } from 'solid-js';
 import { DriveProvider } from './context/drive-context';
 import { DriveRedesignProvider } from './context/drive-redesign-context';
+import { isDriveCreatorPreset } from './core/drive-filters';
 import { splitOwnedAndSharedFolders } from './core/drive-items';
 import { DRIVE_SHARE_SOURCE_FACET_ID } from './core/drive-share-provenance';
 import { driveLocationLabel } from './core/location-label';
@@ -102,22 +103,34 @@ function DriveComposition(props: { route: DriveRouteState }) {
   ) =>
     location.kind === 'tab' &&
     (location.tab === 'starred' || location.tab === 'trash');
-  // Flag-off Drive reads the legacy view: no redesign-only tabs, and no
-  // Shared with me share-source filter a redesign link may carry.
+  // Flag-off Drive reads the legacy view: no redesign-only tabs, and none of
+  // the redesign's filters a link may carry (Modified, creator presets, the
+  // Shared with me share source), which legacy menus could not clear.
   const viewState = () => {
     const current = view.value();
     if (isRedesignEnabled()) return current;
     const location = isDedicatedRedesignTab(current.location)
       ? { kind: 'tab' as const, tab: 'owned' as const }
       : current.location;
+    const {
+      [DRIVE_SHARE_SOURCE_FACET_ID]: shareSource,
+      modified,
+      ...facets
+    } = current.facets;
+    const creators = facets['created-by'];
+    const legacyCreators = creators?.filter((id) => !isDriveCreatorPreset(id));
     if (
       location === current.location &&
-      !(DRIVE_SHARE_SOURCE_FACET_ID in current.facets)
+      shareSource === undefined &&
+      modified === undefined &&
+      legacyCreators?.length === creators?.length
     ) {
       return current;
     }
-    const { [DRIVE_SHARE_SOURCE_FACET_ID]: _shareSource, ...facets } =
-      current.facets;
+    if (creators) {
+      if (legacyCreators?.length) facets['created-by'] = legacyCreators;
+      else delete facets['created-by'];
+    }
     return { ...current, location, facets };
   };
   const selectedTags = createMemo(() => viewState().facets.tags ?? [], [], {

@@ -22,9 +22,6 @@ export default {
   viewGrid: 'Grid',
   viewColumns: 'Columns',
   foldersFirst: 'Folders first',
-  showInspector: 'Show details and preview',
-  hideInspector: 'Hide details and preview',
-  quickLook: 'Quick Look',
   sortBy: 'Sort files',
   sortDirectionAsc: 'Ascending',
   sortDirectionDesc: 'Descending',
@@ -51,6 +48,9 @@ export default {
   sharedSectionDirectHint: 'Direct shares, @mentions & DMs',
   sharedSectionTeamOrChannelTitle: 'Team & Channels',
   sharedSectionTeamOrChannelHint: 'Shared via a team or channel',
+  sharedSectionPendingTitle: 'Other shared',
+  sharedSectionPendingHint: 'Resolving share source',
+  sharedSectionOtherHint: 'Shared another way, such as through a form',
   sharedBadgeDirect: 'Direct',
   sharedBadgeDm: 'DM',
   sharedBadgeChannelFallback: 'Channel',
@@ -61,7 +61,6 @@ export default {
   sharedTooltipChannelFallback: 'Shared in a channel',
   sharedTooltipTeam: 'Shared with {{name}}',
   sharedTooltipTeamFallback: 'Shared with your team',
-  inspectorSharedVia: 'Shared via',
   unfiledLocation: 'My Drive',
 
   // File kind labels
@@ -90,14 +89,6 @@ export default {
   itemCount: {
     one: '{{count}} item',
     other: '{{count}} items',
-  },
-  folderCount: {
-    one: '{{count}} folder',
-    other: '{{count}} folders',
-  },
-  fileCount: {
-    one: '{{count}} file',
-    other: '{{count}} files',
   },
   selectedSummary: {
     one: '{{count}} item selected',
@@ -138,6 +129,19 @@ export default {
   clearAllFilters: 'Clear all',
   activeFilterRemove: 'Remove {{label}} filter',
   filterTypeLabel: 'Type',
+  filterTypeDatabase: 'Database',
+  filterTypeForm: 'Form',
+  filterTypeMarkdown: 'Markdown',
+  filterTypeCanvas: 'Canvas',
+  filterTypeSpreadsheet: 'Spreadsheet',
+  filterTypeCode: 'Code',
+  filterTypeImages: 'Images',
+  filterTypePdfs: 'PDFs',
+  filterTypeDocx: 'DOCX',
+  filterTypeVideos: 'Videos',
+  filterTypeSnippets: 'Snippets',
+  filterTypeSkills: 'Skills',
+  filterTypeOther: 'Other',
   filterTagLabel: 'Tag',
   filterTagsLabel: 'Tags',
   filterCreatorLabel: 'People',
@@ -148,7 +152,6 @@ export default {
   filterCreatedByMe: 'Created by me',
   filterCreatedByMyAgents: 'My agents',
   filterCreatedByTeamAgents: 'Team agents',
-  filterNoAgentsYet: 'No agents in workspace yet',
   filterModifiedToday: 'Today',
   filterModifiedLast7Days: 'Last 7 days',
   filterModifiedLast30Days: 'Last 30 days',
@@ -159,15 +162,6 @@ export default {
   filterScopeAttachments: 'Email attachments',
   askAi: 'Ask AI',
   askAiTooltip: 'Ask Macro AI about this view or selection',
-  askAiFolderPrompt: 'Help me work with the files in this folder:',
-  askAiSelectionPrompt: 'Help me with these selected items:',
-
-  // Drag & drop
-  dropToMoveHere: {
-    one: 'Drop to move {{count}} item into {{destination}}',
-    other: 'Drop to move {{count}} items into {{destination}}',
-  },
-  dropFilesHere: 'Drop files or folders to upload to {{destination}}',
 
   // Bulk & item actions
   move: 'Move',
@@ -211,26 +205,9 @@ export default {
   openInNewSplit: 'Open in split',
   openFolder: 'Open folder',
   moreActions: 'More actions',
+  moreActionsFor: 'More actions for {{name}}',
   backToDrive: 'Back to My Drive',
   backToParent: 'Up to {{name}}',
-
-  // Inspector / Quick Look
-  inspectorTitle: 'Details',
-  inspectorPreviewTab: 'Preview',
-  inspectorDetailsTab: 'Details',
-  inspectorNoSelection: 'Select a file or folder to inspect it',
-  inspectorNoSelectionHint: 'Press Space on any item for Quick Look.',
-  inspectorLocation: 'Location',
-  inspectorOwner: 'Owner',
-  inspectorModified: 'Modified',
-  inspectorCreated: 'Created',
-  inspectorViewed: 'Last viewed',
-  inspectorKind: 'Kind',
-  inspectorTags: 'Tags',
-  inspectorContents: 'Contents',
-  inspectorFolderEmpty: 'This folder has no items yet.',
-  inspectorMultiHint: 'Use the actions below to organize this selection.',
-  inspectorClose: 'Close preview',
 
   // Undo & action toasts
   toastMoved: {
@@ -288,10 +265,10 @@ export default {
   emptySearchDescription: 'Try another search term or clear your filters.',
   emptyFilterTitle: 'No files match these filters',
   emptyFilterDescription: 'Try clearing or broadening your active filters.',
+  loadingFiles: 'Loading files',
   loadingTrash: 'Loading Trash…',
   loadingMore: 'Loading more…',
   loadFailed: 'Drive items couldn’t be loaded.',
-  trashLoadFailed: 'Trash couldn’t be loaded.',
   tryAgain: 'Try again',
   loadMore: 'Load more',
 
@@ -299,4 +276,6 @@ export default {
   columnRootTitle: 'My Drive',
   columnEmpty: 'Empty folder',
   columnPreviewHeading: 'Preview',
+  columnsPreviewOwner: 'Owner',
+  columnsPreviewKind: 'Kind',
 };

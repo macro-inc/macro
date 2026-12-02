@@ -907,6 +907,7 @@ function DriveRedesignFixture() {
                           sidebar,
                           actions,
                           tutorials: () => [],
+                          redesignEnabled: () => true,
                         }}
                       >
                         <DriveRedesignProvider
@@ -1023,6 +1024,7 @@ function DriveRedesignFixture() {
                                     )
                                   ),
                                 isLoading: () => false,
+                                hasError: () => false,
                                 refresh: () => {},
                               };
                             })(),

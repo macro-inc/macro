@@ -56,6 +56,7 @@ import {
   driveItemKind,
   partitionFoldersAndFiles,
 } from '../../core/drive-items';
+import { isOptimisticFolderId } from '../../core/drive-optimistic-folders';
 import { gridNextIndex } from '../../core/drive-view-mode';
 import { folderAncestors } from '../../core/folder-tree';
 import {
@@ -157,10 +158,13 @@ function FolderGridCard(props: {
     const viewerId = actions.userId();
     return Boolean(ownerId && viewerId && ownerId !== viewerId);
   };
+  const isPendingFolder = () => isOptimisticFolderId(props.row.id);
   const provenance = () =>
     isShared() ? shareProvenance?.get(props.row.entity) : undefined;
   const starred = () => host.isStarred(props.row.entity);
-  const dropTarget = props.createDropTarget?.(() => props.row.id);
+  const dropTarget = props.createDropTarget?.(() =>
+    isPendingFolder() ? undefined : props.row.id
+  );
 
   const attachDrag = createEntityDraggable({
     get entity() {
@@ -195,20 +199,30 @@ function FolderGridCard(props: {
     <ComposerSurface
       as="div"
       ref={(el: HTMLDivElement) => {
-        dropTarget?.ref(el);
-        attachDrag(el);
+        if (!isPendingFolder()) {
+          dropTarget?.ref(el);
+          attachDrag(el);
+        }
       }}
       role="gridcell"
       aria-selected={props.selected}
+      aria-busy={isPendingFolder() || undefined}
       data-drive-card-id={props.row.id}
       class={cn(
-        'group/card relative z-[1] flex h-16 min-w-0 items-center gap-3 rounded-xl px-3.5 transition-colors select-none not-touch:hover:bg-hover',
-        props.selected
-          ? 'bg-accent/10 ring-2 ring-accent'
-          : props.focused && 'bg-hover ring-1 ring-accent/45',
-        dropTarget?.isOver() && 'bg-accent/14 ring-2 ring-accent'
+        'group/card relative z-[1] flex h-16 min-w-0 items-center gap-3 rounded-xl px-3.5 transition-colors select-none',
+        isPendingFolder()
+          ? 'opacity-60 cursor-default pointer-events-none'
+          : 'not-touch:hover:bg-hover',
+        !isPendingFolder() &&
+          (props.selected
+            ? 'bg-accent/10 ring-2 ring-accent'
+            : props.focused && 'bg-hover ring-1 ring-accent/45'),
+        !isPendingFolder() &&
+          dropTarget?.isOver() &&
+          'bg-accent/14 ring-2 ring-accent'
       )}
       onClick={(event: MouseEvent) => {
+        if (isPendingFolder()) return;
         if (event.metaKey || event.ctrlKey || event.shiftKey) {
           props.onFocus();
           props.onToggleSelect(event.shiftKey);
@@ -530,8 +544,13 @@ function FileGridCard(props: {
 
 export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
   const { state, source, sidebar, actions } = useDriveView();
-  const { inlineEdit, host, setSelectedEntities, registerClearSelection } =
-    useDriveRedesign();
+  const {
+    inlineEdit,
+    host,
+    shareProvenance,
+    setSelectedEntities,
+    registerClearSelection,
+  } = useDriveRedesign();
   const display = useDriveDisplayItems();
   const panel = useSplitPanelOrThrow();
   const createDropTarget = createFolderDropTargets({
@@ -815,6 +834,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
 
   const emptyReason = () => {
     if (source.error() && !source.hasData()) return 'error' as const;
+    if (display.shareProvenanceFailed()) return 'error' as const;
     if (display.isSearching()) return 'search' as const;
     if (display.hasFilters()) return 'filters' as const;
     if (state.projectId()) return 'folder' as const;
@@ -836,7 +856,12 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
         onKeyDown={handleKeyDown}
       >
         <Switch>
-          <Match when={source.isLoading() && visualRows().length === 0}>
+          <Match
+            when={
+              (source.isLoading() || display.isAwaitingShareProvenance()) &&
+              visualRows().length === 0
+            }
+          >
             <DriveContentSkeleton mode="grid" />
           </Match>
           <Match when={visualRows().length === 0 && !isCreatingInlineHere()}>
@@ -858,6 +883,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                   fireAndForget(
                     (async () => {
                       try {
+                        display.refreshShareProvenance();
                         await source.refresh();
                       } catch {
                         toast.failure(t('drive.loadFailed'));
@@ -1042,11 +1068,17 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                     const title = () =>
                       group.bucket === 'direct'
                         ? t('drive.sharedSectionDirectTitle')
-                        : t('drive.sharedSectionTeamOrChannelTitle');
+                        : group.bucket === 'team_or_channel'
+                          ? t('drive.sharedSectionTeamOrChannelTitle')
+                          : t('drive.sharedSectionPendingTitle');
                     const hint = () =>
                       group.bucket === 'direct'
                         ? t('drive.sharedSectionDirectHint')
-                        : t('drive.sharedSectionTeamOrChannelHint');
+                        : group.bucket === 'team_or_channel'
+                          ? t('drive.sharedSectionTeamOrChannelHint')
+                          : shareProvenance?.isLoading()
+                            ? t('drive.sharedSectionPendingHint')
+                            : t('drive.sharedSectionOtherHint');
                     return (
                       <section
                         class="mb-6"

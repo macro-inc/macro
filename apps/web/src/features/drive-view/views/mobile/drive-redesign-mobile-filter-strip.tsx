@@ -20,8 +20,8 @@ import {
   isDriveCreatorPreset,
 } from '../../core/drive-filters';
 import {
-  DRIVE_TYPE_FILTER_OPTIONS,
   driveModifiedFilterOptions,
+  driveTypeFilterOptions,
   useDriveFilters,
 } from '../../filters/use-drive-filters';
 import { folderToProjectEntity } from '../shared/use-drive-display-items';
@@ -47,13 +47,13 @@ export function DriveMobileFilterStrip() {
     return found ? folderToProjectEntity(found) : undefined;
   });
 
+  const typeOptions = createMemo(() => driveTypeFilterOptions());
   const selectedTypeIds = () => filters.selectedIds('type');
   const typeLabel = () => {
     const ids = selectedTypeIds();
     if (ids.length === 0) return t('drive.filterTypeLabel');
     const first =
-      DRIVE_TYPE_FILTER_OPTIONS.find((opt) => opt.id === ids[0])?.label ??
-      ids[0];
+      typeOptions().find((opt) => opt.id === ids[0])?.label ?? ids[0];
     return ids.length === 1 ? first : `${first} +${ids.length - 1}`;
   };
 
@@ -189,7 +189,7 @@ export function DriveMobileFilterStrip() {
                     {t('drive.filterTypeLabel')}
                   </MobileDrawer.Label>
                   <MobileDrawer.Section>
-                    <For each={DRIVE_TYPE_FILTER_OPTIONS}>
+                    <For each={typeOptions()}>
                       {(option) => (
                         <MobileFilterDrawer.Option
                           selectionMode="multiple"
@@ -213,23 +213,25 @@ export function DriveMobileFilterStrip() {
                     {t('drive.filterQuickPicks')}
                   </MobileDrawer.Label>
                   <MobileDrawer.Section>
-                    <MobileFilterDrawer.Option
-                      selectionMode="multiple"
-                      checked={filters.isSelected(
-                        'created-by',
-                        DRIVE_CREATOR_PRESET_ME
-                      )}
-                      onChange={(checked) =>
-                        filters.setSelected(
+                    <Show when={!filters.isShared()}>
+                      <MobileFilterDrawer.Option
+                        selectionMode="multiple"
+                        checked={filters.isSelected(
                           'created-by',
-                          DRIVE_CREATOR_PRESET_ME,
-                          checked
-                        )
-                      }
-                      icon={<UserIcon class="size-4 text-ink-muted" />}
-                    >
-                      {t('drive.filterCreatedByMe')}
-                    </MobileFilterDrawer.Option>
+                          DRIVE_CREATOR_PRESET_ME
+                        )}
+                        onChange={(checked) =>
+                          filters.setSelected(
+                            'created-by',
+                            DRIVE_CREATOR_PRESET_ME,
+                            checked
+                          )
+                        }
+                        icon={<UserIcon class="size-4 text-ink-muted" />}
+                      >
+                        {t('drive.filterCreatedByMe')}
+                      </MobileFilterDrawer.Option>
+                    </Show>
                     <MobileFilterDrawer.Option
                       selectionMode="multiple"
                       checked={filters.isSelected(

@@ -23,7 +23,7 @@ legacy workspace intact when the flag is off.
 - `primitives/`: reactive view preferences, inline edit coordination, undo
   manager, optimistic folder controller (`drive-optimistic-folders.ts`), and
   agent teammate lookup (`use-drive-agents.ts`).
-- `components/redesign/drive-filter-bar.tsx`,
+- `views/redesign/drive-filter-bar.tsx`,
   `components/redesign/share-provenance-badge.tsx`, and
   `views/mobile/drive-redesign-mobile-filter-strip.tsx`: second-row Ask AI +
   Type / People / Modified / Source filter bars, Shared with me scope switcher

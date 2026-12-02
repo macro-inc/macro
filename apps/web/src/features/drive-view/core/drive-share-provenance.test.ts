@@ -86,10 +86,23 @@ describe('drive-share-provenance', () => {
     expect(result.groups[1].items.map((i) => i.id)).toEqual(['2', '4']);
   });
 
-  it('reports hasResolvedProvenance=false when provenance has not loaded yet', () => {
+  it('reports hasResolvedProvenance=false and isolates unresolved rows in pending', () => {
     const result = partitionSharedByProvenance([{ id: '1' }], () => undefined);
     expect(result.hasResolvedProvenance).toBe(false);
     expect(result.groups).toHaveLength(1);
-    expect(result.groups[0].bucket).toBe('team_or_channel');
+    expect(result.groups[0].bucket).toBe('pending');
+  });
+
+  it('keeps unresolved rows out of team_or_channel when mixed with resolved items', () => {
+    const items = [{ id: '1' }, { id: '2' }];
+    const map = new Map<string, DriveShareProvenance>([
+      ['1', makeProv('1', 'direct')],
+    ]);
+    const result = partitionSharedByProvenance(items, (item) =>
+      map.get(item.id)
+    );
+    expect(result.hasResolvedProvenance).toBe(true);
+    expect(result.groups.map((g) => g.bucket)).toEqual(['direct', 'pending']);
+    expect(result.groups[1].items.map((i) => i.id)).toEqual(['2']);
   });
 });

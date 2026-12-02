@@ -152,6 +152,8 @@ export type DriveShareProvenanceSource = {
     entity: Pick<EntityData, 'type' | 'id'>
   ) => DriveShareProvenance | undefined;
   isLoading: Accessor<boolean>;
+  /** A read since the last refresh failed and left rows without an answer. */
+  hasError: Accessor<boolean>;
   /** Read every row on screen again, as a refreshed list does. */
   refresh: () => void;
 };
@@ -174,6 +176,7 @@ export function createDriveShareProvenanceSource(options: {
     ReadonlyMap<string, DriveShareProvenance>
   >(new Map());
   const [pending, setPending] = createSignal(0);
+  const [failed, setFailed] = createSignal(false);
   const [epoch, setEpoch] = createSignal(0);
   const flow = useFlowTrace();
 
@@ -252,9 +255,11 @@ export function createDriveShareProvenanceSource(options: {
       });
     } finally {
       // Read the rest again when the rows on screen next change.
-      if (current === generation)
-        for (const entry of batch)
-          if (!settled.has(entry.key)) seen.delete(entry.key);
+      if (current === generation) {
+        const unsettled = batch.filter((entry) => !settled.has(entry.key));
+        for (const entry of unsettled) seen.delete(entry.key);
+        if (unsettled.length > 0) setFailed(true);
+      }
     }
   };
 
@@ -290,6 +295,7 @@ export function createDriveShareProvenanceSource(options: {
     seen.clear();
     queue.length = 0;
     setPending(0);
+    setFailed(false);
   };
 
   createEffect(() => {
@@ -322,6 +328,7 @@ export function createDriveShareProvenanceSource(options: {
     get: (entity) =>
       byKey().get(driveShareProvenanceKey(entity.type, entity.id)),
     isLoading: () => pending() > 0,
+    hasError: failed,
     refresh: () => {
       // Keep the labels on screen until their rows are read again.
       reset();

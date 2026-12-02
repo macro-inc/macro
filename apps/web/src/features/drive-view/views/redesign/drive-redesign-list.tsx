@@ -67,6 +67,7 @@ import {
   groupByTimeBucket,
   orderDriveDisplayItems,
 } from '../../core/drive-items';
+import { isOptimisticFolderId } from '../../core/drive-optimistic-folders';
 import { folderAncestors } from '../../core/folder-tree';
 import type { DriveSort } from '../../core/types';
 import {
@@ -293,10 +294,16 @@ function DriveListRowItem(props: {
   const provenance = () =>
     isShared() ? shareProvenance?.get(props.row.entity) : undefined;
 
+  const isPendingFolder = () =>
+    props.row.isFolder && isOptimisticFolderId(props.row.id);
   const isExpanded = () =>
-    props.row.isFolder && props.expandedIds.has(props.row.id);
+    props.row.isFolder &&
+    !isPendingFolder() &&
+    props.expandedIds.has(props.row.id);
   const canExpand = () =>
-    props.row.isFolder && props.depth < MAX_INLINE_EXPAND_DEPTH;
+    props.row.isFolder &&
+    !isPendingFolder() &&
+    props.depth < MAX_INLINE_EXPAND_DEPTH;
   const isRenamingHere = () => {
     const target = inlineEdit.renaming();
     return target?.surface === 'list' && target.id === props.row.id;
@@ -307,9 +314,10 @@ function DriveListRowItem(props: {
   const ts = () =>
     entityTimestamp(props.row.entity, props.sort, props.isRecent);
 
-  const dropTarget = props.row.isFolder
-    ? props.createDropTarget?.(() => props.row.id)
-    : undefined;
+  const dropTarget =
+    props.row.isFolder && !isPendingFolder()
+      ? props.createDropTarget?.(() => props.row.id)
+      : undefined;
 
   const attachDrag = createEntityDraggable({
     get entity() {
@@ -347,21 +355,27 @@ function DriveListRowItem(props: {
     <div>
       <div
         ref={(el) => {
-          dropTarget?.ref(el);
-          attachDrag(el);
+          if (!isPendingFolder()) {
+            dropTarget?.ref(el);
+            attachDrag(el);
+          }
         }}
         role="row"
         aria-selected={props.selected}
+        aria-busy={isPendingFolder() || undefined}
         data-drive-row-id={props.row.id}
         data-focused={props.focused ? 'true' : undefined}
         class={cn(
           'group/row relative flex h-11 min-w-0 items-center gap-1.5 px-3 text-sm transition-colors select-none',
-          props.selected
-            ? 'bg-accent/10'
-            : props.keyboardFocused
-              ? 'bg-hover/80'
-              : 'hover:bg-hover/60',
-          dropTarget?.isOver() &&
+          isPendingFolder()
+            ? 'opacity-60 cursor-default pointer-events-none'
+            : props.selected
+              ? 'bg-accent/10'
+              : props.keyboardFocused
+                ? 'bg-hover/80'
+                : 'hover:bg-hover/60',
+          !isPendingFolder() &&
+            dropTarget?.isOver() &&
             'bg-accent/14 outline-2 -outline-offset-2 outline-accent'
         )}
         style={
@@ -370,6 +384,7 @@ function DriveListRowItem(props: {
             : undefined
         }
         onClick={(event) => {
+          if (isPendingFolder()) return;
           if (event.metaKey || event.ctrlKey || event.shiftKey) {
             props.onFocus(props.row.entity);
             props.onToggleSelect(props.row.id, event.shiftKey);
@@ -666,6 +681,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
     preferences,
     inlineEdit,
     host,
+    shareProvenance,
     setSelectedEntities,
     registerClearSelection,
   } = useDriveRedesign();
@@ -1034,6 +1050,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
 
   const emptyReason = () => {
     if (source.error() && !source.hasData()) return 'error' as const;
+    if (display.shareProvenanceFailed()) return 'error' as const;
     if (display.isSearching()) return 'search' as const;
     if (display.hasFilters()) return 'filters' as const;
     if (state.projectId()) return 'folder' as const;
@@ -1247,7 +1264,12 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
         </Show>
 
         <Switch>
-          <Match when={source.isLoading() && rows().length === 0}>
+          <Match
+            when={
+              (source.isLoading() || display.isAwaitingShareProvenance()) &&
+              rows().length === 0
+            }
+          >
             <DriveContentSkeleton mode="list" />
           </Match>
           <Match when={rows().length === 0 && !isCreatingInlineHere()}>
@@ -1269,6 +1291,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                   fireAndForget(
                     (async () => {
                       try {
+                        display.refreshShareProvenance();
                         await source.refresh();
                       } catch {
                         toast.failure(t('drive.loadFailed'));
@@ -1374,11 +1397,17 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                       const title = () =>
                         group.bucket === 'direct'
                           ? t('drive.sharedSectionDirectTitle')
-                          : t('drive.sharedSectionTeamOrChannelTitle');
+                          : group.bucket === 'team_or_channel'
+                            ? t('drive.sharedSectionTeamOrChannelTitle')
+                            : t('drive.sharedSectionPendingTitle');
                       const hint = () =>
                         group.bucket === 'direct'
                           ? t('drive.sharedSectionDirectHint')
-                          : t('drive.sharedSectionTeamOrChannelHint');
+                          : group.bucket === 'team_or_channel'
+                            ? t('drive.sharedSectionTeamOrChannelHint')
+                            : shareProvenance?.isLoading()
+                              ? t('drive.sharedSectionPendingHint')
+                              : t('drive.sharedSectionOtherHint');
                       return (
                         <section
                           aria-label={title()}

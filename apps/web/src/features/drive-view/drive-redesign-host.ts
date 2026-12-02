@@ -40,6 +40,10 @@ import type { Accessor } from 'solid-js';
 import type { DriveHostActions } from './context/drive-context';
 import type { DriveRedesignHostActions } from './context/drive-redesign-context';
 import type { DriveFolderMetadata } from './context/drive-source';
+import {
+  isOptimisticFolderId,
+  OPTIMISTIC_FOLDER_ID_PREFIX,
+} from './core/drive-optimistic-folders';
 import type {
   MoveUndoItem,
   UndoableEntityRef,
@@ -303,6 +307,9 @@ export function createDriveRedesignHost(options: {
   const canMutateEntity = (entity: EntityData): boolean => {
     const viewer = options.userId();
     if (!viewer) return false;
+    if (entity.type === 'project' && isOptimisticFolderId(entity.id)) {
+      return false;
+    }
     if (entity.type === 'database') return entity.grant === 'owner';
     if (entity.type === 'form') return entity.ownerId === viewer;
     return entity.ownerId === viewer;
@@ -313,8 +320,8 @@ export function createDriveRedesignHost(options: {
     parentId: string | null
   ): Promise<string | undefined> => {
     const trimmed = name.trim();
-    if (!trimmed) return undefined;
-    const tempId = `optimistic-folder-${crypto.randomUUID()}`;
+    if (!trimmed || isOptimisticFolderId(parentId)) return undefined;
+    const tempId = `${OPTIMISTIC_FOLDER_ID_PREFIX}${crypto.randomUUID()}`;
     const nowIso = new Date().toISOString();
     options.optimisticFolders?.beginCreate({
       id: tempId,
@@ -404,8 +411,14 @@ export function createDriveRedesignHost(options: {
     destinationFolderId: string | null,
     destinationName: string
   ): Promise<boolean> => {
-    if (entities.length === 0) return false;
-    const mutable = [...entities];
+    if (entities.length === 0 || isOptimisticFolderId(destinationFolderId)) {
+      return false;
+    }
+    const mutable = entities.filter(
+      (entity) =>
+        !(entity.type === 'project' && isOptimisticFolderId(entity.id))
+    );
+    if (mutable.length === 0) return false;
     const folderIds = mutable
       .filter((entity) => entity.type === 'project')
       .map((entity) => entity.id);
@@ -413,40 +426,59 @@ export function createDriveRedesignHost(options: {
       options.optimisticFolders?.beginMove(folderIds, destinationFolderId);
     }
 
-    const succeededUndoItems: MoveUndoItem[] = [];
+    const succeededEntities: EntityData[] = [];
     const failedFolderIds: string[] = [];
-    let movedCount = 0;
     let failedCount = 0;
-    let movedAnyFolder = false;
 
-    // Execute per item through Macro's shared move/remove mutations so every
-    // entity type (documents, folders, chats, emails, databases, forms) keeps
-    // full GraphQL + REST Soup cache invalidation AND preserves per-item Undo
-    // even when a mixed batch partially fails.
-    const outcomes = await Promise.allSettled(
-      mutable.map(async (entity) => {
-        if (destinationFolderId === null) {
-          await removeFromProject.mutateAsync({
-            entities: [{ ...entity, name: entity.name || entity.id }],
-          });
-        } else {
-          await moveEntities([entity], {
-            id: destinationFolderId,
-            name: destinationName,
-          });
-        }
-        return entity;
-      })
-    );
-
-    outcomes.forEach((outcome, index) => {
-      const entity = mutable[index];
-      if (outcome.status !== 'fulfilled') {
-        failedCount += 1;
-        if (entity.type === 'project') failedFolderIds.push(entity.id);
-        return;
+    // Send a single bulk move/remove request first so multi-selecting N items
+    // executes one network round-trip and one Soup refresh. Only if the batch
+    // fails and has multiple items do we fall back item-by-item to salvage
+    // partial successes and keep Undo accurate.
+    const executeBatch = async (batch: EntityData[]) => {
+      if (destinationFolderId === null) {
+        await removeFromProject.mutateAsync({
+          entities: batch.map((entity) => ({
+            ...entity,
+            name: entity.name || entity.id,
+          })),
+        });
+      } else {
+        await moveEntities(batch, {
+          id: destinationFolderId,
+          name: destinationName,
+        });
       }
-      movedCount += 1;
+    };
+
+    try {
+      await executeBatch(mutable);
+      succeededEntities.push(...mutable);
+    } catch {
+      if (mutable.length === 1) {
+        failedCount = 1;
+        if (mutable[0].type === 'project') failedFolderIds.push(mutable[0].id);
+      } else {
+        const outcomes = await Promise.allSettled(
+          mutable.map(async (entity) => {
+            await executeBatch([entity]);
+            return entity;
+          })
+        );
+        outcomes.forEach((outcome, index) => {
+          const entity = mutable[index];
+          if (outcome.status === 'fulfilled') {
+            succeededEntities.push(entity);
+          } else {
+            failedCount += 1;
+            if (entity.type === 'project') failedFolderIds.push(entity.id);
+          }
+        });
+      }
+    }
+
+    const succeededUndoItems: MoveUndoItem[] = [];
+    let movedAnyFolder = false;
+    for (const entity of succeededEntities) {
       if (entity.type === 'project') movedAnyFolder = true;
       const undoType = toUndoableType(entity.type);
       const previousProjectId = getEntityProjectId(entity) || null;
@@ -456,7 +488,8 @@ export function createDriveRedesignHost(options: {
           previousProjectId,
         });
       }
-    });
+    }
+    const movedCount = succeededEntities.length;
 
     if (failedFolderIds.length > 0) {
       options.optimisticFolders?.rollbackMove(failedFolderIds);

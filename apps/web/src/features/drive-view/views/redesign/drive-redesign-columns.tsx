@@ -42,6 +42,7 @@ import {
   splitOwnedAndSharedFolders,
   topLevelFolders,
 } from '../../core/drive-items';
+import { isOptimisticFolderId } from '../../core/drive-optimistic-folders';
 import { folderToProjectEntity } from '../shared/use-drive-display-items';
 
 function MillerColumnPane(props: {
@@ -228,9 +229,12 @@ function MillerColumnPane(props: {
                       isFolder() && props.selectedChildFolderId === entity().id;
                     const isActiveFile = () =>
                       !isFolder() && props.selectedFileId === entity().id;
-                    const rowDropTarget = isFolder()
-                      ? props.createDropTarget?.(() => entity().id)
-                      : undefined;
+                    const isPendingFolder = () =>
+                      isFolder() && isOptimisticFolderId(entity().id);
+                    const rowDropTarget =
+                      isFolder() && !isPendingFolder()
+                        ? props.createDropTarget?.(() => entity().id)
+                        : undefined;
                     const attachDrag = createEntityDraggable({
                       get entity() {
                         return entity();
@@ -250,26 +254,34 @@ function MillerColumnPane(props: {
                       <li>
                         <div
                           ref={(el) => {
-                            rowDropTarget?.ref(el);
-                            attachDrag(el);
+                            if (!isPendingFolder()) {
+                              rowDropTarget?.ref(el);
+                              attachDrag(el);
+                            }
                           }}
                           role="button"
-                          tabIndex={0}
+                          tabIndex={isPendingFolder() ? -1 : 0}
+                          aria-busy={isPendingFolder() || undefined}
                           data-drive-column-item={entity().id}
                           aria-current={
-                            isActiveFolder() || isActiveFile()
+                            !isPendingFolder() &&
+                            (isActiveFolder() || isActiveFile())
                               ? 'true'
                               : undefined
                           }
                           class={cn(
                             'group/col-row flex h-9 min-w-0 items-center gap-2 rounded-lg px-2 text-sm transition-colors select-none outline-none focus-visible:outline-2 focus-visible:outline-accent',
-                            isActiveFolder() || isActiveFile()
-                              ? 'bg-accent/14 font-medium text-ink'
-                              : 'text-ink hover:bg-hover',
-                            rowDropTarget?.isOver() &&
+                            isPendingFolder()
+                              ? 'opacity-60 pointer-events-none'
+                              : isActiveFolder() || isActiveFile()
+                                ? 'bg-accent/14 font-medium text-ink'
+                                : 'text-ink hover:bg-hover',
+                            !isPendingFolder() &&
+                              rowDropTarget?.isOver() &&
                               'bg-accent/18 outline-2 -outline-offset-2 outline-accent'
                           )}
                           onClick={() => {
+                            if (isPendingFolder()) return;
                             const current = entity();
                             if (current.type === 'project') {
                               props.onSelectFolder(current.id);
@@ -278,12 +290,14 @@ function MillerColumnPane(props: {
                             }
                           }}
                           onDblClick={(event) => {
+                            if (isPendingFolder()) return;
                             const current = entity();
                             if (current.type !== 'project') {
                               props.onOpenFile(current, event);
                             }
                           }}
                           onKeyDown={(event) => {
+                            if (isPendingFolder()) return;
                             const current = entity();
                             if (event.key === 'Enter') {
                               event.preventDefault();
@@ -587,7 +601,9 @@ export function DriveRedesignColumns() {
 
               <dl class="flex flex-col gap-2.5 border-t border-edge-muted pt-3 text-xs">
                 <div class="flex items-center justify-between gap-2">
-                  <dt class="text-ink-muted">{t('drive.inspectorOwner')}</dt>
+                  <dt class="text-ink-muted">
+                    {t('drive.columnsPreviewOwner')}
+                  </dt>
                   <dd class="min-w-0 text-ink">
                     <OwnerLabel
                       ownerId={ownerId()}
@@ -598,7 +614,9 @@ export function DriveRedesignColumns() {
                   </dd>
                 </div>
                 <div class="flex items-center justify-between gap-2">
-                  <dt class="text-ink-muted">{t('drive.inspectorKind')}</dt>
+                  <dt class="text-ink-muted">
+                    {t('drive.columnsPreviewKind')}
+                  </dt>
                   <dd class="text-ink">{driveKindLabel(kind())}</dd>
                 </div>
               </dl>

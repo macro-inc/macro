@@ -335,6 +335,15 @@ export function useDriveDisplayItems() {
     return chips;
   });
 
+  // A scoped Shared with me list hides rows until their provenance arrives,
+  // so it is empty for good only once every read has answered.
+  const isScopedShared = () => isSharedTab() && shareScope() !== 'all';
+  const isAwaitingShareProvenance = () =>
+    isScopedShared() && (shareProvenance?.isLoading() ?? false);
+  const shareProvenanceFailed = () =>
+    isScopedShared() && (shareProvenance?.hasError() ?? false);
+  const refreshShareProvenance = () => shareProvenance?.refresh();
+
   const sharedGroups = createMemo(() => {
     if (!isSharedTab() || shareScope() !== 'all') {
       return { groups: [], hasResolvedProvenance: false };
@@ -348,6 +357,9 @@ export function useDriveDisplayItems() {
     items,
     sharedGroups,
     shareScope,
+    isAwaitingShareProvenance,
+    shareProvenanceFailed,
+    refreshShareProvenance,
     foldersById,
     subfolderCounts,
     partitionedFolders,

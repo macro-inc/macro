@@ -69,6 +69,7 @@ import {
   groupByTimeBucket,
   partitionFoldersAndFiles,
 } from '../../core/drive-items';
+import { isOptimisticFolderId } from '../../core/drive-optimistic-folders';
 import type { DriveShareScope } from '../../core/drive-share-provenance';
 import {
   type DriveTrashItem,
@@ -456,6 +457,8 @@ function MobileDriveListRow(props: {
 }) {
   const { actions } = useDriveView();
   const { host, shareProvenance } = useDriveRedesign();
+  const isPendingFolder = () =>
+    props.row.isFolder && isOptimisticFolderId(props.row.id);
   const kind = () => driveItemKind(props.row.entity);
   const starred = () => host.isStarred(props.row.entity);
   const ts = () => mobileEntityTimestamp(props.row.entity);
@@ -472,12 +475,19 @@ function MobileDriveListRow(props: {
     <div
       data-press-surface
       data-drive-mobile-row={props.row.id}
-      class="flex min-h-14 min-w-0 items-center gap-2 px-4 py-2 select-none"
+      aria-busy={isPendingFolder() || undefined}
+      class={cn(
+        'flex min-h-14 min-w-0 items-center gap-2 px-4 py-2 select-none',
+        isPendingFolder() && 'opacity-60 pointer-events-none'
+      )}
     >
       <button
         type="button"
+        disabled={isPendingFolder()}
         class="flex min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-accent"
-        onClick={(event) => props.onActivate(props.row.entity, event)}
+        onClick={(event) => {
+          if (!isPendingFolder()) props.onActivate(props.row.entity, event);
+        }}
       >
         <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset/70">
           <EntityRowIcon entity={props.row.entity} class="size-5" />
@@ -519,7 +529,7 @@ function MobileDriveListRow(props: {
       <Button
         variant="ghost"
         size="icon-md"
-        aria-label={`${t('drive.moreActions')} for ${props.row.entity.name}`}
+        aria-label={t('drive.moreActionsFor', { name: props.row.entity.name })}
         class="shrink-0 text-ink-muted"
         onClick={(event) => {
           event.stopPropagation();
@@ -538,6 +548,8 @@ function MobileDriveGridCard(props: {
   onOpenSheet: (entity: EntityData) => void;
 }) {
   const { host } = useDriveRedesign();
+  const isPendingFolder = () =>
+    props.row.isFolder && isOptimisticFolderId(props.row.id);
   const kind = () => driveItemKind(props.row.entity);
   const starred = () => host.isStarred(props.row.entity);
   const fileType = () =>
@@ -551,9 +563,15 @@ function MobileDriveGridCard(props: {
           data-press-surface
           data-drive-mobile-card={props.row.id}
           role="button"
-          tabIndex={0}
-          class="flex min-h-14 min-w-0 items-center gap-2.5 rounded-xl border border-edge-muted bg-panel px-3 py-2 select-none"
-          onClick={(event) => props.onActivate(props.row.entity, event)}
+          tabIndex={isPendingFolder() ? -1 : 0}
+          aria-busy={isPendingFolder() || undefined}
+          class={cn(
+            'flex min-h-14 min-w-0 items-center gap-2.5 rounded-xl border border-edge-muted bg-panel px-3 py-2 select-none',
+            isPendingFolder() && 'opacity-60 pointer-events-none'
+          )}
+          onClick={(event) => {
+            if (!isPendingFolder()) props.onActivate(props.row.entity, event);
+          }}
         >
           <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset">
             <EntityRowIcon entity={props.row.entity} class="size-5" />
@@ -571,7 +589,9 @@ function MobileDriveGridCard(props: {
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`${t('drive.moreActions')} for ${props.row.entity.name}`}
+            aria-label={t('drive.moreActionsFor', {
+              name: props.row.entity.name,
+            })}
             class="shrink-0 text-ink-muted"
             onClick={(event) => {
               event.stopPropagation();
@@ -603,7 +623,9 @@ function MobileDriveGridCard(props: {
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={`${t('drive.moreActions')} for ${props.row.entity.name}`}
+            aria-label={t('drive.moreActionsFor', {
+              name: props.row.entity.name,
+            })}
             class="absolute top-1 right-1 bg-surface/85 text-ink-muted"
             onClick={(event) => {
               event.stopPropagation();
@@ -639,7 +661,7 @@ function MobileLoading() {
     <div class="grid size-full place-items-center pt-(--mobile-content-inset-top) text-ink-muted">
       <SpinnerIcon
         aria-hidden={false}
-        aria-label="Loading files"
+        aria-label={t('drive.loadingFiles')}
         class="size-5 animate-spin"
       />
     </div>
@@ -738,6 +760,7 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
 
   const emptyReason = () => {
     if (source.error() && !source.hasData()) return 'error' as const;
+    if (display.shareProvenanceFailed()) return 'error' as const;
     if (display.isSearching()) return 'search' as const;
     if (display.hasFilters()) return 'filters' as const;
     if (activeFolderId()) return 'folder' as const;
@@ -1070,7 +1093,9 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                       </Match>
                       <Match
                         when={
-                          source.isLoading() && display.items().length === 0
+                          (source.isLoading() ||
+                            display.isAwaitingShareProvenance()) &&
+                          display.items().length === 0
                         }
                       >
                         <div class="pt-(--mobile-content-inset-top)">
@@ -1099,12 +1124,13 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                               state.setSearch(query);
                             }}
                             onBackToDrive={() => state.selectTab('owned')}
-                            onRetry={() =>
+                            onRetry={() => {
+                              display.refreshShareProvenance();
                               fireAndForget(
                                 source.refresh(),
                                 'drive-mobile-retry'
-                              )
-                            }
+                              );
+                            }}
                           />
                           <Show
                             when={source.hasMore() && !source.isLoadingMore()}
@@ -1317,9 +1343,13 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                                       <span class="font-semibold text-ink">
                                         {group.bucket === 'direct'
                                           ? t('drive.sharedSectionDirectTitle')
-                                          : t(
-                                              'drive.sharedSectionTeamOrChannelTitle'
-                                            )}
+                                          : group.bucket === 'team_or_channel'
+                                            ? t(
+                                                'drive.sharedSectionTeamOrChannelTitle'
+                                              )
+                                            : t(
+                                                'drive.sharedSectionPendingTitle'
+                                              )}
                                       </span>
                                       <span class="rounded-full bg-inset px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-ink-muted">
                                         {group.items.length}
