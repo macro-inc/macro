@@ -61,6 +61,9 @@ vi.mock('@app/components/view-shell', () => {
       Nav: Pass,
       Icon: () => null,
       Toggle: () => null,
+      Title: (props: ParentProps) => (
+        <h1 data-email-mobile-title>{props.children}</h1>
+      ),
       Item: (
         props: ParentProps<{
           active?: boolean;

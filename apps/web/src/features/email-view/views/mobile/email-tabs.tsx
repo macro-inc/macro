@@ -3,7 +3,6 @@ import {
   ViewShell,
   ViewSidebar,
 } from '@app/components/view-shell';
-import { MobileHeader } from '@components/app/mobile-header/mobile-header';
 import { Show } from 'solid-js';
 
 /**
@@ -18,13 +17,21 @@ export function EmailMobileHeading(props: {
   return (
     <div class="flex min-w-0 flex-1 items-center gap-2">
       <ViewSidebar.Toggle action="expand" presentation="pill" />
-      <ViewShell.PaneTitle>{props.title}</ViewShell.PaneTitle>
-      <Show when={!titled()}>
-        <MobileHeader.Island class="min-w-0">
-          <span data-email-mobile-title class="truncate text-sm font-medium">
+      {/* The same name at every width: the pane's title on wide touch, and
+          the same plain heading beside Show sidebar on a phone. */}
+      <Show
+        when={titled()}
+        fallback={
+          <ViewSidebar.Title
+            caret={false}
+            class="flex-initial px-1 text-base"
+            data-email-mobile-title=""
+          >
             {props.title}
-          </span>
-        </MobileHeader.Island>
+          </ViewSidebar.Title>
+        }
+      >
+        <ViewShell.PaneTitle>{props.title}</ViewShell.PaneTitle>
       </Show>
     </div>
   );
