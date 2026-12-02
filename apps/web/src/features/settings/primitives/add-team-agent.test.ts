@@ -56,10 +56,7 @@ it('records a dialog closed while the invite is pending as disposed, never shown
 
   const added = createRoot((dispose) => {
     const hook = useAddTeamAgent({ teamId: () => 'team-1', onAdded });
-    const adding = hook.add(
-      { name: 'Sam Rivera', purchaseKey: 'invite-1', size: 'standard' },
-      'standard'
-    );
+    const adding = hook.add({ name: 'Sam Rivera', purchaseKey: 'invite-1' });
     // The dialog closes while the POST is still pending.
     dispose();
     return adding;
@@ -90,10 +87,7 @@ it('records an agent that came online while the dialog waited as observed', asyn
   await createRoot((dispose) => {
     const hook = useAddTeamAgent({ teamId: () => 'team-1', onAdded });
     return hook
-      .add(
-        { name: 'Sam Rivera', purchaseKey: 'invite-1', size: 'standard' },
-        'standard'
-      )
+      .add({ name: 'Sam Rivera', purchaseKey: 'invite-1' })
       .finally(dispose);
   });
 
@@ -117,10 +111,7 @@ it('finishes Add even when the agent id cannot be hashed', async () => {
 
   await createRoot((dispose) =>
     useAddTeamAgent({ teamId: () => 'team-1', onAdded })
-      .add(
-        { name: 'Sam Rivera', purchaseKey: 'invite-1', size: 'standard' },
-        'standard'
-      )
+      .add({ name: 'Sam Rivera', purchaseKey: 'invite-1' })
       .finally(dispose)
   );
   digest.mockRestore();

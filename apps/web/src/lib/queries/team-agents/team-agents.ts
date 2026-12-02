@@ -95,7 +95,7 @@ async function invalidateAfterAgentChange(teamId: string) {
     }),
     invalidateTeam(teamId),
     queryClient.invalidateQueries({ queryKey: computerKeys.list.queryKey }),
-    queryClient.invalidateQueries({ queryKey: computerKeys.offers.queryKey }),
+    queryClient.invalidateQueries({ queryKey: computerKeys.offer.queryKey }),
     invalidateHarnesses(),
     invalidateAiBillingSummary(),
   ]);
@@ -134,7 +134,6 @@ async function createTeamAgent(vars: CreateTeamAgentArgs) {
 
 async function inviteTeamAgent(vars: CreateTeamAgentArgs, span: Span) {
   span.setAttr('team.id', vars.teamId);
-  span.setAttr('computer.size', vars.request.size);
   if (vars.request.voice) span.setAttr('voice.model', vars.request.voice);
   let agent: TeamAgent;
   try {

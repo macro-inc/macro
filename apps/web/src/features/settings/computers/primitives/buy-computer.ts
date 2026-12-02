@@ -3,7 +3,6 @@ import {
   fetchComputers,
   usePurchaseComputerMutation,
 } from '@queries/computers/computers';
-import type { ComputerSize } from '@service-auth/computers';
 import { createSignal, onCleanup } from 'solid-js';
 import { match } from 'ts-pattern';
 import { purchaseRefusalOf } from '../core/purchase-refusal';
@@ -15,17 +14,17 @@ import {
 import { waitForProgress } from './wait-for-progress';
 
 /**
- * Where the Buy step is. A refusal keeps the dialog open with the size:
+ * Where the Buy step is. A refusal keeps the dialog open with the name:
  * - `declined`: the card was refused; nothing was bought. Try again buys
  *   with a new purchase key.
- * - `no_room`: no host has room for `size`; nothing was charged.
+ * - `no_room`: no host has room for the computer; nothing was charged.
  * - `failed`: any other failure, in the computer flow's words.
  */
 export type BuyComputerState =
   | { kind: 'choosing' }
   | { kind: 'buying' }
   | { kind: 'declined' }
-  | { kind: 'no_room'; size: ComputerSize }
+  | { kind: 'no_room' }
   | { kind: 'failed'; error: unknown };
 
 /** The bought computer, and whether it came up within the wait. */
@@ -59,16 +58,14 @@ export function useBuyComputer(options: {
     disposed = true;
   });
 
-  const buy = async (size: ComputerSize, name: string | undefined) => {
+  const buy = async (name: string | undefined) => {
     if (state().kind === 'buying') return;
     setState({ kind: 'buying' });
     await Telemetry.span('computers.buy', async (span) => {
-      span.setAttr('computer.size', size);
       let computerId: string;
       try {
         const bought = await purchase.mutateAsync({
           purchaseKey: purchaseKey(),
-          size,
           name,
           parentSpan: span,
         });
@@ -82,7 +79,7 @@ export function useBuyComputer(options: {
           match(refused)
             .returnType<BuyComputerState>()
             .with('PAYMENT_DECLINED', () => ({ kind: 'declined' }))
-            .with('NO_ROOM', () => ({ kind: 'no_room', size }))
+            .with('NO_ROOM', () => ({ kind: 'no_room' }))
             .otherwise(() => ({ kind: 'failed', error }))
         );
         return;
@@ -109,7 +106,7 @@ export function useBuyComputer(options: {
     state,
     purchaseKey,
     buy,
-    /** Back to choosing after the size or name changed. */
+    /** Back to choosing after the name changed. */
     edit: () => {
       const current = state().kind;
       if (current === 'no_room' || current === 'failed')
