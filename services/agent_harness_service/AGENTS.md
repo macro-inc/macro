@@ -393,7 +393,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   sent again whenever `team_agent_activity_changed` says it changed; a
   lagging socket, or one told to resync after the listener reconnected,
   reads it again (keeping the shown line if that read fails), and a change
-  older than the shown line is ignored.
+  older than the shown line is ignored. Each re-send runs in span
+  `team_agent_activity.show`, under the relay of the report that changed
+  the line.
   `state.driver` is `{name, isYou}`, never a user id; `state.leaseId` is an
   opaque id per drive. A socket with no `visibility` `visible: true` (the
   viewer repeats it) and no input for 10 minutes, or 2 minutes after

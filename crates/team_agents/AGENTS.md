@@ -99,7 +99,11 @@ changes sent while it was down are lost).
 the agent's 1:1 DMs in one batch, and says who watches (an unchanged report
 within 3 s reuses the last answer; the DM list is kept a minute); `ActivityFeed` gives the screen
 sockets the current line and its changes. `TeamAgent.activity` is the last
-line, for first paint.
+line, for first paint (OpenAPI `TeamAgentActivity`); a malformed stored line
+fails the read. The notification carries the report's `traceparent`; the
+listener opens `team_agent_activity.relay` per change under it and hands its
+own context on in `ActivityChange.traceparent`, so a screen's re-send joins
+the report's trace.
 
 ## Start here
 

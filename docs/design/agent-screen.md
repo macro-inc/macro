@@ -118,7 +118,8 @@ guest: Xvnc on 127.0.0.1:5901 (the agent's display :1)
   again when it changes (and re-read after the listener reconnects). The same report pushes `team_agent_activity`
   (`{team_agent_id, channel_id, activity}`) to the people viewing each 1:1
   DM, and the team agents REST listing carries the last line for first paint.
-  Spans record ids, counts and outcomes, never the line.
+  The report, the relay on each replica and each socket's re-send are one
+  trace. Spans record ids, counts and outcomes, never the line.
 - **Isolation in the browser:** noVNC runs in a sandboxed `srcdoc` frame without
   same-origin access, with a strict content security policy, so a bug in the
   decoder can't reach the Macro origin. Bytes cross on a message port, and the
