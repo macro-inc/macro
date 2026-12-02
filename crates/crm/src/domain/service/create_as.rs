@@ -419,15 +419,8 @@ where
     ) -> Result<(), CrmError> {
         let completed = async {
             self.authorize_import(access, &request).await?;
-            let receipt = self
-                .companies_repository
-                .read_import_request(&request, ImportRecordKind::Contact)
-                .await?
-                .ok_or_else(|| {
-                    CrmError::InvalidRequest("This import request has no contact to finish.".into())
-                })?;
             self.companies_repository
-                .complete_import_request(&request, &receipt.record_id, access.member_user())
+                .complete_import_request(&request, access.member_user())
                 .await
         }
         .await;

@@ -787,6 +787,24 @@ pub struct PipelineServiceImpl<Repo, Databases, Access, Stages> {
     stages: Stages,
 }
 
+/// The pipeline an import just provisioned, read after its commit. Gone by
+/// then means deleted with its team (`ImportTeamChanged`) or on its own
+/// (`NotFound`).
+pub(crate) async fn provisioned<R: PipelineRepo>(
+    repo: &R,
+    team: Uuid,
+    id: Uuid,
+) -> Result<Pipeline, PipelineError> {
+    if let Some(pipeline) = repo.get_many(&[id]).await.map_err(storage)?.pop() {
+        return Ok(pipeline);
+    }
+    Err(if repo.crm_enabled(team).await.map_err(storage)? {
+        PipelineError::NotFound
+    } else {
+        super::model::CrmError::ImportTeamChanged.into()
+    })
+}
+
 fn storage(error: impl std::error::Error + Send + Sync + 'static) -> PipelineError {
     PipelineError::Storage(rootcause::Report::new(error).into_dynamic())
 }
@@ -1455,13 +1473,7 @@ where
                     Err(error) => storage(error),
                 });
             }
-            let pipeline = self
-                .repo
-                .get_many(&[blueprint.id])
-                .await
-                .map_err(storage)?
-                .pop()
-                .ok_or(PipelineError::NotFound)?;
+            let pipeline = provisioned(&self.repo, team.team_id(), blueprint.id).await?;
             Ok(ImportedPipeline::Live {
                 pipeline: Box::new(AccessiblePipeline {
                     pipeline,

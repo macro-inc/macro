@@ -1182,7 +1182,18 @@ where
                 fields,
             )
             .await?;
-        self.imported_overview(viewer, imported).await
+        match self.imported_overview(viewer, imported).await? {
+            // This call made it, so its receipt says why it is gone: still
+            // there for a pipeline removed since, gone with a deleted team.
+            ImportedPipelineOverview::Unavailable => {
+                let team = self.import_team(viewer, &request).await?;
+                match self.pipelines.imported_pipeline(&team, request).await? {
+                    Some(_) => Ok(ImportedPipelineOverview::Unavailable),
+                    None => Err(WorkflowError::Crm(CrmError::ImportTeamChanged)),
+                }
+            }
+            live => Ok(live),
+        }
     }
 
     #[tracing::instrument(name = "crm.import.entry_lookup", skip_all, fields(%pipeline, request_id = %request.id, outcome = tracing::field::Empty))]

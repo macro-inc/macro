@@ -114,7 +114,6 @@ impl CompaniesRepositoryImpl {
     pub(super) async fn complete_request(
         &self,
         request: &ImportRequest,
-        record_id: &Uuid,
         member: Option<&str>,
     ) -> Result<(), CrmError> {
         let storage = |e: sqlx::Error| CrmError::StorageLayerError(e.into());
@@ -138,32 +137,26 @@ impl CompaniesRepositoryImpl {
         // Then the receipt, then the member: a membership change while this
         // waits on the receipt is seen by the member check, which holds the
         // membership until the commit.
+        // With the team held, a missing receipt was never reserved.
         let receipt = read_for_update(&mut *tx, request)
             .await
-            .map_err(|e| import_lock_contended(storage(e)))?;
+            .map_err(|e| import_lock_contended(storage(e)))?
+            .filter(|receipt| receipt.kind == ImportRecordKind::Contact && receipt.made)
+            .ok_or_else(|| {
+                CrmError::InvalidRequest("This import request has no contact to finish.".into())
+            })?;
         if let Some(member) = member {
             Self::lock_import_member(&mut tx, member, request).await?;
         }
-        if complete_contact(&mut *tx, request, *record_id)
+        if complete_contact(&mut *tx, request, receipt.record_id)
             .await
             .map_err(|e| import_lock_contended(storage(e)))?
         {
             tx.commit().await.map_err(storage)?;
             return Ok(());
         }
-        match receipt {
-            Some(receipt)
-                if receipt.kind == ImportRecordKind::Contact
-                    && receipt.record_id == *record_id
-                    && receipt.made
-                    && receipt.completed =>
-            {
-                Ok(())
-            }
-            _ => Err(CrmError::InvalidRequest(
-                "This import request has no unfinished contact to finish.".into(),
-            )),
-        }
+        // Already finished: a no-op.
+        Ok(())
     }
 
     /// The company or contact `record_id` of `team_id` is now: itself while it

@@ -1305,6 +1305,7 @@ pub(super) async fn deletion_waits_on_team_row(
                    WHERE a.wait_event_type = 'Lock'
                      AND $1 = ANY (pg_blocking_pids(a.pid))
                      AND l.locktype = 'tuple' AND l.relation = 'team'::regclass
+                     AND l.granted
                ) AS "waiting!""#,
             writer
         )

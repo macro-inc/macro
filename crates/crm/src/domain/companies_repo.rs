@@ -389,12 +389,12 @@ pub trait CompaniesRepository:
         kind: ImportRecordKind,
     ) -> impl Future<Output = Result<Option<ImportReceipt>, CrmError>> + Send;
 
-    /// Finish `request`'s made contact `record_id` (as reserved), once its
-    /// further addresses were added.
+    /// Finish `request`'s made contact, once its further addresses were
+    /// added; the receipt is read under the team row, so a deleted team is
+    /// [`CrmError::ImportTeamChanged`].
     fn complete_import_request(
         &self,
         request: &ImportRequest,
-        record_id: &uuid::Uuid,
         member: Option<&str>,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
