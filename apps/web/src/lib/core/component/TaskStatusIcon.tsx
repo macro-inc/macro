@@ -54,6 +54,11 @@ export function resolveTaskStatusId(statusId?: string, completed?: boolean) {
     : PROPERTY_OPTION_IDS.STATUS.NOT_STARTED;
 }
 
+/** The resolved color also belongs on a caller-owned icon footprint. */
+export function resolveTaskStatusColor(statusId?: string, completed?: boolean) {
+  return STATUS_ICONS[resolveTaskStatusId(statusId, completed)].color;
+}
+
 /** Task identity reflects its live status, including lightweight preview seeds. */
 export function TaskStatusIcon(
   props: Omit<EntityIconProps, 'targetType' | 'shared'> & {

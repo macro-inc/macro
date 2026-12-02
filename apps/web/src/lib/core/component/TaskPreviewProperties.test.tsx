@@ -68,9 +68,30 @@ vi.mock('@property/context/PropertiesContext', () => ({
     <section data-can-edit={String(props.canEdit)}>{props.children}</section>
   ),
 }));
+vi.mock('@components/app/split-layout/layout', () => ({
+  useSplitLayout: () => ({
+    replaceOrInsertSplit: vi.fn(),
+    insertSplit: vi.fn(),
+  }),
+}));
+vi.mock('@queries/preview', async () => ({
+  ...(await import('@queries/preview/types')),
+  enqueuePreviewWakeup: vi.fn(),
+  useItemPreview: vi.fn(),
+}));
+vi.mock('./DocumentPreview', () => ({ PopupPreview: () => null }));
+vi.mock('@core/constant/allBlocks', () => ({
+  fileTypeToBlockName: (type: string) => type,
+}));
+vi.mock('@property/views/task-dependency-hover-card', () => ({
+  TaskDependencyHoverCard: (
+    props: import('solid-js').ParentProps<{ class?: string }>
+  ) => <span class={props.class}>{props.children}</span>,
+}));
 
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { InlineTaskProperties } from './InlineTaskProperties';
+import { useItemPreviewData } from './ItemPreview';
 import {
   TaskPropertiesPreview,
   TaskPropertiesPreviewProvider,
@@ -345,6 +366,60 @@ describe('task preview data ownership', () => {
       view.unmount();
     }
   });
+  it.each([
+    { className: 'text-accent mr-2', theme: undefined, color: 'text-accent' },
+    {
+      className: undefined,
+      theme: undefined,
+      color: 'text-task-status-in-progress',
+    },
+    { className: 'mr-2', theme: 'monochrome' as const, color: 'text-current' },
+  ])(
+    'preserves task preview color $color without duplicating footprint classes',
+    ({ className, theme, color }) => {
+      function PreviewIcon() {
+        const preview = useItemPreviewData(
+          () => ({ id: 'task', type: 'document' }),
+          () => ({
+            id: 'task',
+            type: 'document',
+            access: 'access',
+            loading: false,
+            name: 'Task',
+            rawName: 'Task',
+            subType: { type: 'task', is_completed: false },
+            documentMetadata: {
+              canEdit: false,
+              isBlocked: false,
+              properties: [
+                {
+                  ...status,
+                  valueType: 'SELECT_STRING',
+                  value: [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS],
+                },
+              ],
+            },
+          })
+        );
+        return (
+          <preview.ItemEntityIcon class={className} theme={theme} size="md" />
+        );
+      }
+      const view = render(() => <PreviewIcon />);
+      try {
+        const iconRoot = view.getByRole('img').parentElement;
+        expect(iconRoot?.classList.contains('text-current')).toBe(true);
+        expect(iconRoot?.parentElement?.classList.contains(color)).toBe(true);
+        expect(iconRoot?.classList.contains('mr-2')).toBe(false);
+        expect(view.container.querySelectorAll('.mr-2')).toHaveLength(
+          className ? 1 : 0
+        );
+      } finally {
+        view.unmount();
+      }
+    }
+  );
+
   it.each([
     { badgeSize: 'xs' as const, box: 8, mark: 6 },
     { badgeSize: 'sm' as const, box: 9, mark: 7 },

@@ -42,7 +42,11 @@ import {
 } from './EntityIcon';
 import { ICON_SIZE_CLASSES } from './entity-icon-sizes';
 import { HoverCard } from './HoverCard';
-import { resolveTaskStatusId, TaskStatusIcon } from './TaskStatusIcon';
+import {
+  resolveTaskStatusColor,
+  resolveTaskStatusId,
+  TaskStatusIcon,
+} from './TaskStatusIcon';
 
 export function useItemPreviewData(
   entity: Accessor<ItemEntity>,
@@ -163,6 +167,9 @@ export function useItemPreviewData(
           }
           class={cn(
             ICON_SIZE_CLASSES[layout.size ?? 'xs'],
+            iconProps.theme === 'monochrome'
+              ? 'text-current'
+              : resolveTaskStatusColor(statusId(), completed()),
             layout.class,
             'overflow-visible'
           )}
@@ -170,6 +177,7 @@ export function useItemPreviewData(
           <TaskStatusIcon
             {...iconProps}
             size="fill"
+            theme="monochrome"
             statusId={statusId()}
             completed={completed()}
             blocked={blocked()}
