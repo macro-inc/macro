@@ -1,7 +1,7 @@
 //! Macro Connect as a [`Source`].
 
 use crate::hosted_connections::{
-    Grant, HostedRepo, HostedRow, Provider, RevokeGrant, revoke_replaced,
+    Grant, HostedRepo, HostedRow, Provider, Revocation, RevokeGrant, revoke_replaced,
 };
 use crate::macro_connect::vendor::ConnectVendor;
 use connect_client::wire;
@@ -315,6 +315,29 @@ impl Source<McpServer> for ConnectSource {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), Report> {
+        self.remove_revoking(user, key, Revocation::BestEffort)
+            .await
+    }
+
+    /// As `remove`, but a failed deletion at Connect keeps the rows and
+    /// fails.
+    #[tracing::instrument(skip(self, user), fields(key = %key), err)]
+    async fn close(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<(), Report> {
+        self.remove_revoking(user, key, Revocation::Required).await
+    }
+}
+
+impl ConnectSource {
+    async fn remove_revoking(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+        revocation: Revocation,
+    ) -> Result<(), Report> {
         let app = app_of(key)?;
         let slugs = catalog::slugs_of(app);
         let held = self.repo.list(user).await?;
@@ -323,9 +346,8 @@ impl Source<McpServer> for ConnectSource {
             .iter()
             .filter(|row| slugs.contains(&row.app_slug.as_str()))
         {
-            let _ = self.vendor.revoke(user, &row.account_id).await.inspect_err(
-                |error| tracing::warn!(error = ?error, "failed to delete the Connect connection"),
-            );
+            let revoked = self.vendor.revoke(user, &row.account_id).await;
+            revocation.settle(revoked, "failed to delete the Connect connection")?;
         }
 
         self.repo.delete(user, &slugs).await

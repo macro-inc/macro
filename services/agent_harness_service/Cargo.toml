@@ -52,6 +52,7 @@ agent_egress = { workspace = true }
 agent_git = { workspace = true, default-features = true }
 agent_fold = { workspace = true, default-features = true }
 agent_harness = { workspace = true }
+brain_gateway = { workspace = true }
 agent_inmem = { workspace = true }
 agent_preview = { workspace = true }
 agent_runtime_protocol = { workspace = true, default-features = true, features = ["utoipa"] }

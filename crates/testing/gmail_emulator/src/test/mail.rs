@@ -472,3 +472,44 @@ async fn dated_lists_keep_inbox_and_sent_mail_in_their_folders() {
         2
     );
 }
+
+#[tokio::test]
+async fn a_message_given_trash_leaves_the_inbox_for_good() {
+    let emulator = GmailEmulator::start(Seed {
+        mailboxes: vec![mailbox_with(
+            ADA,
+            vec![mail("grace@example.com", "One", "1")],
+        )],
+        ..Seed::default()
+    })
+    .await
+    .unwrap();
+    let client = client(&emulator);
+    let ada = emulator.access_token(ADA).unwrap();
+    let ids = client.list_messages(&ada, 10, &[]).await.unwrap();
+    let inbox = "INBOX".to_string();
+    let trash = "TRASH".to_string();
+    let labels = async || {
+        client
+            .get_message_label_ids(&ada, &ids[0])
+            .await
+            .unwrap()
+            .unwrap()
+    };
+    assert!(labels().await.contains(&inbox));
+
+    client
+        .batch_modify_message_labels(&ada, &ids[..1], std::slice::from_ref(&trash), &[])
+        .await
+        .unwrap();
+    let trashed = labels().await;
+    assert!(trashed.contains(&trash) && !trashed.contains(&inbox));
+
+    // Taking TRASH away alone leaves the message archived, as at Gmail.
+    client
+        .modify_message_labels(&ada, &ids[0], &[], std::slice::from_ref(&trash))
+        .await
+        .unwrap();
+    let restored = labels().await;
+    assert!(!restored.contains(&trash) && !restored.contains(&inbox));
+}

@@ -52,6 +52,7 @@ members = [
   "crates/agents/agent_session_realtime/outbound",
   "crates/agents/agent_trigger",
   "crates/agents/bots",
+  "crates/agents/brain_gateway",
   "crates/agents/claude_fold",
   "crates/agents/code_execution_core",
   "crates/agents/code_execution_outbound",
@@ -951,6 +952,7 @@ authentication_service_client = { path = "crates/clients/authentication_service_
 bearer_token = { path = "crates/types/bearer_token" }
 bot_id = { path = "crates/types/bot_id" }
 bots = { path = "crates/agents/bots", default-features = false }
+brain_gateway = { path = "crates/agents/brain_gateway" }
 broadcast = { path = "crates/platform/broadcast" }
 bulk_upload_types = { path = "crates/types/bulk_upload_types" }
 cache-core = { path = "crates/client/cache-core" }

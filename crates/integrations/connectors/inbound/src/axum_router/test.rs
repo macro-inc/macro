@@ -1,7 +1,7 @@
 use super::*;
 use crate::ConnectorChange;
 use crate::dto::{ImportSurface, key_string};
-use crate::test_support::{NameIsToken, authorization, services, user};
+use crate::test_support::{INTERNAL_KEY, NameIsToken, authorization, services, user};
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use connectors_core::models::{ConnectorId, ServerUrl};
@@ -473,6 +473,56 @@ async fn removing_github_unlinks_the_account() {
             user: owner,
             key: ConnectorKey::App(ConnectorId::parse("github").unwrap()),
         }]
+    );
+}
+
+#[tokio::test]
+async fn an_internal_service_removes_every_connection_of_an_account() {
+    let agent = user("agent");
+    let fake = FakeConnectors::new()
+        .with_connection(&agent, FakeConnection::app("github"))
+        .with_connection(&agent, FakeConnection::app("linear"))
+        .with_connection(&user("owner"), FakeConnection::app("linear"));
+    let harness = harness(&fake);
+    let path = format!(
+        "/internal/connectors/user/{}",
+        agent.as_ref().replace('|', "%7C").replace('@', "%40")
+    );
+    let remove = |key: Option<&'static str>| {
+        let mut request = Request::builder().method("DELETE").uri(&path);
+        if let Some(key) = key {
+            request = request.header(macro_authorization::INTERNAL_API_KEY_HEADER, key);
+        }
+        harness
+            .router
+            .clone()
+            .oneshot(request.body(Body::empty()).unwrap())
+    };
+
+    assert!(remove(None).await.unwrap().status().is_client_error());
+    assert!(
+        remove(Some("wrong"))
+            .await
+            .unwrap()
+            .status()
+            .is_client_error()
+    );
+    // Not even the account itself: a person removes one at a time.
+    let (as_agent, _) = harness.send("DELETE", &path, "agent", None).await;
+    assert!(as_agent.is_client_error());
+    assert_eq!(harness.list("agent").await.len(), 2);
+
+    assert_eq!(
+        remove(Some(INTERNAL_KEY)).await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
+    assert!(harness.list("agent").await.is_empty());
+    assert_eq!(harness.list("owner").await.len(), 1);
+    assert_eq!(harness.removed.lock().unwrap().len(), 2);
+
+    assert_eq!(
+        remove(Some(INTERNAL_KEY)).await.unwrap().status(),
+        StatusCode::NO_CONTENT
     );
 }
 

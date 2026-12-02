@@ -100,6 +100,6 @@ channel_sender = { workspace = true }
 messages = { workspace = true }
 model_user = { workspace = true }
 rate_limit = { workspace = true, features = ["axum", "testing"] }
-tokio = { workspace = true, features = ["test-util"] }
+tokio = { workspace = true, features = ["test-util", "net", "io-util"] }
 tower = { workspace = true }
 uuid = { workspace = true }

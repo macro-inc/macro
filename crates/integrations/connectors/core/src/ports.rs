@@ -194,6 +194,17 @@ pub trait Source<Server: Send + Sync + 'static>: Send + Sync {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), rootcause::Report>;
+
+    /// Remove the connection as [`remove`](Self::remove) does, for closing
+    /// the account: where this source revokes with a provider, a revocation
+    /// that fails keeps the connection and fails, so a repeat can revoke it.
+    async fn close(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<(), rootcause::Report> {
+        self.remove(user, key).await
+    }
 }
 
 /// The live MCP session a dial opens, and the toolset built over a user's

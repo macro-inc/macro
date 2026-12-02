@@ -310,22 +310,22 @@ is unchanged; run `apps/web` separately when testing local signup changes.
 
 `/download` is headed “Download Macro Alpha” and says “Available for macOS and
 Linux”. A Mac or Linux visitor gets one primary button for their own installer
-(Apple silicon DMG or x86_64 AppImage) with its requirement caption, and the
+(the DMG for its Mac's chip, or the x86_64 AppImage) with its requirement caption, and the
 other platforms as quiet “Also available for …” links. Windows, ChromeOS,
 tablets (an iPad's Mac user agent is told apart by its touch screen) and
 undetected computers (and the prerendered HTML) get every installer as equal
 secondary buttons and a note pointing to the web app; Windows's note says a
 native Windows app is on the way. Platforms come from `DESKTOP_PLATFORMS` in
-`desktopDownloads.ts`. The Intel Mac installer is offered only once
-`seo/download-redirects.json` has `/download/mac-intel` (added after the first
-release that publishes it). Then a Mac's button is for the chip Chromium's
+`desktopDownloads.ts`. The Intel Mac installer is offered only while
+`seo/download-redirects.json` has `/download/mac-intel`, as it does since the
+first release that published it. A Mac's button is for the chip Chromium's
 architecture hint (`navigator.userAgentData`) reports, Apple silicon when the
 browser can't say, the other chip is the first “Also available for” link, and a
 browser that can't say adds "Not sure? Apple menu → About This Mac shows your
 chip." Off a Mac both read “Mac (Apple silicon)” and “Mac (Intel)”. Intel clicks
 send `platform: 'macos-intel'`.
 The buttons and links send `desktop_download_clicked` and link to
-`/download/mac` and `/download/linux`, which redirect to the current release's
+`/download/mac`, `/download/mac-intel` and `/download/linux`, which redirect to the current release's
 installers (`seo/download-redirects.json`), so the page never names a version
 or calls GitHub. The separate “All releases” link opens GitHub. Below the
 installers, a Mobile app section shows the phone apps' QR codes behind an
@@ -1210,7 +1210,7 @@ The build also runs `scripts/verify-docs-redirects.ts` against the permanent
 records in `apps/docs/docs.json`, the captured old-host sitemap, every current
 guide, Markdown export, and media file. Preserve the published URL baseline
 when adding redirects. `--origin=<static-preview-origin>` additionally checks
-HTTP responses. `seo/page-redirects.json` is the single map for retired website routes: local servers and CloudFront return 308 responses preserving queries and fragments, with static fallback pages for other hosts. Deploy the website stack with the site to activate edge records. `seo/download-redirects.json` holds the stable desktop installer links (`/download/mac`, `/download/linux`): temporary 302s to the fixed-name assets on the `desktop-stable` GitHub release, served the same three ways. Link to these paths, never to a versioned installer. The guides retain scoped styles for previews restored from the
+HTTP responses. `seo/page-redirects.json` is the single map for retired website routes: local servers and CloudFront return 308 responses preserving queries and fragments, with static fallback pages for other hosts. Deploy the website stack with the site to activate edge records. `seo/download-redirects.json` holds the stable desktop installer links (`/download/mac`, `/download/mac-intel`, `/download/linux`): temporary 302s to the fixed-name assets on the `desktop-stable` GitHub release, served the same three ways. Link to these paths, never to a versioned installer. The guides retain scoped styles for previews restored from the
 live docs; these do not change the visual feature pages.
 
 ### Product comparison links

@@ -80,7 +80,8 @@ pub(crate) fn vault() -> Vault {
     let availability = Arc::new(FakeAgentAvailability {
         enabled: AtomicBool::new(true),
         configured: AtomicBool::new(true),
-        calls: AtomicUsize::new(0),
+        disabled_for: Mutex::new(vec![]),
+        evaluated: Mutex::new(vec![]),
     });
     let sink = Arc::new(FakeSink {
         delivered: Mutex::new(vec![]),

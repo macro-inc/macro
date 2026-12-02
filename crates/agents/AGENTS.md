@@ -40,6 +40,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`agent_session_realtime/outbound`](agent_session_realtime/outbound/AGENTS.md) (package `agent_session_realtime_outbound`) | Part of `agent_session_realtime`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`agent_trigger`](agent_trigger/AGENTS.md) | Part of agent sessions: decides whether a posted channel message, task assignment, or project assignment should start an agent session, and assembles the prompt context … |
 | [`bots`](bots/AGENTS.md) | Part of agent sessions: owns the bot entity itself — models, persistence, ownership (user or team), and HTTP/AI-tool adapters, plus lifecycle events for bot mutations … |
+| [`brain_gateway`](brain_gateway/AGENTS.md) | Part of agent teammates: the harness routes a teammate's brain (Pi, in `@macro-inc/teammate`) calls for providers other than Anthropic, on Macro credits: `/brain/openai/v1/responses` and … |
 | [`computer_screen`](computer_screen/AGENTS.md) | Computer screen frame and live-view storage for agent sessions. |
 | `claude_fold` |  |
 | [`code_execution_core`](code_execution_core/AGENTS.md) | Part of agent code mode: the domain half of bounded JavaScript execution. |

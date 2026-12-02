@@ -3,7 +3,7 @@
 //! its Connect API proxy.
 
 use crate::hosted_connections::{
-    Grant, HostedRepo, HostedRow, Provider, RevokeGrant, revoke_replaced,
+    Grant, HostedRepo, HostedRow, Provider, Revocation, RevokeGrant, revoke_replaced,
 };
 use crate::pipedream::api::{McpUpstreamCall, PipedreamClient};
 use crate::pipedream::models::{CatalogEntry, ConnectToken, PipedreamAccount, PipedreamConnection};
@@ -365,6 +365,28 @@ impl Source<McpServer> for PipedreamSource {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), Report> {
+        self.remove_revoking(user, key, Revocation::BestEffort)
+            .await
+    }
+
+    /// As `remove`, but a failed revocation keeps the rows and fails.
+    #[tracing::instrument(skip(self, user), fields(key = %key), err)]
+    async fn close(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<(), Report> {
+        self.remove_revoking(user, key, Revocation::Required).await
+    }
+}
+
+impl PipedreamSource {
+    async fn remove_revoking(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+        revocation: Revocation,
+    ) -> Result<(), Report> {
         let app = app_of(key)?;
         let slugs = catalog::slugs_of(app);
         let held: Vec<HostedRow> = self
@@ -376,9 +398,8 @@ impl Source<McpServer> for PipedreamSource {
             .collect();
 
         for row in &held {
-            let _ = self.vendor.revoke(user, &row.account_id).await.inspect_err(
-                |error| tracing::warn!(error = ?error, "failed to delete the Pipedream account"),
-            );
+            let revoked = self.vendor.revoke(user, &row.account_id).await;
+            revocation.settle(revoked, "failed to delete the Pipedream account")?;
         }
 
         self.repo.delete(user, &slugs).await

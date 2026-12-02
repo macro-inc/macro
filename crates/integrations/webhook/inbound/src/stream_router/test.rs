@@ -95,6 +95,9 @@ async fn the_stream_advertises_and_encodes_heartbeats() {
         .await
         .unwrap();
     let body = String::from_utf8(body.to_vec()).unwrap();
+    let body = body
+        .strip_prefix(": open\n\n")
+        .expect("the stream opens with a comment");
     let (first, heartbeat) = body.split_once("\n\n").unwrap();
     assert!(first.contains(&format!("id: {}", event.event_id)), "{body}");
     assert_eq!(heartbeat, "event: heartbeat\ndata: {}\n\n");
@@ -208,4 +211,76 @@ async fn an_unreadable_resume_opens_the_stream_live() {
 
     assert_eq!(open(&id, "&resume=1").await, (StatusCode::OK, None));
     assert_eq!(open(&id, "&resume=yes").await, (StatusCode::OK, None));
+}
+
+/// Never yields: a quiet stream with no events and no heartbeats yet.
+#[derive(Clone)]
+struct QuietStream;
+
+impl WebhookEventStreamService for QuietStream {
+    async fn open_stream(
+        &self,
+        _subscriber: MacroUserIdStr<'static>,
+        _scope: WebhookScope,
+        _filters: WebhookFilters,
+        _after: Option<StreamCursor>,
+    ) -> Result<BoxStream<'static, StreamItem>, WebhookStreamError> {
+        Ok(Box::pin(futures::stream::pending()))
+    }
+}
+
+/// A quiet stream still answers at once over a real socket: its headers and
+/// a first body chunk are written before any event or heartbeat. Proxies
+/// such as the gateway's load balancer forward the headers only with the
+/// first body bytes, and macrod gives the headers ten seconds, so without
+/// that chunk a connect fails whenever the next heartbeat is further away.
+#[tokio::test]
+async fn a_quiet_stream_answers_at_once() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    let router = webhook_stream_router::<_, _, ()>(WebhookStreamRouterState::new(
+        QuietStream,
+        MacroAuthorizationState::new(Arc::new(SignedIn)),
+    ));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await });
+
+    let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
+    let filters = "%5B%7B%22events%22%3A%5B%22document.updated%22%5D%7D%5D";
+    socket
+        .write_all(
+            format!(
+                "GET /events/stream?scope=user&filters={filters} HTTP/1.1\r\n\
+                 host: {address}\r\nauthorization: Bearer valid\r\n\
+                 accept: text/event-stream\r\n\r\n"
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+
+    let mut received = Vec::new();
+    let answered = tokio::time::timeout(std::time::Duration::from_secs(1), async {
+        let mut buffer = [0u8; 1024];
+        loop {
+            let read = socket.read(&mut buffer).await.unwrap();
+            assert_ne!(read, 0, "the stream closed");
+            received.extend_from_slice(&buffer[..read]);
+            let text = String::from_utf8_lossy(&received);
+            if let Some((head, body)) = text.split_once("\r\n\r\n")
+                && head.starts_with("HTTP/1.1 200")
+                && body.contains(": open\n\n")
+            {
+                return;
+            }
+        }
+    })
+    .await;
+
+    assert!(
+        answered.is_ok(),
+        "no headers and first chunk within 1 s; got {:?}",
+        String::from_utf8_lossy(&received)
+    );
 }

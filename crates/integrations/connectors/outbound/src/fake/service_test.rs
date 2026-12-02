@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 type Connectors = connectors_core::service::Connectors<crate::mcp_runtime::RmcpRuntime>;
+mod remove_all;
 
 const STRIPE_SERVER: &str = "https://mcp.stripe.com";
 
@@ -49,6 +50,8 @@ struct World {
     down: Vec<SourceKind>,
     /// Sources whose catalog (`supports`) fails.
     catalog_down: Vec<SourceKind>,
+    /// Sources that fail to remove a connection.
+    removal_down: Vec<SourceKind>,
 }
 
 impl World {
@@ -58,6 +61,7 @@ impl World {
             flags: HashMap::new(),
             down: Vec::new(),
             catalog_down: Vec::new(),
+            removal_down: Vec::new(),
         }
     }
 
@@ -84,6 +88,11 @@ impl World {
 
     fn catalog_down(mut self, kind: SourceKind) -> Self {
         self.catalog_down.push(kind);
+        self
+    }
+
+    fn removal_down(mut self, kind: SourceKind) -> Self {
+        self.removal_down.push(kind);
         self
     }
 
@@ -128,11 +137,13 @@ impl World {
             let source = self.source(kind);
             let store_down = self.down.contains(&kind);
             let catalog_down = self.catalog_down.contains(&kind);
-            if store_down || catalog_down {
+            let removal_down = self.removal_down.contains(&kind);
+            if store_down || catalog_down || removal_down {
                 Arc::new(Down {
                     source,
                     store_down,
                     catalog_down,
+                    removal_down,
                 })
             } else {
                 Arc::new(source)
@@ -154,11 +165,12 @@ impl World {
 }
 
 /// A source with an outage: its store (listing fails), its catalog
-/// (`supports` fails), or both. The rest still answers.
+/// (`supports` fails), its removals, or several. The rest still answers.
 struct Down {
     source: FakeSource,
     store_down: bool,
     catalog_down: bool,
+    removal_down: bool,
 }
 
 #[async_trait::async_trait]
@@ -230,6 +242,9 @@ impl Source<McpServer> for Down {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), rootcause::Report> {
+        if self.removal_down {
+            return Err(rootcause::report!("revocation down"));
+        }
         self.source.remove(user, key).await
     }
 }

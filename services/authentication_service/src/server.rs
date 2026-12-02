@@ -711,6 +711,11 @@ async fn run_server() -> anyhow::Result<()> {
         internal_key.clone(),
     )
     .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    let agent_connections = crate::outbound::agent_connections::CognitionAgentConnections::new(
+        &document_cognition_service_url::DocumentCognitionServiceUrl::new()?,
+        internal_key.clone(),
+    )
+    .map_err(|error| anyhow::anyhow!("{error:?}"))?;
     let team_owned_entity_cleanup = TeamOwnedEntityCleanupAdapter::new(
         Arc::new(
             passwords::outbound::postgres::PgRepository::new(db.clone())
@@ -806,6 +811,7 @@ async fn run_server() -> anyhow::Result<()> {
             team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
         ),
         agent_mailboxes.clone(),
+        agent_connections,
         crate::outbound::agent_addresses::AgentAddresses {
             environment: config.environment,
         },

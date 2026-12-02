@@ -44,17 +44,28 @@ impl AgentDirectory for FakeDirectory {
     }
 }
 
-/// Rollout fake with explicit switches and an evaluation counter.
+/// Rollout fake with explicit switches, recording whose flags were evaluated.
 pub struct FakeAgentAvailability {
     pub enabled: AtomicBool,
     pub configured: AtomicBool,
-    pub calls: AtomicUsize,
+    /// Users whose flags are off even while `enabled`.
+    pub disabled_for: Mutex<Vec<String>>,
+    pub evaluated: Mutex<Vec<String>>,
 }
 #[async_trait]
 impl AgentAvailability for FakeAgentAvailability {
-    async fn agent_vault_enabled(&self, _: &MacroUserIdStr<'_>) -> bool {
-        self.calls.fetch_add(1, Ordering::SeqCst);
+    async fn agent_vault_enabled(&self, user: &MacroUserIdStr<'_>) -> bool {
+        self.evaluated
+            .lock()
+            .unwrap()
+            .push(user.as_ref().to_owned());
         self.enabled.load(Ordering::SeqCst)
+            && !self
+                .disabled_for
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|disabled| disabled == user.as_ref())
     }
     fn provider_configured(&self) -> bool {
         self.configured.load(Ordering::SeqCst)

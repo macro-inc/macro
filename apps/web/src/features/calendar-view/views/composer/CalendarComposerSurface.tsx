@@ -23,7 +23,7 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
   const session = props.session;
   const pinned = host.composerPinned;
   let content: HTMLDivElement | undefined;
-  const { drag, docked, dockRect, anchorRect, maxHeight } =
+  const { drag, docked, dockRect, anchorRect, maxWidth, maxHeight } =
     createCalendarPanelPlacement({
       kind: 'composer',
       boundary: host.boundary,
@@ -59,9 +59,12 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
     <Popover
       open
       placement="right-start"
+      boundary={() => host.boundary() ?? 'clippingAncestors'}
+      overflowPadding={docked() ? 0 : 16}
       gutter={docked() ? 0 : 8}
-      flip={!docked() && !drag.state.position}
-      slide={!docked() && !drag.state.position}
+      flip={!docked() && !drag.state.position && 'left-start'}
+      slide={!docked() && !drag.state.active}
+      overlap={!docked() && !drag.state.active}
       getAnchorRect={anchorRect}
     >
       <ScopedPortal scope="global">
@@ -85,7 +88,7 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
           style={{
             width: docked() ? `${dockRect()?.width ?? 384}px` : '476px',
             height: docked() ? `${dockRect()?.height ?? 0}px` : undefined,
-            'max-width': 'calc(100vw - 32px)',
+            'max-width': docked() ? undefined : `${maxWidth()}px`,
             'max-height': `${maxHeight()}px`,
           }}
           onOpenAutoFocus={(event) => event.preventDefault()}

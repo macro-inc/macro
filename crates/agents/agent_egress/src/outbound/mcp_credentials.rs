@@ -22,7 +22,7 @@ use std::sync::Arc;
 
 use crate::domain::error::EgressError;
 use crate::domain::model::{
-    BearerToken, CustomMcpServerKey, McpDestination, McpResolution, UpstreamCall,
+    BearerToken, CustomMcpServerKey, McpCaller, McpDestination, McpResolution, UpstreamCall,
 };
 use crate::domain::ports::McpCredentials;
 
@@ -188,8 +188,7 @@ where
     async fn resolve(
         &self,
         owner: &MacroUserIdStr<'static>,
-        _agent: bot_id::BotId,
-        _session: uuid::Uuid,
+        _caller: McpCaller,
         selection: &Selection,
         destination: &McpDestination,
     ) -> Result<McpResolution, EgressError> {

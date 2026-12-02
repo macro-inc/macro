@@ -24,7 +24,11 @@ pub(crate) fn user(name: &str) -> MacroUserIdStr<'static> {
         .into_owned()
 }
 
+/// The internal key [`NameIsToken`] admits, acting for no one.
+pub(crate) const INTERNAL_KEY: &str = "internal-key";
+
 /// Signs a bearer token `<name>` in as [`user`]`(name)`; refuses `invalid`.
+/// Admits [`INTERNAL_KEY`] as an internal service.
 #[derive(Clone)]
 pub(crate) struct NameIsToken;
 
@@ -50,9 +54,12 @@ impl MacroAuthorizationService for NameIsToken {
 
     async fn authorize_internal(
         &self,
-        _key: &str,
+        key: &str,
         _claims: InternalIdentityClaims,
     ) -> Result<Option<UserContext>, Report<MacroAuthorizationError>> {
+        if key == INTERNAL_KEY {
+            return Ok(None);
+        }
         Err(Report::new(MacroAuthorizationError::InvalidCredentials))
     }
 }

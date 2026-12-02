@@ -127,7 +127,9 @@ frecency_core = { workspace = true }
 
 [dev-dependencies]
 entity_access_outbound = { workspace = true, default-features = true }
-tokio = { workspace = true, features = ["test-util"] }
+tokio = { workspace = true, features = ["test-util", "net", "io-util"] }
+rustls = { workspace = true }
+tokio-rustls = { workspace = true }
 email_api_client_core = { workspace = true, features = ["ports"] }
 email_api_client_outbound = { workspace = true, features = ["outbound-outlook"] }
 microsoft_graph_url = { workspace = true }

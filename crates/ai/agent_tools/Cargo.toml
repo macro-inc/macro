@@ -145,6 +145,7 @@ lexical_service_url = { workspace = true }
 scheduled_action_service_url = { workspace = true }
 static_file_service_url = { workspace = true }
 sync_service_url = { workspace = true }
+typesafe_api_url = { workspace = true }
 project_id = { workspace = true }
 properties_inbound = { workspace = true, features = ["ai_tools"] }
 import_clickup = { workspace = true }

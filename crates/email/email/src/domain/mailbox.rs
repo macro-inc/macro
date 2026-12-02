@@ -45,6 +45,8 @@ mod retry;
 pub mod schedule;
 pub mod settings;
 pub mod telemetry;
+#[cfg(test)]
+mod test;
 pub mod watches;
 
 #[derive(Debug, thiserror::Error)]
@@ -896,11 +898,25 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
                     "absent"
                 }
             };
-            let import_completed = self.repo.complete_message(lease).await?;
-            span.record("outlook.db_write_ms", elapsed_ms(started));
-            Ok((outcome, import_completed))
+            Ok((outcome, started))
         };
-        let result = maintain_lease(operation, || self.repo.renew(SyncLease::Message(lease))).await;
+        let read = maintain_lease(operation, || self.repo.renew(SyncLease::Message(lease))).await;
+        // Completion runs once the renewals have stopped: its transaction
+        // deletes the leased row, which a renewal would wait on and then find
+        // gone, and the last import row's completion goes on to work through
+        // the whole mailbox, which can take minutes.
+        let result = match read {
+            Ok((outcome, started)) => {
+                self.repo
+                    .complete_message(lease)
+                    .await
+                    .map(|import_completed| {
+                        span.record("outlook.db_write_ms", elapsed_ms(started));
+                        (outcome, import_completed)
+                    })
+            }
+            Err(error) => Err(error),
+        };
         let error = match result {
             Ok((outcome, import_completed)) => {
                 record_done(&span, outcome);
@@ -954,8 +970,21 @@ fn adopt_notification_trace(span: &Span, notification: Option<&Notification>) {
     crate::trace_context::adopt(span, traceparent);
 }
 
+/// How long after the last renewal ended a running operation renews its lease.
+const LEASE_RENEWAL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// Keep long catalogue scans and uploads fenced without imposing an arbitrary
 /// mailbox-size limit. Losing ownership cancels the operation, never its successor.
+///
+/// The renewal runs beside the operation, never instead of it. A renewal can
+/// wait on a row the operation's open transaction holds (a message's queue
+/// row, which its ingest locks), and that transaction ends only while the
+/// operation is polled: awaiting the renewal alone left the transaction idle,
+/// holding its mailbox row, until the database's idle-in-transaction timeout
+/// ended it five minutes later. So the operation goes first whenever both are
+/// ready, a renewal still running when the operation ends is finished rather
+/// than dropped mid-query, and one that timed out on a lock is tried again at
+/// the next tick instead of cancelling the operation.
 pub(crate) async fn maintain_lease<F, H, HF, T>(
     operation: F,
     mut renew: H,
@@ -966,10 +995,33 @@ where
     HF: Future<Output = Result<(), MailboxError>>,
 {
     tokio::pin!(operation);
+    let mut renewal: Option<std::pin::Pin<Box<HF>>> = None;
     loop {
+        // The running renewal's result, or `None` once the next one is due.
+        let renewal_turn = async {
+            match renewal.as_mut() {
+                Some(running) => Some(running.await),
+                None => {
+                    tokio::time::sleep(LEASE_RENEWAL_INTERVAL).await;
+                    None
+                }
+            }
+        };
         tokio::select! {
-            result = &mut operation => return result,
-            _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => renew().await?,
+            biased;
+            result = &mut operation => {
+                if let Some(running) = renewal {
+                    // The operation's own writes are fenced by its lease, so
+                    // the renewal's outcome no longer matters.
+                    let _ = running.await;
+                }
+                return result;
+            }
+            turn = renewal_turn => match turn {
+                None => renewal = Some(Box::pin(renew())),
+                Some(Err(error)) if !error.is_lock_timeout() => return Err(error),
+                Some(_) => renewal = None,
+            },
         }
     }
 }

@@ -14,6 +14,23 @@ If the label starts nothing and `CI gate` says `PR CI can't start`, the PR
 conflicts with `main` or was last pushed before `PR CI` existed: merge `main`
 in, push, and add the label again.
 
+`PR CI` builds no web bundle and no service binary: Typecheck catches what
+fails a web build, and every push to `main` builds the real bundle and
+binaries for the dev deploy. A limit only the bundle checks, such as the
+10 MB chunk size CloudFront still compresses, first fails that deploy, so add
+`web-preview` to a PR that grows the bundle. Two labels ask for more, and
+neither gates a merge or a store release:
+
+- `web-preview` builds the app and deploys it to
+  `<branch>-<id>-preview.macro.com`, and comments the link. While the label
+  stays on, each push redeploys (`web_preview.yml`). A fork's PR gets no
+  preview.
+- `pulumi-preview` previews the Pulumi stacks the PR changes against dev and
+  comments the diff, then removes the label (`pulumi_preview_pr.yml`). Every
+  push to `main` applies the same stacks to dev, so ask for one before merging
+  a stack change you want to see first. A fork's PR gets no preview; remove
+  the label by hand.
+
 The [`run-ci` skill](../../.agents/skills/run-ci/SKILL.md) has the commands,
 what each `CI gate` state means, re-runs, and fork PRs. The workflows are
 generated from Rust; see the
