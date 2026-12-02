@@ -1,7 +1,7 @@
 /**
  * The Artifacts page on touch: the view's mobile header over the page's
- * tabs, a search field and a list of rows, each with a small live preview of
- * its page while in view; a tap opens an artifact, Remix remixes it.
+ * tabs, a search field and a list of rows, each with a small picture of its
+ * page; a tap opens an artifact, Remix remixes it.
  */
 
 import { SearchBar } from '@app/components/view-shell';
@@ -11,7 +11,6 @@ import { MobileHeader } from '@components/app/mobile-header/mobile-header';
 import { Key } from '@solid-primitives/keyed';
 import { GalleryRow } from '../../components/gallery-entry';
 import type { ArtifactsPageModel } from '../../core/gallery';
-import { createPreviewSlotPool } from '../../primitives/create-preview-slots';
 import { ArtifactsTabs } from '../shared/artifacts-tabs';
 import { GalleryBody } from '../shared/gallery-body';
 
@@ -37,7 +36,6 @@ function RowSkeletons() {
 export function MobileArtifactGalleryView(props: {
   model: ArtifactsPageModel;
 }) {
-  const slots = createPreviewSlotPool();
   return (
     <div class="flex size-full min-h-0 min-w-0 flex-col pt-(--mobile-content-inset-top)">
       <MobileHeader>
@@ -55,13 +53,12 @@ export function MobileArtifactGalleryView(props: {
       <div class="min-h-0 flex-1 overflow-auto overscroll-none pb-[calc(max(var(--safe-bottom,0px),var(--mobile-content-inset-bottom,0px))+1rem)]">
         <GalleryBody model={props.model} skeleton={<RowSkeletons />}>
           <ul>
-            {/* By artifact: a list update keeps each row, and its running preview. */}
+            {/* By artifact: a list update keeps each row, and its picture. */}
             <Key each={props.model.items()} by={(item) => item.documentId}>
               {(item) => (
                 <GalleryRow
                   item={item()}
                   remixing={props.model.remixingId() === item().documentId}
-                  slots={slots}
                   onOpen={() => props.model.open(item().documentId)}
                   onRemix={() => props.model.remix(item().documentId)}
                 />

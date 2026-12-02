@@ -1,19 +1,14 @@
+import { queryClient } from '@queries/client';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
+import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ArtifactItem } from '../core/gallery';
-import { createPreviewSlotPool } from '../primitives/create-preview-slots';
 import { GalleryCard } from './gallery-entry';
 
-// The page itself: what reaches the surface is what the test checks.
-vi.mock('./artifact-surface', () => ({
-  ArtifactSurface: (props: { documentId: string; preview?: boolean }) => (
-    <div data-testid="page" data-preview={String(props.preview === true)}>
-      {props.documentId}
-    </div>
-  ),
-}));
-vi.mock('@solid-primitives/resize-observer', () => ({
-  createElementSize: () => ({ width: 320, height: 200 }),
+const storage = vi.hoisted(() => ({ preview: vi.fn() }));
+
+vi.mock('@service-storage/client', () => ({
+  storageServiceClient: { artifacts: storage },
 }));
 
 /** Every observed card, and a way to scroll it in or out of view. */
@@ -60,61 +55,87 @@ function item(id: string): ArtifactItem {
   };
 }
 
+function renderCard(
+  id: string,
+  onOpen: (shiftKey: boolean) => void = () => {}
+) {
+  render(() => (
+    <GalleryCard
+      item={item(id)}
+      remixing={false}
+      onOpen={onOpen}
+      onRemix={() => {}}
+    />
+  ));
+  return screen.getByRole('article', { name: `Artifact ${id}` });
+}
+
+const WEBP = new Uint8Array([82, 73, 70, 70]);
+
 describe('GalleryCard', () => {
   beforeEach(() => {
     vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
     vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
   });
   afterEach(() => {
     observed.clear();
+    queryClient.clear();
+    storage.preview.mockReset();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
-  it('runs the preview only while in view and within the page’s slots', async () => {
-    const slots = createPreviewSlotPool(1);
-    render(() => (
-      <>
-        <GalleryCard
-          item={item('a')}
-          remixing={false}
-          slots={slots}
-          onOpen={() => {}}
-          onRemix={() => {}}
-        />
-        <GalleryCard
-          item={item('b')}
-          remixing={false}
-          slots={slots}
-          onOpen={() => {}}
-          onRemix={() => {}}
-        />
-      </>
-    ));
-    await vi.waitFor(() => expect(observed.size).toBe(2));
-    expect(screen.queryByTestId('page')).toBeNull();
+  it('shows the stored picture of its page once near view', async () => {
+    storage.preview.mockResolvedValue(ok(WEBP));
+    const card = renderCard('a');
+    await vi.waitFor(() => expect(observed.size).toBe(1));
+    // Nothing is asked for while the card is out of view.
+    expect(storage.preview).not.toHaveBeenCalled();
+    expect(card.querySelector('img')).toBeNull();
 
     scroll(true);
-    const pages = await screen.findAllByTestId('page');
-    // One slot: the first card runs its page, the second waits.
-    expect(pages.map((page) => page.textContent)).toEqual(['a']);
-    expect(pages[0]?.dataset.preview).toBe('true');
+    await vi.waitFor(() =>
+      expect(card.querySelector('img')?.getAttribute('src')).toBe(
+        'blob:preview'
+      )
+    );
+    expect(storage.preview).toHaveBeenCalledWith('a');
 
+    // Scrolled away, the picture stays.
     scroll(false);
-    await vi.waitFor(() => expect(screen.queryByTestId('page')).toBeNull());
+    const image = card.querySelector('img');
+    expect(image).not.toBeNull();
+
+    // A picture the browser can't show leaves the placeholder.
+    if (image) fireEvent.error(image);
+    expect(card.querySelector('img')).toBeNull();
+    expect(card.querySelector('[aria-hidden="true"] svg')).not.toBeNull();
   });
 
-  it('opens the artifact from a click on its preview', async () => {
+  it('keeps the placeholder when the artifact has no picture yet', async () => {
+    storage.preview.mockResolvedValue(
+      err([{ code: 'NOT_FOUND', message: 'Resource not found' }])
+    );
+    const card = renderCard('b');
+    await vi.waitFor(() => expect(observed.size).toBe(1));
+    scroll(true);
+    await vi.waitFor(() => expect(storage.preview).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(card.querySelector('img')).toBeNull();
+    expect(card.querySelector('[aria-hidden="true"] svg')).not.toBeNull();
+    // An answer, not a failure: it is not asked for again.
+    expect(storage.preview).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the artifact from a click on its picture', async () => {
+    storage.preview.mockResolvedValue(ok(WEBP));
     const onOpen = vi.fn();
-    render(() => (
-      <GalleryCard
-        item={item('a')}
-        remixing={false}
-        slots={createPreviewSlotPool()}
-        onOpen={onOpen}
-        onRemix={() => {}}
-      />
-    ));
-    const card = screen.getByRole('article', { name: 'Artifact a' });
+    const card = renderCard('c', onOpen);
+    await vi.waitFor(() => expect(observed.size).toBe(1));
+    scroll(true);
+    await vi.waitFor(() => expect(card.querySelector('img')).not.toBeNull());
     const preview = card.querySelector('[aria-hidden="true"] button');
     expect(preview).not.toBeNull();
     if (preview) fireEvent.click(preview);

@@ -1,90 +1,45 @@
 /**
- * A small live preview of an artifact for its card on the Artifacts page:
- * the current version's page, laid out at a window's size and scaled down to
- * the card, taking no input. It runs only while the card is in view and the
- * page's slots allow (`createPreviewSlotPool`); otherwise, while it loads,
- * and when it cannot be shown, the card shows a placeholder.
+ * The picture of an artifact's page for its card on the Artifacts page: the
+ * image the storage service rendered of its current version. It is asked
+ * for only once the card is near view, and kept once shown. While it loads,
+ * when there is none (not rendered yet, or not one this person may see),
+ * and when it can't be shown, the card shows a placeholder.
  */
 
-import { TraceFlow, useFlow } from '@app/observability/flow';
 import { createNearViewport } from '@core/util/nearViewport';
 import SquaresFour from '@icon/system/regular/squares-four.svg';
-import { createElementSize } from '@solid-primitives/resize-observer';
 import { cn } from '@ui';
-import { createEffect, createSignal, on, Show } from 'solid-js';
-import type { ArtifactViewFetcher } from '../primitives/create-artifact-frame';
-import type { PreviewSlotPool } from '../primitives/create-preview-slots';
-import { fetchArtifactView } from '../queries/artifact';
-import { ArtifactSurface } from './artifact-surface';
-
-/** The window a preview lays its page out in, before scaling it to the card. */
-const PREVIEW_WIDTH = 1024;
-const PREVIEW_HEIGHT = 640;
+import { createMemo, createSignal, onCleanup, Show } from 'solid-js';
+import { useArtifactPreview } from '../queries/preview';
 
 /**
- * How near the visible part of the list a card must be to run its page: in
- * view, or a quarter of the list's height away, so a short scroll does not
- * reload it.
+ * How near the visible part of the list a card must be to ask for its
+ * picture: in view, or a quarter of the list's height away, so a short
+ * scroll finds it loaded.
  */
 const PREVIEW_MARGIN = '25% 0px';
 
-/**
- * One live mount of a preview as a flow, from the frame mounting until the
- * page is ready: a phase of the Artifacts page's load when the card was in
- * view as it opened, else a trace of its own. `mount` counts the card's
- * mounts, so a card scrolled back to reads as a remount.
- */
-function LivePreview(props: {
-  documentId: string;
-  mount: number;
-  scale: number;
-  onFailed(): void;
-}) {
+/** The picture, faded in once it has loaded. */
+function PreviewImage(props: { blob: Blob }) {
+  const [loaded, setLoaded] = createSignal(false);
+  const [broken, setBroken] = createSignal(false);
+  const src = createMemo(() => {
+    const url = URL.createObjectURL(props.blob);
+    onCleanup(() => URL.revokeObjectURL(url));
+    return url;
+  });
   return (
-    <TraceFlow
-      name="artifact.preview"
-      attributes={{
-        'artifact.id': props.documentId,
-        'artifact.preview.mount': props.mount,
-      }}
-    >
-      <PreviewPage {...props} />
-    </TraceFlow>
-  );
-}
-
-function PreviewPage(props: {
-  documentId: string;
-  scale: number;
-  onFailed(): void;
-}) {
-  const flow = useFlow();
-  const [ready, setReady] = createSignal(false);
-  // The view request joins the mount's trace while it loads; a renewal
-  // after the page is ready runs on its own.
-  const fetchView: ArtifactViewFetcher = (documentId, version, scene) =>
-    flow.run(() => fetchArtifactView(documentId, version, scene));
-  return (
-    <div
-      class="absolute top-0 left-0 origin-top-left motion-safe:transition-opacity"
-      classList={{ 'opacity-0': !ready() }}
-      style={{
-        width: `${PREVIEW_WIDTH}px`,
-        height: `${PREVIEW_HEIGHT}px`,
-        transform: `scale(${props.scale})`,
-      }}
-    >
-      <ArtifactSurface
-        documentId={props.documentId}
-        host="embed"
-        preview
-        fetchView={fetchView}
-        onLoadState={(state) => {
-          setReady(state === 'ready');
-          if (state === 'failed') props.onFailed();
-        }}
+    <Show when={!broken()}>
+      <img
+        src={src()}
+        alt=""
+        decoding="async"
+        class="absolute inset-0 size-full object-cover object-top motion-safe:transition-opacity"
+        classList={{ 'opacity-0': !loaded() }}
+        onLoad={() => setLoaded(true)}
+        onError={() => setBroken(true)}
       />
-    </div>
+    </Show>
   );
 }
 
@@ -96,30 +51,16 @@ function PreviewPage(props: {
  */
 export function ArtifactThumbnail(props: {
   documentId: string;
-  slots: PreviewSlotPool;
   onOpen(): void;
   class?: string;
 }) {
-  const [box, setBox] = createSignal<HTMLElement>();
   const [observe, near] = createNearViewport(PREVIEW_MARGIN);
-  // A page that couldn't be shown gives its slot to the next card, and
-  // tries again once the card comes back into view.
-  const [failed, setFailed] = createSignal(false);
-  createEffect(
-    on(near, (isNear) => {
-      if (!isNear) setFailed(false);
-    })
-  );
-  const live = props.slots.claim(() => near() && !failed());
-  const size = createElementSize(box);
-  const scale = () => (size.width ?? 0) / PREVIEW_WIDTH;
-  let mounts = 0;
+  const preview = useArtifactPreview(() => props.documentId, near);
+  // Gated on the query's status: a pending query's data would suspend.
+  const blob = () => (preview.isSuccess ? preview.data : null);
   return (
     <div
-      ref={(element) => {
-        setBox(element);
-        observe(element);
-      }}
+      ref={observe}
       aria-hidden="true"
       class={cn(
         'relative flex aspect-[16/10] shrink-0 items-center justify-center overflow-hidden',
@@ -127,21 +68,9 @@ export function ArtifactThumbnail(props: {
       )}
     >
       <SquaresFour class="size-5 text-ink-extra-muted" />
-      <Show when={live() && scale() > 0}>
-        {(_) => {
-          // Runs once each time the page mounts.
-          mounts += 1;
-          return (
-            <LivePreview
-              documentId={props.documentId}
-              mount={mounts}
-              scale={scale()}
-              onFailed={() => setFailed(true)}
-            />
-          );
-        }}
+      <Show when={blob()} keyed>
+        {(current) => <PreviewImage blob={current} />}
       </Show>
-      {/* Beside the frame, not around it: a button may not hold one. */}
       <button
         type="button"
         tabIndex={-1}

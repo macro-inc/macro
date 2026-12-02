@@ -17,4 +17,6 @@ export const artifactKeys = createQueryKeys('artifact', {
   refreshes: (documentId: string) => [documentId],
   refreshPreview: (documentId: string, name: string) => [documentId, name],
   exposing: (databaseId: string) => [databaseId],
+  /** The stored picture of an artifact's page, for its card. */
+  preview: (documentId: string) => [documentId],
 });

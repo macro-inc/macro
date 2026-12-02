@@ -28,7 +28,6 @@ import type { RemixArtifactRequest } from './generated/schemas/remixArtifactRequ
 import type { ReportArtifactRequest } from './generated/schemas/reportArtifactRequest';
 import type { RestoreArtifactVersionRequest } from './generated/schemas/restoreArtifactVersionRequest';
 import type { ReviewArtifactReportsRequest } from './generated/schemas/reviewArtifactReportsRequest';
-import type { ServedSharedReadResponse } from './generated/schemas/servedSharedReadResponse';
 import type { SharedReadPreviewResponse } from './generated/schemas/sharedReadPreviewResponse';
 import type { SharedReadResponse } from './generated/schemas/sharedReadResponse';
 import type { SharedReadsResponse } from './generated/schemas/sharedReadsResponse';
@@ -52,34 +51,6 @@ async function sharedReadError(response: Response) {
     'code' in body &&
     body.code === 'answer_too_large';
   return tooLarge ? { ...fallback, message: SHARED_READ_TOO_LARGE } : fallback;
-}
-
-/**
- * A served shared read the service refused: its status and the service's
- * own code (`waiting_for_approval`, `not_shared`, …) when it sent one.
- */
-export type ServedSharedReadError = ResultError<BaseFetchErrorCode> & {
-  status: number;
-  refusal?: string;
-};
-
-async function servedSharedReadError(
-  response: Response
-): Promise<ResultError<BaseFetchErrorCode>> {
-  const { body } = await errorBody(response);
-  const refusal =
-    typeof body === 'object' &&
-    body !== null &&
-    'code' in body &&
-    typeof body.code === 'string'
-      ? body.code
-      : undefined;
-  const error: ServedSharedReadError = {
-    ...statusError(response.status),
-    status: response.status,
-    refusal,
-  };
-  return error;
 }
 
 /** The viewer's level on an artifact, as its page sees it. */
@@ -286,19 +257,20 @@ export function createArtifactsClient(fetch: typeof dssFetch) {
         { method: 'POST', body: JSON.stringify(request) }
       );
     },
+    /**
+     * The stored picture of the artifact's page for its card on the
+     * Artifacts page: WebP bytes. `NOT_FOUND` until one is rendered, and
+     * `FORBIDDEN` for a person who may not see it, including one whom only
+     * the artifact's public link lets in.
+     */
+    async preview(documentId: string) {
+      return await fetch<Uint8Array<ArrayBuffer>>(
+        `${base(documentId)}/preview`
+      );
+    },
     /** Every read the artifact declares or shares, for its side panel. */
     async sharedReads(documentId: string) {
       return await fetch<SharedReadsResponse>(`${base(documentId)}/shared`);
-    },
-    /**
-     * A shared read's stored answer, as the person reads it with their own
-     * session. Artifact previews read through this; a page's own reads go
-     * through the frame with its credential.
-     */
-    async servedSharedRead(documentId: string, name: string) {
-      return await fetch<ServedSharedReadResponse>(read(documentId, name), {
-        errorResponseHandler: servedSharedReadError,
-      });
     },
     /** What approving a read would share, and who gains it. Owner only. */
     async previewSharedRead(documentId: string, name: string) {

@@ -96,13 +96,6 @@ export type BridgeDeps = {
    * for shared reads checks; `undefined` until the frame has one.
    */
   visitorToken: () => string | undefined;
-  /**
-   * Set for a preview (a card on the Artifacts page), which the person never
-   * chose to open: its shared reads go through `shared`, the stored answer
-   * read with the person's own session and no credential (a visitor's go to
-   * the public route with their token), and it may open no link.
-   */
-  preview?: { shared: (name: string) => Promise<Response> };
   /** A new credential, after a 401. */
   renewCredential: () => Promise<string>;
   /** Whether the viewer lets the page act as them; asks when they have not. */
@@ -281,13 +274,6 @@ export function createBridge(deps: BridgeDeps) {
     );
   };
 
-  /**
-   * A shared read for a surface that holds no credential: a preview's
-   * through the person's session, a visitor's through the public route.
-   */
-  const sharedWithoutCredential = async (name: string): Promise<Response> =>
-    deps.preview ? await deps.preview.shared(name) : await visitorShared(name);
-
   const request = async (
     message: PageRequestMessage,
     gesture: boolean,
@@ -323,15 +309,14 @@ export function createBridge(deps: BridgeDeps) {
         : undefined;
     let response: Response;
     try {
-      // A shared read without a credential (a visitor's or a preview's)
-      // goes to its own route.
+      // A visitor's shared read goes to the visitor route with their token.
       const sharedName =
         route.kind === 'shared' && context.level === undefined
           ? decodeURIComponent(route.path.split('/').pop() ?? '')
           : undefined;
       response =
         sharedName !== undefined
-          ? await sharedWithoutCredential(sharedName)
+          ? await visitorShared(sharedName)
           : await send(
               route.url,
               {
@@ -388,7 +373,7 @@ export function createBridge(deps: BridgeDeps) {
     try {
       response =
         deps.level() === undefined
-          ? await sharedWithoutCredential(message.name)
+          ? await visitorShared(message.name)
           : await send(
               `${host}${sharedPath(deps.documentId, message.name)}`,
               { method: 'GET', headers: [['accept', 'application/json']] },
@@ -518,11 +503,6 @@ export function createBridge(deps: BridgeDeps) {
       url = undefined;
     }
     if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:')) {
-      return { type: 'macro:answer', id, refusal: refuse('not_allowed') };
-    }
-    // A preview takes no input, so nothing on it could have asked: no dialog
-    // over the page around it.
-    if (deps.preview) {
       return { type: 'macro:answer', id, refusal: refuse('not_allowed') };
     }
     if (!(await deps.confirmOpenUrl(url.href))) {

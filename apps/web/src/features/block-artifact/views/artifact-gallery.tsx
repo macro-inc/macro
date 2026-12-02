@@ -1,7 +1,7 @@
 /**
  * The Artifacts page on desktop: a list header with the page's tabs, New
- * (ask an agent) and Search over a grid of cards, each with a live preview
- * of its page while in view, opening or remixing its artifact.
+ * (ask an agent) and Search over a grid of cards, each with a picture of
+ * its page, opening or remixing its artifact.
  */
 
 import { useViewTabHotkeys } from '@app/components/view-shell';
@@ -21,7 +21,6 @@ import { Card } from '@ui';
 import { createSignal, Index } from 'solid-js';
 import { GalleryCard } from '../components/gallery-entry';
 import type { ArtifactsPageModel, ArtifactsTab } from '../core/gallery';
-import { createPreviewSlotPool } from '../primitives/create-preview-slots';
 import { ArtifactsTabs, artifactsTabLabel } from './shared/artifacts-tabs';
 import { GalleryBody } from './shared/gallery-body';
 
@@ -52,7 +51,6 @@ function CardSkeletons() {
 
 export function ArtifactGalleryView(props: { model: ArtifactsPageModel }) {
   const [tabsElement, setTabsElement] = createSignal<HTMLElement>();
-  const slots = createPreviewSlotPool();
   const panel = useSplitPanel();
   if (panel) {
     useViewTabHotkeys<ArtifactsTab>({
@@ -92,13 +90,12 @@ export function ArtifactGalleryView(props: { model: ArtifactsPageModel }) {
       <div class="min-h-0 min-w-0 flex-1 overflow-auto px-4 pb-6">
         <GalleryBody model={props.model} skeleton={<CardSkeletons />}>
           <div class="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3 pt-2">
-            {/* By artifact: a list update keeps each card, and its running preview. */}
+            {/* By artifact: a list update keeps each card, and its picture. */}
             <Key each={props.model.items()} by={(item) => item.documentId}>
               {(item) => (
                 <GalleryCard
                   item={item()}
                   remixing={props.model.remixingId() === item().documentId}
-                  slots={slots}
                   onOpen={(shiftKey) =>
                     props.model.open(item().documentId, shiftKey)
                   }

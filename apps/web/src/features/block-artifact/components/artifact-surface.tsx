@@ -65,16 +65,6 @@ export type ArtifactSurfaceProps = {
   /** Always show the current version, as a visitor gets it. */
   followCurrentVersion?: boolean;
   /**
-   * A card's preview on the Artifacts page: the current version, live but
-   * taking no input, as a visitor sees it. The page gets no credential and
-   * nothing but its shared reads, which the person's own session reads, and
-   * never asks for consent. Loading and refusals show nothing, so the card's
-   * placeholder shows through. Fixed for the surface's life.
-   */
-  preview?: boolean;
-  /** Once the page said it is ready, or once it could not be shown. */
-  onLoadState?: (state: 'ready' | 'failed') => void;
-  /**
    * The person opens this artifact only as a visitor on its public link (the
    * service refused their own view), so the host sends them to the public
    * page.
@@ -103,13 +93,11 @@ function Notice(props: { text: string }) {
 export function ArtifactSurface(props: ArtifactSurfaceProps) {
   // A visitor holds no session to read the artifact with; their surface
   // needs nothing from it (no own database, and the name comes with the
-  // public view). A preview lends the page nothing either.
+  // public view).
   const artifact = useArtifact(
     () => props.documentId,
-    () => props.visitor !== true && props.preview !== true
+    () => props.visitor !== true
   );
-  // Fixed for the surface's life.
-  const preview = props.preview === true;
   // The viewer's theme tokens, read where the frame sits (its layer's
   // surface), and read again whenever the app's theme may have changed.
   let tokenSource: Element | undefined;
@@ -136,14 +124,13 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
     theme: liveThemeMode,
     themeTokens,
     fetchView: props.fetchView ?? fetchArtifactView,
-    followCurrentVersion: props.followCurrentVersion ?? preview,
+    followCurrentVersion: props.followCurrentVersion,
     onPageMessage: (message) => runtime?.onPageMessage(message),
   });
   runtime = createArtifactRuntime({
     documentId: () => props.documentId,
     host: () => props.host,
     visitor: () => props.visitor === true,
-    preview: () => preview,
     props: () => props.props ?? NO_PROPS,
     presenting: () => props.presenting === true,
     ownDatabaseId: () =>
@@ -159,13 +146,6 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
   usePending(
     'artifact.frame',
     () => !frame.loading() && !frame.ready() && frame.error() === undefined
-  );
-
-  createEffect(
-    on([frame.ready, frame.error], ([ready, error]) => {
-      if (error !== undefined) props.onLoadState?.('failed');
-      else if (ready) props.onLoadState?.('ready');
-    })
   );
 
   createEffect(
@@ -191,8 +171,6 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
     )
   );
 
-  const interactive = () => !preview && props.interactive !== false;
-
   createEffect(
     on(frame.version, (version) => {
       if (version !== undefined) props.onVersion?.(version);
@@ -202,9 +180,7 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
   return (
     <Switch>
       <Match when={frame.error()}>
-        <Show when={!preview}>
-          <Notice text={t('artifacts.loadFailed')} />
-        </Show>
+        <Notice text={t('artifacts.loadFailed')} />
       </Match>
       <Match when={frame.src()}>
         {(src) => (
@@ -218,9 +194,9 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
               });
             }}
             class="relative size-full"
-            classList={{ 'pointer-events-none': !interactive() }}
+            classList={{ 'pointer-events-none': props.interactive === false }}
             // Taking no input includes the keyboard and assistive tech.
-            inert={interactive() ? undefined : true}
+            inert={props.interactive === false ? true : undefined}
           >
             <ArtifactFrame
               src={src()}
@@ -230,7 +206,6 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
             <Show
               when={
                 !props.visitor &&
-                !preview &&
                 !session().linkOnly() &&
                 frame.runtime() === '2'
               }
@@ -244,7 +219,7 @@ export function ArtifactSurface(props: ArtifactSurfaceProps) {
           </div>
         )}
       </Match>
-      <Match when={frame.loading() && !preview}>
+      <Match when={frame.loading()}>
         <Notice text={t('artifacts.loading')} />
       </Match>
     </Switch>
