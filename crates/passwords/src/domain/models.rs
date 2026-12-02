@@ -6,7 +6,7 @@ use uuid::Uuid;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 /// Vault item identity, UUIDv7 for new items.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(transparent)]
 #[schema(as=PasswordItemId)]
 pub struct ItemId(
@@ -101,7 +101,7 @@ pub struct ItemMetadata {
     pub url: Option<LoginUrl>,
     /// Optional folder belonging to this same team.
     pub folder_id: Option<Uuid>,
-    /// Whether the item is marked as a favorite.
+    /// The current viewer's private favorite in responses; legacy initial flag in storage.
     pub favorite: bool,
     /// Committed provider value version.
     pub version: i32,
@@ -135,6 +135,10 @@ pub struct ItemView {
     pub can_edit: bool,
     /// Whether the team has an explicit grant, independent of direct recipients.
     pub shared_with_team: bool,
+    /// Where and how agents may send the value as a credential, pinned by an
+    /// agent; read-only here, cleared through `DELETE items/{item}/credential-use`.
+    #[serde(rename = "credentialUse")]
+    pub credential_use: Option<super::agent::credential::CredentialUse>,
 }
 impl std::ops::Deref for ItemView {
     type Target = ItemMetadata;
@@ -158,7 +162,7 @@ pub struct WriteItem {
     pub url: Option<LoginUrl>,
     /// Optional folder belonging to this same team.
     pub folder_id: Option<Uuid>,
-    /// Whether the item is marked as a favorite.
+    /// Initial creator preference on create; ignored on update. Use the favorite endpoint afterward.
     pub favorite: bool,
     /// Create without the default team edit grant. Updates preserve existing grants.
     #[serde(default)]
@@ -245,6 +249,9 @@ pub struct Record {
     pub revision: i64,
     /// Active generation of the TOTP enrollment; never a seed.
     pub totp_key_id: Option<TotpKeyId>,
+    /// Pinned agent credential use. Absent in intents written before it existed.
+    #[serde(default)]
+    pub credential_use: Option<super::agent::credential::CredentialUse>,
 }
 /// Folder names are metadata only.
 #[derive(Clone, Debug, Serialize, Deserialize, utoipa::ToSchema)]
@@ -341,7 +348,7 @@ pub struct TotpCode {
     pub period: u32,
 }
 /// Sanitized domain failures. Provider messages may contain secrets, so are discarded.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     #[error("vault item not found")]
     /// Resource absent or hidden by its authorization boundary.
@@ -364,6 +371,9 @@ pub enum Error {
     #[error("vault provider unavailable")]
     /// Provider, metadata storage, or rollout evaluation is unavailable.
     Unavailable,
+    #[error("team vault is not provisioned")]
+    /// The team's provider namespace does not exist yet; retrying cannot help.
+    NotProvisioned,
 }
 
 /// A metadata-only change never reads or writes a secret value.
@@ -379,7 +389,7 @@ pub struct PatchItem {
     pub url: Option<LoginUrl>,
     /// Optional folder belonging to this same team.
     pub folder_id: Option<Uuid>,
-    /// Whether the item is marked as a favorite.
+    /// Legacy accepted field, ignored; change private preferences through the favorite endpoint.
     pub favorite: bool,
     /// Version observed by the editor; absent only for creation.
     pub expected_version: i32,

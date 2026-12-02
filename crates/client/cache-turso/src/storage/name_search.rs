@@ -5,17 +5,20 @@ mod sql;
 mod test;
 
 use super::*;
+use crate::sql::Sql as SqlTemplate;
 use cache_core::people::name_search::{
-    NameSearch, NameStage, prefix_end, projection as names, reader::NameSearchRead,
+    self as names_search, NameSearch, NameStage, prefix_end, projection as names,
+    reader::{NameSearchRead, ScanStart},
 };
 use cache_core::people::sql::projection as people;
 use sql::{Bounds, Params, Seed};
+use std::collections::BTreeSet;
 
 const PROBE_LIMIT: usize = 129;
 const RANK_BUDGET: usize = 4096;
 
 pub(super) fn read(
-    connection: &Arc<Connection>,
+    connection: &Db,
     read: &mut NameSearchRead<'_>,
 ) -> Result<(), TursoStorageError> {
     driver::read_transaction(connection, || {
@@ -69,15 +72,16 @@ pub(super) fn read(
     })
 }
 fn incomplete(
-    connection: &Arc<Connection>,
+    connection: &Db,
     read: &mut NameSearchRead<'_>,
     prior: bool,
 ) -> Result<(), TursoStorageError> {
     let mut p = Params::default();
     let scope = sql::scope(&mut p, read, false);
-    let query = format!(
-        "SELECT r.__typename,r.id,r.value FROM index_documents d {} WHERE {scope} AND d.state>0",
-        sql::RECORD_JOIN
+    let query = crate::sql!(
+        "SELECT r.__typename,r.id,r.value FROM index_documents d {join} WHERE {scope} AND d.state>0",
+        join = sql::RECORD_JOIN,
+        scope
     );
     visit(connection, &query, p.values, |key, record| {
         if prior {
@@ -88,7 +92,7 @@ fn incomplete(
     })
 }
 fn stage_read(
-    connection: &Arc<Connection>,
+    connection: &Db,
     read: &mut NameSearchRead<'_>,
     stage: NameStage,
 ) -> Result<(), TursoStorageError> {
@@ -100,13 +104,17 @@ fn stage_read(
         let mut p = Params::default();
         let restriction = seed.restriction(&mut p, "seed");
         let scope = sql::scope(&mut p, read, true);
-        let matching = if stage == NameStage::Contains {
+        let matching = if matches!(stage, NameStage::Contains | NameStage::Address) {
             sql::seed_filter(&mut p, read, Some(stage), seed)
         } else {
-            "1".into()
+            crate::sql!("1")
         };
-        let query = format!(
-            "SELECT seed.document_id FROM exact_facts seed INDEXED BY exact_facts_lookup_idx CROSS JOIN index_documents d ON d.id=seed.document_id WHERE {restriction} AND {scope} AND {matching} LIMIT {PROBE_LIMIT}"
+        let query = crate::sql!(
+            "SELECT seed.document_id FROM exact_facts seed INDEXED BY exact_facts_lookup_idx CROSS JOIN index_documents d ON d.id=seed.document_id WHERE {restriction} AND {scope} AND {matching} LIMIT {PROBE_LIMIT}",
+            restriction,
+            scope,
+            matching,
+            PROBE_LIMIT = SqlTemplate::constant::<{ PROBE_LIMIT as i64 }>()
         );
         let mut ids = Vec::with_capacity(PROBE_LIMIT);
         driver::query_each(connection, &query, p.values, |row| {
@@ -139,12 +147,14 @@ fn stage_read(
             let ids = selected_ids
                 .into_iter()
                 .map(|id| p.bind(Value::from_i64(id)))
-                .collect::<Vec<_>>()
-                .join(",");
+                .collect::<Vec<_>>();
+            let ids = SqlTemplate::join(ids, ",");
             let scope = sql::scope(&mut p, read, true);
-            let query = format!(
-                "SELECT r.__typename,r.id,r.value FROM index_documents d {} WHERE d.id IN ({ids}) AND {scope}",
-                sql::RECORD_JOIN
+            let query = crate::sql!(
+                "SELECT r.__typename,r.id,r.value FROM index_documents d {join} WHERE d.id IN ({ids}) AND {scope}",
+                join = sql::RECORD_JOIN,
+                ids,
+                scope
             );
             visit(connection, &query, p.values, |key, record| {
                 read.push(key, record, Some(stage))
@@ -169,7 +179,7 @@ fn stage_read(
     Ok(())
 }
 fn candidates(
-    connection: &Arc<Connection>,
+    connection: &Db,
     read: &mut NameSearchRead<'_>,
     stage: Option<NameStage>,
     seed: &Seed,
@@ -181,8 +191,8 @@ fn candidates(
     })
 }
 fn visit(
-    connection: &Arc<Connection>,
-    query: &str,
+    connection: &Db,
+    query: &SqlTemplate,
     params: driver::Values,
     mut row: impl FnMut(&EntityKey<'_>, &Record),
 ) -> Result<(), TursoStorageError> {
@@ -201,59 +211,141 @@ fn visit(
     })
 }
 
+/// Walk one stage in window order and stop once nothing later can enter the
+/// window. Without a list priority that is the default and current-epoch rank
+/// streams. With one, each group walks its lists' scoped rank streams in turn,
+/// then people in no group walk the plain streams. False when a stream exceeded
+/// its work budget; the caller then reads the complete matching stream.
 fn ordered(
-    connection: &Arc<Connection>,
+    connection: &Db,
     read: &mut NameSearchRead<'_>,
     stage: NameStage,
 ) -> Result<bool, TursoStorageError> {
-    let override_attr = if read.substitutes_dm() {
-        names::COMMAND_RANK
+    let (override_attribute, list_override_attribute) = if read.substitutes_dm() {
+        (names::COMMAND_RANK, names::LIST_COMMAND_RANK)
     } else {
-        names::USER_RANK
+        (names::USER_RANK, names::LIST_USER_RANK)
+    };
+    let groups = read.list_groups().to_vec();
+    let mut scanned = BTreeSet::new();
+    for (group, keys) in groups.iter().enumerate() {
+        let group = u8::try_from(group).map_err(|_| invariant())?;
+        if read.skip_group(stage, group) {
+            return Ok(true);
+        }
+        for key in keys {
+            if !scanned.insert(key.as_str()) {
+                continue;
+            }
+            let prefix = names_search::list_prefix(key);
+            let scan = RankScan {
+                group,
+                default_attribute: names::LIST_DEFAULT_RANK,
+                override_attribute: list_override_attribute,
+                prefix: &prefix,
+                excluded_lists: &[],
+            };
+            if !ordered_scan(connection, read, stage, &scan)? {
+                return Ok(false);
+            }
+        }
+    }
+    let group = read.unlisted_group();
+    if read.request().only_listed || read.skip_group(stage, group) {
+        return Ok(true);
+    }
+    let excluded_lists = scanned.into_iter().collect::<Vec<_>>();
+    let scan = RankScan {
+        group,
+        default_attribute: names::DEFAULT_RANK,
+        override_attribute,
+        prefix: &[],
+        excluded_lists: &excluded_lists,
+    };
+    ordered_scan(connection, read, stage, &scan)
+}
+
+/// One group's rank streams: keys under `prefix` in the default stream, and
+/// under `prefix` then the epoch in the current-epoch stream. Members of
+/// `excluded_lists` belong to an earlier group and are left out.
+struct RankScan<'a> {
+    group: u8,
+    default_attribute: &'static str,
+    override_attribute: &'static str,
+    prefix: &'a [u8],
+    excluded_lists: &'a [&'a str],
+}
+
+fn ordered_scan(
+    connection: &Db,
+    read: &mut NameSearchRead<'_>,
+    stage: NameStage,
+    scan: &RankScan<'_>,
+) -> Result<bool, TursoStorageError> {
+    let after = match read.scan_start(stage, scan.group) {
+        ScanStart::Skip => return Ok(true),
+        ScanStart::First => None,
+        ScanStart::After(key) => Some(key),
     };
     let epoch = read.epoch();
     for (attribute, prefix) in [
-        (names::DEFAULT_RANK, vec![]),
-        (override_attr, epoch.as_bytes().to_vec()),
+        (scan.default_attribute, scan.prefix.to_vec()),
+        (
+            scan.override_attribute,
+            [scan.prefix, epoch.as_bytes().as_slice()].concat(),
+        ),
     ] {
         let mut p = Params::default();
         let attr = p.bind(text(attribute));
         let low = p.bind(Value::from_blob(prefix.clone()));
-        let mut range = format!("rank.attribute={attr} AND rank.value>={low}");
+        let mut range = crate::sql!("rank.attribute={attr} AND rank.value>={low}", attr, low);
         if let Some(end) = prefix_end(&prefix) {
             let high = p.bind(Value::from_blob(end));
-            range.push_str(&format!(" AND rank.value<{high}"));
+            range.push(crate::sql!(" AND rank.value<{high}", high));
         }
-        if let Some(after) = read.after_key(stage) {
-            let after = p.bind(Value::from_blob([prefix.as_slice(), &after].concat()));
-            range.push_str(&format!(" AND rank.value>{after}"));
+        if let Some(after) = &after {
+            let after = p.bind(Value::from_blob([prefix.as_slice(), after].concat()));
+            range.push(crate::sql!(" AND rank.value>{after}", after));
         }
         // Bound the expensive filtered scan by rank position, including all time
         // ties. Exactly one stable identity key crosses this boundary.
         let boundary = driver::query(
             connection,
-            &format!(
-                "SELECT rank.value FROM exact_facts rank INDEXED BY exact_facts_lookup_idx WHERE {range} ORDER BY rank.value LIMIT 1 OFFSET {}",
-                RANK_BUDGET - 1
+            &crate::sql!(
+                "SELECT rank.value FROM exact_facts rank INDEXED BY exact_facts_lookup_idx WHERE {range} ORDER BY rank.value LIMIT 1 OFFSET {offset}",
+                range,
+                offset = SqlTemplate::constant::<{ (RANK_BUDGET - 1) as i64 }>()
             ),
             p.values.clone(),
         )?;
         let complete = boundary.is_empty();
         if let [row] = boundary.as_slice() {
             let end = p.bind(Value::from_blob(required_blob(row, 0)?));
-            range.push_str(&format!(" AND rank.value<={end}"));
+            range.push(crate::sql!(" AND rank.value<={end}", end));
         } else if !complete {
             return Err(invariant());
         }
         let scope = sql::scope(&mut p, read, true);
         let filter = sql::matches(&mut p, read, stage);
-        if attribute == names::DEFAULT_RANK {
+        if attribute == scan.default_attribute {
             let epoch_param = p.bind(Value::from_blob(epoch.as_bytes().to_vec()));
-            range.push_str(&format!(" AND NOT EXISTS (SELECT 1 FROM exact_facts current INDEXED BY sqlite_autoindex_exact_facts_1 WHERE current.document_id=d.id AND current.attribute='{}' AND current.value={epoch_param})",names::CONTEXT_EPOCH));
+            range.push(crate::sql!(" AND NOT EXISTS (SELECT 1 FROM exact_facts current INDEXED BY sqlite_autoindex_exact_facts_1 WHERE current.document_id=d.id AND current.attribute='{epoch}' AND current.value={epoch_param})", epoch = names::CONTEXT_EPOCH, epoch_param));
         }
-        let query = format!(
-            "SELECT r.__typename,r.id,r.value,rank.value FROM exact_facts rank INDEXED BY exact_facts_lookup_idx CROSS JOIN index_documents d ON d.id=rank.document_id {} WHERE {range} AND {scope} AND {filter} ORDER BY rank.value",
-            sql::RECORD_JOIN
+        if !scan.excluded_lists.is_empty() {
+            let keys = scan
+                .excluded_lists
+                .iter()
+                .map(|key| p.bind(Value::from_blob(key.as_bytes().to_vec())))
+                .collect::<Vec<_>>();
+            let keys = SqlTemplate::join(keys, ",");
+            range.push(crate::sql!(" AND NOT EXISTS (SELECT 1 FROM exact_facts listed INDEXED BY sqlite_autoindex_exact_facts_1 WHERE listed.document_id=d.id AND listed.attribute='{list}' AND listed.value IN ({keys}))", list = names::LIST, keys));
+        }
+        let query = crate::sql!(
+            "SELECT r.__typename,r.id,r.value,rank.value FROM exact_facts rank INDEXED BY exact_facts_lookup_idx CROSS JOIN index_documents d ON d.id=rank.document_id {join} WHERE {range} AND {scope} AND {filter} ORDER BY rank.value",
+            join = sql::RECORD_JOIN,
+            range,
+            scope,
+            filter
         );
         let mut stopped = false;
         let mut key_buffer = String::new();
@@ -272,7 +364,7 @@ fn ordered(
             let record = decode_record(blob).map_err(|_| invariant())?;
             read.push(&key, &record, Some(stage));
             let rank = rank.get(prefix.len()..).ok_or_else(invariant)?;
-            stopped = read.can_stop_at(stage, rank);
+            stopped = read.can_stop_at(stage, scan.group, rank);
             Ok(!stopped)
         })?;
         if !complete && !stopped {

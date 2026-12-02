@@ -20,6 +20,8 @@ export type NotificationInboxRow = InboxRow<InboxRowContent>;
 /** Which rows a feed shows; with no row types it shows and reads nothing. */
 export type InboxScope = {
   rowTypes: readonly InboxRowType[];
+  /** No category selection: include kinds this client does not yet know. */
+  allKinds?: boolean;
   /**
    * Only unread rows. The server filters, so pages and live changes cover
    * unread rows alone.
@@ -80,9 +82,14 @@ export type InboxFeedSource = {
   clear: (clear: InboxClear) => Promise<InboxClearResult>;
   /**
    * Read rows as seen now and mark them seen, hidden notifications included;
-   * they read as unseen again when that fails.
+   * they read as unseen again when that fails. `showSeen: false` only sends
+   * the write, for rows the server keeps unseen after it: an email row stays
+   * unread while its mail does.
    */
-  markSeen: (rows: readonly NotificationInboxRow[]) => Promise<void>;
+  markSeen: (
+    rows: readonly NotificationInboxRow[],
+    options?: { showSeen?: boolean }
+  ) => Promise<void>;
 };
 
 /** A pending request to access an entity the viewer can share. */
@@ -134,6 +141,11 @@ export type NotificationsInboxContext = {
   openUrl: (url: string) => void;
   /** Where the reader's filters are kept between visits. */
   filterStorage: {
+    read: () => string | null;
+    write: (value: string) => void;
+  };
+  /** Where the reader's display options (Condensed) are kept between visits. */
+  displayStorage: {
     read: () => string | null;
     write: (value: string) => void;
   };

@@ -1,4 +1,4 @@
-// GraphQL soup rollout (PostHog flag `enable-graphql-soup`).
+// GraphQL soup monitors, added for its rollout.
 //
 // New monitors, not adopted from the UI, so they are not `protect`ed — tune or
 // remove them freely once the rollout settles.
@@ -23,9 +23,12 @@ import { notify, RENOTIFY_MINUTES } from '../notify';
 const GRAPHQL =
   'service:cloud-storage-service,env:prod,resource_name:post_/dss/items/soup/graphql';
 // Excludes the pre-#7911 resource, which only covers the few spans that happen
-// to be top-level and has a different latency profile.
+// to be top-level and has a different latency profile, and the streamed cache
+// sync's lane pages (`graphql.sync_stream.<operationName>`): a lane page loads
+// up to 500 rows with their details, far slower than an app request, and
+// soup-sync-stream.ts watches it.
 const GRAPHQL_OPERATIONS =
-  'service:cloud-storage-service,env:prod,resource_name:graphql.*,!resource_name:graphql.execute';
+  'service:cloud-storage-service,env:prod,resource_name:graphql.*,!resource_name:graphql.execute,!resource_name:graphql.sync_stream.*';
 const GRAPHQL_WS =
   'service:cloud-storage-service,env:prod,resource_name:get_/dss/items/soup/graphql/ws';
 const DSS =
@@ -34,8 +37,8 @@ const DSS_TARGET_GROUP =
   'targetgroup:targetgroup/prod-cloud-storage-service-tg/efcc30d4d72a4d50';
 const GATEWAY_ALB = 'loadbalancer:app/prod-gateway-alb/8e99d35bdc70b1c9';
 
-const ROLLOUT_CONTEXT = `Rollout: \`enable-graphql-soup\` (https://us.posthog.com/project/299018/feature_flags/738783).
-Client-side view: https://us.posthog.com/project/299018/dashboard/2198651`;
+const CLIENT_CONTEXT =
+  'Client-side view: https://us.posthog.com/project/299018/dashboard/2198651';
 
 function rolloutMonitor(
   name: string,
@@ -60,7 +63,7 @@ function rolloutMonitor(
       query: args.query,
       message: `${args.description}
 
-${ROLLOUT_CONTEXT}
+${CLIENT_CONTEXT}
 
 ${notify({ pages: args.severe ?? false })}`,
       tags: ['env:prod', `service:${args.service}`, 'rollout:graphql-soup'],

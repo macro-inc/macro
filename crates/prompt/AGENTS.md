@@ -11,6 +11,11 @@ AI system prompts: one module per prompt section, each exporting a
 
 - `src/lib.rs`: the module list — one file per topic (`about_macro.rs`,
   `agent_identity.rs`, `mentions.rs`, `user_tools.rs`, ...).
+- `src/mention_tags.md`: the mention-tag rules, included by `mentions.rs` and
+  shared word for word with the agent teammate's charter
+  (`packages/teammate/behavior/prompt/charter/mention-tags.md`, which ships
+  without this crate). A teammate test fails when the two differ: change both
+  together, and keep tool names out of it (those stay in `mentions.rs`).
 - `src/types.rs`: `StaticPrompt` and `ComposedPrompt` — the composition
   mechanism every module uses.
 - `src/coding_agents.rs`: an example pairing a `.rs` module with a sibling
@@ -55,7 +60,7 @@ A form for a channel is a poll (one required select question, tally visible),
 posted once as `<m-document-card>` with `blockName: "form"`; the card's message
 reference grants the channel View, so no second message or link is needed.
 
-- `src/privacy.rs` supplies generation/judge privacy policy; `compose` joins runtime memory sections without static lifetimes.
+- `src/privacy.rs` supplies the memory generation privacy policy (the memory judge asks its rules as Jev questions); `compose` joins runtime memory sections without static lifetimes.
 
 ## Checks
 

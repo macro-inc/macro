@@ -12,6 +12,7 @@ mod model;
 mod stream;
 /// Structured output via prompted JSON generation.
 pub mod structured_output;
+mod system_prompt;
 mod telemetry;
 mod tool_adapter;
 mod tool_media;
@@ -22,18 +23,27 @@ mod test;
 pub mod types;
 
 pub use accumulator::StreamAccumulator;
-pub use agent_loop::{AgentLoop, Session, SystemPrompt};
+pub use agent_loop::{AgentLoop, Session};
 pub use completion::{
     complete, complete_about_image, complete_with_history, complete_with_history_and_params,
 };
 pub use convert::{merge_consecutive_parts, to_rig_messages, to_rig_messages_limited};
 pub use error::AgentError;
 pub use hook::{FinishedUserTool, PendingUserTool, UserToolFinisher};
-pub use model::metering::{MeteringContext, MeteringError, ProviderSupport, WireProtocol};
+pub use model::gemini::{GEMINI_4_CARBON, GEMINI_4_NEON, Gemini4Client, requires_gemini_4_client};
+pub use model::gemini_replay::{
+    GeminiReplay, GeminiReplayApplied, GeminiReplaySession, GeminiReplayStart,
+    MAX_GEMINI_SESSION_REPLAY_BYTES, MAX_GEMINI_TURN_REPLAY_BYTES, is_gemini_model,
+};
+pub use model::metering::{
+    MeteringContext, MeteringError, PricedCall, ProviderSupport, WireProtocol, price_call,
+};
+pub use model::metering_http::passthrough::PassthroughUsage;
 pub use model::{ModelSpeed, PredefinedModel, ReasoningEffort};
 pub use stream::{
     ChatCompletionStream, McpInfo, StreamPart, ToolCall, ToolCallStart, ToolResponse, Usage,
 };
+pub use system_prompt::{PromptSection, SystemPrompt};
 pub use tool_adapter::{DynToolSetAdapter, ToolsetToolAdapter, normalize_request_schema};
 pub use tool_result_limit::{ReadToolResult, ToolResultLimit};
 

@@ -1,6 +1,8 @@
 //! Point-probed residual predicates for a scoped, already-selected candidate set.
 
 use super::*;
+use crate::sql::{Ordinal, Ordinals};
+use predicate_index::ExactValue;
 
 #[derive(Clone, Copy)]
 pub(super) enum FactSource {
@@ -72,23 +74,111 @@ fn exists(
     source: FactSource,
     kind: FactKind,
     attribute: &Token,
-    condition: &str,
+    condition: impl SqlPart,
     values: impl IntoIterator<Item = Value>,
     parameters: &mut Vec<Value>,
-) -> String {
+) -> Sql {
     parameters.push(text(attribute.as_str()));
     parameters.extend(values);
     let (table, index) = source.table(kind);
-    format!(
-        "EXISTS (SELECT 1 FROM {table} AS f INDEXED BY {index} WHERE f.document_id = d.id AND f.attribute = ?{condition})"
+    crate::sql!(
+        "EXISTS (SELECT 1 FROM {table} AS f INDEXED BY {index} WHERE f.document_id = d.id AND f.attribute = ?{condition})",
+        table,
+        index,
+        condition
     )
+}
+
+const MAX_JOINED_FACTS: usize = 16;
+
+/// Single exact facts tested through `LEFT JOIN`s on the fact primary key
+/// instead of one `EXISTS` subprogram each. The key is (document, attribute,
+/// value), so each join matches at most one row and never repeats a document.
+/// A fact tested twice reuses its join. Past `MAX_JOINED_FACTS` distinct facts
+/// the rest use `EXISTS`: Turso joins at most 63 tables, and every join is
+/// probed for every candidate while an `EXISTS` can be skipped.
+pub(super) struct ExactJoins {
+    source: FactSource,
+    facts: Vec<(Token, ExactValue, Ordinal)>,
+    names: Ordinals,
+    sql: Sql,
+    parameters: Vec<Value>,
+}
+
+impl ExactJoins {
+    pub(super) fn new(source: FactSource) -> Self {
+        Self {
+            source,
+            facts: Vec::new(),
+            names: Ordinals::new(),
+            sql: Sql::new(),
+            parameters: Vec::new(),
+        }
+    }
+
+    /// The joins, to follow the table that `d` names, and their parameters,
+    /// which follow every parameter of the select list.
+    pub(super) fn finish(self) -> (Sql, Vec<Value>) {
+        (self.sql, self.parameters)
+    }
+
+    fn test(&mut self, attribute: &Token, value: &ExactValue) -> Option<Sql> {
+        let name = match self
+            .facts
+            .iter()
+            .find(|(known, known_value, _)| known == attribute && known_value == value)
+        {
+            Some((_, _, name)) => *name,
+            None if self.facts.len() < MAX_JOINED_FACTS => {
+                let name = self.names.take();
+                let (table, key) = self.source.table(FactKind::Exact);
+                let join = Sql::numbered("x", name);
+                self.sql.push(crate::sql!(
+                    " LEFT JOIN {table} AS {join} INDEXED BY {key} ON {join}.document_id = d.id AND {join}.attribute = ? AND {join}.value = ?",
+                    table,
+                    join,
+                    key
+                ));
+                self.parameters.extend([
+                    text(attribute.as_str()),
+                    Value::from_blob(value.as_bytes().to_vec()),
+                ]);
+                self.facts.push((attribute.clone(), value.clone(), name));
+                name
+            }
+            None => return None,
+        };
+        Some(crate::sql!(
+            "{join}.document_id IS NOT NULL",
+            join = Sql::numbered("x", name)
+        ))
+    }
 }
 
 pub(super) fn condition(
     expr: &PredicateExpr,
     source: FactSource,
     parameters: &mut Vec<Value>,
-) -> String {
+) -> Sql {
+    condition_with(expr, source, parameters, &mut None)
+}
+
+/// `condition`, testing each single exact fact through `joins`.
+pub(super) fn joined_condition(
+    expr: &PredicateExpr,
+    parameters: &mut Vec<Value>,
+    joins: &mut ExactJoins,
+) -> Sql {
+    let source = joins.source;
+    condition_with(expr, source, parameters, &mut Some(joins))
+}
+
+fn condition_with(
+    expr: &PredicateExpr,
+    source: FactSource,
+    parameters: &mut Vec<Value>,
+    joins: &mut Option<&mut ExactJoins>,
+) -> Sql {
     if matches!(expr, PredicateExpr::Or(_, _))
         && let Some((attribute, values)) = alternatives::exact_alternatives(expr)
     {
@@ -96,7 +186,10 @@ pub(super) fn condition(
             source,
             FactKind::Exact,
             attribute,
-            &format!(" AND f.value IN ({})", vec!["?"; values.len()].join(", ")),
+            crate::sql!(
+                " AND f.value IN ({placeholders})",
+                placeholders = Sql::placeholders(values.len())
+            ),
             values
                 .iter()
                 .map(|value| Value::from_blob(value.as_bytes().to_vec())),
@@ -104,16 +197,22 @@ pub(super) fn condition(
         );
     }
     match expr {
-        PredicateExpr::All => "1".into(),
-        PredicateExpr::None => "0".into(),
-        PredicateExpr::Exact { attribute, value } => exists(
-            source,
-            FactKind::Exact,
-            attribute,
-            " AND f.value = ?",
-            [Value::from_blob(value.as_bytes().to_vec())],
-            parameters,
-        ),
+        PredicateExpr::All => crate::sql!("1"),
+        PredicateExpr::None => crate::sql!("0"),
+        PredicateExpr::Exact { attribute, value } => match joins
+            .as_mut()
+            .and_then(|joins| joins.test(attribute, value))
+        {
+            Some(test) => test,
+            None => exists(
+                source,
+                FactKind::Exact,
+                attribute,
+                " AND f.value = ?",
+                [Value::from_blob(value.as_bytes().to_vec())],
+                parameters,
+            ),
+        },
         PredicateExpr::ExactExists { attribute } => {
             exists(source, FactKind::Exact, attribute, "", [], parameters)
         }
@@ -122,12 +221,12 @@ pub(super) fn condition(
             lower,
             upper,
         } => {
-            let mut range = String::new();
+            let mut range = Sql::new();
             let mut values = Vec::new();
             for (bound, lower) in [(lower, true), (upper, false)] {
                 if let Some(bound) = bound {
                     let (operator, value) = sql_bound(*bound, lower);
-                    range.push_str(&format!(" AND f.value {operator} ?"));
+                    range.push(crate::sql!(" AND f.value {operator} ?", operator));
                     values.push(Value::from_i64(value));
                 }
             }
@@ -135,7 +234,7 @@ pub(super) fn condition(
                 source,
                 FactKind::Integer,
                 attribute,
-                &range,
+                range,
                 values,
                 parameters,
             )
@@ -161,7 +260,11 @@ pub(super) fn condition(
                 source,
                 FactKind::Sort,
                 attribute,
-                &format!(" AND (f.value {order} ? OR (f.value = ? AND d.record_key {tie} ?))"),
+                crate::sql!(
+                    " AND (f.value {order} ? OR (f.value = ? AND d.record_key {tie} ?))",
+                    order,
+                    tie
+                ),
                 [
                     Value::from_i64(*value),
                     Value::from_i64(*value),
@@ -170,16 +273,21 @@ pub(super) fn condition(
                 parameters,
             )
         }
-        PredicateExpr::And(left, right) => format!(
-            "({} AND {})",
-            condition(left, source, parameters),
-            condition(right, source, parameters)
+        PredicateExpr::And(left, right) => crate::sql!(
+            "({left} AND {right})",
+            left = condition_with(left, source, parameters, joins),
+            right = condition_with(right, source, parameters, joins)
         ),
-        PredicateExpr::Or(left, right) => format!(
-            "({} OR {})",
-            condition(left, source, parameters),
-            condition(right, source, parameters)
+        PredicateExpr::Or(left, right) => crate::sql!(
+            "({left} OR {right})",
+            left = condition_with(left, source, parameters, joins),
+            right = condition_with(right, source, parameters, joins)
         ),
-        PredicateExpr::Not(inner) => format!("NOT ({})", condition(inner, source, parameters)),
+        PredicateExpr::Not(inner) => {
+            crate::sql!(
+                "NOT ({inner})",
+                inner = condition_with(inner, source, parameters, joins)
+            )
+        }
     }
 }

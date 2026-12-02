@@ -15,6 +15,7 @@ import {
   OTHER_DOCUMENT_ID,
   soupDocument,
   tagAssignment,
+  tagSets,
 } from './optimistic-mutations/data';
 import type {} from './optimistic-mutations/fixture';
 
@@ -24,6 +25,10 @@ const schema = buildSchema(
     'utf8'
   )
 );
+
+const TEAM_ID = '00000000-0000-4000-8000-000000000099';
+const CRM_ACCESS_POLICY = `${TEAM_ID}:allowed`;
+const AUTHORITY_HEADERS = { 'x-macro-crm-access': CRM_ACCESS_POLICY };
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -39,6 +44,38 @@ type Outcome =
   | 'disconnect'
   | { canonical: string[]; assignmentId?: string };
 type CacheMode = 'cached' | 'disabled' | 'retired';
+
+const EPOCH = new Date(0).toISOString();
+
+// The fixture's tag sets as the schema's records, for the catalog read.
+const catalogTagSets = tagSets.map((set) => ({
+  scope: set.scope === 'team' ? 'TEAM' : 'USER',
+  definition: set.definition && {
+    id: set.definition.id,
+    owner: { scope: 'USER', principalId: 'functional-viewer' },
+    displayName: set.definition.displayName,
+    dataType: set.definition.dataType,
+    isMultiSelect: set.definition.isMultiSelect,
+    specificEntityType: null,
+    isSystem: set.definition.isSystem,
+    isMetadata: set.definition.isMetadata,
+    createdAt: EPOCH,
+    updatedAt: EPOCH,
+    options: [],
+  },
+  options: set.options.map((option) => ({
+    id: option.id,
+    propertyDefinitionId: option.propertyDefinitionId,
+    displayOrder: option.displayOrder,
+    value: {
+      __typename: 'GraphqlStringPropertyOptionValue',
+      value: String(option.value.value),
+    },
+    color: option.color ?? null,
+    createdAt: EPOCH,
+    updatedAt: EPOCH,
+  })),
+}));
 
 /** Real GraphQL documents and schema; only server state and response timing are controlled. */
 async function mount(page: Page, mode: CacheMode, initial?: string[]) {
@@ -62,12 +99,39 @@ async function mount(page: Page, mode: CacheMode, initial?: string[]) {
       await route.abort();
       return;
     }
+    if (url.pathname === '/auth/user/legacy_user_permissions') {
+      await route.fulfill({
+        json: {
+          userId: 'functional-viewer',
+          email: 'viewer@example.com',
+          permissions: [],
+          licenseStatus: 'active',
+          tutorialComplete: true,
+          isAgent: false,
+          hasChromeExt: false,
+          hasTrialed: false,
+          aiDataConsent: false,
+          referralCode: '',
+        },
+      });
+      return;
+    }
+    if (url.pathname === '/dss/crm/member-access') {
+      await route.fulfill({
+        headers: AUTHORITY_HEADERS,
+        json: { team_id: TEAM_ID, allowed: true },
+      });
+      return;
+    }
     if (
       /^\/(auth|cognition|contacts|dss|email|notification|connection-gateway)\//.test(
         url.pathname
       )
     ) {
-      await route.fulfill({ json: {} });
+      await route.fulfill({
+        headers: url.pathname.startsWith('/dss/') ? AUTHORITY_HEADERS : {},
+        json: {},
+      });
       return;
     }
     // Serve Vite assets through the runner as well. Host interface changes
@@ -96,6 +160,7 @@ async function mount(page: Page, mode: CacheMode, initial?: string[]) {
       }
       if (outcome === 'reject') {
         await route.fulfill({
+          headers: AUTHORITY_HEADERS,
           json: {
             errors: [
               { message: 'Edit forbidden', extensions: { code: 'FORBIDDEN' } },
@@ -114,6 +179,8 @@ async function mount(page: Page, mode: CacheMode, initial?: string[]) {
       user: {
         id: 'functional-viewer',
         emailLinks: [],
+        tagSets: catalogTagSets,
+        pendingEmailSends: { attempts: [], nextCursor: null },
         soup: ({ input }: { input: SoupInput }) => ({
           items: items.filter(
             ({ id }) =>
@@ -121,6 +188,7 @@ async function mount(page: Page, mode: CacheMode, initial?: string[]) {
               input.initial.filters.documentFilter.literal.id === id
           ),
           nextCursor: null,
+          stamps: [],
         }),
         soupEntity: ({ input }: { input: SoupEntityInput }) =>
           items.find(({ id }) => id === input.entityId) ?? null,
@@ -195,21 +263,51 @@ async function mount(page: Page, mode: CacheMode, initial?: string[]) {
       delayedQueries.push(() => gate.resolve());
       await gate.promise;
     }
-    await route.fulfill({ json: result });
+    await route.fulfill({ headers: AUTHORITY_HEADERS, json: result });
   });
   await page.goto(
     `/tests/functional/optimistic-mutations/index.html?cache=${mode}`
   );
-  await expect(page.getByTestId('ready')).toHaveText('ready');
+  try {
+    await expect(page.getByTestId('ready')).toHaveText('ready');
+  } catch (error) {
+    await test.info().attach('cache-authority', {
+      body: JSON.stringify(
+        await page.evaluate(() => window.optimisticMutations.authorityState())
+      ),
+      contentType: 'application/json',
+    });
+    throw error;
+  }
   expect(unexpected).toEqual([]);
   expect(await page.evaluate(() => window.optimisticMutations.hasCache())).toBe(
     mode !== 'disabled'
   );
+  if (mode !== 'disabled') {
+    // The lists render from the network before the access proof settles.
+    await expect
+      .poll(() => page.evaluate(() => window.optimisticMutations.authority()))
+      .toMatchObject({
+        account: 'functional-viewer',
+        policy: CRM_ACCESS_POLICY,
+        ready: true,
+      });
+  }
   if (mode === 'retired') {
     await page.evaluate(() => window.optimisticMutations.retireCache());
     expect(
       await page.evaluate(() => window.optimisticMutations.hasCache())
     ).toBe(false);
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.optimisticMutations.authorityState())
+      )
+      .toMatchObject({
+        account: 'functional-viewer',
+        allowed: true,
+        authorization: { paused: false },
+      });
+    await expect(page.getByTestId('ready')).toHaveText('ready');
   }
   return {
     mutations,

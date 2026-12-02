@@ -294,9 +294,12 @@ pub(crate) fn normalized_document_event(
         DocumentTopicEvent::Interaction(metadata) => {
             ("document.interaction", &metadata.document_id)
         }
+        // A system release of mail's attachments is delivered no more than the
+        // documents of a trashed folder are.
         DocumentTopicEvent::ContentUploaded(_)
         | DocumentTopicEvent::SyncContentUpdated(_)
-        | DocumentTopicEvent::Purged(_) => return Ok(None),
+        | DocumentTopicEvent::Purged(_)
+        | DocumentTopicEvent::EmailAttachmentsReleased(_) => return Ok(None),
     };
 
     if Uuid::parse_str(entity_id).is_err() {
@@ -430,6 +433,11 @@ pub(crate) fn normalized_password_event(
     let (event_name, recipient, item_id) = match &event.event {
         PasswordTopicEvent::AccessRequestResolved(metadata) => (
             "passwords.access_request.resolved",
+            metadata.recipient_user_id.clone(),
+            metadata.item_id.to_string(),
+        ),
+        PasswordTopicEvent::CredentialChanged(metadata) => (
+            "passwords.credential.changed",
             metadata.recipient_user_id.clone(),
             metadata.item_id.to_string(),
         ),
@@ -705,7 +713,6 @@ pub(crate) fn lifecycle_audience(event: &AgentSessionLifecycleEvent) -> Lifecycl
         | AgentSessionLifecycleEvent::Settled(_)
         | AgentSessionLifecycleEvent::WaitingForInput(_)
         | AgentSessionLifecycleEvent::InputReceived(_)
-        | AgentSessionLifecycleEvent::Mentioned(_)
         | AgentSessionLifecycleEvent::Stopped(_)
         | AgentSessionLifecycleEvent::Renamed(_) => LifecycleAudience::Session,
     }

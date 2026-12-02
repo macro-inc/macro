@@ -21,8 +21,8 @@ use entity_access::{
     inbound::axum_extractors::AgentSessionAccessLevelExtractor,
 };
 use macro_authorization::{
-    ActingUser, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-    UserOnly, is_agent_run,
+    ActingUser, CredentialAttribution, MacroAuthorizationExtractor, MacroAuthorizationService,
+    MacroAuthorizationState, UserOnly, is_program_run,
 };
 use macro_uuid::Uuid;
 use std::sync::Arc;
@@ -150,9 +150,28 @@ impl IntoResponse for CodeExecutionApiError {
             CodeModeError::Conflict => {
                 (StatusCode::CONFLICT, "review changed; reload before acting").into_response()
             }
-            CodeModeError::Invalid(message) => (StatusCode::BAD_REQUEST, message).into_response(),
+            // A refused approval is shown to the owner like a draft problem.
+            CodeModeError::Invalid(message)
+            | CodeModeError::Unpresentable(message)
+            | CodeModeError::NotApprovable(message) => {
+                (StatusCode::BAD_REQUEST, message).into_response()
+            }
             error @ CodeModeError::ConnectedAppUnreachable => {
                 (StatusCode::BAD_GATEWAY, error.to_string()).into_response()
+            }
+            CodeModeError::ConnectedAppRateLimited { retry_after } => {
+                let message = CodeModeError::ConnectedAppRateLimited { retry_after }.to_string();
+                let seconds = retry_after
+                    .map_or(1, |wait| {
+                        wait.as_secs() + u64::from(wait.subsec_nanos() > 0)
+                    })
+                    .max(1);
+                (
+                    StatusCode::TOO_MANY_REQUESTS,
+                    [(axum::http::header::RETRY_AFTER, seconds.to_string())],
+                    message,
+                )
+                    .into_response()
             }
             error => {
                 tracing::error!(error = ?error, "code execution read failed");
@@ -276,14 +295,14 @@ pub async fn list_reviews<Access: EntityAccessService, Auth: MacroAuthorizationS
         .map_err(CodeExecutionApiError)
 }
 
-/// Only a person decides a review: an agent's program (see [`is_agent_run`])
+/// Only a person decides a review: any program (see [`is_program_run`])
 /// is refused, or it could approve the draft it presented itself.
 fn decode_user_decision(
-    agent_attributed: bool,
+    attribution: CredentialAttribution,
     headers: &HeaderMap,
     body: &[u8],
 ) -> Result<ReviewDecision, CodeExecutionApiError> {
-    if is_agent_run(agent_attributed, headers) {
+    if is_program_run(attribution, headers) {
         return Err(CodeExecutionApiError(CodeModeError::Forbidden));
     }
     decode(body).map_err(CodeExecutionApiError)
@@ -299,7 +318,7 @@ pub async fn decide_review<Access: EntityAccessService, Auth: MacroAuthorization
     Path((_session, id)): Path<(Uuid, Uuid)>,
     body: Bytes,
 ) -> Result<Json<ReviewRecord>, CodeExecutionApiError> {
-    let decision = decode_user_decision(caller.authorization.agent_id.is_some(), &headers, &body)?;
+    let decision = decode_user_decision(caller.authorization.attribution(), &headers, &body)?;
     state
         .reviews
         .decide(
@@ -393,8 +412,8 @@ pub async fn call_connected_app_tool<
 
 #[utoipa::path(post, path = "/agent-sessions/{session_id}/code-executions/{execution_id}/connected-apps/discover", tag = "agent-sessions", operation_id = "discover_connected_apps",
     params(("session_id" = Uuid, Path), ("execution_id" = Uuid, Path)),
-    request_body = pipedream_mcp::domain::service::discovery::DiscoveryRequest,
-    responses((status = 200, body = pipedream_mcp::inbound::toolset::DiscoverConnectorsResponse), (status = 400), (status = 403), (status = 404)))]
+    request_body = connectors::inbound::toolset::DiscoveryRequest,
+    responses((status = 200, body = connectors::inbound::toolset::DiscoverConnectorsResponse), (status = 400), (status = 403), (status = 404)))]
 /// Search the connectable app catalog, or inspect one app's tools and connection status.
 pub async fn discover_connected_apps<
     Access: EntityAccessService,
@@ -405,8 +424,7 @@ pub async fn discover_connected_apps<
     State(state): State<CodeExecutionRouterState<Access, Auth>>,
     Path((_session, execution)): Path<(Uuid, Uuid)>,
     body: Bytes,
-) -> Result<Json<pipedream_mcp::inbound::toolset::DiscoverConnectorsResponse>, CodeExecutionApiError>
-{
+) -> Result<Json<connectors::inbound::toolset::DiscoverConnectorsResponse>, CodeExecutionApiError> {
     let request = decode(&body).map_err(CodeExecutionApiError)?;
     state
         .connected_apps
@@ -423,8 +441,8 @@ pub async fn discover_connected_apps<
 
 #[utoipa::path(post, path = "/agent-sessions/{session_id}/code-executions/{execution_id}/connected-apps/servers", tag = "agent-sessions", operation_id = "add_connected_mcp_server",
     params(("session_id" = Uuid, Path), ("execution_id" = Uuid, Path)),
-    request_body = mcp_client::inbound::toolset::ConnectMcpServer,
-    responses((status = 200, body = mcp_client::inbound::toolset::ConnectMcpServerResponse), (status = 400), (status = 403), (status = 404)))]
+    request_body = connectors::inbound::toolset::ConnectMcpServer,
+    responses((status = 200, body = connectors::inbound::toolset::ConnectMcpServerResponse), (status = 400), (status = 403), (status = 404)))]
 /// Add a custom MCP server to the execution account's connections.
 pub async fn add_connected_mcp_server<
     Access: EntityAccessService,
@@ -435,7 +453,7 @@ pub async fn add_connected_mcp_server<
     State(state): State<CodeExecutionRouterState<Access, Auth>>,
     Path((_session, execution)): Path<(Uuid, Uuid)>,
     body: Bytes,
-) -> Result<Json<mcp_client::inbound::toolset::ConnectMcpServerResponse>, CodeExecutionApiError> {
+) -> Result<Json<connectors::inbound::toolset::ConnectMcpServerResponse>, CodeExecutionApiError> {
     let server = decode(&body).map_err(CodeExecutionApiError)?;
     state
         .connected_apps

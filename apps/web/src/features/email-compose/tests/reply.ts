@@ -17,11 +17,15 @@ export function mountReplyComposer(
   callbacks: Pick<
     ReplyComposerOptions,
     | 'draft'
+    | 'initialSavedDraftId'
+    | 'retriedLoad'
+    | 'localDraft'
     | 'preloadedHtml'
     | 'sideEffectOnSend'
     | 'onMarkDone'
     | 'setShowReply'
-  > = {},
+  > &
+    Partial<Pick<ReplyComposerOptions, 'focusAfterReplyRequest'>> = {},
   thread: {
     inboxVisible?: boolean;
     replyRequest?: EmailReplySession['replyRequest'];
@@ -46,7 +50,8 @@ export function mountReplyComposer(
       {
         ...callbacks,
         ...composeContext,
-        focusAfterReplyRequest: () => true,
+        focusAfterReplyRequest:
+          callbacks.focusAfterReplyRequest ?? (() => true),
         sourceEntityId: 'thread',
         replyingTo,
         session: {

@@ -4,6 +4,7 @@ export { ProjectBreadCrumb } from './components/ProjectBreadCrumb';
 export { UnreadIndicator } from './components/UnreadIndicator';
 export { InlineEntity } from './composed/InlineEntity';
 export {
+  type EmailRowStyle,
   ListEntity,
   ListLayoutProvider,
   MaybeEntityRow,
@@ -15,6 +16,7 @@ export {
   ListEntityNoopMetadataProvider,
 } from './composed/list-entity/list-entity-metadata-provider';
 export { KnownFoldersProvider } from './context/known-folders';
+export { RootLocationProvider } from './context/root-location';
 export {
   EntitySelectionToolbar,
   type EntitySelectionToolbarProps,
@@ -42,7 +44,7 @@ export {
 } from './queries/dss';
 export { createEmailsInfiniteQuery } from './queries/email';
 export { createUpdateFileTypeMutation } from './queries/file-type';
-export { emailQueryKeyExcludesDone, queryKeys } from './queries/key';
+export { queryKeys } from './queries/key';
 export {
   createBulkRenameDssEntityMutation,
   createRenameDssEntityMutation,
@@ -80,6 +82,7 @@ export {
   getTaskPriorityOptionId,
   getTaskReferencedEntityIds,
   getTaskStatusOptionId,
+  taskCustomPropertyReferences,
 } from './utils/task-properties';
 export {
   formatDateAndTime,

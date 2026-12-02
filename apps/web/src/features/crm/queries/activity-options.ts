@@ -1,5 +1,5 @@
 import type { EntityData } from '@entity';
-import type { SoupAstItemsQueryArgs } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { DRIVE_FACETS } from '../../drive-view/filters/drive-facets';
 import { EMAIL_FACETS } from '../../email-view/filters/email-facets';
 import {
@@ -7,35 +7,44 @@ import {
   internalCallFilter,
 } from '../../next-soup/filters/call-audience';
 import {
-  compileFacets,
+  compileGraphqlFacets,
   EMPTY_TAG_FACET_CONTEXT,
-  mergeAst,
+  graphqlFiltersFromFacetTrees,
+  mergeGraphqlFacetTrees,
   type TagFacetContext,
   testFacets,
 } from '../../soup';
 import type { CrmActivityViewState } from '../core/activity-view';
 import type { CrmActivityTab } from '../core/navigation';
-import { crmActivityBody } from './activity-filter';
+import { CRM_ACTIVITY_ASSOCIATION, crmActivityTrees } from './activity-filter';
+
+const SORT_METHODS = {
+  updated_at: 'UPDATED_AT',
+  created_at: 'CREATED_AT',
+  viewed_at: 'VIEWED_AT',
+} as const;
 
 /** Refine, never replace, the fixed CRM and entity-type predicates. */
-export function buildCrmActivityQuery(
+export function buildCrmActivitySoupInput(
   tab: CrmActivityTab,
   options?: CrmActivityViewState,
   facetContext: TagFacetContext = EMPTY_TAG_FACET_CONTEXT
-): SoupAstItemsQueryArgs {
-  const base = crmActivityBody(tab);
+): SoupInitialInput {
   const facets = options?.facets ?? {};
   const refinements =
     tab === 'email'
-      ? compileFacets(facets, EMAIL_FACETS, facetContext)
-      : compileFacets(facets, DRIVE_FACETS, facetContext);
+      ? compileGraphqlFacets(facets, EMAIL_FACETS, facetContext)
+      : compileGraphqlFacets(facets, DRIVE_FACETS, facetContext);
   return {
-    params: {
-      limit: 100,
-      sort_method: options?.sort ?? 'updated_at',
-      sort_direction: options?.direction ?? 'desc',
-    },
-    body: { ...base, ...mergeAst(base, refinements) },
+    limit: 100,
+    expand: true,
+    sortMethod: SORT_METHODS[options?.sort ?? 'updated_at'],
+    sortDirection: options?.direction === 'asc' ? 'ASC' : 'DESC',
+    emailView: tab === 'email' ? 'ALL' : undefined,
+    filters: graphqlFiltersFromFacetTrees(
+      mergeGraphqlFacetTrees(crmActivityTrees(tab), refinements),
+      { crmAssociation: CRM_ACTIVITY_ASSOCIATION }
+    ),
   };
 }
 

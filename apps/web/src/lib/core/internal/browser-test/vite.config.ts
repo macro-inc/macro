@@ -56,6 +56,15 @@ export default defineConfig({
           return `${directory}/task-filter-adapters.tsx`;
         if (importer?.includes('/tasks-view/')) {
           if (
+            importer.endsWith('/filters/task-project-options.tsx') &&
+            [
+              '@app/features/projects/queries/project-identity',
+              '@app/features/projects/queries/project-soup',
+              '@service-storage/graphql-soup',
+            ].includes(source)
+          )
+            return `${directory}/task-filter-adapters.tsx`;
+          if (
             source === '../tasks-view-context' ||
             source === '../../tasks-view-context' ||
             source === '../views/task-saved-views'
@@ -95,6 +104,17 @@ export default defineConfig({
           ].includes(source)
         )
           return `${directory}/soup-filter-adapters.tsx`;
+        if (
+          importer?.endsWith('/queries/contacts/recipient-source.ts') &&
+          [
+            '@core/context/channels',
+            '@core/user/inboxOnly',
+            './use-directory',
+          ].includes(source)
+        )
+          // `directory` ends with a slash. The fixture imports this file too,
+          // and a build keeps two copies of a module reached by two spellings.
+          return `${directory}share-recipient-adapters.ts`;
         if (
           importer?.endsWith('/queries/contacts/use-directory.ts') &&
           [
@@ -151,6 +171,7 @@ export default defineConfig({
         '@core/user/use-contact-filter-options': `${directory}/list-filter-adapters.tsx`,
         '@app/lib/analytics/posthog': `${directory}/list-filter-adapters.tsx`,
         '@property/tags/use-tag-filter-group': `${directory}/list-filter-adapters.tsx`,
+        '@property/tags/drop-deleted-tags': `${directory}/list-filter-adapters.tsx`,
         '../context/drive-context': `${directory}/list-filter-adapters.tsx`,
         '../email-view/filters/use-email-filters': `${directory}/list-filter-adapters.tsx`,
         'loro-crdt': 'loro-crdt/base64',

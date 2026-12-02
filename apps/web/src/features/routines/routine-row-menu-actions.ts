@@ -17,6 +17,7 @@ import type { RoutineListSource } from './context/routine-sources';
 import { getErrorMessage } from './core/routine-draft';
 import type { RoutineRow } from './core/types';
 import { createRoutineRowOperations } from './queries/routine-sources';
+import { runRefusalMessage } from './queries/run-refusal';
 import { openShareRoutineDialog } from './routine-template';
 
 /** Where the list is shown, and how it opens a routine. */
@@ -46,10 +47,11 @@ export function useRoutineRowMenuActions(
       toast.alert(
         match(operation)
           .with('run', () => t('routineMenu.runFailed'))
+          .with('stop', () => t('routinesList.stopFailed'))
           .with('duplicate', () => t('routineMenu.duplicateFailed'))
           .with('keep', () => t('routineMenu.keepFailed'))
           .exhaustive(),
-        { subtext: getErrorMessage(error) }
+        { subtext: runRefusalMessage(error) ?? getErrorMessage(error) }
       ),
     onRunStarted: () => toast.success(t('routineMenu.runStarted')),
     // The copy stays in the list; the toast opens it.
@@ -110,6 +112,8 @@ export function useRoutineRowMenuActions(
     onOpenInNewTab: openInNewTab && ((row) => openInNewTab(row.id)),
     onRun: (row) => operations.run(row.id),
     runPending: (row) => operations.runPending(row.id),
+    onStop: (row) => operations.stop(row.id),
+    stopPending: (row) => operations.stopPending(row.id),
     onDuplicate: (row) => operations.duplicate(row.id),
     onKeep: (row) => operations.keepAsOwn(row.id),
     onCopyLink: (row) =>

@@ -6,6 +6,7 @@ import { entityOptimisticResolvers } from '@queries/entity-optimistic-resolvers'
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import {
   type Client,
+  CombinedError,
   createClient,
   type Exchange,
   type Operation,
@@ -22,28 +23,21 @@ const mocks = vi.hoisted(() => ({
     | undefined,
   preview: vi.fn(),
   history: vi.fn(),
-  soup: vi.fn(),
   toast: vi.fn(),
   renameDatabase: vi.fn(),
-  renameItem: vi.fn(),
-  graphqlEnabled: vi.fn(() => true),
+  renameAgentSession: vi.fn(),
 }));
 vi.mock('@block-database/queries/rename-database', () => ({
   renameDatabase: mocks.renameDatabase,
-}));
-vi.mock('@core/component/FileList/itemOperations', () => ({
-  renameItem: mocks.renameItem,
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { failure: mocks.toast },
 }));
 vi.mock('@core/constant/featureFlags', () => ({
   ENABLE_BEARER_TOKEN_AUTH: false,
-  enableGraphqlSoup: {},
-  isFeatureEnabled: mocks.graphqlEnabled,
 }));
 vi.mock('@queries/agent-session/entity-mutations', () => ({
-  renameAgentSession: vi.fn(),
+  renameAgentSession: mocks.renameAgentSession,
 }));
 vi.mock('@queries/client', () => ({
   get queryClient() {
@@ -54,10 +48,6 @@ vi.mock('@queries/history/history', () => ({
   setHistoryItemName: mocks.history,
 }));
 vi.mock('@queries/preview', () => ({ setPreviewName: mocks.preview }));
-vi.mock('@queries/soup/cache', () => ({
-  getSoupEntityById: vi.fn(),
-  optimisticUpdateSoupEntity: mocks.soup,
-}));
 vi.mock('@service-storage/client', () => ({
   ChannelTypeEnum: { DirectMessage: 'direct_message' },
 }));
@@ -75,6 +65,10 @@ vi.mock('@core/context/user', () => ({
   useIsAuthenticated: () => () => true,
 }));
 
+import { registerNetworkRevalidation } from '@graphql-cache/exchange/network-revalidation-exchange';
+import { registerActiveGraphqlSoupQuery } from '@queries/soup/graphql/active-queries';
+import { createRevalidatingClient } from '@queries/soup/graphql/revalidating-client.test-helpers';
+import { SoupDocument } from '@service-storage/graphql/generated/graphql';
 import {
   createBulkRenameDssEntityMutation,
   createRenameDssEntityMutation,
@@ -86,7 +80,6 @@ afterEach(() => {
   dispose?.();
   cache.clear();
   vi.clearAllMocks();
-  mocks.graphqlEnabled.mockReturnValue(true);
 });
 
 it.each(['channel', 'call'] as const)(
@@ -129,8 +122,10 @@ it.each(['channel', 'call'] as const)(
     });
     const key =
       type === 'channel'
-        ? channelKeys.listChannels('viewer').queryKey
+        ? channelKeys.directory('viewer').queryKey
         : callKeys.record('entity').queryKey;
+    // A rejected channel rename rereads every viewer's in-memory directory.
+    const invalidated = type === 'channel' ? channelKeys.directory._def : key;
     const original =
       type === 'channel'
         ? [{ id: 'entity', name: 'Before' }]
@@ -156,7 +151,6 @@ it.each(['channel', 'call'] as const)(
     expect(result).toEqual({ success: true, queued: true });
     expect(mocks.preview).not.toHaveBeenCalled();
     expect(mocks.history).not.toHaveBeenCalled();
-    expect(mocks.soup).not.toHaveBeenCalled();
     expect(cache.getQueryData(key)).toEqual(original);
     expect(mocks.toast).not.toHaveBeenCalled();
     const context = operations[0].context.optimisticMutation;
@@ -169,7 +163,7 @@ it.each(['channel', 'call'] as const)(
         error: 'Denied',
       });
     expect(cache.getQueryData(key)).toEqual(original);
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: key });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: invalidated });
     expect(listeners.size).toBe(0);
   }
 );
@@ -221,12 +215,11 @@ it.each(['After', 'Before', ' Before '])(
       );
     }
     expect(mocks.preview).not.toHaveBeenCalled();
-    expect(mocks.soup).not.toHaveBeenCalled();
   }
 );
 
 it.each([true, false])(
-  'rolls back only a failed document after a database rename (document success=%s)',
+  'rolls back only a failed agent session after a database rename (agent session success=%s)',
   async (success) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     cache = new QueryClient({
@@ -236,13 +229,11 @@ it.each([true, false])(
       id: 'viewer',
       authenticated: true,
     });
-    mocks.graphqlEnabled.mockReturnValue(false);
     mocks.renameDatabase.mockResolvedValue(
       success ? err({ kind: 'unreachable' }) : ok(undefined)
     );
-    mocks.renameItem.mockResolvedValue(success);
-    const rollback = vi.fn();
-    mocks.soup.mockReturnValue({ rollback });
+    if (success) mocks.renameAgentSession.mockResolvedValue(undefined);
+    else mocks.renameAgentSession.mockRejectedValue(new Error('rename failed'));
     let mutation!: ReturnType<typeof createBulkRenameDssEntityMutation>;
     dispose = render(
       () => (
@@ -267,20 +258,261 @@ it.each([true, false])(
           newName: 'Database after',
         },
         {
-          entity: { id: 'doc-1', type: 'document', name: 'Document before' },
-          newName: 'Document after',
+          entity: { id: 'session-1', type: 'agent_session', name: 'Before' },
+          newName: 'After',
         },
       ])
     ).toEqual([{ success: !success }, { success }]);
-    if (success) expect(rollback).not.toHaveBeenCalled();
-    else {
-      expect(rollback).toHaveBeenCalledOnce();
-      expect(mocks.preview).toHaveBeenLastCalledWith({
-        itemId: 'doc-1',
-        itemType: 'document',
-        name: 'Document before',
-      });
-    }
+    const restored = {
+      itemId: 'session-1',
+      itemType: 'agent_session',
+      name: 'Before',
+    };
+    if (success) expect(mocks.preview).not.toHaveBeenCalledWith(restored);
+    else expect(mocks.preview).toHaveBeenLastCalledWith(restored);
+    vi.restoreAllMocks();
+  }
+);
+
+it('sends renames with one scope one at a time, in order, after their caller closes', async () => {
+  cache = new QueryClient({
+    defaultOptions: { mutations: { retry: false } },
+  });
+  cache.setQueryData(authKeys.userInfo.queryKey, {
+    id: 'viewer',
+    authenticated: true,
+  });
+  mocks.client = createClient({ url: 'http://test.invalid', exchanges: [] });
+  const settle: Array<() => void> = [];
+  mocks.renameDatabase.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        settle.push(() => resolve(ok(undefined)));
+      })
+  );
+  const mount = () => {
+    let mutation!: ReturnType<typeof createRenameDssEntityMutation>;
+    const unmount = render(
+      () => (
+        <QueryClientProvider client={cache}>
+          {(() => {
+            mutation = createRenameDssEntityMutation(undefined, 'title:db-1');
+            return null;
+          })()}
+        </QueryClientProvider>
+      ),
+      document.createElement('div')
+    );
+    return { mutation, unmount };
+  };
+  const renameTo = (
+    mutation: ReturnType<typeof createRenameDssEntityMutation>,
+    name: string,
+    newName: string
+  ) =>
+    mutation.mutateAsync({
+      entity: { id: 'db-1', type: 'database', name, grant: 'owner' },
+      newName,
+    });
+
+  const closed = mount();
+  const first = renameTo(closed.mutation, 'Before', 'Weekly');
+  closed.unmount();
+  // A rename its caller makes as it closes, then one from a new caller.
+  const second = renameTo(closed.mutation, 'Weekly', 'Weekly sync');
+  const reopened = mount();
+  dispose = reopened.unmount;
+  const third = renameTo(reopened.mutation, 'Weekly sync', 'Weekly agenda');
+
+  await vi.waitFor(() => expect(settle).toHaveLength(1));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(settle).toHaveLength(1);
+  settle[0]();
+  await vi.waitFor(() => expect(settle).toHaveLength(2));
+  settle[1]();
+  await vi.waitFor(() => expect(settle).toHaveLength(3));
+  settle[2]();
+  await Promise.all([first, second, third]);
+  expect(mocks.renameDatabase.mock.calls.map(([, , name]) => name)).toEqual([
+    'Weekly',
+    'Weekly sync',
+    'Weekly agenda',
+  ]);
+});
+
+it('reads a mounted list once after a rename without the cache', async () => {
+  cache = new QueryClient({
+    defaultOptions: { mutations: { retry: false } },
+  });
+  cache.setQueryData(authKeys.userInfo.queryKey, {
+    id: 'viewer',
+    authenticated: true,
+  });
+  mocks.host = undefined;
+  const server = createRevalidatingClient(() => ({
+    renameEntities: {
+      results: [{ __typename: 'GraphqlMutationSuccess' }],
+    },
+  }));
+  mocks.client = server.client;
+  const variables = { input: { initial: { limit: 50 } } };
+  const list = await server.mount(SoupDocument, variables);
+  // Registered for refreshes as soup/items.ts does.
+  const unregister = registerActiveGraphqlSoupQuery({
+    isEnabled: () => true,
+    refresh: async () => {
+      await server.client
+        .query(SoupDocument, variables, { requestPolicy: 'network-only' })
+        .toPromise();
+    },
+  });
+  let mutation!: ReturnType<typeof createRenameDssEntityMutation>;
+  dispose = render(
+    () => (
+      <QueryClientProvider client={cache}>
+        {(() => {
+          mutation = createRenameDssEntityMutation();
+          return null;
+        })()}
+      </QueryClientProvider>
+    ),
+    document.createElement('div')
+  );
+
+  await mutation.mutateAsync({
+    entity: { id: 'doc-1', type: 'document', name: 'Before' },
+    newName: 'After',
+  });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  // The mount, then the client's read before the write settled.
+  expect(server.reads('Soup')).toBe(2);
+  unregister();
+  list.unsubscribe();
+});
+
+it('reads each mounted list again after a rename whose exchange read failed', async () => {
+  cache = new QueryClient({
+    defaultOptions: { mutations: { retry: false } },
+  });
+  cache.setQueryData(authKeys.userInfo.queryKey, {
+    id: 'viewer',
+    authenticated: true,
+  });
+  mocks.host = undefined;
+  const server = createRevalidatingClient(() => ({
+    renameEntities: {
+      results: [{ __typename: 'GraphqlMutationSuccess' }],
+    },
+  }));
+  mocks.client = server.client;
+  // A mounted list whose read after the write fails.
+  const unregisterFailing = registerNetworkRevalidation(server.client, {
+    active: () => true,
+    gone: () => false,
+    revalidate: () => Promise.reject(new Error('offline')),
+  });
+  const refresh = vi.fn(async () => {});
+  const unregister = registerActiveGraphqlSoupQuery({
+    isEnabled: () => true,
+    refresh,
+  });
+  let mutation!: ReturnType<typeof createRenameDssEntityMutation>;
+  dispose = render(
+    () => (
+      <QueryClientProvider client={cache}>
+        {(() => {
+          mutation = createRenameDssEntityMutation();
+          return null;
+        })()}
+      </QueryClientProvider>
+    ),
+    document.createElement('div')
+  );
+
+  await mutation.mutateAsync({
+    entity: { id: 'doc-1', type: 'document', name: 'Before' },
+    newName: 'After',
+  });
+
+  await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  unregister();
+  unregisterFailing();
+});
+
+it.each([
+  ['committed', 200],
+  ['failed', 503],
+])(
+  'reports a rename %s when its only error is in its returned rows, HTTP %i',
+  async (outcome, status) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    cache = new QueryClient({
+      defaultOptions: { mutations: { retry: false } },
+    });
+    cache.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'viewer',
+      authenticated: true,
+    });
+    mocks.host = undefined;
+    const error = new CombinedError({
+      graphQLErrors: [
+        {
+          message: 'A changed item could not be read back',
+          path: ['renameEntities', 'results', 0, 'effects', 0, 'item'],
+        },
+      ],
+      response: new Response(null, { status }),
+    });
+    const exchange: Exchange = () => (source) =>
+      pipe(
+        source,
+        filter((operation) => operation.kind === 'mutation'),
+        map((operation) => ({
+          operation,
+          stale: false,
+          hasNext: false,
+          data: {
+            renameEntities: {
+              results: [{ __typename: 'GraphqlMutationSuccess', effects: [] }],
+            },
+          },
+          error,
+        }))
+      );
+    mocks.client = createClient({
+      url: 'http://test.invalid',
+      exchanges: [exchange],
+    });
+    // A direct write with missing rows reads the mounted lists again itself.
+    const refresh = vi.fn(async () => {});
+    const unregister = registerActiveGraphqlSoupQuery({
+      isEnabled: () => true,
+      refresh,
+    });
+    let mutation!: ReturnType<typeof createRenameDssEntityMutation>;
+    dispose = render(
+      () => (
+        <QueryClientProvider client={cache}>
+          {(() => {
+            mutation = createRenameDssEntityMutation();
+            return null;
+          })()}
+        </QueryClientProvider>
+      ),
+      document.createElement('div')
+    );
+    const renamed = mutation.mutateAsync({
+      entity: { id: 'document-1', type: 'document', name: 'Before' },
+      newName: 'After',
+    });
+    await expect(renamed).resolves.toEqual({
+      success: outcome === 'committed',
+    });
+    await vi.waitFor(() =>
+      expect(refresh).toHaveBeenCalledTimes(outcome === 'committed' ? 1 : 0)
+    );
+    unregister();
     vi.restoreAllMocks();
   }
 );

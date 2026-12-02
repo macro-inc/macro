@@ -1,6 +1,7 @@
 {
   "name": "@macro-inc/muppet",
   "version": "0.0.0",
+  "apiLevel": 9,
   "private": true,
   "type": "module",
   "exports": {
@@ -20,7 +21,7 @@
     "temporal-polyfill": "1.0.6"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "bun ../../node_modules/typescript/bin/tsc --noEmit -p .",
     "test": "bun test"
   },
   "devDependencies": {

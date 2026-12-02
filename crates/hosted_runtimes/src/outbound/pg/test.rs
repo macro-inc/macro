@@ -1,3 +1,4 @@
+use crate::domain::ports::HostScope;
 use std::str::FromStr;
 mod quarantine;
 mod redeploy;
@@ -5,6 +6,12 @@ mod redeploy;
 mod agents;
 mod billing_races;
 mod boot;
+mod effect_signals;
+mod host_scope;
+mod overcommit;
+mod overcommit_scenario;
+mod release_channels;
+mod usage;
 
 use chrono::{Duration, TimeZone};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -13,7 +20,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use super::*;
 use crate::domain::lifecycle::{Phase, Rejected};
 use crate::domain::models::{ComputerName, PurchaseKey};
-use crate::domain::size::{DiskGib, MemoryGib, Vcpus};
+use crate::domain::spec::{DiskGib, MemoryGib, Vcpus};
 
 const TEAM: Uuid = Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00aa);
 
@@ -60,13 +67,12 @@ fn standard(id: u128) -> NewReservation {
         team_id: TEAM,
         purchase_key: PurchaseKey::try_new(format!("buy-{id}")).unwrap(),
         name: ComputerName::try_new(&format!("Computer {id}")).unwrap(),
-        size: ComputerSize::Standard,
-        resources: crate::domain::size::ComputerResources {
-            vcpus: crate::domain::size::Vcpus::new(4),
-            memory_gib: crate::domain::size::MemoryGib::new(8),
-            disk_gib: crate::domain::size::DiskGib::new(100),
+        resources: crate::domain::spec::ComputerResources {
+            vcpus: crate::domain::spec::Vcpus::new(4),
+            memory_gib: crate::domain::spec::MemoryGib::new(8),
+            disk_gib: crate::domain::spec::DiskGib::new(100),
         },
-        catalog_entry: crate::domain::size::CatalogEntryId::try_new("standard@2026-11".to_owned())
+        catalog_entry: crate::domain::spec::CatalogEntryId::try_new("standard@2026-11".to_owned())
             .unwrap(),
         funding: Funding::Stripe {
             price_id: stripe::PriceId::from_str("price_standard").unwrap(),
@@ -116,16 +122,16 @@ async fn changed(
     }
 }
 
-/// The catalog sizes no host can sell, from what `allocation` reports.
-async fn sold_out(repo: &PgComputerRepo) -> Vec<ComputerSize> {
+/// Whether no host can sell a computer of `units`, from what `allocation` reports.
+async fn sold_out(repo: &PgComputerRepo, units: u32) -> bool {
     let hosts = repo.allocation().await.unwrap();
-    crate::domain::size::current_catalog()
-        .into_iter()
-        .filter(|entry| !hosts.iter().any(|host| host.sells(entry.resources.units())))
-        .map(|entry| entry.size)
-        .collect()
+    !hosts.iter().any(|host| host.sells(units))
 }
 
+/// A 16-vCPU host of `memory_gb` whose capacity is counted in units alone:
+/// `(memory_gb - reserve_gb) / 8` awake, `oversell_factor` sold per awake
+/// one, CPU never the scarcer, and a memory report that stays fresh and never
+/// fills, so live memory never refuses. Overcommit's own tests set the rest.
 async fn host(
     repo: &PgComputerRepo,
     name: &str,
@@ -133,14 +139,32 @@ async fn host(
     reserve_gb: u32,
     oversell_factor: u32,
 ) -> Host {
-    repo.register_host(HostRegistration {
-        name: name.to_owned(),
+    let registration = || HostRegistration {
+        name: crate::domain::models::HostName::try_new(name).unwrap(),
+        vcpus: 16,
         memory_gb,
-        reserve_gb,
-        oversell_factor,
-    })
+    };
+    let host = repo.register_host(registration()).await.unwrap();
+    sqlx::query!(
+        r#"
+        UPDATE hosted_runtime_host
+        SET cpu_allocation_percent = 100000, ram_allocation_percent = 100, reserved_vcpus = 0,
+            reserved_memory_gib = $2, oversell_factor = $3, memory_low_watermark_percent = 98,
+            memory_high_watermark_percent = 99, memory_hard_ceiling_percent = 100,
+            start_resident_memory_mib = 0, memory_report_freshness_seconds = 2000000000,
+            resident_memory_mib = 0, memory_reported_at = $4
+        WHERE id = $1
+        "#,
+        host.id.into_inner(),
+        i32::try_from(reserve_gb).unwrap(),
+        i32::try_from(oversell_factor).unwrap(),
+        now(),
+    )
+    .execute(&repo.pool)
     .await
-    .unwrap()
+    .unwrap();
+    // Registration recomputes the units from the row.
+    repo.register_host(registration()).await.unwrap()
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -165,14 +189,7 @@ async fn reserve_holds_sold_units_until_the_host_is_sold_out(pool: PgPool) {
         .await;
 
     assert!(matches!(tenth, Err(ReserveError::SoldOut)));
-    assert_eq!(
-        sold_out(&repo).await,
-        vec![
-            ComputerSize::Standard,
-            ComputerSize::Large,
-            ComputerSize::Xl
-        ]
-    );
+    assert!(sold_out(&repo, 1).await);
     // Expired reservations still hold capacity: one may yet settle as
     // charged and become a computer.
     assert!(matches!(
@@ -265,7 +282,13 @@ async fn converting_a_reservation_inserts_the_computer_and_its_creation_once(poo
         .unwrap();
     assert_eq!(stored, computer);
     let effects = repo
-        .lease_effects(EffectWorker::Fleet, 10, now(), now() + Duration::minutes(1))
+        .lease_effects(
+            EffectWorker::Fleet,
+            HostScope::Every,
+            10,
+            now(),
+            now() + Duration::minutes(1),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -324,7 +347,13 @@ async fn apply_stores_state_effects_and_timers_and_wakes_only_with_room(pool: Pg
     assert_eq!(first.state.phase, Phase::Provisioning { start: true });
     assert_eq!(second.state.phase, Phase::Provisioning { start: false });
     let mut leased = repo
-        .lease_effects(EffectWorker::Fleet, 10, now(), now() + Duration::minutes(1))
+        .lease_effects(
+            EffectWorker::Fleet,
+            HostScope::Every,
+            10,
+            now(),
+            now() + Duration::minutes(1),
+        )
         .await
         .unwrap();
     leased.sort_by_key(|pending| pending.computer_id.as_uuid());
@@ -354,9 +383,15 @@ async fn apply_stores_state_effects_and_timers_and_wakes_only_with_room(pool: Pg
     );
     // Leased effects stay hidden until their lease runs out.
     assert_eq!(
-        repo.lease_effects(EffectWorker::Fleet, 10, now(), now() + Duration::minutes(1))
-            .await
-            .unwrap(),
+        repo.lease_effects(
+            EffectWorker::Fleet,
+            HostScope::Every,
+            10,
+            now(),
+            now() + Duration::minutes(1)
+        )
+        .await
+        .unwrap(),
         vec![]
     );
 }
@@ -373,7 +408,13 @@ async fn a_computers_effects_run_one_at_a_time_in_order(pool: PgPool) {
     changed(&repo, id, Event::PowerOn, now()).await;
 
     let first = repo
-        .lease_effects(EffectWorker::Fleet, 10, now(), now() + Duration::minutes(1))
+        .lease_effects(
+            EffectWorker::Fleet,
+            HostScope::Every,
+            10,
+            now(),
+            now() + Duration::minutes(1),
+        )
         .await
         .unwrap();
     assert_eq!(first.len(), 1);
@@ -381,7 +422,13 @@ async fn a_computers_effects_run_one_at_a_time_in_order(pool: PgPool) {
     repo.complete_effect(first[0].id).await.unwrap();
 
     let second = repo
-        .lease_effects(EffectWorker::Fleet, 10, now(), now() + Duration::minutes(1))
+        .lease_effects(
+            EffectWorker::Fleet,
+            HostScope::Every,
+            10,
+            now(),
+            now() + Duration::minutes(1),
+        )
         .await
         .unwrap();
     assert_eq!(second.len(), 1);
@@ -395,7 +442,13 @@ async fn a_computers_effects_run_one_at_a_time_in_order(pool: PgPool) {
     repo.complete_effect(second[0].id).await.unwrap();
 
     let third = repo
-        .lease_effects(EffectWorker::Fleet, 10, now(), now() + Duration::minutes(1))
+        .lease_effects(
+            EffectWorker::Fleet,
+            HostScope::Every,
+            10,
+            now(),
+            now() + Duration::minutes(1),
+        )
         .await
         .unwrap();
     assert_eq!(third.len(), 1);
@@ -410,7 +463,7 @@ async fn a_replaced_timer_does_not_fire(pool: PgPool) {
     let id = bought(&repo, 1).await.id;
     changed(&repo, id, Event::InstanceStarted, now()).await;
     let due = repo
-        .due_timers(now() + Duration::hours(1), 10)
+        .due_timers(HostScope::Every, now() + Duration::hours(1), 10)
         .await
         .unwrap();
     assert_eq!(due.len(), 1);
@@ -452,6 +505,7 @@ async fn a_released_computer_frees_its_units_and_leaves_the_team_list(pool: PgPo
     let billing = repo
         .lease_effects(
             EffectWorker::Billing,
+            HostScope::Every,
             10,
             now(),
             now() + Duration::minutes(1),
@@ -580,6 +634,7 @@ async fn a_comped_reservation_converts_with_its_reason(pool: PgPool) {
     assert!(
         repo.lease_effects(
             EffectWorker::Billing,
+            HostScope::Every,
             10,
             now() + Duration::days(1),
             now() + Duration::days(2),
@@ -591,7 +646,7 @@ async fn a_comped_reservation_converts_with_its_reason(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn capacity_counts_recorded_resources_independently_of_size(pool: PgPool) {
+async fn capacity_counts_recorded_resources(pool: PgPool) {
     insert_team(&pool).await;
     let repo = PgComputerRepo::new(pool, policy());
     host(&repo, "resource-host", 24, 0, 1).await;
@@ -607,7 +662,6 @@ async fn capacity_counts_recorded_resources_independently_of_size(pool: PgPool) 
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(stored.size, ComputerSize::Standard);
     assert_eq!(
         stored.resources,
         ComputerResources {
@@ -617,10 +671,8 @@ async fn capacity_counts_recorded_resources_independently_of_size(pool: PgPool) 
         }
     );
     assert_eq!(stored.catalog_entry.as_str(), "standard@2026-11");
-    assert_eq!(
-        sold_out(&repo).await,
-        vec![ComputerSize::Large, ComputerSize::Xl]
-    );
+    assert!(!sold_out(&repo, 1).await);
+    assert!(sold_out(&repo, 2).await);
     reserve(&repo, standard(51)).await;
     assert!(matches!(
         repo.reserve(standard(52), now(), now() + Duration::minutes(15))
@@ -695,6 +747,9 @@ async fn deleting_the_buyer_keeps_computers_and_reservations(pool: PgPool) {
 mod enrollment;
 
 mod capacity;
+mod image_upgrades;
+mod moves;
+mod runtime_updates;
 mod waiting;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -706,15 +761,7 @@ async fn fleet_attachment_tracks_host_heartbeat_freshness(pool: PgPool) {
         repo.attachment(now()).await.unwrap(),
         FleetAttachment::Detached
     );
-    let host = repo
-        .register_host(HostRegistration {
-            name: "heartbeat-test".to_owned(),
-            memory_gb: 32,
-            reserve_gb: 8,
-            oversell_factor: 2,
-        })
-        .await
-        .unwrap();
+    let host = host(&repo, "heartbeat-test", 32, 8, 2).await;
     assert_eq!(
         repo.attachment(Utc::now()).await.unwrap(),
         FleetAttachment::Attached
@@ -757,21 +804,21 @@ async fn awake_computers_are_those_awake_with_a_harness(pool: PgPool) {
             ('00000000-0000-7000-8000-0000000000a2', 'Asleep', 'macro|owner@example.com',
                 'macro|owner@example.com', '00000000-0000-7000-8000-0000000000c2');
         INSERT INTO hosted_runtime
-            (id, team_id, name, size, vcpus, memory_gib, disk_gib, catalog_entry, state,
+            (id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry, state,
              created_by, price_id, purchase_key, host_id, awake, harness_id)
         VALUES
             ('00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-0000000000aa',
-                'Awake', 'standard', 4, 8, 100, 'standard@2026-11', '{}',
+                'Awake', 4, 8, 100, 'standard@2026-11', '{}',
                 'macro|owner@example.com', 'price_standard', 'buy-1',
                 '00000000-0000-7000-8000-00000000b0b0', true,
                 '00000000-0000-7000-8000-0000000000a1'),
             ('00000000-0000-7000-8000-0000000000c2', '00000000-0000-7000-8000-0000000000aa',
-                'Asleep', 'standard', 4, 8, 100, 'standard@2026-11', '{}',
+                'Asleep', 4, 8, 100, 'standard@2026-11', '{}',
                 'macro|owner@example.com', 'price_standard', 'buy-2',
                 '00000000-0000-7000-8000-00000000b0b0', false,
                 '00000000-0000-7000-8000-0000000000a2'),
             ('00000000-0000-7000-8000-0000000000c3', '00000000-0000-7000-8000-0000000000aa',
-                'Unenrolled', 'standard', 4, 8, 100, 'standard@2026-11', '{}',
+                'Unenrolled', 4, 8, 100, 'standard@2026-11', '{}',
                 'macro|owner@example.com', 'price_standard', 'buy-3',
                 '00000000-0000-7000-8000-00000000b0b0', true, NULL);
         "#,

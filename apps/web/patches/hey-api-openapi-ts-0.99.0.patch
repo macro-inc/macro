@@ -1,0 +1,66 @@
+diff --git a/node_modules/@hey-api/openapi-ts/.bun-tag-32c96cc125ea837 b/.bun-tag-32c96cc125ea837
+new file mode 100644
+index 0000000000000000000000000000000000000000..e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+diff --git a/dist/clients/core/serverSentEvents.ts b/dist/clients/core/serverSentEvents.ts
+index 16c6fbb780a3a399ac7d882e405bd24c82e57c7d..087978f091e9ee0e4b19189da219d4d8c04ab31c 100644
+--- a/dist/clients/core/serverSentEvents.ts
++++ b/dist/clients/core/serverSentEvents.ts
+@@ -140,7 +140,9 @@
+ 
+         const abortHandler = () => {
+           try {
+-            reader.cancel();
++            // An aborted fetch has already errored the body, so cancel()
++            // rejects with the abort: expected, never an unhandled rejection.
++            reader.cancel().catch(() => {});
+           } catch {
+             // noop
+           }
+@@ -201,6 +203,11 @@
+                 }
+               }
+ 
++              // An event arrived, so the connection works: a later failure
++              // backs off from the first delay again. Not on the response
++              // alone, or a stream that ends at once would retry every 3 s.
++              attempt = 1;
++
+               onSseEvent?.({
+                 data,
+                 event: eventName,
+@@ -218,6 +225,9 @@
+           reader.releaseLock();
+         }
+ 
++        // The server ended the stream (a restart, a deploy). Like EventSource,
++        // reconnect unless the caller stopped it: through the retry below.
++        if (!signal.aborted) throw new Error('SSE stream ended by the server');
+         break; // exit loop on normal completion
+       } catch (error) {
+         // connection failed or aborted; retry after delay
+diff --git a/dist/init-D6Y8JFUS.mjs b/dist/init-D6Y8JFUS.mjs
+index 8a1c4f9..a1cb477 100644
+--- a/dist/init-D6Y8JFUS.mjs
++++ b/dist/init-D6Y8JFUS.mjs
+@@ -5,7 +5,7 @@ import colors from "ansi-colors";
+ import path from "node:path";
+ import { fileURLToPath } from "node:url";
+ import fs from "node:fs";
+-import ts from "typescript";
++import ts from "typescript6";
+ import { parseTsconfig } from "get-tsconfig";
+ //#region src/config/expand.ts
+ function expandToJobs(configs) {
+diff --git a/dist/index.d.mts b/dist/index.d.mts
+index f2ca291..f73b4e0 100644
+--- a/dist/index.d.mts
++++ b/dist/index.d.mts
+@@ -2,7 +2,7 @@ import { n as UserConfig } from "./types-DH7EVLYi.mjs";
+ import { t as plugins_d_exports } from "./plugins.mjs";
+ import { AnalysisContext, BindingKind, ExportModule, File, FromRef, ImportModule, Language, Logger, Node, NodeName, NodeNameSanitizer, NodeRelationship, NodeScope, ProjectMeta, Ref, RenderContext, Renderer, Symbol } from "@hey-api/codegen-core";
+ import { AnyPluginName, BaseOutput, Casing, Coercer, CoercerMap, ConfigTable, Context, DefinePlugin, DefinePlugin as DefinePlugin$1, FeatureToggle, IR, IR as IR$1, NameTransformer, NamingConfig, NamingOptions, NamingRule, OpenApi, OpenApiMetaObject, OpenApiOperationObject, OpenApiParameterObject, OpenApiRequestBodyObject, OpenApiResponseObject, OpenApiSchemaObject, OperationPath, OperationPathStrategy, OperationStrategy, OperationsStrategy, Plugin, Plugin as Plugin$1, PluginConfigMap, PluginContext, PluginInstance, PluginInstance as PluginInstance$1, PluginNames, RequestSchemaContext, ResolvedRequestValidatorLayer, SchemaVisitorContext, SchemaWithType, TableDirectives, Walker, applyNaming, coerce, defaultPaginationKeywords, defineConfig as defineConfigTable, definePluginConfig, toCase, utils } from "@hey-api/shared";
+-import ts from "typescript";
++import ts from "typescript6";
+ import { AnyString, LazyOrAsync, MaybeArray, MaybeFunc } from "@hey-api/types";
+ import { HttpClient, HttpErrorResponse, HttpHeaders, HttpRequest, HttpResponse } from "@angular/common/http";
+ import { Injector } from "@angular/core";

@@ -17,6 +17,10 @@ fn comped(phase: Phase) -> ComputerState {
         capacity_wait: None,
         retried_by_team: false,
         failure: None,
+        awaiting_agent: false,
+        first_start_failures: 0,
+        agent_handed_over: false,
+        refund: None,
     }
 }
 

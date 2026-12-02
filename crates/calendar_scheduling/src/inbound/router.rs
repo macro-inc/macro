@@ -19,6 +19,7 @@ use macro_authorization::{
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use tracing::Instrument;
 use uuid::Uuid;
 
 /// Scheduling service and authentication state.
@@ -48,7 +49,7 @@ impl<R, C, D, A> RouterState<R, C, D, A> {
 /// Scheduling API mounted beneath `/calendar/scheduling`.
 pub fn router<
     R: Repository,
-    C: Calendars,
+    C: Calendars + BookingAccounts,
     D: Directory,
     A: MacroAuthorizationService,
     T: Send + Sync + 'static,
@@ -226,6 +227,7 @@ impl IntoResponse for ApiError {
             Error::Conflict => StatusCode::CONFLICT,
             Error::Invalid(_) => StatusCode::BAD_REQUEST,
             Error::CalendarUnavailable | Error::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Error::CalendarRejected => StatusCode::UNPROCESSABLE_ENTITY,
         };
         let mut response = (
             status,
@@ -257,7 +259,12 @@ pub async fn settings<R: Repository, C: Calendars, D: Directory, A: MacroAuthori
 }
 /// Save booking settings at the revision they were read with.
 #[utoipa::path(put, path = "/scheduling/settings", operation_id = "save_booking_settings", params(Scope), request_body = Profile, responses((status = 200, body = ProfileResponse), (status = 400), (status = 403), (status = 409)), tag = "scheduling")]
-pub async fn save<R: Repository, C: Calendars, D: Directory, A: MacroAuthorizationService>(
+pub async fn save<
+    R: Repository,
+    C: Calendars + BookingAccounts,
+    D: Directory,
+    A: MacroAuthorizationService,
+>(
     State(s): State<RouterState<R, C, D, A>>,
     user: MacroAuthorizationExtractor<A, UserOrInternal>,
     Query(q): Query<Scope>,
@@ -315,11 +322,9 @@ async fn approve<R: Repository, C: Calendars, D: Directory, A: MacroAuthorizatio
     user: MacroAuthorizationExtractor<A, UserOrInternal>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<BookingResponse>, ApiError> {
+    let user = user.authorization.user.macro_user_id.as_ref().to_owned();
     Ok(Json(BookingResponse {
-        booking: s
-            .service
-            .approve(user.authorization.user.macro_user_id.as_ref(), id)
-            .await?,
+        booking: to_completion(async move { s.service.approve(&user, id).await }).await?,
     }))
 }
 async fn cancel<R: Repository, C: Calendars, D: Directory, A: MacroAuthorizationService>(
@@ -327,14 +332,9 @@ async fn cancel<R: Repository, C: Calendars, D: Directory, A: MacroAuthorization
     user: MacroAuthorizationExtractor<A, UserOrInternal>,
     Path(id): Path<Uuid>,
 ) -> Result<Json<BookingResponse>, ApiError> {
+    let user = user.authorization.user.macro_user_id.as_ref().to_owned();
     Ok(Json(BookingResponse {
-        booking: s
-            .service
-            .cancel(
-                id,
-                None,
-                Some(user.authorization.user.macro_user_id.as_ref()),
-            )
+        booking: to_completion(async move { s.service.cancel(id, None, Some(&user)).await })
             .await?,
     }))
 }
@@ -368,9 +368,9 @@ async fn book<R: Repository, C: Calendars, D: Directory, A: MacroAuthorizationSe
     Path((profile, event)): Path<(Uuid, Uuid)>,
     Json(request): Json<BookingRequest>,
 ) -> Result<Json<ReceiptResponse>, ApiError> {
-    let r = s.service.book(profile, event, request).await?;
+    let r = to_completion(async move { s.service.book(profile, event, request).await }).await?;
     Ok(Json(ReceiptResponse {
-        booking: r.booking,
+        booking: for_booker(r.booking),
         token: r.token,
         schedule_time_zone: r.schedule.time_zone,
     }))
@@ -382,7 +382,7 @@ async fn receipt<R: Repository, C: Calendars, D: Directory, A: MacroAuthorizatio
 ) -> Result<Json<ReceiptResponse>, ApiError> {
     let r = s.service.receipt(id, booking_token(&headers)?).await?;
     Ok(Json(ReceiptResponse {
-        booking: r.booking,
+        booking: for_booker(r.booking),
         token: r.token,
         schedule_time_zone: r.schedule.time_zone,
     }))
@@ -392,9 +392,21 @@ async fn cancel_public<R: Repository, C: Calendars, D: Directory, A: MacroAuthor
     Path(id): Path<Uuid>,
     Json(q): Json<Token>,
 ) -> Result<Json<BookingResponse>, ApiError> {
+    let booking =
+        to_completion(async move { s.service.cancel(id, Some(q.token), None).await }).await?;
     Ok(Json(BookingResponse {
-        booking: s.service.cancel(id, Some(q.token), None).await?,
+        booking: for_booker(booking),
     }))
+}
+
+/// A booking as its booker sees it, without the hosts: a Macro user identity
+/// carries the host's sign-in address, which a link booking on another
+/// connected account must not reveal.
+fn for_booker(booking: Booking) -> Booking {
+    Booking {
+        hosts: Vec::new(),
+        ..booking
+    }
 }
 
 async fn replacement_slots<
@@ -420,9 +432,10 @@ async fn reschedule<R: Repository, C: Calendars, D: Directory, A: MacroAuthoriza
     Path(id): Path<Uuid>,
     Json(q): Json<RescheduleRequest>,
 ) -> Result<Json<ReceiptResponse>, ApiError> {
-    let r = s.service.reschedule(id, q.token, q.starts_at).await?;
+    let r =
+        to_completion(async move { s.service.reschedule(id, q.token, q.starts_at).await }).await?;
     Ok(Json(ReceiptResponse {
-        booking: r.booking,
+        booking: for_booker(r.booking),
         token: r.token,
         schedule_time_zone: r.schedule.time_zone,
     }))
@@ -465,17 +478,16 @@ pub async fn insights<R: Repository, C: Calendars, D: Directory, A: MacroAuthori
     ))
 }
 /// Approve, cancel, record attendance for, or reschedule one booking.
-#[utoipa::path(post, path = "/scheduling/bookings/{id}/change", operation_id = "change_booking", params(("id" = Uuid, Path, description = "Booking identity")), request_body = BookingChange, responses((status = 200, body = BookingResponse), (status = 400), (status = 403), (status = 404), (status = 409)), tag = "scheduling")]
+#[utoipa::path(post, path = "/scheduling/bookings/{id}/change", operation_id = "change_booking", params(("id" = Uuid, Path, description = "Booking identity")), request_body = BookingChange, responses((status = 200, body = BookingResponse), (status = 400), (status = 403), (status = 404), (status = 409), (status = 422, description = "The host's calendar refused the reschedule; the booking keeps its original time")), tag = "scheduling")]
 pub async fn change<R: Repository, C: Calendars, D: Directory, A: MacroAuthorizationService>(
     State(s): State<RouterState<R, C, D, A>>,
     user: MacroAuthorizationExtractor<A, UserOrInternal>,
     Path(id): Path<Uuid>,
     Json(change): Json<BookingChange>,
 ) -> Result<Json<BookingResponse>, ApiError> {
+    let user = user.authorization.user.macro_user_id.as_ref().to_owned();
     Ok(Json(BookingResponse {
-        booking: s
-            .service
-            .change_booking(user.authorization.user.macro_user_id.as_ref(), id, change)
+        booking: to_completion(async move { s.service.change_booking(&user, id, change).await })
             .await?,
     }))
 }
@@ -501,7 +513,12 @@ pub async fn host_slots<R: Repository, C: Calendars, D: Directory, A: MacroAutho
 
 /// List and search booking links with their full drafts and reusable schedules.
 #[utoipa::path(get, path = "/scheduling/links", operation_id = "list_booking_links", params(LinkSearch), responses((status = 200, body = BookingLinkListing), (status = 403)), tag = "scheduling")]
-pub async fn list_links<R: Repository, C: Calendars, D: Directory, A: MacroAuthorizationService>(
+pub async fn list_links<
+    R: Repository,
+    C: Calendars + BookingAccounts,
+    D: Directory,
+    A: MacroAuthorizationService,
+>(
     State(s): State<RouterState<R, C, D, A>>,
     user: MacroAuthorizationExtractor<A, UserOrInternal>,
     Query(q): Query<LinkSearch>,
@@ -521,7 +538,7 @@ pub async fn list_links<R: Repository, C: Calendars, D: Directory, A: MacroAutho
 #[utoipa::path(post, path = "/scheduling/links", operation_id = "create_booking_link", params(Scope), request_body = CreateBookingLinkRequest, responses((status = 200, body = BookingLink), (status = 400), (status = 403), (status = 409)), tag = "scheduling")]
 pub async fn create_link<
     R: Repository,
-    C: Calendars,
+    C: Calendars + BookingAccounts,
     D: Directory,
     A: MacroAuthorizationService,
 >(
@@ -544,7 +561,12 @@ pub async fn create_link<
 
 /// Replace one booking link's configuration at the profile revision it was read with.
 #[utoipa::path(put, path = "/scheduling/links/{id}", operation_id = "edit_booking_link", params(("id" = Uuid, Path, description = "Booking link (event type) identity"), Scope), request_body = EditBookingLinkRequest, responses((status = 200, body = BookingLink), (status = 400), (status = 403), (status = 404), (status = 409)), tag = "scheduling")]
-pub async fn edit_link<R: Repository, C: Calendars, D: Directory, A: MacroAuthorizationService>(
+pub async fn edit_link<
+    R: Repository,
+    C: Calendars + BookingAccounts,
+    D: Directory,
+    A: MacroAuthorizationService,
+>(
     State(s): State<RouterState<R, C, D, A>>,
     user: MacroAuthorizationExtractor<A, UserOrInternal>,
     Path(id): Path<Uuid>,
@@ -573,6 +595,26 @@ fn require_confirmation(confirmation: &str) -> Result<(), ApiError> {
         )));
     }
     Ok(())
+}
+
+/// Run a booking change on its own task and wait for it. A change reserves
+/// the time or records its intent, then writes the host's calendar; if the
+/// caller hangs up between the two (a dropped connection, a closed tab), the
+/// server would drop the request and leave the booking processing until
+/// recovery picks it up minutes later. On its own task the change finishes
+/// and is saved whatever happens to the request, so a retry of the same
+/// request, or the receipt, finds it done.
+async fn to_completion<T: Send + 'static>(
+    change: impl Future<Output = Result<T, Error>> + Send + 'static,
+) -> Result<T, ApiError> {
+    let task = agent_correlation::context::capture(change).in_current_span();
+    match tokio::spawn(task).await {
+        Ok(result) => Ok(result?),
+        Err(error) => {
+            tracing::error!(error = ?error, "scheduling booking change task did not finish");
+            Err(ApiError(Error::Unavailable))
+        }
+    }
 }
 
 fn booking_token(headers: &HeaderMap) -> Result<Uuid, ApiError> {

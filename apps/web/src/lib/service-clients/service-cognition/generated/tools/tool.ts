@@ -9,6 +9,10 @@ import * as schemas from './schemas';
 import type * as types from './types';
 
 type ToolParserMap = {
+  AddCompanyDomain: {
+    call: types.AddCompanyDomain;
+    response: types.CompanyDomainsResponse;
+  };
   AddSharedCalendarEvent: {
     call: types.AddSharedCalendarEvent;
     response: types.ToolCalendarEvent;
@@ -239,6 +243,22 @@ type ToolParserMap = {
     call: types.ImportCompaniesCsv;
     response: types.ImportCompaniesCsvResponse;
   };
+  ImportFromAsana: {
+    call: types.ImportFromAsana;
+    response: types.TrackerImportResponse;
+  };
+  ImportFromAttio: {
+    call: types.ImportFromAttio;
+    response: types.AttioImportResponse;
+  };
+  ImportFromClickup: {
+    call: types.ImportFromClickup;
+    response: types.TrackerImportResponse;
+  };
+  ImportFromHubspot: {
+    call: types.ImportFromHubspot;
+    response: types.HubspotImportResponse;
+  };
   ImportFromJira: {
     call: types.ImportFromJira;
     response: types.TrackerImportResponse;
@@ -325,6 +345,7 @@ type ToolParserMap = {
     response: types.ListTeamMembersResponse;
   };
   LoadTools: { call: types.LoadTools; response: types.LoadToolsResponse };
+  LogTime: { call: types.LogTime; response: types.LogTimeResponse };
   ManageAgentSession: {
     call: types.ManageAgentSession;
     response: types.SessionActionResult;
@@ -345,6 +366,10 @@ type ToolParserMap = {
     call: types.MarkNotificationsSeen;
     response: types.MarkNotificationsResponse;
   };
+  MergeRecords: {
+    call: types.MergeRecords;
+    response: types.MergeRecordsResponse;
+  };
   MoveToProject: {
     call: types.MoveToProject;
     response: types.MoveToProjectResponse;
@@ -358,6 +383,10 @@ type ToolParserMap = {
   OpenDirectMessage: {
     call: types.OpenDirectMessage;
     response: types.OpenDirectMessageResponse;
+  };
+  PreviewMerge: {
+    call: types.PreviewMerge;
+    response: types.PreviewMergeResponse;
   };
   QueryDatabase: {
     call: types.QueryDatabase;
@@ -446,9 +475,17 @@ type ToolParserMap = {
     response: types.SpreadsheetResponse;
   };
   ReadThread: { call: types.ReadThread; response: types.ReadResponse };
+  ReadTimeEntries: {
+    call: types.ReadTimeEntries;
+    response: types.ReadTimeEntriesResponse;
+  };
   ReadWordDocument: {
     call: types.ReadWordDocument;
     response: types.WordDocumentResponse;
+  };
+  RemoveCompanyDomain: {
+    call: types.RemoveCompanyDomain;
+    response: types.CompanyDomainsResponse;
   };
   RemoveFromPipeline: {
     call: types.RemoveFromPipeline;
@@ -561,6 +598,10 @@ type ToolParserMap = {
 };
 
 const toolParserMap = {
+  AddCompanyDomain: {
+    call: schemas.AddCompanyDomain,
+    response: schemas.CompanyDomainsResponse,
+  },
   AddSharedCalendarEvent: {
     call: schemas.AddSharedCalendarEvent,
     response: schemas.ToolCalendarEvent,
@@ -806,6 +847,22 @@ const toolParserMap = {
     call: schemas.ImportCompaniesCsv,
     response: schemas.ImportCompaniesCsvResponse,
   },
+  ImportFromAsana: {
+    call: schemas.ImportFromAsana,
+    response: schemas.TrackerImportResponse,
+  },
+  ImportFromAttio: {
+    call: schemas.ImportFromAttio,
+    response: schemas.AttioImportResponse,
+  },
+  ImportFromClickup: {
+    call: schemas.ImportFromClickup,
+    response: schemas.TrackerImportResponse,
+  },
+  ImportFromHubspot: {
+    call: schemas.ImportFromHubspot,
+    response: schemas.HubspotImportResponse,
+  },
   ImportFromJira: {
     call: schemas.ImportFromJira,
     response: schemas.TrackerImportResponse,
@@ -907,6 +964,7 @@ const toolParserMap = {
     response: schemas.ListTeamMembersResponse,
   },
   LoadTools: { call: schemas.LoadTools, response: schemas.LoadToolsResponse },
+  LogTime: { call: schemas.LogTime, response: schemas.LogTimeResponse },
   ManageAgentSession: {
     call: schemas.ManageAgentSession,
     response: schemas.SessionActionResult,
@@ -927,6 +985,10 @@ const toolParserMap = {
     call: schemas.MarkNotificationsSeen,
     response: schemas.MarkNotificationsResponse,
   },
+  MergeRecords: {
+    call: schemas.MergeRecords,
+    response: schemas.MergeRecordsResponse,
+  },
   MoveToProject: {
     call: schemas.MoveToProject,
     response: schemas.MoveToProjectResponse,
@@ -946,6 +1008,10 @@ const toolParserMap = {
   OpenDirectMessage: {
     call: schemas.OpenDirectMessage,
     response: schemas.OpenDirectMessageResponse,
+  },
+  PreviewMerge: {
+    call: schemas.PreviewMerge,
+    response: schemas.PreviewMergeResponse,
   },
   QueryDatabase: {
     call: schemas.QueryDatabase,
@@ -1046,9 +1112,17 @@ const toolParserMap = {
     response: schemas.SpreadsheetResponse,
   },
   ReadThread: { call: schemas.ReadThread, response: schemas.ReadResponse },
+  ReadTimeEntries: {
+    call: schemas.ReadTimeEntries,
+    response: schemas.ReadTimeEntriesResponse,
+  },
   ReadWordDocument: {
     call: schemas.ReadWordDocument,
     response: schemas.WordDocumentResponse,
+  },
+  RemoveCompanyDomain: {
+    call: schemas.RemoveCompanyDomain,
+    response: schemas.CompanyDomainsResponse,
   },
   RemoveFromPipeline: {
     call: schemas.RemoveFromPipeline,
@@ -1187,6 +1261,10 @@ type NamedRawTool = {
 };
 
 type ToolDataMap = {
+  AddCompanyDomain: {
+    call: types.AddCompanyDomain;
+    response: types.CompanyDomainsResponse;
+  };
   AddSharedCalendarEvent: {
     call: types.AddSharedCalendarEvent;
     response: types.ToolCalendarEvent;
@@ -1417,6 +1495,22 @@ type ToolDataMap = {
     call: types.ImportCompaniesCsv;
     response: types.ImportCompaniesCsvResponse;
   };
+  ImportFromAsana: {
+    call: types.ImportFromAsana;
+    response: types.TrackerImportResponse;
+  };
+  ImportFromAttio: {
+    call: types.ImportFromAttio;
+    response: types.AttioImportResponse;
+  };
+  ImportFromClickup: {
+    call: types.ImportFromClickup;
+    response: types.TrackerImportResponse;
+  };
+  ImportFromHubspot: {
+    call: types.ImportFromHubspot;
+    response: types.HubspotImportResponse;
+  };
   ImportFromJira: {
     call: types.ImportFromJira;
     response: types.TrackerImportResponse;
@@ -1503,6 +1597,7 @@ type ToolDataMap = {
     response: types.ListTeamMembersResponse;
   };
   LoadTools: { call: types.LoadTools; response: types.LoadToolsResponse };
+  LogTime: { call: types.LogTime; response: types.LogTimeResponse };
   ManageAgentSession: {
     call: types.ManageAgentSession;
     response: types.SessionActionResult;
@@ -1523,6 +1618,10 @@ type ToolDataMap = {
     call: types.MarkNotificationsSeen;
     response: types.MarkNotificationsResponse;
   };
+  MergeRecords: {
+    call: types.MergeRecords;
+    response: types.MergeRecordsResponse;
+  };
   MoveToProject: {
     call: types.MoveToProject;
     response: types.MoveToProjectResponse;
@@ -1536,6 +1635,10 @@ type ToolDataMap = {
   OpenDirectMessage: {
     call: types.OpenDirectMessage;
     response: types.OpenDirectMessageResponse;
+  };
+  PreviewMerge: {
+    call: types.PreviewMerge;
+    response: types.PreviewMergeResponse;
   };
   QueryDatabase: {
     call: types.QueryDatabase;
@@ -1624,9 +1727,17 @@ type ToolDataMap = {
     response: types.SpreadsheetResponse;
   };
   ReadThread: { call: types.ReadThread; response: types.ReadResponse };
+  ReadTimeEntries: {
+    call: types.ReadTimeEntries;
+    response: types.ReadTimeEntriesResponse;
+  };
   ReadWordDocument: {
     call: types.ReadWordDocument;
     response: types.WordDocumentResponse;
+  };
+  RemoveCompanyDomain: {
+    call: types.RemoveCompanyDomain;
+    response: types.CompanyDomainsResponse;
   };
   RemoveFromPipeline: {
     call: types.RemoveFromPipeline;

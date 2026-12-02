@@ -109,6 +109,8 @@ export function DriveList() {
       activeTab: 'all',
     });
 
+  const restoreListFocus = () => grid()?.focus();
+
   const actionState = toEntityActionListState({
     controller: list,
 
@@ -120,6 +122,8 @@ export function DriveList() {
 
       grid()?.focus();
     },
+
+    restoreFocus: restoreListFocus,
   });
 
   async function loadMore() {
@@ -195,7 +199,7 @@ export function DriveList() {
 
     focusedEntity: () => list.focus.item()?.entity,
 
-    restoreFocus: () => grid()?.focus(),
+    restoreFocus: restoreListFocus,
 
     viewContext: actionContext,
     splitHandle: panel.handle,
@@ -383,6 +387,10 @@ export function DriveList() {
                 >
                   {/* Outside the virtualized rows, so list focus skips it. */}
                   <div ref={setListStart}>
+                    <div
+                      aria-hidden
+                      class="h-0 touch:h-(--mobile-content-inset-top)"
+                    />
                     <Show when={state.value().location.kind === 'tab'}>
                       <TutorialRow tutorial="drive" />
                     </Show>

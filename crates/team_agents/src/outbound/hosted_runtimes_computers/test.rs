@@ -7,6 +7,7 @@ fn an_attached_computer_maps_to_the_agents_state() {
     for (kind, state) in [
         (ComputerStatusKind::SettingUp, ComputerState::SettingUp),
         (ComputerStatusKind::Ready, ComputerState::Ready),
+        (ComputerStatusKind::Unhealthy, ComputerState::Unhealthy),
         (
             ComputerStatusKind::WaitingForCapacity,
             ComputerState::Paused,
@@ -20,7 +21,7 @@ fn an_attached_computer_maps_to_the_agents_state() {
         (ComputerStatusKind::Purchasing, ComputerState::Purchasing),
     ] {
         assert_eq!(
-            computer_state(kind, FleetAttachment::Attached),
+            computer_state(kind, FleetAttachment::Attached, false),
             state,
             "{kind:?}"
         );
@@ -30,15 +31,19 @@ fn an_attached_computer_maps_to_the_agents_state() {
 #[test]
 fn without_a_fleet_a_live_computer_is_paused_but_terminal_ones_stay() {
     assert_eq!(
-        computer_state(ComputerStatusKind::Ready, FleetAttachment::Detached),
+        computer_state(ComputerStatusKind::Ready, FleetAttachment::Detached, true),
         ComputerState::Paused
     );
     assert_eq!(
-        computer_state(ComputerStatusKind::Failed, FleetAttachment::Detached),
+        computer_state(ComputerStatusKind::Failed, FleetAttachment::Detached, false),
         ComputerState::Failed
     );
     assert_eq!(
-        computer_state(ComputerStatusKind::Released, FleetAttachment::Detached),
+        computer_state(
+            ComputerStatusKind::Released,
+            FleetAttachment::Detached,
+            false
+        ),
         ComputerState::Released
     );
 }
@@ -65,4 +70,30 @@ fn a_purchase_still_confirming_lists_as_purchasing() {
         ComputerState::Purchasing
     );
     assert!(roster_error(ComputerError::NotFound).is_err());
+}
+
+#[test]
+fn no_room_is_its_own_refusal() {
+    assert!(matches!(
+        purchase_error(ComputerError::SoldOut),
+        TeamAgentError::NoRoom
+    ));
+}
+
+#[test]
+fn a_declined_card_is_its_own_refusal() {
+    assert!(matches!(
+        purchase_error(ComputerError::Billing(
+            hosted_runtimes::domain::ports::BillingError::PaymentFailed
+        )),
+        TeamAgentError::PaymentDeclined
+    ));
+}
+
+#[test]
+fn an_up_computer_waiting_on_its_agent_says_so() {
+    assert_eq!(
+        computer_state(ComputerStatusKind::Ready, FleetAttachment::Attached, true),
+        ComputerState::AwaitingAgent
+    );
 }

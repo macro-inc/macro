@@ -22,6 +22,21 @@ Expected shape today: a `web-app` CLIENT span (`http POST /dss/...`, attributes 
 Secondary key: the HTTP response header `x-request-id` equals the server span's `request.id`
 attribute.
 
+## VNC viewer attempts
+
+Find `computer.screen.connect` by `screen.journey.id` and compare
+`screen.connect_generation` across reconnects. The browser's `screen.attempt`
+retains the retry counter used for backoff. The span records `screen.terminal_stage`
+and `screen.close_reason` once, at the first decoded frame or when setup ends.
+Use the ticket trace to find the corresponding `computer.screen.session` relay
+span. Its `screen.relay.stage` and `screen.relay.close_reason` identify guest
+or socket failures. An `aborted` relay stopped before its task recorded an
+ordinary end. `screen.bytes_written` counts binary bytes after a
+successful socket write. The `computer.screen.tunnel` child identifies the
+guest image and the relay or input role. The session's
+`macrod.connection.epoch` identifies a runtime connection observed on that
+harness replica.
+
 ## Finding traces without a reqid (TraceQL)
 
 - Discover services: `tempo_get-attribute-values` on `resource.service.name`.
@@ -145,7 +160,7 @@ trace:
 | `share.target` | One recipient or channel: finding its channel, sending its message, and granting access. |
 | `share.find_channel` | Finding or creating the direct message or group for people, around `http POST /dss/channels/get_or_create_dm` or `get_or_create_private`. |
 | `share.send_message` | One message, around `http POST /dss/messages/channel/<channel.id>`. |
-| `http …` under `share.target` | One channel access grant, such as `http PATCH /dss/documents/<id>`. With `enable-graphql-soup` on, a grant for a document, folder, chat, or email thread is an `entity.update_share_policy` span (`entity.type`, `entity.id`) around the `UpdateEntitySharePolicies` mutation instead. |
+| `http …` under `share.target` | One channel access grant, such as `http PATCH /dss/documents/<id>`. A grant for a document, folder, chat, or email thread is an `entity.update_share_policy` span (`entity.type`, `entity.id`) around the `UpdateEntitySharePolicies` mutation instead. |
 
 Each `http …` span continues into the backend trace. The root records
 `share.location` (`bulk_share`), `entity.ids`, the `share.items` and `share.targets` counts,
@@ -202,6 +217,74 @@ trace covers an email event from its Kafka publish to the browser's read:
 | `connection_gateway.websocket_send` | The frame leaving the gateway. |
 | `email.focus.refresh` | The browser's read after a push, joined through the push's `traceparent`. A read after a reconnect starts its own trace. `email.focus.threads` is the list's size. |
 
+Backfills have their own traces. Every minute `email_focus.enrollment_scan`
+reads each connected inbox's place in the rollout (`inboxes`, `enrolled`,
+`unknown`). An enrolled inbox the worker hasn't filled since it started gets
+`email_focus.backfill` (`link_id`, `candidates`, `classified`,
+`stopped_early`) twice: its last 3 days, then the window, with a
+`classify_thread` child per thread (its mail reads, `jev.evaluate` and `save`). The log line
+"focus backfill pass finished" carries `pass`, `waited_secs` (found to started),
+`took_secs` and `since_found_secs`, the time from being found to the pass's end.
+
+The rollout's numbers are CloudWatch metrics, not spans: the worker publishes
+`Macro/EmailFocus` once a minute under `email_focus.metrics_publish`, whose log
+line "focus usage this minute" carries that minute's tokens and dollars. The
+**Email Focus rollout** Grafana dashboard draws them; see
+[the runbook](../runbooks/email-focus.md).
+
+## Email thread opens
+
+An open thread, from Mail, a reference in a message or a link, is the routed
+view's flow (`view.mail-thread` in Mail). Its `email.thread` phase lasts until
+the first page of messages loads. Inside it, `email.thread.identity` is the wait
+for the local cache to say whether the route is an unsynced local draft; the
+thread request starts only after that answer. Both carry `email.thread_id`.
+
+When the cache has not answered within a second, or the lookup fails, the
+thread is read from the server without storing the answer, and an
+always-exported `email.thread.identity_fallback` span records
+`email.thread_id`, `email.thread.identity_fallback_reason` (`timeout` or
+`error`) and `email.thread.identity_wait_ms`. Search Tempo for
+`{ name="email.thread.identity_fallback" }` to find opens a slow or stalled
+cache held up. The span joins the view's trace when that trace is sampled, and
+starts its own otherwise.
+
+## Contact searches
+
+Contact pickers read directory pages as they scroll, and read on by themselves
+past pages that list nothing new. Search for `{ name="contacts.search" }`
+(Datadog `resource_name:contacts.search`). One span covers one search, from its
+first page read to the page that ended it, with each `contacts.read_window`
+read as a child; server reads continue into the `contacts.graphql.page` span of
+`cloud-storage-service`.
+
+`contacts.search` records `contacts.mode`, `contacts.query_length`,
+`contacts.source` (`cache` or `server`, from the first page), `contacts.pages`,
+`contacts.server_pages`, `contacts.server_ms` (time in server reads),
+`contacts.failed_pages`, `contacts.empty_pages` (pages that listed no new
+eligible row), `contacts.max_empty_run` and `contacts.max_empty_run_ms` (the
+longest run of them), `contacts.listed`, `contacts.elapsed_ms`,
+`contacts.reached_end`, and `contacts.outcome` (`end`, `bound` at 500 rows,
+`changed` for a new query, `closed`). The span ends when its last page lands, so
+time a picker stays open afterwards is not counted. Reading the same input again
+after a search ended, as a reopened picker or a re-read after a contact change
+does, starts a new span with `contacts.repeat` true. Never add the query text.
+
+A `contacts.read_window` answered by the server (`contacts.source` `server`,
+a tab without a usable local cache) has a `contacts.read_server_window` child.
+On the first page of a typed search it has up to two more, read in parallel:
+`contacts.read_server_exact`, the server's exact-name search (never for text
+that holds an `@`), and `contacts.read_server_named`, the lookup by ID of the
+viewer's teammates or of the one person a whole typed address identifies. Each
+has its own `graphql.transport` request, with one exception: a teammate lookup
+equal to one still in flight, as the previous keystroke's is, shares that
+request, so its span has none under it and the request sits in the trace of the
+search that started it. The window records `contacts.named_exact_count` and
+`contacts.named_word_start_count`, how many of the listed people the text
+names, `contacts.named_failed` when one of the extra reads failed, and
+`contacts.named_late` when one had not answered within its budget; either way
+the page was listed without the people that read would have added.
+
 ## Agent sessions
 
 A session's lifetime is reconstructable from these spans. All of them carry
@@ -246,6 +329,36 @@ prompt passes them:
 | `recovering a run started elsewhere` | the Cursor service | A mirror or a pre-prompt backfill is about to follow a cursor.com run; `cursor.run.still_running=true` means it will hold the turn gate until that run ends. `finished recovering …` closes it with `elapsed_ms`. |
 | `waiting for the turn gate behind a mirror …` / `acquired the turn gate` / `stopped while waiting …` / `gave up waiting for the turn gate` | the Cursor service, inside `agent.turn` | The prompt is parked behind that mirror, and how the wait ended. |
 
+## Streamed cache sync
+
+One sync is one `cache.sync_session` (a UUID) on the app's
+`graphql_cache.sync.pass` and `graphql_cache.sync.stream` spans, and the same
+value as `sync.session` (with `sync.stream_index` and `sync.client`) on the
+server's `soup.sync_stream` span, which every stream's request also reaches by
+`traceparent`. Each stream is its own trace: app stream span →
+`soup.sync_stream` → one `soup.sync_stream.page` per page → its
+`graphql.execute` (resource `graphql.sync_stream.<operation>`) and, for a
+lane-list statement, `soup.lane_list.fetch`.
+
+- A sync that gave way to paging: `graphql_cache.sync.pass` with
+  `cache.sync_outcome:fallback` and `cache.sync_fallback_reason`; the paged run
+  that follows is `graphql_cache.backfill.run` with
+  `cache.sync_mode:paged_fallback`. Compare flag on and off by
+  `cache.sync_mode` (`streamed`, `paged`, `paged_fallback`).
+- A slow or failing lane: `soup.sync_stream.page` by `sync.lane` and
+  `sync.page_outcome`; time waited for a page slot is `sync.wait_ms`.
+- One user's streams from the server side: `sync.viewer_id` (opaque) on
+  `soup.sync_stream`.
+- The stream endpoint's saturation and refusals are metrics, not spans:
+  `soup_sync.streams.open`, `soup_sync.page_slots.used`,
+  `soup_sync.turns.waiting`, `soup_sync.stream.refusals` by `reason`.
+
+The full field list is in the
+[architecture doc](../architecture/streamed-cache-sync.md#telemetry); alerts
+and switches are in the [runbook](../runbooks/streamed-cache-sync.md). Client
+spans export only for the `enable-browser-otel` cohort; the server spans and
+metrics cover everyone.
+
 ## Tauri desktop memory recordings
 
 The web frontend keeps `service.name=web-app`; distinguish native windows with
@@ -268,12 +381,20 @@ TraceQL examples:
 ```
 
 Each action span has its latest memory sample at start and end (`.end` suffix).
-Use `macro.memory.web_content.footprint_bytes` for the frontend renderer and
-`macro.memory.frontend.footprint_bytes` for the measured WebKit helpers together.
+Use `macro.memory.web_content.footprint_bytes` for the frontend renderers (WebKit
+WebContent or Chromium renderer processes) and
+`macro.memory.frontend.footprint_bytes` for all measured helpers together.
 Check `macro.memory.frontend.status` and sample age before interpreting readings.
 Missing/unavailable values are not zero. The Rust host is reported separately as
 `macro.memory.native.*`. Sample spans retain native timestamps after a webview
 pause; sessionStorage avoids duplicate draining on ordinary reloads.
+
+Outside recordings, macOS desktop launches put the per-role and frontend
+`macro.memory.*` fields (with `macro.memory.status=current`, no sample age) on
+the perf-sampled `app.runtime.sample` span, once a minute, for fleet-wide memory
+by process role. A sample that takes over three seconds reports only
+`macro.memory.status=timeout`, and a failed sample or a binary without the
+command leaves the fields out, so filter on `status:current`.
 
 Backend spans join through the existing `traceparent` trace ID; recording resource
 attributes belong to the frontend, and are not automatically copied onto backend
@@ -290,9 +411,10 @@ find and read them.
 Boot, navigation, view loading and in-view interactions are `perf`-class traces.
 Search `{ resource.service.name = "web-app" && span.macro.sampling.class = "perf" }`,
 or by root name: `app.boot`, `navigation`, `view.<route id>` (with `route.id`),
-`list.open`, `channel.tab`, `form.tab`, `email.tab`, `quick_access.open`,
-`quick_access.input`, `calendar.event.open`, `message.send`, `email.send`,
-`input.typing_burst`, `app.runtime.sample`. Then open the full trace.
+`list.open`, `channel.tab`, `form.tab`, `email.tab`, `email.attachment.open`,
+`quick_access.open`, `quick_access.input`, `calendar.event.open`,
+`message.send`, `email.send`, `input.typing_burst`, `app.runtime.sample`. Then
+open the full trace.
 
 - `list.open` runs from a list row's open action (Home, Mail, Soup lists,
   tasks, CRM) through any notification lookup to the opened view's paint; its
@@ -308,6 +430,13 @@ or by root name: `app.boot`, `navigation`, `view.<route id>` (with `route.id`),
   view.
 - `calendar.event.open` times opening an event's details (`calendar.event.origin`
   is `grid` or `agenda`).
+- `email.attachment.open` runs from a click on a Mail attachment chip to the
+  opened file viewer's paint (`email.attachment_id`, `email.attachment.viewer`).
+  Its `email.attachment.document` phase is the request for the attachment's
+  Drive copy; the email service's `email.attachment.document` span under it
+  says whether the copy was made (`attachment.document_created`) and times the
+  provider download and the store. The file's prefetch phases follow, then the
+  `navigation` and view.
 
 Traces belong to a sampling class (`apps/web/src/observability/sampling.ts`):
 `perf` is kept for 5% of production users and every user in dev, local builds
@@ -341,7 +470,7 @@ spans, whose `resource_name` is the method and whose path is `@http.url`. The
 | `navigation` | `navigation` | split-router commit (`runner.ts`) | The innermost view it opened; none when it opened no view |
 | `view.<route id>` | `view` | `RouteView` in `split-router/solid/outlet.tsx`; a root only when no navigation is open, otherwise a phase of it | Its route |
 | Other `<TraceFlow>` roots (`quick_access.results`, `doc.editor` after the view settled) | `view` | `TraceFlow` | Last opened view |
-| `quick_access.open`, `quick_access.input`, `channel.tab`, `form.tab`, `email.tab`, `list.open`, `calendar.event.open` | `interaction` | `beginInteraction` | Last opened view, or the innermost view it opened |
+| `quick_access.open`, `quick_access.input`, `channel.tab`, `form.tab`, `email.tab`, `email.attachment.open`, `list.open`, `calendar.event.open` | `interaction` | `beginInteraction` | Last opened view, or the innermost view it opened |
 | `database.cell.editor.open`, `database.cell.commit`, `form.submit`, `message.send`, `email.send`, `input.typing_burst` | `interaction` | `startUiOperation` | Last opened view |
 
 `urql.reconcile` and `graphql_cache.ipc.request` are perf-class spans that are
@@ -353,11 +482,11 @@ Attributes every perf trace carries, set by the owners (`ui-operation.ts`,
 | On | Attributes |
 | --- | --- |
 | Every span in a classed trace, including HTTP client spans started in it | `macro.sampling.class` (the class it asked for, else its parent's) and `macro.sampling.rate` (that class's rate; weight by its inverse) |
-| Roots | `flow.kind`, `route.id` (when known), `ui.operation`, `ui.outcome` (`success`, `cancelled`, `hidden`, `timeout`), `ui.elapsed_ms`, `ui.work_to_ready_ms` (success only), `ui.long_task_count`, `ui.long_task_overlap_ms`, `ui.long_animation_frame_count`, `ui.long_animation_frame_overlap_ms`, `ui.long_animation_frame_blocking_ms`, `ui.visibility`; with an input event, `ui.input_to_ready_ms`, `ui.input_to_paint_opportunity_ms` and `ui.event_*` |
+| Roots | `flow.kind`, `route.id` (when known), `ui.operation`, `ui.outcome` (`success`, `cancelled`, `hidden`, `timeout`), `ui.elapsed_ms`, `ui.work_to_ready_ms` (success only), `ui.long_task_count`, `ui.long_task_overlap_ms`, `ui.long_animation_frame_count`, `ui.long_animation_frame_overlap_ms`, `ui.long_animation_frame_blocking_ms`, `ui.visibility`; with a long frame in the window, its attribution (below); with an input event, `ui.input_to_ready_ms`, `ui.input_to_paint_opportunity_ms` and `ui.event_*` |
 | Flow roots | `flow.phase_count` (child spans opened), `flow.ready_phase_count` (`usePending` phases already loaded when reached) |
 | Phases | `flow.root` (the root's name), `route.id` (the nearest view's), `flow.outcome` (`success` or `cancelled`) |
 | A phase's parent | `<phase>.waited`: `false` when it was already loaded (cache or an earlier load), `true` when the flow waited for it |
-| Resource (Datadog tags and facets) | `service.name=web-app`, `service.version` (Datadog `version`), `deployment.environment` (Datadog `env`), `app.runtime` (`browser`, `tauri`), `app.platform` (`web`, `desktop`, `ios`, `android`), `os.type` (`darwin`, `windows`, `linux`, `ios`, `android`, `chromeos`, `unknown`), `frontend_instance_id` |
+| Resource (Datadog tags and facets) | `service.name=web-app`, `service.version` (Datadog `version`), `deployment.environment` (Datadog `env`), `app.runtime` (`browser`, `tauri`), `app.platform` (`web`, `desktop`, `ios`, `android`), `os.type` (`darwin`, `windows`, `linux`, `ios`, `android`, `chromeos`, `unknown`), `frontend_instance_id`; native apps add `macro.native.version` (the marketing version, `2.5.0` on every Android build) and `macro.native.build`, the installed binary's build number (Android versionCode, iOS CFBundleVersion, desktop release build), absent when the binary can't report it. `service.version` names the web bundle, which reaches old binaries over the air: split native builds by `macro.native.build` |
 
 Entity context is opaque ids and categories only, on the phase that loads the
 entity (`block.type` and `document.id` on `block.data`, `channel.id`,
@@ -372,6 +501,46 @@ flow node and carry `traceparent` to the backend. They hang under the flow
 (`view.*` or a nested `TraceFlow`), not under the `usePending` phase that
 watches the query. A refetch after the flow settled, and global background
 queries (pending sends, Command-K sources), start their own traces.
+
+Entity writes (`entity.trash`, `entity.delete_permanently`, `entity.restore`,
+`entity.duplicate`, `entity.update_share_policy`, `entity.move`,
+`entity.rename`) name their span as the mutation's trace parent
+(`TRACE_PARENT_CONTEXT_KEY` in the urql operation context); other mutations
+join no trace. A write without an optimistic response sends `graphql.transport`
+under it, then applies the response's cache effects in
+`graphql.mutation.cache_effects` (`cache.effect_count`,
+`cache.deleted_record_count`, `cache.effects_applied`, `cache.failure`), with a
+`graphql.mutation.cache_write` or `cache_delete` child per effect and, in the
+native apps, the `graphql_cache.ipc.request` spans for each host call under
+those (subscription effects nest theirs the same way). The caller waits for
+both phases. An IPC span exported inside such a trace keeps its own `perf`
+class and rate tags, so don't weight those by `1 / macro.sampling.rate`. A queued write (`entity.move`, `entity.rename`) holds
+`graphql.mutation_queue.enqueue` and, when the page that queued it sends it,
+`graphql.mutation_queue.attempt`, which can end after its parent; a replay
+after a reload starts its own trace, found by `mutation_queue.item_id`.
+
+### Request and response body timing
+
+HTTP client spans (`http <METHOD> <path>`, from `safeFetch`) end when the
+response headers arrive (`http.timing_scope=until_response_headers`), timed by
+`http.response_headers_ms`. `graphql.transport` ends there too, timed by
+`graphql.response_headers_ms`, except that a projection request's ends after
+the projection check (`graphql.response_inspection_ms`, which includes its
+body) and a legacy retry's after the retry's headers. The body is timed on its
+own, because on native it can take far longer than the headers: the Tauri HTTP
+plugin hands it to the WebView in chunks over IPC.
+
+| Attribute | Meaning |
+| --- | --- |
+| `http.body_ms`, `graphql.body_ms` | From the headers of the response the client returned (a legacy retry's, after one) until the first read of its body (`json()`, `text()`, `arrayBuffer()`, ...) settled. `safeFetch` reads JSON with `json()`, so this includes parsing; urql reads `text()` and parses afterwards. Only on `complete`, `error` and `aborted`. |
+| `http.body_outcome`, `graphql.body_outcome` | `complete`; `error` (the connection broke mid-body, or invalid JSON); `aborted` (the request's signal); `unread` (released without a read: an error status or a `HEAD` request `safeFetch` did not read, a response read only through a clone or its `body` stream, such as the presence coalescer's shared original); `incomplete` (a read still running 60 seconds after the headers); `stream` (`text/event-stream`, `multipart/*`, NDJSON: never timed, and the span is not held open); `empty` (a status without a body: 204, 304, ...). |
+
+The span keeps its end time and is exported once the body settles, at most 60
+seconds after the headers; its `<attribute>.end` copies (such as
+`frontend_instance_id.end`) are taken then. Only the first read is counted,
+never a clone's. Chart it from the `macro.web.http.body_ms` and
+`macro.web.graphql.body_ms` span-based metrics (`@http.body_outcome:complete`)
+or aggregate the indexed spans; the `perf-investigation` skill has the query.
 
 ### Boot (`app.boot`)
 
@@ -415,7 +584,12 @@ Phases you will see:
 
 - Blocks: concurrent `block.component` (lazy module) and `block.data`; routed
   file details use `document.load`. Either passes its span into `doc.load` →
-  `doc.load.context` and into the sync socket's `traceparent`. `doc.editor` and
+  `doc.load.context` and into the sync socket's `traceparent`. Image and PDF
+  details time `document.load`'s phases: `file.metadata`, `file.location`
+  (`file.location.attempts` counts the polls while a just-stored file is
+  finalized), `file.transfer` (`file.size`) and, for PDFs, `pdf.parse`;
+  `file.prefetched=true` means an earlier action (an email attachment's open)
+  already loaded the file, under that action's span. `doc.editor` and
   `doc.editor.initialize` time the editor subtree and its initial sync; snapshot
   phases share the same flow. One open is one navigation/view trace; there is no
   `doc.open` root. `doc.create` ends at navigation and the new view owns the
@@ -428,7 +602,8 @@ Phases you will see:
   `agent.session.load.projection_ms` with its message count; do not add the two.
   A slow fold with a similarly slow projection is main-thread store work, not
   WASM.
-- Lists and details: `channel.messages`, `channel.detail`, `email.thread`,
+- Lists and details: `channel.messages`, `channel.detail`, `email.thread`
+  (with `email.thread.identity` inside it; see [Email thread opens](#email-thread-opens)),
   `database.detail`, `database.rows`, `calendar.target`, `calendar.occurrences`
   (per mounted page), `activity.feed`, `activity.overview`, `home.items`,
   `home.list`, `drive.items`, `reviews.items`, `settings.plan`, shared Soup
@@ -455,13 +630,25 @@ Phases you will see:
   `quick_access.materialize` and the `search.page_count`,
   `search.materialized_count` and `search.index.count` attributes;
   `search.index.last_build_ms` is the latest index rebuild, not another phase.
+  Rows a slower read decides (Mail threads shared with the viewer, or every
+  cached thread on a cold start until the viewer's inboxes are read, in
+  `quick_access.viewer_inboxes`) join later, in `quick_access.complete_rows`:
+  `search.completion_count` is how many pages waited on such a read and
+  `search.pending_count` how many rows it decides.
   `search.refresh` is false on the first answer for a query or category and
   true when a cache change replays a window already on screen, so filter on
   `search.refresh:false` with `search.query_length` above 0 for what a person
   waited on after typing.
   `search.engine_restarted` is true when the cache engine was replaced while
   the search was pending, which is a search issued in the restart window after
-  returning to the tab.
+  returning to the tab. A failed search names its cause in
+  `search.failure_kind` (the cache's rejection code such as
+  `owner-handoff-blocked` or `owner-epoch-lost`, otherwise the cache error
+  class such as `timeout`, the host's 10 s read timeout) and the step that
+  gave up in `search.failure_phase` (`search_page` or `materialize`).
+  `search.buckets` names the list: `channel,dm,chat,document,note,project,task`
+  is the Soup local search pool behind the Home, Drive, Tasks, Soup view and
+  universal input searches, not Command-K.
   Only query lengths and counts are recorded. `email.drafts.discover` is
   event-driven local draft discovery, coalescing same-microtask notifications.
 - Preloading: block intent records `block.preload` with parallel
@@ -486,6 +673,25 @@ Phases you will see:
   `ui.long_task_*` and `ui.long_animation_frame_*`. These are a two-frame paint
   opportunity and overlapping main-thread work, not proof a pixel painted or
   that the flow caused every task.
+- Long-frame attribution on roots comes from the frames overlapping the root's
+  window (input event to finish), read 150 ms after the root finishes (at once
+  when it is cancelled, times out or the page hides) because Chrome reports a
+  frame only after presenting it; the span keeps its real end.
+  Fields: `ui.long_animation_frame_max_ms`, `_max_render_ms` (rendering phase of
+  the longest frame) and `_max_style_layout_ms` (its style and layout),
+  `_forced_style_layout_ms` (forced layout by scripts, all frames),
+  `_script_count` (scripts reported, at most three), and for the up to three
+  longest scripts
+  `ui.long_animation_frame_script_<1..3>.{invoker, invoker_type, source_url,
+  source_function, source_char_position, duration_ms, forced_style_layout_ms}`.
+  `source_url` is origin and path only; page code (inline handlers, Tauri IPC
+  replies) is `<origin>/(document)`, other schemes keep only the scheme, and
+  invokers drop element ids and `[src=…]`. The invoker is the entry point the
+  browser called: every Solid `onClick` is `#document.onclick` in `solid-js/web`,
+  and promise continuations go to whoever awaited first, so resolve
+  `source_url` + `source_char_position` through the build's source map
+  (`<chunk>.js.map` next to the chunk) to find the code. Chrome and Edge only
+  (desktop CEF included); Safari and Firefox have no Long Animation Frames.
 - `flow.outcome=success` means the UI reached readiness, which can be a
   terminal error panel; read connected HTTP spans to tell whether data loaded.
   Exclude cancelled, hidden, timeout and error outcomes from load percentiles.

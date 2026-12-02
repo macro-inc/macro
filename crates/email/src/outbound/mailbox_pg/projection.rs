@@ -20,15 +20,30 @@ impl MailboxProjectionRepository for PgMailboxSync {
         &self,
         lease_id: Uuid,
     ) -> Result<Option<ProjectionLease>, MailboxError> {
+        // Every event that is not an import's message (new mail, removals,
+        // organization and link changes) goes first, then import messages,
+        // each in the order they came due: claimed in one line, new mail's
+        // projection waited behind every queued import message. The order is
+        // `email_projection_outbox_claim`'s expression; keep the two
+        // identical. Naming both of its values lets `available_at <= now()`
+        // end the index scan for each, as the message claim does. The link
+        // is checked per row, which keeps the index read in order even when
+        // statistics are stale; as a join, stale statistics can read every
+        // queued event of every link.
         let row = sqlx::query!(r#"
             WITH candidate AS (
-                SELECT o.id FROM email_projection_outbox o JOIN email_links l ON l.id = o.link_id
-                WHERE l.is_sync_active AND o.available_at <= now() AND (o.lease_until IS NULL OR o.lease_until < now())
-                ORDER BY o.available_at,o.id LIMIT 1 FOR UPDATE OF o SKIP LOCKED
+                SELECT o.id FROM email_projection_outbox o
+                WHERE COALESCE(o.payload->>'is_import' = 'true', false) IN (false,true)
+                    AND o.available_at <= now() AND (o.lease_until IS NULL OR o.lease_until < now())
+                    AND (SELECT l.is_sync_active FROM email_links l WHERE l.id = o.link_id)
+                ORDER BY COALESCE(o.payload->>'is_import' = 'true', false),o.available_at,o.id LIMIT 1 FOR UPDATE OF o SKIP LOCKED
             )
-            UPDATE email_projection_outbox o SET lease_id = $1,lease_until = now() + interval '3 minutes',attempts = attempts + 1
+            -- Every recorded outcome deletes the entry or clears its lease, so a
+            -- lease still set here expired under a worker that stopped.
+            UPDATE email_projection_outbox o SET lease_id = $1,lease_until = now() + interval '3 minutes',attempts = attempts + 1,
+                unfinished_claims = CASE WHEN o.lease_id IS NULL THEN 0 ELSE o.unfinished_claims + 1 END
             FROM candidate c,email_links l WHERE o.id = c.id AND l.id = o.link_id
-            RETURNING o.id,o.link_id,o.generation,o.payload,o.attempts,l.sync_generation,l.grant_generation
+            RETURNING o.id,o.link_id,o.generation,o.payload,o.attempts,o.unfinished_claims,l.sync_generation,l.grant_generation
         "#,lease_id).fetch_optional(&self.db).await.map_err(db_error)?;
         row.map(|row| {
             Ok(ProjectionLease {
@@ -43,6 +58,7 @@ impl MailboxProjectionRepository for PgMailboxSync {
                     .map_err(|_| MailboxError::Persistence)?,
                 from_current_generation: row.generation == row.sync_generation,
                 attempts: row.attempts,
+                unfinished_claims: row.unfinished_claims,
             })
         })
         .transpose()
@@ -90,21 +106,28 @@ impl MailboxProjectionRepository for PgMailboxSync {
     async fn finish_projection(
         &self,
         lease: &ProjectionLease,
-        retry_after_seconds: Option<u32>,
+        retry: Option<MessageRetry>,
     ) -> Result<(), MailboxError> {
-        match retry_after_seconds {
-            None => {
-                sqlx::query!("DELETE FROM email_projection_outbox WHERE id = $1 AND lease_id = $2 AND lease_until > now()",lease.id,lease.lease_id)
+        match retry {
+            None | Some(MessageRetry::Abandon) => {
+                let deleted = sqlx::query!("DELETE FROM email_projection_outbox WHERE id = $1 AND lease_id = $2 AND lease_until > now()",lease.id,lease.lease_id)
                     .execute(&self.db).await.map_err(db_error)?;
+                // An abandonment is logged once, by the worker whose lease
+                // deleted the entry; one that lost its lease reports it lost.
+                if matches!(retry, Some(MessageRetry::Abandon)) && deleted.rows_affected() != 1 {
+                    return Err(MailboxError::Stale);
+                }
             }
-            Some(delay) => {
+            Some(MessageRetry::After { seconds, counted }) => {
                 sqlx::query!(
                     r#"UPDATE email_projection_outbox SET lease_id = NULL,lease_until = NULL,
-                    available_at = now() + make_interval(secs => $3)
-                    WHERE id = $1 AND lease_id = $2"#,
+                    available_at = now() + make_interval(secs => $3),
+                    attempts = attempts - CASE WHEN $4 THEN 0 ELSE 1 END
+                    WHERE id = $1 AND lease_id = $2 AND lease_until > now()"#,
                     lease.id,
                     lease.lease_id,
-                    f64::from(delay)
+                    f64::from(seconds),
+                    counted
                 )
                 .execute(&self.db)
                 .await

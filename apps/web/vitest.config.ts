@@ -38,6 +38,12 @@ function moduleCachePath(): string {
   const dir = join(root, key);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, '.last-used'), '');
+  // A cold cache loads every module two to three times slower; the CI log
+  // says which this run had.
+  if (process.env.CI)
+    console.log(
+      `vitest module cache: key ${key}, ${readdirSync(dir).length - 1} entries`
+    );
   for (const entry of readdirSync(root)) {
     if (entry === key) continue;
     const stale = join(root, entry);
@@ -157,6 +163,15 @@ export default defineConfig({
         test: {
           include: ['scripts/**/*.{test,spec}.{ts,tsx}'],
           name: 'scripts',
+        },
+      },
+      {
+        // The coverage ledger of the email browser suite; the suite's own
+        // tests are `*.spec.ts` and run under Playwright.
+        extends: false,
+        test: {
+          include: ['tests/email-e2e/**/*.test.ts'],
+          name: 'email-e2e-ledger',
         },
       },
       {
@@ -286,6 +301,7 @@ export default defineConfig({
             'src/lib/fullcalendar-solid/**/*.{test,spec}.{ts,tsx}',
             'src/lib/i18n/**/*.{test,spec}.{ts,tsx}',
             'src/lib/persistence/**/*.{test,spec}.{ts,tsx}',
+            'src/lib/preferences/**/*.{test,spec}.{ts,tsx}',
             'src/lib/utils/**/*.{test,spec}.{ts,tsx}',
             'src/lib/workers/slack-import/**/*.{test,spec}.{ts,tsx}',
             'src/routes/**/*.{test,spec}.{ts,tsx}',

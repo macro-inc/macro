@@ -80,10 +80,29 @@ afterEach(() => {
 });
 
 describe('teamAgentsPollInterval', () => {
-  it('polls while an agent is provisioning and stops once none are', () => {
+  it('polls while an agent is provisioning, then slowly while any can change', () => {
     expect(teamAgentsPollInterval([grace, ada])).toBe(3000);
-    expect(teamAgentsPollInterval([grace])).toBe(false);
+    // A running agent's computer can stop answering; a failed one can recover.
+    expect(teamAgentsPollInterval([grace])).toBe(30_000);
+    expect(teamAgentsPollInterval([{ ...grace, status: 'failed' }])).toBe(
+      30_000
+    );
+    expect(teamAgentsPollInterval([{ ...grace, status: 'released' }])).toBe(
+      false
+    );
     expect(teamAgentsPollInterval(undefined)).toBe(false);
+  });
+
+  it('keeps polling until a starting agent reports itself online', () => {
+    expect(
+      teamAgentsPollInterval([grace, { ...ada, status: 'starting' }])
+    ).toBe(3000);
+  });
+
+  it('keeps polling until an unhealthy agent comes back', () => {
+    expect(
+      teamAgentsPollInterval([grace, { ...ada, status: 'unhealthy' }])
+    ).toBe(3000);
   });
 });
 
@@ -103,7 +122,6 @@ describe('team agent mutations', () => {
         name: 'Ada',
         jobDescription: 'Triage support email.',
         personality: 'Warm.',
-        size: 'standard',
         avatarUrl: null,
         purchaseKey: 'purchase-1',
       },
@@ -117,6 +135,10 @@ describe('team agent mutations', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: ['team', 'detail', 'team-1'],
     });
+    // The new agent's computer is a harness a screen may open.
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['harnesses', 'list'],
+    });
   });
 
   it('drops a removed agent from the roster', async () => {
@@ -125,6 +147,7 @@ describe('team agent mutations', () => {
       { agents: [grace, ada] }
     );
     vi.mocked(teamAgentsClient.remove).mockResolvedValue(ok({}));
+    const invalidateQueries = vi.spyOn(testQueryClient, 'invalidateQueries');
     const mutation = renderHook(() => useRemoveTeamAgentMutation());
 
     await mutation.mutateAsync({ teamId: 'team-1', userId: ada.userId });
@@ -135,5 +158,9 @@ describe('team agent mutations', () => {
         teamAgentKeys.list('team-1').queryKey
       )
     ).toEqual({ agents: [grace] });
+    // Its computer is gone: a screen still open on it says so.
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['harnesses', 'list'],
+    });
   });
 });

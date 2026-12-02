@@ -13,7 +13,7 @@ use system_properties::SystemPropertyKey;
 use crate::api::context::SearchHandlerState;
 
 /// Enriches project search results with metadata
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_projects(
     ctx: &SearchHandlerState,
     user_id: &str,
@@ -48,8 +48,8 @@ pub(in crate::api::search) async fn enrich_projects(
         .collect();
     // Scope tags to the viewer so another user's personal tags never leak into
     // the response. System properties still ride along via the key list.
-    let viewer_user_id = MacroUserIdStr::parse_from_str(user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_id.to_string()))?;
+    let viewer_user_id =
+        MacroUserIdStr::parse_from_str(user_id).map_err(|_| SearchError::InvalidUserId)?;
     let properties_map: HashMap<String, Vec<SoupProperty>> =
         properties::outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered(
             &ctx.db,
@@ -103,11 +103,16 @@ pub fn construct_search_result(
             map
         });
 
-    // now construct the search results in the original search result order
+    // now construct the search results in the original search result order.
+    // Trashing a project removes it from the index, but a hit read before
+    // that removal lands is dropped here, like a hit on one that is gone.
     let result: Vec<ProjectSearchResponseItemWithMetadata> = entity_id_hit_map
         .into_iter()
         .filter_map(|(entity_id, hits)| {
-            if let Some(info) = project_histories.get(&entity_id.to_string()) {
+            if let Some(info) = project_histories
+                .get(&entity_id.to_string())
+                .filter(|info| info.deleted_at.is_none())
+            {
                 let info = info.clone();
                 let metadata = models_search::project::ProjectMetadata {
                     created_at: info.created_at,
@@ -138,3 +143,6 @@ pub fn construct_search_result(
 
     Ok(result)
 }
+
+#[cfg(test)]
+mod test;

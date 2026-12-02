@@ -119,7 +119,7 @@ async fn team_policy_controls_purchases_and_comped_computers_never_call_billing(
     ));
     assert_eq!(
         *service.billing.calls.lock().unwrap(),
-        vec!["quote", "add_computer"]
+        vec!["purchase_price", "add_computer"]
     );
 }
 
@@ -142,18 +142,12 @@ async fn comped_quote_preserves_stripe_terms_and_requires_a_subscription() {
         .with_comp_policy(TeamCompPolicy)
         .with_rollout(super::rollout::enabled_rollout());
         let quote = service
-            .offers(
+            .offer_for(
                 TEAM,
                 MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
             )
             .await
-            .map(|offers| {
-                offers
-                    .into_iter()
-                    .find(|offer| offer.size == ComputerSize::Standard)
-                    .unwrap()
-                    .quote
-            });
+            .map(|offer| offer.quote);
         if no_subscription {
             assert!(matches!(
                 quote,

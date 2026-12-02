@@ -3,7 +3,10 @@ import type {
   SettingsTabGroup,
   SettingsTabItem,
 } from '@core/constant/settingsTabsConfig';
-import { NOTIFICATION_EVENT_GROUPS } from '../../notifications/notification-event-catalog';
+import {
+  AGENT_PINGS_EVENT_TYPE,
+  NOTIFICATION_EVENT_GROUPS,
+} from '../../notifications/notification-event-catalog';
 import { settingsTarget } from './settings-target';
 
 type Setting = {
@@ -13,6 +16,10 @@ type Setting = {
   keywords: string;
   /** Listed only with `enable-macro-computers` on. */
   macroComputers?: true;
+  /** The notification event this setting toggles. */
+  eventType?: string;
+  /** Listed only with `enable-whatsapp-linked` on. */
+  whatsappLinked?: true;
 };
 export type SettingsSearchResult = Setting & {
   id: string;
@@ -62,6 +69,7 @@ const SETTINGS: Setting[] = [
       target: group.label,
       keywords: `${group.label} ${event.description}`,
       macroComputers: event.macroComputers,
+      eventType: event.type,
     }))
   ),
   {
@@ -69,6 +77,19 @@ const SETTINGS: Setting[] = [
     title: 'Email accounts',
     target: 'Accounts',
     keywords: 'gmail connect add inbox sync reconnect remove',
+  },
+  {
+    tab: 'Email',
+    title: 'Email row style',
+    target: 'Display options',
+    keywords:
+      'display options minimalist classic list rows unread bold divider checkbox density',
+  },
+  {
+    tab: 'Email',
+    title: 'Mark email as read when opened',
+    target: 'Behavior',
+    keywords: 'read unread open click automatically manually mark seen',
   },
   {
     tab: 'Email',
@@ -106,12 +127,6 @@ const SETTINGS: Setting[] = [
     title: 'Agent machines and credentials',
     keywords:
       'cursor harness runtime machine computer api key provider pairing daemon',
-  },
-  {
-    tab: 'Harness',
-    title: 'Run agents on this computer',
-    keywords:
-      'local runtime macrod this computer machine claude code codex desktop daemon',
   },
   {
     tab: 'Account',
@@ -169,6 +184,13 @@ const SETTINGS: Setting[] = [
     title: 'Email digest',
     target: 'Email digest',
     keywords: 'summary notification daily mail',
+  },
+  {
+    tab: 'Notifications',
+    title: 'WhatsApp on mobile',
+    target: 'WhatsApp on mobile',
+    keywords: 'external whatsapp push phone mobile app alerts',
+    whatsappLinked: true,
   },
   {
     tab: 'Notifications',
@@ -341,14 +363,28 @@ const SETTINGS: Setting[] = [
     keywords: 'agent manager token access revoke',
   },
   {
-    tab: 'Desktop App',
-    title: 'Desktop app version and download',
-    keywords: 'download mac macos linux version latest release updated',
+    tab: 'Downloads',
+    title: 'Download the desktop app',
+    target: 'Desktop app',
+    keywords: 'download install mac macos linux computer latest release',
   },
   {
-    tab: 'Mobile App',
-    title: 'Mobile app version and download',
-    keywords: 'download phone ios android qr code version build bundle',
+    tab: 'Downloads',
+    title: 'Get the mobile app',
+    target: 'Mobile app',
+    keywords: 'download phone ios android iphone qr code app store play',
+  },
+  {
+    tab: 'Native App',
+    title: 'Version and build',
+    target: 'About',
+    keywords: 'installed version build date bundle about',
+  },
+  {
+    tab: 'Native App',
+    title: 'App updates',
+    target: 'Updates',
+    keywords: 'update upgrade check download install restart',
   },
 ];
 
@@ -400,9 +436,16 @@ export function searchSettings(
   groups: readonly SettingsTabGroup[],
   query: string,
   options: {
-    emailSignatures?: boolean;
+    /** Phones always show Minimalist rows and leave out the choice. */
+    emailRowStyle?: boolean;
     outlook?: boolean;
     macroComputers?: boolean;
+    /** The desktop app's Downloads page has no installers to find. */
+    desktopDownload?: boolean;
+    /** Whether search lists the Agent pings notification setting. */
+    agentNotifications?: boolean;
+    /** Whether search lists settings for linked WhatsApp. */
+    whatsappLinked?: boolean;
   } = {}
 ): SettingsSearchResult[] {
   const tokens = words(query);
@@ -422,10 +465,15 @@ export function searchSettings(
     ...SETTINGS.filter(
       (setting) =>
         setting.tab === page.tab &&
-        (options.emailSignatures !== false ||
-          setting.title !== 'Email signatures') &&
+        (options.emailRowStyle !== false ||
+          setting.title !== 'Email row style') &&
         (options.outlook !== false || setting.title !== 'Outlook') &&
-        (options.macroComputers !== false || !setting.macroComputers)
+        (options.macroComputers !== false || !setting.macroComputers) &&
+        (options.desktopDownload !== false ||
+          setting.title !== 'Download the desktop app') &&
+        (options.agentNotifications !== false ||
+          setting.eventType !== AGENT_PINGS_EVENT_TYPE) &&
+        (options.whatsappLinked !== false || !setting.whatsappLinked)
     ).map((setting) => ({
       ...setting,
       target: settingsTarget(setting.target),

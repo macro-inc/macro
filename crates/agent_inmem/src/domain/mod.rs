@@ -8,6 +8,7 @@ pub mod auto_model;
 pub mod engine;
 /// Whether a code-mode turn routes SDK entities and their guidance.
 pub mod entity_routing;
+pub mod gemini_replay;
 pub mod mcp;
 pub mod model_access;
 /// ACP session configuration generated from the turn engine catalog.
@@ -22,4 +23,6 @@ pub mod skill_routing;
 pub mod tool_gate;
 pub mod tool_mode;
 pub mod tool_stream;
+/// Where a turn's SDK documentation sits: on the request that asked for it.
+pub mod turn_docs;
 pub mod user_input;

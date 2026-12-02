@@ -401,6 +401,9 @@ pub struct TaskSnapshot {
     /// Priority option name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<String>,
+    /// Start date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<DateTime<Utc>>,
     /// Due date.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due: Option<DateTime<Utc>>,
@@ -600,10 +603,30 @@ pub enum RoutineEvent {
         /// The task as it reads now.
         task: TaskSnapshot,
     },
+    /// A task's due date arrived: its due time, or 9:00 on its due day in
+    /// its owner's time zone when it has no time.
+    TaskDue {
+        /// The task as it reads now.
+        task: TaskSnapshot,
+    },
+    /// A task's start date arrived, the same way.
+    TaskStarting {
+        /// The task as it reads now.
+        task: TaskSnapshot,
+    },
     /// An email arrived.
     EmailReceived {
         /// The email.
         email: EmailSnapshot,
+    },
+    /// A thread gained Gmail labels or Outlook categories, as an email
+    /// arrived with them or later.
+    EmailLabeled {
+        /// The email the labels were seen on: the thread's newest when a whole
+        /// thread was labeled.
+        email: EmailSnapshot,
+        /// The labels the thread gained, by name.
+        labels: Vec<String>,
     },
     /// A channel was created.
     ChannelCreated {

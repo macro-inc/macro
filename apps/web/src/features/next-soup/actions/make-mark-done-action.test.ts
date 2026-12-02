@@ -1,6 +1,7 @@
+import { createListController } from '@app/components/list';
 import type { EntityData } from '@entity';
 import type { NotificationSource } from '@notifications';
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SoupState } from '../create-soup-state';
 import type { MarkDoneDelegate, PreparedMarkDone } from './mark-done-delegate';
@@ -18,7 +19,6 @@ const mocks = vi.hoisted(() => ({
     async (_args: DoneWriteArgs) => [] as string[]
   ),
   executeMarkEntitiesUndone: vi.fn(async (_args: DoneWriteArgs) => {}),
-  graphqlSoupEnabled: vi.fn(() => false),
   mutateAsync: vi.fn(async (_variables: unknown) => {}),
   openEntityInSplitFromUnifiedList: vi.fn(async () => {}),
   resolveMarkEntitiesDoneVariables: vi.fn(() => ({
@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   })),
   toNotificationEntityRef: vi.fn(),
   mutationOptionsFactory: vi.fn(),
+  delegatedOptionsFactory: vi.fn(),
   pushUndo: vi.fn(
     (_entry: {
       undo: () => Promise<void>;
@@ -42,17 +43,12 @@ const mocks = vi.hoisted(() => ({
     settle: vi.fn(),
     releaseGraphql: vi.fn(),
   })),
-  delegatedOptionsFactory: vi.fn(),
   delegatedMutateAsync: vi.fn(async (_variables: unknown) => {}),
+  entityMutationNext: true,
 }));
 
 vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanel: () => ({ handle: mocks.splitHandle }),
-}));
-
-vi.mock('@core/constant/featureFlags', () => ({
-  enableGraphqlSoup: { key: 'enable-graphql-soup' },
-  isFeatureEnabled: mocks.graphqlSoupEnabled,
 }));
 
 vi.mock(
@@ -84,20 +80,22 @@ vi.mock('./graphql-done-optimism', () => ({
 
 vi.mock('@queries/undo', () => ({
   useMutationUndoContext: () => ({ pushUndo: mocks.pushUndo }),
-  useUndoableMutation: (optionsFactory: () => unknown) => {
-    mocks.delegatedOptionsFactory.mockImplementation(optionsFactory);
-    return { mutateAsync: mocks.delegatedMutateAsync };
-  },
 }));
 vi.mock('@tanstack/solid-query', () => ({
+  // makeMarkDoneAction builds the entity mutation, then the delegated one.
   useMutation: (optionsFactory: () => unknown) => {
+    const entity = mocks.entityMutationNext;
+    mocks.entityMutationNext = !entity;
+    if (!entity) {
+      mocks.delegatedOptionsFactory.mockImplementation(optionsFactory);
+      return { mutateAsync: mocks.delegatedMutateAsync };
+    }
     mocks.mutationOptionsFactory.mockImplementation(optionsFactory);
     return { mutateAsync: mocks.mutateAsync };
   },
 }));
 
 vi.mock('@app/features/next-soup/utils', () => ({
-  applyEntitiesDoneOptimistic: mocks.applyOptimistic,
   executeMarkEntitiesDone: async (args: DoneWriteArgs) => {
     const [result] = await Promise.allSettled([
       mocks.executeMarkEntitiesDone(args),
@@ -123,6 +121,8 @@ vi.mock('@app/features/next-soup/utils', () => ({
   restoreSoupFocus: vi.fn(),
 }));
 
+import { restoreSoupFocus } from '@app/features/next-soup/utils';
+import { toEntityActionListState } from './entity-action-context';
 import {
   canExecuteMarkDoneOnView,
   makeMarkDoneAction,
@@ -210,7 +210,6 @@ describe('makeMarkDoneAction', () => {
     mocks.executeMarkEntitiesDone.mockClear();
     mocks.executeMarkEntitiesDone.mockResolvedValue([]);
     mocks.executeMarkEntitiesUndone.mockClear();
-    mocks.graphqlSoupEnabled.mockReturnValue(false);
     mocks.mutateAsync.mockReset();
     mocks.mutateAsync.mockResolvedValue(undefined);
     mocks.pushUndo.mockClear();
@@ -239,8 +238,7 @@ describe('makeMarkDoneAction', () => {
     dispose();
   });
 
-  it('uses the agent-session entity target while GraphQL Soup is enabled', async () => {
-    mocks.graphqlSoupEnabled.mockReturnValue(true);
+  it('uses the agent-session entity target', async () => {
     mocks.resolveMarkEntitiesDoneVariables.mockReturnValue({
       emailIds: [],
       notificationIds: ['agent-notification'],
@@ -257,9 +255,11 @@ describe('makeMarkDoneAction', () => {
     expect(mocks.toNotificationEntityRef).toHaveBeenCalledWith(session);
     expect(mocks.mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({
-        exactNotificationIds: { current: [] },
+        notificationIds: [],
         notificationEntities: [{ type: 'agent_session', id: 'session-1' }],
-        optimisticNotificationIds: ['agent-notification'],
+        notificationIdsByEntity: new Map([
+          ['agent_session:session-1', ['agent-notification']],
+        ]),
       })
     );
     dispose();
@@ -306,28 +306,7 @@ describe('makeMarkDoneAction', () => {
     dispose();
   });
 
-  it('keeps notification writes ID-scoped while GraphQL Soup is disabled', async () => {
-    mocks.resolveMarkEntitiesDoneVariables.mockReturnValue({
-      emailIds: ['current'],
-      notificationIds: ['notification-1'],
-    });
-    const { action, dispose } = createAction();
-
-    await action.execute([currentEntity]);
-
-    expect(mocks.mutateAsync).toHaveBeenCalledWith(
-      expect.objectContaining({
-        exactNotificationIds: { current: ['notification-1'] },
-        notificationEntities: [],
-        optimisticNotificationIds: ['notification-1'],
-      })
-    );
-    expect(mocks.toNotificationEntityRef).not.toHaveBeenCalled();
-    dispose();
-  });
-
-  it('uses entity targets while GraphQL Soup is enabled', async () => {
-    mocks.graphqlSoupEnabled.mockReturnValue(true);
+  it('uses entity targets', async () => {
     mocks.resolveMarkEntitiesDoneVariables.mockReturnValue({
       emailIds: ['current'],
       notificationIds: ['notification-1'],
@@ -342,16 +321,18 @@ describe('makeMarkDoneAction', () => {
 
     expect(mocks.mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({
-        exactNotificationIds: { current: [] },
+        emailIds: ['current'],
+        notificationIds: [],
         notificationEntities: [{ type: 'email', id: 'current' }],
-        optimisticNotificationIds: ['notification-1'],
+        notificationIdsByEntity: new Map([
+          ['email:current', ['notification-1']],
+        ]),
       })
     );
     dispose();
   });
 
   it('keeps whole-channel inbox writes ID-based to exclude thread rows', async () => {
-    mocks.graphqlSoupEnabled.mockReturnValue(true);
     mocks.splitHandle.content.mockReturnValue({ id: 'home' });
     mocks.resolveMarkEntitiesDoneVariables.mockReturnValue({
       emailIds: [],
@@ -368,7 +349,7 @@ describe('makeMarkDoneAction', () => {
 
     expect(mocks.mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({
-        exactNotificationIds: { current: ['channel-notification'] },
+        notificationIds: ['channel-notification'],
         notificationEntities: [],
       })
     );
@@ -376,7 +357,6 @@ describe('makeMarkDoneAction', () => {
   });
 
   it('uses the canonical message entity for inbox channel-thread rows', async () => {
-    mocks.graphqlSoupEnabled.mockReturnValue(true);
     mocks.splitHandle.content.mockReturnValue({ id: 'home' });
     mocks.resolveMarkEntitiesDoneVariables.mockReturnValue({
       emailIds: [],
@@ -398,7 +378,7 @@ describe('makeMarkDoneAction', () => {
 
     expect(mocks.mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({
-        exactNotificationIds: { current: [] },
+        notificationIds: [],
         notificationEntities: [
           {
             type: 'channel_thread',
@@ -411,86 +391,7 @@ describe('makeMarkDoneAction', () => {
     dispose();
   });
 
-  it('applies Undo before its server reply and settles only afterwards', async () => {
-    const { dispose } = createAction();
-    const variables = {
-      emailIds: ['current'],
-      exactNotificationIds: { current: ['exact-id'] },
-    };
-    const context = {
-      applyUndone: vi.fn(),
-      reapply: vi.fn(),
-      settle: vi.fn(),
-      releaseGraphql: vi.fn(),
-    };
-    const options = mocks.mutationOptionsFactory() as {
-      onSuccess: (
-        data: void,
-        input: typeof variables & { entities: EntityData[] },
-        ctx: typeof context
-      ) => void;
-    };
-    options.onSuccess(
-      undefined,
-      { ...variables, entities: [currentEntity] },
-      context
-    );
-    context.settle.mockClear();
-    let finish!: () => void;
-    mocks.executeMarkEntitiesUndone.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          finish = resolve;
-        })
-    );
-    const undo = mocks.pushUndo.mock.calls[0][0].undo();
-    expect(context.applyUndone).toHaveBeenCalledOnce();
-    expect(context.settle).not.toHaveBeenCalled();
-    finish();
-    await undo;
-    expect(context.settle).toHaveBeenCalledWith(['exact-id']);
-    dispose();
-  });
-
-  it('does not pin guessed GraphQL state after a partially failed reversal', async () => {
-    const { dispose } = createAction();
-    const variables = {
-      emailIds: ['current'],
-      exactNotificationIds: { current: ['exact-id'] },
-    };
-    const context = {
-      applyUndone: vi.fn(),
-      reapply: vi.fn(),
-      settle: vi.fn(),
-      releaseGraphql: vi.fn(),
-    };
-    const options = mocks.mutationOptionsFactory() as {
-      onSuccess: (
-        data: void,
-        input: typeof variables & { entities: EntityData[] },
-        ctx: typeof context
-      ) => void;
-    };
-    options.onSuccess(
-      undefined,
-      { ...variables, entities: [currentEntity] },
-      context
-    );
-    context.settle.mockClear();
-    mocks.executeMarkEntitiesUndone.mockRejectedValueOnce(
-      new Error('partial failure')
-    );
-    await expect(mocks.pushUndo.mock.calls[0][0].undo()).rejects.toThrow(
-      'partial failure'
-    );
-    expect(context.reapply).toHaveBeenCalledOnce();
-    expect(context.releaseGraphql).toHaveBeenCalledOnce();
-    expect(context.settle).not.toHaveBeenCalled();
-    dispose();
-  });
-
   it('retains authoritative entity results for exact undo and ID-scoped redo', async () => {
-    mocks.graphqlSoupEnabled.mockReturnValue(true);
     mocks.resolveMarkEntitiesDoneVariables.mockReturnValue({
       emailIds: ['current'],
       notificationIds: ['optimistic-notification'],
@@ -506,18 +407,16 @@ describe('makeMarkDoneAction', () => {
     await action.execute([currentEntity]);
     const variables = mocks.mutateAsync.mock.calls[0]?.[0] as {
       emailIds: string[];
-      exactNotificationIds: { current: string[] };
+      notificationIds: string[];
       notificationEntities: Array<{ type: string; id: string }>;
     };
     const mutationOptions = mocks.mutationOptionsFactory() as {
-      onMutate: (
-        input: typeof variables
-      ) => ReturnType<typeof mocks.applyOptimistic>;
+      onMutate: (input: typeof variables) => unknown;
       mutationFn: (input: typeof variables) => Promise<void>;
       onSuccess: (
         data: void,
         input: typeof variables,
-        context: ReturnType<typeof mocks.applyOptimistic>
+        context: unknown
       ) => void;
     };
 
@@ -597,40 +496,6 @@ describe('makeMarkDoneAction with a delegating list', () => {
     expect(mocks.mutateAsync).toHaveBeenCalledOnce();
     dispose();
   });
-
-  it('hides, commits, undoes and redoes through the prepared done', async () => {
-    const { prepared, show, undo } = preparedDone();
-    const { dispose } = createAction({
-      canComplete: () => true,
-      prepare: () => prepared,
-    });
-    const options = mocks.delegatedOptionsFactory() as {
-      onMutate: (input: unknown) => { show: () => void };
-      mutationFn: (input: unknown) => Promise<void>;
-      onError: (error: Error, input: unknown, context: unknown) => void;
-      undoFn: (input: unknown, context: unknown) => Promise<void>;
-      redoFn: (input: unknown, context: unknown) => Promise<void>;
-    };
-    const variables = { entities: [currentEntity], prepared, undo: {} };
-
-    const context = options.onMutate(variables);
-    expect(prepared.hide).toHaveBeenCalledOnce();
-
-    await options.mutationFn(variables);
-    expect(prepared.commit).toHaveBeenCalledOnce();
-
-    await options.undoFn(variables, context);
-    expect(show).toHaveBeenCalledOnce();
-    expect(undo).toHaveBeenCalledOnce();
-
-    await options.redoFn(variables, context);
-    expect(prepared.hide).toHaveBeenCalledTimes(2);
-    expect(prepared.commit).toHaveBeenCalledTimes(2);
-
-    options.onError(new Error('down'), variables, context);
-    expect(show).toHaveBeenCalledTimes(2);
-    dispose();
-  });
 });
 
 describe('makeMarkDoneAction rows with nothing to acknowledge', () => {
@@ -659,5 +524,390 @@ describe('makeMarkDoneAction rows with nothing to acknowledge', () => {
     await action.execute([ownWork, currentEntity]);
     expect(prepare).toHaveBeenCalledWith([currentEntity]);
     dispose();
+  });
+});
+
+describe('makeMarkDoneAction on a list that shows a row open', () => {
+  const rows = ['yew', 'teak', 'spruce'].map(
+    (id) => ({ type: 'email', id }) as EntityData
+  );
+
+  beforeEach(() => {
+    mocks.mutateAsync.mockReset();
+    mocks.mutateAsync.mockResolvedValue(undefined);
+    mocks.delegatedMutateAsync.mockReset();
+  });
+
+  /**
+   * A list like Home's with Yew open, after a row's menu has focused the row
+   * it opened on. Without a preview, Home shows nothing open.
+   */
+  function createOpenRowList(menuRow: string, { preview = true } = {}) {
+    const controller = createListController({
+      items: () => rows,
+      getKey: (entity) => entity.id,
+    });
+    const refocus = vi.fn(() => {
+      controller.focus.set('yew', { reason: 'programmatic', force: true });
+      controller.selection.setAnchor('yew');
+    });
+    const list = toEntityActionListState({
+      controller,
+      getEntity: (entity) => entity,
+      openEntity: () => (preview ? { id: 'yew', refocus } : undefined),
+    });
+    controller.focus.set(menuRow, { reason: 'pointer', force: true });
+    return { controller, list, refocus };
+  }
+
+  const variables = () =>
+    mocks.mutateAsync.mock.calls[0]?.[0] as {
+      restoreFocus?: () => void;
+      navigateBack?: () => void;
+      keepFocusOnUndo?: boolean;
+    };
+
+  /** Runs the mocked mutation's lifecycle, then undoes it from the stack. */
+  async function commitThenUndo() {
+    const mutationOptions = mocks.mutationOptionsFactory() as {
+      onMutate: (input: ReturnType<typeof variables>) => unknown;
+      mutationFn: (input: ReturnType<typeof variables>) => Promise<void>;
+      onSuccess: (
+        data: void,
+        input: ReturnType<typeof variables>,
+        context: unknown
+      ) => void;
+    };
+    const context = mutationOptions.onMutate(variables());
+    await mutationOptions.mutationFn(variables());
+    mutationOptions.onSuccess(undefined, variables(), context);
+    await mocks.pushUndo.mock.calls.at(-1)?.[0].undo();
+  }
+
+  it('leaves the open row, its preview and undo when the done takes another row', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, list, refocus } = createOpenRowList('teak');
+      const onNavigate = vi.fn();
+      const { action, dispose: disposeAction } = createAction();
+
+      await action.executeWithSoup([rows[1]], list, onNavigate);
+
+      expect(onNavigate).not.toHaveBeenCalled();
+      expect(refocus).toHaveBeenCalledOnce();
+      expect(controller.focus.key()).toBe('yew');
+      expect(variables().restoreFocus).toBeUndefined();
+      expect(variables().navigateBack).toBeUndefined();
+
+      vi.mocked(restoreSoupFocus).mockClear();
+      await commitThenUndo();
+      expect(restoreSoupFocus).not.toHaveBeenCalled();
+      expect(controller.focus.key()).toBe('yew');
+      disposeAction();
+      dispose();
+    });
+  });
+
+  it('moves on past a selection as before while Home shows no preview', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, list, refocus } = createOpenRowList('yew', {
+        preview: false,
+      });
+      controller.selection.select('teak');
+      const onNavigate = vi.fn();
+      const { action, dispose: disposeAction } = createAction();
+
+      await action.executeWithSoup([rows[1]], list, onNavigate);
+
+      expect(refocus).not.toHaveBeenCalled();
+      expect(controller.focus.key()).toBe('spruce');
+      expect(controller.selection.isSelected('teak')).toBe(false);
+      expect(onNavigate).toHaveBeenCalledWith({
+        actionId: 'mark-done',
+        entity: rows[2],
+      });
+      disposeAction();
+      dispose();
+    });
+  });
+
+  it('moves on from the open row when the done takes it', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, list, refocus } = createOpenRowList('yew');
+      const onNavigate = vi.fn();
+      const { action, dispose: disposeAction } = createAction();
+
+      await action.executeWithSoup([rows[0]], list, onNavigate);
+
+      expect(onNavigate).toHaveBeenCalledWith({
+        actionId: 'mark-done',
+        entity: rows[1],
+      });
+      expect(refocus).not.toHaveBeenCalled();
+      expect(controller.focus.key()).toBe('teak');
+      expect(variables().navigateBack).toBeTypeOf('function');
+
+      vi.mocked(restoreSoupFocus).mockClear();
+      await commitThenUndo();
+      expect(restoreSoupFocus).toHaveBeenCalledWith('yew');
+      disposeAction();
+      dispose();
+    });
+  });
+
+  it('leaves the open row on the delegated path a feed list uses', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, list, refocus } = createOpenRowList('teak');
+      const onNavigate = vi.fn();
+      const prepared: PreparedMarkDone = {
+        hide: vi.fn(() => vi.fn()),
+        commit: vi.fn(async () => ({ undo: vi.fn(async () => {}) })),
+      };
+      const { action, dispose: disposeAction } = createAction({
+        canComplete: () => true,
+        prepare: () => prepared,
+      });
+
+      await action.executeWithSoup([rows[1]], list, onNavigate);
+
+      expect(onNavigate).not.toHaveBeenCalled();
+      expect(refocus).toHaveBeenCalledOnce();
+      expect(controller.focus.key()).toBe('yew');
+      expect(mocks.delegatedMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({
+          restoreFocus: undefined,
+          navigateBack: undefined,
+          keepFocusOnUndo: true,
+        })
+      );
+
+      const delegatedOptions = mocks.delegatedOptionsFactory() as {
+        onMutate: (input: unknown) => unknown;
+      };
+      delegatedOptions.onMutate(mocks.delegatedMutateAsync.mock.calls[0]?.[0]);
+      vi.mocked(restoreSoupFocus).mockClear();
+      mocks.pushUndo.mock.calls.at(-1)?.[0].onUndone?.();
+      expect(restoreSoupFocus).not.toHaveBeenCalled();
+      expect(controller.focus.key()).toBe('yew');
+      disposeAction();
+      dispose();
+    });
+  });
+
+  /**
+   * A touch list with Yew open whose swiped row, Teak, folds before the done
+   * applies; `openDuringFold` is what the list shows once it has folded.
+   */
+  function createFoldingList(openDuringFold: string | undefined) {
+    const controller = createListController({
+      items: () => rows,
+      getKey: (entity) => entity.id,
+    });
+    let openId: string | undefined = 'yew';
+    const refocus = vi.fn();
+    const list = toEntityActionListState({
+      controller,
+      getEntity: (entity) => entity,
+      openEntity: () =>
+        openId === undefined ? undefined : { id: openId, refocus },
+      collapse: {
+        enabled: () => true,
+        run: async () => {
+          openId = openDuringFold;
+        },
+      },
+    });
+    controller.focus.set('teak', { reason: 'pointer', force: true });
+    return { controller, list, refocus };
+  }
+
+  it('moves on when the row it takes opens while its row folds', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, list, refocus } = createFoldingList('teak');
+      const onNavigate = vi.fn();
+      const { action, dispose: disposeAction } = createAction();
+
+      await action.executeWithSoup([rows[1]], list, onNavigate);
+
+      expect(refocus).not.toHaveBeenCalled();
+      expect(controller.focus.key()).toBe('spruce');
+      expect(onNavigate).toHaveBeenCalledWith({
+        actionId: 'mark-done',
+        entity: rows[2],
+      });
+      disposeAction();
+      dispose();
+    });
+  });
+
+  it('opens nothing when the preview closes while the row folds', async () => {
+    await createRoot(async (dispose) => {
+      const { list } = createFoldingList(undefined);
+      const onNavigate = vi.fn();
+      const { action, dispose: disposeAction } = createAction();
+
+      await action.executeWithSoup([rows[1]], list, onNavigate);
+
+      expect(onNavigate).not.toHaveBeenCalled();
+      expect(variables().keepFocusOnUndo).toBe(true);
+      disposeAction();
+      dispose();
+    });
+  });
+
+  /**
+   * A list with Yew open whose done takes Yew's row away, as Home's and
+   * Mail's do. An Undo lists the row again only once the list's queries hear
+   * of it, after the Undo returns; `relist` is that moment.
+   */
+  /** Yew's row key carries its group, as a grouped list's keys do. */
+  async function markOpenRowDoneThenUndo(yewGroup = 'today') {
+    const [listed, setListed] = createSignal(rows);
+    const [group, setGroup] = createSignal(yewGroup);
+    const controller = createListController({
+      items: listed,
+      getKey: (entity) =>
+        entity.id === 'yew' ? `${group()}:${entity.id}` : entity.id,
+    });
+    const onFocus = vi.fn();
+    const list = toEntityActionListState({
+      controller,
+      getEntity: (entity) => entity,
+      onFocus,
+      openEntity: () => ({ id: 'yew', refocus: vi.fn() }),
+    });
+    controller.focus.set(`${yewGroup}:yew`, { reason: 'pointer', force: true });
+    const onNavigate = vi.fn();
+    const { action, dispose } = createAction();
+
+    await action.executeWithSoup([rows[0]], list, onNavigate);
+    setListed(rows.slice(1));
+    expect(controller.focus.key()).toBe('teak');
+    onFocus.mockClear();
+    onNavigate.mockClear();
+    await commitThenUndo();
+    return {
+      controller,
+      onFocus,
+      onNavigate,
+      relist: (inGroup = yewGroup) => {
+        setGroup(inGroup);
+        setListed(rows);
+      },
+      dispose,
+    };
+  }
+
+  it('puts the cursor back on the restored row once the list shows it again', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, onFocus, onNavigate, relist, ...done } =
+        await markOpenRowDoneThenUndo();
+
+      expect(onNavigate).toHaveBeenCalledWith({
+        actionId: 'mark-done',
+        entity: rows[0],
+      });
+      expect(controller.focus.key()).toBe('teak');
+
+      relist();
+      await vi.waitFor(() => expect(controller.focus.key()).toBe('today:yew'));
+      expect(onFocus).toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'today:yew', entity: rows[0] })
+      );
+      done.dispose();
+      dispose();
+    });
+  });
+
+  it('leaves a cursor moved before the restored row is listed again', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, onFocus, relist, ...done } =
+        await markOpenRowDoneThenUndo();
+
+      controller.focus.set('spruce', { reason: 'keyboard' });
+      relist();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(controller.focus.key()).toBe('spruce');
+      expect(onFocus).not.toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'today:yew' })
+      );
+      done.dispose();
+      dispose();
+    });
+  });
+
+  it('finds a restored row that comes back under another group', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, relist, ...done } = await markOpenRowDoneThenUndo();
+
+      relist('earlier');
+      await vi.waitFor(() =>
+        expect(controller.focus.key()).toBe('earlier:yew')
+      );
+      done.dispose();
+      dispose();
+    });
+  });
+
+  it('leaves a cursor moved away and back before the row is listed again', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, relist, ...done } = await markOpenRowDoneThenUndo();
+
+      controller.focus.set('spruce', { reason: 'keyboard' });
+      controller.focus.set('teak', { reason: 'keyboard' });
+      relist();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(controller.focus.key()).toBe('teak');
+      done.dispose();
+      dispose();
+    });
+  });
+
+  it('stops waiting for a restored row the list never shows again', async () => {
+    vi.useFakeTimers();
+    try {
+      await createRoot(async (dispose) => {
+        const { controller, relist, ...done } = await markOpenRowDoneThenUndo();
+
+        await vi.advanceTimersByTimeAsync(2_000);
+        relist();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(controller.focus.key()).toBe('teak');
+        done.dispose();
+        dispose();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('starts a Shift selection from the open row after a done takes a selected row', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, list } = createOpenRowList('spruce');
+      controller.selection.select('spruce');
+      const { action, dispose: disposeAction } = createAction();
+
+      await action.executeWithSoup([rows[2]], list);
+      expect(controller.selection.isSelected('spruce')).toBe(false);
+      expect(controller.focus.key()).toBe('yew');
+      expect(controller.selection.anchor()).toBe('yew');
+      disposeAction();
+      dispose();
+    });
+  });
+
+  it('keeps a selection the done leaves alone and clears one it takes', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, list } = createOpenRowList('teak');
+      controller.selection.select('spruce');
+      const { action, dispose: disposeAction } = createAction();
+
+      await action.executeWithSoup([rows[1]], list);
+      expect(controller.selection.isSelected('spruce')).toBe(true);
+
+      await action.executeWithSoup([rows[2]], list);
+      expect(controller.selection.isSelected('spruce')).toBe(false);
+      disposeAction();
+      dispose();
+    });
   });
 });

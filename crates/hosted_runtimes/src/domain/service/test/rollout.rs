@@ -3,7 +3,7 @@ use crate::domain::rollout::{ComputerRollout, ENABLE_MACRO_COMPUTERS};
 use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
 use macro_user_id::user_id::MacroUserIdStr;
 
-pub(super) fn enabled_rollout() -> ComputerRollout {
+pub(crate) fn enabled_rollout() -> ComputerRollout {
     let mut flags = FakeFeatureFlags::default();
     flags.set(
         MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
@@ -42,7 +42,6 @@ async fn purchase_for_team_refuses_flag_off_before_reserving_or_billing() {
             purchase_key: key("buy-dialog-1"),
             team_id: TEAM,
             created_by: MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
-            size: ComputerSize::Standard,
             name: None,
             extra_items: vec![],
         })
@@ -63,7 +62,7 @@ async fn offers_refuse_flag_off_before_billing() {
     .with_rollout(disabled_rollout());
     assert!(matches!(
         service
-            .offers(
+            .offer_for(
                 TEAM,
                 MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap()
             )
@@ -93,7 +92,6 @@ async fn existing_computer_with_flag_off() -> (
             purchase_key: key("buy-dialog-1"),
             team_id: TEAM,
             created_by: MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
-            size: ComputerSize::Standard,
             name: Some("Build box".to_owned()),
             extra_items: vec![],
         })

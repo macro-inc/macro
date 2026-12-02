@@ -14,7 +14,9 @@ import {
   createDesktopMemoryRecording,
   type DesktopSnapshot,
   desktopResourceAttributes,
+  nativeMemoryReader,
   readDesktopDiagnostics,
+  readNativeBuildAttribute,
 } from './desktop';
 import { startDocumentLifecycle } from './document-lifecycle';
 import { frontendInstanceId } from './frontend-instance';
@@ -149,7 +151,10 @@ export async function initializeBrowserObservability(
       'app.runtime': isTauri() ? 'tauri' : 'browser',
       'app.platform': getPlatform(),
       'os.type': osType(),
-      ...(native && desktopResourceAttributes(desktopReady)),
+      ...(native && {
+        ...desktopResourceAttributes(desktopReady),
+        'macro.native.build': readNativeBuildAttribute(),
+      }),
     },
     spanAttributes: () => ({
       ...recording?.attributes(),
@@ -192,7 +197,7 @@ export async function initializeBrowserObservability(
     const disposeTyping = startTypingBurstTelemetry();
     import.meta.hot?.dispose(disposeTyping);
     const disposeResources = startRuntimeResourceSampling(
-      recording?.attributes
+      nativeMemoryReader(desktop, recording)
     );
     import.meta.hot?.dispose(disposeResources);
   }

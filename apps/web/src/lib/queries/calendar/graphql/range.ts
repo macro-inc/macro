@@ -8,7 +8,7 @@ import {
   readRecordsByKeys,
   selectRecords,
 } from '@graphql-cache/index';
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
 import {
   CalendarOccurrenceItemFieldsFragmentDoc,
@@ -17,16 +17,17 @@ import {
   type CalendarRangeInput,
 } from '@service-storage/graphql/generated/graphql';
 import { ResultAsync } from 'neverthrow';
+import { match } from 'ts-pattern';
+import { CACHE_READ_DEADLINE_MS, withinReadDeadline } from '../../cache-read';
 import type { CalendarOccurrenceQueryRange } from '../keys';
 import type { CalendarOccurrencesData } from '../occurrences';
 import { mapCalendarOccurrence, mapCalendarSyncStatus } from './map';
 import { fetchCached } from './network';
-import {
-  CALENDAR_CACHE_HEAD_START_MS,
-  calendarCacheAnswered,
-  markCalendarCacheAnswered,
-  withinCacheHeadStart,
-} from './readiness';
+import { calendarCacheAnswered, markCalendarCacheAnswered } from './readiness';
+import type {
+  CalendarCatchUp,
+  CalendarSyncController,
+} from './sync-controller';
 
 const MS_PER_DAY = 86_400_000;
 const OCCURRENCE_PAGE_SIZE = 2000;
@@ -216,12 +217,14 @@ export async function fetchCalendarWindow(
   fetchPage: FetchCalendarOccurrencePage,
   signal?: AbortSignal
 ): Promise<void> {
+  const generation = cacheSessionGeneration.capture();
   const watermarks: CalendarLinkWatermarkWire[][] = [];
   const sample = beginCalendarSyncStatusSample();
   let syncStatus: CalendarSyncStatus = CalendarSyncStatus.ready;
   let after: string | undefined;
   const seenCursors = new Set<string>();
   for (;;) {
+    signal?.throwIfAborted();
     const page = await fetchPage(
       {
         ...window.input,
@@ -244,10 +247,13 @@ export async function fetchCalendarWindow(
     after = page.endCursor;
   }
   recordCalendarSyncStatus(syncStatus, sample);
-  await host.calendarCommit({
-    coverage: window.coverage,
-    watermark: { kind: 'merge', links: lowestWatermark(watermarks) },
-  });
+  await host.calendarCommit(
+    {
+      coverage: window.coverage,
+      watermark: { kind: 'merge', links: lowestWatermark(watermarks) },
+    },
+    generation
+  );
 }
 
 const occurrenceSelection = selectRecords(
@@ -256,11 +262,13 @@ const occurrenceSelection = selectRecords(
 
 /**
  * Reads the occurrence records behind range keys, one selection page at a
- * time, since a range can hold more keys than one read accepts.
+ * time, since a range can hold more keys than one read accepts. Once `signal`
+ * aborts it selects no further page.
  */
 export async function readOccurrenceRecords(
   host: Pick<CacheHost, 'readRecordsByKeys'>,
-  keys: readonly string[]
+  keys: readonly string[],
+  signal?: AbortSignal
 ) {
   const records = [];
   for (
@@ -268,6 +276,7 @@ export async function readOccurrenceRecords(
     index < keys.length;
     index += MAX_RECORD_SELECTION_PAGE_SIZE
   ) {
+    signal?.throwIfAborted();
     const page = await readRecordsByKeys(
       host,
       occurrenceSelection,
@@ -285,9 +294,10 @@ export async function readOccurrenceRecords(
  */
 async function readOccurrenceItems(
   host: Pick<CacheHost, 'readRecordsByKeys'>,
-  keys: readonly string[]
+  keys: readonly string[],
+  signal?: AbortSignal
 ) {
-  const records = await readOccurrenceRecords(host, keys);
+  const records = await readOccurrenceRecords(host, keys, signal);
   const read = new Set(records.map(({ recordKey }) => recordKey));
   return {
     items: records.map(({ record }) => mapCalendarOccurrence(record)),
@@ -345,7 +355,9 @@ async function readViewportItems(
   fetchPage: FetchCalendarOccurrencePage,
   signal?: AbortSignal
 ): Promise<CalendarOccurrencesData['items'] | 'unsupported'> {
-  const read = await readOccurrenceItems(host, occurrenceKeys);
+  const read = await readOccurrenceItems(host, occurrenceKeys, signal);
+  // A read nothing waits for any more refetches nothing.
+  signal?.throwIfAborted();
   const unreadable = claimUnreadable(host, read.unreadable);
   if (unreadable.length === 0) return read.items;
   return Telemetry.span(
@@ -364,9 +376,16 @@ async function readViewportItems(
         span.error('Refetching unreadable calendar occurrences failed');
         return read.items;
       }
+      // What the refetch read is committed; a read nothing waits for any
+      // more reads none of it back.
+      signal?.throwIfAborted();
       const result = await host.calendarRange(args);
       if (result.kind === 'unsupported') return 'unsupported';
-      const reread = await readOccurrenceItems(host, result.occurrenceKeys);
+      const reread = await readOccurrenceItems(
+        host,
+        result.occurrenceKeys,
+        signal
+      );
       span.setAttr('calendar.cache.refetch_outcome', 'refetched');
       span.setAttr(
         'calendar.cache.still_unreadable_count',
@@ -377,73 +396,225 @@ async function readViewportItems(
   );
 }
 
-// The outstanding first read of each host that has not answered yet.
-const firstReads = new WeakMap<object, Promise<unknown>>();
+/**
+ * A starting host's first calendar read, shared until it settles: a starting
+ * host gets one read, not one per viewport. A first read that fails rejects
+ * every viewport waiting on it with its error.
+ */
+type FirstRead = {
+  /** The host's first answer, however late it comes. */
+  answer: Promise<CalendarRangeCacheResult>;
+  /**
+   * That answer within the startup wait, else `not-ready`: once the wait has
+   * passed, later viewports read the server at once.
+   */
+  bounded: Promise<CalendarRangeCacheResult | 'not-ready'>;
+};
+
+const firstReads = new WeakMap<object, FirstRead>();
+
+/**
+ * A starting host that has not answered within the startup wait. `later`
+ * reads the viewport once the host answers, for when the server cannot answer
+ * either; nothing reads it otherwise. Once `stop` aborts (the query cancelled,
+ * or its wait for the cache ended) it reads nothing more.
+ */
+interface NotReady<T> {
+  kind: 'not-ready';
+  later: (stop?: AbortSignal) => Promise<T>;
+}
 
 export type CalendarRangeRead =
   | { kind: 'range'; data: CalendarOccurrencesData }
+  /**
+   * The cache may be older than what the server already showed or than a
+   * change it was told of. `older` is what it holds for a covered week, for
+   * when the server cannot answer either.
+   */
+  | { kind: 'behind'; older?: CalendarOccurrencesData }
   | { kind: 'unsupported' }
-  | { kind: 'not-ready' };
+  | NotReady<CalendarRangeRead>;
+
+type TraceSpan = Pick<Span, 'setAttr'>;
+
+type CalendarRangeAnswer = Extract<CalendarRangeCacheResult, { kind: 'range' }>;
 
 /**
- * Asks the host for a viewport. A host that has never answered gets a head
- * start; past it, or while an earlier first read is still outstanding, the
- * caller reads from REST instead of waiting on cache startup.
+ * A read brought as far forward as the cache can come: the range to answer
+ * with, or `behind` with the newest range read, for when the direct read
+ * fails too.
+ */
+type BroughtForward =
+  | { kind: 'current'; range: CalendarRangeCacheResult }
+  | { kind: 'behind'; older: CalendarRangeAnswer };
+
+type RangeHost = Pick<
+  CacheHost,
+  'calendarRange' | 'calendarCommit' | 'readRecordsByKeys'
+>;
+
+type RangeReadOptions = {
+  fetchPage?: FetchCalendarOccurrencePage;
+  signal?: AbortSignal;
+  headStartMs?: number;
+  sync?: Pick<CalendarSyncController, 'caughtUp' | 'catchUp'>;
+  span?: TraceSpan;
+};
+
+/** The host's first answer if it comes within the read deadline. */
+async function withinStartup(
+  answer: Promise<CalendarRangeCacheResult>,
+  ms: number
+): Promise<CalendarRangeCacheResult | 'not-ready'> {
+  const result = await withinReadDeadline(answer, ms);
+  return result === 'deadline' ? 'not-ready' : result;
+}
+
+/**
+ * Share the unanswered host's startup wait (the read deadline, in visible
+ * time) across concurrent viewports. Each caller then reads its own range; an
+ * expired startup falls back immediately. A caller cancelled while it waited
+ * reads no range.
  */
 async function askCalendarRange(
   host: Pick<CacheHost, 'calendarRange'>,
   args: CalendarRangeCacheArgs,
-  headStartMs: number
-): Promise<CalendarRangeCacheResult | 'not-ready'> {
+  headStartMs: number,
+  signal?: AbortSignal
+): Promise<CalendarRangeCacheResult | NotReady<CalendarRangeCacheResult>> {
   if (calendarCacheAnswered(host)) return host.calendarRange(args);
-  if (firstReads.has(host)) return 'not-ready';
-  const answer = (async (): Promise<CalendarRangeCacheResult | 'not-ready'> => {
-    try {
-      const result = await host.calendarRange(args);
-      if (result.kind === 'range') markCalendarCacheAnswered(host);
-      return result;
-    } catch {
-      // A failed first read leaves the host unanswered: this viewport reads
-      // REST and the next read asks again.
-      return 'not-ready';
-    } finally {
-      firstReads.delete(host);
+  const pending = firstReads.get(host);
+  if (pending) {
+    const ownRange = async (stop = signal) => {
+      const first = await pending.answer;
+      // An engine without calendar ranges is one for every viewport.
+      if (first.kind === 'unsupported') return first;
+      stop?.throwIfAborted();
+      return host.calendarRange(args);
+    };
+    if ((await pending.bounded) === 'not-ready')
+      return { kind: 'not-ready', later: ownRange };
+    return ownRange();
+  }
+  const answer = Promise.resolve().then(
+    async (): Promise<CalendarRangeCacheResult> => {
+      try {
+        const result = await host.calendarRange(args);
+        if (result.kind === 'range') markCalendarCacheAnswered(host);
+        return result;
+      } finally {
+        // A failed first read leaves the host unanswered: its viewports read
+        // the server with its error, and the next read asks again.
+        firstReads.delete(host);
+      }
     }
-  })();
-  firstReads.set(host, answer);
-  return withinCacheHeadStart(answer, headStartMs);
+  );
+  const bounded = withinStartup(answer, headStartMs);
+  firstReads.set(host, { answer, bounded });
+  const first = await bounded;
+  if (first === 'not-ready') return { kind: 'not-ready', later: () => answer };
+  return first;
+}
+
+/**
+ * Brings a cache that was `behind` forward before a read answers, or says to
+ * answer as first read (`as-read`). A week a pending write shaped
+ * (`pending-write`) starts no delta, which the write is not in yet.
+ */
+async function catchUpBeforeAnswering(
+  result: CalendarRangeAnswer,
+  behind: boolean,
+  options: {
+    sync?: Pick<CalendarSyncController, 'catchUp'>;
+    span?: TraceSpan;
+  }
+): Promise<CalendarCatchUp | 'as-read' | 'pending-write'> {
+  if (!behind) return 'as-read';
+  if (result.optimistic) {
+    options.span?.setAttr('calendar.read.pending_write', true);
+    return 'pending-write';
+  }
+  if (!options.sync) return 'current';
+  // Stays on a read whose deadline passes while the delta runs.
+  options.span?.setAttr('calendar.read.catch_up', 'waiting');
+  const catchUp = await options.sync.catchUp();
+  options.span?.setAttr('calendar.read.catch_up', catchUp);
+  return catchUp;
 }
 
 /**
  * Answers a viewport from the cache, fetching only spans never fetched and,
- * once per key, viewports whose cached occurrences cannot be read.
+ * once per key, viewports whose cached occurrences cannot be read. When the
+ * cache may be older than a direct answer already on screen or a change it was
+ * told of, `sync` brings it forward first; a cache it cannot bring forward
+ * answers `behind`. A week a pending write shaped answers from the cache
+ * without catching up: the server cannot show the write, and its settle
+ * refreshes the week. Read again, a week the write no longer shapes catches up
+ * as any other does.
  */
 export async function readCalendarRange(
-  host: Pick<
-    CacheHost,
-    'calendarRange' | 'calendarCommit' | 'readRecordsByKeys'
-  >,
+  host: RangeHost,
   range: CalendarOccurrenceQueryRange,
-  options: {
-    fetchPage?: FetchCalendarOccurrencePage;
-    signal?: AbortSignal;
-    headStartMs?: number;
-  } = {}
+  options: RangeReadOptions = {}
 ): Promise<CalendarRangeRead> {
   const args = toCalendarRangeArgs(range);
+  // Asked before the first read: a delta finishing during that read leaves
+  // the read older than the cache it reports as caught up.
+  const behind = options.sync ? !options.sync.caughtUp() : false;
   const first = await askCalendarRange(
     host,
     args,
-    options.headStartMs ?? CALENDAR_CACHE_HEAD_START_MS
+    options.headStartMs ?? CACHE_READ_DEADLINE_MS,
+    options.signal
   );
-  if (first === 'not-ready') return { kind: 'not-ready' };
-  let result = first;
+  if (first.kind === 'not-ready') {
+    const { later } = first;
+    return {
+      kind: 'not-ready',
+      later: async (stop) => {
+        const late = await later(stop);
+        // A read nothing waits for any more starts no delta or fetch.
+        stop?.throwIfAborted();
+        return answerRange(host, args, late, behind, {
+          ...options,
+          ...(stop ? { signal: stop } : {}),
+        });
+      },
+    };
+  }
+  return answerRange(host, args, first, behind, options);
+}
+
+/**
+ * The viewport from the host's first answer to this read, which `behindBefore`
+ * says was asked of a cache behind what the server showed.
+ */
+async function answerRange(
+  host: RangeHost,
+  args: CalendarRangeCacheArgs,
+  first: CalendarRangeCacheResult,
+  behindBefore: boolean,
+  options: RangeReadOptions
+): Promise<CalendarRangeRead> {
+  if (first.kind === 'unsupported') return { kind: 'unsupported' };
+  // A first answer that comes once nothing waits for it starts no delta.
+  options.signal?.throwIfAborted();
+  const forward = await bringForward(host, args, first, behindBefore, options);
+  // A read nothing waits for any more fetches none of the gaps that shows.
+  options.signal?.throwIfAborted();
+  if (forward.kind === 'behind') {
+    return olderRange(host, forward.older, options.signal);
+  }
+  let result = forward.range;
   if (result.kind === 'unsupported') return { kind: 'unsupported' };
   const fetchPage = options.fetchPage ?? fetchCalendarOccurrencePage;
   if (result.gaps.length > 0) {
     for (const window of calendarGapWindows(result.gaps)) {
       await fetchCalendarWindow(host, window, fetchPage, options.signal);
     }
+    // A page that answered commits its coverage; a read nothing waits for
+    // any more reads none of it back.
+    options.signal?.throwIfAborted();
     result = await host.calendarRange(args);
     if (result.kind === 'unsupported') return { kind: 'unsupported' };
   }
@@ -457,3 +628,93 @@ export async function readCalendarRange(
   if (items === 'unsupported') return { kind: 'unsupported' };
   return { kind: 'range', data: { items, syncStatus: latestSyncStatus } };
 }
+
+/**
+ * Brings `read` forward when the cache was behind what the server showed,
+ * before it (`behindBefore`) or since.
+ */
+async function bringForward(
+  host: RangeHost,
+  args: CalendarRangeCacheArgs,
+  read: CalendarRangeAnswer,
+  behindBefore: boolean,
+  options: RangeReadOptions
+): Promise<BroughtForward> {
+  // Another viewport can show the server while this read waits for its
+  // answer, ready host or starting, which the cache may not hold yet.
+  const behind =
+    behindBefore || (options.sync ? !options.sync.caughtUp() : false);
+  const catchUp = await catchUpBeforeAnswering(read, behind, options);
+  if (options.signal?.aborted) throw options.signal.reason;
+  if (catchUp === 'pending-write') {
+    return bringPendingWriteForward(host, args, read, options);
+  }
+  const range = await match(catchUp)
+    .with('as-read', () => read)
+    // The cache moved on since the read whenever it was behind then.
+    .with('current', 'held', 'retried', () => host.calendarRange(args))
+    .with('behind', () => undefined)
+    .exhaustive(() => undefined);
+  return range ? { kind: 'current', range } : { kind: 'behind', older: read };
+}
+
+/**
+ * A week a pending write shaped, read again: the cache can move on while the
+ * first read is out (a failed write rolled back, another viewport fetched
+ * coverage). A second read that fails answers with the first, which shows the
+ * write; the server's answer does not. A second read the write no longer
+ * shapes (it settled or rolled back) is brought forward like any other.
+ */
+async function bringPendingWriteForward(
+  host: RangeHost,
+  args: CalendarRangeCacheArgs,
+  first: CalendarRangeAnswer,
+  options: RangeReadOptions
+): Promise<BroughtForward> {
+  // Asked before the second read, as before the first.
+  const behind = options.sync ? !options.sync.caughtUp() : false;
+  const again = await readPendingWriteAgain(host, args, first, options.span);
+  if (again.kind === 'unsupported' || again.optimistic) {
+    return { kind: 'current', range: again };
+  }
+  options.span?.setAttr('calendar.read.pending_write_reread', 'settled');
+  options.signal?.throwIfAborted();
+  // A read no write shapes never answers `pending-write`, so this ends.
+  return bringForward(host, args, again, behind, options);
+}
+
+/** The week read again, or the first read when that fails. */
+async function readPendingWriteAgain(
+  host: RangeHost,
+  args: CalendarRangeCacheArgs,
+  first: CalendarRangeAnswer,
+  span: TraceSpan | undefined
+): Promise<CalendarRangeCacheResult> {
+  try {
+    return await host.calendarRange(args);
+  } catch {
+    span?.setAttr('calendar.read.pending_write_reread', 'failed');
+    return first;
+  }
+}
+
+/**
+ * A read the server answers first, so it fetches nothing: a covered week keeps
+ * what the cache holds in case the server read fails, and a week with gaps
+ * keeps nothing. Once `signal` aborts it selects no further page of that week.
+ */
+async function olderRange(
+  host: Pick<CacheHost, 'readRecordsByKeys'>,
+  range: CalendarRangeAnswer,
+  signal: AbortSignal | undefined
+): Promise<CalendarRangeRead> {
+  if (range.gaps.length > 0) return { kind: 'behind' };
+  const { items } = await readOccurrenceItems(
+    host,
+    range.occurrenceKeys,
+    signal
+  );
+  return { kind: 'behind', older: { items, syncStatus: latestSyncStatus } };
+}
+
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';

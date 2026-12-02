@@ -1,8 +1,6 @@
-import {
-  blockNameToDefaultFile,
-  itemToSafeName,
-} from '@core/constant/allBlocks';
-import { useChannelsContext } from '@core/context/channels';
+import { UNKNOWN_CHANNEL_NAME } from '@channel/group-chat-name';
+import { blockNameToDefaultFile } from '@core/constant/allBlocks';
+import { useChannelDirectory } from '@core/context/channels';
 import { emailToId } from '@core/user';
 import {
   extractSearchSnippet,
@@ -10,33 +8,14 @@ import {
   mergeAdjacentMacroEmTags,
 } from '@core/util/searchHighlight';
 import type {
-  AgentSessionEntity,
-  CalendarEventEntity,
   CalendarEventEntityTime,
-  CallEntity,
-  ChannelEntity,
   ChannelMessageEntity,
-  ChannelThreadEntity,
-  ChatEntity,
   ContentHitData,
-  CrmCompanyEntity,
-  CrmContactEntity,
-  DocumentEntity,
-  EmailEntity,
   EntityData,
-  ForeignEntity,
-  GithubPullRequestEntity,
-  HarnessEntity,
-  InitiativeEntity,
-  Notification,
-  ProjectEntity,
   SearchData,
-  TeamEntity,
   WithSearch,
 } from '@entity';
-import { type GithubPullRequestLabel, toSubType } from '@entity/types/entity';
-import { resolveNotifiedAt } from '@queries/soup/normalized-cache/notified-floor';
-import { resolveOwnTouch } from '@queries/soup/normalized-cache/own-touch';
+import type { DirectoryChannel } from '@queries/channel/directory-core';
 import type {
   CallRecordSearchResult,
   ChannelSearchResult,
@@ -48,16 +27,13 @@ import type {
   UnifiedSearchResponseItem,
 } from '@service-search/generated/models';
 import type {
-  GithubPullRequest,
-  SoupAttachment,
   SoupCalendarEventTime,
-  SoupPage,
   SoupProperty,
 } from '@service-storage/generated/schemas';
 import type { ChannelType } from '@service-storage/generated/schemas/channelType';
 import { formatDocumentName } from '@service-storage/util/filename';
 import { differenceInMilliseconds } from 'date-fns';
-import { match } from 'ts-pattern';
+import { createMemo } from 'solid-js';
 import { mapAgentSessionSearchResult } from './agent-session-search';
 
 /** Search sends a property's entity type only when it has one. */
@@ -80,34 +56,6 @@ type InnerSearchResult =
   | ChannelSearchResult
   | ProjectSearchResult
   | CallRecordSearchResult;
-
-type DisplayableSoupItem = SoupPage['items'][number];
-type SoupDocument = Extract<DisplayableSoupItem, { tag: 'document' }>['data'];
-
-type SoupEntity =
-  | AgentSessionEntity
-  | DocumentEntity
-  | ChatEntity
-  | ProjectEntity
-  | InitiativeEntity
-  | EmailEntity
-  | ChannelEntity
-  | ChannelThreadEntity
-  | CallEntity
-  | CrmCompanyEntity
-  | CrmContactEntity
-  | CalendarEventEntity
-  | ForeignEntity
-  | HarnessEntity
-  | TeamEntity;
-
-type SoupItemWithOptionalNotifications = DisplayableSoupItem & {
-  data: {
-    notifications?: Notification[] | null;
-    unreadNotifications?: ChannelEntity['unreadNotifications'];
-    unreadMentions?: ChannelEntity['unreadMentions'];
-  };
-};
 
 type TypedInnerSearchResult =
   | { results: InnerSearchResult[]; type?: undefined }
@@ -287,8 +235,7 @@ export function mapChannelSearchResultItem(
   channels: ReadonlyArray<{ id: string; name?: string | null }>
 ): WithSearch<ChannelMessageEntity>[] {
   const channelWithLatest = channels.find((c) => c.id === result.channel_id);
-  const channelName =
-    channelWithLatest?.name ?? blockNameToDefaultFile('channel');
+  const channelName = channelWithLatest?.name ?? UNKNOWN_CHANNEL_NAME;
   const channelType = result.channel_type as ChannelType;
   const ownerId = result.owner_id ?? '';
 
@@ -328,18 +275,30 @@ export function mapChannelSearchResultItem(
 const formatDisplayName = (text: string, fileType?: string | null) =>
   formatDocumentName(text, fileType, { fullyQualifiedBlockName: true });
 
+type SearchChannelMetadata = {
+  id: string;
+  name?: string | null;
+  team_id?: string | null;
+};
+
+/** What a search result mapper reads of each joined channel. */
+export const channelSearchMetadata = (
+  channels: readonly DirectoryChannel[]
+): SearchChannelMetadata[] =>
+  channels.map(({ id, name, teamId }) => ({ id, name, team_id: teamId }));
+
 export const useSearchResponseItemMapper = () => {
-  const { channels } = useChannelsContext();
+  const { channels } = useChannelDirectory();
+  // Projected once per directory change, not once per result.
+  const mapper = createMemo(() =>
+    createSearchResponseItemMapper(channelSearchMetadata(channels()))
+  );
   return (result: UnifiedSearchResponseItem, searchQuery: string) =>
-    createSearchResponseItemMapper(channels())(result, searchQuery);
+    mapper()(result, searchQuery);
 };
 
 export const createSearchResponseItemMapper = (
-  channels: ReadonlyArray<{
-    id: string;
-    name?: string | null;
-    team_id?: string | null;
-  }>
+  channels: ReadonlyArray<SearchChannelMetadata>
 ) => {
   return (
     result: UnifiedSearchResponseItem,
@@ -475,6 +434,7 @@ export const createSearchResponseItemMapper = (
             isImportant: result.is_important,
             isDraft: result.is_draft,
             done: !result.inbox_visible,
+            hasReceivedMail: result.has_received_mail,
             participants,
             search,
             snippet: result.snippet ?? undefined,
@@ -519,7 +479,7 @@ export const createSearchResponseItemMapper = (
           channel?.name ??
           (search.nameHighlight
             ? extractSearchSnippet(search.nameHighlight)
-            : blockNameToDefaultFile('channel'));
+            : UNKNOWN_CHANNEL_NAME);
         return [
           {
             type: 'channel',
@@ -539,7 +499,8 @@ export const createSearchResponseItemMapper = (
       case 'channelMessage': {
         const channelName =
           channels.find((c) => c.id === result.channel_id)?.name ??
-          blockNameToDefaultFile('channel');
+          result.channel_name ??
+          UNKNOWN_CHANNEL_NAME;
         const search = getSearchData({ type: 'channel', results: [result] });
         const content = search.contentHitData?.[0]?.content ?? '';
         return [
@@ -668,454 +629,9 @@ export const createSearchResponseItemMapper = (
   };
 };
 
-const resolveDocumentEntityName = (
-  entity: DocumentEntity | SoupDocument
-): string => {
-  return itemToSafeName({
-    type: 'document',
-    name: entity.name,
-    fileType: entity.fileType,
-    subType: toSubType(entity.subType),
-  });
-};
-
-export const isDisplayableSoupItem = (
-  item: SoupPage['items'][number]
-): item is DisplayableSoupItem =>
-  Boolean(item) &&
-  item.tag !== 'databaseRow' &&
-  (item.tag !== 'document' ||
-    item.data.subType?.type !== 'initiative_description');
-
-/**
- * The email soup query encodes "no sort timestamp" — e.g. a never-viewed thread
- * under the `viewed_at` sort — as the Unix epoch. Map it to `undefined` so each
- * soup view's sort and the row date fall back to their own column
- * (`updatedAt`/`createdAt`/`viewedAt`) instead of pinning the thread to 1970.
- */
-function normalizeSentinelTs(
-  ts: string | null | undefined
-): string | undefined {
-  if (!ts) return undefined;
-  return Date.parse(ts) > 0 ? ts : undefined;
-}
-
-function isCalendarAttachment(attachment: SoupAttachment): boolean {
-  return (
-    attachment.mimeType === 'text/calendar' ||
-    attachment.filename?.toLowerCase().endsWith('.ics') === true
-  );
-}
-
-function withRawNotifications<T extends SoupEntity>(
-  entity: T,
-  item: DisplayableSoupItem
-): T {
-  const notifications = (item as SoupItemWithOptionalNotifications).data
-    .notifications;
-  if (!Array.isArray(notifications)) return entity;
-  return { ...entity, notifications } as T;
-}
-
-function calendarReminderTimestamp(
-  item: Extract<DisplayableSoupItem, { tag: 'calendarEvent' }>
-): string | undefined {
-  let latest: string | undefined;
-  let latestMs = -Infinity;
-  const include = (timestamp: string | null | undefined) => {
-    const ms = timestamp ? Date.parse(timestamp) : NaN;
-    if (ms > latestMs) {
-      latest = timestamp ?? undefined;
-      latestMs = ms;
-    }
-  };
-
-  include(item.data.lastReminderFiredAt);
-  const notifications = (item as SoupItemWithOptionalNotifications).data
-    .notifications;
-  for (const notification of notifications ?? []) {
-    if (
-      !notification.deleted_at &&
-      (notification.notification_metadata.tag === 'calendar_event_reminder' ||
-        notification.notification_metadata.tag ===
-          'calendar_event_join_request')
-    ) {
-      include(notification.created_at);
-    }
-  }
-  return latest;
-}
-
-export const mapApiSoupItemToEntity = (
-  item: DisplayableSoupItem
-): SoupEntity => {
-  const entity = match(item)
-    // Rows are read by the database SQL engine; isDisplayableSoupItem keeps
-    // them out of every list.
-    .with({ tag: 'databaseRow' }, () => {
-      throw new Error('Database rows are not rendered as Soup entities');
-    })
-    .with({ tag: 'agentSession' }, (item) => ({
-      ...item.data,
-      type: 'agent_session' as const,
-      name: item.data.name || 'Agent session',
-      frecencyScore: item.frecency_score,
-    }))
-    .with({ tag: 'chat' }, (item) => ({
-      ...item.data,
-      createdAt: item.data.createdAt,
-      updatedAt: item.data.updatedAt,
-      type: item.tag,
-      name: item.data.name || 'New Chat',
-      frecencyScore: item.frecency_score,
-      viewedAt: item.data.viewedAt,
-      projectId: item.data.projectId ?? undefined,
-    }))
-    .with({ tag: 'initiative' }, (item) => ({
-      ...item.data,
-      type: 'initiative' as const,
-      name: item.data.name || 'Untitled project',
-      frecencyScore: item.frecency_score,
-    }))
-    .with({ tag: 'project' }, (item) => ({
-      createdAt: item.data.createdAt,
-      updatedAt: item.data.updatedAt,
-      id: item.data.id,
-      ownerId: item.data.ownerId,
-      frecencyScore: item.frecency_score,
-      viewedAt: item.data.viewedAt,
-      projectId: item.data.parentId ?? undefined,
-      type: item.tag,
-      name: item.data.name || 'New Project',
-      properties: item.data.properties,
-    }))
-    .with({ tag: 'emailThread' }, (item) => {
-      const participants = item.data.participants?.map((p) => ({
-        email: p.emailAddress ?? '',
-        name: p.name ?? '',
-      }));
-
-      const hasIcsAttachment =
-        item.data.attachments?.some(isCalendarAttachment);
-
-      // Inline images (signature logos, pasted screenshots) carry a Content-ID.
-      const hasFileAttachment = item.data.attachments?.some(
-        (a) =>
-          !isCalendarAttachment(a) &&
-          !(a.contentId && a.mimeType?.startsWith('image/'))
-      );
-
-      const attachments = item.data.attachments?.map((a) => ({
-        id: a.id,
-        filename: a.filename,
-        mimeType: a.mimeType,
-        sizeBytes: a.sizeBytes,
-      }));
-
-      // The thread preview has no link id of its own; its participants and
-      // labels are scoped to the owning inbox, so they share its link id.
-      const linkId =
-        item.data.participants?.[0]?.linkId ?? item.data.labels?.[0]?.linkId;
-
-      return {
-        ...item.data,
-        createdAt: item.data.createdAt,
-        updatedAt: item.data.updatedAt,
-        sortTs: normalizeSentinelTs(item.data.sortTs),
-        senderEmail: item.data.senderEmail ?? undefined,
-        senderName: item.data.senderName ?? undefined,
-        snippet: item.data.snippet ?? undefined,
-        done: !item.data.inboxVisible,
-        type: 'email',
-        name: item.data.name || 'Email Thread',
-        frecencyScore: item.frecency_score,
-        viewedAt: item.data.viewedAt,
-        projectId: item.data.projectId ?? undefined,
-        linkId,
-        participants,
-        hasIcsAttachment,
-        hasFileAttachment,
-        attachments,
-      } satisfies EmailEntity;
-    })
-    .with({ tag: 'call' }, (item) => {
-      const status = item.data.status;
-
-      return {
-        type: 'call',
-        id: item.data.callId,
-        name:
-          item.data.customName ??
-          item.data.channelName ??
-          blockNameToDefaultFile('call'),
-        channelId: item.data.channelId,
-        channelName: item.data.channelName ?? undefined,
-        ownerId: item.data.createdBy,
-        createdAt: item.data.startedAt,
-        updatedAt: item.data.endedAt ?? item.data.startedAt,
-        sortTs: item.data.endedAt ?? item.data.startedAt,
-        isActive: item.data.isActive,
-        status,
-        attended: status === 'ATTENDED',
-        durationMs: item.data.durationMs ?? undefined,
-        participantIds: item.data.participants.map((p) => p.userId),
-        guests: item.data.guests,
-        summary: item.data.summary ?? undefined,
-        properties: item.data.properties,
-      } satisfies CallEntity;
-    })
-    .with({ tag: 'channelThread' }, (item) => {
-      const out: ChannelThreadEntity = {
-        type: 'channel_thread',
-        id: item.data.id,
-        name: 'Channel thread',
-        channelId: item.data.channel_id,
-        messageId: item.data.id,
-        threadId: item.data.id,
-        senderId: item.data.sender_id,
-        sender: item.data.sender,
-        content: item.data.content,
-        attachments: item.data.attachments,
-        reactions: item.data.reactions,
-        ownerId: item.data.sender_id,
-        createdAt: item.data.created_at,
-        updatedAt: item.data.thread.latest_reply_at ?? item.data.updated_at,
-        sortTs: item.data.thread.latest_reply_at ?? item.data.updated_at,
-        editedAt: item.data.edited_at,
-        deletedAt: item.data.deleted_at,
-        thread: {
-          replyCount: item.data.thread.reply_count,
-          latestReplyAt: item.data.thread.latest_reply_at,
-          preview: item.data.thread.preview,
-        },
-        replyCount: item.data.thread.reply_count,
-        latestReplyAt: item.data.thread.latest_reply_at,
-      };
-      return out;
-    })
-    .with({ tag: 'channel' }, (item) => {
-      const latestMessage = item.data.latest_message;
-      const latestRootMessage = item.data.latest_non_thread_message;
-
-      const out: ChannelEntity = {
-        type: 'channel',
-        unreadNotifications: (item as SoupItemWithOptionalNotifications).data
-          .unreadNotifications,
-        unreadMentions: (item as SoupItemWithOptionalNotifications).data
-          .unreadMentions,
-        id: item.data.channel.id,
-        name: item.data.channel.name || 'Unknown Channel',
-        channelType: item.data.channel.channel_type,
-        teamId: item.data.channel.team_id ?? undefined,
-        ownerId: item.data.channel.owner_id,
-        frecencyScore: item.frecency_score ?? 0,
-        updatedAt: item.data.channel.updated_at,
-        createdAt: item.data.channel.created_at,
-        participantIds: item.data.participants.map((p) => p.user_id),
-        isParticipant: item.data.is_participant ?? true,
-        viewedAt: item.data.viewed_at ?? item.data.interacted_at,
-        interactedAt: item.data.interacted_at,
-        latestMessage: latestMessage
-          ? {
-              messageId: latestMessage.message_id,
-              threadId: latestMessage.thread_id ?? undefined,
-              content: latestMessage.content,
-              mentions: latestMessage.mentions,
-              senderId: latestMessage.sender_id,
-              createdAt: latestMessage.created_at,
-            }
-          : undefined,
-        latestRootMessage: latestRootMessage
-          ? {
-              messageId: latestRootMessage.message_id,
-              threadId: latestRootMessage.thread_id ?? undefined,
-              content: latestRootMessage.content,
-              mentions: latestRootMessage.mentions,
-              senderId: latestRootMessage.sender_id,
-              createdAt: latestRootMessage.created_at,
-            }
-          : undefined,
-      };
-      return out;
-    })
-    .with({ tag: 'foreignEntity' }, (item) => {
-      // `authorLogin`/`authorId`/`labels` are enrichment-only fields the
-      // backend now returns but that aren't on the base generated schema yet.
-      const metadata = item.data.metadata as unknown as GithubPullRequest & {
-        authorLogin?: string | null;
-        authorId?: number | null;
-        labels?: GithubPullRequestLabel[] | null;
-        description?: string | null;
-        head?: { name?: string | null } | null;
-      };
-
-      let status: GithubPullRequestEntity['metadata']['status'] = 'open';
-
-      if (metadata.status === 'merged') {
-        status = 'merged';
-      } else if (metadata.status === 'closed') {
-        status = 'closed';
-      }
-
-      const out: GithubPullRequestEntity = {
-        type: 'foreign',
-        id: item.data.id,
-        name: metadata.name ?? metadata.displayName,
-        ownerId: item.data.storedForId,
-        createdAt: item.data.createdAt,
-        updatedAt: item.data.updatedAt,
-        foreignSource: 'github_pull_request',
-        foreignId: item.data.foreignEntityId,
-        storedForId: item.data.storedForId,
-        storedForAuthEntity: item.data.storedForAuthEntity,
-        metadata: {
-          number: metadata.number,
-          name: metadata.name ?? metadata.displayName,
-          owner: metadata.owner,
-          repo: metadata.repo,
-          url: metadata.url,
-          status: status,
-          additions: metadata.additions ?? 0,
-          deletions: metadata.deletions ?? 0,
-          comments: metadata.comments ?? [],
-          checks: metadata.checks?.filter(Boolean) ?? [],
-          labels: metadata.labels ?? [],
-          authorLogin: metadata.authorLogin ?? undefined,
-          authorId: metadata.authorId ?? undefined,
-          description: metadata.description ?? undefined,
-          headBranch: metadata.head?.name ?? undefined,
-        },
-      };
-
-      return out;
-    })
-    .with({ tag: 'harness' }, (item) => ({
-      id: item.data.id,
-      name: item.data.name,
-      ownerId: item.data.ownerId,
-      createdAt: item.data.createdAt,
-      updatedAt: item.data.updatedAt,
-      type: 'harness' as const,
-    }))
-    .with({ tag: 'team' }, (item) => ({
-      id: item.data.id,
-      name: item.data.name,
-      ownerId: item.data.ownerId,
-      type: 'team' as const,
-    }))
-    .with({ tag: 'document' }, (item) => ({
-      ...item.data,
-      createdAt: item.data.createdAt,
-      updatedAt: item.data.updatedAt,
-      type: item.tag,
-      frecencyScore: item.frecency_score,
-      viewedAt: item.data.viewedAt,
-      fileType: item.data.fileType ?? undefined,
-      projectId: item.data.projectId ?? undefined,
-      subType: toSubType(item.data.subType) ?? undefined,
-      name: resolveDocumentEntityName(item.data),
-    }))
-    .with({ tag: 'crmContact' }, (item) => ({
-      ...item.data,
-      type: 'crm_contact' as const,
-      name: item.data.name?.trim() || item.data.email || '',
-      ownerId: item.data.teamId,
-      sortTs: item.data.lastInteraction,
-      frecencyScore: item.frecency_score,
-    }))
-    .with({ tag: 'crmCompany' }, (item) => {
-      const primaryDomain = item.data.domains[0]?.domain;
-      return {
-        type: 'crm_company',
-        id: item.data.id,
-        teamId: item.data.teamId,
-        name: item.data.name || primaryDomain || 'Unknown Company',
-        ownerId: item.data.teamId,
-        description: item.data.description ?? undefined,
-        emailSync: item.data.emailSync,
-        hidden: item.data.hidden,
-        createdAt: item.data.createdAt,
-        updatedAt: item.data.updatedAt,
-        viewedAt: item.data.viewedAt,
-        sortTs: item.data.updatedAt,
-        frecencyScore: item.frecency_score,
-        domains: item.data.domains.map((d) => ({
-          id: d.id,
-          companyId: d.companyId,
-          domain: d.domain,
-          createdAt: d.createdAt,
-        })),
-        properties: item.data.properties,
-      } satisfies CrmCompanyEntity;
-    })
-    .with({ tag: 'calendarEvent' }, (item) => {
-      return {
-        type: 'calendar_event',
-        id: item.data.id,
-        name: item.data.title,
-        ownerId: item.data.ownerId,
-        status: item.data.status,
-        time: toCalendarEventTime(item.data.time),
-        conferenceUrl: item.data.conferenceUrl ?? undefined,
-        isReadOnly: item.data.isReadOnly,
-        createdAt: item.data.createdAt,
-        updatedAt: item.data.updatedAt,
-        properties: item.data.extra.properties,
-        frecencyScore: item.frecency_score,
-      } satisfies CalendarEventEntity;
-    })
-    .exhaustive(() => ({
-      type: 'document' as const,
-      id: 'id' in item.data ? item.data.id : '',
-      name: '',
-      ownerId: '',
-    }));
-
-  // Attached once for every tag: only touched_by_me pages carry the field,
-  // and the Recent feed's client sort reads it off the entity. Resolved
-  // through the own-touch floor so a touched refetch that outran the
-  // activity consumer can't move a freshly-touched row back down.
-  const touchedAt = resolveOwnTouch(entity.id, item.touched_at ?? null);
-  const touched = touchedAt ? { ...entity, touchedAt } : entity;
-  // Calendar sync can update old events long after their reminders fired.
-  // Without the server's notified_at sort, use the attached reminder's
-  // delivery time (or REST delivery stamp) rather than that metadata update.
-  // The explicit server stamp and newer websocket floor still take priority.
-  const notifiedAt = resolveNotifiedAt(
-    entity.id,
-    item.notified_at ??
-      (item.tag === 'calendarEvent' ? calendarReminderTimestamp(item) : null)
-  );
-  const notified = notifiedAt ? { ...touched, notifiedAt } : touched;
-
-  return withRawNotifications(
-    { ...notified, isFavorited: item.is_favorited },
-    item
-  );
-};
-
 const toCalendarEventTime = (
   time: SoupCalendarEventTime
 ): CalendarEventEntityTime =>
   time.kind === 'timed'
     ? { kind: 'timed', startsAt: time.startsAt, endsAt: time.endsAt }
     : { kind: 'allDay', startDate: time.startDate, endDate: time.endDate };
-
-export const mapSoupPageToEntityList: (
-  data: SoupPage,
-  options: {
-    showSupportedForeignEntities?: boolean;
-  }
-) => SoupEntity[] = (data, options) => {
-  return data.items
-    .filter((item): item is DisplayableSoupItem => {
-      if (!isDisplayableSoupItem(item)) return false;
-
-      return (
-        item.tag !== 'foreignEntity' ||
-        (options.showSupportedForeignEntities === true &&
-          item.data.foreignEntitySource === 'github_pull_request')
-      );
-    })
-    .map(mapApiSoupItemToEntity);
-};

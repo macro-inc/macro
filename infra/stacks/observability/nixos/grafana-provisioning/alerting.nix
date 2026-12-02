@@ -1,0 +1,452 @@
+# Grafana alerting provisioning: contact points, the notification policy, the
+# rule groups (`rules`, and the SLO ones in `sloRules`) and the mute timings,
+# as the provisioning documents Grafana reads.
+#
+# `goalertUrl` is where Grafana reaches GoAlert's API, without a trailing slash.
+# The contact points read `$GRAFANA_ALERT_TOPIC_ARN`, `$GOALERT_GRAFANA_KEY`
+# and `$GOALERT_GRAFANA_NOTIFY_KEY` from Grafana's environment.
+{ lib, goalertUrl }:
+let
+  # Datadog's monitors, ported in shadow (datadog/default.nix).
+  datadog = import ./datadog { inherit lib; };
+  # Service level objectives' burn-rate rules (slo/default.nix).
+  slo = import ./slo { inherit lib; };
+  # Error tracking's new-issue and spike rules, in shadow (error-tracking.nix).
+  errorTracking = import ./error-tracking.nix { inherit lib; };
+  # A mute timing that covers all time: a route with it sends nothing.
+  muteAlways = "always";
+  # Reduce query A to one value per series (B), then compare it (C).
+  expressions = reducer: condition: [
+    {
+      refId = "B";
+      datasourceUid = "__expr__";
+      relativeTimeRange = {
+        from = 0;
+        to = 0;
+      };
+      model = {
+        refId = "B";
+        type = "reduce";
+        expression = "A";
+        inherit reducer;
+      };
+    }
+    {
+      refId = "C";
+      datasourceUid = "__expr__";
+      relativeTimeRange = {
+        from = 0;
+        to = 0;
+      };
+      model = {
+        refId = "C";
+        type = "math";
+        expression = condition;
+      };
+    }
+  ];
+
+  # Prod rules: a critical and a warning rule per entry in prod-alerts.nix,
+  # each linked to that entry's panel on the "Prod alerts" dashboard.
+  prodAlerts = import ./prod-alerts.nix;
+  prodRule =
+    alert:
+    {
+      severity,
+      condition,
+    }:
+    {
+      uid = "${alert.uid}-${if severity == "critical" then "crit" else "warn"}";
+      title = "[PROD] ${alert.title} (${severity})";
+      condition = "C";
+      for = "0s";
+      # Sparse CloudWatch counters have no datapoints when idle.
+      noDataState = "OK";
+      execErrState = "Error";
+      isPaused = false;
+      labels = {
+        environment = "prod";
+        inherit severity;
+        inherit (alert) service;
+        # Only critical alerts page, through GoAlert.
+        pages = lib.boolToString ((alert.pages or false) && severity == "critical");
+      };
+      # Grafana turns the dashboard and panel annotations into the panel link
+      # in the rule view. GoAlert's details list annotations but not Grafana's
+      # panel link, so `panel_url` repeats it. `externalURL` is the runtime
+      # root_url; trim its trailing slash.
+      annotations = {
+        summary = alert.title;
+        inherit (alert) description;
+        runbook_url = "https://github.com/macro-inc/macro/blob/main/docs/runbooks/${alert.runbook}";
+        panel_url = ''{{ reReplaceAll "/$" "" externalURL }}/d/${prodAlerts.dashboardUid}?viewPanel=${toString alert.panelId}'';
+        __dashboardUid__ = prodAlerts.dashboardUid;
+        __panelId__ = toString alert.panelId;
+      };
+      data = [
+        {
+          refId = "A";
+          datasourceUid = "cloudwatch";
+          relativeTimeRange = {
+            from = alert.window;
+            to = 0;
+          };
+          model = prodAlerts.cloudwatchQuery alert.metric;
+        }
+      ]
+      ++ expressions alert.reducer condition;
+    };
+  # Warning and critical are mutually exclusive bands, as in the dev rules.
+  #
+  # A window with no datapoints reduces to NaN, not to no data, and a
+  # comparison with NaN is NaN, which Grafana treats as firing; noDataState
+  # never sees it. So each condition holds only for a number, and an entry
+  # with `noData = "Alerting"` fires its critical rule on NaN too. An entry's
+  # optional `floor`, a math expression over its inputs, must also hold.
+  prodRulePairWith =
+    makeRule: alert:
+    let
+      critical = builtins.toJSON alert.critical;
+      warning = builtins.toJSON alert.warning;
+      past = if alert.firesWhen == "above" then ">" else "<";
+      within = if alert.firesWhen == "above" then "<=" else ">=";
+      floor = lib.optionalString (alert ? floor) " && ${alert.floor}";
+      criticalBand = "$B ${past} ${critical}${floor}";
+    in
+    [
+      (makeRule alert {
+        severity = "critical";
+        condition =
+          if (alert.noData or "OK") == "Alerting" then
+            "!is_number($B) || ${criticalBand}"
+          else
+            "is_number($B) && ${criticalBand}";
+      })
+      (makeRule alert {
+        severity = "warning";
+        condition = "is_number($B) && $B ${past} ${warning} && $B ${within} ${critical}${floor}";
+      })
+    ];
+  prodRules = lib.concatMap (
+    row: lib.concatMap (prodRulePairWith prodRule) row.alerts
+  ) prodAlerts.rows;
+
+  # Email Focus rollout rules: the go/stop numbers in email-focus.nix, linked
+  # to their panels on the "Email Focus rollout" dashboard. They notify and
+  # never page.
+  emailFocus = import ./email-focus.nix;
+  focusRule =
+    check:
+    { severity, condition }:
+    {
+      uid = "${check.uid}-${if severity == "critical" then "crit" else "warn"}";
+      title = "[PROD] ${check.title} (${severity})";
+      condition = "C";
+      for = "0s";
+      # Every counter is published each minute, so no data means the worker
+      # isn't publishing, or no samples for a percentile: nothing to judge.
+      # Checks with `noData = "Alerting"` fire on it, as critical: restarts,
+      # for a worker that stopped, and consumer lag, for a group MSK stopped
+      # reporting.
+      noDataState = if severity == "critical" then check.noData or "OK" else "OK";
+      execErrState = "Error";
+      isPaused = false;
+      labels = {
+        environment = "prod";
+        inherit severity;
+        service = "email-focus-worker";
+        pages = "false";
+      };
+      annotations = {
+        summary = check.title;
+        inherit (check) description;
+        runbook_url = "https://github.com/macro-inc/macro/blob/main/docs/runbooks/${emailFocus.runbook}";
+        panel_url = ''{{ reReplaceAll "/$" "" externalURL }}/d/${emailFocus.dashboardUid}?viewPanel=${toString check.panelId}'';
+        __dashboardUid__ = emailFocus.dashboardUid;
+        __panelId__ = toString check.panelId;
+      };
+      # Each input queried alone and reduced to its one value (see
+      # email-focus.nix), then the check's value (B) and its threshold (C).
+      data =
+        map (input: {
+          refId = "${input.id}_query";
+          datasourceUid = "cloudwatch";
+          relativeTimeRange = {
+            from = check.window - 60;
+            to = 0;
+          };
+          model = emailFocus.query "prod" check.window input // {
+            refId = "${input.id}_query";
+          };
+        }) check.inputs
+        ++ map (input: {
+          refId = input.id;
+          datasourceUid = "__expr__";
+          relativeTimeRange = {
+            from = 0;
+            to = 0;
+          };
+          model = {
+            refId = input.id;
+            type = "reduce";
+            expression = "${input.id}_query";
+            reducer = "last";
+          };
+        }) check.inputs
+        ++ [
+          {
+            refId = "B";
+            datasourceUid = "__expr__";
+            relativeTimeRange = {
+              from = 0;
+              to = 0;
+            };
+            model = {
+              refId = "B";
+              type = "math";
+              expression = check.value;
+            };
+          }
+          (lib.last (expressions "last" condition))
+        ];
+    };
+  focusRules = lib.concatMap (prodRulePairWith focusRule) emailFocus.checks;
+in
+{
+  contactPoints = {
+    apiVersion = 1;
+    # Grafana keeps removed provisioned contact points until told to delete
+    # them. GoAlert now posts to the channel instead.
+    deleteContactPoints = [
+      {
+        orgId = 1;
+        uid = "macro-alerts";
+      }
+    ];
+    contactPoints = [
+      {
+        orgId = 1;
+        name = "Macro team email";
+        receivers = [
+          {
+            uid = "macro-team-sns";
+            type = "sns";
+            disableResolveMessage = false;
+            settings = {
+              sigv4.region = "us-east-2";
+              topic_arn = "$GRAFANA_ALERT_TOPIC_ARN";
+            };
+          }
+        ];
+      }
+      {
+        orgId = 1;
+        name = "GoAlert";
+        receivers = [
+          {
+            uid = "goalert";
+            type = "webhook";
+            disableResolveMessage = false;
+            # GoAlert closes the alert when Grafana sends the resolved notification.
+            settings = {
+              url = "${goalertUrl}/api/v2/grafana/incoming?token=$GOALERT_GRAFANA_KEY";
+              httpMethod = "POST";
+            };
+          }
+        ];
+      }
+      {
+        orgId = 1;
+        name = "GoAlert notify";
+        receivers = [
+          {
+            uid = "goalert-notify";
+            type = "webhook";
+            disableResolveMessage = false;
+            # GoAlert's `Notify` service, whose policy posts to the channel.
+            settings = {
+              url = "${goalertUrl}/api/v2/grafana/incoming?token=$GOALERT_GRAFANA_NOTIFY_KEY";
+              httpMethod = "POST";
+            };
+          }
+        ];
+      }
+    ];
+  };
+  # Every prod alert goes to GoAlert, which posts it to the Macro Alerts
+  # channel and re-posts until acknowledged. Paging criticals go to the
+  # paging service, everything else to `Notify`. GoAlert dedups by alert
+  # fingerprint, so repeats only refresh the open alert.
+  policies = {
+    apiVersion = 1;
+    policies = [
+      {
+        orgId = 1;
+        receiver = "GoAlert notify";
+        group_by = [
+          "grafana_folder"
+          "alertname"
+          "severity"
+          "pages"
+        ];
+        group_wait = "30s";
+        group_interval = "5m";
+        repeat_interval = "4h";
+        routes = [
+          # Shadow rules (datadog/) notify and never page, whatever their
+          # severity; one whose Datadog monitor sends nothing (dev and
+          # staging) sends nothing either.
+          {
+            receiver = "GoAlert notify";
+            object_matchers = [
+              [
+                "shadow"
+                "="
+                "datadog"
+              ]
+            ];
+            repeat_interval = "1h";
+            routes = [
+              {
+                receiver = "GoAlert notify";
+                object_matchers = [
+                  [
+                    "datadog_route"
+                    "="
+                    "silent"
+                  ]
+                ];
+                mute_time_intervals = [ muteAlways ];
+              }
+            ];
+          }
+          # SLO burn-rate rules (slo/) are in shadow too: one notification per
+          # service, objective and tier, however many of its windows burn.
+          {
+            receiver = "GoAlert notify";
+            object_matchers = [
+              [
+                "shadow"
+                "="
+                "slo"
+              ]
+            ];
+            group_by = [
+              "grafana_folder"
+              "service"
+              "slo"
+              "severity"
+            ];
+            repeat_interval = "4h";
+          }
+          {
+            receiver = "Macro team email";
+            object_matchers = [
+              [
+                "environment"
+                "="
+                "dev"
+              ]
+            ];
+          }
+          {
+            receiver = "GoAlert";
+            object_matchers = [
+              [
+                "pages"
+                "="
+                "true"
+              ]
+              [
+                "severity"
+                "="
+                "critical"
+              ]
+            ];
+            repeat_interval = "1h";
+          }
+          {
+            receiver = "GoAlert notify";
+            object_matchers = [
+              [
+                "severity"
+                "="
+                "critical"
+              ]
+            ];
+            repeat_interval = "1h";
+          }
+        ];
+      }
+    ];
+  };
+  rules = {
+    apiVersion = 1;
+    groups = [
+      {
+        orgId = 1;
+        name = "Prod";
+        folder = "Macro";
+        interval = "1m";
+        rules = prodRules;
+      }
+      {
+        orgId = 1;
+        name = "Email Focus";
+        folder = "Macro";
+        interval = "1m";
+        rules = focusRules;
+      }
+    ]
+    ++ datadog.groups
+    ++ [ errorTracking.group ];
+    # Grafana keeps a provisioned rule removed from its file until told to
+    # delete it; deleting a rule that is already gone does nothing.
+    # The Datadog dev migration rules are Datadog shadows now: dd-1291772 is
+    # `document-text-extractor-dev` and dd-1013923 `dss-errors-dev`, and
+    # dd-4876245 read a log notification-service no longer writes
+    # (datadog/logs.nix).
+    deleteRules =
+      map
+        (uid: {
+          orgId = 1;
+          inherit uid;
+        })
+        [
+          "dd-1291772-critical"
+          "dd-1291772-warning"
+          "dd-1013923-critical"
+          "dd-1013923-warning"
+          "dd-4876245-critical"
+          "dd-4876245-warning"
+        ];
+  };
+  # The SLO rules, as a document of their own: they are nearly half a
+  # megabyte, so the cluster keeps them out of the ConfigMap that holds the
+  # rest.
+  sloRules = {
+    apiVersion = 1;
+    inherit (slo) groups;
+  }
+  // lib.optionalAttrs (slo.deleteRules != [ ]) { inherit (slo) deleteRules; };
+  inherit muteAlways;
+  muteTimings = {
+    apiVersion = 1;
+    muteTimes = [
+      {
+        orgId = 1;
+        name = muteAlways;
+        time_intervals = [
+          {
+            times = [
+              {
+                start_time = "00:00";
+                end_time = "24:00";
+              }
+            ];
+          }
+        ];
+      }
+    ];
+  };
+}

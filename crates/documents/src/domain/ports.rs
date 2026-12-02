@@ -117,6 +117,13 @@ pub trait DocumentRepo: Send + Sync + 'static {
         content: DocumentContent,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
+    /// Finalize a pending imported body with the source's original edited time.
+    fn ready_imported_document(
+        &self,
+        document_id: &str,
+        edited_at: chrono::DateTime<chrono::Utc>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
     /// Get the latest document version ID (for editable files: js, py).
     /// Returns (version_id, uploaded).
     fn get_latest_document_version_id(
@@ -382,6 +389,12 @@ pub trait PresignedUploadUrlPort: Send + Sync + 'static {
     /// Remove a destination object when a multi-part document copy fails.
     fn delete_object(&self, key: &str) -> impl Future<Output = anyhow::Result<()>> + Send;
 
+    /// Whether the document storage bucket holds an object at this key.
+    fn document_object_exists(
+        &self,
+        key: &str,
+    ) -> impl Future<Output = anyhow::Result<bool>> + Send;
+
     /// Returns the raw bytes of the cached Loro snapshot, or `None` if no snapshot exists.
     fn get_snapshot(
         &self,
@@ -493,6 +506,19 @@ pub async fn credited_task_edit_receipt<A: EntityAccessService>(
             tracing::info!(error = ?error, "task status change left uncredited");
         })
         .unwrap_or_else(|_| access.clone())
+}
+
+/// Marks a document ready as soon as the service that uploaded its bytes says
+/// so, instead of waiting for the upload finalizer.
+pub trait DocumentUploadReadyService: Send + Sync + 'static {
+    /// Marks the document ready when object storage holds its bytes and its
+    /// type needs nothing more, by the upload finalizer's rules.
+    fn mark_upload_ready(
+        &self,
+        document_id: &str,
+    ) -> impl Future<
+        Output = Result<crate::domain::upload_finalize::UploadReadyOutcome, DocumentError>,
+    > + Send;
 }
 
 /// Use cases for relaying document content-change events.
@@ -756,4 +782,11 @@ pub trait EditingActivityStore: Send + Sync {
         source_event_id: uuid::Uuid,
         idle: std::time::Duration,
     ) -> impl Future<Output = Result<Vec<bool>, rootcause::Report>> + Send;
+}
+
+/// Physical lifecycle facts for trusted backend hosts; grants no content access.
+pub trait DocumentLifecycleReads: Send + Sync + 'static {
+    /// True only for an existing document outside trash, independent of a viewer.
+    fn document_is_live(&self, id: uuid::Uuid)
+    -> impl Future<Output = anyhow::Result<bool>> + Send;
 }

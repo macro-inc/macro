@@ -27,8 +27,7 @@ patterns in older code.
 | `crates/` | Reusable backend libraries, domain services, and adapters. |
 | `crates/macro_db_client/migrations/` | MacroDB PostgreSQL migrations. |
 | `infra/` | Deployment definitions and local infrastructure. |
-| `agent-teammates/` | Agents that work in Macro as their own users: the `muppet` library and a `starter-agent` template. Outside the root workspace and its checks. |
-| `packages/muppet/`, `packages/starter-agent/` | The hosted agent teammate runtime, in the root workspace: the muppet library and the template each agent's repository starts from (`docs/design/agent-teammates.md`). |
+| `packages/muppet/`, `packages/teammate/`, `packages/starter-agent/` | The hosted agent teammate runtime, in the root workspace: the muppet library, the teammate package (capabilities, prompts, charter), and the thin template each agent's repository starts from (`docs/design/agent-teammates.md`). |
 | `tooling/` | Development tools, scripts, and imported `just` recipes. |
 | `docs/` | Development guides, architecture, designs, runbooks, and the browser agent guide; see [the index](docs/README.md). |
 
@@ -54,6 +53,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 | Adding collaborative markdown to a feature | [Collab surface core skill](.agents/skills/collab-surface-core/SKILL.md) |
 | Editing frontend or backend code that adds a flow, view, or hot path, or tracing one | `instrumentation` skill |
 | Finding slow web or desktop app flows in Datadog | `perf-investigation` skill |
+| Finding why agent sessions are slow, costly, or wrong | `agent-session-analysis` skill |
 | Adding, reading or removing a feature flag (web or backend) | `feature-flags` skill |
 | Rust code, builds, or tests | [Rust development](docs/development/rust.md) |
 | SQLx queries, migrations, DB tests, or cache errors | [Database development](docs/development/database.md) |
@@ -101,6 +101,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Never deploy (`pulumi up`, `wrangler deploy`, workflow dispatch) without
   explicit permission for that deploy.
 - Never reset databases or wipe stack volumes without approval.
+- Use the repository's normal build setup and shared kache/sccache caches; avoid private Cargo target directories or other task-specific large caches under `~/.cache`, and remove large temporary artifacts you create when finished.
 - Never paste or commit secrets, or put customer PII (emails, phones,
   addresses) in commits, PR titles, or PR descriptions.
 - PR titles and bodies, commits, review replies, comments, and docs describe
@@ -117,7 +118,8 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Commits, branches, and PRs follow the `git` skill: Conventional Commit titles
   such as `fix(onboarding): preserve team inputs`, and Why / What bodies with no test plan.
 - Run the `review` skill before every push to a PR, and fix or justify its
-  findings; changed SQL or migrations always get its database reviews.
+  findings; changed service SQL or migrations always get its database
+  reviews, and changed on-device cache queries its cache query review.
 - Run the `audit` skill (via the `auditor` subagent) before saying work is done.
 - Update every doc your change makes stale, in the same change: the `AGENTS.md`
   of each directory you touched, `docs/guides/`, `docs/architecture/`, the
@@ -138,9 +140,9 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - For code changes, run `just check` (format/lint/code rules scoped to changes).
   `just check full` adds TypeScript checking and Rust clippy; `just rust-check` is
   the workspace Rust type check. These checks do not replace tests.
-- Exercise user-visible changes in a browser. If routes, creation flows, editors,
-  AI surfaces, or composer behavior change, update the corresponding
-  [app agent guide](docs/agent-guide/README.md) in the same change.
+- Leave browser checks, browser fixtures, and screenshots to the user when requested; keep the requested preview running and stop browsers or local stacks you started solely for verification.
+- If routes, creation flows, editors, AI surfaces, or composer behavior change,
+  update the corresponding [app agent guide](docs/agent-guide/README.md) in the same change.
 - Report what you tested and any checks blocked by the environment.
 
 ## Keeping guidance current

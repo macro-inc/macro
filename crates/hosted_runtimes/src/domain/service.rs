@@ -12,19 +12,25 @@ use uuid::Uuid;
 use crate::domain::ids::ComputerId;
 use crate::domain::lifecycle::{Event, Rejected};
 use crate::domain::models::{
-    Computer, ComputerName, ComputerRecord, ComputerStatus, FleetUnavailable, InvalidComputerName,
-    PurchaseBilling, Quote, Reservation, SizeOffer,
+    Computer, ComputerName, ComputerOffer, ComputerRecord, ComputerStatus, FleetUnavailable,
+    HostAllocation, InvalidComputerName, PurchaseBilling, PurchaseOffer, PurchaseQuote, Quote,
+    Reservation,
 };
 use crate::domain::ports::{
     Applied, Billing, BillingError, CompPolicy, ComputerRepo, FleetAttachmentSource, NoComps,
 };
+use crate::domain::runtime_update::RuntimeUpdates;
 use crate::domain::size::ComputerSize;
+use crate::domain::spec::CatalogEntry;
 
+mod agent_invites;
+pub use agent_invites::MAX_AGENT_ATTEMPTS;
 mod billing;
 pub use billing::{ObservedItem, SubscriptionObserved, SubscriptionStatus};
 mod purchase;
 pub use purchase::{CONFIRM_DELAY, RESERVATION_TTL};
 mod team_release;
+mod usage;
 pub use team_release::TeamComputerRelease;
 
 #[cfg(test)]
@@ -45,19 +51,16 @@ pub enum ComputerError {
     /// The caller is outside the computer rollout.
     #[error("Macro computers are not enabled for this user")]
     RolloutDisabled,
-    /// No host has enough sale capacity for this size.
-    #[error("No capacity for {} right now", .0.label())]
-    SoldOut(ComputerSize),
-    /// The catalog does not offer this size.
-    #[error("size is not offered")]
-    SizeNotOffered,
+    /// No host has enough sale capacity for a computer.
+    #[error("No capacity for a computer right now")]
+    SoldOut,
     /// The display name is empty or too long.
     #[error(transparent)]
     InvalidName(#[from] InvalidComputerName),
     /// Comped purchases cannot carry subscription items.
     #[error("comped purchases cannot add subscription items")]
     CompedExtraItems,
-    /// The purchase key belongs to another team's or another size's purchase.
+    /// The purchase key belongs to another team's purchase.
     #[error("this purchase key was used for a different purchase")]
     PurchaseKeyConflict,
     /// Stored data requires operator repair.
@@ -105,6 +108,18 @@ impl From<rootcause::Report> for ComputerError {
     }
 }
 
+/// The computer with its price and whether any host can sell it now.
+fn computer_offer(entry: &CatalogEntry, quote: Quote, hosts: &[HostAllocation]) -> ComputerOffer {
+    let units = entry.resources.units();
+    ComputerOffer {
+        vcpus: entry.resources.vcpus.get(),
+        memory_gb: entry.resources.memory_gib.get(),
+        disk_gb: entry.resources.disk_gib.get(),
+        quote,
+        sold_out: !hosts.iter().any(|host| host.sells(units)),
+    }
+}
+
 pub(crate) fn internal<Err: std::error::Error + Send + Sync + 'static>(
     error: Err,
 ) -> ComputerError {
@@ -134,7 +149,7 @@ impl Clock for SystemClock {
 pub struct ComputerService<Repo, Bill, Time, Attachment, Policy = NoComps> {
     rollout: crate::domain::rollout::ComputerRollout,
     comp_policy: Policy,
-    catalog: Vec<crate::domain::size::CatalogEntry>,
+    offer: CatalogEntry,
     repo: Repo,
     billing: Bill,
     clock: Time,
@@ -153,7 +168,7 @@ where
         Self {
             rollout: Default::default(),
             comp_policy: NoComps,
-            catalog: crate::domain::size::current_catalog(),
+            offer: crate::domain::spec::COMPUTER_SPEC.catalog_entry(),
             repo,
             billing,
             clock,
@@ -173,7 +188,7 @@ where
             clock: self.clock,
             attachment: self.attachment,
             comp_policy,
-            catalog: self.catalog,
+            offer: self.offer,
         }
     }
 }
@@ -209,14 +224,21 @@ impl<
         &self,
         team_id: Uuid,
         computer_id: ComputerId,
-    ) -> Result<(ComputerStatus, crate::domain::models::FleetAttachment), ComputerError> {
-        let availability = self
+    ) -> Result<crate::domain::models::RosterStatus, ComputerError> {
+        let attachment = self
             .attachment
             .attachment(self.clock.now())
             .await
             .map_err(internal)?;
         let record = self.team_record(team_id, computer_id).await?;
-        Ok((self.status_of(&record).await?, availability))
+        let awaiting_agent = record
+            .healthy()
+            .is_some_and(|computer| computer.state.awaiting_agent);
+        Ok(crate::domain::models::RosterStatus {
+            status: self.status_of(&record).await?,
+            attachment,
+            awaiting_agent,
+        })
     }
 
     /// Release an agent teammate's computer when the agent is removed: the
@@ -237,7 +259,17 @@ impl<
         self
     }
 
-    async fn require_rollout(
+    /// Whether the caller sees and may buy computers: the check purchases
+    /// and offers make, so the web follows the same rollout (flag and dev
+    /// allowlist).
+    pub async fn rollout_enabled(&self, user_id: &MacroUserIdStr<'static>) -> bool {
+        self.rollout.enabled(user_id).await
+    }
+
+    /// Refuse a buyer the computers rollout doesn't include, before anything
+    /// is reserved: callers that create other things for a purchase (an agent
+    /// teammate's account) ask first, so a refusal leaves nothing to undo.
+    pub async fn require_rollout(
         &self,
         user_id: &MacroUserIdStr<'static>,
     ) -> Result<(), ComputerError> {
@@ -247,26 +279,17 @@ impl<
         Ok(())
     }
 
-    /// Select the purchase catalog at the composition root.
-    pub fn with_catalog(mut self, catalog: Vec<crate::domain::size::CatalogEntry>) -> Self {
-        self.catalog = catalog;
+    /// Sell `offer` instead of [`crate::domain::spec::COMPUTER_SPEC`]; tests
+    /// use it to sell other resources.
+    #[cfg(test)]
+    pub(crate) fn with_offer(mut self, offer: CatalogEntry) -> Self {
+        self.offer = offer;
         self
     }
 
-    /// The purchase catalog selected at composition, independent of billing.
-    pub fn catalog(&self) -> &[crate::domain::size::CatalogEntry] {
-        &self.catalog
-    }
-
-    /// The configured offer for a size, or an error when that size is not offered.
-    pub fn size_spec(
-        &self,
-        size: ComputerSize,
-    ) -> Result<&crate::domain::size::CatalogEntry, ComputerError> {
-        self.catalog
-            .iter()
-            .find(|entry| entry.size == size)
-            .ok_or(ComputerError::SizeNotOffered)
+    /// What every purchase buys.
+    pub fn offer(&self) -> &CatalogEntry {
+        &self.offer
     }
 
     /// Resolve complimentary eligibility on the server.
@@ -285,20 +308,18 @@ impl<
         )
     }
 
-    /// The price of one computer of `size` for the team.
+    /// The price of one computer for the team.
     #[tracing::instrument(skip(self, billing), err)]
     async fn quote(
         &self,
         team_id: Uuid,
-        size: ComputerSize,
         billing: &PurchaseBilling,
     ) -> Result<Quote, ComputerError> {
         self.require_attached().await?;
-        self.size_spec(size)?;
         if let PurchaseBilling::Stripe = billing {
             self.billing.require_paid_plan(team_id).await?;
         }
-        let quote = self.billing.quote(team_id, size).await;
+        let quote = self.billing.quote(team_id, ComputerSize::Standard).await;
         match billing {
             PurchaseBilling::Stripe => Ok(quote?),
             PurchaseBilling::Comped { .. } => {
@@ -309,37 +330,65 @@ impl<
         }
     }
 
-    /// Every size some host can run awake, with its price and availability.
-    /// A size too large for every host is left out rather than sold out:
-    /// waiting for capacity would never make it available.
+    /// The computer on sale, with its price and whether a host can sell one now.
     #[tracing::instrument(skip(self, user_id), err)]
-    pub async fn offers(
+    pub async fn offer_for(
         &self,
         team_id: Uuid,
         user_id: MacroUserIdStr<'static>,
-    ) -> Result<Vec<SizeOffer>, ComputerError> {
+    ) -> Result<ComputerOffer, ComputerError> {
+        self.require_rollout(&user_id).await?;
+        self.require_attached().await?;
+        let hosts = self.repo.allocation().await.map_err(internal)?;
+        let billing = self.purchase_billing(team_id).await?;
+        let quote = self.quote(team_id, &billing).await?;
+        Ok(computer_offer(&self.offer, quote, &hosts))
+    }
+
+    /// [`Self::offer_for`] for the buy dialog: also what buying it charges
+    /// today, with the renewal date and the card charged, from one read of
+    /// the team's billing.
+    #[tracing::instrument(skip(self, user_id), fields(card = tracing::field::Empty), err)]
+    pub async fn purchase_offer(
+        &self,
+        team_id: Uuid,
+        user_id: MacroUserIdStr<'static>,
+    ) -> Result<PurchaseOffer, ComputerError> {
         self.require_rollout(&user_id).await?;
         self.require_attached().await?;
         let hosts = self.repo.allocation().await.map_err(internal)?;
 
         let billing = self.purchase_billing(team_id).await?;
-        let mut offers = Vec::new();
-        for entry in &self.catalog {
-            let size = entry.size;
-            let units = entry.resources.units();
-            if !hosts.iter().any(|host| host.runs(units)) {
-                continue;
-            }
-            offers.push(SizeOffer {
-                size,
-                vcpus: entry.resources.vcpus.get(),
-                memory_gb: entry.resources.memory_gib.get(),
-                disk_gb: entry.resources.disk_gib.get(),
-                quote: self.quote(team_id, size, &billing).await?,
-                sold_out: !hosts.iter().any(|host| host.sells(units)),
-            });
+        let terms = self
+            .billing
+            .purchase_terms(team_id, &[ComputerSize::Standard], &billing)
+            .await?;
+        // A comped team is charged nothing, so no card is named.
+        let card = match billing {
+            PurchaseBilling::Stripe => terms.card,
+            PurchaseBilling::Comped { .. } => None,
+        };
+        tracing::Span::current().record("card", card.is_some());
+        let [
+            PurchaseQuote {
+                mut quote,
+                due_today,
+            },
+        ] = <[PurchaseQuote; 1]>::try_from(terms.quotes).map_err(|quotes| {
+            ComputerError::Internal(rootcause::report!(
+                "billing answered {} quotes for one computer",
+                quotes.len()
+            ))
+        })?;
+        if let PurchaseBilling::Comped { .. } = billing {
+            quote.amount = 0;
         }
-        Ok(offers)
+        Ok(PurchaseOffer {
+            offer: computer_offer(&self.offer, quote, &hosts),
+            due_today,
+            renews_at: terms.renews_at,
+            card,
+        })
     }
 
     /// One of the team's computers, or its purchase while it is being
@@ -403,6 +452,66 @@ impl<
         self.require_attached().await?;
         let event = if on { Event::PowerOn } else { Event::PowerOff };
         self.apply_for_team(team_id, computer_id, event).await
+    }
+
+    /// The agent teammate the computer runs reported itself online, which
+    /// ends its first start and its setup: the teammate flow set it up, so
+    /// it never offers the person's guided setup. Not gated on an attached
+    /// fleet: it changes only the computer's record. Telling it again
+    /// changes nothing. The first report after a runtime update's restart
+    /// also ends that update's downtime.
+    #[tracing::instrument(skip(self), err)]
+    pub async fn agent_online(
+        &self,
+        team_id: Uuid,
+        computer_id: ComputerId,
+    ) -> Result<(), ComputerError>
+    where
+        Repo: RuntimeUpdates,
+    {
+        self.team_computer(team_id, computer_id).await?;
+        self.apply(computer_id, Event::AgentOnline).await?;
+        self.repo
+            .complete_setup(computer_id, self.clock.now())
+            .await
+            .map_err(internal)?
+            .ok_or(ComputerError::NotFound)?;
+        self.end_runtime_update_downtime(computer_id).await;
+        Ok(())
+    }
+
+    /// Best effort: a stamp that cannot be written loses only timing.
+    async fn end_runtime_update_downtime(&self, computer_id: ComputerId)
+    where
+        Repo: RuntimeUpdates,
+    {
+        let downtime = match self
+            .repo
+            .runtime_update_back_online(computer_id, self.clock.now())
+            .await
+        {
+            Ok(Some(downtime)) => downtime,
+            Ok(None) => return,
+            Err(error) => {
+                tracing::warn!(
+                    computer_id = %computer_id,
+                    error = ?error,
+                    "could not stamp a runtime update's online report"
+                );
+                return;
+            }
+        };
+        let span = tracing::info_span!(
+            "computer.runtime_update.back_online",
+            computer_id = %computer_id,
+            update_id = %downtime.id,
+            from_version = downtime.from_version.as_deref(),
+            to_version = %downtime.to_version,
+            outcome = downtime.outcome.as_ref().map(|outcome| outcome.as_ref()),
+            unavailable_ms = downtime.unavailable().map(|unavailable| unavailable.num_milliseconds()),
+            offline_ms = downtime.offline().num_milliseconds(),
+        );
+        span.in_scope(|| tracing::info!("agent back online after a runtime update"));
     }
 
     /// Retry a computer that gave up restarting, without changing its billing.

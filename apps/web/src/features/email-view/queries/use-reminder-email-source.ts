@@ -8,15 +8,13 @@ import {
   testFacets,
 } from '@app/features/soup';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
-import { enableReminders } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type EmailEntity, isEmailEntity } from '@entity';
 import { queryReadyGate } from '@queries/gate';
 import { useEmailReminderCollection } from '@queries/reminders/email-collection';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import type { ListEmailRemindersParams } from '@service-storage/generated/schemas/listEmailRemindersParams';
 import {
   createComputed,
@@ -29,8 +27,11 @@ import {
   untrack,
 } from 'solid-js';
 import { EMAIL_FACETS } from '../filters/email-facets';
-import { advanceEmptyAliasPages } from './advance-empty-alias-pages';
-import { buildEmailQuery } from './email-query';
+import {
+  advanceEmptyPages,
+  EMPTY_PAGES_LOAD_MORE_LABEL,
+} from './advance-empty-pages';
+import { buildEmailSoupInput } from './email-query';
 import type {
   EmailDataSource,
   EmailDataSourceInput,
@@ -44,12 +45,10 @@ export function useReminderEmailSource(
   options: UseEmailDataSourceOptions
 ): EmailDataSource {
   const userId = useUserId();
-  const enabled = useFeatureFlag(enableReminders);
   const notificationSource = useGlobalNotificationSource();
   const tagContext = createMemo(() => createTagFacetContext(options.tagSets()));
   const ready = () => tagFacetReady(state.facets, options.tagSetsReady());
-  const active = () =>
-    state.tab === 'reminders' && enabled().enabled && ready();
+  const active = () => state.tab === 'reminders' && ready();
   const filters = createMemo(
     (): ListEmailRemindersParams => ({
       inboxIds: state.inboxIds,
@@ -84,9 +83,9 @@ export function useReminderEmailSource(
   );
   const hydration = indexArray(pages, (page) => {
     const ids = () => page().items.map((item) => item.threadId);
-    return useSoupAstItemsQuery(
+    return useSoupItemsQuery(
       () =>
-        buildEmailQuery(
+        buildEmailSoupInput(
           {
             tab: 'reminders',
             inboxIds: state.inboxIds,
@@ -104,7 +103,7 @@ export function useReminderEmailSource(
   );
   const [disposed, setDisposed] = createSignal(false);
   onCleanup(() => setDisposed(true));
-  const usable = (query: ReturnType<typeof useSoupAstItemsQuery>) =>
+  const usable = (query: ReturnType<typeof useSoupItemsQuery>) =>
     queryReadyGate(query) && !query.isPlaceholderData;
   const pending = () =>
     hydration().some(
@@ -218,7 +217,7 @@ export function useReminderEmailSource(
     return inFlight;
   };
 
-  const aliasAdvance = advanceEmptyAliasPages({
+  const aliasAdvance = advanceEmptyPages({
     scope,
     enabled: () => active() && !!state.aliasFilter,
     ready: () =>
@@ -230,7 +229,7 @@ export function useReminderEmailSource(
       !failed().length &&
       !loadError() &&
       !collection.error,
-    hasItems: () => entities().length > 0,
+    rows: () => entities().map((email) => email.id),
     hasNextPage: () => !!collection.hasNextPage,
     loadMore,
   });
@@ -243,13 +242,18 @@ export function useReminderEmailSource(
     Boolean(
       collection.hasNextPage || loadingMore() || pending() || failed().length
     );
+  const loadMoreLabel = () => {
+    if (error()) return 'Couldn’t load more email. Try again';
+    if (aliasAdvance.stoppedShort()) return EMPTY_PAGES_LOAD_MORE_LABEL;
+    return 'Load More';
+  };
   const built = createMemo((): EmailDataSourceItem[] => {
     const rows: EmailDataSourceItem[] = buildFlatSoupRows(entities());
     if (hasMore())
       rows.push(
         createSoupLoadMoreRow({
           scopeId: 'email:reminders',
-          label: error() ? 'Couldn’t load more email. Try again' : 'Load More',
+          label: loadMoreLabel(),
           isLoading:
             loadingMore() || collection.isFetchingNextPage || pending(),
         })
@@ -304,7 +308,6 @@ export function useReminderEmailSource(
     reminderForThread: (threadId) => reminders().get(threadId),
     items,
     isLoading: () =>
-      (state.tab === 'reminders' && enabled().loading) ||
       !ready() ||
       collection.isLoading ||
       (entities().length === 0 && (pending() || aliasAdvance.isFetching())),
@@ -314,10 +317,7 @@ export function useReminderEmailSource(
     hasMore,
     isLoadingMore: () =>
       loadingMore() || collection.isFetchingNextPage || pending(),
-    loadMore: () => {
-      aliasAdvance.resetError();
-      return loadMore();
-    },
+    loadMore: aliasAdvance.loadMore,
     refresh: async () => {
       aliasAdvance.resetError();
       setLoadError(undefined);

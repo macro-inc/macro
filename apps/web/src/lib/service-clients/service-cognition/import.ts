@@ -40,9 +40,20 @@ function importFetch<T extends ObjectLike = never>(
   return fetchWithToken<T>(`${dcsHost}${url}`, init);
 }
 
-import type { ImportKind, ImportSource } from './generated/schemas';
+import type {
+  ImportKind,
+  ImportRun,
+  ImportSource,
+  RunErrorKind,
+  RunStatus,
+} from './generated/schemas';
 
-export type { ImportKind, ImportSource } from './generated/schemas';
+export type {
+  ImportKind,
+  ImportRun,
+  ImportSource,
+  RunErrorKind,
+} from './generated/schemas';
 
 export type ImportEntityStatus =
   | 'staged'
@@ -52,13 +63,33 @@ export type ImportEntityStatus =
 
 export type ImportInitiator = 'onboarding' | 'chat' | 'archive' | 'manual';
 
-export type ImportRunStatus =
-  | 'running'
-  | 'ready'
-  | 'importing'
-  | 'completed'
-  | 'failed'
-  | 'dismissed';
+export type ImportRunStatus = RunStatus;
+
+// Every kind, checked against the generated union: a new kind fails to
+// compile here until it is listed.
+const RUN_ERROR_KINDS = {
+  not_found: true,
+  forbidden: true,
+  access_lost: true,
+  connection_unavailable: true,
+  not_connected: true,
+  rate_limited: true,
+  unreachable: true,
+  usage_refused: true,
+  interrupted: true,
+  internal: true,
+} satisfies Record<RunErrorKind, true>;
+
+/**
+ * A run's failure kind from the server; a kind this build does not know (a
+ * newer server's) reads as `internal`, so it still renders.
+ */
+export function parseRunErrorKind(value: unknown): RunErrorKind | null {
+  if (value === null || value === undefined) return null;
+  return typeof value === 'string' && Object.hasOwn(RUN_ERROR_KINDS, value)
+    ? (value as RunErrorKind)
+    : 'internal';
+}
 
 /** Metadata shape for staged Linear issues (`source === 'linear'`). */
 export type LinearIssueMeta = {
@@ -119,14 +150,6 @@ export type ImportEntity = {
   updated_at: string;
 };
 
-/** Discovery-run state for one source. */
-export type ImportRun = {
-  source: ImportSource;
-  status: ImportRunStatus;
-  error?: string | null;
-  updated_at: string;
-};
-
 export type ImportState = {
   runs: ImportRun[];
   entities: ImportEntity[];
@@ -139,14 +162,32 @@ export type RunImportOutcome = {
 
 export const importClient = {
   /** Report on the selected reviewed workspace source. */
-  async getWorkspaceReport(source: 'notion' | 'linear' | 'jira') {
+  async getWorkspaceReport(
+    source:
+      | 'notion'
+      | 'linear'
+      | 'jira'
+      | 'hubspot'
+      | 'attio'
+      | 'asana'
+      | 'clickup'
+  ) {
     return await importFetch<NotionImportReport>(
       `/import/workspaces/${source}`,
       { method: 'GET' }
     );
   },
   /** Stop this source only, preserving completed entities. */
-  async cancelWorkspace(source: 'notion' | 'linear' | 'jira') {
+  async cancelWorkspace(
+    source:
+      | 'notion'
+      | 'linear'
+      | 'jira'
+      | 'hubspot'
+      | 'attio'
+      | 'asana'
+      | 'clickup'
+  ) {
     return await importFetch<NotionImportReport>(
       `/import/workspaces/${source}/cancel`,
       { method: 'POST' }

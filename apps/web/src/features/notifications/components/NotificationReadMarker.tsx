@@ -1,14 +1,11 @@
 import { useReadsHeldByAgentArrival } from '@app/features/agent-navigation/context/agent-arrivals';
+import { markEmailReadOnOpen } from '@app/preferences/email-read-on-open';
 import type { Entity } from '@core/types';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { useNonPrimaryEmailLinkIdHeader } from '@queries/email/link';
 import { useMarkThreadAsSeenMutation } from '@queries/email/thread';
 import { debounce } from '@solid-primitives/scheduled';
-import { onCleanup, onMount, Show } from 'solid-js';
-import {
-  ensureNotificationSourceLoaded,
-  markNotificationsForEntityAsReadInBackground,
-} from '../notification-helpers';
+import { onMount, Show, untrack } from 'solid-js';
+import { markNotificationsForEntityAsReadInBackground } from '../notification-helpers';
 import type { NotificationSource } from '../notification-source';
 
 const DEFAULT_DEBOUNCE_TIME = 2_000;
@@ -69,30 +66,18 @@ function ReadMarkerOnMount(props: NotificationReadMarkerProps) {
     );
   }
 
-  let disposed = false;
-  onCleanup(() => {
-    disposed = true;
-  });
-  const markRead = async () => {
-    const entity = props.entity;
-    if (props.notificationSource._notificationsQuery.transport === 'rest') {
-      await ensureNotificationSourceLoaded(props.notificationSource);
-    }
-    if (
-      disposed ||
-      props.entity.id !== entity.id ||
-      props.entity.type !== entity.type
-    )
-      return;
-    await markNotificationsForEntityAsReadInBackground(
-      props.notificationSource,
-      entity
-    );
-  };
   return (
     <DebouncedMarker
       debounceTime={props.debounceTime ?? 0}
-      debouncedFn={() => fireAndForget(markRead(), 'notification-read')}
+      debouncedFn={() =>
+        fireAndForget(
+          markNotificationsForEntityAsReadInBackground(
+            props.notificationSource,
+            props.entity
+          ),
+          'notification-read'
+        )
+      }
     />
   );
 }
@@ -156,24 +141,24 @@ type EmailReadMarkerProps = {
   notificationSource: NotificationSource;
   debounceTime?: number;
   threadId: string;
-  /** The inbox the thread belongs to; scopes mark-as-seen to a non-primary inbox. */
-  linkId?: string;
 };
 
 /** Marks an email thread seen; waits, like the others, in a pane an agent opened. */
 export function EmailReadMarker(props: EmailReadMarkerProps) {
   const held = useReadsHeldByAgentArrival();
+  // "Mark as read when opened" as the thread opens, as its read toggle reads
+  // it, even when the read waits for a touch or a debounce.
+  const markRead = untrack(markEmailReadOnOpen);
 
   return (
     <Show when={!held()}>
-      <EmailSeenOnMount {...props} />
+      <EmailSeenOnMount {...props} markRead={markRead} />
     </Show>
   );
 }
 
-function EmailSeenOnMount(props: EmailReadMarkerProps) {
+function EmailSeenOnMount(props: EmailReadMarkerProps & { markRead: boolean }) {
   const markSeenMutation = useMarkThreadAsSeenMutation();
-  const toHeaderLinkId = useNonPrimaryEmailLinkIdHeader();
 
   return (
     <>
@@ -184,12 +169,10 @@ function EmailSeenOnMount(props: EmailReadMarkerProps) {
       />
       <DebouncedMarker
         debounceTime={props.debounceTime ?? 0}
-        debouncedFn={() =>
-          markSeenMutation.mutate({
-            threadId: props.threadId,
-            linkId: toHeaderLinkId(props.linkId),
-          })
-        }
+        debouncedFn={() => {
+          if (!props.markRead) return;
+          markSeenMutation.mutate({ threadId: props.threadId });
+        }}
       />
     </>
   );

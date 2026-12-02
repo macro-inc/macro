@@ -1,19 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// updateThreadState returns a Result (an HTTP failure resolves to Err rather
-// than rejecting), so the mock mirrors that shape; trashEmails wraps it in
-// throwOnErr.
-type ResultLike = {
-  isErr: () => boolean;
-  value?: undefined;
-  error?: { code: string; message: string }[];
-};
-const okResult: ResultLike = { isErr: () => false, value: undefined };
-const errResult: ResultLike = {
-  isErr: () => true,
-  error: [{ code: 'ERR', message: 'boom' }],
-};
-
 const operationMocks = vi.hoisted(() => ({
   cancelQueries: vi.fn(async () => {}),
   fetchAndCacheThread: vi.fn(),
@@ -21,16 +7,19 @@ const operationMocks = vi.hoisted(() => ({
   getQueriesData: vi.fn(() => []),
   getQueryData: vi.fn(),
   invalidateQueries: vi.fn(async () => {}),
-  invalidateSoupEntity: vi.fn(async () => {}),
   setQueryData: vi.fn(),
-  refreshGraphqlSoup: vi.fn(async () => {}),
-  updateThreadState: vi.fn(
-    async (_args: {
-      thread_id: string;
-      field: 'trashed';
-      value: boolean;
-    }): Promise<ResultLike> => ({ isErr: () => false, value: undefined })
-  ),
+  /** Whether the cache queues writes in order; without it they are sent
+   * side by side and a later write must wait for the earlier answers. */
+  queues: true,
+  restoreRefused: undefined as (() => void) | undefined,
+  setMailboxState:
+    vi.fn<
+      (input: {
+        threadId: string;
+        field: 'TRASHED';
+        value: boolean;
+      }) => Promise<void>
+    >(),
 }));
 
 // utils.ts transitively imports websocket clients that would otherwise open
@@ -63,13 +52,25 @@ vi.mock('@queries/client', () => ({
     setQueryData: operationMocks.setQueryData,
   },
 }));
-vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
-  enableGraphqlSoup: { key: 'enable-graphql-soup' },
-  isFeatureEnabled: () => true,
-}));
-vi.mock('@queries/soup/graphql/active-queries', () => ({
-  refreshActiveGraphqlSoupQueries: operationMocks.refreshGraphqlSoup,
+vi.mock('@queries/email/mailbox-state', () => ({
+  emailFolderWritesQueued: () => operationMocks.queues,
+  emailTrashRestorePoint: () => ({ threads: new Map() }),
+  // The cache queues every request as it is made, so dispatch is immediate.
+  setEmailMailboxFolderStates: (
+    ids: string[],
+    field: 'TRASHED',
+    value: boolean,
+    options?: { onDispatched?: () => void; onRestoreRefused?: () => void }
+  ) => {
+    const settled = Promise.allSettled(
+      ids.map((threadId) =>
+        operationMocks.setMailboxState({ threadId, field, value })
+      )
+    );
+    if (operationMocks.queues) options?.onDispatched?.();
+    if (!value) operationMocks.restoreRefused = options?.onRestoreRefused;
+    return settled;
+  },
 }));
 vi.mock('@queries/email/thread', () => ({
   fetchAndCacheThread: operationMocks.fetchAndCacheThread,
@@ -80,67 +81,26 @@ vi.mock('@queries/notification/entity-mutations', () => ({
 vi.mock('@queries/notification/user-notifications', () => ({
   bulkMarkNotificationsAsDone: vi.fn(async () => {}),
   bulkMarkNotificationsAsUndone: vi.fn(async () => {}),
-  restoreUserNotifications: vi.fn(),
-  snapshotUserNotifications: vi.fn(() => []),
-}));
-vi.mock('@queries/soup/cache', () => ({
-  getSoupEntityById: vi.fn(),
-  invalidateSoupEntity: operationMocks.invalidateSoupEntity,
-  optimisticUpdateSoupEntity: vi.fn(() => ({ rollback: vi.fn() })),
-  removeSoupEntities: vi.fn(() => ({ rollback: vi.fn() })),
-  removeSoupEntitiesFromDoneFilteredQueries: vi.fn(() => ({
-    rollback: vi.fn(),
-  })),
 }));
 vi.mock('@service-email/client', () => ({
   emailClient: {
-    flagArchived: vi.fn(async () => {}),
     getUserLabels: vi.fn(async () => ({ labels: [] })),
-    updateThreadState: operationMocks.updateThreadState,
   },
 }));
 
-import { trashEmails } from './utils';
+import { trashEmails, undoTrashWithNotice } from './utils';
 
 afterEach(() => {
   vi.clearAllMocks();
+  operationMocks.queues = true;
+  operationMocks.restoreRefused = undefined;
   operationMocks.getQueriesData.mockReturnValue([]);
   operationMocks.getQueryData.mockReturnValue(undefined);
-  operationMocks.updateThreadState.mockImplementation(async () => okResult);
+  operationMocks.setMailboxState.mockResolvedValue(undefined);
   operationMocks.fetchAndCacheThread.mockReset();
 });
 
 describe('trashEmails', () => {
-  it('revalidates mounted GraphQL Soup membership after trash succeeds', async () => {
-    const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
-    await handle.done;
-    expect(operationMocks.updateThreadState).toHaveBeenCalledWith({
-      thread_id: 'thread-a',
-      field: 'trashed',
-      value: true,
-    });
-    expect(
-      operationMocks.refreshGraphqlSoup,
-      'TanStack invalidation cannot remove a row from a mounted GraphQL Soup list'
-    ).toHaveBeenCalled();
-  });
-
-  it('revalidates mounted GraphQL Soup membership after trash undo succeeds', async () => {
-    const handle = trashEmails([{ id: 'thread-b', linkId: 'link-b' }]);
-    await handle.done;
-    operationMocks.refreshGraphqlSoup.mockClear();
-    await handle.undo();
-    expect(operationMocks.updateThreadState).toHaveBeenLastCalledWith({
-      thread_id: 'thread-b',
-      field: 'trashed',
-      value: false,
-    });
-    expect(
-      operationMocks.refreshGraphqlSoup,
-      'Restoring a legacy snapshot cannot restore GraphQL Soup membership'
-    ).toHaveBeenCalled();
-  });
-
   it('trashes and restores threads across providers independently', async () => {
     const handle = trashEmails([
       { id: 'thread-a', linkId: 'link-a' },
@@ -149,32 +109,198 @@ describe('trashEmails', () => {
 
     await handle.done;
 
-    expect(operationMocks.updateThreadState).toHaveBeenCalledTimes(2);
-    expect(operationMocks.updateThreadState).toHaveBeenCalledWith({
-      thread_id: 'thread-a',
-      field: 'trashed',
+    expect(operationMocks.setMailboxState).toHaveBeenCalledTimes(2);
+    expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
+      threadId: 'thread-a',
+      field: 'TRASHED',
       value: true,
     });
-    expect(operationMocks.updateThreadState).toHaveBeenCalledWith({
-      thread_id: 'thread-b',
-      field: 'trashed',
+    expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
+      threadId: 'thread-b',
+      field: 'TRASHED',
       value: true,
     });
     expect(operationMocks.fetchAndCacheThread).not.toHaveBeenCalled();
 
     await handle.undo();
 
-    expect(operationMocks.updateThreadState).toHaveBeenCalledTimes(4);
-    expect(operationMocks.updateThreadState).toHaveBeenCalledWith({
-      thread_id: 'thread-a',
-      field: 'trashed',
+    expect(operationMocks.setMailboxState).toHaveBeenCalledTimes(4);
+    expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
+      threadId: 'thread-a',
+      field: 'TRASHED',
       value: false,
     });
-    expect(operationMocks.updateThreadState).toHaveBeenCalledWith({
-      thread_id: 'thread-b',
-      field: 'trashed',
+    expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
+      threadId: 'thread-b',
+      field: 'TRASHED',
       value: false,
     });
+  });
+
+  it('undoes at once: rows come back and the restore goes out before the trash is answered', async () => {
+    const list = [{ id: 'thread-a' }, { id: 'thread-b' }];
+    operationMocks.getQueriesData.mockReturnValue([
+      [['email', 'inbox'], { pages: [{ items: list }] }],
+    ] as never);
+    let answerTrash = () => {};
+    operationMocks.setMailboxState.mockImplementation((args) =>
+      args.value
+        ? new Promise<void>((resolve) => {
+            answerTrash = resolve;
+          })
+        : Promise.resolve()
+    );
+
+    const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
+    operationMocks.setQueryData.mockClear();
+    const undone = handle.undo();
+    await Promise.resolve();
+
+    expect(operationMocks.setQueryData).toHaveBeenCalledWith(
+      ['email', 'inbox'],
+      { pages: [{ items: list }] }
+    );
+    expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
+      threadId: 'thread-a',
+      field: 'TRASHED',
+      value: false,
+    });
+
+    answerTrash();
+    await handle.done;
+    await undone;
+  });
+
+  it('rejects an undo whose restore fails, after showing the rows', async () => {
+    operationMocks.setMailboxState.mockImplementation(async (args) => {
+      if (!args.value) throw new Error('Provider unavailable');
+    });
+    const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
+    await expect(handle.undo()).rejects.toThrow('Provider unavailable');
+    await handle.done;
+  });
+
+  it('tells the caller when a restore the queue admitted is refused later', async () => {
+    const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
+    const onRefused = vi.fn();
+    await handle.undo({ onRefused });
+    operationMocks.invalidateQueries.mockClear();
+
+    // Each batch of a large restore reports on its own; the caller hears once.
+    operationMocks.restoreRefused?.();
+    operationMocks.restoreRefused?.();
+    expect(onRefused).toHaveBeenCalledTimes(1);
+    // The legacy lists read the thread's state again.
+    expect(operationMocks.invalidateQueries).toHaveBeenCalled();
+    await handle.done;
+  });
+
+  it('restores nothing when, without the queue, the trash fails while Undo waits', async () => {
+    operationMocks.queues = false;
+    let failTrash = (_error: Error) => {};
+    operationMocks.setMailboxState.mockImplementation((args) =>
+      args.value
+        ? new Promise<void>((_resolve, reject) => {
+            failTrash = reject;
+          })
+        : Promise.resolve()
+    );
+    const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
+    const undone = handle.undo();
+
+    failTrash(new Error('Provider unavailable'));
+    await expect(handle.done).rejects.toThrow('Provider unavailable');
+    await undone;
+    expect(operationMocks.setMailboxState).not.toHaveBeenCalledWith(
+      expect.objectContaining({ value: false })
+    );
+  });
+
+  it('waits for the trash before restoring once the queue it went into is gone', async () => {
+    let answerTrash = () => {};
+    operationMocks.setMailboxState.mockImplementation((args) =>
+      args.value
+        ? new Promise<void>((resolve) => {
+            answerTrash = resolve;
+          })
+        : Promise.resolve()
+    );
+    const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
+    // The trash is in the queue; then the cache pauses before Undo.
+    operationMocks.queues = false;
+    const undone = handle.undo();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(operationMocks.setMailboxState).not.toHaveBeenCalledWith(
+      expect.objectContaining({ value: false })
+    );
+
+    answerTrash();
+    await undone;
+    expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
+      threadId: 'thread-a',
+      field: 'TRASHED',
+      value: false,
+    });
+  });
+
+  it('says once how an Undo went, whenever a refusal arrives', async () => {
+    const notices = async (
+      undo: (options?: { onRefused?: () => void }) => Promise<void>
+    ) => {
+      const said: string[] = [];
+      const handle = { done: Promise.resolve(), undo };
+      await undoTrashWithNotice(handle, {
+        restored: () => said.push('restored'),
+        failed: () => said.push('failed'),
+      });
+      return said;
+    };
+
+    // One batch of several is refused before the others are admitted.
+    expect(
+      await notices(async (options) => {
+        options?.onRefused?.();
+      })
+    ).toEqual(['failed']);
+    expect(
+      await notices(async (options) => {
+        options?.onRefused?.();
+        throw new Error('refused');
+      })
+    ).toEqual(['failed']);
+    expect(await notices(async () => {})).toEqual(['restored']);
+
+    // Admitted, then refused once the queue reaches it.
+    let refuse = () => {};
+    const said = await notices(async (options) => {
+      refuse = () => options?.onRefused?.();
+    });
+    refuse();
+    expect(said).toEqual(['restored', 'failed']);
+  });
+
+  it('reverts nothing more when a trash Undo already restored fails in part', async () => {
+    const answers: Record<string, (error?: Error) => void> = {};
+    operationMocks.setMailboxState.mockImplementation((args) =>
+      args.value
+        ? new Promise<void>((resolve, reject) => {
+            answers[args.threadId] = (error) =>
+              error ? reject(error) : resolve();
+          })
+        : Promise.resolve()
+    );
+    const handle = trashEmails([
+      { id: 'thread-a', linkId: 'link-a' },
+      { id: 'thread-b', linkId: 'link-b' },
+    ]);
+    await handle.undo();
+
+    answers['thread-a']?.();
+    answers['thread-b']?.(new Error('Provider unavailable'));
+    await expect(handle.done).rejects.toThrow('Provider unavailable');
+    expect(
+      operationMocks.setMailboxState.mock.calls.filter(([args]) => !args.value)
+    ).toHaveLength(2);
   });
 
   it('lets the server resolve the owning inbox when linkId is missing', async () => {
@@ -182,9 +308,9 @@ describe('trashEmails', () => {
     await handle.done;
     expect(operationMocks.fetchAndCacheThread).not.toHaveBeenCalled();
     expect(operationMocks.fetchQuery).not.toHaveBeenCalled();
-    expect(operationMocks.updateThreadState).toHaveBeenCalledWith({
-      thread_id: 'thread-b',
-      field: 'trashed',
+    expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
+      threadId: 'thread-b',
+      field: 'TRASHED',
       value: true,
     });
   });
@@ -194,33 +320,33 @@ describe('trashEmails', () => {
     const handle = trashEmails([{ id: 'outlook-thread', linkId: 'outlook' }]);
     await handle.done;
     expect(operationMocks.fetchQuery).not.toHaveBeenCalled();
-    expect(operationMocks.updateThreadState).toHaveBeenCalledWith({
-      thread_id: 'outlook-thread',
-      field: 'trashed',
+    expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
+      threadId: 'outlook-thread',
+      field: 'TRASHED',
       value: true,
     });
   });
 
   it('surfaces an API failure and rejects done', async () => {
-    operationMocks.updateThreadState.mockImplementation(async () => errResult);
+    operationMocks.setMailboxState.mockRejectedValue(
+      new Error('Provider unavailable')
+    );
 
     const handle = trashEmails([{ id: 'thread-a', linkId: 'link-a' }]);
 
     await expect(handle.done).rejects.toThrow();
-    // A failed trash must not silently look like a success (throwOnErr).
-    expect(operationMocks.updateThreadState).toHaveBeenCalledWith({
-      thread_id: 'thread-a',
-      field: 'trashed',
+    expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
+      threadId: 'thread-a',
+      field: 'TRASHED',
       value: true,
     });
   });
 
   it('reverts threads that trashed when a sibling fails', async () => {
-    operationMocks.updateThreadState.mockImplementation(async (args) =>
-      args.thread_id === 'thread-b' && args.value === true
-        ? errResult
-        : okResult
-    );
+    operationMocks.setMailboxState.mockImplementation(async (args) => {
+      if (args.threadId === 'thread-b' && args.value)
+        throw new Error('Provider unavailable');
+    });
 
     const handle = trashEmails([
       { id: 'thread-a', linkId: 'link-a' },
@@ -231,15 +357,15 @@ describe('trashEmails', () => {
 
     // thread-a trashed, thread-b failed -> thread-a is reverted so the server
     // matches the rolled-back UI, and undo has nothing left to restore.
-    expect(operationMocks.updateThreadState).toHaveBeenCalledWith({
-      thread_id: 'thread-a',
-      field: 'trashed',
+    expect(operationMocks.setMailboxState).toHaveBeenCalledWith({
+      threadId: 'thread-a',
+      field: 'TRASHED',
       value: false,
     });
 
     await handle.undo();
-    expect(operationMocks.updateThreadState).not.toHaveBeenCalledWith(
-      expect.objectContaining({ value: false, thread_id: 'thread-b' })
+    expect(operationMocks.setMailboxState).not.toHaveBeenCalledWith(
+      expect.objectContaining({ value: false, threadId: 'thread-b' })
     );
   });
 });

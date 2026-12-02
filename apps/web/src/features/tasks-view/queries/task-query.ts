@@ -1,17 +1,37 @@
 import {
-  type BackendAstNode,
-  combine,
-  compileFacets,
+  compileGraphqlFacets,
+  type FacetFilterTrees,
   type FacetSelection,
-  literal,
+  type FacetTree,
+  graphqlFiltersFromFacetTrees,
+  joinFacetTrees,
   NIL_UUID,
   type SortSelection,
+  type Target,
 } from '@app/features/soup';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import {
+  joinTrees,
+  literalTree,
+  notTree,
+} from '@queries/soup/graphql/filter-ast';
+import { graphqlGroupByInput } from '@queries/soup/grouped/group-by-input';
 import type { GroupByField } from '@queries/soup/grouped/types';
-import type { SoupAstBody, SoupAstItemsQueryArgs } from '@queries/soup/items';
+import type { SoupItemsInput } from '@queries/soup/items';
+import type {
+  GraphqlCrmAssociation,
+  GraphqlDocumentLiteral,
+  GraphqlEntityFilterAst,
+  GraphqlFilterPropertiesLiteral,
+  SoupInitialInput,
+} from '@service-storage/graphql/generated/graphql';
 import { match } from 'ts-pattern';
-import { taskPropertySort, taskSortDirection } from '../constants';
+import {
+  isTaskDateSort,
+  searchKeepsTaskSort,
+  taskPropertySort,
+  taskSortDirection,
+} from '../constants';
 import type {
   DateBucketBoundaries,
   TaskDatePredicate,
@@ -29,73 +49,6 @@ import type {
   TaskTab,
 } from '../types';
 
-type TaskAst = BackendAstNode;
-
-const entityPropertyLiteral = (
-  definitionId: string,
-  entityId: string
-): TaskAst => ({
-  l: { pd: definitionId, v: { er: entityId } },
-});
-
-const documentScope = (tab: TaskTab, userId: string | undefined): TaskAst => {
-  const task = literal('dst', 'task');
-  if ((tab === 'my-tasks' || tab === 'created-by-me') && !userId) {
-    return literal('id', NIL_UUID);
-  }
-  if (tab === 'created-by-me') {
-    return { '&': [task, literal('o', userId)] };
-  }
-
-  return task;
-};
-
-const propertyScope = (
-  tab: TaskTab,
-  userId: string | undefined,
-  compiledFacets: TaskAst | undefined,
-  reference: TaskReferenceScope | undefined,
-  dueDate?: TaskDatePredicate
-): TaskAst | undefined => {
-  const groups: TaskAst[] = [];
-  if (compiledFacets) groups.push(compiledFacets);
-  if (dueDate) {
-    const value: TaskAst = {
-      l: {
-        pd: SYSTEM_PROPERTY_IDS.DUE_DATE,
-        et: 'TASK',
-        v: { dr: 'dateRange' in dueDate ? dueDate.dateRange : {} },
-      },
-    };
-    groups.push(
-      'hasDate' in dueDate && !dueDate.hasDate ? { '!': value } : value
-    );
-  }
-
-  if (tab === 'my-tasks' && userId) {
-    groups.push(entityPropertyLiteral(SYSTEM_PROPERTY_IDS.ASSIGNEES, userId));
-  }
-  if (reference) {
-    groups.push(
-      entityPropertyLiteral(reference.propertyDefinitionId, reference.entityId)
-    );
-  }
-
-  return combine('&', groups);
-};
-
-const nonTaskTargets = {
-  calf: literal('id', NIL_UUID),
-  callf: literal('CallId', NIL_UUID),
-  ccf: literal('id', NIL_UUID),
-  cf: literal('cid', NIL_UUID),
-  chanf: literal('ChannelId', NIL_UUID),
-  cthf: literal('ThreadId', NIL_UUID),
-  ef: literal('ThreadId', NIL_UUID),
-  fef: literal('id', NIL_UUID),
-  pf: literal('pids', NIL_UUID),
-};
-
 export const taskGroupByField = (
   groupBy: TaskGroupBy,
   calendar?: DateBucketBoundaries
@@ -106,15 +59,23 @@ export const taskGroupByField = (
     case 'date':
       return { type: 'date' };
     case 'due_date':
+    case 'start_date': {
       if (!calendar)
-        throw new Error('Due-date grouping requires date-bucket boundaries');
+        throw new Error('Date grouping requires date-bucket boundaries');
+      const start = groupBy === 'start_date';
       return {
         type: 'property',
-        propertyDefinitionId: SYSTEM_PROPERTY_IDS.DUE_DATE,
+        propertyDefinitionId: start
+          ? SYSTEM_PROPERTY_IDS.START_DATE
+          : SYSTEM_PROPERTY_IDS.DUE_DATE,
         bucketing: {
           type: 'date_ranges',
           ranges: [
-            { key: 'overdue', start: null, end: calendar.boundaries.today },
+            {
+              key: start ? 'started' : 'overdue',
+              start: null,
+              end: calendar.boundaries.today,
+            },
             {
               key: 'today',
               start: calendar.boundaries.today,
@@ -132,9 +93,10 @@ export const taskGroupByField = (
             },
             { key: 'later', start: calendar.boundaries.day_eight, end: null },
           ],
-          missingValueBucketKey: 'no_due_date',
+          missingValueBucketKey: start ? 'no_start_date' : 'no_due_date',
         },
       };
+    }
     case 'project':
       return { type: 'project' };
     case 'status':
@@ -163,6 +125,7 @@ export type BuildTaskQueryOptions = {
   groupBy: TaskGroupBy;
   sort: SortSelection<TaskSortId>[];
   dueDate?: TaskDatePredicate;
+  startDate?: TaskDatePredicate;
   calendar?: DateBucketBoundaries;
   searching?: boolean;
   /** Only tasks whose property references this entity. */
@@ -175,84 +138,227 @@ export type BuildTaskQueryOptions = {
   board?: boolean;
 };
 
-/** The Soup CRM association naming the record. */
-export const taskCrmAssociation = (crm: TaskCrmScope) =>
+const SORT_DIRECTIONS = { asc: 'ASC', desc: 'DESC' } as const;
+
+type TaskSoupSort = Pick<
+  SoupInitialInput,
+  'sortMethod' | 'sortPropertyDefinitionId' | 'sortDirection'
+>;
+
+/** The page order a task list asks for. */
+function taskSoupSort(options: BuildTaskQueryOptions): TaskSoupSort {
+  const primarySort = options.sort[0];
+  const requestedSort = primarySort?.id ?? 'updated_at';
+  const featureSort =
+    (options.searching || options.nameContains) &&
+    !searchKeepsTaskSort(requestedSort)
+      ? 'updated_at'
+      : requestedSort;
+  const propertySort = taskPropertySort(featureSort);
+  let sortDirection = SORT_DIRECTIONS[taskSortDirection(featureSort)];
+  if (
+    primarySort?.reversed &&
+    featureSort === requestedSort &&
+    !isTaskDateSort(featureSort)
+  ) {
+    sortDirection = sortDirection === 'ASC' ? 'DESC' : 'ASC';
+  }
+  const sortMethod = match(featureSort)
+    .with('updated_at', () => 'UPDATED_AT' as const)
+    .with('created_at', () => 'CREATED_AT' as const)
+    .with('viewed_at', () => 'VIEWED_AT' as const)
+    .with('title', () => 'NAME' as const)
+    .otherwise(() => 'PROPERTY' as const);
+  return {
+    sortMethod,
+    sortPropertyDefinitionId: propertySort?.propertyDefinitionId,
+    sortDirection,
+  };
+}
+
+/** The grouping a task list asks for, or none for a flat list. */
+function taskSoupGroupBy(
+  options: BuildTaskQueryOptions
+): GroupByField | undefined {
+  return options.board && options.groupBy === 'project'
+    ? {
+        type: 'property',
+        propertyDefinitionId: SYSTEM_PROPERTY_IDS.PROJECT,
+      }
+    : taskGroupByField(options.groupBy, options.calendar);
+}
+
+/** The Soup input of a task list read flat, whatever its grouping. */
+export function buildFlatTaskSoupInput(
+  options: BuildTaskQueryOptions
+): SoupInitialInput {
+  const { sortMethod, sortPropertyDefinitionId, sortDirection } =
+    taskSoupSort(options);
+  return {
+    limit: 100,
+    expand: true,
+    sortMethod,
+    sortPropertyDefinitionId,
+    sortDirection,
+    filters: buildTaskSoupFilters(options),
+  };
+}
+
+/**
+ * The Soup input of a task list: grouped when the list groups its rows,
+ * flat otherwise.
+ */
+export function buildTaskSoupInput(
+  options: BuildTaskQueryOptions
+): SoupItemsInput {
+  const groupBy = taskSoupGroupBy(options);
+  if (!groupBy) return buildFlatTaskSoupInput(options);
+  const { sortMethod, sortPropertyDefinitionId, sortDirection } =
+    taskSoupSort(options);
+  return {
+    groupBy: graphqlGroupByInput(groupBy),
+    limit: 100,
+    sortMethod,
+    sortPropertyDefinitionId,
+    sortDirection,
+    filters: buildTaskSoupFilters(options),
+  };
+}
+
+type DocumentTree = FacetTree<'df'>;
+type PropertyTree = FacetTree<'propf'>;
+
+/** Joins trees left to right, `(a & b) & c`. */
+const andAll = <T extends Target>(
+  trees: FacetTree<T>[]
+): FacetTree<T> | undefined =>
+  trees.length
+    ? trees.reduce((left, right) => joinFacetTrees<T>('and', left, right))
+    : undefined;
+
+const entityPropertyTree = (
+  definitionId: string,
+  entityId: string
+): PropertyTree =>
+  literalTree({
+    propertyDefinitionId: definitionId,
+    value: { entityRef: entityId },
+  });
+
+/** The task documents a tab lists. */
+const documentScopeTree = (
+  tab: TaskTab,
+  userId: string | undefined
+): DocumentTree => {
+  const task = literalTree<GraphqlDocumentLiteral>({ subType: 'TASK' });
+  if ((tab === 'my-tasks' || tab === 'created-by-me') && !userId) {
+    return literalTree({ id: NIL_UUID });
+  }
+  if (tab === 'created-by-me' && userId) {
+    return joinTrees('and', task, literalTree({ owner: userId }));
+  }
+
+  return task;
+};
+
+/** The property predicates a task list applies. */
+const propertyScopeTree = (
+  tab: TaskTab,
+  userId: string | undefined,
+  compiledFacets: PropertyTree | undefined,
+  reference: TaskReferenceScope | undefined,
+  dates: { dueDate?: TaskDatePredicate; startDate?: TaskDatePredicate }
+): PropertyTree | undefined => {
+  const groups: PropertyTree[] = [];
+  if (compiledFacets) groups.push(compiledFacets);
+  const dateScope = (definitionId: string, predicate?: TaskDatePredicate) => {
+    if (!predicate) return;
+    const range = 'dateRange' in predicate ? predicate.dateRange : {};
+    const value = literalTree<GraphqlFilterPropertiesLiteral>({
+      propertyDefinitionId: definitionId,
+      entityType: 'TASK',
+      value: { dateRange: { start: range.start, end: range.end } },
+    });
+    groups.push(
+      'hasDate' in predicate && !predicate.hasDate ? notTree(value) : value
+    );
+  };
+  dateScope(SYSTEM_PROPERTY_IDS.DUE_DATE, dates.dueDate);
+  dateScope(SYSTEM_PROPERTY_IDS.START_DATE, dates.startDate);
+
+  if (tab === 'my-tasks' && userId) {
+    groups.push(entityPropertyTree(SYSTEM_PROPERTY_IDS.ASSIGNEES, userId));
+  }
+  if (reference) {
+    groups.push(
+      entityPropertyTree(reference.propertyDefinitionId, reference.entityId)
+    );
+  }
+
+  return andAll<'propf'>(groups);
+};
+
+/** Every target but documents matches nothing. */
+const NON_TASK_TARGET_TREES = {
+  calf: literalTree({ id: NIL_UUID }),
+  callf: literalTree({ callId: NIL_UUID }),
+  ccf: literalTree({ id: NIL_UUID }),
+  cf: literalTree({ chatId: NIL_UUID }),
+  chanf: literalTree({ channelId: NIL_UUID }),
+  cthf: literalTree({ threadId: NIL_UUID }),
+  ef: literalTree({ threadId: NIL_UUID }),
+  fef: literalTree({ id: NIL_UUID }),
+  pf: literalTree({ projectIdSelf: NIL_UUID }),
+} satisfies FacetFilterTrees;
+
+/** The GraphQL CRM association naming the record. */
+const taskGraphqlCrmAssociation = (crm: TaskCrmScope): GraphqlCrmAssociation =>
   match(crm)
-    .with({ type: 'activity' }, () => 'activity' as const)
+    .with({ type: 'activity' }, () => ({ activity: true }))
     .with({ type: 'company' }, ({ id }) => ({ company: id }))
     .with({ type: 'contact' }, ({ id }) => ({ contact: id }))
     .exhaustive(() => {
       throw new Error('Unsupported CRM task scope');
     });
 
-/** Builds the concrete Soup AST used only by the production Tasks view. */
-export function buildTaskQuery(
+/**
+ * The GraphQL `filters` input of a task list: its task, facet, property and
+ * CRM predicates, for the flat and the grouped read alike.
+ */
+function buildTaskSoupFilters(
   options: BuildTaskQueryOptions
-): SoupAstItemsQueryArgs {
-  const primarySort = options.sort[0];
-  const requestedSort = primarySort?.id ?? 'updated_at';
-  const featureSort =
-    (options.searching || options.nameContains) &&
-    requestedSort.startsWith('due_date_')
-      ? 'updated_at'
-      : requestedSort;
-  const propertySort = taskPropertySort(featureSort);
-  let sortDirection = taskSortDirection(featureSort);
-  if (primarySort?.reversed && !featureSort.startsWith('due_date_')) {
-    sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
-  }
-  const sortMethod = match(featureSort)
-    .with('updated_at', 'created_at', 'viewed_at', (sort) => sort)
-    .with('title', () => 'name' as const)
-    .otherwise(() => 'property' as const);
-  const compiledFacets = compileFacets(options.facets, TASK_FACETS, {
+): GraphqlEntityFilterAst {
+  const compiledFacets = compileGraphqlFacets(options.facets, TASK_FACETS, {
     ...(options.facetContext ?? EMPTY_TASK_FACET_CONTEXT),
     viewerId: options.userId,
   });
-
-  const properties = propertyScope(
+  const properties = propertyScopeTree(
     options.tab,
     options.userId,
     compiledFacets.propf,
     options.reference,
-    options.dueDate
+    { dueDate: options.dueDate, startDate: options.startDate }
   );
-
-  const taskDocuments = documentScope(options.tab, options.userId);
-
+  const taskDocuments = documentScopeTree(options.tab, options.userId);
   const documents =
-    combine(
-      '&',
+    andAll<'df'>(
       [
         taskDocuments,
         compiledFacets.df,
-        options.nameContains ? literal('nc', options.nameContains) : undefined,
-      ].filter((node): node is TaskAst => node !== undefined)
+        options.nameContains
+          ? literalTree<GraphqlDocumentLiteral>({
+              nameContains: options.nameContains,
+            })
+          : undefined,
+      ].filter((tree): tree is DocumentTree => tree !== undefined)
     ) ?? taskDocuments;
 
-  const body: SoupAstBody = {
-    ...nonTaskTargets,
-    df: documents,
-  };
+  const trees: FacetFilterTrees = { ...NON_TASK_TARGET_TREES, df: documents };
+  if (properties) trees.propf = properties;
 
-  if (properties) body.propf = properties;
-  if (options.crm) body.crma = taskCrmAssociation(options.crm);
-
-  return {
-    params: {
-      expand: true,
-      limit: 100,
-      sort_method: sortMethod,
-      sort_property_definition_id: propertySort?.propertyDefinitionId,
-      sort_direction: sortDirection,
-    },
-    body,
-    groupBy:
-      options.board && options.groupBy === 'project'
-        ? {
-            type: 'property',
-            propertyDefinitionId: SYSTEM_PROPERTY_IDS.PROJECT,
-          }
-        : taskGroupByField(options.groupBy, options.calendar),
-  };
+  return graphqlFiltersFromFacetTrees(trees, {
+    crmAssociation: options.crm
+      ? taskGraphqlCrmAssociation(options.crm)
+      : undefined,
+  });
 }

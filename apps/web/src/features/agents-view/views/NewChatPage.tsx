@@ -1,19 +1,21 @@
 import { promptActionOf } from '@app/features/block-agent/component/prompt-action';
 import { createRecentAgentSelections } from '@app/features/block-agent/context/recent-agent-selections';
 import { requestRuntimeAccess } from '@app/features/runtime-sharing/core/request-access';
-import { LocalRuntimePrompt } from '@app/features/settings/components/local-runtime-prompt';
+import { t } from '@app/lib/i18n';
 import {
   type InputAttachmentData,
   uploadInputAttachments,
 } from '@channel/Input';
 import { FloatRegionOrInline } from '@components/app/mobile/float-regions/FloatRegion';
-import { SpeedToggle } from '@core/component/AI/component/input/SpeedToggle';
-import { catalogModelLabel } from '@core/component/AI/constant/model-label';
 import {
-  acceleratedSpeed,
-  speedForModel,
-} from '@core/component/AI/constant/speed';
-import { fastModeEnabled } from '@core/component/AI/signal/speed';
+  catalogModelLabel,
+  modelLabel,
+} from '@core/component/AI/constant/model-label';
+import { nativeSpeeds, resolveSpeed } from '@core/component/AI/constant/speed';
+import {
+  preferredSpeed,
+  setPreferredSpeed,
+} from '@core/component/AI/signal/speed';
 import { chatAttachmentMentionToMarkdown } from '@core/component/AI/util/chatAttachmentMention';
 import { ComposerGreeting } from '@core/component/ComposerGreeting';
 import { useSettingsState } from '@core/constant/SettingsState';
@@ -40,26 +42,31 @@ import {
   Show,
 } from 'solid-js';
 import { AgentUpdatesStack } from '../../agent-updates/views/AgentUpdatesStack';
-import { EffortSelector } from '../../block-agent/component/EffortSelector';
 import {
   type EffortChoice,
   effortConfigOption,
-  effortLabel,
+  selectConfigOption,
 } from '../../block-agent/state/session-config';
 import { ChatComposer } from '../components/ChatComposer';
-import { type AgentKind, kindForMode } from '../core/agent-kind';
+import { type AgentKind, kindForMode, modeForKind } from '../core/agent-kind';
 import {
   type AgentsMode,
   agentsModeLabel,
   type ComposerMode,
 } from '../core/mode';
 import { defaultBranchFor, sameRepository } from '../core/repository';
-import { MACRO_PERSONA_ID, type RosterAgent } from '../core/roster';
+import {
+  MACRO_PERSONA_ID,
+  type RosterAgent,
+  rosterAgentForMention,
+} from '../core/roster';
+import { UnifiedModelSelector } from '../model-selector';
 import {
   createPersistedComposerAttachments,
   createPersistedComposerDraft,
   NEW_CONVERSATION_ATTACHMENTS_KEY,
 } from '../primitives/composer-draft';
+import { createKeptAgentModels } from '../primitives/kept-agent-model';
 import { createPreferredEffort } from '../primitives/preferred-effort';
 import { createPreferredInmemModel } from '../primitives/preferred-inmem-model';
 import { createPreferredRepository } from '../primitives/preferred-repository';
@@ -69,7 +76,6 @@ import { createComposerModels } from '../queries/composer-models';
 import { createReachableRepositories } from '../queries/reachable-repositories';
 import { createRepositoryBranches } from '../queries/repository-branches';
 import { AGENTS_TOUR } from '../tour';
-import { AgentPicker } from './AgentPicker';
 import { RepositoryPicker } from './RepositoryPicker';
 
 /** Another surface asking the composer to select an agent. */
@@ -95,6 +101,8 @@ export type StartConversation = {
 /** One agent choice determines the session kind, default model, and repository context. */
 export function NewChatPage(props: {
   compact?: boolean;
+  /** Keep Home's original settings drawer and mode tabs. */
+  homeLayout?: boolean;
   active?: boolean;
   workspaceId?: string;
   draft?: string;
@@ -131,10 +139,11 @@ export function NewChatPage(props: {
   const userId = useUserId();
   const billing = useAiBillingSummaryQuery();
   const { openSettings } = useSettingsState();
-  const recentAgents = createRecentAgentSelections(userId());
+  const recentAgents = createMemo(() => createRecentAgentSelections(userId()));
   const repositories = createRecentRepositories(userId());
-  const preferredInmem = createPreferredInmemModel(userId());
-  const preferredEffort = createPreferredEffort(userId());
+  const preferredInmem = createMemo(() => createPreferredInmemModel(userId()));
+  const preferredEffort = createMemo(() => createPreferredEffort(userId()));
+  const keptModels = createMemo(() => createKeptAgentModels(userId()));
   const ownMode = createWorkspaceMode();
   const mode = () => props.mode ?? ownMode.mode();
   const auto = () => mode() === 'auto';
@@ -144,18 +153,48 @@ export function NewChatPage(props: {
     props.roster.filter((agent) => agent.kind === kindForMode(kind));
   const options = () => optionsFor(agentsMode());
   const [agentId, setAgentId] = createSignal<string>();
+  // A mention made before the roster has loaded is applied once it has,
+  // unless something later decides first: another mention, a pick, a mode
+  // switch or a requested agent.
+  const [pendingMention, setPendingMention] = createSignal<string>();
   createEffect(
     on(
       () => props.requestedAgent,
       (requested) => {
-        if (requested) setAgentId(requested.agentId);
+        if (!requested) return;
+        setPendingMention(undefined);
+        setAgentId(requested.agentId);
       }
     )
   );
-  /** One-shot model from a coding agent's submenu; Macro uses {@link preferredInmem}. */
-  const [modelOverride, setModelOverride] = createSignal<string>();
-  const [effortPickerOpen, setEffortPickerOpen] = createSignal(false);
-  const [repositoryPickerOpen, setRepositoryPickerOpen] = createSignal(false);
+  // A switch between Chat and Code, not Auto appearing once the flags load.
+  const agentKind = createMemo(agentsMode);
+  createEffect(
+    on(agentKind, () => setPendingMention(undefined), { defer: true })
+  );
+  /** One-shot picks belong to the account and agent that made them. */
+  const [modelChoice, setModelChoice] = createSignal<{
+    userId: string | undefined;
+    agentId: string;
+    model: string;
+  }>();
+  const modelOverride = () => {
+    const choice = modelChoice();
+    if (choice?.userId !== userId() || choice?.agentId !== selected()?.id)
+      return;
+    return choice?.model;
+  };
+  const setModelOverride = (model: string | undefined) => {
+    const agent = selected();
+    setModelChoice(
+      model && agent
+        ? { userId: userId(), agentId: agent.id, model }
+        : undefined
+    );
+  };
+  const [modelSelectorActive, setModelSelectorActive] = createSignal(false);
+  const [repositoryPickerActive, setRepositoryPickerActive] =
+    createSignal(false);
   const preferredRepository = createPreferredRepository(userId());
   // An explicit Auto-detect pick must override a saved repository, too.
   const [repositoryOverride, setRepositoryOverride] = createSignal<{
@@ -177,7 +216,7 @@ export function NewChatPage(props: {
     // Falling back to Macro before availability is known would open the
     // compact composer, then swap to the last agent's layout once it settles.
     const settling = props.rosterLoading || props.availabilityLoading;
-    const recent = recentAgents
+    const recent = recentAgents()
       .ids()
       .find((id) =>
         options.some(
@@ -192,18 +231,56 @@ export function NewChatPage(props: {
   };
   const selected = createMemo(() => preferredAgent(agentsMode(), agentId()));
   const selectedCatalog = createComposerModels(selected);
+  const macro = () => options().find((agent) => agent.id === MACRO_PERSONA_ID);
+  const macroCatalog = createComposerModels(macro);
+  /** Kept choices survive sends; only a successful catalog can retire one. */
+  createEffect(
+    on(
+      () => {
+        const agent = selected();
+        return {
+          agent,
+          kept: agent && keptModels().model(agent.id),
+          available: selectedCatalog.available(),
+          models: selectedCatalog.models(),
+          preferences: keptModels(),
+        };
+      },
+      ({ agent, kept, available, models, preferences }) => {
+        if (!agent || !kept) return;
+        if (
+          kept === agent.defaultModel ||
+          (available && !models.some((option) => option.id === kept))
+        ) {
+          preferences.forget(agent.id);
+        }
+      }
+    )
+  );
   /** In-memory choices come from the owner's catalog; other runtimes keep their rules. */
   const composerModelOverride = () => {
     const agent = selected();
-    if (agent?.harness !== 'macro-inmem' && agent?.harness !== 'in-memory')
-      return modelOverride();
-    const preferred =
-      modelOverride() ??
-      (agent.id === MACRO_PERSONA_ID
-        ? preferredInmem.model()
-        : agent.defaultModel);
-    return selectedCatalog.models().some((option) => option.id === preferred)
-      ? preferred
+    if (!agent) return;
+    const custom = agent.id !== MACRO_PERSONA_ID;
+    const kept = custom ? keptModels().model(agent.id) : undefined;
+    const preferred = modelOverride() ?? kept;
+    // A kept model was selected from a prior catalog. A pending discovery is
+    // not retirement and must not replace that choice with the server default.
+    if (custom && preferred && !selectedCatalog.available()) return preferred;
+    if (agent.harness !== 'macro-inmem' && agent.harness !== 'in-memory') {
+      if (
+        kept &&
+        !modelOverride() &&
+        selectedCatalog.available() &&
+        !selectedCatalog.models().some((option) => option.id === kept)
+      )
+        return;
+      return preferred;
+    }
+    const model =
+      preferred ?? (custom ? agent.defaultModel : preferredInmem().model());
+    return selectedCatalog.models().some((option) => option.id === model)
+      ? model
       : selectedCatalog.currentModel();
   };
   const capabilityTarget = () => {
@@ -223,11 +300,32 @@ export function NewChatPage(props: {
     effortConfigOption(
       capabilities.isSuccess ? capabilities.data.configOptions : []
     );
+  /** The selected model's tier option, when Macro's agent offers more than standard. */
+  const speedOption = () => {
+    if (capabilityTarget()?.harness !== 'in-memory') return;
+    const option = selectConfigOption(
+      capabilities.isSuccess ? capabilities.data.configOptions : [],
+      'speed',
+      'speed'
+    );
+    const offered = nativeSpeeds(
+      option?.options.map((choice) => choice.value) ?? []
+    );
+    return option && offered ? { option, offered } : undefined;
+  };
+  const speedOverride = () => {
+    const tiers = speedOption();
+    if (!tiers) return;
+    return {
+      configId: tiers.option.id,
+      value: resolveSpeed(preferredSpeed(), tiers.offered),
+    };
+  };
   /** The last effort picked for the selected runtime and model, while it is still offered. */
   const selectedEffort = () => {
     const target = capabilityTarget();
     if (!target) return;
-    const choice = preferredEffort.effort(JSON.stringify(target));
+    const choice = preferredEffort().effort(JSON.stringify(target));
     const config = effort();
     // Retain it while the selected model's discovery refreshes; startup
     // revalidates against the runtime.
@@ -239,7 +337,7 @@ export function NewChatPage(props: {
   };
   const rememberEffort = (choice: EffortChoice) => {
     const target = capabilityTarget();
-    if (target) preferredEffort.remember(JSON.stringify(target), choice);
+    if (target) preferredEffort().remember(JSON.stringify(target), choice);
   };
   const effortOverride = () => {
     const config = effort();
@@ -268,6 +366,15 @@ export function NewChatPage(props: {
     const agent = selected();
     if (!agent) return 'Choose an agent to start';
     if (agent.unavailableReason) return agent.unavailableReason;
+    // A paid tier would otherwise be dropped silently while the model's
+    // options are still loading.
+    if (
+      capabilityTarget()?.harness === 'in-memory' &&
+      capabilities.isPending &&
+      preferredSpeed() !== 'standard'
+    ) {
+      return t('agentControls.loadingTiers');
+    }
     if (canSelectRepository() && repoUrl()) {
       if (reachable.loading()) return 'Loading repositories';
       if (reachable.error()) return 'Retry loading repositories before sending';
@@ -319,7 +426,7 @@ export function NewChatPage(props: {
       return;
     }
     // Both land on Settings → Runtimes: Cursor to save an API key, macrod to
-    // restart the local runtime (one click on desktop) or re-pair it.
+    // re-pair its runtime.
     if (agent.harness === 'cursor' || agent.harness === 'macrod') {
       openSettings('Harness');
     }
@@ -385,7 +492,7 @@ export function NewChatPage(props: {
   ) => {
     const persona = coder ?? selected();
     if (!persona) return;
-    recentAgents.remember(persona.id);
+    recentAgents().remember(persona.id);
     const repo = !coder && canSelectRepository() ? repoUrl() : undefined;
     if (repo) repositories.remember(repo);
     const model = coder ? undefined : composerModelOverride();
@@ -420,18 +527,12 @@ export function NewChatPage(props: {
         ? { modelFallback: true }
         : {}),
       effortOverride: coder ? undefined : effortOverride(),
-      ...(model && inMemory && acceleratedSpeed(model)
-        ? {
-            speedOverride: {
-              configId: 'speed',
-              value: speedForModel(model, fastModeEnabled()),
-            },
-          }
+      ...(inMemory && speedOverride()
+        ? { speedOverride: speedOverride() }
         : {}),
     });
-    // Macro's preferred model and the picked efforts stay; coding-agent model
-    // picks are one-shot.
-    setModelOverride(undefined);
+    // Clear only the one-shot choice; account-scoped kept models and effort stay.
+    if (modelOverride()) setModelOverride(undefined);
   };
 
   const selectAgent = (
@@ -439,9 +540,11 @@ export function NewChatPage(props: {
     model?: string,
     selection?: EffortChoice
   ) => {
+    // The latest pick wins over a mention still waiting for the roster.
+    setPendingMention(undefined);
     setAgentId(agent.id);
     if (agent.id === MACRO_PERSONA_ID) {
-      if (model) preferredInmem.remember(model);
+      if (model) preferredInmem().remember(model);
       // Still set the override so the trigger updates when Macro was
       // already selected (agent id unchanged would otherwise skip a render).
       setModelOverride(model);
@@ -450,6 +553,57 @@ export function NewChatPage(props: {
     }
     if (selection) rememberEffort(selection);
   };
+
+  // A fresh model pick starts from its advertised defaults, not a remembered
+  // setting for a previous visit. Reopening the card never resets a setting.
+  const selectPickerModel = (agent: RosterAgent, model: string) => {
+    selectAgent(agent, model);
+    if (agent.id !== MACRO_PERSONA_ID) {
+      if (model === agent.defaultModel) keptModels().forget(agent.id);
+      else if (keptModels().model(agent.id)) keptModels().keep(agent.id, model);
+    }
+    const harness =
+      agent.harness === 'macro-inmem' ? 'in-memory' : agent.harness;
+    if (harness === 'in-memory' || harness === 'cursor') {
+      preferredEffort().forget(JSON.stringify({ harness, model }));
+    }
+    if (harness === 'in-memory') setPreferredSpeed('standard');
+  };
+
+  // An @mentioned agent becomes the active one, switching to its mode, as
+  // mentioning it in a channel starts it; the mention stays in the prompt.
+  // An unavailable one is selected too, so the send is blocked with its
+  // reason instead of going to another agent. The last agent picked wins.
+  // Mentioning the agent already active changes nothing, so a model picked
+  // for it stays.
+  const activateMentioned = (agent: RosterAgent) => {
+    const agentMode = modeForKind(agent.kind);
+    if (agent.id === selected()?.id && mode() === agentMode) return;
+    if (mode() !== agentMode) setMode(agentMode);
+    selectAgent(agent);
+  };
+  const selectMentionedAgent = (mentionedId: string) => {
+    // Only agents select; a person mentioned meanwhile keeps a pending one.
+    if (!mentionedId.startsWith('bot|')) return;
+    const agent = rosterAgentForMention(props.roster, mentionedId);
+    if (agent) {
+      setPendingMention(undefined);
+      activateMentioned(agent);
+    } else if (props.rosterLoading || props.availabilityLoading)
+      setPendingMention(mentionedId);
+  };
+  createEffect(
+    on(
+      () => [props.roster, props.rosterLoading] as const,
+      ([roster, loading]) => {
+        const mentionedId = pendingMention();
+        if (!mentionedId) return;
+        const agent = rosterAgentForMention(roster, mentionedId);
+        if (agent || !loading) setPendingMention(undefined);
+        if (agent) activateMentioned(agent);
+      }
+    )
+  );
 
   let focusInput: (() => void) | undefined;
   const chatAboutUpdate = (sessionId: string, sessionName: string) => {
@@ -467,33 +621,106 @@ export function NewChatPage(props: {
     event.preventDefault();
     focusInput?.();
   };
+  // Keep catalog identities stable when capability discovery updates the menu.
+  // Recreating option objects remounts their discovery observers and restarts requests.
+  const catalogModels = createMemo(() =>
+    selectedCatalog.models().map((option) => ({
+      id: option.id,
+      label: modelLabel(option.id, option.name, option.description),
+      group: option.group ?? undefined,
+    }))
+  );
+  const suggestedModels = createMemo(() =>
+    (macro() ? macroCatalog.models() : selectedCatalog.models()).map(
+      (option) => ({
+        id: option.id,
+        label: modelLabel(option.id, option.name, option.description),
+        group: option.group ?? undefined,
+      })
+    )
+  );
   const agentSelector = () => (
-    <AgentPicker
-      agents={options()}
-      selected={selected()}
-      modelOverride={composerModelOverride()}
-      loading={props.rosterLoading}
-      effortLabel={
-        selectedEffort()?.name ?? effortLabel(effort(), effortOverride()?.value)
-      }
-      effortSelection={effortOverride()}
-      onCloseAutoFocus={restoreInputFocus}
-      onSelect={selectAgent}
-      onSelectEffort={selectAgent}
-      onConnect={connect}
-      onCreate={() => props.onOpenRoster(coding() ? 'coder' : 'agent')}
+    <UnifiedModelSelector
+      state={{
+        agent: selected(),
+        agents: options().filter((agent) => agent.id !== MACRO_PERSONA_ID),
+        model:
+          composerModelOverride() ??
+          selected()?.defaultModel ??
+          selectedCatalog.currentModel(),
+        models: catalogModels(),
+        suggestedModels: suggestedModels(),
+        suggestedDisabled: Boolean((macro() ?? selected())?.unavailableReason),
+        suggestedSelected: selected()?.id === MACRO_PERSONA_ID,
+        loading: props.rosterLoading,
+        effort: effort(),
+        effortValue: effortOverride()?.value,
+        defaultEffortValue: effort()?.currentValue,
+        speeds: speedOption()?.option.options.map((option) => option.value),
+        speedValue: speedOverride()?.value,
+        suggestedHarness: macro()?.harness ?? selected()?.harness,
+        suggestedSpeeds:
+          selected()?.id === MACRO_PERSONA_ID &&
+          composerModelOverride() &&
+          speedOption()
+            ? { [composerModelOverride()!]: speedOption()!.offered }
+            : undefined,
+        modelKept: Boolean(
+          selected() &&
+            keptModels().model(selected()!.id) &&
+            keptModels().model(selected()!.id) === composerModelOverride()
+        ),
+        onKeepModel: (keep) => {
+          const agent = selected();
+          const model = composerModelOverride();
+          if (!agent || agent.id === MACRO_PERSONA_ID) return;
+          if (keep && model && model !== agent.defaultModel)
+            keptModels().keep(agent.id, model);
+          else keptModels().forget(agent.id);
+        },
+        onModel: (model) => {
+          const agent = selected();
+          if (!agent) return false;
+          selectPickerModel(agent, model);
+          return true;
+        },
+        onSuggestedModel: (model) => {
+          const agent =
+            options().find((option) => option.id === MACRO_PERSONA_ID) ??
+            selected();
+          if (!agent || agent.unavailableReason) return false;
+          selectPickerModel(agent, model);
+          return true;
+        },
+        onAgent: (agent) => selectAgent(agent),
+        onConnect: connect,
+        onCreate: () => props.onOpenRoster(coding() ? 'coder' : 'agent'),
+        onEffort: rememberEffort,
+        onSpeed: setPreferredSpeed,
+        onFocusScopeChange: setModelSelectorActive,
+        onCloseAutoFocus: restoreInputFocus,
+      }}
     />
   );
 
   const setMode = (next: ComposerMode) => {
+    setPendingMention(undefined);
     // A model picked for the other mode's agent does not carry over.
     setModelOverride(undefined);
     if (props.onModeChange) props.onModeChange(next);
     else ownMode.setMode(next);
   };
 
+  const phoneComposer = () => !!props.compact && isTouchDevice();
+  // Full new-session views share Home's below-composer mode/repository row.
+  // Only the collapsed phone accessory keeps its compact upper drawer.
+  const homeLayout = () => Boolean(props.homeLayout || !props.compact);
   const modeSwitch = () => (
-    <div ref={tourTarget(AGENTS_TOUR.modeSwitch)} class="shrink-0">
+    <div
+      ref={tourTarget(AGENTS_TOUR.modeSwitch)}
+      // Home's row doesn't wrap, so its switch shrinks to fit narrow windows.
+      class={homeLayout() ? 'min-w-0' : 'shrink-0'}
+    >
       <Tabs
         aria-label="Conversation mode"
         options={[
@@ -509,20 +736,31 @@ export function NewChatPage(props: {
           { value: 'chat', label: agentsModeLabel('chat'), icon: ChatIcon },
           { value: 'code', label: agentsModeLabel('code'), icon: CodeIcon },
         ]}
-        variant="track"
-        fullWidth
+        {...(homeLayout()
+          ? {
+              variant: 'track' as const,
+              fullWidth: true,
+              class: ownMode.autoAvailable()
+                ? 'w-72 max-w-full touch:w-36'
+                : 'w-56 max-w-full touch:w-24',
+            }
+          : {
+              variant: 'grouped' as const,
+              touch: 'inset' as const,
+              size: isTouchDevice() ? ('composer' as const) : ('sm' as const),
+            })}
         // Phones keep the icons; the name stays for assistive tech.
         iconOnly={isTouchDevice()}
         value={mode()}
         onChange={setMode}
-        class={ownMode.autoAvailable() ? 'w-72 touch:w-36' : 'w-56 touch:w-24'}
       />
     </div>
   );
 
   const repositoryPicker = () => (
     <RepositoryPicker
-      onOpenChange={setRepositoryPickerOpen}
+      compactPhone={phoneComposer()}
+      onFocusScopeChange={setRepositoryPickerActive}
       repoUrl={repoUrl()}
       branch={repoBranch()}
       branchLocked={localRuntime()}
@@ -545,7 +783,9 @@ export function NewChatPage(props: {
     <ChatComposer
       autoFocus={props.autoFocus}
       collapseOnBlur={props.compact}
-      controlsOpen={repositoryPickerOpen() || effortPickerOpen()}
+      phoneLayout={phoneComposer()}
+      settingsPlacement={homeLayout() ? 'below' : 'inside'}
+      controlsOpen={repositoryPickerActive() || modelSelectorActive()}
       registerFocus={(focus) => {
         focusInput = focus;
         props.registerFocus?.(focus);
@@ -557,28 +797,26 @@ export function NewChatPage(props: {
         // Auto picks the agent per prompt, so it has no agent, model, or effort to choose.
         <div class="flex min-w-0 items-center gap-1" hidden={auto()}>
           {agentSelector()}
-          <EffortSelector
-            onCloseAutoFocus={restoreInputFocus}
-            onOpenChange={setEffortPickerOpen}
-            config={effort()}
-            value={effortOverride()?.value}
-            disabled={Boolean(blocked())}
-            onChange={rememberEffort}
-          />
-          <Show
-            when={['macro-inmem', 'in-memory'].includes(
-              selected()?.harness ?? ''
-            )}
-          >
-            <SpeedToggle model={composerModelOverride() ?? ''} />
-          </Show>
         </div>
       }
       drawer={
-        <div class="flex w-full min-w-0 items-center gap-2">
+        <div
+          class="flex min-w-0 items-center gap-2"
+          classList={{
+            'w-full': isTouchDevice() || homeLayout(),
+            'flex-wrap not-touch:justify-end': !homeLayout(),
+          }}
+        >
           {modeSwitch()}
           <Show when={coding()}>
-            <div class="min-w-0 flex-1 touch:[&>div]:justify-end">
+            <div
+              class="min-w-0"
+              classList={{
+                'w-60 max-w-full': !phoneComposer() && !homeLayout(),
+                'flex-1 touch:[&>div]:justify-end': homeLayout(),
+                'w-fit max-w-[calc(100%_-_96px)]': phoneComposer(),
+              }}
+            >
               {repositoryPicker()}
             </div>
           </Show>
@@ -587,6 +825,7 @@ export function NewChatPage(props: {
       drawerOpen
       placeholder={coding() ? 'Describe what you want to build' : undefined}
       onSend={send}
+      onMentionUser={selectMentionedAgent}
       modelName={catalogModelLabel(
         composerModelOverride(),
         selectedCatalog.models()
@@ -627,9 +866,8 @@ export function NewChatPage(props: {
           >
             <div
               data-agent-new-composer={props.workspaceId}
-              class="agents-view-portal touch:px-(--mobile-chrome-gutter) pointer-events-auto min-w-0"
+              class="agents-view-portal agents-scope touch:px-(--mobile-chrome-gutter) pointer-events-auto min-w-0"
             >
-              <LocalRuntimePrompt />
               {composer()}
             </div>
           </FloatRegionOrInline>

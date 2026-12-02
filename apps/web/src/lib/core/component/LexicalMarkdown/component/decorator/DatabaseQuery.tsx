@@ -1,6 +1,5 @@
 import { QuestionCardSkeleton } from '@app/features/database-query/components/answer-skeleton';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableDatabases } from '@core/constant/featureFlags';
+import { lazy } from '@core/util/lazy';
 import {
   $createDatabaseQueryNode,
   $isDatabaseQueryNode,
@@ -19,7 +18,6 @@ import {
 } from 'lexical';
 import {
   createSignal,
-  lazy,
   onCleanup,
   Show,
   Suspense,
@@ -27,6 +25,7 @@ import {
   useContext,
 } from 'solid-js';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
+import { takeDraftQuestionOpen } from './draft-question-open';
 import { LazyDecorator } from './LazyDecorator';
 
 /** Presses on these do their own thing instead of selecting the block. */
@@ -39,7 +38,6 @@ const LiveQuestion = lazy(async () => {
 });
 
 export function DatabaseQuery(props: DatabaseQueryDecoratorProps) {
-  const enabled = useFeatureFlag(enableDatabases);
   const wrapper = useContext(LexicalWrapperContext);
   const [editable, setEditable] = createSignal(
     wrapper?.editor.isEditable() ?? false
@@ -108,6 +106,9 @@ export function DatabaseQuery(props: DatabaseQueryDecoratorProps) {
     selectBlock();
   };
   const [, source] = splitProps(props, ['key', 'theme']);
+  const openDraft = wrapper
+    ? takeDraftQuestionOpen(wrapper.editor, props.key)
+    : false;
   const save = (data: DatabaseQueryData) => {
     if (!canEdit() || !wrapper) return;
     wrapper.editor.update(() => {
@@ -157,6 +158,7 @@ export function DatabaseQuery(props: DatabaseQueryDecoratorProps) {
     <Suspense fallback={loading()}>
       <LiveQuestion
         source={source}
+        openDraft={openDraft}
         onSave={canEdit() ? save : undefined}
         onDiscard={canEdit() ? discard : undefined}
       />
@@ -178,10 +180,7 @@ export function DatabaseQuery(props: DatabaseQueryDecoratorProps) {
     </span>
   );
   return (
-    <Show
-      when={enabled().enabled && !wrapper?.skipPreviewFetch}
-      fallback={placeholder()}
-    >
+    <Show when={!wrapper?.skipPreviewFetch} fallback={placeholder()}>
       <Show
         when={props.displayMode !== 'scalar'}
         fallback={

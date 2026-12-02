@@ -21,14 +21,6 @@ path = "src/openapi.rs"
 name = "authentication_service_doppler_config"
 path = "src/doppler_config.rs"
 
-
-# Built only by the `build-service-bins` CI job, which needs the real binaries;
-# `test = false` keeps it out of the test job.
-[[test]]
-name = "service_binary_builds"
-path = "tests/service_binary_builds.rs"
-test = false
-
 [features]
 default = ["rate_limit"]
 local = []
@@ -179,7 +171,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 serde_utils = { path = "../../crates/serde_utils", features = ["urlencode"] }
 ses_client = { path = "../../crates/ses_client" }
-sha1 = "0.10.6"
+sha1 = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
 sqs_client = { path = "../../crates/sqs_client", default-features = false, features = [

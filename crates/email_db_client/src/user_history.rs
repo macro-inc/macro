@@ -51,10 +51,12 @@ where
 /// 1. Priority: Non-drafts with a valid `sent_at` take precedence over drafts (or messages without `sent_at`).
 /// 2. Sort: Chronological order of `sent_at` (or `updated_at` fallback).
 ///
-/// Note: This will exclude any threads where the latest message is marked as TRASH
+/// Note: This will exclude any threads where the latest message is in the trash,
+/// including an Outlook trash the provider has not confirmed yet
 ///
-/// Discarded drafts (`provider_missing` tombstones) are skipped, as the thread
-/// view skips them, so a thread left with only one is excluded.
+/// Messages missing at the provider (`provider_missing` tombstones: discarded
+/// drafts and messages deleted at the provider) are skipped, as the thread view
+/// skips them, so a thread left with only those is excluded.
 #[tracing::instrument(skip(pool), err)]
 pub async fn get_thread_summary_info(
     pool: &PgPool,
@@ -80,18 +82,19 @@ pub async fn get_thread_summary_info(
                 t.link_id,
                 latest_msg.sender as "sender?",
                 latest_msg.pretty_sender as "pretty_sender?",
-                latest_msg.trash_label as trash_label,
+                latest_msg.in_trash as in_trash,
                 (
                     SELECT m_latest.is_draft
                     FROM email_messages m_latest
                     WHERE m_latest.thread_id = t.id
                       AND m_latest.link_id = t.link_id
-                      AND NOT (m_latest.is_draft AND COALESCE((m_latest.mailbox_state->>'provider_missing')::boolean, false))
+                      AND NOT COALESCE((m_latest.mailbox_state->>'provider_missing')::boolean, false)
                     ORDER BY m_latest.internal_date_ts DESC NULLS LAST
                     LIMIT 1
                 ) AS "is_draft!",
                 t.is_read,
                 t.inbox_visible,
+                t.has_received_mail,
                 -- Gmail's IMPORTANT label — a different notion from the
                 -- Importance filter / email_threads.is_signal heuristic.
                 (
@@ -117,18 +120,30 @@ pub async fn get_thread_summary_info(
                     m2.updated_at,
                     c.email_address as sender,
                     COALESCE(c.name, c.email_address) as pretty_sender,
-                    EXISTS(
-                        SELECT 1 
-                        FROM email_message_labels eml 
-                        JOIN email_labels el ON el.id = eml.label_id 
-                        WHERE eml.message_id = m2.id 
-                          AND el.provider_label_id = 'TRASH'
-                    ) as trash_label
+                    -- An Outlook trash is pending until the provider moves the
+                    -- message, and counts from the moment it is accepted, as
+                    -- the indexer's mailbox facts count it.
+                    COALESCE(
+                        (
+                            SELECT (p.desired #>> '{}')::boolean
+                            FROM email_pending_mailbox_state p
+                            WHERE p.message_id = m2.id
+                              AND p.attribute = 'in_trash'
+                        ),
+                        (m2.mailbox_state->>'in_trash')::boolean,
+                        EXISTS(
+                            SELECT 1
+                            FROM email_message_labels eml
+                            JOIN email_labels el ON el.id = eml.label_id
+                            WHERE eml.message_id = m2.id
+                              AND el.provider_label_id = 'TRASH'
+                        )
+                    ) as in_trash
                 FROM email_messages m2
                 LEFT JOIN email_contacts c ON c.id = m2.from_contact_id
                 WHERE m2.thread_id = t.id
                   AND m2.link_id = t.link_id
-                  AND NOT (m2.is_draft AND COALESCE((m2.mailbox_state->>'provider_missing')::boolean, false))
+                  AND NOT COALESCE((m2.mailbox_state->>'provider_missing')::boolean, false)
                 ORDER BY
                     (CASE WHEN m2.is_draft = false AND m2.sent_at IS NOT NULL THEN 0 ELSE 1 END) ASC,
                     COALESCE(m2.sent_at, m2.updated_at) DESC NULLS LAST
@@ -143,7 +158,7 @@ pub async fn get_thread_summary_info(
                 FROM email_messages m3
                 WHERE m3.thread_id = t.id
                   AND m3.link_id = t.link_id
-                  AND NOT (m3.is_draft AND COALESCE((m3.mailbox_state->>'provider_missing')::boolean, false))
+                  AND NOT COALESCE((m3.mailbox_state->>'provider_missing')::boolean, false)
                 ORDER BY
                     -- 1. Priority: Non-drafts with valid sent_at come first (0), everything else is fallback (1)
                     (CASE WHEN m3.is_draft = false AND m3.sent_at IS NOT NULL THEN 0 ELSE 1 END) ASC,
@@ -166,7 +181,7 @@ pub async fn get_thread_summary_info(
     for row in rows {
         // If the latest message of the thread is in the trash, do not insert ThreadHistoryInfo.
         // We don't want to include threads that are most likely in trash in the search results.
-        if row.trash_label.unwrap_or_default() {
+        if row.in_trash.unwrap_or_default() {
             continue;
         }
         let sender = row.sender.unwrap_or_else(|| {
@@ -191,6 +206,7 @@ pub async fn get_thread_summary_info(
             pretty_sender,
             is_read: row.is_read,
             inbox_visible: row.inbox_visible,
+            has_received_mail: row.has_received_mail,
             is_draft: row.is_draft,
             is_important: row.is_important,
         };

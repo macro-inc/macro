@@ -3,6 +3,7 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::{process::Command, sync::Mutex};
 use tracing::instrument::WithSubscriber;
 
+mod not_provisioned;
 mod recovery;
 mod token_reuse;
 mod username;
@@ -436,6 +437,7 @@ async fn delayed_enrollment_cannot_replace_live_key_or_survive_retirement_cleanu
                 deleting: false,
                 revision: 0,
                 totp_key_id: None,
+                credential_use: None,
                 metadata: ItemMetadata {
                     id: item,
                     team_id: team,

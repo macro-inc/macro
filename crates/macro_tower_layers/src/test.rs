@@ -349,6 +349,36 @@ fn request_span_adopts_remote_traceparent() {
 }
 
 #[test]
+fn handler_span_adopts_remote_traceparent() {
+    use opentelemetry::trace::TracerProvider as _;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder().build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+
+    with_default(subscriber, || {
+        let mut headers = http::HeaderMap::new();
+        headers.insert(
+            "traceparent",
+            http::HeaderValue::from_static(
+                "00-5b8aa5a2d2c872e8321cf37308d69df2-051581bf3cb55c13-01",
+            ),
+        );
+        let span = tracing::info_span!("handler.work");
+        adopt_remote_parent(&span, &headers);
+        assert_eq!(
+            span.context().span().span_context().trace_id().to_string(),
+            "5b8aa5a2d2c872e8321cf37308d69df2",
+            "a handler's own span should continue the remote trace"
+        );
+    });
+}
+
+#[test]
 fn request_span_without_traceparent_stays_root() {
     use opentelemetry::trace::TracerProvider as _;
     use tracing_subscriber::layer::SubscriberExt;
@@ -444,7 +474,7 @@ fn current_trace_id_is_the_current_spans_and_none_outside_a_trace() {
 }
 
 #[tokio::test]
-async fn request_span_keeps_credential_path_params_out_of_url_path() {
+async fn request_span_keeps_credential_and_personal_path_params_out_of_url_path() {
     for (route, uri, expected) in [
         (
             "/session/login/{session_code}",
@@ -460,6 +490,11 @@ async fn request_span_keeps_credential_path_params_out_of_url_path() {
             "/meetings/join/{token}/participants",
             "/meetings/join/fake-join-token/participants",
             "/meetings/join/{token}/participants",
+        ),
+        (
+            "/internal/recent_messages/{user_id}",
+            "/internal/recent_messages/macro%7Cfake-user%40example.com?days=30",
+            "/internal/recent_messages/{user_id}",
         ),
         // Other path params stay searchable.
         (

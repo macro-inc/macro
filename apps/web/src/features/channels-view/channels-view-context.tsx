@@ -1,3 +1,4 @@
+import { useViewShell } from '@app/components/view-shell';
 import {
   type ChannelPreviewSelection,
   channelIdForPreviewNavigation,
@@ -58,11 +59,16 @@ export type SelectChannelOptions = {
    * composer again. A newly shown one decides from how it arrived.
    */
   focusComposer?: boolean;
+  /**
+   * A preview following the keyboard: when another split already shows the
+   * conversation, this split stays active so the rail keeps its keys.
+   */
+  keepActive?: boolean;
 };
 
 export type ChannelsViewContext = {
   state: Store<ChannelsViewState>;
-  /** The mobile list opens channels in the split; only desktop renders detail. */
+  /** Narrow touch opens channels full-screen; wider panes render inline detail. */
   mobileLayout: () => boolean;
   /** Whether the redesigned desktop sections are enabled. */
   sectionsEnabled: Accessor<boolean>;
@@ -137,6 +143,7 @@ export const [ChannelsViewProvider, useChannelsView] =
     'ChannelsView',
     (props) => {
       const panel = useSplitPanelOrThrow();
+      const shell = useViewShell();
       const userId = useUserId();
       const navigate = useNavigate();
       const params = useRouteParams(channelDetailRoute);
@@ -168,7 +175,8 @@ export const [ChannelsViewProvider, useChannelsView] =
         )
       );
 
-      const mobileLayout = () => isTouchDevice();
+      const mobileLayout = () =>
+        isTouchDevice() && (shell.breakpoints.narrow?.() ?? false);
       const selectedChannel = createMemo<ChannelPreviewSelection | undefined>(
         () => {
           const channelId = params.channelId;
@@ -241,7 +249,13 @@ export const [ChannelsViewProvider, useChannelsView] =
           );
           return true;
         }
-        if (mobileLayout() || !selectPreview.canSelect(channel)) return false;
+        if (
+          mobileLayout() ||
+          !selectPreview.canSelect(channel, undefined, {
+            keepActive: options.keepActive,
+          })
+        )
+          return false;
         setComposerFocusRequest(
           options.focusComposer
             ? {
@@ -256,7 +270,8 @@ export const [ChannelsViewProvider, useChannelsView] =
 
       createEffect(
         on(selectedChannel, (channel, previous) => {
-          if (!selectPreview(channel)) {
+          // Back and Forward leave focus in the rail, as a keyboard move does.
+          if (!selectPreview(channel, undefined, { keepActive: true })) {
             if (previous) navigateToChannel(previous, true);
             else
               fireAndForget(

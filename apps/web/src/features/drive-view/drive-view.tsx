@@ -1,5 +1,4 @@
 import { listOwnedSlotName } from '@app/components/list';
-import { useSpreadsheetAccess } from '@app/features/block-spreadsheet/primitives/use-spreadsheet-access';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import {
   type FacetSelection,
@@ -7,7 +6,6 @@ import {
 } from '@app/features/soup';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import type { TutorialId } from '@app/features/video-tutorials';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { usePending } from '@app/observability/flow';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import {
@@ -15,8 +13,8 @@ import {
   withSplitPanelOwner,
 } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
-import { enableDatabases, enableForms } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
+import { createOpenTracker } from '@core/internal/open-tracker';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   type KnownFolder,
@@ -24,6 +22,7 @@ import {
   ListEntityMetadataQueryProvider,
 } from '@entity';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
+import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import {
   createEffect,
@@ -49,10 +48,7 @@ import {
   createDriveViewState,
   type DriveRouteState,
 } from './primitives/drive-route-state';
-import {
-  availableDriveState,
-  createDriveState,
-} from './primitives/drive-state';
+import { createDriveState } from './primitives/drive-state';
 import { createDriveDataSource } from './queries/drive-data-source';
 import { createDriveSidebarSource } from './queries/drive-sidebar-source';
 import { documentsTour } from './tour';
@@ -66,15 +62,9 @@ function DriveComposition(props: { route: DriveRouteState }) {
   const panel = useSplitPanelOrThrow();
   const navigation = useDriveDetailNavigation();
   const userId = useUserId();
-  const databasesFlag = useFeatureFlag(enableDatabases);
-  const formsFlag = useFeatureFlag(enableForms);
-  const spreadsheetsEnabled = useSpreadsheetAccess();
   // Docs, and the Blocks listed in Drive that are rolled out to this person.
   const tutorials = () => {
-    const ids: TutorialId[] = ['docs'];
-
-    if (spreadsheetsEnabled()) ids.push('spreadsheets');
-    if (databasesFlag().enabled) ids.push('databases');
+    const ids: TutorialId[] = ['docs', 'spreadsheets', 'databases'];
 
     return ids;
   };
@@ -82,18 +72,33 @@ function DriveComposition(props: { route: DriveRouteState }) {
   const tagSets = useTagSets();
   const tagSetsReady = useTagSetsReady();
   const view = createDriveViewState(props.route, () => list.reset());
-  const viewState = createMemo(() =>
-    availableDriveState(
-      view.value(),
-      databasesFlag().enabled,
-      formsFlag().enabled
-    )
-  );
+  const viewState = view.value;
+  const selectedTags = createMemo(() => viewState().facets.tags ?? [], [], {
+    equals: (previous, next) =>
+      previous.length === next.length &&
+      previous.every((id, index) => id === next[index]),
+  });
+  // Replaces the history entry and leaves the list and any open item alone,
+  // as the unavailable-folder correction below does.
+  useDropDeletedTags({
+    selected: selectedTags,
+    remove: (deleted) =>
+      view.update(
+        {
+          ...viewState(),
+          facets: {
+            ...viewState().facets,
+            tags: selectedTags().filter((id) => !deleted.includes(id)),
+          },
+        },
+        { replace: true }
+      ),
+  });
   const searchText = () => view.value().search;
   const selection = () => ({ ...viewState(), search: searchText() });
   const sidebar = createDriveSidebarSource({
-    databasesEnabled: () => databasesFlag().enabled,
-    formsEnabled: () => formsFlag().enabled,
+    databasesEnabled: () => true,
+    formsEnabled: () => true,
   });
   // Rows show their folder's path from the folders the sidebar already holds.
   const knownFolders = createMemo(
@@ -113,8 +118,8 @@ function DriveComposition(props: { route: DriveRouteState }) {
   const source = withSplitPanelOwner(listOwnedSlotName('data-source'), () =>
     createDriveDataSource({
       selection,
-      databasesEnabled: () => databasesFlag().enabled,
-      formsEnabled: () => formsFlag().enabled,
+      databasesEnabled: () => true,
+      formsEnabled: () => true,
       userId,
       tagSets,
       tagSetsReady,
@@ -149,6 +154,12 @@ function DriveComposition(props: { route: DriveRouteState }) {
     showList: () => {
       navigation.clear();
     },
+  });
+
+  createOpenTracker('project', () => {
+    const location = view.value().location;
+    if (location.kind !== 'folder' || !location.id) return undefined;
+    return knownFolders().has(location.id) ? location.id : undefined;
   });
 
   createEffect(

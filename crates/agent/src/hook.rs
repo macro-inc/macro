@@ -4,6 +4,7 @@ use crate::AgentError;
 use crate::stream::{McpInfo, StreamPart, ToolCall, ToolCallStart, ToolResponse, Usage};
 use crate::tool_result_limit::ToolResultLimit;
 use ai_toolset::{SearchableTool, ToolInfo};
+use genai_telemetry::{GenAiSpanExt as _, attr, current_span_is_named};
 use rig_agent::agent::hook::{
     AgentHook, HookContext, InvalidToolCallAction, InvalidToolCallContext, ObservationAction,
     StreamResponseFinish, TextDelta, ToolCallAction, ToolCallDelta, ToolResultAction,
@@ -158,6 +159,8 @@ pub struct BridgeInputs {
     /// Report tool calls while the model is still writing them (see
     /// [`StreamPart::ToolCallStarted`]).
     pub stream_tool_calls: bool,
+    /// Holds back a Gemini tool call whose response lost its signatures.
+    pub gemini_replay: Option<crate::GeminiReplaySession>,
 }
 
 /// A call announced from its first argument delta and not yet finished.
@@ -232,6 +235,7 @@ pub struct StreamBridge {
     /// stream reports a call under the id the model saw, so a replayed
     /// history repeats it and the provider's prompt cache still matches.
     provider_ids: Arc<Mutex<HashMap<String, String>>>,
+    gemini_replay: Option<crate::GeminiReplaySession>,
 }
 
 impl StreamBridge {
@@ -258,6 +262,7 @@ impl StreamBridge {
             user_tool_finisher,
             stream_tool_calls,
             result_limit,
+            gemini_replay,
         } = inputs;
         let (tx, rx) = mpsc::unbounded_channel();
         (
@@ -274,6 +279,7 @@ impl StreamBridge {
                 result_limit,
                 cancel,
                 provider_ids: Arc::default(),
+                gemini_replay,
             },
             rx,
         )
@@ -328,6 +334,36 @@ impl StreamBridge {
     /// `SearchTools` instead of failing the stream on a hallucinated name,
     /// until [`MAX_UNKNOWN_TOOL_CALL_RETRIES`] is spent.
     pub(crate) async fn handle_invalid_tool_call(
+        &self,
+        tool_name: &str,
+        tool_call_id: Option<&str>,
+    ) -> Option<InvalidToolCallAction> {
+        let action = self
+            .recover_invalid_tool_call(tool_name, tool_call_id)
+            .await;
+        if matches!(action, Some(InvalidToolCallAction::Retry { .. })) {
+            self.drop_started_calls();
+        }
+        action
+    }
+
+    /// A retry throws the reply away and asks the model again, so the calls
+    /// it announced never run: drop them now, rather than leave them open
+    /// until the turn ends.
+    fn drop_started_calls(&self) {
+        let Some(streamed) = &self.streamed else {
+            return;
+        };
+        let started =
+            std::mem::take(&mut streamed.lock().expect("streamed calls poisoned").started);
+        for call in started {
+            let _ = self
+                .tx
+                .send(Ok(StreamPart::ToolCallDropped { id: call.id }));
+        }
+    }
+
+    async fn recover_invalid_tool_call(
         &self,
         tool_name: &str,
         tool_call_id: Option<&str>,
@@ -597,6 +633,7 @@ impl StreamBridge {
 
         // The stream carries the whole result; only the model's copy is cut.
         // Images reach the model as images and are never cut as text.
+        let rendered = presentation.render();
         let view = self
             .result_limit
             .as_ref()
@@ -604,7 +641,8 @@ impl StreamBridge {
                 json.as_ref()
                     .is_none_or(|json| json.get("modelMedia").is_none())
             })
-            .and_then(|limit| limit.view(&id, &presentation.render()));
+            .and_then(|limit| limit.view(&id, &rendered));
+        record_result_size(rendered.len(), view.is_some());
         let response = if let Some(json) = json {
             ToolResponse::Json {
                 id,
@@ -629,6 +667,18 @@ impl StreamBridge {
         })));
         ObservationAction::Continue
     }
+}
+
+/// Record how large a tool's result was and whether the model read only its
+/// beginning, on the `execute_tool` span rig runs the call in. Sizes, not
+/// content: recorded whatever the content policy.
+fn record_result_size(bytes: usize, cut_for_model: bool) {
+    if !current_span_is_named(attr::span_name::EXECUTE_TOOL) {
+        return;
+    }
+    let span = tracing::Span::current();
+    span.set_u64(attr::MACRO_TOOL_RESULT_BYTES, bytes as u64);
+    span.set_bool(attr::MACRO_TOOL_RESULT_CUT, cut_for_model);
 }
 
 impl AgentHook for StreamBridge {
@@ -663,6 +713,12 @@ impl AgentHook for StreamBridge {
         _ctx: &HookContext,
         event: rig_agent::agent::hook::ToolCall<'_>,
     ) -> ToolCallAction {
+        if let Some(replay) = &self.gemini_replay
+            && (self.cancel.is_cancelled()
+                || replay.blocks_tool_call(event.tool_call_id, event.tool_name, event.args))
+        {
+            return ToolCallAction::stop("Gemini tool replay state is incomplete");
+        }
         self.handle_tool_call(
             event.tool_name,
             event.tool_call_id,

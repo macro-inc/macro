@@ -1,7 +1,6 @@
 import { blockNameToFileExtensionSet } from '@core/constant/allBlocks';
 import { staticFileIdEndpoint } from '@core/constant/servers';
 import { heicConversionService } from '@core/heic/service';
-import type { FetchError } from '@core/service';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { ResultError } from '@core/util/result';
 import {
@@ -18,12 +17,16 @@ import {
   $createVideoNode,
   $isImageNode,
   $isVideoNode,
+  BACKGROUND_UPDATE_TAGS,
   ImageNode,
   type MediaType,
   VideoNode,
 } from '@macro-inc/lexical-core';
 import { Telemetry } from '@macro-inc/observability';
-import { fetchBinaryDocumentData } from '@queries/storage/binary-document';
+import {
+  type BinaryDocumentError,
+  fetchBinaryDocumentData,
+} from '@queries/storage/binary-document';
 import { fileExtension } from '@service-storage/util/filename';
 import {
   $createNodeSelection,
@@ -144,7 +147,7 @@ export async function getMediaUrl(src: {
   type: string;
   id: string;
   url: string;
-}): Promise<Result<string, ResultError<FetchError | 'INVALID_DOCUMENT'>[]>> {
+}): Promise<Result<string, ResultError<BinaryDocumentError>[]>> {
   if (src.type === 'local' || src.type === 'url') return ok(src.url);
   if (src.type === 'sfs') {
     const url = staticFileIdEndpoint(src.id);
@@ -293,11 +296,12 @@ export function $upgradeDSSMediaUrl(
   const node = $getNodeByKey(key);
   if (!node) return;
 
-  if (mediaType === 'image' && $isImageNode(node)) {
-    node.setUrl(url, false);
-  } else if (mediaType === 'video' && $isVideoNode(node)) {
-    node.setUrl(url, false);
-  }
+  const media =
+    (mediaType === 'image' && $isImageNode(node)) ||
+    (mediaType === 'video' && $isVideoNode(node))
+      ? node
+      : undefined;
+  if (media && media.getUrl() !== url) media.setUrl(url, false);
 }
 
 function registerMediaPlugin(editor: LexicalEditor) {
@@ -319,7 +323,8 @@ function registerMediaPlugin(editor: LexicalEditor) {
           mediaType,
         ]);
       },
-      { discrete: true, tag: 'historic' }
+      // An upload can finish after the person has moved to another split.
+      { discrete: true, tag: BACKGROUND_UPDATE_TAGS }
     );
   };
 
@@ -540,15 +545,23 @@ function registerMediaPlugin(editor: LexicalEditor) {
             const node = $getNodeByKey(key);
             if (!node) return;
 
-            if (mediaType === 'image' && $isImageNode(node)) {
-              node.setWidth(size.width, false);
-              node.setHeight(size.height, false);
-            } else if (mediaType === 'video' && $isVideoNode(node)) {
-              node.setWidth(size.width, false);
-              node.setHeight(size.height, false);
-            }
+            const media =
+              (mediaType === 'image' && $isImageNode(node)) ||
+              (mediaType === 'video' && $isVideoNode(node))
+                ? node
+                : undefined;
+            if (
+              !media ||
+              (media.getWidth() === size.width &&
+                media.getHeight() === size.height)
+            )
+              return;
+            media.setWidth(size.width, false);
+            media.setHeight(size.height, false);
           },
-          { discrete: true, tag: 'historic' }
+          // A picture reports its size whenever it loads, often in a document
+          // the person is not typing in.
+          { discrete: true, tag: BACKGROUND_UPDATE_TAGS }
         );
         return true;
       },

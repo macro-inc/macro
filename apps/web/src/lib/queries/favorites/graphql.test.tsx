@@ -1,3 +1,4 @@
+import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
 import { type Client, CombinedError } from '@urql/core';
 import { createMemo, For, type JSX, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -12,10 +13,6 @@ vi.mock('@service-storage/graphql-soup', () => ({
 
 vi.mock('@core/context/user', () => ({ useIsAuthenticated: () => () => true }));
 
-vi.mock('@core/constant/featureFlags', () => ({
-  enableGraphqlSoup: {},
-  isFeatureEnabled: () => true,
-}));
 vi.mock('@service-storage/client', () => ({ storageServiceClient: {} }));
 vi.mock('../client', () => ({ queryClient: {} }));
 
@@ -49,6 +46,9 @@ function graphqlFavorite(entityId: string, sortOrder: number) {
 
 function favoritesResult(favorites: ReturnType<typeof graphqlFavorite>[]) {
   return {
+    operation: {
+      context: { cacheAuthorizationEpoch: crmSnapshotAuthorization().epoch },
+    },
     data: {
       user: {
         id: 'macro|favorites@example.com',
@@ -56,6 +56,11 @@ function favoritesResult(favorites: ReturnType<typeof graphqlFavorite>[]) {
       },
     },
   };
+}
+
+/** A failed reply; urql gives every result the operation it answers. */
+function failedResult(error: CombinedError) {
+  return { operation: { context: {} }, error };
 }
 
 function renderHook<T>(factory: () => T): T {
@@ -173,7 +178,7 @@ describe('GraphQL favorites queries', () => {
 
   it('retains cached favorites through a background offline failure', async () => {
     const subject = makeSubject<
-      ReturnType<typeof favoritesResult> | { error: CombinedError }
+      ReturnType<typeof favoritesResult> | ReturnType<typeof failedResult>
     >();
     executeQuery.mockImplementation(() => subject.source);
     const state = renderHook(() => ({
@@ -183,22 +188,22 @@ describe('GraphQL favorites queries', () => {
     await vi.waitFor(() => expect(executeQuery).toHaveBeenCalledTimes(2));
     subject.next(favoritesResult([graphqlFavorite('document-1', 0)]));
     await vi.waitFor(() => expect(state.data()?.favorites).toHaveLength(1));
-    subject.next({
-      error: new CombinedError({ networkError: new Error('offline') }),
-    });
+    subject.next(
+      failedResult(new CombinedError({ networkError: new Error('offline') }))
+    );
     await vi.waitFor(() => expect(state.query.isError).toBe(true));
     expect(state.data()?.favorites).toHaveLength(1);
   });
 
   it('keeps cache subscriptions alive after a failed explicit refresh', async () => {
     const cacheUpdates = makeSubject<
-      ReturnType<typeof favoritesResult> | { error: CombinedError }
+      ReturnType<typeof favoritesResult> | ReturnType<typeof failedResult>
     >();
     const error = new CombinedError({ networkError: new Error('offline') });
     executeQuery.mockImplementation((_request, context) =>
       // A failed network-only request cannot register cache dependencies.
       context?.requestPolicy === 'network-only'
-        ? fromValue({ error })
+        ? fromValue(failedResult(error))
         : cacheUpdates.source
     );
     const data = renderHook(() => useFavoritesData());
@@ -211,7 +216,7 @@ describe('GraphQL favorites queries', () => {
     );
     const refresh = refreshActiveGraphqlFavoritesQueries();
     await vi.waitFor(() => expect(executeQuery).toHaveBeenCalledTimes(2));
-    cacheUpdates.next({ error });
+    cacheUpdates.next(failedResult(error));
     await refresh;
     expect(data()?.favorites).toHaveLength(2);
 
@@ -287,6 +292,48 @@ describe('GraphQL favorites queries', () => {
     expect(mutation.isPending).toBe(false);
   });
 
+  it('runs the success lifecycle for a toggle that committed without some rows', async () => {
+    const error = new CombinedError({
+      graphQLErrors: [
+        {
+          message: 'A changed item could not be read back',
+          path: ['setFavorite', 'result', 'effects', 0, 'item'],
+        },
+      ],
+    });
+    executeMutation.mockReturnValue({
+      toPromise: async () => ({
+        data: {
+          setFavorite: {
+            __typename: 'SetFavoritePayload' as const,
+            // The unreadable row is left out of its effects.
+            result: {
+              __typename: 'GraphqlMutationSuccess' as const,
+              effects: [],
+            },
+            favorite: null,
+          },
+        },
+        error,
+      }),
+    });
+    const onError = vi.fn();
+    const onSuccess = vi.fn();
+    const mutation = renderHook(() =>
+      createGraphqlRemoveFavoriteMutation({ onError, onSuccess })
+    );
+    const input = { entityType: 'document' as const, entityId: 'document-1' };
+    await expect(mutation.mutateAsync(input)).resolves.toEqual({
+      kind: 'committed',
+    });
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSuccess).toHaveBeenCalledWith(
+      { kind: 'committed' },
+      input,
+      undefined
+    );
+  });
+
   it('reports queued reorder identically to callbacks and mutateAsync', async () => {
     executeMutation.mockReturnValue({
       toPromise: async () => ({
@@ -332,7 +379,7 @@ describe('GraphQL favorites queries', () => {
     });
     expect(executeQuery).toHaveBeenCalledWith(
       expect.objectContaining({ variables: { filter: null } }),
-      { requestPolicy: 'cache-and-network' }
+      expect.objectContaining({ requestPolicy: 'cache-and-network' })
     );
   });
 
@@ -354,7 +401,7 @@ describe('GraphQL favorites queries', () => {
           },
         },
       }),
-      { requestPolicy: 'cache-and-network' }
+      expect.objectContaining({ requestPolicy: 'cache-and-network' })
     );
   });
 
@@ -482,7 +529,7 @@ describe('GraphQL favorites queries', () => {
       }
     );
     expect(executeQuery).toHaveBeenCalledTimes(2);
-    expect(executeQuery.mock.calls[1]?.[1]).toEqual({
+    expect(executeQuery.mock.calls[1]?.[1]).toMatchObject({
       requestPolicy: 'cache-and-network',
     });
     expect(onSuccess).toHaveBeenCalledWith(

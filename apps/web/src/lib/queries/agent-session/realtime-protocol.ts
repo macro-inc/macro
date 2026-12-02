@@ -26,8 +26,9 @@ import type {
 
 /**
  * A run of persisted log entries, in log order, addressed by session for
- * realtime delivery. Each entry is the exact row `GET /agent-sessions/{id}/log`
- * serves, so the socket and the fetched log fold through one code path.
+ * realtime delivery. The web app reads only the session id, to mark a session
+ * nobody has open as moving; an open session folds its rows from the GraphQL
+ * log subscription.
  *
  * This mirrors `AgentSessionLogEvent` in
  * `crates/agent_session/src/outbound/connection_gateway_realtime.rs`.
@@ -63,9 +64,20 @@ export type AgentSessionQueueEvent = {
   entries: QueuedActionDto[];
 };
 
-/** A persisted session changed; consumers reload its current metadata. */
+/**
+ * A persisted session changed; consumers reload its current metadata.
+ * `logLive` says the log rows behind the change reach viewers through the
+ * live log subscription (a turn starting or ending), so a session that
+ * follows it need not refetch the log. Absent, the change may have written
+ * rows no live frame carried (recovery after a harness crash), and an open
+ * session refetches it. Mirrors `AgentSessionUpdatedEvent` in
+ * `crates/agent_session/src/outbound/connection_gateway_realtime.rs`.
+ */
 export const AGENT_SESSION_UPDATED_EVENT = 'agent_session_updated';
-export type AgentSessionUpdatedEvent = { agentSessionId: string };
+export type AgentSessionUpdatedEvent = {
+  agentSessionId: string;
+  logLive?: boolean;
+};
 
 /**
  * A session's captured changes moved: a capture started, landed, or failed.

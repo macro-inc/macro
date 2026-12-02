@@ -16,6 +16,7 @@ export {
   usePlatformNotificationState,
 } from './components/PlatformNotificationProvider';
 export { NotificationsPlayground } from './components/Playground';
+export { getCrmDiscussionMessage } from './crm-discussion-notification';
 export {
   documentCommentLocation,
   getDocumentCommentLocation,
@@ -23,7 +24,6 @@ export {
 export { getDocumentCommentNotification } from './document-comment-notification';
 export {
   createEffectOnEntityTypeNotification,
-  entityHasUnreadNotifications,
   executeMarkNotificationsDone,
   executeMarkNotificationsUndone,
   isDocumentCommentNotification,

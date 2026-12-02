@@ -63,7 +63,7 @@ impl<'a, H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static>
     /// The Chat Completions API takes a flat `reasoning_effort` field, accepted
     /// only by reasoning models (the GPT-5 and GPT-6 families and the
     /// `o`-series); anything
-    /// else returns `None`, since sending it elsewhere 400s. `mini` / `nano`
+    /// else returns `None`, since sending it elsewhere 400s. `mini` / `nano` / `luna`
     /// variants get a lower effort. `temperature` is never set (reasoning models
     /// reject it).
     pub fn thinking_params(
@@ -85,7 +85,7 @@ impl<'a, H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static>
             .and_then(|effort| effort.explicit_for(&self.model.to_string()))
             .map_or_else(
                 || {
-                    if model.contains("mini") || model.contains("nano") {
+                    if model.contains("mini") || model.contains("nano") || model.contains("luna") {
                         "low"
                     } else {
                         "high"
@@ -180,8 +180,15 @@ impl<'a, H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static>
     /// `max_output_tokens`, avoiding the Chat Completions `max_tokens` 400s on
     /// GPT reasoning models. Tools are sent verbatim (non-strict is rig's
     /// default since 0.41) rather than coerced into OpenAI's strict subset.
+    ///
+    /// The system prompt is sent as the first `system` item of `input`, not as
+    /// the top-level `instructions` field: gpt-6.2-sol bills `instructions`
+    /// uncached on every call, while a leading system item is part of the
+    /// cached prefix. The other GPT models cache both the same way.
     pub fn completion(&self) -> openai::responses_api::ResponsesCompletionModel<H> {
-        self.client.completion_model(self.model.name().to_string())
+        self.client
+            .completion_model(self.model.name().to_string())
+            .with_system_instructions_as_messages()
     }
 
     /// Best-effort reasoning config for OpenAI Responses models, or `None` if
@@ -205,7 +212,7 @@ impl<'a, H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static>
             .and_then(|effort| effort.explicit_for(&self.model.to_string()))
             .map_or_else(
                 || {
-                    if model.contains("mini") || model.contains("nano") {
+                    if model.contains("mini") || model.contains("nano") || model.contains("luna") {
                         "low"
                     } else {
                         "high"

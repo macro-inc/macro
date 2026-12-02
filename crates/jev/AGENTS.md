@@ -21,6 +21,10 @@ composer's Auto mode.
   deadline, answers typed and in question order, a late or failed request
   losing only its own questions. Skill and SDK entity routing use it through
   `cognition`; never chunk questions in a caller.
+- `src/domain/batch_decisions.rs` (`batches` + `decisions`): `decide_batch`,
+  named decisions over up to 256 questions through `decide_in_batches`, each
+  request of 32 admitted and metered by the `DecisionService`; cognition
+  serves it as `POST /decisions/batch` (the agent teammate's fast browser loop).
 - `src/outbound/system_one.rs`: `SystemOneJev`, the HTTP adapter for TypeSafe
   and Cloudflare Workers AI (feature `outbound`).
 
@@ -39,7 +43,8 @@ composer's Auto mode.
   `document_cognition_service` (the `/decisions` endpoint), `agent_harness`
   (Auto mode choice, Clef Flash), `agent_session` (whether to retitle a
   session after a turn, TypeSafe), `agent_trigger` (routing unmentioned
-  thread replies to agent sessions).
+  thread replies to agent sessions), `memory` (the privacy judge,
+  TypeSafe, wired by `ai_tools`).
 
 ## Checks
 

@@ -7,7 +7,9 @@ mod duplicate;
 mod infer_column_type;
 mod metadata;
 mod ops;
+mod project_creation;
 mod reads;
+mod references;
 mod saved_queries;
 mod sharing;
 mod storage;
@@ -17,6 +19,7 @@ mod transfer;
 mod undo;
 mod views;
 
+use models_databases::MAX_OPTION_LABEL_LEN;
 use std::collections::{HashMap, HashSet};
 
 use activity::Actor;
@@ -43,11 +46,12 @@ use crate::domain::models::{
     Database, DatabaseDetail, DatabaseError, DatabaseId, FirstTable, InferColumnType,
     InferColumnTypeOutcome, ListedDatabase, OpBatch, OptionId, PropertyDefinitionId,
     QueryDefinition, QueryId, RowId, RowRef, SavedQuery, SavedQueryError, SchemaError,
-    SharingError, Table, TableDetail, TableId, TableVersion, ViewId, Viewer, grant_writes,
+    SharingError, SyncWriteFence, Table, TableDetail, TableId, TableVersion, ViewId, Viewer,
+    grant_writes,
 };
 use crate::domain::ports::{
     AccessDirectory, CellStore, ColumnDefinitionStore, DatabasesRepo, DatabasesService,
-    TableEventPublisher,
+    DatabasesSyncWrites, TableEventPublisher,
 };
 
 /// The name of the table every new database starts with, unless its creator
@@ -57,8 +61,6 @@ const FIRST_TABLE_NAME: &str = "Table 1";
 const FIRST_TABLE_TITLE_COLUMN: &str = "Name";
 /// Longest accepted database/table/column name.
 const MAX_NAME_LEN: usize = 200;
-/// Longest accepted select-option label.
-const MAX_OPTION_LABEL_LEN: usize = 200;
 /// Most rows a schema operation converts in one go.
 const MAX_CONVERTED_ROWS: usize = 200_000;
 
@@ -524,6 +526,37 @@ where
     }
 }
 
+impl<Repository, Definitions, Cells, Events, Access, Broker> DatabasesSyncWrites
+    for DatabasesServiceImpl<Repository, Definitions, Cells, Events, Access, Broker>
+where
+    Repository: DatabasesRepo,
+    Definitions: ColumnDefinitionStore,
+    Cells: CellStore,
+    Events: TableEventPublisher,
+    Access: AccessDirectory,
+    Broker: MacroEventBroker,
+{
+    // No `err`: a refusal quotes the cell value it refused, which here is a
+    // synced source's content. The caller records a content-free class.
+    #[tracing::instrument(
+        skip_all,
+        fields(fenced = fence.is_some(), ops = batch.ops.len(), refused = tracing::field::Empty)
+    )]
+    async fn apply_sync_ops(
+        &self,
+        receipt: EntityAccessReceipt<EditAccessLevel>,
+        viewer: Viewer,
+        batch: OpBatch,
+        fence: Option<SyncWriteFence>,
+    ) -> Result<Vec<models_databases::OpResult>, DatabaseError> {
+        let applied = self
+            .apply_sync_database_ops(receipt, viewer, batch, fence)
+            .await;
+        tracing::Span::current().record("refused", applied.is_err());
+        applied
+    }
+}
+
 impl<Repository, Definitions, Cells, Events, Access, Broker> DatabasesService
     for DatabasesServiceImpl<Repository, Definitions, Cells, Events, Access, Broker>
 where
@@ -536,27 +569,7 @@ where
 {
     #[tracing::instrument(skip(self), err)]
     async fn create_database(&self, command: CreateDatabase) -> Result<Database, DatabaseError> {
-        let first_table = FirstTable {
-            name: validate_name(command.first_table.as_deref().unwrap_or(FIRST_TABLE_NAME))?,
-            title_column: FIRST_TABLE_TITLE_COLUMN,
-        };
-        let command = CreateDatabase {
-            name: validate_name(&command.name)?,
-            ..command
-        };
-        let database = self
-            .repository
-            .create_database(&command, first_table)
-            .await
-            .map_err(repository_error)?;
-        self.emit(DatabaseMacroEvent::created(DatabaseCreatedMetadata {
-            database_id: database.id,
-            owner: command.owner_id.clone(),
-            name: database.name.clone(),
-            created_at: database.created_at,
-            attribution: events::Attribution::acting(command.owner_id, command.acting_bot),
-        }));
-        Ok(database)
+        self.create_database_at(command, None, None).await
     }
 
     #[tracing::instrument(skip(self, receipt), err)]
@@ -855,6 +868,7 @@ where
             &viewer,
             &batch,
             &crate::domain::journal::Restoration::default(),
+            None,
         )
         .await
     }

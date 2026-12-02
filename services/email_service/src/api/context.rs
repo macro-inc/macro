@@ -1,5 +1,4 @@
 pub(crate) use super::email::init::InitFailureObserver;
-use crate::calendar_refresh::ConnectionGatewayCalendarRefresh;
 use crate::calendar_request_gate::RedisCalendarRequestGate;
 use crate::calendar_tokens::CalendarTokenProviderAdapter;
 use axum::extract::FromRef;
@@ -39,7 +38,7 @@ pub(crate) type CalendarMutationSvc = CalendarMutationServiceImpl<
     >,
     CalendarTokenProviderAdapter,
     EmailEventBroker,
-    ConnectionGatewayCalendarRefresh,
+    calendar_events::outbound::gateway_refresh::GatewayCalendarRefresh,
 >;
 pub(crate) type EmailEntityAccessService = EntityAccessServiceImpl<PgAccessRepository>;
 pub(crate) type EmailEntityAccessManagementService =
@@ -181,6 +180,7 @@ pub(crate) type InvitationSvc = email::domain::invitations::InvitationService<
 #[derive(Clone, FromRef)]
 pub(crate) struct ApiContext {
     pub gmail_push: Arc<GmailPushSvc>,
+    pub agent_mailboxes: Arc<crate::composition::agent_mailboxes::AgentMailboxSvc>,
     pub user_inbox_deletion: Arc<UserInboxDeletionSvc>,
     pub inbox_connection: Arc<InboxConnectionSvc>,
     pub backfill_jobs: Arc<BackfillJobSvc>,
@@ -216,7 +216,7 @@ pub(crate) struct ApiContext {
     pub message_sources: Arc<MessageSourceSvc>,
     pub message_labels: Arc<
         email::domain::message_labels::MessageLabelService<
-            crate::outbound::message_labels::PgMessageLabels,
+            crate::outbound::message_labels::PgMessageLabels<email::outbound::EmailPgRepo>,
             sqs_client::SQS,
             EmailEventBroker,
         >,
@@ -249,4 +249,19 @@ pub(crate) struct ApiContext {
         EmailThreadRouterState<EmailSvc, EmailEntityAccessService, AuthorizationService>,
     pub gmail_token_state: GmailTokenState<GmailTokenProviderImpl>,
     pub calendar_service: Arc<CalendarGrantService>,
+}
+
+impl ApiContext {
+    /// The agent mailbox routes' state: its service and request authorization.
+    pub(crate) fn agent_mailbox_router_state(
+        &self,
+    ) -> agent_mailbox::inbound::axum_router::AgentMailboxRouterState<
+        crate::composition::agent_mailboxes::AgentMailboxSvc,
+        AuthorizationService,
+    > {
+        agent_mailbox::inbound::axum_router::AgentMailboxRouterState {
+            service: self.agent_mailboxes.clone(),
+            authorization_state: self.authorization_state.clone(),
+        }
+    }
 }

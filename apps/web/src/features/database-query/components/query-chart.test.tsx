@@ -71,6 +71,52 @@ describe('database chart', () => {
     }
   );
 
+  it('stacks rows of one day alike whether its columns have room or not', async () => {
+    // Two rows a day, of 5 and 7: twenty days leave room for bars, and 120
+    // days crowd the 346px chart into bars a pixel wide.
+    for (const days of [20, 120]) {
+      const repeated: QueryAnswer = {
+        ...answer,
+        columns: answer.columns.slice(0, 2),
+        rows: Array.from({ length: days }, (_, day) =>
+          [5, 7].map((value) => [
+            {
+              type: 'date' as const,
+              value: new Date(Date.UTC(2026, 0, day + 1)).toISOString(),
+            },
+            { type: 'number' as const, value },
+          ])
+        ).flat(),
+      };
+      const prepared = prepareQueryChart(
+        repeated,
+        'bar',
+        { x: 'Day', y: ['Signups'] },
+        unknownNames
+      );
+      if (!prepared.data) throw new Error(prepared.error);
+      const { data } = prepared;
+      const rendered = render(() => <QueryChart data={data} />);
+      const chart = rendered.getByRole('img');
+      await waitFor(() =>
+        expect(chart.querySelectorAll('g[aria-label="bar"] rect')).toHaveLength(
+          days * 2
+        )
+      );
+      const ticks = Array.from(
+        chart.querySelectorAll('g[aria-label="y-axis tick label"] text'),
+        (tick) => Number(tick.textContent)
+      );
+      expect(Math.max(...ticks)).toBeGreaterThanOrEqual(12);
+      const widths = Array.from(
+        chart.querySelectorAll('g[aria-label="bar"] rect'),
+        (bar) => Number(bar.getAttribute('width'))
+      );
+      expect(Math.min(...widths)).toBeGreaterThan(0.999);
+      rendered.unmount();
+    }
+  });
+
   it('holds the chart’s height while Plot loads', () => {
     const rendered = render(() => (
       <QueryChart data={chartData('line', { x: 'Day', y: ['Signups'] })} />
@@ -143,5 +189,115 @@ describe('database chart', () => {
     ).toEqual(['Todo6', 'Done3']);
     expect(rendered.getByText('Blocked')).toBeTruthy();
     rendered.unmount();
+  });
+
+  it('draws every value of a crowded grouped column chart in its own place', async () => {
+    const names = ['A', 'B', 'C', 'D', 'E'];
+    const crowded: QueryAnswer = {
+      ...answer,
+      columns: [
+        { name: 'Day', kind: 'date' },
+        ...names.map((name) => ({ name, kind: 'number' as const })),
+      ],
+      rows: Array.from({ length: 300 }, (_, day) => [
+        {
+          type: 'date',
+          value: new Date(Date.UTC(2026, 0, day + 1)).toISOString(),
+        },
+        ...names.map((_, series) => ({
+          type: 'number' as const,
+          value: 1 + ((day + series) % 7),
+        })),
+      ]),
+    };
+    const prepared = prepareQueryChart(
+      crowded,
+      'bar',
+      { x: 'Day', y: names },
+      unknownNames
+    );
+    if (!prepared.data) throw new Error(prepared.error);
+    const data = prepared.data;
+    const chart = render(() => <QueryChart data={data} />);
+    await waitFor(() =>
+      expect(
+        chart.container.querySelectorAll('svg g[aria-label="bar"] rect').length
+      ).toBeGreaterThan(0)
+    );
+    const bars = Array.from(
+      chart.container.querySelectorAll('svg g[aria-label="bar"] rect')
+    ).filter((bar) => Number(bar.getAttribute('height')) > 0);
+    expect(bars.length).toBe(1500);
+    // Each a pixel wide, centred on its own place in its day.
+    expect(
+      Math.min(...bars.map((bar) => Number(bar.getAttribute('width'))))
+    ).toBeGreaterThan(0.999);
+    const places = new Set(
+      bars.map(
+        (bar) =>
+          `${bar.closest('g[transform]')?.getAttribute('transform')} ${Number(bar.getAttribute('x')) + Number(bar.getAttribute('width')) / 2}`
+      )
+    );
+    expect(places.size).toBe(1500);
+    chart.unmount();
+  });
+
+  it('stacks crowded stacked columns end to end and draws zeroes flat', async () => {
+    // 120 days leave each column under 3px at the test's 346px width.
+    const days = (signups: number, churn: number): QueryAnswer => ({
+      ...answer,
+      rows: Array.from({ length: 120 }, (_, day) => [
+        {
+          type: 'date',
+          value: new Date(Date.UTC(2026, 0, day + 1)).toISOString(),
+        },
+        { type: 'number', value: signups },
+        { type: 'number', value: churn },
+      ]),
+    });
+    const drawnBars = async (answer: QueryAnswer, stack: boolean) => {
+      const prepared = prepareQueryChart(
+        answer,
+        'bar',
+        { x: 'Day', y: ['Signups', 'Churn'], stack },
+        unknownNames
+      );
+      if (!prepared.data) throw new Error(prepared.error);
+      const data = prepared.data;
+      const chart = render(() => <QueryChart data={data} />);
+      const rects = () =>
+        Array.from(
+          chart.container.querySelectorAll('svg g[aria-label="bar"] rect')
+        );
+      await waitFor(() => expect(rects().length).toBeGreaterThan(0));
+      const bars = rects().map((rect) => {
+        const top = Number(rect.getAttribute('y'));
+        return {
+          x: rect.getAttribute('x'),
+          top,
+          bottom: top + Number(rect.getAttribute('height')),
+        };
+      });
+      chart.unmount();
+      return bars;
+    };
+
+    const stacked = await drawnBars(days(1, 2), true);
+    expect(stacked.length).toBe(240);
+    const columns = Map.groupBy(stacked, (bar) => bar.x);
+    expect(columns.size).toBe(120);
+    const tops = new Set<number>();
+    for (const bars of columns.values()) {
+      const [lower, upper] = bars.toSorted((a, b) => b.bottom - a.bottom);
+      expect(upper.bottom).toBeCloseTo(lower.top);
+      expect(upper.top).toBeLessThan(upper.bottom);
+      tops.add(upper.top);
+    }
+    // Every column reaches the same total of 3.
+    expect(tops.size).toBe(1);
+
+    const zeroes = await drawnBars(days(0, 0), false);
+    expect(zeroes.length).toBe(240);
+    expect(zeroes.every((bar) => bar.top === bar.bottom)).toBe(true);
   });
 });
