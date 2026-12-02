@@ -1084,9 +1084,11 @@ Project reads refresh only through the activity registry (pushes, websocket
 connects, the app's own project writes; `registerProjectRevalidation`), and only
 for activity naming a project they show; never add a timer or focus refetch to
 them. Identity chips read again only without a live cache, whose Soup patches
-keep them; project lists (`ProjectSoup`) also read again for initiative Soup
-patches (`initiative-list-revalidation.ts`). A project write names the projects
-it changed (`refreshProjectQueries(ids)`), `null` only when it cannot.
+keep them, or for a patch sharing a project they show as missing. Project lists
+(`ProjectSoup`) also read again for initiative Soup patches and for task
+patches in a loaded project (`initiative-list-revalidation.ts`), and without a
+live cache for every push. A project write names the projects it changed
+(`refreshProjectQueries(ids)`), `null` only when it cannot.
 The Activity feed puts the viewer's own pushed events (`ActivityUpdates`) on top
 without a read; the team feed reads again only for someone else's events, and
 the overview once per run of the viewer's own (`OVERVIEW_PUSH_THROTTLE_MS`).
@@ -1094,6 +1096,8 @@ Only a reconnect or an invalidation that names no events reads all of them.
 A gateway reconnect (native mobile) invalidates only the TanStack roots in
 `GATEWAY_FED_QUERY_ROOTS` (`invalidate-on-reconnect.ts`); add the root of a
 query a new gateway frame feeds there, unless an Open handler reads it again.
+Web and desktop read only the active calls again then
+(`useRefreshActiveCallsOnReconnect`); calendar resyncs on its own.
 
 Resolve server date-group keys through the shared `DATE_GROUP_BUCKETS` metadata
 in `lib/queries/soup/grouped/api.ts` for labels and display order; cached Mail
