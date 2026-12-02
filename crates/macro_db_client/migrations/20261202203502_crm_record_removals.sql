@@ -1,6 +1,10 @@
 -- Companies and people removed because only one mailbox added them. The rows
 -- are deleted from the CRM; a copy stays here for 30 days so they can be
 -- restored, then the deleted-item poller purges it.
+
+-- The foreign key to team takes a lock on it, held to the end of this file.
+SET LOCAL lock_timeout = '5s';
+
 CREATE TABLE crm_record_removals (
     id UUID PRIMARY KEY,
     team_id UUID NOT NULL REFERENCES team(id) ON DELETE CASCADE,
@@ -39,7 +43,6 @@ CREATE TABLE crm_removed_records (
 -- An admin's removal stops the mailbox's sharing first and records it in the
 -- member's sharing history. Validated by the next migration, outside this
 -- statement's lock.
-SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE crm_email_policy_audit
     DROP CONSTRAINT crm_email_policy_audit_action_check,
