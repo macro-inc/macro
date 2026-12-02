@@ -69,7 +69,7 @@ path metered, and never invent a refusal, price or margin locally.
 - `.agents/rules/config-and-service-urls.md` (CS-14 config, typed service URLs).
 - `.agents/rules/observability.md`, and CS-55 in `rust/code.md` for `gen_ai.*` spans.
 - Skills: `pattern-hex`, `pattern-config`, `pattern-http`, `pattern-observability`,
-  `pattern-testing`.
+  `pattern-testing`, `pattern-pure-machine`.
 - Crate docs: `crates/brain_gateway/AGENTS.md`, `crates/ai_usage/AGENTS.md`,
   `crates/ai_billing/AGENTS.md`.
 

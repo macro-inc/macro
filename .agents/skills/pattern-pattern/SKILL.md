@@ -91,6 +91,7 @@ carries the role-model line.
 | [pattern-notifications](../pattern-notifications/SKILL.md) | Notifications to users |
 | [pattern-observability](../pattern-observability/SKILL.md) | Traces and spans |
 | [pattern-permissions](../pattern-permissions/SKILL.md) | Authentication, entity access, receipts |
+| [pattern-pure-machine](../pattern-pure-machine/SKILL.md) | Stateful logic as a pure state machine with a thin async shell |
 | [pattern-queues](../pattern-queues/SKILL.md) | SQS jobs and Kafka events |
 | [pattern-realtime](../pattern-realtime/SKILL.md) | Live updates to open clients |
 | [pattern-redis](../pattern-redis/SKILL.md) | Rate limits, caches, streams |
