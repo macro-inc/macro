@@ -17,7 +17,7 @@ const item = {
   teamId: '0198a4cc-e138-7670-a308-a6b766602701',
   itemId: '0198a4cc-e138-7670-a308-a6b766602702',
   name: 'Slack bot token',
-  kind: 'api',
+  kind: 'api' as const,
 };
 
 const pinnedToSlack: FetchAnswer = {
@@ -47,6 +47,7 @@ const rig = (
         throw new Error('the vault was asked too often');
       return answer;
     },
+    follow: () => undefined,
     send: async (request) => {
       sent.push(request);
       return host(request);
@@ -259,14 +260,14 @@ describe('httpRequest in the agent process', () => {
 
     await used.request(
       { credential: { item, field: 'secret' }, url: 'https://slack.com/x' },
-      wake
+      { wake }
     );
 
     expect(fetched[0]?.wake).toBe(wake);
   });
 });
 
-describe('wsConnect in the agent process', () => {
+describe('socketConnect in the agent process', () => {
   test('opens a pinned wss host with the value on its upgrade, and masks its frames', async () => {
     const events = queue<SocketEvent>();
     const opened: { url: string; headers: Headers }[] = [];
@@ -276,6 +277,7 @@ describe('wsConnect in the agent process', () => {
         ...pinnedToSlack,
         use: { hosts: ['*.slack.com'], scheme: 'bearer' },
       }),
+      follow: () => undefined,
       send: async () => Response.json({}),
       openSocket: (url, headers) => {
         opened.push({ url, headers });
@@ -299,7 +301,7 @@ describe('wsConnect in the agent process', () => {
     events.push({ kind: 'closed', code: 1000, reason: 'bye' });
     const frames = [];
     for await (const frame of socket.frames) frames.push(frame);
-    socket.send('{"ping":1}');
+    await socket.send('{"ping":1}');
 
     expect(opened[0]?.headers.get('authorization')).toBe(`Bearer ${token}`);
     expect(frames).toEqual([

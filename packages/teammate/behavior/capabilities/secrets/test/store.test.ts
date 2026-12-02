@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test';
+import type { CredentialUse } from '../../../contracts.ts';
 import { createSecret, storeSecret, updateSecret } from '../index.ts';
 import { rig } from './rig.ts';
 
 const token = `${'xapp-'}1-A0123-4567890123-abcdefabcdefabcdefabcdef`;
-const slack = { hosts: ['slack.com'], scheme: 'bearer' } as const;
+const slack: CredentialUse = { hosts: ['slack.com'], scheme: 'bearer' };
 
 test('stores a value read in the agent process as a new pinned item, and returns no value', async () => {
   const { context, stub } = rig();

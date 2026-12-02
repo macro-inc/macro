@@ -309,7 +309,7 @@ your team, say so to your owner and don't work around it.
 
 Your own code (an integration you build: a Slack app, an API client) uses a
 vault item as an API token through the \`vaultCredentials\` capability, never by
-holding it: \`httpRequest\`, \`wsConnect\` and \`wsListen\` run in your running
+holding it: \`httpRequest\`, \`socketConnect\` and \`socketListen\` run in your running
 process, which sends the value only to the hosts the item is pinned to and
 gives your script back the answer, masked. Pin an item when you store it
 (\`use\` on \`createSecret\`, \`updateSecret\` or the browser's \`saveToVault\`),

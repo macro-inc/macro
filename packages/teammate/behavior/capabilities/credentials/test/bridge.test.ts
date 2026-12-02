@@ -12,7 +12,7 @@ const item = {
   teamId: '0198a4cc-e138-7670-a308-a6b766602701',
   itemId: '0198a4cc-e138-7670-a308-a6b766602702',
   name: 'Slack bot token',
-  kind: 'api',
+  kind: 'api' as const,
 };
 
 /**
@@ -32,6 +32,7 @@ const served = () => {
         use: { hosts: ['slack.com', '*.slack.com'], scheme: 'bearer' },
       };
     },
+    follow: () => undefined,
     // A host that echoes everything it was sent, the token included.
     send: async (request) =>
       Response.json(
@@ -74,6 +75,7 @@ const served = () => {
     keyHeader,
     send: (request) => fetch(request),
     wake: '0198a4cc-e138-7670-a308-a6b766602703',
+    trace: passthrough,
   });
   return { relay, script, events, wakes };
 };
@@ -124,10 +126,10 @@ describe('a script using a credential over the relay', () => {
         url: 'wss://wss-primary.slack.com/link',
       });
       // The fake host echoes what it is sent, here the token itself.
-      socket.send(token);
+      await socket.send(token);
       const frames = socket.frames[Symbol.asyncIterator]();
       const echoed = await frames.next();
-      socket.close();
+      await socket.close();
       const closed = await frames.next();
 
       expect(echoed.value).toEqual({ kind: 'message', data: '[credential]' });
@@ -149,6 +151,7 @@ describe('a script using a credential over the relay', () => {
         keyHeader,
         send: (request) => fetch(request),
         wake: undefined,
+        trace: passthrough,
       });
       await expect(
         guess.request({
@@ -156,6 +159,67 @@ describe('a script using a credential over the relay', () => {
           url: 'https://slack.com/api/auth.test',
         })
       ).rejects.toThrow('HTTP 401');
+    } finally {
+      relay.stop();
+    }
+  });
+
+  test("the agent's span is a child of the script's: its traceparent goes along", async () => {
+    const traceparent =
+      '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
+    const origins: unknown[] = [];
+    const handler = credentialsHandler(
+      {
+        request: async (_input, origin) => {
+          origins.push(origin);
+          return { status: 200, headers: {}, body: null };
+        },
+        connect: async () => {
+          throw new Error('no sockets here');
+        },
+        listen: async () => [],
+        unlisten: async () => false,
+        listeners: async () => [],
+      },
+      () => 'socket-1'
+    );
+    const script = credentialsClient({
+      relay: async () => ({
+        url: 'http://127.0.0.1:4100',
+        token: 'capability',
+      }),
+      keyHeader,
+      send: handler,
+      wake: '0198a4cc-e138-7670-a308-a6b766602703',
+      trace: (_name, run) =>
+        run({ set: () => undefined, traceparent: () => traceparent }),
+    });
+
+    await script.request({
+      credential: { item, field: 'secret' },
+      url: 'https://slack.com/api/auth.test',
+    });
+
+    expect(origins).toEqual([
+      { wake: '0198a4cc-e138-7670-a308-a6b766602703', parent: traceparent },
+    ]);
+  });
+
+  test('a send on a socket the agent closed fails in the script', async () => {
+    const { relay, script, events } = served();
+    events.push({ kind: 'open' });
+    try {
+      const socket = await script.connect({
+        credential: { item, field: 'secret' },
+        url: 'wss://wss-primary.slack.com/link',
+      });
+      await socket.close();
+      const frames = socket.frames[Symbol.asyncIterator]();
+      await frames.next();
+
+      await expect(socket.send('late')).rejects.toThrow(
+        'that socket is closed'
+      );
     } finally {
       relay.stop();
     }

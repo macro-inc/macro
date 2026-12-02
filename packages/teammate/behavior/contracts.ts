@@ -4,6 +4,10 @@
  * decorates the context with it. Nothing else crosses between areas except
  * events, hooks, and capabilities called by name.
  */
+import type {
+  CredentialUse as SdkCredentialUse,
+  VaultItemKind,
+} from '@macro-inc/sdk';
 import type { Entry } from './capabilities/chat/entry.ts';
 
 /** Work handed to a later run of its own, which reports back where it was asked. */
@@ -51,18 +55,18 @@ export type People = {
   }) => void;
 };
 
-/** How a vault value is sent when the agent's code uses it as a credential: a bearer token, or the whole value of one header. */
-export type CredentialScheme = 'bearer' | { readonly header: string };
-
 /**
- * A vault item's pinned use: the https hosts (exact, or one `*.` label) its
- * value may go to, and how. Set when the agent stores the item or first uses
- * it; only a person can clear it.
+ * A vault item's pinned use (the SDK's type): the https hosts (exact, or one
+ * `*.` label) its value may go to, and how. Set when the agent stores the
+ * item or first uses it; only a person can clear it.
  */
-export type CredentialUse = {
-  readonly hosts: readonly string[];
-  readonly scheme: CredentialScheme;
-};
+export type CredentialUse = SdkCredentialUse;
+
+/** How a vault value is sent when the agent's code uses it as a credential: a bearer token, or the whole value of one header. */
+export type CredentialScheme = CredentialUse['scheme'];
+
+/** A vault item's kind (the SDK's type): agents use only logins and API credentials. */
+export type ItemKind = VaultItemKind;
 
 /** A field of a login or an API credential. */
 export type SecretFieldName = 'username' | 'password' | 'key' | 'secret';
@@ -72,7 +76,7 @@ export type StoredSecret = {
   readonly teamId: string;
   readonly itemId: string;
   readonly name: string;
-  readonly kind: string;
+  readonly kind: ItemKind;
   readonly version: number;
   /** Its pinned use; null while unpinned. */
   readonly credentialUse: CredentialUse | null;
@@ -91,7 +95,7 @@ export type SecretTarget =
       readonly teamId: string;
       readonly itemId: string;
       readonly name: string;
-      readonly kind: string;
+      readonly kind: ItemKind;
       /** The version it was found at: the vault refuses to change an item that changed since. */
       readonly version?: number;
     };

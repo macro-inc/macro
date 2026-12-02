@@ -57,7 +57,9 @@ const openSocket: OpenSocket = (url, headers) => {
   socket.addEventListener('error', () => close(1006, 'socket error'));
   return {
     send: (text) => {
-      if (socket.readyState === WebSocket.OPEN) socket.send(text);
+      if (socket.readyState !== WebSocket.OPEN)
+        throw new Error('the socket is closed');
+      socket.send(text);
     },
     close: () => socket.close(),
     events: events.iterable,
@@ -86,10 +88,50 @@ const makePorts = (
         keyHeader,
         send: (request) => fetch(request),
         wake: given === undefined || given === '' ? undefined : given,
+        trace: base.trace,
       }),
       listenerWakes: () => nothing,
     };
   }
+
+  const log = (entry: Readonly<Record<string, string | number>>) => {
+    base.log.event(logStream, entry).catch(() => undefined);
+  };
+
+  // The vault's change hints, on a stream of their own: a stream's filters
+  // are fixed when it opens, and chat's was opened for messages only. The
+  // running agent opens it as it starts, when its `listeners` source is
+  // first read; any other process holding the key (`bin/agent httpRequest`
+  // from a shell) opens it on its first fetch, since nothing is cached
+  // before then. One that can't open is logged and tried again at the next
+  // fetch, and the 60 s cache bounds a value meanwhile.
+  const changeHandlers = new Set<(itemId: string) => void>();
+  let following = false;
+  let handling = false;
+  const follow = (changed: (itemId: string) => void): void => {
+    changeHandlers.add(changed);
+    if (following) return;
+    following = true;
+    (async () => {
+      const macro = await base.macro();
+      if (!handling) {
+        handling = true;
+        macro.events.on('passwords.credential.changed', async (event) => {
+          for (const handler of changeHandlers) handler(event.metadata.itemId);
+        });
+      }
+      await macro.events.listen({
+        filters: [{ events: ['passwords.credential.changed'] }],
+      });
+    })().catch((error: unknown) => {
+      following = false;
+      log({
+        op: 'changes',
+        outcome: 'unavailable',
+        error: error instanceof Error ? error.name : typeof error,
+      });
+    });
+  };
 
   // Minted once per process start: the vault attributes a fetch between
   // wakes (a listener's) to it.
@@ -111,18 +153,14 @@ const makePorts = (
               .fetchCredential(
                 PasswordItem.byId(macro._client, team, { runId }, itemId),
                 selector,
-                use === undefined
-                  ? undefined
-                  : { ...use, hosts: [...use.hosts] }
+                use
               )
           : await macro.passwords
               .forAgent(team, { wake })
               .fetchCredential(
                 PasswordItem.byId(macro._client, team, { wake }, itemId),
                 selector,
-                use === undefined
-                  ? undefined
-                  : { ...use, hosts: [...use.hosts] }
+                use
               );
       const parsed = Fetched.safeParse(fetched);
       return parsed.success
@@ -130,7 +168,16 @@ const makePorts = (
         : { kind: 'refused', code: 'unexpected' };
     } catch (error) {
       const refused = VaultRefusal.safeParse(error);
-      if (!refused.success) return { kind: 'refused', code: 'unreachable' };
+      // Not the vault's refusal: a bug or a broken answer, which waiting
+      // won't fix. Its class is logged, never its text, which could quote a request.
+      if (!refused.success) {
+        log({
+          op: 'fetch',
+          outcome: 'unexpected',
+          error: error instanceof Error ? error.name : typeof error,
+        });
+        return { kind: 'refused', code: 'unexpected' };
+      }
       const { code, retryAfterMs } = refused.data.data;
       return {
         kind: 'refused',
@@ -139,11 +186,9 @@ const makePorts = (
       };
     }
   };
-  const log = (entry: Readonly<Record<string, string | number>>) => {
-    base.log.event(logStream, entry).catch(() => undefined);
-  };
   const used = runtime({
     fetchCredential,
+    follow,
     send: (request) => fetch(request),
     openSocket,
     clock: base.clock,
@@ -160,16 +205,8 @@ const makePorts = (
     jitter: () =>
       (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32,
     log,
-    follow: (changed) => {
-      base
-        .macro()
-        .then((macro) => {
-          macro.events.on('passwords.credential.changed', async (event) => {
-            changed(event.metadata.itemId);
-          });
-        })
-        .catch(() => undefined);
-    },
+    follow,
+    trace: base.trace,
   });
   serve(
     routeName,

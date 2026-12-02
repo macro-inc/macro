@@ -156,6 +156,9 @@ const ViewportSchema = z.object({ width: z.number(), height: z.number() });
 /** A role the snapshot named, as Playwright's getByRole takes it. */
 const RoleSchema = z.custom<AriaRole>((value) => typeof value === 'string');
 
+/** Elements whose value is their `value`, not their text. */
+const formFields: readonly string[] = ['input', 'textarea', 'select'];
+
 /** Opens the session; nothing connects until the first step. */
 export const browserSession = ({
   endpoint,
@@ -877,9 +880,16 @@ export const browserSession = ({
   const fieldValue = async (live: Live, target: Target): Promise<string> => {
     await refuseWhileDialog(live);
     const locator = locate(live.page, target);
-    return locator
-      .inputValue({ timeout: actionTimeoutMs })
-      .catch(() => locator.innerText({ timeout: actionTimeoutMs }));
+    // A form field holds its value; anything else (a token shown as text)
+    // holds it as its text.
+    const element = await locator.evaluate(
+      (found: { readonly localName: string }) => found.localName,
+      undefined,
+      { timeout: actionTimeoutMs }
+    );
+    return formFields.includes(element)
+      ? locator.inputValue({ timeout: actionTimeoutMs })
+      : locator.innerText({ timeout: actionTimeoutMs });
   };
 
   return {

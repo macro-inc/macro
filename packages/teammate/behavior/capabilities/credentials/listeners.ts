@@ -9,6 +9,7 @@
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
+import type { Trace } from '../../agent/claude.ts';
 import type { Disk } from '../../context/disk.ts';
 import { fill } from '../../prompt/fill.ts';
 import {
@@ -56,6 +57,7 @@ export type ListenerPorts = {
   readonly log: (entry: Readonly<Record<string, string | number>>) => void;
   /** Calls `changed` with an item's id whenever the vault says it changed. */
   readonly follow: (changed: (itemId: string) => void) => void;
+  readonly trace: Trace;
 };
 
 /** A listener as the agent sees it in a listing. */
@@ -120,7 +122,7 @@ export const invalidListener = (
     return `"${item.name}" has no ${field} a listener can use`;
   const others = declared.filter(({ name }) => name !== spec.name);
   if (others.length >= limits.most)
-    return `you already have ${limits.most} listeners (${others.map(({ name }) => name).join(', ')}), the most an agent keeps: remove one with wsUnlisten first`;
+    return `you already have ${limits.most} listeners (${others.map(({ name }) => name).join(', ')}), the most an agent keeps: remove one with socketUnlisten first`;
   if ('urlFrom' in spec.open) {
     if (target(spec.open.url, 'https:').kind === 'refused')
       return 'open.url: the call that answers the socket URL must be https';
@@ -139,8 +141,14 @@ export const listeners = (ports: ListenerPorts) => {
   const read = async (): Promise<ListenerSpec[]> => {
     const text = await ports.disk.read(ports.file);
     if (text === undefined) return [];
+    // A file that doesn't read back is never taken for none: writing over it
+    // would forget the agent's listeners.
     const parsed = ListenersFile.safeParse(parsedJson(text));
-    return parsed.success ? parsed.data : [];
+    if (!parsed.success)
+      throw new Error(
+        `${ports.file} isn't a list of listeners: fix it or remove it, then declare them again`
+      );
+    return parsed.data;
   };
 
   const write = (specs: readonly ListenerSpec[]): Promise<void> =>
@@ -157,11 +165,14 @@ export const listeners = (ports: ListenerPorts) => {
     const next = counting.then(async () => {
       const today = day();
       const text = await ports.disk.read(ports.wakeCountsFile);
-      const parsed = WakeCounts.safeParse(
-        text === undefined ? undefined : parsedJson(text)
-      );
+      const parsed =
+        text === undefined ? undefined : WakeCounts.safeParse(parsedJson(text));
+      if (parsed !== undefined && !parsed.success)
+        throw new Error(`${ports.wakeCountsFile} isn't a day's wake counts`);
       const counts =
-        parsed.success && parsed.data.day === today ? parsed.data.counts : {};
+        parsed !== undefined && parsed.data.day === today
+          ? parsed.data.counts
+          : {};
       const count = counts[name] ?? 0;
       await ports.disk.write(
         ports.wakeCountsFile,
@@ -266,40 +277,72 @@ export const listeners = (ports: ListenerPorts) => {
   const run = (spec: ListenerSpec): { readonly stop: () => void } => {
     let stopped = false;
     let socket: RawSocket | undefined;
-    const keep = async (): Promise<void> => {
-      let failures = 0;
-      while (!stopped) {
+    /**
+     * One round: open the socket and keep it until it closes. Its span has
+     * the item's id and how it ended; the answer says what comes next.
+     */
+    const round = (
+      failures: number
+    ): Promise<
+      | { readonly next: 'stop' }
+      | {
+          readonly next: 'wait';
+          readonly ms: number;
+          readonly healthy: boolean;
+        }
+    > =>
+      ports.trace('credentials.listener', async (span) => {
+        span.set('credentials.item_id', spec.open.credential.item.itemId);
+        span.set('credentials.team_id', spec.open.credential.item.teamId);
         const opened = await open(spec);
         if (opened.kind === 'refused') {
-          if (stopped) return;
+          span.set('credentials.outcome', opened.lasting ? 'stopped' : 'retry');
+          if (stopped) return { next: 'stop' };
           if (opened.lasting) {
+            span.fail?.('credential_listener_refused');
             await end(spec.name, opened.why);
-            return;
+            return { next: 'stop' };
           }
           ports.log({ op: 'listener', listener: spec.name, outcome: 'retry' });
-          await ports.clock.sleep(wait(failures, opened.retryAfterMs));
-          failures += 1;
-          continue;
+          return {
+            next: 'wait',
+            ms: wait(failures, opened.retryAfterMs),
+            healthy: false,
+          };
         }
         if (stopped) {
           opened.socket.close();
-          return;
+          span.set('credentials.outcome', 'stopped');
+          return { next: 'stop' };
         }
         socket = opened.socket;
         ports.log({ op: 'listener', listener: spec.name, outcome: 'open' });
         const since = ports.clock.now();
+        let messages = 0;
         for await (const event of opened.socket.events) {
-          if (event.kind === 'message')
+          if (event.kind === 'message') {
+            messages += 1;
             received(spec, opened.socket, event.text, opened.value);
+          }
           if (event.kind === 'closed') break;
         }
         socket = undefined;
-        if (stopped) return;
-        if (ports.clock.now().since(since).total('milliseconds') >= healthyMs)
-          failures = 0;
+        span.set('credentials.messages', messages);
+        span.set('credentials.outcome', 'closed');
+        if (stopped) return { next: 'stop' };
         ports.log({ op: 'listener', listener: spec.name, outcome: 'closed' });
-        await ports.clock.sleep(wait(failures));
-        failures += 1;
+        const healthy =
+          ports.clock.now().since(since).total('milliseconds') >= healthyMs;
+        return { next: 'wait', ms: wait(healthy ? 0 : failures), healthy };
+      });
+
+    const keep = async (): Promise<void> => {
+      let failures = 0;
+      while (!stopped) {
+        const after = await round(failures);
+        if (after.next === 'stop') return;
+        failures = after.healthy ? 1 : failures + 1;
+        await ports.clock.sleep(after.ms);
       }
     };
     keep().catch((error: unknown) => {

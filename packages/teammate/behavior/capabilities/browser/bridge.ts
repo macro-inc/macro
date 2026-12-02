@@ -8,6 +8,7 @@
  */
 import { z } from 'zod';
 import type { SecretTarget, StoredSecret } from '../../contracts.ts';
+import { CredentialUse, ItemKind } from '../secrets/wire.ts';
 import type { AriaRole, Step, Stepped } from './browse.ts';
 import type { Saved, SaveToVault } from './context.ts';
 import { executed, targeted } from './fast/candidates.ts';
@@ -164,27 +165,19 @@ const AnswerSchema = z.union([
   z.object({ ok: z.literal(false), error: z.string() }),
 ]);
 
-const UseSchema = z.object({
-  hosts: z.array(z.string()),
-  scheme: z.union([
-    z.literal('bearer'),
-    z.strictObject({ header: z.string() }),
-  ]),
-});
-
 const SecretTargetSchema: z.ZodType<SecretTarget> = z.union([
   z.object({
     teamId: z.string(),
     itemId: z.string(),
     name: z.string(),
-    kind: z.string(),
+    kind: ItemKind,
     version: z.number().int().optional(),
   }),
   z.object({
     name: z.string(),
     kind: z.enum(['login', 'api']),
     url: z.string().optional(),
-    use: UseSchema.optional(),
+    use: CredentialUse.optional(),
   }),
 ]);
 
@@ -198,9 +191,9 @@ const StoredSchema: z.ZodType<StoredSecret> = z.object({
   teamId: z.string(),
   itemId: z.string(),
   name: z.string(),
-  kind: z.string(),
+  kind: ItemKind,
   version: z.number().int(),
-  credentialUse: UseSchema.nullable(),
+  credentialUse: CredentialUse.nullable(),
 });
 
 const SavedAnswerSchema = z.union([

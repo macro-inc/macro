@@ -4,37 +4,31 @@
  * and the vault's refusals. Never a value: none of these carry one.
  */
 import { z } from 'zod';
-import type { CredentialScheme, CredentialUse } from './pin.ts';
+import {
+  CredentialScheme,
+  CredentialUse,
+  ErrorBody,
+  ItemKind,
+} from '../secrets/wire.ts';
 import type {
   Credential,
   CredentialItem,
   HttpRequest,
-  Refusal,
   SocketRequest,
 } from './runtime.ts';
-
-const Scheme: z.ZodType<CredentialScheme> = z.union([
-  z.literal('bearer'),
-  z.strictObject({ header: z.string() }),
-]);
-
-export const Use: z.ZodType<CredentialUse> = z.object({
-  hosts: z.array(z.string()),
-  scheme: Scheme,
-});
 
 const Item: z.ZodType<CredentialItem> = z.object({
   teamId: z.string(),
   itemId: z.string(),
   name: z.string(),
-  kind: z.string(),
-  credentialUse: Use.nullable().optional(),
+  kind: ItemKind,
+  credentialUse: CredentialUse.nullable().optional(),
 });
 
 export const CredentialSchema: z.ZodType<Credential> = z.object({
   item: Item,
   field: z.enum(['username', 'password', 'key', 'secret']),
-  scheme: Scheme.optional(),
+  scheme: CredentialScheme.optional(),
 });
 
 const HeaderMap = z.record(z.string(), z.string());
@@ -113,37 +107,12 @@ export const ListenerSpecSchema: z.ZodType<ListenerSpec> = z.object({
 
 export const ListenersFile = z.array(ListenerSpecSchema);
 
-const RefusalCode: z.ZodType<Refusal> = z.enum([
-  'unauthorized',
-  'invalid_agent',
-  'invalid_session_attribution',
-  'not_found',
-  'not_granted',
-  'pending',
-  'forbidden',
-  'invalid_request',
-  'unsupported_kind',
-  'credential_use_required',
-  'field_not_set',
-  'rate_limited',
-  'version_conflict',
-  'vault_busy',
-  'vault_unavailable',
-  'vault_not_provisioned',
-]);
-
 /** A vault refusal as the SDK throws it: its HTTP status and the vault's error body. */
-export const VaultRefusal = z.object({
-  status: z.number(),
-  data: z.object({
-    code: RefusalCode,
-    retryAfterMs: z.number().int().nonnegative().optional(),
-  }),
-});
+export const VaultRefusal = z.object({ status: z.number(), data: ErrorBody });
 
 /** A fetched credential, as the SDK returns it. */
 export const Fetched = z.object({
   value: z.string(),
   version: z.number().int(),
-  use: Use,
+  use: CredentialUse,
 });

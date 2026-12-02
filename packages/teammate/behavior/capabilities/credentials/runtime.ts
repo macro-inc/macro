@@ -1,15 +1,16 @@
 /**
  * The agent's own process using a vault item as a credential. It fetches the
- * value with the agent's key, keeps it in memory for at most a minute (by the
- * item's version), checks every URL against the item's pinned hosts, sends
+ * value with the agent's key, keeps it in memory for at most a minute (less
+ * when the vault says the item changed), checks every URL against the item's pinned hosts, sends
  * the value only there, and gives back what the host answered with the value
  * scrubbed out and other secrets masked. Nothing here returns, logs or spans
  * a value: a span gets ids, the host and outcomes.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
+import type { SecretSelector, VaultRefusalCode } from '@macro-inc/sdk';
 import { match } from 'ts-pattern';
 import type { Trace } from '../../agent/claude.ts';
-import type { SecretFieldName } from '../../contracts.ts';
+import type { ItemKind, SecretFieldName } from '../../contracts.ts';
 import { maskSecrets, maskSecretsIn } from '../../redaction/index.ts';
 import { cacheMs, request as limits } from './config.ts';
 import {
@@ -26,17 +27,15 @@ import {
 /** A field of a login or an API credential. */
 export type CredentialField = SecretFieldName;
 
-/** The vault's selector for one field. */
-export type Selector =
-  | { readonly kind: 'login'; readonly field: 'username' | 'password' }
-  | { readonly kind: 'api'; readonly field: 'key' | 'secret' };
+/** The vault's selector for one field (the SDK's). */
+export type Selector = SecretSelector;
 
 /** An item as searchSecrets or createSecret returns it: what is needed to use it, never its value. */
 export type CredentialItem = {
   readonly teamId: string;
   readonly itemId: string;
   readonly name: string;
-  readonly kind: string;
+  readonly kind: ItemKind;
   /** Its pinned use when it was found: null while unpinned. */
   readonly credentialUse?: CredentialUse | null;
 };
@@ -49,26 +48,11 @@ export type Credential = {
   readonly scheme?: CredentialScheme;
 };
 
-/** Why the vault (or this side) refused: the vault's code, or `unexpected` or `unreachable`. */
-export type Refusal =
-  | 'unauthorized'
-  | 'invalid_agent'
-  | 'invalid_session_attribution'
-  | 'not_found'
-  | 'not_granted'
-  | 'pending'
-  | 'forbidden'
-  | 'invalid_request'
-  | 'unsupported_kind'
-  | 'credential_use_required'
-  | 'field_not_set'
-  | 'rate_limited'
-  | 'version_conflict'
-  | 'vault_busy'
-  | 'vault_unavailable'
-  | 'vault_not_provisioned'
-  | 'unexpected'
-  | 'unreachable';
+/** Why the vault (or this side) refused: the vault's code (the SDK's), or `unexpected` or `unreachable`. */
+export type Refusal = VaultRefusalCode | 'unexpected' | 'unreachable';
+
+/** Where a call came from: the wake a script runs in, and its span, which this process's span is a child of. */
+export type Origin = { readonly wake?: string; readonly parent?: string };
 
 /** What the vault answered a credential fetch. */
 export type FetchAnswer =
@@ -111,6 +95,8 @@ export type OpenSocket = (url: string, headers: Headers) => RawSocket;
 
 export type RuntimePorts = {
   readonly fetchCredential: FetchCredential;
+  /** Calls `changed` with an item's id whenever the vault says it changed: asked before every fetch, and idempotent. */
+  readonly follow: (changed: (itemId: string) => void) => void;
   /** Sends a request to the outside world. */
   readonly send: (request: Request) => Promise<Response>;
   readonly openSocket: OpenSocket;
@@ -156,8 +142,9 @@ export type Frame =
 
 /** A script's open socket. */
 export type Connection = {
-  readonly send: (text: string) => void;
-  readonly close: () => void;
+  /** Sends text on the socket; throws when it couldn't be sent. */
+  readonly send: (text: string) => Promise<void>;
+  readonly close: () => Promise<void>;
   readonly frames: AsyncIterable<Frame>;
 };
 
@@ -334,7 +321,6 @@ export const queue = <Item>() => {
 type Cached = {
   readonly itemId: string;
   readonly value: string;
-  readonly version: number;
   readonly use: CredentialUse;
   readonly at: Temporal.Instant;
 };
@@ -388,6 +374,10 @@ export const runtime = (ports: RuntimePorts) => {
     host: string,
     wake: string | undefined
   ): Promise<Held | Refused> => {
+    // A value cached from here on is dropped as soon as the vault says its
+    // item changed; asked on every use, so a feed that failed to open is
+    // tried again.
+    ports.follow(drop);
     const { item, field } = credential;
     const selector = selectorOf(item.kind, field);
     if (selector === undefined)
@@ -453,7 +443,6 @@ export const runtime = (ports: RuntimePorts) => {
     cache.set(key, {
       itemId: item.itemId,
       value: answer.value,
-      version: answer.version,
       use: answer.use,
       at: ports.clock.now(),
     });
@@ -473,7 +462,7 @@ export const runtime = (ports: RuntimePorts) => {
    */
   const requestRaw = (
     input: HttpRequest,
-    wake?: string
+    { wake, parent }: Origin = {}
   ): Promise<
     | {
         readonly kind: 'answered';
@@ -483,87 +472,93 @@ export const runtime = (ports: RuntimePorts) => {
       }
     | Refused
   > =>
-    ports.trace('credentials.request', async (span) => {
-      const { item } = input.credential;
-      span.set('credentials.team_id', item.teamId);
-      span.set('credentials.item_id', item.itemId);
-      const outcome = (name: string) => {
-        span.set('credentials.outcome', name);
-        ports.log({ op: 'request', item: item.itemId, outcome: name });
-      };
+    ports.trace(
+      'credentials.request',
+      async (span) => {
+        const { item } = input.credential;
+        span.set('credentials.team_id', item.teamId);
+        span.set('credentials.item_id', item.itemId);
+        const outcome = (name: string) => {
+          span.set('credentials.outcome', name);
+          ports.log({ op: 'request', item: item.itemId, outcome: name });
+        };
 
-      const aimed = target(input.url, 'https:');
-      if (aimed.kind === 'refused') {
-        outcome('bad_url');
-        return refused(item, aimed.why, true);
-      }
-      span.set('credentials.host', aimed.host);
-      const held = await hold(input.credential, aimed.host, wake);
-      if (held.kind === 'refused') {
-        outcome('refused');
-        span.fail?.('credential_refused');
-        return held;
-      }
-      span.set('credentials.cache', held.cache);
-      span.set('credentials.first_bind', held.firstBind);
+        const aimed = target(input.url, 'https:');
+        if (aimed.kind === 'refused') {
+          outcome('bad_url');
+          return refused(item, aimed.why, true);
+        }
+        span.set('credentials.host', aimed.host);
+        const held = await hold(input.credential, aimed.host, wake);
+        if (held.kind === 'refused') {
+          outcome('refused');
+          span.fail?.('credential_refused');
+          return held;
+        }
+        span.set('credentials.cache', held.cache);
+        span.set('credentials.first_bind', held.firstBind);
 
-      const hasBody = input.json !== undefined || input.body !== undefined;
-      const method = (input.method ?? (hasBody ? 'POST' : 'GET')).toUpperCase();
-      span.set('credentials.method', method);
-      const headers = withCredential(
-        input.headers ?? {},
-        held.use.scheme,
-        held.value
-      );
-      if (input.json !== undefined)
-        headers.set('content-type', 'application/json');
-      const body =
-        input.json !== undefined ? JSON.stringify(input.json) : input.body;
-
-      const response = await ports
-        .send(
-          new Request(aimed.url.href, {
-            method,
-            headers,
-            ...(body === undefined ? {} : { body }),
-            // A redirect could take the value to another host.
-            redirect: 'manual',
-            signal: AbortSignal.timeout(limits.timeoutMs),
-          })
-        )
-        .catch(() => undefined);
-      if (response === undefined) {
-        outcome('unreachable');
-        span.fail?.('credential_host_unreachable');
-        return refused(item, `${aimed.host} couldn't be reached`, false);
-      }
-      span.set('credentials.status', response.status);
-      if (response.status >= 300 && response.status < 400) {
-        await response.body?.cancel();
-        outcome('redirected');
-        span.fail?.('credential_redirect_refused');
-        return refused(
-          item,
-          `${aimed.host} answered with a redirect (${response.status}); a credential never follows one: call the final URL itself`,
-          true
+        const hasBody = input.json !== undefined || input.body !== undefined;
+        const method = (
+          input.method ?? (hasBody ? 'POST' : 'GET')
+        ).toUpperCase();
+        span.set('credentials.method', method);
+        const headers = withCredential(
+          input.headers ?? {},
+          held.use.scheme,
+          held.value
         );
-      }
-      // The host no longer takes the value: fetch it again next time.
-      if (response.status === 401) drop(item.itemId);
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      const text = new TextDecoder().decode(
-        bytes.subarray(0, limits.mostBodyBytes)
-      );
-      outcome('sent');
-      return { kind: 'answered', response, text, value: held.value };
-    });
+        if (input.json !== undefined)
+          headers.set('content-type', 'application/json');
+        const body =
+          input.json !== undefined ? JSON.stringify(input.json) : input.body;
+
+        const response = await ports
+          .send(
+            new Request(aimed.url.href, {
+              method,
+              headers,
+              ...(body === undefined ? {} : { body }),
+              // A redirect could take the value to another host.
+              redirect: 'manual',
+              signal: AbortSignal.timeout(limits.timeoutMs),
+            })
+          )
+          .catch(() => undefined);
+        if (response === undefined) {
+          outcome('unreachable');
+          span.fail?.('credential_host_unreachable');
+          return refused(item, `${aimed.host} couldn't be reached`, false);
+        }
+        span.set('credentials.status', response.status);
+        if (response.status >= 300 && response.status < 400) {
+          await response.body?.cancel();
+          outcome('redirected');
+          span.fail?.('credential_redirect_refused');
+          return refused(
+            item,
+            `${aimed.host} answered with a redirect (${response.status}); a credential never follows one: call the final URL itself`,
+            true
+          );
+        }
+        // The host no longer takes the value: fetch it again next time.
+        if (response.status === 401) drop(item.itemId);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const text = new TextDecoder().decode(
+          bytes.subarray(0, limits.mostBodyBytes)
+        );
+        outcome('sent');
+        return { kind: 'answered', response, text, value: held.value };
+      },
+      parent
+    );
 
   /** A request with the credential, as a script gets it: no value, secrets masked. */
   const request = async (
     input: HttpRequest,
-    wake?: string
+    origin: Origin = {}
   ): Promise<HttpAnswer> => {
-    const answered = await requestRaw(input, wake);
+    const answered = await requestRaw(input, origin);
     if (answered.kind === 'refused') throw new Error(answered.why);
     const { response, text, value } = answered;
     const body = maskedBody(
@@ -594,7 +589,7 @@ export const runtime = (ports: RuntimePorts) => {
    */
   const openWith = async (
     input: SocketRequest,
-    wake?: string
+    { wake, parent }: Origin = {}
   ): Promise<
     | {
         readonly kind: 'open';
@@ -603,46 +598,50 @@ export const runtime = (ports: RuntimePorts) => {
       }
     | Refused
   > =>
-    ports.trace('credentials.socket', async (span) => {
-      const { item } = input.credential;
-      span.set('credentials.team_id', item.teamId);
-      span.set('credentials.item_id', item.itemId);
-      const aimed = target(input.url, 'wss:');
-      if (aimed.kind === 'refused') return refused(item, aimed.why, true);
-      span.set('credentials.host', aimed.host);
-      const held = await hold(input.credential, aimed.host, wake);
-      if (held.kind === 'refused') {
-        span.fail?.('credential_refused');
-        ports.log({ op: 'socket', item: item.itemId, outcome: 'refused' });
-        return held;
-      }
-      span.set('credentials.cache', held.cache);
-      const socket = ports.openSocket(
-        aimed.url.href,
-        withCredential(input.headers ?? {}, held.use.scheme, held.value)
-      );
-      const opened = await opening(socket);
-      span.set('credentials.outcome', opened ? 'open' : 'closed');
-      ports.log({
-        op: 'socket',
-        item: item.itemId,
-        outcome: opened ? 'open' : 'closed',
-      });
-      if (!opened)
-        return refused(
-          item,
-          `${aimed.host} closed the socket as it opened`,
-          false
+    ports.trace(
+      'credentials.socket',
+      async (span) => {
+        const { item } = input.credential;
+        span.set('credentials.team_id', item.teamId);
+        span.set('credentials.item_id', item.itemId);
+        const aimed = target(input.url, 'wss:');
+        if (aimed.kind === 'refused') return refused(item, aimed.why, true);
+        span.set('credentials.host', aimed.host);
+        const held = await hold(input.credential, aimed.host, wake);
+        if (held.kind === 'refused') {
+          span.fail?.('credential_refused');
+          ports.log({ op: 'socket', item: item.itemId, outcome: 'refused' });
+          return held;
+        }
+        span.set('credentials.cache', held.cache);
+        const socket = ports.openSocket(
+          aimed.url.href,
+          withCredential(input.headers ?? {}, held.use.scheme, held.value)
         );
-      return { kind: 'open', socket, value: held.value };
-    });
+        const opened = await opening(socket);
+        span.set('credentials.outcome', opened ? 'open' : 'closed');
+        ports.log({
+          op: 'socket',
+          item: item.itemId,
+          outcome: opened ? 'open' : 'closed',
+        });
+        if (!opened)
+          return refused(
+            item,
+            `${aimed.host} closed the socket as it opened`,
+            false
+          );
+        return { kind: 'open', socket, value: held.value };
+      },
+      parent
+    );
 
   /** A script's socket: open, then its frames masked. */
   const connect = async (
     input: SocketRequest,
-    wake?: string
+    origin: Origin = {}
   ): Promise<Connection> => {
-    const opened = await openWith(input, wake);
+    const opened = await openWith(input, origin);
     if (opened.kind === 'refused') throw new Error(opened.why);
     const { socket, value } = opened;
     const frames = async function* (): AsyncIterable<Frame> {
@@ -655,7 +654,11 @@ export const runtime = (ports: RuntimePorts) => {
         }
       }
     };
-    return { send: socket.send, close: socket.close, frames: frames() };
+    return {
+      send: async (text) => socket.send(text),
+      close: async () => socket.close(),
+      frames: frames(),
+    };
   };
 
   return { request, requestRaw, connect, openWith, maskedMessage, drop };

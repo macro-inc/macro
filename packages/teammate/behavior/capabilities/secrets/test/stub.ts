@@ -107,6 +107,7 @@ const statusOf: Record<ErrorCode, number> = {
   forbidden: 403,
   invalid_request: 400,
   unsupported_kind: 400,
+  credential_use_required: 409,
   field_not_set: 409,
   rate_limited: 429,
   version_conflict: 409,

@@ -40,7 +40,7 @@ export const httpRequest = (
  * item is pinned to, for the length of your script. Read `frames` (each
  * message masked, then how it closed); `send` text; `close` when done.
  */
-export const wsConnect = (
+export const socketConnect = (
   needs: Needs,
   input: SocketRequest
 ): Promise<Connection> => needs.vaultCredentials.connect(input);
@@ -50,13 +50,13 @@ export const wsConnect = (
  * message as `ack` says, and wakes you once per message with a masked
  * summary. The same `name` replaces a listener. Returns your listeners.
  */
-export const wsListen = (
+export const socketListen = (
   needs: Needs,
   spec: ListenerSpec
 ): Promise<readonly ListenerInfo[]> => needs.vaultCredentials.listen(spec);
 
 /** Stops and forgets a listener by name. */
-export const wsUnlisten = async (
+export const socketUnlisten = async (
   needs: Needs,
   { name }: { readonly name: string }
 ): Promise<'Removed' | 'No such listener'> =>
@@ -65,8 +65,9 @@ export const wsUnlisten = async (
     : 'No such listener';
 
 /** Your listeners: each one's name, the item it uses, and whether it runs now. */
-export const wsListeners = (needs: Needs): Promise<readonly ListenerInfo[]> =>
-  needs.vaultCredentials.listeners();
+export const socketListeners = (
+  needs: Needs
+): Promise<readonly ListenerInfo[]> => needs.vaultCredentials.listeners();
 
 export const credentialsModule = module({
   name: 'vaultCredentials',
@@ -76,10 +77,10 @@ export const credentialsModule = module({
   file: import.meta.path,
   functions: {
     httpRequest,
-    wsConnect,
-    wsListen,
-    wsUnlisten,
-    wsListeners,
+    socketConnect,
+    socketListen,
+    socketUnlisten,
+    socketListeners,
   },
 });
 

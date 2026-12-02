@@ -19,7 +19,7 @@ const item = {
   teamId: '0198a4cc-e138-7670-a308-a6b766602701',
   itemId: '0198a4cc-e138-7670-a308-a6b766602702',
   name: 'Slack app token',
-  kind: 'api',
+  kind: 'api' as const,
 };
 
 const slack: ListenerSpec = {
@@ -83,6 +83,7 @@ const rig = (
       fetched.push(answer);
       return answer;
     },
+    follow: () => undefined,
     send: async (request) => {
       expect(request.headers.get('authorization')).toBe(`Bearer ${appToken}`);
       return Response.json({
@@ -107,6 +108,7 @@ const rig = (
     follow: (onChange) => {
       changed = onChange;
     },
+    trace: passthrough,
   });
   const wakes = kept.wakes()[Symbol.asyncIterator]();
   return {
@@ -128,7 +130,7 @@ const appOk: FetchAnswer = {
   use: { hosts: ['slack.com'], scheme: 'bearer' },
 };
 
-describe('wsListen', () => {
+describe('socketListen', () => {
   test('acks each envelope at once and wakes once per message, masked', async () => {
     const { kept, sockets, openedUrls, wakes, opening } = rig([appOk]);
     await kept.declare(slack);
@@ -294,5 +296,15 @@ describe('wsListen', () => {
 
     expect(woke.value).toContain('daily limit');
     expect(after.sockets[0]?.sent).toEqual(['{"envelope_id":"env-after"}']);
+  });
+
+  test("an unreadable listeners file fails loudly, and isn't written over", async () => {
+    const disk = memoryDisk({ [file]: 'not json' });
+    const { kept } = rig([], disk);
+
+    await expect(kept.declare(slack)).rejects.toThrow(
+      "isn't a list of listeners"
+    );
+    expect(disk.files.get(file)).toBe('not json');
   });
 });

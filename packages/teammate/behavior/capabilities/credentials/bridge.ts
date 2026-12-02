@@ -2,11 +2,15 @@
  * How a script uses a credential: it never holds one. The agent's process
  * serves the credentials area on the relay at `/local/credentials/...`,
  * behind the relay's capability, and does the work itself; a script's process
- * sends each call there and gets back only what the host answered, masked.
- * A script's socket is a streamed answer of one JSON line per frame: when
- * the script's process goes, the stream ends and the agent closes the socket.
+ * sends each call there, with its span's traceparent so the agent's span
+ * joins the script's trace, and gets back only what the host answered,
+ * masked. A script's socket is a streamed answer of one JSON line per frame:
+ * when the script's process goes, the stream ends and the agent closes the
+ * socket.
  */
+import { match } from 'ts-pattern';
 import { z } from 'zod';
+import type { Trace } from '../../agent/claude.ts';
 import { routeName } from './config.ts';
 import type { ListenerInfo } from './listeners.ts';
 import type {
@@ -14,6 +18,7 @@ import type {
   Frame,
   HttpAnswer,
   HttpRequest,
+  Origin,
   SocketRequest,
 } from './runtime.ts';
 import {
@@ -32,17 +37,31 @@ export type CredentialsPorts = {
   readonly listeners: () => Promise<readonly ListenerInfo[]>;
 };
 
-/** What the agent's process does for a script, given the wake the script runs in. */
+/** What the agent's process does for a script, given where the call came from. */
 export type Served = {
-  readonly request: (input: HttpRequest, wake?: string) => Promise<HttpAnswer>;
+  readonly request: (input: HttpRequest, origin: Origin) => Promise<HttpAnswer>;
   readonly connect: (
     input: SocketRequest,
-    wake?: string
+    origin: Origin
   ) => Promise<Connection>;
   readonly listen: (spec: ListenerSpec) => Promise<readonly ListenerInfo[]>;
   readonly unlisten: (name: string) => Promise<boolean>;
   readonly listeners: () => Promise<readonly ListenerInfo[]>;
 };
+
+/** The routes under `/local/credentials`. */
+const Route = z.enum([
+  'request',
+  'connect',
+  'send',
+  'close',
+  'listen',
+  'unlisten',
+  'listeners',
+]);
+type Route = z.infer<typeof Route>;
+
+export const traceparentHeader = 'traceparent';
 
 const Wake = z.string().optional();
 
@@ -99,66 +118,92 @@ export const credentialsHandler = (served: Served, newId: () => string) => {
         }
       },
       // The script's process went: its socket goes with it.
-      cancel: () => {
-        connection.close();
+      cancel: async () => {
         sockets.delete(id);
+        await connection.close();
       },
     });
 
-  return async (request: Request): Promise<Response> => {
-    const route = new URL(request.url).pathname.split('/').slice(3).join('/');
-    if (request.method !== 'POST')
-      return json(405, { ok: false, error: 'a credentials route takes POST' });
-    const body: unknown = await request.json().catch(() => undefined);
-    try {
-      if (route === 'request') {
+  /** A script's socket by id, for `send` and `close`. */
+  const socketOf = (id: string): Connection => {
+    const connection = sockets.get(id);
+    if (connection === undefined) throw new Error('that socket is closed');
+    return connection;
+  };
+
+  const serve = (
+    route: Route,
+    body: unknown,
+    parent: string | undefined
+  ): Promise<Response> =>
+    match(route)
+      .with('request', async () => {
         const parsed = z
           .object({ input: HttpRequestSchema, wake: Wake })
           .parse(body);
-        return json(200, {
-          ok: true,
-          answer: await served.request(parsed.input, parsed.wake),
+        const answer = await served.request(parsed.input, {
+          ...(parsed.wake === undefined ? {} : { wake: parsed.wake }),
+          ...(parent === undefined ? {} : { parent }),
         });
-      }
-      if (route === 'connect') {
+        return json(200, { ok: true, answer });
+      })
+      .with('connect', async () => {
         const parsed = z
           .object({ input: SocketRequestSchema, wake: Wake })
           .parse(body);
-        const connection = await served.connect(parsed.input, parsed.wake);
+        const connection = await served.connect(parsed.input, {
+          ...(parsed.wake === undefined ? {} : { wake: parsed.wake }),
+          ...(parent === undefined ? {} : { parent }),
+        });
         const id = newId();
         sockets.set(id, connection);
         return new Response(stream(connection, id), {
           headers: { 'content-type': 'application/x-ndjson' },
         });
-      }
-      if (route === 'send' || route === 'close') {
+      })
+      .with('send', async () => {
         const parsed = z
-          .object({ id: z.string(), text: z.string().optional() })
+          .object({ id: z.string(), text: z.string() })
           .parse(body);
-        const connection = sockets.get(parsed.id);
-        if (connection === undefined)
-          return json(200, { ok: false, error: 'that socket is closed' });
-        if (route === 'send') connection.send(parsed.text ?? '');
-        else connection.close();
+        await socketOf(parsed.id).send(parsed.text);
         return json(200, { ok: true });
-      }
-      if (route === 'listen') {
+      })
+      .with('close', async () => {
+        const parsed = z.object({ id: z.string() }).parse(body);
+        await socketOf(parsed.id).close();
+        return json(200, { ok: true });
+      })
+      .with('listen', async () => {
         const parsed = z.object({ spec: ListenerSpecSchema }).parse(body);
         return json(200, {
           ok: true,
           listeners: await served.listen(parsed.spec),
         });
-      }
-      if (route === 'unlisten') {
+      })
+      .with('unlisten', async () => {
         const parsed = z.object({ name: z.string() }).parse(body);
         return json(200, {
           ok: true,
           removed: await served.unlisten(parsed.name),
         });
-      }
-      if (route === 'listeners')
-        return json(200, { ok: true, listeners: await served.listeners() });
+      })
+      .with('listeners', async () =>
+        json(200, { ok: true, listeners: await served.listeners() })
+      )
+      .exhaustive();
+
+  return async (request: Request): Promise<Response> => {
+    const route = Route.safeParse(
+      new URL(request.url).pathname.split('/').slice(3).join('/')
+    );
+    if (!route.success)
       return json(404, { ok: false, error: 'no such credentials route' });
+    if (request.method !== 'POST')
+      return json(405, { ok: false, error: 'a credentials route takes POST' });
+    const body: unknown = await request.json().catch(() => undefined);
+    const parent = request.headers.get(traceparentHeader) ?? undefined;
+    try {
+      return await serve(route.data, body, parent);
     } catch (error) {
       return failed(error);
     }
@@ -166,13 +211,15 @@ export const credentialsHandler = (served: Served, newId: () => string) => {
 };
 
 const Failure = z.object({ ok: z.literal(false), error: z.string() });
+const Done = z.object({ ok: z.literal(true) });
 
-/** The script's side: each call goes to the agent's process over the relay. */
+/** The script's side: each call goes to the agent's process over the relay, in a span of its own. */
 export const credentialsClient = ({
   relay,
   keyHeader,
   send,
   wake,
+  trace,
 }: {
   readonly relay: () => Promise<{
     readonly url: string;
@@ -183,24 +230,32 @@ export const credentialsClient = ({
   readonly send: (request: Request) => Promise<Response>;
   /** The wake the script runs in, if any: the vault's audit names it. */
   readonly wake: string | undefined;
+  readonly trace: Trace;
 }): CredentialsPorts => {
-  const post = async (route: string, body: unknown): Promise<Response> => {
+  const post = async (
+    route: Route,
+    body: unknown,
+    parent: string | undefined
+  ): Promise<Response> => {
     const { url, token } = await relay();
     return send(
       new Request(`${url}/local/${routeName}/${route}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', [keyHeader]: token },
+        headers: {
+          'content-type': 'application/json',
+          [keyHeader]: token,
+          ...(parent === undefined ? {} : { [traceparentHeader]: parent }),
+        },
         body: JSON.stringify(body),
       })
     );
   };
 
-  const call = async <Value>(
-    route: string,
-    body: unknown,
+  /** One call's answer, or its refusal as an error. */
+  const answerOf = async <Value>(
+    response: Response,
     answer: z.ZodType<Value>
   ): Promise<Value> => {
-    const response = await post(route, body);
     const text: unknown = await response.json().catch(() => undefined);
     const refused = Failure.safeParse(text);
     if (refused.success) throw new Error(refused.data.error);
@@ -212,57 +267,68 @@ export const credentialsClient = ({
     return parsed.data;
   };
 
-  const connect = async (input: SocketRequest): Promise<Connection> => {
-    const response = await post('connect', { input, wake });
-    const type = response.headers.get('content-type') ?? '';
-    if (!type.startsWith('application/x-ndjson') || response.body === null) {
-      const text: unknown = await response.json().catch(() => undefined);
-      const refused = Failure.safeParse(text);
-      throw new Error(
-        refused.success
-          ? refused.data.error
-          : `your agent's process didn't open the socket (HTTP ${response.status})`
+  const call = <Value>(
+    route: Route,
+    body: unknown,
+    answer: z.ZodType<Value>
+  ): Promise<Value> =>
+    trace('credentials.relay', async (span) => {
+      span.set('credentials.route', route);
+      return answerOf(await post(route, body, span.traceparent()), answer);
+    });
+
+  const connect = (input: SocketRequest): Promise<Connection> =>
+    trace('credentials.relay', async (span) => {
+      span.set('credentials.route', 'connect');
+      const response = await post(
+        'connect',
+        { input, wake },
+        span.traceparent()
       );
-    }
-    const reader = response.body
-      .pipeThrough(new TextDecoderStream())
-      .getReader();
-    let buffered = '';
-    /** The next JSON line of the stream, or undefined at its end. */
-    const nextLine = async (): Promise<z.infer<typeof Line> | undefined> => {
-      while (!buffered.includes('\n')) {
-        const read = await reader.read();
-        if (read.done) return undefined;
-        buffered += read.value;
-      }
-      const end = buffered.indexOf('\n');
-      const text = buffered.slice(0, end);
-      buffered = buffered.slice(end + 1);
-      return Line.parse(JSON.parse(text));
-    };
-    const first = await nextLine();
-    if (first === undefined || first.kind !== 'open')
-      throw new Error(
-        first?.kind === 'error' ? first.error : "the socket didn't open"
-      );
-    const { id } = first;
-    const frames = async function* (): AsyncIterable<Frame> {
-      for (;;) {
-        const line = await nextLine();
-        if (line === undefined) return;
-        if (line.kind === 'message' || line.kind === 'closed') yield line;
-        if (line.kind === 'closed') return;
-      }
-    };
-    const control = (route: string, body: unknown) => {
-      post(route, body).catch(() => undefined);
-    };
-    return {
-      send: (text) => control('send', { id, text }),
-      close: () => control('close', { id }),
-      frames: frames(),
-    };
-  };
+      const type = response.headers.get('content-type') ?? '';
+      // Not a stream: the answer is the refusal, which answerOf throws.
+      if (!type.startsWith('application/x-ndjson') || response.body === null)
+        return answerOf(response, z.never());
+      const reader = response.body
+        .pipeThrough(new TextDecoderStream())
+        .getReader();
+      let buffered = '';
+      /** The next JSON line of the stream, or undefined at its end. */
+      const nextLine = async (): Promise<z.infer<typeof Line> | undefined> => {
+        while (!buffered.includes('\n')) {
+          const read = await reader.read();
+          if (read.done) return undefined;
+          buffered += read.value;
+        }
+        const end = buffered.indexOf('\n');
+        const text = buffered.slice(0, end);
+        buffered = buffered.slice(end + 1);
+        return Line.parse(JSON.parse(text));
+      };
+      const first = await nextLine();
+      if (first === undefined || first.kind !== 'open')
+        throw new Error(
+          first?.kind === 'error' ? first.error : "the socket didn't open"
+        );
+      const { id } = first;
+      const frames = async function* (): AsyncIterable<Frame> {
+        for (;;) {
+          const line = await nextLine();
+          if (line === undefined) return;
+          if (line.kind === 'message' || line.kind === 'closed') yield line;
+          if (line.kind === 'closed') return;
+        }
+      };
+      return {
+        send: async (text) => {
+          await call('send', { id, text }, Done);
+        },
+        close: async () => {
+          await call('close', { id }, Done);
+        },
+        frames: frames(),
+      };
+    });
 
   return {
     request: (input) =>
