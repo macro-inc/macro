@@ -21,6 +21,7 @@ import {
   type SearchOperatorName,
   type SearchOperatorScope,
   type SearchOperatorType,
+  searchOperatorTypeNamed,
   searchOperatorTypeNames,
   splitSearchTerms,
 } from './search-operators';
@@ -235,6 +236,30 @@ const typeRows = (typed: string): SearchOperatorCompletion[] =>
     return name ? [valueRow('type', name)] : [];
   });
 
+/** The `type:` operators written before the token being typed. */
+function typeGroupsBefore(text: string) {
+  const token = searchTokenAtEnd(text) ?? '';
+  const before = text.slice(0, text.length - token.length);
+  return readSearchOperators(splitSearchTerms(before)).groups.filter(
+    (group) => group.name === 'type'
+  );
+}
+
+/**
+ * The kinds and file types the `type:` operators before the token being
+ * typed name, each by any name it takes (`type:meeting` names the calendar).
+ */
+function typesNamed(text: string): ReadonlySet<string> {
+  return new Set(
+    typeGroupsBefore(text).flatMap((group) =>
+      group.values.flatMap((value): string[] => {
+        if (value.kind === 'type') return [value.type];
+        return value.kind === 'file-type' ? [value.fileType] : [];
+      })
+    )
+  );
+}
+
 /**
  * The kinds the `type:` operators before the token being typed narrow the
  * search to, or undefined when they name none: an item has one type, so
@@ -242,19 +267,15 @@ const typeRows = (typed: string): SearchOperatorCompletion[] =>
  * document's.
  */
 function kindsNamed(text: string): ReadonlySet<SearchOperatorType> | undefined {
-  const token = searchTokenAtEnd(text) ?? '';
-  const before = text.slice(0, text.length - token.length);
-  const named = readSearchOperators(splitSearchTerms(before))
-    .groups.filter((group) => group.name === 'type')
-    .map(
-      (group) =>
-        new Set(
-          group.values.flatMap((value): SearchOperatorType[] => {
-            if (value.kind === 'type') return [value.type];
-            return value.kind === 'file-type' ? ['doc'] : [];
-          })
-        )
-    );
+  const named = typeGroupsBefore(text).map(
+    (group) =>
+      new Set(
+        group.values.flatMap((value): SearchOperatorType[] => {
+          if (value.kind === 'type') return [value.type];
+          return value.kind === 'file-type' ? ['doc'] : [];
+        })
+      )
+  );
   if (named.length === 0) return undefined;
   return named.reduce(
     (kinds, next) => new Set([...kinds].filter((kind) => next.has(kind)))
@@ -479,5 +500,14 @@ export function searchOperatorCompletions(
   const whole = (row: SearchOperatorCompletion) =>
     row.insert.toLowerCase() === token.toLowerCase() &&
     !(bindsChannels && row.kind === 'channel' && row.channel.detail);
-  return rows.filter((row) => !whole(row) && offered(row)).slice(0, MAX_ROWS);
+  // A kind or file type the search already names adds nothing as another
+  // `type:`, by any of its names.
+  const named = typesNamed(text);
+  const repeated = (row: SearchOperatorCompletion) =>
+    row.kind === 'value' &&
+    row.insert.toLowerCase().startsWith('type:') &&
+    named.has(searchOperatorTypeNamed(row.text) ?? row.text);
+  return rows
+    .filter((row) => !whole(row) && !repeated(row) && offered(row))
+    .slice(0, MAX_ROWS);
 }
