@@ -86,16 +86,18 @@ export function useListDetailNavigation<
     };
   });
 
-  // The last step that opened something. When the open entity hasn't
-  // changed since (the open was refused: another split shows that item), the
-  // next step the same way passes over that item instead of reaching it
-  // again, wherever it now sits.
-  let lastStep: { fromId: string; toId: string; direction: -1 | 1 } | undefined;
+  // The items steps from the open entity have tried to open, in one
+  // direction. While the open entity hasn't changed (each open was refused:
+  // another split shows that item), the next step the same way passes over
+  // them, wherever they now sit, instead of reaching one again.
+  let passedSteps:
+    | { fromId: string; direction: -1 | 1; passed: string[] }
+    | undefined;
   createComputed(
     on(
       options.currentId,
       () => {
-        lastStep = undefined;
+        passedSteps = undefined;
       },
       { defer: true }
     )
@@ -135,10 +137,10 @@ export function useListDetailNavigation<
     const start = startIndex(items, direction);
     if (start === undefined) return;
     const passed =
-      lastStep?.fromId === options.currentId() &&
-      lastStep.direction === direction
-        ? lastStep.toId
-        : undefined;
+      passedSteps?.fromId === options.currentId() &&
+      passedSteps.direction === direction
+        ? passedSteps.passed
+        : [];
 
     for (
       let index = start;
@@ -151,7 +153,7 @@ export function useListDetailNavigation<
       const entity = options.getEntity(item);
       // The open entity itself may have moved into the path.
       if (entity?.id === options.currentId()) continue;
-      if (entity && entity.id === passed) continue;
+      if (entity && passed.includes(entity.id)) continue;
       if (entity) return { kind: 'entity', entity };
 
       const load =
@@ -208,11 +210,15 @@ export function useListDetailNavigation<
       if (!isCurrent(currentId)) return;
       if (navigationOptions.beforeOpen?.(next, current) === false) return;
       if (next) {
-        lastStep = {
-          fromId: currentId,
-          toId: next.id,
-          direction: stepDirection,
-        };
+        passedSteps =
+          passedSteps?.fromId === currentId &&
+          passedSteps.direction === stepDirection
+            ? { ...passedSteps, passed: [...passedSteps.passed, next.id] }
+            : {
+                fromId: currentId,
+                direction: stepDirection,
+                passed: [next.id],
+              };
         open(next);
       }
     } catch (error) {

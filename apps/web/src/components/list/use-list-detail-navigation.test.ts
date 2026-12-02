@@ -107,3 +107,18 @@ it.each([
     expect(opened).toEqual(['b', 'c']);
   }
 );
+
+it('steps past several items in a row that other splits show', async () => {
+  const { navigation, opened, currentId } = stepper(
+    ['a', 'b', 'c', 'd', 'e'],
+    'a',
+    ['b', 'c']
+  );
+
+  await navigation.navigate(1);
+  await navigation.navigate(1);
+  await navigation.navigate(1);
+
+  expect(opened).toEqual(['b', 'c', 'd']);
+  expect(currentId()).toBe('d');
+});
