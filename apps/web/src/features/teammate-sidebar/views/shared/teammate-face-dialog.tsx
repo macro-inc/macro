@@ -21,6 +21,7 @@ export function TeammateFaceDialog(props: {
 }) {
   return (
     <Dialog
+      class="w-120"
       open={props.open}
       onOpenChange={(open) => {
         if (!open) props.onClose();
@@ -69,7 +70,7 @@ function FaceEditor(props: {
   return (
     <Panel
       depth={2}
-      class="w-[min(30rem,92vw)] rounded-xl text-ink"
+      class="rounded-xl text-ink"
       data-teammate-face-dialog
     >
       <Panel.Header class="gap-1 px-2">
