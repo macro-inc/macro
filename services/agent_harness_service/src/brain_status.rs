@@ -27,9 +27,7 @@ use team_agents::domain::activity::{
 };
 use tracing::{Instrument as _, field::Empty};
 
-use crate::anthropic_gateway::brain::{
-    BrainAuthenticator, BrainLookupError, BrainRollout, PgBrainAuthenticator,
-};
+use crate::anthropic_gateway::brain::{BrainAuthenticator, BrainRollout, PgBrainAuthenticator};
 
 mod audience;
 
@@ -150,18 +148,9 @@ async fn report<Store: ActivityStore, Audience: ActivityAudience>(
                 "not an agent's key",
             );
         }
-        Err(BrainLookupError::Failed(report)) => {
-            tracing::error!(parent: &span, error = ?report, "could not authenticate a brain");
-            return refusal(
-                &span,
-                StatusCode::SERVICE_UNAVAILABLE,
-                "unavailable",
-                "try again shortly",
-            );
-        }
-        // The unheld authenticator never holds; answered like a lookup
-        // failure all the same.
-        Err(BrainLookupError::Held { .. }) => {
+        // The unheld authenticator only fails its lookup: it never holds.
+        Err(error) => {
+            tracing::error!(parent: &span, error = ?error, "could not authenticate a brain");
             return refusal(
                 &span,
                 StatusCode::SERVICE_UNAVAILABLE,
