@@ -140,12 +140,20 @@ child per step, in the computer's setup trace when the image passes
 `MACRO_SETUP_TRACEPARENT`; wakes stay traces of their own. A wake is an
 `agent.wake` span (event, wake id, outcome, cost, turns); each script is an
 `agent.capability_script` span whose context reaches the script's process.
-There, `agent.capability_script.exec` (outcome, and on failure why:
-`type_errors`, `no_main`, `load_failed` or `threw`) has a child for
-building the context (`agent.capability_script.context`) and one for the
-script's type check (`agent.capability_script.check`: passed or type
-errors, and how many), whose `agent.script_checker.build` child is the
-cold start every script pays before its first call.
+Its first child is the script's type check (`agent.capability_script.check`:
+passed or type errors, and how many), done in the agent's process by a
+checker on a thread of its own, built and warmed after the start
+(`agent.script_checker.build` and `.warm`), so a check costs only the
+script. A script with type errors never starts a process. One that passes
+runs in the script's process unchecked, if its text hashes to what was
+checked (`MUPPET_SCRIPT_CHECKED`); otherwise that process checks it, cold,
+as it does when the agent's check fails or takes over a minute (that
+checker is then stopped, and the next check makes another). The check and
+the run share the script's timeout.
+There, `agent.capability_script.exec` (outcome, whether it was checked
+before, and on failure why: `type_errors`, `no_main`, `load_failed` or
+`threw`) has a child for building the context
+(`agent.capability_script.context`).
 A message the screen queues keeps the screen span's `traceparent`, and its
 reply run is a `chat.turn` span in that trace (last message and channel
 ids, DM or thread, messages, how long they waited, `posted` or

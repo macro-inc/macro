@@ -1,8 +1,8 @@
 {
   "name": "@macro-inc/teammate",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
-  "muppetApi": 8,
+  "muppetApi": 9,
   "type": "module",
   "scripts": {
     "typecheck": "bun ../../node_modules/typescript/bin/tsc --noEmit -p .",
