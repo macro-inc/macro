@@ -1,32 +1,18 @@
 #![deny(missing_docs)]
-//! Channel labels: shared or private named groups of chat channels shown in the
-//! Chat sidebar, following the hexagonal architecture pattern.
-//!
-//! Team labels are shared among members; personal labels are private to the
-//! authenticated account. Without explicit scope, team members use team labels.
-//! Every member of a team sees team labels in the same order and may
-//! create, rename, delete, or move channels between them. A member only sees
-//! the channels inside a label that they participate in. Empty labels stay
-//! visible. Personal labels accept joined team, public, and private channels,
-//! but never direct messages.
-//! Scope transfers keep the label and its eligible contents together; shared
-//! sections transferred to personal scope leave the team sidebar.
-//! Smart tags match current channel attributes automatically. Their memberships
-//! may overlap other tags and manual labels, and only include visible channels.
-//! The additive sections API replaces explicit picks when a name rule is applied.
-//! Verified team members can also see unjoined channels of that team in sections;
-//! personal sections and legacy labels remain participant-only.
-//!
-//! # Architecture
-//!
-//! - **domain**: models, ports, and the service implementation.
-//! - **inbound**: driving adapters (Axum HTTP router).
-//! - **outbound**: driven adapters (Postgres repository).
+//! Facade over the split `channel_labels` crates, kept so imports such as
+//! `channel_labels::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `channel_labels_core`: the domain: models, ports and services. No I/O.
+//! - `channel_labels_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `channel_labels_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod domain;
+/// The domain: models, ports and services. No I/O (`channel_labels_core`).
+pub use channel_labels_core as domain;
 
+/// The inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core (`channel_labels_inbound`).
 #[cfg(feature = "inbound")]
-pub mod inbound;
+pub use channel_labels_inbound as inbound;
 
+/// The outbound adapters behind the core's ports: storage, queues and external clients (`channel_labels_outbound`).
 #[cfg(feature = "outbound")]
-pub mod outbound;
+pub use channel_labels_outbound as outbound;

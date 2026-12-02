@@ -23,7 +23,7 @@ use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::domain::{
+use channel_labels_core::{
     models::{
         ChannelLabel, ChannelLabelRule, ChannelLabelScopeSelection, ChannelLabelsError,
         ChannelLabelsList, ChannelLabelsReceipt, NewChannelLabel, SmartTagPreview,

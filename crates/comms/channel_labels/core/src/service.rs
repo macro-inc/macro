@@ -5,12 +5,12 @@ mod test;
 
 use uuid::Uuid;
 
-use crate::domain::models::{
+use crate::models::{
     ChannelLabel, ChannelLabelRule, ChannelLabelsError, ChannelLabelsReceipt, LabelWriteOutcome,
     MAX_LABEL_NAME_LEN, MAX_SMART_TAG_PATTERN_LEN, NewChannelLabel, SetChannelLabelOutcome,
     SmartTagPreview,
 };
-use crate::domain::ports::{ChannelLabelsRepo, ChannelLabelsService};
+use crate::ports::{ChannelLabelsRepo, ChannelLabelsService};
 
 /// Concrete channel labels service backed by a [`ChannelLabelsRepo`].
 #[derive(Debug, Clone)]

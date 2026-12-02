@@ -21,7 +21,7 @@ fn sorted(mut ids: Vec<Uuid>) -> Vec<Uuid> {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("section_membership"))
+    fixtures(path = "../../fixtures", scripts("section_membership"))
 )]
 async fn finds_team_personal_and_rule_sections_per_user(pool: PgPool) {
     let reader = PgChannelSectionMembership(pool);
@@ -49,7 +49,7 @@ async fn finds_team_personal_and_rule_sections_per_user(pool: PgPool) {
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("section_membership"))
+    fixtures(path = "../../fixtures", scripts("section_membership"))
 )]
 async fn direct_messages_are_in_no_custom_section(pool: PgPool) {
     let reader = PgChannelSectionMembership(pool);

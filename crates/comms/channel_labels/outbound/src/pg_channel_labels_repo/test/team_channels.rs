@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::models::ChannelLabelRule;
+use channel_labels_core::models::ChannelLabelRule;
 use cowlike::CowLike;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

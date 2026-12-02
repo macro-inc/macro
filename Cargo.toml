@@ -519,6 +519,9 @@ members = [
   "crates/comms/channel_bots/core",
   "crates/comms/channel_bots/inbound",
   "crates/comms/channel_bots/outbound",
+  "crates/comms/channel_labels/core",
+  "crates/comms/channel_labels/inbound",
+  "crates/comms/channel_labels/outbound",
 ]
 
 [workspace.dependencies]
@@ -986,6 +989,9 @@ channel_bots_inbound = { path = "crates/comms/channel_bots/inbound", default-fea
 channel_bots_outbound = { path = "crates/comms/channel_bots/outbound", default-features = false }
 channel_id = { path = "crates/types/channel_id" }
 channel_labels = { path = "crates/comms/channel_labels" }
+channel_labels_core = { path = "crates/comms/channel_labels/core", default-features = false }
+channel_labels_inbound = { path = "crates/comms/channel_labels/inbound", default-features = false }
+channel_labels_outbound = { path = "crates/comms/channel_labels/outbound", default-features = false }
 channel_sender = { path = "crates/types/channel_sender" }
 channel_types = { path = "crates/types/channel_types" }
 channels = { path = "crates/comms/channels", default-features = false }

@@ -7,42 +7,21 @@ version = "0.1.0"
 [features]
 default = []
 inbound = [
-  "dep:axum",
-  "dep:macro_authorization",
-  "dep:model_error_response",
-  "dep:utoipa",
   "entity_access/axum",
   "entity_access/inbound",
   "ports",
+  "channel_labels_core/inbound",
+  "dep:channel_labels_inbound",
+  "channel_labels_inbound/inbound",
 ]
-# Resolves which Chat sections hold a channel for notification ingress.
-notification_sections = ["dep:notification", "dep:rootcause", "postgres"]
-outbound = ["ports"]
-ports = ["dep:tokio"]
-postgres = ["dep:sqlx", "outbound"]
+notification_sections = ["postgres", "channel_labels_outbound?/notification_sections"]
+outbound = ["ports", "dep:channel_labels_outbound"]
+ports = []
+postgres = ["outbound", "channel_labels_outbound?/postgres"]
 
 [dependencies]
-anyhow = { workspace = true }
-axum = { workspace = true, optional = true }
-chrono = { workspace = true, features = ["serde"] }
-cowlike = { workspace = true }
-entity_access = { workspace = true, default-features = false, features = ["ports"] }
-macro_authorization = { workspace = true, optional = true, default-features = false, features = ["axum"] }
-macro_user_id = { workspace = true }
-entity_kind = { workspace = true }
-model_error_response = { workspace = true, optional = true }
-notification = { workspace = true, default-features = false, optional = true }
-rootcause = { workspace = true, optional = true }
-serde = { workspace = true }
-sqlx = { workspace = true, optional = true }
-thiserror = { workspace = true }
-tokio = { workspace = true, optional = true }
-tracing = { workspace = true }
-utoipa = { workspace = true, optional = true }
-uuid = { workspace = true, features = ["serde", "v7"] }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-
-[dev-dependencies]
-serde_json = { workspace = true }
-macro_db_migrator = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+channel_labels_core = { workspace = true, default-features = false }
+channel_labels_inbound = { workspace = true, default-features = false, optional = true }
+channel_labels_outbound = { workspace = true, default-features = false, optional = true }
+entity_access = { workspace = true, default-features = false, features = ["ports"] }

@@ -8,11 +8,11 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::domain::models::{
+use channel_labels_core::models::{
     ChannelLabel, ChannelLabelRule, ChannelLabelsScope, LabelWriteOutcome, SetChannelLabelOutcome,
     SmartTagChannelMatch, SmartTagPreview,
 };
-use crate::domain::ports::ChannelLabelsRepo;
+use channel_labels_core::ports::ChannelLabelsRepo;
 
 /// Postgres-backed channel labels repository.
 #[derive(Debug, Clone)]

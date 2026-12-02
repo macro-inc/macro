@@ -1,0 +1,20 @@
+[package]
+edition = "2024"
+name = "channel_labels_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+inbound = ["entity_access/axum", "entity_access/inbound", "channel_labels_core/inbound"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+axum = { workspace = true }
+channel_labels_core = { workspace = true, default-features = false, features = ["inbound"] }
+entity_access = { workspace = true, default-features = false, features = ["ports", "axum", "inbound"] }
+macro_authorization = { workspace = true, default-features = false, features = ["axum"] }
+model_error_response = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v7"] }

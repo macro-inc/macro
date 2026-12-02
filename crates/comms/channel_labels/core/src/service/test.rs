@@ -5,11 +5,11 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::ChannelLabelsServiceImpl;
-use crate::domain::models::{
+use crate::models::{
     ChannelLabel, ChannelLabelRule, ChannelLabelsError, ChannelLabelsReceipt, ChannelLabelsScope,
     LabelWriteOutcome, NewChannelLabel, SetChannelLabelOutcome, SmartTagPreview,
 };
-use crate::domain::ports::{ChannelLabelsRepo, ChannelLabelsService};
+use crate::ports::{ChannelLabelsRepo, ChannelLabelsService};
 
 const USER_ID: &str = "macro|labels-user@macro.com";
 
@@ -585,7 +585,7 @@ async fn rules_can_be_edited_only_on_existing_smart_tags() {
 
 #[test]
 fn explicit_scope_requires_verified_team_membership() {
-    use crate::domain::models::ChannelLabelScopeSelection;
+    use crate::models::ChannelLabelScopeSelection;
     let actor = MacroUserIdStr::try_from(USER_ID.to_owned()).unwrap();
     assert!(matches!(
         ChannelLabelsReceipt::from_access(

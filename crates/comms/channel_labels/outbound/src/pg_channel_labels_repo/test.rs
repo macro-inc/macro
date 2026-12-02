@@ -4,8 +4,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::PgChannelLabelsRepo;
-use crate::domain::models::{ChannelLabelsScope, LabelWriteOutcome, SetChannelLabelOutcome};
-use crate::domain::ports::ChannelLabelsRepo;
+use channel_labels_core::models::{ChannelLabelsScope, LabelWriteOutcome, SetChannelLabelOutcome};
+use channel_labels_core::ports::ChannelLabelsRepo;
 
 mod team_channels;
 
@@ -106,7 +106,7 @@ async fn insert_channel_with_team(
     channel_id
 }
 
-fn written(outcome: LabelWriteOutcome) -> crate::domain::models::ChannelLabel {
+fn written(outcome: LabelWriteOutcome) -> channel_labels_core::models::ChannelLabel {
     match outcome {
         LabelWriteOutcome::Written(label) => label,
         other => panic!("expected a written label, got {other:?}"),
@@ -564,7 +564,7 @@ async fn create_with_invalid_channel_leaves_no_partial_label_or_moves(pool: PgPo
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn smart_tags_overlap_manual_groups_and_follow_channel_changes(pool: PgPool) {
-    use crate::domain::models::ChannelLabelRule;
+    use channel_labels_core::models::ChannelLabelRule;
     insert_user(&pool, USER_A).await;
     let scope = ChannelLabelsScope::User(MacroUserIdStr::try_from(USER_A.to_owned()).unwrap());
     let repo = PgChannelLabelsRepo::new(pool.clone());
@@ -659,7 +659,7 @@ async fn smart_tags_overlap_manual_groups_and_follow_channel_changes(pool: PgPoo
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn smart_preview_is_bounded_literal_and_respects_membership(pool: PgPool) {
-    use crate::domain::models::ChannelLabelRule;
+    use channel_labels_core::models::ChannelLabelRule;
     insert_user(&pool, USER_A).await;
     insert_user(&pool, USER_B).await;
     let team_id = insert_team(&pool, USER_A).await;
@@ -889,7 +889,7 @@ async fn transfer_rejects_hidden_and_ineligible_members_and_name_collisions(pool
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn sharing_smart_tag_rejects_personal_matches_outside_team(pool: PgPool) {
-    use crate::domain::models::ChannelLabelRule;
+    use channel_labels_core::models::ChannelLabelRule;
     insert_user(&pool, USER_A).await;
     insert_user(&pool, USER_B).await;
     let team_id = insert_team(&pool, USER_A).await;

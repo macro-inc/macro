@@ -24,6 +24,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`channel_bots/inbound`](channel_bots/inbound/AGENTS.md) (package `channel_bots_inbound`) | Part of `channel_bots`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`channel_bots/outbound`](channel_bots/outbound/AGENTS.md) (package `channel_bots_outbound`) | Part of `channel_bots`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`channel_labels`](channel_labels/AGENTS.md) | Part of Chat: shared or private named groups of chat channels shown in the Chat sidebar, following the standard hexagonal crate layout. |
+| [`channel_labels/core`](channel_labels/core/AGENTS.md) (package `channel_labels_core`) | Part of `channel_labels`: the domain: models, ports and services. No I/O. |
+| [`channel_labels/inbound`](channel_labels/inbound/AGENTS.md) (package `channel_labels_inbound`) | Part of `channel_labels`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`channel_labels/outbound`](channel_labels/outbound/AGENTS.md) (package `channel_labels_outbound`) | Part of `channel_labels`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`channels`](channels/AGENTS.md) | Part of Chat: paginated channel messages — threads, reactions, attachments, DMs, and the shared message store other domains discuss things on. |
 | [`channels/inbound`](channels/inbound/AGENTS.md) (package `channels_inbound`) | Part of `channels`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`channels/outbound`](channels/outbound/AGENTS.md) (package `channels_outbound`) | Part of `channels`: the outbound adapters behind the core's ports: storage, queues and external clients. |
