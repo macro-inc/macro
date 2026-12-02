@@ -119,6 +119,18 @@ impl SubRoutines for FakeRepo {
             .cloned())
     }
 
+    async fn record_spawning_run(&self, id: &Uuid, run: &Uuid) -> Result<()> {
+        let mut actions = self.actions.lock().unwrap();
+        if let Some(link) = actions
+            .iter_mut()
+            .find(|action| action.id == Some(*id))
+            .and_then(|action| action.sub_routine.as_mut())
+        {
+            link.created_by_run_id = *run;
+        }
+        Ok(())
+    }
+
     async fn detach(&self, id: &Uuid) -> Result<Option<ScheduledAction>> {
         let mut actions = self.actions.lock().unwrap();
         let stored = actions.iter_mut().find(|action| action.id == Some(*id));

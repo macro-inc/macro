@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE scheduled_action\n            SET created_by_run_id = $2\n            WHERE id = $1\n              AND parent_id IS NOT NULL\n              AND created_by_run_id IS DISTINCT FROM $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9693a6514e4e1c8f1af634615a6cd7f8f1a21b08a7ba76e1a4e50d7edf233893"
+}

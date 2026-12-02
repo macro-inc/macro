@@ -240,7 +240,7 @@ where
 
     async fn update_keyed(
         &self,
-        mut existing: ScheduledAction,
+        existing: ScheduledAction,
         mut input: ActionConfiguration,
         run: &RunningRun,
         respawn: Option<bool>,
@@ -251,15 +251,17 @@ where
         {
             input.trigger = trigger;
         }
-        // A spawn records its run, so that run's retry is known as one.
+        let mut updated = self.replace_one(existing, input, paused_by_parent).await?;
+        // A spawn records its run, so that run's retry is known as one. Its
+        // own write: a spawn that changes nothing else writes no revision.
         if respawn.is_some()
-            && let Some(link) = &mut existing.sub_routine
+            && let (Some(id), Some(link)) = (updated.id, &mut updated.sub_routine)
+            && link.created_by_run_id != run.run_id
         {
+            self.repo.record_spawning_run(&id, &run.run_id).await?;
             link.created_by_run_id = run.run_id;
         }
-        self.replace_one(existing, input, paused_by_parent)
-            .await
-            .map(SavedAction::Updated)
+        Ok(SavedAction::Updated(updated))
     }
 
     /// Make `parent`'s sub-routines follow it off or back on. Switching it

@@ -4805,7 +4805,7 @@
                 "items": {
                   "$ref": "#/components/schemas/CreatedRoutine"
                 },
-                "description": "The sub-routines this run created that still follow the routine."
+                "description": "The sub-routines this run created, or last spawned from a definition\nunder their key, that still follow the routine."
               }
             }
           }

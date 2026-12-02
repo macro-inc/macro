@@ -287,10 +287,6 @@ async fn update_row(
             run_visibility = $15,
             description = $16,
             paused_by_parent = $17,
-            -- A spawn records its run on the sub-routine; a detached routine
-            -- keeps none.
-            created_by_run_id = CASE WHEN parent_id IS NOT NULL
-                                     THEN COALESCE($18, created_by_run_id) END,
             updated_at = now()
         WHERE id = $12
           AND configuration_revision = $10::bigint - 1
@@ -332,7 +328,6 @@ async fn update_row(
             .sub_routine
             .as_ref()
             .is_some_and(|link| link.paused_by_parent),
-        action.sub_routine.as_ref().map(|link| link.created_by_run_id),
     )
     .fetch_optional(conn)
     .await?

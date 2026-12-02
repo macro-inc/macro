@@ -410,8 +410,9 @@ export class Routine extends MacroEntity<ScheduledActionResponse> {
   );
 
   /**
-   * The run that created this sub-routine, by the id its history record
-   * has once that run ends. `undefined` for a top-level routine.
+   * The run that created this sub-routine, or that last spawned it from a
+   * definition under its key, by the id its history record has once that
+   * run ends. `undefined` for a top-level routine.
    */
   readonly createdByRun: () => Promise<RoutineRun | undefined> =
     this.mappedField('sub_routine', (link): RoutineRun | undefined =>
@@ -684,7 +685,10 @@ export class RoutineExecution {
     readonly routine: Routine,
     /** Execution snapshot. */
     readonly record: import('../../../generated/scheduled-action/types.gen').ExecutionRecordResponse,
-    /** The sub-routines this run created that still follow the routine. */
+    /**
+     * The sub-routines this run created, or last spawned from a definition
+     * under their key, that still follow the routine.
+     */
     readonly created: Routine[] = [],
   ) {}
 

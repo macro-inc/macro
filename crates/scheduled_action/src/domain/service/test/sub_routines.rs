@@ -768,6 +768,74 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
 }
 
 #[tokio::test]
+async fn a_later_run_respawning_an_unchanged_sub_routine_is_recorded_as_its_spawner() {
+    let checker = Arc::new(crate::domain::code_check::test::Checker::default());
+    let (service, repo) = checking_service(checker);
+    let mut daily = check_replies();
+    daily["trigger"] = json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" });
+    let parent = service
+        .create_action(&user_principal(), defining(json!([daily])))
+        .await
+        .unwrap();
+    let spawn = || {
+        spawn_request(json!({ "subRoutine": "check_replies", "inputs": { "threadId": "t1" }, "key": "t1" }))
+    };
+    start_run_in(&repo, &parent, PARENT_RUN);
+    let SavedAction::Created(child) = service
+        .spawn_sub_routine(&user_principal(), spawn(), from_code(&parent))
+        .await
+        .unwrap()
+    else {
+        panic!("the first spawn creates");
+    };
+    let revision = child.configuration_revision;
+
+    // The later run asks for exactly what is there: no new revision, but the
+    // child now belongs to that run.
+    repo.running.lock().unwrap().clear();
+    start_run_in(&repo, &parent, LATER_RUN);
+    service
+        .spawn_sub_routine(&user_principal(), spawn(), from_code(&parent))
+        .await
+        .unwrap();
+    let stored = stored_in(&repo, child.id.unwrap());
+    assert_eq!(stored.configuration_revision, revision);
+    assert_eq!(
+        stored.sub_routine.as_ref().unwrap().created_by_run_id,
+        id(LATER_RUN)
+    );
+
+    let run = |run: &str, at: i64| ActionExecutionRecord {
+        id: Some(id(run)),
+        action_id: parent.id.unwrap(),
+        resource_id: None,
+        start_time: at_time(at),
+        end_time: at_time(at),
+        is_success: true,
+        result: serde_json::Value::Null,
+        created_at: at_time(at),
+    };
+    *repo.records.lock().unwrap() = vec![run(PARENT_RUN, 1), run(LATER_RUN, 2)];
+    let created: Vec<(Uuid, Vec<Uuid>)> = service
+        .get_execution_records(view_receipt(parent.id.unwrap()))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|run| {
+            let created = run.created.into_iter().map(|routine| routine.id).collect();
+            (run.record.id.unwrap(), created)
+        })
+        .collect();
+    assert_eq!(
+        created,
+        [
+            (id(PARENT_RUN), vec![]),
+            (id(LATER_RUN), vec![child.id.unwrap()]),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn a_spawn_names_what_it_got_wrong_and_only_a_run_may_spawn() {
     let checker = Arc::new(crate::domain::code_check::test::Checker::default());
     let (service, repo) = checking_service(checker);

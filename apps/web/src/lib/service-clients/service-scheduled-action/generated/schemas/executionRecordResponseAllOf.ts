@@ -8,6 +8,7 @@
 import type { CreatedRoutine } from './createdRoutine';
 
 export type ExecutionRecordResponseAllOf = {
-  /** The sub-routines this run created that still follow the routine. */
+  /** The sub-routines this run created, or last spawned from a definition
+under their key, that still follow the routine. */
   created?: CreatedRoutine[];
 };

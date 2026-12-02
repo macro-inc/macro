@@ -365,7 +365,9 @@ each run.
   the sub-routine through the same path: its name, description and look are
   the definition's, its trigger the definition's (`definition_trigger`: a
   `once` at the spawn's `at`, else `after_minutes` from now; a spawn
-  records its run in the child's `created_by_run_id`, so a keyed spawn from
+  records its run in the child's `created_by_run_id` (`record_spawning_run`,
+  its own write, so a spawn that changes nothing else still records it, and
+  run history lists the child under that run), so a keyed spawn from
   the run that last spawned it, a retried step, keeps its once firing,
   `retried_firing`, also when it lost the key to a racing create; a keyed
   inline create leaves the column alone)

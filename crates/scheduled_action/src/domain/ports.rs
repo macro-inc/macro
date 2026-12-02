@@ -243,6 +243,14 @@ pub trait SubRoutines: Send + Sync + 'static {
         key: &SubRoutineKey,
     ) -> impl Future<Output = Result<Option<ScheduledAction>>> + Send;
 
+    /// Record `run` as the run that last spawned sub-routine `id`, without
+    /// touching its configuration. Nothing for a routine with no parent.
+    fn record_spawning_run(
+        &self,
+        id: &Uuid,
+        run: &Uuid,
+    ) -> impl Future<Output = Result<()>> + Send;
+
     /// Make a sub-routine a top-level routine: it forgets its parent, the run
     /// that created it and its key. `None` when it has no parent.
     fn detach(&self, id: &Uuid) -> impl Future<Output = Result<Option<ScheduledAction>>> + Send;

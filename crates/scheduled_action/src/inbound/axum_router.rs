@@ -137,7 +137,8 @@ pub struct ListActionsQuery {
 pub struct ExecutionRecordResponse {
     #[serde(flatten)]
     pub record: ActionExecutionRecord,
-    /// The sub-routines this run created that still follow the routine.
+    /// The sub-routines this run created, or last spawned from a definition
+    /// under their key, that still follow the routine.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub created: Vec<CreatedRoutine>,
 }

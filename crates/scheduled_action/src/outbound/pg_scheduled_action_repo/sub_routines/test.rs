@@ -314,3 +314,32 @@ async fn a_sub_routine_created_off_with_its_parent_keeps_that_mark(pool: PgPool)
     assert!(!stored.enabled);
     assert!(stored.sub_routine.unwrap().paused_by_parent);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn recording_a_spawning_run_moves_only_a_sub_routines_run(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    let repo = test_repo(pool.clone());
+    let parent = repo
+        .create_action(sample_action(user_owner(USER_A), "parent"), None)
+        .await
+        .unwrap();
+    let child = repo
+        .create_action(child_of(&parent, "child", Some("thread")), None)
+        .await
+        .unwrap();
+    let later: Uuid = "0199a000-0000-7000-8000-000000000002".parse().unwrap();
+
+    repo.record_spawning_run(&child.id.unwrap(), &later)
+        .await
+        .unwrap();
+    // A routine without a parent has no run to move.
+    repo.record_spawning_run(&parent.id.unwrap(), &later)
+        .await
+        .unwrap();
+
+    let stored = repo.get_action(&child.id.unwrap()).await.unwrap().unwrap();
+    assert_eq!(stored.sub_routine.unwrap().created_by_run_id, later);
+    assert_eq!(stored.configuration_revision, child.configuration_revision);
+    let top = repo.get_action(&parent.id.unwrap()).await.unwrap().unwrap();
+    assert_eq!(top.sub_routine, None);
+}

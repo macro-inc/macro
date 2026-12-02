@@ -26,5 +26,5 @@ export default {
     one: 'The {{count}} routine it created will be deleted too.',
     other: 'The {{count}} routines it created will be deleted too.',
   },
-  runCreated: 'Created',
+  runCreated: 'Created or spawned again',
 };
