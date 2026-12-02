@@ -1116,6 +1116,24 @@ html:not([data-touch-device='true']) {
   }
 }
 
+/* Menu rows (context menus and dropdowns): on desktop the leading icon is
+   14px centred in a 16px slot, so it reads lighter than the label beside it
+   and labels stay aligned with checkbox rows. Touch keeps the caller's size. */
+@utility menu-row-icon {
+  &:where(html:not([data-touch-device="true"]) *) > svg:first-child {
+    width: 0.875rem;
+    height: 0.875rem;
+    margin-inline: 1px;
+  }
+  &:where(html:not([data-touch-device="true"]) *) > [data-copy-feedback-root]:first-child {
+    margin-inline: 1px;
+  }
+  &:where(html:not([data-touch-device="true"]) *) > [data-copy-feedback-root]:first-child > span > svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+}
+
 /* Shared menu appearance: a fine beveled edge and compact shadow on desktop,
    with the existing glass treatment on touch. */
 @utility menu-surface {

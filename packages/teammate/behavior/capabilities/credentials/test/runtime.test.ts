@@ -321,3 +321,42 @@ describe('socketConnect in the agent process', () => {
     ).rejects.toThrow('wss');
   });
 });
+
+describe('an unreachable host', () => {
+  test("is refused with its error's class on the span, never its message, for an Error or not", async () => {
+    for (const [thrown, expected] of [
+      [new TypeError(`fetch failed for ${token}`), 'TypeError'],
+      ['a bare string', 'string'],
+    ] as const) {
+      const spanned: Record<string, string | number | boolean> = {};
+      const used = runtime({
+        fetchCredential: async () => pinnedToSlack,
+        follow: () => undefined,
+        send: async () => {
+          throw thrown;
+        },
+        openSocket: () => {
+          throw new Error('no socket here');
+        },
+        clock: fixedClock('2026-12-01T12:00:00Z'),
+        trace: (_name, run) =>
+          run({
+            set: (name, value) => {
+              spanned[name] = value;
+            },
+            traceparent: () => undefined,
+          }),
+        log: () => undefined,
+      });
+
+      await expect(
+        used.request({
+          credential: { item, field: 'secret' },
+          url: 'https://slack.com/api/auth.test',
+        })
+      ).rejects.toThrow("slack.com couldn't be reached");
+      expect(spanned['credentials.error']).toBe(expected);
+      expect(JSON.stringify(spanned)).not.toContain(token);
+    }
+  });
+});

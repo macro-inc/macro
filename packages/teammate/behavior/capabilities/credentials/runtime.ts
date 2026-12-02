@@ -10,6 +10,7 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import type { SecretSelector, VaultRefusalCode } from '@macro-inc/sdk';
 import { match } from 'ts-pattern';
 import type { Trace } from '../../agent/trace.ts';
+import { errorClass } from '../../context/log.ts';
 import type { ItemKind, SecretFieldName } from '../../contracts.ts';
 import { maskSecrets, maskSecretsIn } from '../../redaction/index.ts';
 import { cacheMs, request as limits } from './config.ts';
@@ -150,13 +151,16 @@ export type CredentialsLogEntry =
       readonly error: string;
     };
 
+/** The methods a request with a credential can use. */
+export type HttpMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
 /** A request a script makes with a credential. */
 export type HttpRequest = {
   readonly credential: Credential;
   /** An https URL on one of the item's pinned hosts (or, on first use, the host it pins). */
   readonly url: string;
   /** GET unless given; POST when `json` or `body` is given and this isn't. */
-  readonly method?: string;
+  readonly method?: HttpMethod;
   readonly headers?: Readonly<Record<string, string>>;
   /** Sent as JSON, with `content-type: application/json`. */
   readonly json?: unknown;
@@ -554,9 +558,7 @@ export const runtime = (ports: RuntimePorts) => {
         span.set('credentials.first_bind', held.firstBind);
 
         const hasBody = input.json !== undefined || input.body !== undefined;
-        const method = (
-          input.method ?? (hasBody ? 'POST' : 'GET')
-        ).toUpperCase();
+        const method: HttpMethod = input.method ?? (hasBody ? 'POST' : 'GET');
         span.set('credentials.method', method);
         const headers = withCredential(
           input.headers ?? {},
@@ -581,10 +583,7 @@ export const runtime = (ports: RuntimePorts) => {
           )
           // Its error class goes on the span: the message could quote the URL.
           .catch((error: unknown) => {
-            span.set(
-              'credentials.error',
-              error instanceof Error ? error.name : typeof error
-            );
+            span.set('credentials.error', errorClass(error));
             return undefined;
           });
         if (response === undefined) {

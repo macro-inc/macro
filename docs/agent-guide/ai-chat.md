@@ -2404,6 +2404,15 @@ so a session that has already resumed stays active. Verify that a transient hist
 read failure retries automatically while live messages continue, and that closing
 the chat cancels pending retries.
 
+A turn starting or ending does not refetch the log: its update carries
+`logLive`, and its frames arrive over the live follow. Only an update without it
+(crash recovery) rereads the durable log. While a reply streams, the cached log
+is written once the follow has been quiet for five seconds, the fold reports each
+changed message once per run, and the reply's markdown re-renders only its last
+section (`StaticMarkdown`'s `sections`). To check, open a long session beside a
+channel, start a long reply, and type in the channel two minutes in: keystrokes
+should not stall each time a run lands (about every 1.5 s).
+
 When a session reconnects using ACP load, the last committed conversation stays
 visible while history is reconstructed. A successful load replaces the transcript
 once, including prompts, thoughts, and tool results; it does not append another
