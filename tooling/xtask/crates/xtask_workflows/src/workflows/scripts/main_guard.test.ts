@@ -501,8 +501,9 @@ case "$1 $2" in
   "pr comment") cat >> ${bin}/comments ;;
   "pr view") cut -d' ' -f2 ${bin}/open ;;
   "api repos/owner/repo/issues/7/labels") if [ "$3" = -f ]; then echo run-ci > ${bin}/labels; else cat ${bin}/labels 2>/dev/null || true; fi ;;
+  "api -X") rm -f ${bin}/labels; exit 1 ;; # PR CI took the label off first: 404
+  "api --paginate") case "$3" in */labels) cat ${bin}/labels 2>/dev/null || true ;; *) cat ${bin}/comments 2>/dev/null || true ;; esac ;;
   "api repos/owner/repo/commits/"*) echo ${associated} ;;
-  "api --paginate") cat ${bin}/comments 2>/dev/null || true ;;
 esac
 `,
     { mode: 0o755 },
@@ -585,7 +586,7 @@ test('the jobs leave a commit the report job pushes onto main, with one pull req
     calls,
     /^pr create --base main --head main-guard\/revert-\w{10} --title revert: feat: break it \(#4\) --body-file \S+$/m,
   );
-  // The first run labels it; the re-run takes the label off and adds it again.
+  // The first run labels it; the re-run takes the label off (PR CI beat it to it) and adds it again.
   assert.equal(calls.match(/^api repos\/owner\/repo\/issues\/7\/labels -f labels\[\]=run-ci$/gm)?.length, 2, calls);
   assert.equal(calls.match(/^api -X DELETE repos\/owner\/repo\/issues\/7\/labels\/run-ci$/gm)?.length, 1, calls);
   assert.equal(calls.match(/^pr comment 4 --body-file -$/gm)?.length, 1, calls);
@@ -714,6 +715,12 @@ test('a proposal that names no branch, or a branch for no proposal, publishes no
   const run = report(missing.remote, missing.guard, bin);
   assert.equal(run.status, 1, run.stderr);
   assert.match(run.stdout, /The web suite's proposal could not be read/);
+  // An outcome propose never writes is unreadable too.
+  const unknown = runJobs();
+  writeFileSync(join(unknown.out, 'outcome'), 'revertt');
+  const third = report(unknown.remote, unknown.guard, fakeGh());
+  assert.equal(third.status, 1, third.stderr);
+  assert.match(third.stdout, /The web suite's proposal could not be read/);
   // Any other outcome publishes nothing, whatever branch files it carries.
   const recovered = runJobs();
   writeFileSync(join(recovered.out, 'outcome'), 'recovered');

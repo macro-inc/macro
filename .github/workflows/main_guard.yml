@@ -6620,9 +6620,16 @@ jobs:
               echo "the pull request for $branch is at another commit" >&2
               return 1
             }
-            labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" --jq '.[].name')
+            labels=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$number/labels" --jq '.[].name')
             if grep -qxF run-ci <<<"$labels"; then
-              gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$number/labels/run-ci" >/dev/null
+              # PR CI takes the label off as it starts, so it may be gone already.
+              if ! gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$number/labels/run-ci" >/dev/null; then
+                labels=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$number/labels" --jq '.[].name')
+                if grep -qxF run-ci <<<"$labels"; then
+                  echo "could not take the old run-ci label off $url" >&2
+                  return 1
+                fi
+              fi
             fi
             gh api "repos/$GITHUB_REPOSITORY/issues/$number/labels" -f 'labels[]=run-ci' >/dev/null
             echo "$url"
@@ -6669,7 +6676,7 @@ jobs:
               case "$outcome" in
                 fix | revert) required="message.md culprit branch onto title body.md change.patch" ;;
                 recovered | unresolved | conflict) required="message.md culprit" ;;
-                *) required=outcome ;;
+                *) outcome="" required="" ;;
               esac
               for file in $required; do
                 [ -f "$dir/$file" ] || outcome=""
