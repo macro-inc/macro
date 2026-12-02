@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AgentConversationEntity } from '../../core/recent-conversations';
 import { ArchivedConversations } from './archived-conversations';
@@ -30,10 +31,11 @@ vi.mock(
 
 afterEach(cleanup);
 
-const renderArchived = (conversations: AgentConversationEntity[] = []) =>
+const renderArchived = (initial: AgentConversationEntity[] = []) => {
+  const [conversations, setConversations] = createSignal(initial);
   render(() => (
     <ArchivedConversations
-      conversations={conversations}
+      conversations={conversations()}
       ownerId="me"
       sort="updated"
       loading={false}
@@ -52,6 +54,8 @@ const renderArchived = (conversations: AgentConversationEntity[] = []) =>
       }}
     />
   ));
+  return { setConversations };
+};
 
 it('keeps one Archived heading inside the list content padding', () => {
   renderArchived();
@@ -91,4 +95,18 @@ it('falls back to the first row when the row the menu came from is gone', () => 
   menuLists.at(-1)?.restoreFocus?.('deleted');
 
   expect(document.activeElement).toBe(first);
+});
+
+it('keeps the keyboard on the list once its last row is gone', () => {
+  const { setConversations } = renderArchived([
+    { type: 'chat', id: 'spruce', name: 'Spruce plan', ownerId: 'me' },
+  ]);
+  const list = menuLists.at(-1);
+
+  setConversations([]);
+  list?.restoreFocus?.('spruce');
+
+  expect(document.activeElement).toBe(
+    screen.getByRole('region', { name: 'Archived' })
+  );
 });

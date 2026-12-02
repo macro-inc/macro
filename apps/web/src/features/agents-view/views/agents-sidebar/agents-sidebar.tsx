@@ -203,7 +203,8 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
           ref={(element) => {
             rowsRoot = element;
           }}
-          class="gap-2 overflow-hidden pt-2"
+          tabIndex={-1}
+          class="gap-2 overflow-hidden pt-2 outline-none"
           style={{ '--pinned-section-cap': pinnedSectionCap() }}
         >
           <Show when={listState.waiting().length > 0}>

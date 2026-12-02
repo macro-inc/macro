@@ -87,7 +87,8 @@ export function ArchivedConversations(props: {
     <MaybeSoupEntityActionDrawerManager>
       <section
         ref={root}
-        class="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-6 py-4"
+        tabIndex={-1}
+        class="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-6 py-4 outline-none"
         aria-label={t('viewMenus.archived')}
         onScroll={onScroll}
       >
