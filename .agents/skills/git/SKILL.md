@@ -187,10 +187,12 @@ gh api -X DELETE repos/macro-inc/macro/issues/<pr>/labels/run-ci   # if still on
 gh api repos/macro-inc/macro/issues/<pr>/labels -f "labels[]=run-ci"
 ```
 
-A new run cancels the PR's previous one. In a native stack, keep each member
-on its parent and label each one; GitHub refuses to retarget them, so if the
-gate is never requested, report that rather than unstacking. A non-native
-stacked PR whose label starts nothing can target `main` for the run
+A new PR can take `--label run-ci` on `gh pr create`. A new run cancels the
+PR's previous one; draft PRs run too, and other labels never start or cancel
+CI. In a native stack, keep each member on its parent and label each one;
+GitHub refuses to retarget them, so if the gate is never requested, report
+that rather than unstacking. A non-native stacked PR whose label starts
+nothing can target `main` for the run
 (`gh api -X PATCH repos/macro-inc/macro/pulls/<pr> -f base=main`): wait for
 `MERGEABLE`, re-add the label, set the base back once `CI gate` reports, and
 don't merge it while its base is `main`. The test suites aren't in `PR CI`
@@ -212,6 +214,10 @@ loop. To read the state once, use the `CI gate` row of `gh pr checks <pr>`.
 | fail, `Failed: <jobs>` | Read `gh run view <run-id> --log-failed`, fix, push, run again |
 | fail, `The PR moved on ...` / `The merge commit did not include ...` | Labelled too soon after a push: add the label again |
 | fail, `PR CI can't start` or missing | The PR conflicts with `main` (or predates `PR CI`): merge `main` in, push, add the label |
+
+GitHub builds `PR CI` from the PR's merge commit with `main`, rebuilt on a push
+but not when `main` moves, and runs nothing on a conflicting PR: re-adding the
+label without merging `main` in does nothing.
 
 **Failures.** Fix every failure the branch caused and run again. For an
 unrelated one (a flaky job), note the job and error in the PR body, rerun only
