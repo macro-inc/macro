@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE computer_screen_driver_leases\n            SET expires_at = clock_timestamp() + make_interval(secs => $3)\n            WHERE computer_id = $1 AND session_id = $2 AND expires_at > clock_timestamp()\n            RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, agent_frozen, started_at, expires_at\n            ",
+  "query": "\n                    DELETE FROM computer_screen_driver_leases\n                    WHERE computer_id = $1 AND expires_at <= clock_timestamp()\n                    RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, started_at, expires_at\n                    ",
   "describe": {
     "columns": [
       {
@@ -30,25 +30,18 @@
       },
       {
         "ordinal": 5,
-        "name": "agent_frozen",
-        "type_info": "Bool"
-      },
-      {
-        "ordinal": 6,
         "name": "started_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 7,
+        "ordinal": 6,
         "name": "expires_at",
         "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid",
-        "Float8"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -58,9 +51,8 @@
       true,
       true,
       false,
-      false,
       false
     ]
   },
-  "hash": "9bba6a0c28c71fa97a259bc82755f9303ccad772d7c63131e9fb591f397bd62b"
+  "hash": "df68e3d6242084390609d68d4819bbed047f132e2200bc8aa2b089b33a1d1ba4"
 }

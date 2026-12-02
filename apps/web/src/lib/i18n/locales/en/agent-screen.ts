@@ -17,11 +17,7 @@ export default {
   youAreDrivingElsewhere: 'You’re driving in another tab',
   takeOverHere: 'Take over here',
   someoneIsDriving: '{{name}} is driving',
-  agentWaitsWhileYouDrive: 'You’re driving · {{name}} waits to use the computer',
-  agentWaitsWhileYouDriveShort: 'You’re driving',
-  agentWaits: '{{name}} waits to use the computer',
-  agentPausedWhileYouDrive: '{{name}} is paused while you drive',
-  agentPaused: '{{name}} is paused',
+  agentPaused: '{{name}} is paused · tools held',
   agentStillWorking: '{{name}} isn’t paused and keeps working',
 
   takeOver: 'Take over',

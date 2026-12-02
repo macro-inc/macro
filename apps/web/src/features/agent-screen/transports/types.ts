@@ -38,12 +38,6 @@ export type ScreenState = {
   driver: ScreenDriver | null;
   agentHeld: boolean;
   /**
-   * The held agent is frozen whole: its runtime can't pause only its
-   * computer use. False when it keeps running and only waits to use the
-   * computer. Older harnesses always froze it, and don't send it.
-   */
-  agentFrozen: boolean;
-  /**
    * The computer was hibernated and is being woken: no frames yet. Sent only
    * when waking takes over 300 ms, then `false` before media starts.
    */

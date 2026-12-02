@@ -133,11 +133,7 @@ enum ServerMessage<'a> {
         /// Whether this socket holds the lease: false while the same user
         /// drives from another tab.
         driving_here: bool,
-        /// An agent is held while someone drives: it stays off the computer.
         agent_held: bool,
-        /// That agent is frozen whole (its runtime can't pause only its
-        /// computer use); false when it keeps running off the computer.
-        agent_frozen: bool,
         surface: Surface,
         transport: Transport,
         viewers: u32,
@@ -638,8 +634,6 @@ impl Connection {
                 }),
                 driving_here: drives_here(lease, self.session),
                 agent_held: lease.is_some_and(|lease| lease.agent_user_id.is_some()),
-                agent_frozen: lease
-                    .is_some_and(|lease| lease.agent_user_id.is_some() && lease.agent_frozen),
                 surface,
                 transport: self.grant.transport,
                 viewers: self.deps.viewers.count(self.grant.computer_id),

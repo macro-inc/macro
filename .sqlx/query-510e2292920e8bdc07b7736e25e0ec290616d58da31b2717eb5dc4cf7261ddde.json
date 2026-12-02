@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT computer_id, session_id, user_id, driver_name, agent_user_id, agent_frozen, started_at, expires_at\n            FROM computer_screen_driver_leases\n            WHERE computer_id = $1\n            ",
+  "query": "\n                    DELETE FROM computer_screen_driver_leases\n                    WHERE computer_id = $1 AND session_id = $2\n                    RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, started_at, expires_at\n                    ",
   "describe": {
     "columns": [
       {
@@ -30,22 +30,18 @@
       },
       {
         "ordinal": 5,
-        "name": "agent_frozen",
-        "type_info": "Bool"
-      },
-      {
-        "ordinal": 6,
         "name": "started_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 7,
+        "ordinal": 6,
         "name": "expires_at",
         "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
@@ -56,9 +52,8 @@
       true,
       true,
       false,
-      false,
       false
     ]
   },
-  "hash": "1f20f07218c1a11cf05ea60d9acb903a35d1db8ce42ecf5c2441b67ad81c1b1e"
+  "hash": "510e2292920e8bdc07b7736e25e0ec290616d58da31b2717eb5dc4cf7261ddde"
 }

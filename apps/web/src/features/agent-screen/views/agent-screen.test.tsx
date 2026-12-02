@@ -60,7 +60,6 @@ function state(drivingHere: boolean): ScreenState {
   return {
     driver: ALICE,
     agentHeld: true,
-    agentFrozen: true,
     waking: false,
     transport: 'vnc',
     viewers: 1,
@@ -423,8 +422,8 @@ describe('what the viewer says the agent does while someone drives', () => {
     ['desktop', AgentScreen],
     ['phone', MobileAgentScreen],
   ])(
-    '%s: waits to use the computer when held, paused only when the server froze it',
-    async (device, View) => {
+    '%s: paused only when the server holds the agent',
+    async (_device, View) => {
       vi.useFakeTimers();
       const connections: Connection[] = [];
       const { unmount } = renderView(View, connections);
@@ -436,23 +435,8 @@ describe('what the viewer says the agent does while someone drives', () => {
         screen.getByText(/Scout isn’t paused and keeps working/)
       ).toBeTruthy();
 
-      connections[0].handlers.onState({
-        ...state(true),
-        agentHeld: true,
-        agentFrozen: false,
-      });
-      expect(screen.queryByText(/is paused/)).toBeNull();
-      if (device === 'desktop')
-        expect(
-          screen.getByText('You’re driving · Scout waits to use the computer')
-        ).toBeTruthy();
-
-      connections[0].handlers.onState({
-        ...state(true),
-        agentHeld: true,
-        agentFrozen: true,
-      });
-      expect(screen.getByText(/Scout is paused while you drive/)).toBeTruthy();
+      connections[0].handlers.onState({ ...state(true), agentHeld: true });
+      expect(screen.getByText(/Scout is paused · tools held/)).toBeTruthy();
       unmount();
     }
   );
@@ -642,7 +626,6 @@ describe('a drive the agent takes back, as captured on a real computer', () => {
     leaseId: null,
     drivingHere: false,
     agentHeld: false,
-    agentFrozen: true,
     transport: 'vnc' as const,
     viewers: 1,
     waking: false,
@@ -652,7 +635,6 @@ describe('a drive the agent takes back, as captured on a real computer', () => {
     leaseId: 'lease-1',
     drivingHere: true,
     agentHeld: true,
-    agentFrozen: true,
     transport: 'vnc' as const,
     viewers: 1,
     waking: false,

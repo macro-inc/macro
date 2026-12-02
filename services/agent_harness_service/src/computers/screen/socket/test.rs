@@ -48,7 +48,6 @@ fn the_state_says_whether_the_computer_is_waking() {
         lease_id: None,
         driving_here: false,
         agent_held: false,
-        agent_frozen: false,
         surface: Surface::Desktop,
         transport: Transport::Vnc,
         viewers: 1,
@@ -63,7 +62,6 @@ fn the_state_says_whether_the_computer_is_waking() {
             "leaseId": null,
             "drivingHere": false,
             "agentHeld": false,
-            "agentFrozen": false,
             "surface": "desktop",
             "transport": "vnc",
             "viewers": 1,
@@ -151,7 +149,6 @@ fn lease_of(user: &str, session: SessionId) -> Lease {
             name: Some("Alice".to_owned()),
         },
         agent_user_id: None,
-        agent_frozen: true,
         started_at: chrono::Utc::now(),
         expires_at: chrono::Utc::now(),
     }
@@ -626,8 +623,6 @@ mod over_the_wire {
         let driving = control_of(&mut client, "state").await;
         assert_eq!(driving["drivingHere"], true);
         assert_eq!(driving["agentHeld"], true);
-        // No guest to tell (no fleet here): held the old way, frozen.
-        assert_eq!(driving["agentFrozen"], true);
 
         send(
             &mut client,

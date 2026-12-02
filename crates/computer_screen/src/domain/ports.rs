@@ -12,8 +12,8 @@ use uuid::Uuid;
 
 use super::models::{
     Access, AgentNotPaused, DriveEnd, DriveId, EndReason, Lease, Mode, NoticeClaim, OwedThaw,
-    Paused, PendingNotice, Person, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver,
-    ThawFailed, ThawSettled, Thawed,
+    PendingNotice, Person, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver, ThawFailed,
+    ThawSettled, Thawed,
 };
 
 /// The SHA-256 of a ticket secret: all storage ever sees of it.
@@ -84,15 +84,6 @@ pub trait ScreenRepo: Send + Sync + 'static {
         &self,
         computer: ComputerId,
         release: Release,
-    ) -> impl Future<Output = Result<Option<Lease>, Self::Err>> + Send;
-
-    /// Record that `computer`'s drive that started at `started_at` pauses
-    /// only the agent's computer use (it isn't frozen). `None` when that
-    /// drive is no longer the lease.
-    fn pauses_computer_use(
-        &self,
-        computer: ComputerId,
-        started_at: DateTime<Utc>,
     ) -> impl Future<Output = Result<Option<Lease>, Self::Err>> + Send;
 
     /// The computer's lease, expired or not.
@@ -243,8 +234,7 @@ pub trait DriverSignal: Send + Sync + 'static {
     /// be, is frozen for that drive; [`AgentNotPaused`] says neither took. A
     /// computer with no agent running has nothing to pause. A frozen agent
     /// is thawed by the guest on its own unless [`Self::renewed`] keeps it.
-    fn driving(&self, lease: &Lease)
-    -> impl Future<Output = Result<Paused, AgentNotPaused>> + Send;
+    fn driving(&self, lease: &Lease) -> impl Future<Output = Result<(), AgentNotPaused>> + Send;
 
     /// The drive goes on: keep a frozen agent frozen (off the caller's path).
     fn renewed(&self, lease: &Lease) -> impl Future<Output = ()> + Send;

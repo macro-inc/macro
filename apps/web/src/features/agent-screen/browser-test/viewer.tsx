@@ -28,8 +28,7 @@ import type { AgentScreenModel } from '../views/shared/agent-screen-model';
  * draws a white guest desktop. `?view=desktop|phone|popout`,
  * `?state=watch|drive|other|reconnect|toomany|stopped|asleep` (see
  * `capabilities`),
- * `?width=<px>` for the desktop split, `?theme=dark`, `?frozen` (the agent
- * was frozen whole: an older runtime).
+ * `?width=<px>` for the desktop split, `?theme=dark`.
  */
 const params = new URLSearchParams(location.search);
 document.documentElement.dataset.themeLight = String(
@@ -54,8 +53,6 @@ function serverState(): ScreenState {
           ? { name: 'Sam', isYou: false }
           : null,
     agentHeld: scenario !== 'other',
-    // An agent whose runtime is too old to pause only its computer use.
-    agentFrozen: params.has('frozen'),
     waking: false,
     transport: 'vnc',
     viewers: 1,
@@ -142,7 +139,6 @@ const capabilities: ScreenCapabilities = {
                 ...serverState(),
                 driver: null,
                 agentHeld: false,
-                agentFrozen: false,
                 drivingHere: false,
                 leaseId: null,
               })

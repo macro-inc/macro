@@ -24,7 +24,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use computer_screen::domain::models::{AgentNotPaused, DriveId, Lease, Paused, ThawFailed, Thawed};
+use computer_screen::domain::models::{AgentNotPaused, DriveId, Lease, ThawFailed, Thawed};
 use computer_screen::domain::ports::DriverSignal;
 use futures::StreamExt as _;
 use harness_id::HarnessId;
@@ -538,17 +538,17 @@ async fn keep_frozen(
 }
 
 impl DriverSignal for GuestFiles {
-    async fn driving(&self, lease: &Lease) -> Result<Paused, AgentNotPaused> {
+    async fn driving(&self, lease: &Lease) -> Result<(), AgentNotPaused> {
         let computer = lease.computer_id;
         let Some(guest) = &self.guest else {
-            return Ok(Paused::Frozen);
+            return Ok(());
         };
         let span = tracing::info_span!("computer.screen.tell", computer.id = %computer, screen.told = tracing::field::Empty);
         let told = tell(guest.exec.as_ref(), lease).instrument(span).await;
         // An agent that keeps the gate pauses only its own computer use; any
         // other is frozen whole, as before.
         if told == Told::Gated {
-            return Ok(Paused::ComputerUse);
+            return Ok(());
         }
         let span = tracing::info_span!("computer.screen.freeze", computer.id = %computer, screen.pause = tracing::field::Empty);
         match ask_pause(guest.exec.as_ref(), computer, "freeze", &lease.drive_id())
@@ -563,7 +563,7 @@ impl DriverSignal for GuestFiles {
                         record: drive_record(lease, None),
                     });
                 }
-                Ok(Paused::Frozen)
+                Ok(())
             }
             PauseAnswer::Running
             | PauseAnswer::Superseded
