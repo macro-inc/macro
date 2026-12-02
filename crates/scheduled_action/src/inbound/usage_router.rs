@@ -77,7 +77,7 @@ where
         .with_state(state)
 }
 
-/// The runs to read, at most 100.
+/// The runs to read, at most 100 distinct ids; a repeated id is read once.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RunUsageRequest {
@@ -93,7 +93,7 @@ pub struct RunUsageRequest {
     params(("id" = String, Path, description = "ID of the routine")),
     request_body = RunUsageRequest,
     responses(
-        (status = 200, body = Vec<RunUsage>, description = "Each run asked for, in order"),
+        (status = 200, body = Vec<RunUsage>, description = "Each distinct run asked for, in the order first asked"),
         (status = 400, body = String),
         (status = 401, body = String, description = "Not signed in, or not the routine's owner"),
         (status = 404, body = String, description = "No such routine"),
@@ -181,8 +181,8 @@ where
     ))
 }
 
-/// The routines to read, at most 50, and since when: no earlier than 31
-/// days ago.
+/// The routines to read, at most 50 distinct ids, and since when: no
+/// earlier than 31 days ago.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RoutinesUsageRequest {

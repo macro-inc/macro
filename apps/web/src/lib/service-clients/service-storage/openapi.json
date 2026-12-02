@@ -31404,7 +31404,7 @@
     "/time/timer/start": {
       "post": {
         "tags": ["time_tracking"],
-        "summary": "Start timing a task. A timer running on another task stops and is saved in\nthe same call, unless it ran past the limit (`timer_over_limit`).",
+        "summary": "Start timing a task. A timer running on another task stops and is saved in\nthe same call, or is dropped when it ran under half a minute, unless it ran\npast the limit (`timer_over_limit`).",
         "operationId": "start_timer",
         "requestBody": {
           "content": {
@@ -31503,7 +31503,7 @@
     "/time/timer/stop": {
       "post": {
         "tags": ["time_tracking"],
-        "summary": "Stop the caller's timer and save its entry. A timer past the limit needs\n`endedAt` or `logAll`. Stopping a timer that already stopped returns its\nentry; one that was discarded returns `logged: null`.",
+        "summary": "Stop the caller's timer and save its entry; one that ran under half a minute\nsaves none. A timer past the limit needs `endedAt` or `logAll`. Stopping a\ntimer that already stopped returns its entry; one that was discarded returns\n`logged: null`.",
         "operationId": "stop_timer",
         "requestBody": {
           "content": {
@@ -68534,7 +68534,7 @@
               },
               {
                 "$ref": "#/components/schemas/LoggedTime",
-                "description": "The previous timer's saved entry, when starting stopped one."
+                "description": "The previous timer's saved entry, when starting stopped one that ran half a minute or more."
               }
             ]
           },
@@ -68606,7 +68606,7 @@
       },
       "StoppedTimer": {
         "type": "object",
-        "description": "The entry a stop saved, or none when the timer was discarded.",
+        "description": "The entry a stop saved; none when the timer was discarded or ran under half a minute.",
         "properties": {
           "logged": {
             "oneOf": [

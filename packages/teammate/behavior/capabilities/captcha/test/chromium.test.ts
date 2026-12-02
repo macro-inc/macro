@@ -8,7 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
-import { passthrough } from '../../../agent/claude.ts';
+import type { Trace } from '../../../agent/claude.ts';
 import { targetIdOf, withCurrentPage, withTargetPage } from '../page.ts';
 import { solveOnPage } from '../solve.ts';
 import { recaptchaTestKey, startFixture, turnstileTestKey } from './fixture.ts';
@@ -47,6 +47,30 @@ const open = (path: string) =>
     await page.goto(`${fixture.origin}${path}`);
   });
 
+/** The attributes each `captcha.apply` span was given, in order. */
+const applied: Record<string, string | number | boolean>[] = [];
+const trace: Trace = (name, run) => {
+  const attributes: Record<string, string | number | boolean> = {};
+  if (name === 'captcha.apply') applied.push(attributes);
+  return run({
+    set: (key, value) => {
+      attributes[key] = value;
+    },
+    traceparent: () => undefined,
+  });
+};
+
+/** Opens `path` with any request off the fixture's origin answered locally (a stand-in reCAPTCHA frame). */
+const openOffline = (path: string) =>
+  withCurrentPage(endpoint, async (page) => {
+    await page.route(
+      (url) => url.origin !== fixture.origin,
+      (route) =>
+        route.fulfill({ contentType: 'text/html', body: '<div>anchor</div>' })
+    );
+    await page.goto(`${fixture.origin}${path}`);
+  });
+
 const needs = {
   withPage: <Value>(use: Parameters<typeof withCurrentPage<Value>>[1]) =>
     withCurrentPage(endpoint, use),
@@ -56,7 +80,7 @@ const needs = {
   ) => withTargetPage(endpoint, targetId, use),
   relay: { url: fixture.origin, token: 'relay-capability' },
   fetch: (request: Request) => fetch(request),
-  trace: passthrough,
+  trace,
   ownerDriving: () => Promise.resolve(ownerHasTakenOver),
 };
 
@@ -176,6 +200,50 @@ test.skipIf(!available)(
       response: token,
       wrongCallback: undefined,
       continueDisabled: false,
+    });
+  }
+);
+
+test.skipIf(!available)(
+  'an Enterprise widget rendered from script, found by its frame, gets its callback, which reads enterprise.getResponse',
+  async () => {
+    await openOffline('/recaptcha-enterprise-signup');
+    const outcome = await solveOnPage(needs, {
+      solveId: 'solve-enterprise-signup',
+      runId: 'run-1',
+    });
+    expect(outcome).toEqual({ outcome: 'injected' });
+    expect(fixture.seen.at(-1)?.body).toMatchObject({
+      challenge: { kind: 'recaptchaV2', enterprise: true },
+    });
+    const seen = await withCurrentPage(endpoint, (page) =>
+      page.evaluate(() => {
+        const { document } = globalThis as unknown as {
+          document: {
+            body: { dataset: Record<string, string> };
+            getElementById: (id: string) => { disabled: boolean } | null;
+          };
+        };
+        const { dataset } = document.body;
+        return {
+          calls: dataset.calls,
+          response: dataset.response,
+          continueDisabled: document.getElementById('continue')?.disabled,
+        };
+      })
+    );
+    expect(seen).toEqual({
+      calls: '1',
+      response: token,
+      continueDisabled: false,
+    });
+    expect(applied.at(-1)).toEqual({
+      'captcha.enterprise': true,
+      'captcha.fields_filled': 1,
+      'captcha.callback': 'ran',
+      'captcha.callback_from': 'config',
+      'captcha.callbacks_found': 1,
+      'captcha.execute_answered': false,
     });
   }
 );

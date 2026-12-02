@@ -30,7 +30,7 @@ function optionId(dayOffset: number, value: string) {
   return `${dayOffset}|${value}`;
 }
 
-function timeValue(minutesOfDay: number) {
+export function timeValue(minutesOfDay: number) {
   const hour = Math.floor(minutesOfDay / minutesInHour);
   const minute = minutesOfDay % minutesInHour;
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
