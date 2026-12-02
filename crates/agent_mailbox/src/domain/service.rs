@@ -138,7 +138,7 @@ where
     /// mailbox is recorded as soon as it exists, so a release from then on
     /// deletes it; the row is ready once the hourly cap is set. A step that
     /// fails is retried by the next call.
-    #[tracing::instrument(name = "agent_mailbox.ensure", skip_all, fields(agent_mailbox.created), err)]
+    #[tracing::instrument(name = "agent_mailbox.ensure", skip_all, fields(agent_mailbox.created, agent_mailbox.teammates_off), err)]
     async fn ensure(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -154,7 +154,9 @@ where
             .ok_or(AgentMailboxError::NotAnAgent)?;
         // With agent teammates off for its creator, the agent has no mailbox,
         // as it has no brain or repository: answered like any non-agent.
+        // Its rollout span (a child of this one) names the agent and why.
         if !self.rollout.enabled(agent).await {
+            tracing::Span::current().record("agent_mailbox.teammates_off", true);
             tracing::warn!("agent teammates are off for this agent (its creator's rollout)");
             return Err(AgentMailboxError::NotAnAgent);
         }
