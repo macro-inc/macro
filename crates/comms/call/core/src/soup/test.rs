@@ -8,7 +8,7 @@ use uuid::Uuid;
 fn record_with_participants(user_ids: &[&str]) -> CallRecord {
     let now = Utc::now();
     CallRecord {
-        discussion: call_core::models::CallDiscussion::CallChat {
+        discussion: crate::models::CallDiscussion::CallChat {
             call_id: uuid::Uuid::nil(),
         },
         call_id: Uuid::now_v7(),
@@ -176,8 +176,8 @@ fn soup_call_record_for_user_summary_none_when_record_has_none() {
 fn standalone_call_retains_guest_name_and_has_no_channel() {
     let mut record = record_with_participants(&[]);
     record.channel_id = None;
-    let guest_id = call_core::meetings::GuestId::generate();
-    record.guests = vec![call_core::models::CallRecordGuest {
+    let guest_id = crate::meetings::GuestId::generate();
+    record.guests = vec![crate::models::CallRecordGuest {
         id: guest_id,
         display_name: "Alex".to_string(),
         joined_at: Utc::now(),

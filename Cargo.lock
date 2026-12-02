@@ -23885,7 +23885,7 @@ dependencies = [
  "email",
  "entity_access_core",
  "entity_kind",
- "favorites",
+ "favorites_core",
  "filter_ast",
  "foreign_entity_core",
  "frecency",

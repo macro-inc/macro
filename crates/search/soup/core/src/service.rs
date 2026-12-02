@@ -283,7 +283,7 @@ where
     }
 
     /// Attach the owning favorites service for viewer-scoped query filtering.
-    pub fn with_favorites<S: ::favorites::domain::ports::FavoritesService>(
+    pub fn with_favorites<S: ::favorites_core::ports::FavoritesService>(
         mut self,
         service: Arc<S>,
     ) -> Self {

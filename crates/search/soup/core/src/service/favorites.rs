@@ -1,6 +1,6 @@
 //! Resolve viewer-owned favorites before asking any domain for a page.
 use super::*;
-use ::favorites::domain::{models::FavoriteFilter, ports::FavoritesService};
+use ::favorites_core::{models::FavoriteFilter, ports::FavoritesService};
 use item_filters::ast::{
     agent_session::AgentSessionLiteral,
     calendar_event::CalendarEventLiteral,

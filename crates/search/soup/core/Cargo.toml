@@ -44,7 +44,7 @@ either = { workspace = true }
 email = { workspace = true, features = ["ports"] }
 entity_access_core = { workspace = true }
 entity_kind = { workspace = true }
-favorites = { workspace = true, features = ["ports"] }
+favorites_core = { workspace = true, features = ["ports"] }
 filter_ast = { workspace = true }
 foreign_entity_core = { workspace = true, features = ["ports"] }
 frecency_core = { workspace = true }
