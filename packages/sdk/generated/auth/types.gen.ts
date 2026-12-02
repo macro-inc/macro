@@ -7,6 +7,11 @@ export type ClientOptions = {
 export type AbGroup = 'A' | 'B';
 
 /**
+ * Whether an account is active or deactivated.
+ */
+export type AccountStatus = 'active' | 'deactivated';
+
+/**
  * An agent's API key, and whether its turns can run on it.
  */
 export type AgentApiKey = {
@@ -2924,6 +2929,11 @@ export type UserName = {
      */
     is_agent?: boolean;
     last_name?: string | null;
+    /**
+     * Whether the account can still act. A removed agent teammate's account
+     * is deactivated: it stays, with what it shared, but answers nothing.
+     */
+    status?: AccountStatus;
 };
 
 export type UserNames = {

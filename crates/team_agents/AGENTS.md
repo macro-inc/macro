@@ -153,7 +153,9 @@ the report's trace.
 - Removal releases everything but the account, each step idempotent and the
   seat last: computer, keys, connections, mailbox, repository (deleted, not
   just re-tokened), membership. The account stays deactivated so what it
-  shared survives. `finish_removal` (internal `DELETE
+  shared survives: removing the seat sets `"User"."deactivatedAt"` in the
+  same statement, and names lists answer `status: deactivated`, which the web
+  shows as a Removed DM. `finish_removal` (internal `DELETE
   /internal/team_agent_removal/{team_id}/{agent_user_id}` on
   authentication_service, `InternalOnly`) runs the same steps for operators,
   with or without a seat, to finish an agent a removal left half done; it
