@@ -594,8 +594,11 @@ the shimmer.
   Specific apps…) and **Advanced**. Specific apps… and Advanced open the full
   agent editor with the draft carried over. **Create agent** saves with the
   editor's defaults and opens the new agent's direct message with focus in its
-  input. The picked colour and background are remembered in the browser
-  only. Phone and tablet lists show none of this.
+  input. The new agent's face is saved as its picture (unless one was
+  uploaded), so @mentions, messages and comments show the same face; your own
+  agents that have no picture get theirs the next time the section loads. The
+  picked colour and background are otherwise remembered in the browser only.
+  Phone and tablet lists show none of this.
   Desktop rows are one line: a status glyph, the title, and a PR or branch icon.
   The working glyph is the transcript's rotating five-dot plus; idle is an outline
   ring, unread is blue, and failed is a red five-dot ×. Session titles keep normal

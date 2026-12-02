@@ -40,6 +40,7 @@ import { NewAgentSettingRow } from '../../components/new-agent-dialog/setting-ro
 import { PortraitColourSwatches } from '../../components/personified-agent/colour-swatches';
 import { GeneratedPortrait } from '../../components/personified-agent/generated-portrait';
 import { PortraitBanner } from '../../components/personified-agent/portrait-banner';
+import { portraitImageFile } from '../../components/personified-agent/portrait-image';
 import {
   type AgentLook,
   type AgentPortrait,
@@ -177,13 +178,27 @@ export function NewAgentDialog(props: {
     if (!busy()) props.onClose();
   };
 
+  // Without an uploaded picture the agent gets its generated face as its
+  // own, so mentions, messages and comments show it too. If that fails the
+  // agent is still made; the sidebar gives it the face on a later visit.
+  const portraitAvatarUrl = async () => {
+    const file = await portraitImageFile(portrait());
+    if (file.isErr()) return undefined;
+    try {
+      return await uploadAvatar.mutateAsync(file.value);
+    } catch {
+      return undefined;
+    }
+  };
+
   const submit = async () => {
     if (!canCreate()) return;
 
     try {
+      const avatarUrl = draft.avatarUrl ?? (await portraitAvatarUrl());
       const created = await createAgent.mutateAsync(
         agentSaveParams({
-          avatarUrl: draft.avatarUrl,
+          avatarUrl,
           name: draft.name,
           tag: tag(),
           instructions: draft.instructions,

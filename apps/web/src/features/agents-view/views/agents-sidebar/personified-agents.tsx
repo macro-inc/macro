@@ -1,13 +1,26 @@
 import { useChannelDirectory } from '@core/context/channels';
 import type { AgentWithHarnessId } from '@queries/agents/agents';
+import {
+  useSetAgentAvatarMutation,
+  useUploadAgentAvatarMutation,
+} from '@queries/agents/avatar';
 import { getTypingAgents } from '@queries/messages/typing';
 import { createMemo, createSignal, Show } from 'solid-js';
-import { type AgentLook, nextAgentPortrait } from '../../core/agent-portrait';
+import { portraitImageFile } from '../../components/personified-agent/portrait-image';
+import {
+  type AgentLook,
+  assignAgentPortraits,
+  nextAgentPortrait,
+} from '../../core/agent-portrait';
 import {
   type AgentDmFact,
   personifiedAgents,
 } from '../../core/personified-agents';
 import { createAgentLooks } from '../../primitives/agent-looks';
+import {
+  createPortraitAvatarBackfill,
+  type PortraitlessAgent,
+} from '../../primitives/portrait-avatar-backfill';
 import { NewAgentDialog } from '../new-agent-dialog/new-agent-dialog';
 import {
   PersonifiedAgentsSection,
@@ -60,6 +73,29 @@ export function PersonifiedAgents(props: PersonifiedAgentsProps) {
       });
     }
     return facts;
+  });
+
+  // The viewer's own agents without a picture get their generated face as
+  // one, so it follows them into mentions, messages and comments.
+  const uploadAvatar = useUploadAgentAvatarMutation();
+  const setAvatar = useSetAgentAvatarMutation();
+  const portraitless = createMemo((): PortraitlessAgent[] => {
+    const agents = personifiedAgents(props.roster);
+    const portraits = assignAgentPortraits(agents, (agentId) =>
+      looks().look(agentId)
+    );
+    return agents.flatMap((agent) => {
+      const portrait = portraits.get(agent.id);
+      if (!agent.botId || agent.avatarUrl || !portrait) return [];
+      if (!props.ownerId || agent.ownerId !== props.ownerId) return [];
+      return [{ botId: agent.botId, portrait }];
+    });
+  });
+  createPortraitAvatarBackfill({
+    agents: portraitless,
+    imageOf: portraitImageFile,
+    upload: (file) => uploadAvatar.mutateAsync(file),
+    save: (botId, avatarUrl) => setAvatar.mutateAsync({ botId, avatarUrl }),
   });
 
   const created = (agent: AgentWithHarnessId, look: AgentLook) => {
