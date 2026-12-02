@@ -25,9 +25,12 @@ const PARAMS = new URLSearchParams(location.search);
 const SETTINGS = PARAMS.get('surface') === 'settings';
 /** `?top=<px>` moves the calendar list down, to put a row anywhere in the window. */
 const LIST_TOP = `${Number(PARAMS.get('top') ?? 0)}px`;
+/** `?view=month` shows the month instead of the week. */
+const INITIAL_VIEW =
+  PARAMS.get('view') === 'month' ? 'dayGridMonth' : 'timeGridWeek';
 
-/** The week of 2 January 2030 over the real occurrence query. */
-function Week(props: {
+/** The week, or month, of 2 January 2030 over the real occurrence query. */
+function Grid(props: {
   sources: ReturnType<typeof useCalendarSources>;
   isVisible: (id: string) => boolean;
 }) {
@@ -45,7 +48,7 @@ function Week(props: {
         events={data.visibleEvents()}
         eventsById={data.eventsById()}
         settings={{
-          initialView: 'timeGridWeek',
+          initialView: INITIAL_VIEW,
           showDayHeaders: true,
           showWeekends: true,
           weekStartsOn: 0,
@@ -87,7 +90,7 @@ function Fixture() {
           onColorChange={setCalendarColor}
         />
       </aside>
-      <Week sources={calendarSources} isVisible={isVisible} />
+      <Grid sources={calendarSources} isVisible={isVisible} />
     </main>
   );
 }
@@ -138,7 +141,7 @@ function SettingsFixture() {
           onBusyRetry={() => {}}
         />
       </div>
-      <Week sources={calendarSources} isVisible={() => true} />
+      <Grid sources={calendarSources} isVisible={() => true} />
     </main>
   );
 }

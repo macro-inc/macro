@@ -53,6 +53,16 @@ const planning = () =>
     calendarIds: ['calendar-1'],
   });
 
+/** Friday to Tuesday, across the weekend, so Month draws it in two weeks. */
+const offsite = () =>
+  organizedEvent({
+    id: 'event-offsite',
+    title: 'Offsite',
+    startsAt: '2030-01-04T15:00:00Z',
+    endsAt: '2030-01-08T16:00:00Z',
+    calendarIds: ['calendar-1'],
+  });
+
 /** A dark blue no preset or provider offers, typed into the picker as hex. */
 const NAVY = { hex: '#1f3a93', rgb: 'rgb(31, 58, 147)' };
 /** A dark red, picked as an account's default color. */
@@ -61,11 +71,15 @@ const WINE = { hex: '#7a1f2b', rgb: 'rgb(122, 31, 43)' };
 const DARK_INK = 'oklch(0.2 0 0)';
 const LIGHT_INK = 'oklch(1 0 0)';
 
-async function openColors(page: Page, path = '/colors.html') {
+async function openColors(
+  page: Page,
+  path = '/colors.html',
+  events = [planning()]
+) {
   // The calendar only reads ranges near today.
   await page.clock.setFixedTime(new Date('2030-01-02T15:00:00Z'));
   const server = await answerCalendar(page, {
-    events: [planning()],
+    events,
     calendars: calendars(),
   });
   await openFixture(page, path);
@@ -145,6 +159,7 @@ test.describe("a calendar's color in the sidebar", () => {
     await picker.click();
     await page.getByRole('button', { name: 'Sage' }).click();
     await expect(event).toHaveCSS('--event-calendar-color', '#8bbf96');
+    await expect(event).toHaveCSS('background-color', 'rgb(139, 191, 150)');
 
     const reset = page.waitForResponse(
       (response) =>
@@ -158,6 +173,7 @@ test.describe("a calendar's color in the sidebar", () => {
       .click();
 
     await expect(event).toHaveCSS('--event-calendar-color', '#9fe1e7');
+    await expect(event).not.toHaveCSS('background-color', 'rgb(139, 191, 150)');
     await reset;
     expect(server.colorWrites.at(-1)).toEqual({
       calendarId: 'calendar-1',
@@ -181,12 +197,32 @@ test.describe("a calendar's color in the sidebar", () => {
     await expect(event).toHaveCSS('background-color', NAVY.rgb);
     await expect(event).toHaveCSS('color', LIGHT_INK);
 
+    // Light by its lightness, but dark by luminance: white reads better.
+    await typeColor(page, 'Color for Work (viewer@example.com)', '#e02020');
+    await expect(event).toHaveCSS('background-color', 'rgb(224, 32, 32)');
+    await expect(event).toHaveCSS('color', LIGHT_INK);
+
     await page
       .getByRole('button', { name: 'Color for Work (viewer@example.com)' })
       .click();
     await page.getByRole('button', { name: 'Honey' }).click();
     await expect(event).toHaveCSS('background-color', 'rgb(237, 195, 90)');
     await expect(event).toHaveCSS('color', DARK_INK);
+  });
+
+  // Class web-cal-calendar-color: when this fails, an event that spans weeks
+  // in Month takes a newly picked color in one week and keeps the old color
+  // in the other.
+  test('recolors every week of an event that spans weeks in Month', async ({
+    page,
+  }) => {
+    await openColors(page, '/colors.html?view=month', [offsite()]);
+    const pieces = page.locator('.fc-event', { hasText: 'Offsite' });
+    await expect(pieces).toHaveCount(2);
+
+    await typeColor(page, 'Color for Work (viewer@example.com)', NAVY.hex);
+    await expect(pieces.first()).toHaveCSS('background-color', NAVY.rgb);
+    await expect(pieces.last()).toHaveCSS('background-color', NAVY.rgb);
   });
 
   // Class web-cal-calendar-color: when this fails, the checkbox or the name

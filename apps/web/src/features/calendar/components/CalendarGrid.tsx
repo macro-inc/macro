@@ -265,6 +265,8 @@ export function CalendarGrid(props: CalendarGridProps) {
   });
 
   const eventElements = new Map<string, HTMLElement>();
+  // Every mounted piece of an event: one spanning weeks has one per row.
+  const chipEventIds = new Map<HTMLElement, string>();
   const [chipMounts, notifyChipMount] = createSignal(undefined, {
     equals: false,
   });
@@ -275,7 +277,7 @@ export function CalendarGrid(props: CalendarGridProps) {
   // effect would otherwise never subscribe.
   createEffect(() => {
     const eventsById = props.eventsById;
-    for (const [id, el] of eventElements) {
+    for (const [el, id] of chipEventIds) {
       const event = eventsById.get(id);
       if (event) setCalendarEventColor(el, event);
     }
@@ -412,6 +414,7 @@ export function CalendarGrid(props: CalendarGridProps) {
         )
           return;
 
+        chipEventIds.set(el, eventId);
         const occurrenceIds = calendarEventRenderIds(event);
         for (const id of occurrenceIds) eventElements.set(id, el);
         const selectedId = props.selection.eventId;
@@ -429,6 +432,7 @@ export function CalendarGrid(props: CalendarGridProps) {
         )
           return;
 
+        chipEventIds.delete(el);
         for (const id of calendarEventRenderIds(event)) {
           if (eventElements.get(id) === el) {
             eventElements.delete(id);

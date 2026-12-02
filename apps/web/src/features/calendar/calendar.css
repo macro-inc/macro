@@ -276,14 +276,13 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	margin-left: 0.375rem;
 }
 
-/* Rich, opaque blocks keep busy schedules readable. A provider's color gets
-   bounded lightness for dark-text contrast and boosted chroma without turning
-   neutral calendars colorful; a color the person picked fills the event as
-   picked. */
+/* Rich, opaque blocks keep busy schedules readable. Bound lightness for
+   dark-text contrast and boost chroma without turning neutral calendars colorful. */
 .calendar-view .fc .fc-event,
 .calendar-agenda-event,
 .phone-month-bar {
-	--calendar-event-fill: var(--event-calendar-picked-color, oklch(from var(--event-calendar-color, var(--color-calendar)) clamp(0.67, l, 0.72) min(calc(c * 1.65), 0.2) h));
+	--calendar-event-provider-fill: oklch(from var(--event-calendar-color, var(--color-calendar)) clamp(0.67, l, 0.72) min(calc(c * 1.65), 0.2) h);
+	--calendar-event-fill: var(--calendar-event-provider-fill);
 	--calendar-event-ink: oklch(0.2 0 0);
 	--fc-event-bg-color: var(--calendar-event-fill);
 	--fc-event-border-color: var(--color-panel);
@@ -297,14 +296,19 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	transition: filter 120ms ease-out, opacity 120ms ease-out;
 }
 
-/* The ink turns light on a dark fill, at the lightness where light and dark
-   ink contrast equally with it, reading the final fill of each response state.
-   A browser without math on color channels keeps the dark ink. */
-@supports (color: oklch(from red clamp(0.2, (0.58 - l) * 1000, 1) 0 0)) {
+/* A color the person picked fills the event as picked, so it matches their
+   swatch. The ink then follows the final fill of each response state: white
+   below a relative luminance of 0.1968, where white and the dark ink (0.008)
+   have equal contrast with it, (0.1968 + 0.05)² = 1.05 × 0.058. The ink is
+   built in xyz-d65 to read that luminance, scaled to the D65 white point so
+   it stays neutral. A browser without math on color channels keeps the
+   evened-out fill and dark ink. */
+@supports (color: oklch(from color(from red xyz-d65 x clamp(0, (0.2 - y) * 2, 1) z) l 0 0)) {
 	.calendar-view .fc .fc-event,
 	.calendar-agenda-event,
 	.phone-month-bar {
-		--calendar-event-ink: oklch(from var(--fc-event-bg-color) clamp(0.2, (0.58 - l) * 1000, 1) 0 0);
+		--calendar-event-fill: var(--event-calendar-picked-color, var(--calendar-event-provider-fill));
+		--calendar-event-ink: oklch(from color(from var(--fc-event-bg-color) xyz-d65 calc(0.95047 * clamp(0.008, (0.1968 - y) * 100000, 1)) clamp(0.008, (0.1968 - y) * 100000, 1) calc(1.08883 * clamp(0.008, (0.1968 - y) * 100000, 1))) l 0 0);
 	}
 }
 
@@ -474,8 +478,10 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	background-color: currentColor;
 }
 
+/* On a filled chip the badge's glyph takes the fill, which contrasts with the
+   ink that draws the badge; a month dot chip has no fill and keeps the surface. */
 .calendar-view .fc .calendar-event-everyone-declined-indicator svg {
-	color: var(--fc-event-bg-color);
+	color: var(--calendar-event-declined-glyph, var(--fc-event-bg-color));
 }
 
 .calendar-view
@@ -533,6 +539,7 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 
 /* The same compact Month treatment applies inside the native more popover. */
 .calendar-view .fc .calendar-month-event:has(.calendar-event-response-dot):not(.calendar-event-out-of-office):not(:has(.calendar-event-content-selected)) {
+	--calendar-event-declined-glyph: var(--color-surface);
 	border: 0;
 	background-color: transparent;
 	color: var(--color-ink-muted);
