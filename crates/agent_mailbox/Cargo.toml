@@ -15,6 +15,8 @@ inbound = [
 ]
 wire = ["dep:serde", "uuid/serde"]
 outbound = [
+  "dep:agent_credentials",
+  "dep:feature_flags",
   "dep:http",
   "dep:macro_service_urls",
   "dep:macro_tower_layers",
@@ -25,9 +27,11 @@ outbound = [
 ]
 
 [dependencies]
+agent_credentials = { path = "../agent_credentials", optional = true }
 axum = { workspace = true, optional = true }
 chrono = { workspace = true, features = ["serde"] }
 email_validator = { path = "../email_validator" }
+feature_flags = { path = "../feature_flags", optional = true }
 lazy-regex = { workspace = true }
 http = { workspace = true, optional = true }
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false, features = ["axum"] }
