@@ -329,11 +329,26 @@ describe('opt-in view restoration', () => {
     expect(manager.paneShowing(channel, holder!.id)).toBeUndefined();
     manager.activateSplit(list!.id);
 
-    // A Shift open from the list: no duplicate, so the claim yields.
+    // An open that doesn't ask for the keyboard brings the split up only.
     manager.openWithSplit(channel, {
       activate: true,
       handle: manager.getSplit(list!.id),
       allowDuplicate: false,
+      search: {},
+    });
+    await router.settled();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(manager.activeSplitId()).toBe(holder!.id);
+    expect(manager.events()?.type).not.toBe(SplitEvent.ReturnFocus);
+
+    // A Shift open from the list: no duplicate, so the claim yields, and the
+    // split it brings up takes the keyboard.
+    manager.activateSplit(list!.id);
+    manager.openWithSplit(channel, {
+      activate: true,
+      handle: manager.getSplit(list!.id),
+      allowDuplicate: false,
+      focusShownPane: true,
       search: {},
     });
     await router.settled();

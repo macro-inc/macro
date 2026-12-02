@@ -242,8 +242,9 @@ claim, outside the list's own, so a hosted detail and a preview inside a split
 count too, which `findOpenView` can't tell from a host view) and then opens it
 from the list's pane without `allowDuplicate`, so the router's claim yields to
 that split as a plain click does: it keeps its route, takes the hit and comes
-up, and `openThroughRouter` gives it the keyboard on an `activated` outcome as
-`bringForward` does. The split the open starts from (the list's, or the
+up, and with `focusShownPane` `openThroughRouter` gives it the keyboard on an
+`activated` outcome, as `bringForward` does (other router opens that bring up
+a pane leave the keyboard where it was). The split the open starts from (the list's, or the
 active one for Command-K) doesn't count, so Home's preview still opens beside,
 and stacked panes on touch keep opening a new pane. Email rows keep their
 own rule, and channel messages and threads keep their own message target. Of

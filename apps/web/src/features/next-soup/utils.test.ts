@@ -2572,7 +2572,11 @@ describe('a result already open in another split', () => {
     await openEntityInSplitFromUnifiedList(doc, { openInNewSplit: true });
     expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
-      expect.objectContaining({ preferNewSplit: false, allowDuplicate: false })
+      expect.objectContaining({
+        preferNewSplit: false,
+        allowDuplicate: false,
+        focusShownPane: true,
+      })
     );
     expect(targetSearch(openWithSplit, 'markdown-detail')).toMatchObject({
       nodeId: ['node-2'],
@@ -2612,7 +2616,11 @@ describe('a result already open in another split', () => {
     await openEntityInSplitFromUnifiedList(doc, { openInNewSplit: true });
     expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
-      expect.objectContaining({ preferNewSplit: true, allowDuplicate: true })
+      expect.objectContaining({
+        preferNewSplit: true,
+        allowDuplicate: true,
+        focusShownPane: false,
+      })
     );
   });
 

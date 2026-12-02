@@ -238,6 +238,11 @@ export type OpenWithSplitOptions = {
   replaceWhenFull?: boolean;
   /** If true, prefers opening in a new split. May still replace if layout is at capacity. */
   preferNewSplit?: boolean;
+  /**
+   * When the router brings up a split already showing the content instead,
+   * that split takes the keyboard, as `bringForward` gives a reused view.
+   */
+  focusShownPane?: boolean;
   /** Where a new split goes; a full-height split at the end by default. */
   beside?: SplitPlacement;
   handle?: SplitHandle;
@@ -1765,9 +1770,8 @@ export function createSplitLayout(
     afterNavigation(result, (outcome) => {
       const applied = outcome.status !== 'cancelled';
       if (applied) options.onApplied?.();
-      // The router brought up a pane already showing the destination, which
-      // takes the keyboard as `bringForward` gives it.
       if (
+        options.focusShownPane &&
         outcome.status === 'activated' &&
         options.activate !== false &&
         !isTouchDevice()

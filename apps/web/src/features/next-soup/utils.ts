@@ -943,6 +943,8 @@ const openEntity = async (
     referredFrom,
     activate: true,
     preferNewSplit: openInNewSplit && !yieldsToShown,
+    // The clicked row would otherwise take the keyboard back.
+    focusShownPane: yieldsToShown,
     handle: splitHandle,
     mergeHistory,
     // Hosted details have distinct routes even when they share a component identity.
