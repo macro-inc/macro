@@ -61,12 +61,12 @@ http	DELETE /email/labels/{id}	both		services/email_service/src/api/email/labels
 http	DELETE /email/links/{link_id}	both		services/email_service/src/api/email/links.rs:16
 http	DELETE /email/links/{link_id}/calendar	both		services/email_service/src/api/email/links.rs:17
 http	DELETE /email/sync	both		services/email_service/src/api/email/sync.rs:9
-http	DELETE /internal/agent-mailboxes/user/{user_id}	both		crates/agents/agent_mailbox/src/inbound/axum_router.rs:198
+http	DELETE /internal/agent-mailboxes/user/{user_id}	both		crates/agents/agent_mailbox/inbound/src/axum_router.rs:198
 http	DELETE /internal/backfill/provider/gmail	gmail		services/email_service/src/api/internal.rs:29
 http	DELETE /internal/delete_user/{id}	both		services/email_service/src/api/internal.rs:31
-http	GET /email/agent-mailbox	both		crates/agents/agent_mailbox/src/inbound/axum_router.rs:173
-http	GET /email/agent-mailbox/messages	both		crates/agents/agent_mailbox/src/inbound/axum_router.rs:174
-http	GET /email/agent-mailbox/messages/{message_id}	both		crates/agents/agent_mailbox/src/inbound/axum_router.rs:178
+http	GET /email/agent-mailbox	both		crates/agents/agent_mailbox/inbound/src/axum_router.rs:173
+http	GET /email/agent-mailbox/messages	both		crates/agents/agent_mailbox/inbound/src/axum_router.rs:174
+http	GET /email/agent-mailbox/messages/{message_id}	both		crates/agents/agent_mailbox/inbound/src/axum_router.rs:178
 http	GET /email/attachments/{id}	both		services/email_service/src/api/email/attachments.rs:8
 http	GET /email/attachments/{id}/document_id	both		services/email_service/src/api/email/attachments.rs:9
 http	GET /email/backfill/gmail	gmail		services/email_service/src/api/email/backfill.rs:24
@@ -102,8 +102,8 @@ http	PATCH /email/threads/{id}/archived	both		services/email_service/src/api/ema
 http	PATCH /email/threads/{id}/labels	both		crates/email/email/inbound/src/axum/thread_labels_router.rs:115
 http	PATCH /email/threads/{id}/state	both		crates/email/email/inbound/src/axum/thread_labels_router.rs:119
 http	PATCH /email/threads/{thread_id}/project	both		crates/email/email/inbound/src/axum/thread_project_router.rs:91
-http	POST /email/agent-mailbox/messages	both		crates/agents/agent_mailbox/src/inbound/axum_router.rs:174
-http	POST /email/agent-mailbox/messages/{message_id}/reply	both		crates/agents/agent_mailbox/src/inbound/axum_router.rs:179
+http	POST /email/agent-mailbox/messages	both		crates/agents/agent_mailbox/inbound/src/axum_router.rs:174
+http	POST /email/agent-mailbox/messages/{message_id}/reply	both		crates/agents/agent_mailbox/inbound/src/axum_router.rs:179
 http	POST /email/calendar-events/{event_id}/forward	both		services/email_service/src/api.rs:128
 http	POST /email/contacts/block	both		services/email_service/src/api/email/contacts.rs:13
 http	POST /email/contacts/unblock	both		services/email_service/src/api/email/contacts.rs:20

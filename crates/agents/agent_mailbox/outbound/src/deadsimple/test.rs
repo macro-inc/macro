@@ -3,7 +3,7 @@ use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
-use crate::domain::models::LocalPart;
+use agent_mailbox_core::models::LocalPart;
 
 const API_KEY: &str = "dse_test";
 

@@ -9,8 +9,10 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::models::{AgentMailbox, ProviderMailboxId, ProvisionedMailbox, SendReservation};
-use crate::domain::ports::{AgentDirectory, AgentMailboxRepository};
+use agent_mailbox_core::models::{
+    AgentMailbox, ProviderMailboxId, ProvisionedMailbox, SendReservation,
+};
+use agent_mailbox_core::ports::{AgentDirectory, AgentMailboxRepository};
 
 /// How long the daily cap counts a send.
 const DAILY_WINDOW: Duration = Duration::hours(24);

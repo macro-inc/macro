@@ -695,6 +695,9 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/agents/agent_mailbox/core",
+  "crates/agents/agent_mailbox/inbound",
+  "crates/agents/agent_mailbox/outbound",
 ]
 
 [workspace.dependencies]
@@ -1118,6 +1121,9 @@ agent_inmem_inbound = { path = "crates/agents/agent_inmem/inbound", default-feat
 agent_inmem_outbound = { path = "crates/agents/agent_inmem/outbound", default-features = false }
 agent_loop = { path = "crates/ai/agent_loop" }
 agent_mailbox = { path = "crates/agents/agent_mailbox" }
+agent_mailbox_core = { path = "crates/agents/agent_mailbox/core", default-features = false }
+agent_mailbox_inbound = { path = "crates/agents/agent_mailbox/inbound", default-features = false }
+agent_mailbox_outbound = { path = "crates/agents/agent_mailbox/outbound", default-features = false }
 agent_mailbox_fake_vendor = { path = "crates/testing/agent_mailbox_fake_vendor" }
 agent_preview = { path = "crates/agents/agent_preview" }
 agent_preview_core = { path = "crates/agents/agent_preview/core", default-features = false }

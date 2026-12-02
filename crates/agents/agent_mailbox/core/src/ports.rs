@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use crate::domain::models::{
+use crate::models::{
     AgentMailbox, CreateMailbox, MailMessage, MessageList, MessagePage, OutgoingMessage,
     ProviderMailboxId, ProviderMessageId, ProvisionedMailbox, ReplyMessage, SendReservation,
     SentMessage,

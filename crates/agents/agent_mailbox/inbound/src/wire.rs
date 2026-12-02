@@ -4,8 +4,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::domain::models::{AgentMailboxError, VendorMode};
-use crate::domain::service::MailboxAddress;
+use agent_mailbox_core::models::{AgentMailboxError, VendorMode};
+use agent_mailbox_core::service::MailboxAddress;
 
 /// Shown with every mailbox a fake provider serves, so nobody mistakes it for real mail.
 pub const FAKE_VENDOR_NOTICE: &str = "fake vendor, not live";

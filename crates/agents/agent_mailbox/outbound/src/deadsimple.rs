@@ -19,12 +19,12 @@ use reqwest::{Method, RequestBuilder, Response, StatusCode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
-use crate::domain::models::{
+use agent_mailbox_core::models::{
     CreateMailbox, MailMessage, MessageDirection, MessageList, MessagePage, OutgoingMessage,
     ProviderMailboxId, ProviderMessageId, ProvisionedMailbox, ReplyMessage, SentMessage,
     VendorMode,
 };
-use crate::domain::ports::{MailProvider, ProviderError};
+use agent_mailbox_core::ports::{MailProvider, ProviderError};
 
 /// How long one provider call may take.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);

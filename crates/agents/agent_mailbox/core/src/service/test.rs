@@ -7,7 +7,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::models::{MessageDirection, ProviderMailboxId};
+use crate::models::{MessageDirection, ProviderMailboxId};
 
 /// A provider in memory: mailboxes by create key, addresses taken, and every
 /// call it got.

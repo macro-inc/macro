@@ -26,15 +26,15 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 
-use crate::domain::models::{
-    AgentMailboxError, MailMessage, MessageList, MessagePage, OutgoingMessage, ProviderMessageId,
-    ReplyMessage, SentMessage,
-};
-use crate::domain::service::AgentMailboxUseCases;
 use crate::wire::{
     AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse, ReplyAgentMessageRequest,
     SendAgentMessageRequest,
 };
+use agent_mailbox_core::models::{
+    AgentMailboxError, MailMessage, MessageList, MessagePage, OutgoingMessage, ProviderMessageId,
+    ReplyMessage, SentMessage,
+};
+use agent_mailbox_core::service::AgentMailboxUseCases;
 
 /// Router state.
 pub struct AgentMailboxRouterState<Service, Auth> {

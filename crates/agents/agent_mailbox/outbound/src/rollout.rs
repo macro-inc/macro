@@ -5,7 +5,7 @@ use agent_credentials::AgentCreators;
 use feature_flags::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 
-use crate::domain::ports::TeammatesRollout;
+use agent_mailbox_core::ports::TeammatesRollout;
 
 /// [`TeammatesRollout`] from the agent's creator (or its team's owner once
 /// the creator is gone), failing closed. `None` flags mean off.

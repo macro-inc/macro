@@ -14,12 +14,12 @@ use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use crate::domain::models::{
+use crate::models::{
     AgentMailbox, AgentMailboxError, CreateMailbox, LocalPart, MailMessage, MessageList,
     MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox,
     ReplyMessage, SendReservation, SentMessage, VendorMode,
 };
-use crate::domain::ports::{
+use crate::ports::{
     AgentDirectory, AgentMailboxRepository, MailProvider, ProviderError, TeammatesRollout,
 };
 
