@@ -1,33 +1,28 @@
-/** An artifact's Access tab, its owner's approval of shared reads, and the
+/** An artifact's sections in its Details side panel, its team gallery
+ * switch, its owner's approval of shared reads and routines, and the
  * artifacts a database's share dialog lists. */
 export default {
-  tab: 'Access',
-  usesYourAccess: 'Uses your access',
-  usesYourAccessBody:
-    'This page reads Macro data as you, and if you can use it, changes it as you. It never sends anything for you.',
-  withdrawConsent: 'Stop letting it act as me',
-  allowConsent: 'Let it act as me',
-  ownData: 'Its own data',
+  yourAccessHeading: 'Your access',
+  consentOn: 'Acts as you',
+  consentOnLine:
+    'Reads what you can open, and changes it if you can use it. Never sends anything.',
+  consentOff: 'Doesn’t act as you',
+  consentOffLine: 'It shows only its own data and shared rows.',
+  withdrawConsent: 'Turn off',
+  allowConsent: 'Allow',
+  dataHeading: 'Data',
+  ownDatabase: 'Its database',
+  ownDatabaseLine: 'Belongs to this artifact; routines that feed it write there.',
+  routinesHeading: 'Routines',
   galleryHeading: 'Team gallery',
   galleryListed: 'List in your team’s gallery',
   galleryBody:
-    'Your team can find this artifact in the gallery and remix it into their own. Listing shares it with your team at Can view.',
+    'Your team can find and remix it. Listing shares it with your team at Can view.',
   galleryBodyData:
-    'Listing shares it with your team at Can view, so everyone on your team also sees its own data and the reads you share through it.',
-  galleryNoTeam:
-    'A team gallery is shared within a team, and you’re not on one. To show this artifact to someone, share it with them.',
+    'Listing shares it with your team at Can view, with its data and the rows you share through it.',
   galleryFailed: 'Couldn’t change the gallery listing.',
-  ownDataNone: 'This artifact keeps no data of its own.',
-  ownDataBody:
-    'Its rows live in a database that belongs to this artifact; routines that feed it write there.',
   openDatabase: 'Open database',
   openRoutine: 'Open routine',
-  sharedDataHeading: 'Data this page shares',
-  sharedDataOwnerBody:
-    'Everyone who can open this page sees these rows, even if they can’t open the database they come from.',
-  sharedDataBody:
-    '{{name}} shares these rows with everyone who can open this page.',
-  noSharedReads: 'This artifact shares no data.',
   readSummary: {
     one: '{{database}}: {{count}} row',
     other: '{{database}}: {{count}} rows',
@@ -54,8 +49,8 @@ export default {
   onlyOwnerShares:
     'Only {{name}} can share this artifact with new people, because it shows data they shared.',
   pendingBar: {
-    one: '{{count}} shared read waits for your approval.',
-    other: '{{count}} shared reads wait for your approval.',
+    one: '{{count}} request waits for your approval.',
+    other: '{{count}} requests wait for your approval.',
   },
   approveTitle: 'Share {{name}}?',
   whatIsShared: 'What is shared',
@@ -78,12 +73,7 @@ export default {
     'This query’s answer is too large to share. Narrow it to fewer rows or columns.',
   exposingTitle: 'Artifacts sharing this database',
   exposingRow: '{{name}} shares {{reads}}',
-  refreshesHeading: 'Routines this page runs',
-  refreshesOwnerBody:
-    'When someone opens the page, it can run one of your routines to fetch fresh data. Runs use your access and are billed to you.',
-  refreshesBody:
-    'When someone opens the page, it can run one of {{name}}’s routines to fetch fresh data, with their access.',
-  refreshRoutine: 'Runs {{routine}} when the page opens',
+  refreshRoutine: 'Runs {{routine}} on open',
   refreshPendingOwner: {
     one: 'Not running yet. The page asks to run one of your routines, at most every minute.',
     other:

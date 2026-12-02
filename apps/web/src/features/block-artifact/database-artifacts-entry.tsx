@@ -1,7 +1,7 @@
 /**
  * App adapter for a database's share dialog: the artifacts that share reads
  * of it with everyone who can open them, whether or not those people can
- * open the database. Each one's owner withdraws a read in its Access tab.
+ * open the database. Each one's owner withdraws a read in its side panel.
  */
 import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';

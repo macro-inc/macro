@@ -1,6 +1,6 @@
 /**
  * The viewer's one-time consent to an artifact's page acting as them, for
- * the Access tab: whether it is given, withdrawing it, and offering it again.
+ * the artifact's side panel: whether it is given, withdrawing it, and offering it again.
  */
 
 import { throwOnErr } from '@core/util/result';

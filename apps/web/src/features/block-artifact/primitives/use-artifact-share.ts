@@ -1,37 +1,34 @@
-import { routineContent } from '@app/features/routines/routine-navigation';
 import { t } from '@app/lib/i18n';
-import { globalSplitManager } from '@app/signal/splitLayout';
 import { useShareModal } from '@core/component/TopBar/shareModal';
 import { blockMetadataSignal } from '@core/signal/load';
 import { useGetPermissions } from '@core/signal/permissions';
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
+import { useCurrentTeamQuery } from '@queries/team/teams';
 import { createComponent } from 'solid-js';
-import { ArtifactAccessTab } from '../components/access-tab';
-
-const OPEN_BESIDE = {
-  preferNewSplit: true,
-  activate: true,
-  referredFrom: null,
-} as const;
-
-function openDatabase(databaseId: string) {
-  globalSplitManager()?.openWithSplit(
-    { type: 'database', id: databaseId },
-    OPEN_BESIDE
-  );
-}
-
-function openRoutine(routineId: string) {
-  globalSplitManager()?.openWithSplit(routineContent(routineId), OPEN_BESIDE);
-}
+import { ArtifactGallerySwitch } from '../components/gallery-switch';
+import { useArtifact } from '../queries/artifact';
+import { sharesData, useSharedReads } from '../queries/shared-reads';
 
 /**
- * An opener for the artifact's share dialog, with its Access tab: open on
- * that tab on phones when `onAccess`, as the pending-approval bar does.
+ * An opener for the artifact's share dialog. For its owner on a team it
+ * carries the team gallery switch, because listing shares the artifact with
+ * the team. What the page uses and its owner's approvals live in the
+ * artifact's Details side panel instead (`ArtifactAccessSections`).
  */
-export function useArtifactShare(documentId: string, onAccess = false) {
+export function useArtifactShare(documentId: string) {
   const name = useBlockDocumentName();
   const permissions = useGetPermissions();
+  const overview = useSharedReads(() => documentId);
+  const artifact = useArtifact(() => documentId);
+  const team = useCurrentTeamQuery(() => true);
+
+  const reads = () => (overview.isSuccess ? overview.data : undefined);
+  const galleryShown = () =>
+    reads()?.callerIsOwner === true && team.isSuccess && !!team.data;
+  const showsData = () =>
+    (artifact.isSuccess && !!artifact.data.current.declares.database) ||
+    sharesData(reads());
+
   return useShareModal(() => ({
     id: documentId,
     blockAlias: 'artifact',
@@ -39,15 +36,17 @@ export function useArtifactShare(documentId: string, onAccess = false) {
     name: name() ?? '',
     userPermissions: permissions(),
     owner: blockMetadataSignal()?.owner,
-    accessTab: {
-      label: t('artifactAccess.tab'),
-      content: () =>
-        createComponent(ArtifactAccessTab, {
-          documentId,
-          onOpenDatabase: openDatabase,
-          onOpenRoutine: openRoutine,
-        }),
-      initial: onAccess,
-    },
+    accessTab: galleryShown()
+      ? {
+          label: t('artifactAccess.galleryHeading'),
+          content: () =>
+            createComponent(ArtifactGallerySwitch, {
+              documentId,
+              get sharesData() {
+                return showsData();
+              },
+            }),
+        }
+      : undefined,
   }));
 }

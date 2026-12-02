@@ -1,5 +1,5 @@
 /**
- * The routines an artifact's pages may ask to run now, for its Access tab:
+ * The routines an artifact's pages may ask to run now, for its side panel:
  * the list, the owner's preview, approval and revocation, over the document
  * storage service's `/artifacts/{id}/refresh` routes. A page's own requests
  * go through the frame's bridge, not here.
@@ -13,7 +13,7 @@ import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { artifactKeys } from './keys';
 
-/** Every refresh the artifact declares or serves, as the Access tab loads them. */
+/** Every refresh the artifact declares or serves, as its side panel loads them. */
 export function refreshesQueryOptions(documentId: string) {
   return queryOptions({
     queryKey: artifactKeys.refreshes(documentId).queryKey,

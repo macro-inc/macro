@@ -1,15 +1,16 @@
 import { t } from '@app/lib/i18n';
+import { useSidePanel } from '@components/app/side-panel';
 import { useBlockId } from '@core/block';
 import { toast } from '@core/component/Toast/Toast';
 import { useCanEdit } from '@core/signal/permissions';
 import { useNavigate } from '@solidjs/router';
 import { Show } from 'solid-js';
+import { APPROVAL_SECTION_IDS } from '../components/access-sections';
 import { ArtifactSurface } from '../components/artifact-surface';
 import { SharedReadsBar } from '../components/shared-reads-bar';
 import { VersionBanner } from '../components/version-banner';
 import type { ArtifactPresentation } from '../primitives/create-artifact-presentation';
 import type { ArtifactSelection } from '../primitives/create-artifact-selection';
-import { useArtifactShare } from '../primitives/use-artifact-share';
 import { useArtifact, useRestoreArtifactVersion } from '../queries/artifact';
 import { useRefreshes, waitingRefreshCount } from '../queries/refresh';
 import { useSharedReads, waitingCount } from '../queries/shared-reads';
@@ -29,11 +30,23 @@ export function ArtifactView(props: {
   const artifact = useArtifact(() => blockId);
   const restore = useRestoreArtifactVersion(() => blockId);
   const sharedReads = useSharedReads(() => blockId);
-  const reviewSharedReads = useArtifactShare(blockId, true);
+  const panel = useSidePanel();
   const refreshes = useRefreshes(() => blockId);
   const waiting = () =>
     waitingCount(sharedReads.isSuccess ? sharedReads.data : undefined) +
     waitingRefreshCount(refreshes.isSuccess ? refreshes.data : undefined);
+
+  // Review opens the Details side panel (the details sheet on touch) with
+  // the sections that hold what waits.
+  const reviewApprovals = () => {
+    if (!panel) return;
+    const open = panel.openSectionIds();
+    panel.setOpenSectionIds([
+      ...open.filter((id) => !APPROVAL_SECTION_IDS.includes(id)),
+      ...APPROVAL_SECTION_IDS,
+    ]);
+    panel.setIsOpen(true);
+  };
 
   const current = () =>
     artifact.isSuccess ? artifact.data.current.number : undefined;
@@ -59,7 +72,7 @@ export function ArtifactView(props: {
   return (
     <div class="flex size-full min-h-0 flex-col">
       <Show when={waiting() > 0}>
-        <SharedReadsBar count={waiting()} onReview={reviewSharedReads} />
+        <SharedReadsBar count={waiting()} onReview={reviewApprovals} />
       </Show>
       <Show when={olderVersion()}>
         {(version) => (

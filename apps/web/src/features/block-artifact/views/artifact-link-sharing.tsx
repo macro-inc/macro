@@ -172,7 +172,7 @@ export function useArtifactLinkSharing(options: {
       const failed = await keepSharedReadsCurrent(options.documentId(), held);
       if (failed > 0) {
         toast.failure('Some shared reads weren’t kept up to date', {
-          subtext: 'The link stays as it was. Try again from the Access tab.',
+          subtext: 'The link stays as it was. Try again.',
         });
         return;
       }

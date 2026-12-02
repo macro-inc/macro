@@ -18,8 +18,6 @@ import { useArtifactShare } from '../../primitives/use-artifact-share';
 import { useArtifact, useArtifactVersions } from '../../queries/artifact';
 import { useRemixArtifact } from '../../queries/gallery';
 import { useArtifactPins, useToggleArtifactPin } from '../../queries/pins';
-import { useRefreshes, waitingRefreshCount } from '../../queries/refresh';
-import { useSharedReads, waitingCount } from '../../queries/shared-reads';
 
 export type ArtifactHeaderProps = { selection: ArtifactSelection };
 
@@ -60,11 +58,6 @@ export function useArtifactHeaderTools(props: ArtifactHeaderProps) {
     pins.isSuccess && pins.data.some((pin) => pin.documentId === blockId);
 
   const openShare = useArtifactShare(blockId);
-  const sharedReads = useSharedReads(() => blockId);
-  const refreshes = useRefreshes(() => blockId);
-  const waiting = () =>
-    waitingCount(sharedReads.isSuccess ? sharedReads.data : undefined) +
-    waitingRefreshCount(refreshes.isSuccess ? refreshes.data : undefined);
 
   const current = () =>
     artifact.isSuccess ? artifact.data.current.number : undefined;
@@ -177,11 +170,7 @@ export function useArtifactHeaderTools(props: ArtifactHeaderProps) {
 
   const share: BlockTool = {
     group: 'sharing',
-    // The owner sees how many shared reads wait for them.
-    label: () =>
-      waiting() > 0
-        ? t('artifacts.shareWithCount', { count: waiting() })
-        : t('entityActions.share'),
+    label: () => t('entityActions.share'),
     icon: IconShared,
     action: openShare,
     focusTarget: getShareDrawerRecipientInput,
