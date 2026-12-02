@@ -147,12 +147,12 @@ export function CreateProject(props: {
   onMount(() => props.templateEditor?.onReady?.(readTemplateContents));
   const SharingToggle = () => (
     <ToggleSwitch
-      class="shrink-0 ml-0.5"
+      class="min-w-0 max-w-full"
       checked={composer.shareWithTeam()}
       disabled={fieldsDisabled()}
       onChange={composer.setShareWithTeam}
       label="Share with my team"
-      labelClass="text-xs text-ink-muted font-normal whitespace-nowrap"
+      labelClass="min-w-0 truncate text-xs text-ink-muted font-normal"
     />
   );
   const submit = () => {
@@ -381,9 +381,6 @@ export function CreateProject(props: {
               </p>
             </Show>
           </div>
-          <Show when={props.templateEditor}>
-            <SharingToggle />
-          </Show>
         </EntityComposer.Main>
         <Show when={composer.error()}>
           {(error) => (
@@ -401,16 +398,8 @@ export function CreateProject(props: {
             project.
           </p>
         </Show>
-        <EntityComposer.Footer
-          class={
-            props.templateEditor
-              ? 'items-center flex-nowrap justify-between gap-2'
-              : 'items-center flex-wrap'
-          }
-        >
-          <Show when={!props.templateEditor}>
-            <SharingToggle />
-          </Show>
+        <EntityComposer.Footer class="items-center flex-wrap">
+          <SharingToggle />
           <div class="ml-auto flex shrink-0 items-center gap-2">
             <Show when={props.templateEditor}>
               <Button

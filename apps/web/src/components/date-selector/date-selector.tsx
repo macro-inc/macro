@@ -2,7 +2,7 @@ import { t } from '@app/lib/i18n';
 import { onElementConnect } from '@core/util/onElementConnect';
 import { useKeyPressed } from '@core/util/useKeyPressed';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
-import { cn, Input, SingleSelectCheck } from '@ui';
+import { CommandMenuSearchInput, cn, SingleSelectCheck } from '@ui';
 import {
   createMemo,
   createSignal,
@@ -160,10 +160,11 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
       ref={root}
       class={cn('relative flex min-h-0 flex-col', props.fillHeight && 'flex-1')}
     >
-      <div class="flex w-full shrink-0 items-center py-2 gap-2 px-2 border-b border-edge-muted">
-        {props.searchIcon ?? <CalendarIcon class="size-4 text-ink-muted" />}
-        <Input
-          variant="bare"
+      <div class="flex w-full shrink-0 items-center py-2 gap-2 px-3.5 border-b border-edge-muted">
+        {props.searchIcon ?? (
+          <CalendarIcon class="size-4 shrink-0 text-ink-muted" />
+        )}
+        <CommandMenuSearchInput
           type="text"
           role="combobox"
           aria-controls={listId}
@@ -173,7 +174,6 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
               ? undefined
               : `${listId}-${selectedIndex()}`
           }
-          size="sm"
           class="min-w-0 flex-1"
           ref={(input) => {
             props.inputRef?.(input);
@@ -232,7 +232,7 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
                     >
                       <p
                         role="presentation"
-                        class="px-2 pt-2 pb-1 text-xs text-ink-muted"
+                        class="px-2 h-7 flex items-center text-xs text-ink-extra-muted"
                       >
                         {option.group}
                       </p>

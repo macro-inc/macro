@@ -479,16 +479,16 @@ function ShareToggle() {
   return (
     <Show when={composer.team()}>
       {(team) => (
-        <Tooltip label={composer.sharingHint()}>
+        <Tooltip class="min-w-0 max-w-full" label={composer.sharingHint()}>
           <ToggleSwitch
-            class="shrink-0 ml-0.5"
+            class="min-w-0 max-w-full"
             checked={composer.shareWithTeam()}
             onChange={composer.setShareWithTeam}
             disabled={composer.isCreating()}
             label={t('create.taskTemplateShareWithTeam', {
               name: team().name,
             })}
-            labelClass="text-xs text-ink-muted font-normal whitespace-nowrap"
+            labelClass="min-w-0 truncate text-xs text-ink-muted font-normal"
           />
         </Tooltip>
       )}

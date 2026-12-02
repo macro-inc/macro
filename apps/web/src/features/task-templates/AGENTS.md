@@ -49,7 +49,7 @@ Task creation also preserves the composer's selected fields as per-task pins.
 - Put the existing Share with team switch beside the inline name, disabled for immutable ownership while editing; omit ownership menus and editor avatars.
 - Stack visibility below the icon-tile and inline-name row on phones; keep the task-title editor independent.
 - Keep attachments and Create More hidden in template mode.
-- Keep template visibility in the name strip separate from the created-task sharing switch in the editor body.
+- Keep template visibility in the name strip separate from the created-task sharing switch, aligned with the footer actions.
 - Capture and apply the optional task-sharing default; leave the switch unchanged when absent and ignore it without a team.
 - Include task sharing in changed-field dots, Reset, and Update template; preserve task title and description during those actions.
 - Preserve task sharing through template cancellation and draft recovery; keep template edits out of global sharing defaults.

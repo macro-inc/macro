@@ -33,6 +33,8 @@ Reusable task and project template presentation and calendar-date rules. Feature
 - Keep touch selections tentative until Done; Cancel and unchanged Done must not rewrite legacy fixed timestamps.
 - Confirm dirty template dismissal from Close, Cancel, Escape, and outside interaction; keep pristine and completed saves prompt-free.
 - Keep Custom date and Clear date pinned below the scrolling options; the date list never hides its actions behind scrolling.
+- Align date-menu search glyphs with the option-row inset, reuse the canonical unpadded menu search input, and keep standard group-label spacing.
+- Align created-entity sharing switches with footer actions; keep Cancel/Save together when a narrow footer wraps, and keep template ownership in the name strip.
 
 ## Checks
 

@@ -82,10 +82,10 @@ export function TaskTemplateEditorDialog(props: {
           <TaskComposerParts.Title />
           <TaskComposerParts.Body />
           <TaskComposerParts.Properties />
-          <TaskComposerParts.ShareToggle />
         </EntityComposer.Main>
         <TaskComposerParts.ErrorMessage />
-        <EntityComposer.Footer class="flex-nowrap items-center justify-between gap-2">
+        <EntityComposer.Footer class="flex-wrap items-center justify-between gap-2">
+          <TaskComposerParts.ShareToggle />
           <div class="ml-auto flex shrink-0 items-center gap-2">
             <Button
               variant="ghost"
