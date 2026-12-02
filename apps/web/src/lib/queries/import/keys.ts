@@ -10,6 +10,7 @@ export const importKeys = createQueryKeys('import', {
       | 'linear'
       | 'jira'
       | 'hubspot'
+      | 'attio'
       | 'asana'
       | 'clickup'
       | 'google_drive'

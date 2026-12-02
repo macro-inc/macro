@@ -119,7 +119,10 @@ export class SearchNamespace {
 
   /**
    * Every match across every kind of item, most relevant first, auto-paginated; `maxItems` caps the total.
-   * Break a `for await` loop to stop; no further page is fetched. A query
+   * Break a `for await` loop to stop; no further page is fetched. Each item
+   * comes once: when a later page brings more matching passages for one
+   * already yielded (a thread's messages, a chat's name and content), they
+   * are added to its `hit`. A query
    * with an email operator (`subject:`, `in:sent`, `is:unread`,
    * `after:2025/01/31`) returns email only; in code mode pass the user's
    * `timeZone` when it has dates.
@@ -156,9 +159,19 @@ export class SearchNamespace {
   ): AsyncGenerator<SearchResult> {
     const scope = new WorkspaceQuery(this.client);
     const body = await this.request(scope, query, options);
+    // A page ends where its result budget runs out, so an item whose matches
+    // fall on both sides of that point comes back on the next page.
+    const yielded = new Map<string, SearchResult>();
     yield* paginate(async (cursor) => {
       const page = await this.fetch(scope, body, options, cursor);
-      return { items: page.results, nextCursor: page.nextCursor };
+      const items = page.results.filter((result) => {
+        const key = `${result.type}:${result.entity.id}`;
+        const earlier = yielded.get(key);
+        if (earlier) addMatches(earlier.hit, result.hit);
+        else yielded.set(key, result);
+        return !earlier;
+      });
+      return { items, nextCursor: page.nextCursor };
     });
   }
 
@@ -240,6 +253,77 @@ export class SearchNamespace {
       hasMore: next_cursor != null,
     };
   }
+}
+
+/** `earlier`'s matches with those of `later` it doesn't already hold. */
+function joined<T>(earlier: T[], later: T[]): T[] {
+  const held = new Set(earlier.map((match) => JSON.stringify(match)));
+  return [
+    ...earlier,
+    ...later.filter((match) => !held.has(JSON.stringify(match))),
+  ];
+}
+
+/**
+ * Adds the matching passages a later page brings for an item to its hit
+ * from an earlier page, as one page lists every match of an item.
+ */
+function addMatches(
+  earlier: UnifiedSearchResponseItem,
+  later: UnifiedSearchResponseItem,
+): void {
+  match([earlier, later])
+    .with([{ type: 'document' }, { type: 'document' }], ([into, from]) => {
+      into.document_search_results = joined(
+        into.document_search_results,
+        from.document_search_results,
+      );
+    })
+    .with([{ type: 'email' }, { type: 'email' }], ([into, from]) => {
+      into.email_message_search_results = joined(
+        into.email_message_search_results,
+        from.email_message_search_results,
+      );
+    })
+    .with([{ type: 'chat' }, { type: 'chat' }], ([into, from]) => {
+      into.chat_search_results = joined(
+        into.chat_search_results,
+        from.chat_search_results,
+      );
+    })
+    .with([{ type: 'project' }, { type: 'project' }], ([into, from]) => {
+      into.project_search_results = joined(
+        into.project_search_results,
+        from.project_search_results,
+      );
+    })
+    .with(
+      [{ type: 'calendarEvent' }, { type: 'calendarEvent' }],
+      ([into, from]) => {
+        into.calendar_event_search_results = joined(
+          into.calendar_event_search_results,
+          from.calendar_event_search_results,
+        );
+      },
+    )
+    .with([{ type: 'call' }, { type: 'call' }], ([into, from]) => {
+      into.call_search_results = joined(
+        into.call_search_results,
+        from.call_search_results,
+      );
+    })
+    .with(
+      [{ type: 'agentSession' }, { type: 'agentSession' }],
+      ([into, from]) => {
+        into.agent_session_search_results = joined(
+          into.agent_session_search_results,
+          from.agent_session_search_results,
+        );
+      },
+    )
+    // A channel's or company's name hit and a message's single hit have no
+    // passages to add.
+    .otherwise(() => undefined);
 }
 
 /** Fail on a JavaScript caller's typo before it silently broadens the search. */

@@ -195,7 +195,10 @@ where
         sharing: Option<NotionSharing>,
         wait: Duration,
     ) -> Result<NotionImportReport> {
-        let sharing = if self.workspace_source == ImportSource::Hubspot {
+        let sharing = if matches!(
+            self.workspace_source,
+            ImportSource::Hubspot | ImportSource::Attio
+        ) {
             // CRM records belong to the team; there is no personal copy.
             self.check_crm_access(user).await?;
             NotionSharing::Team
@@ -621,7 +624,7 @@ where
                 Ok(failed)
                     if matches!(
                         self.workspace_source,
-                        ImportSource::Hubspot | ImportSource::GoogleDrive
+                        ImportSource::Hubspot | ImportSource::Attio | ImportSource::GoogleDrive
                     ) =>
                 {
                     (
@@ -1006,6 +1009,7 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         ImportError::Tracker(error) => tracker_failure_kind(error),
         ImportError::Hubspot(error) => hubspot_failure_kind(error),
         ImportError::Drive(error) => drive_failure_kind(error),
+        ImportError::Attio(error) => attio_failure_kind(error),
         ImportError::NotionNotConnected => RunErrorKind::NotConnected,
         ImportError::Admission(_) => RunErrorKind::UsageRefused,
         ImportError::UnsupportedDiscovery(_)
@@ -1083,6 +1087,27 @@ fn drive_failure_kind(error: &import_drive::domain::DriveError) -> RunErrorKind 
         | DriveError::TooLarge { .. }
         | DriveError::SizeUnknown
         | DriveError::Decode(_) => RunErrorKind::Internal,
+    }
+}
+
+/// The kind of an Attio failure.
+fn attio_failure_kind(error: &import_attio::domain::AttioError) -> RunErrorKind {
+    use import_attio::domain::AttioError;
+    match error {
+        AttioError::NotConnected => RunErrorKind::NotConnected,
+        AttioError::NeedsReauth => RunErrorKind::AccessLost,
+        AttioError::MissingScope(_) | AttioError::Forbidden { .. } => RunErrorKind::Forbidden,
+        AttioError::DealStagesNotFound | AttioError::Upstream { status: 404, .. } => {
+            RunErrorKind::NotFound
+        }
+        AttioError::RateLimited => RunErrorKind::RateLimited,
+        AttioError::UnverifiableConnection => RunErrorKind::ConnectionUnavailable,
+        // Another account now: a new plan reads it again.
+        AttioError::ConnectionChanged => RunErrorKind::Interrupted,
+        AttioError::Outage { .. } | AttioError::Upstream { .. } | AttioError::Transport => {
+            RunErrorKind::Unreachable
+        }
+        AttioError::Decode(_) | AttioError::TooManyAtOneMoment { .. } => RunErrorKind::Internal,
     }
 }
 

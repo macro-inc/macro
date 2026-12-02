@@ -74,6 +74,9 @@ pub enum ImportError {
     /// the next run settles it without copying it again.
     #[error("the copy was made but could not be recorded yet")]
     CopyNotRecorded,
+    /// The connected Attio workspace could not be read.
+    #[error(transparent)]
+    Attio(#[from] import_attio::domain::AttioError),
     /// A CRM import needs a team whose CRM the user may use.
     #[error("importing into the CRM needs a team with CRM access")]
     CrmAccessRequired,
@@ -2081,7 +2084,7 @@ pub struct NewDealEntry {
     pub link: String,
 }
 
-/// Writes a CRM import into the team's CRM through the CRM services,
+/// Writes a CRM import (HubSpot, Attio) into the team's CRM through the CRM services,
 /// with the importing user's permissions. Object-safe so the import service
 /// holds it without a type parameter.
 #[async_trait::async_trait]

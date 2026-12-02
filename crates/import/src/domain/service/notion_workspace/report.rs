@@ -240,7 +240,11 @@ pub(in crate::domain::service) fn report(
             | ImportKind::HubspotDeal
             | ImportKind::DriveFolder
             | ImportKind::DriveDocument
-            | ImportKind::DriveFile => report.pages += 1,
+            | ImportKind::DriveFile
+            | ImportKind::AttioPipeline
+            | ImportKind::AttioCompany
+            | ImportKind::AttioPerson
+            | ImportKind::AttioDeal => report.pages += 1,
         }
         if let Some(copy) = &plan.already_imported {
             report.already_in_macro += 1;
@@ -414,6 +418,8 @@ pub(in crate::domain::service) fn report(
         current.iter().map(|(row, _)| *row),
         run.and_then(|run| run.plan_summary.as_ref()),
     );
+    report.attio =
+        super::super::attio_workspace::report(review_id, current.iter().map(|(row, _)| *row));
     Ok(report)
 }
 

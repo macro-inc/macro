@@ -163,6 +163,10 @@ pub enum ImportSurface {
     Mcp,
     /// The app's REST API.
     Api,
+    /// The app's REST API through a connection that names the vendor account
+    /// it reads, for an import that checks before staging that it still
+    /// reads the account it planned from.
+    AccountApi,
 }
 
 /// The apps Macro can import from, as the host declares them.
@@ -227,6 +231,9 @@ impl Importable {
         match self.apps.get(app) {
             Some(ImportSurface::Mcp) => connector.surfaces().mcp(),
             Some(ImportSurface::Api) => connector.surfaces().api(),
+            Some(ImportSurface::AccountApi) => {
+                connector.surfaces().api() && connector.surfaces().api_names_account()
+            }
             None => false,
         }
     }

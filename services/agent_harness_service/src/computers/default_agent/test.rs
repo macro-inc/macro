@@ -299,6 +299,7 @@ async fn revoking_a_computer_deletes_its_agents(pool: PgPool) {
             failure: None,
             awaiting_agent: false,
             first_start_failures: 0,
+            agent_handed_over: false,
             refund: None,
         },
         harness_id: Some(harness_id),

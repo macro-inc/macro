@@ -1,7 +1,15 @@
-import { enableGoogleDriveImport } from '@core/constant/featureFlags';
+import {
+  enableAttioImport,
+  enableGoogleDriveImport,
+} from '@core/constant/featureFlags';
 import { describe, expect, it } from 'vitest';
 import { agentImportHandoff } from './agent-handoff';
-import { type FlagOn, IMPORT_CATEGORIES, offeredCategory } from './catalog';
+import {
+  type FlagOn,
+  IMPORT_CATEGORIES,
+  importSourceFor,
+  offeredCategory,
+} from './catalog';
 
 const crm = IMPORT_CATEGORIES.crm;
 const flagged = {
@@ -85,5 +93,19 @@ describe('offered import providers', () => {
   it('keeps the Drive importer off by default', () => {
     // No env override: the flag reads off until PostHog turns it on.
     expect(enableGoogleDriveImport.override).toBeUndefined();
+  });
+
+  it('hides Attio while its rollout flag is off', () => {
+    const attio = crm.providers.find(
+      (provider) => provider.appSlug === 'attio'
+    );
+    expect(attio?.flag?.key).toBe('enable-attio-import');
+    expect(enableAttioImport.override).toBeUndefined();
+
+    expect(slugs(crm, off)).not.toContain('attio');
+    expect(slugs(crm, () => true)).toContain('attio');
+    expect(importSourceFor('attio', off)).toBeUndefined();
+    expect(importSourceFor('attio', () => true)?.provider.name).toBe('Attio');
+    expect(importSourceFor('hubspot', off)?.provider.name).toBe('HubSpot');
   });
 });

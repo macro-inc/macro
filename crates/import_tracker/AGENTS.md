@@ -36,3 +36,5 @@ exports) with the same pacing and retries as `read`. Google's 403
 its `insufficientPermissions` and HubSpot's `MISSING_SCOPES` are
 `ForbiddenReason::MissingScopes`; its `exportSizeLimitExceeded` is
 `ForbiddenReason::TooLarge`.
+`Session::uses_same_credential` lets a client check, after a long read, that
+the user still reads through the same vendor account.

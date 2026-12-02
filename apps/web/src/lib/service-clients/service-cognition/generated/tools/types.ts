@@ -1050,6 +1050,7 @@ export type ImportSource =
   | 'notion'
   | 'slack'
   | 'hubspot'
+  | 'attio'
   | 'asana'
   | 'clickup'
   | 'google_drive';
@@ -3765,6 +3766,10 @@ export type ImportKind =
   | 'hubspot_company'
   | 'hubspot_contact'
   | 'hubspot_deal'
+  | 'attio_pipeline'
+  | 'attio_company'
+  | 'attio_person'
+  | 'attio_deal'
   | 'asana_task'
   | 'asana_project'
   | 'clickup_workspace'
@@ -3820,9 +3825,9 @@ export type RunErrorKind =
   | 'interrupted'
   | 'internal';
 /**
- * Something a CRM import cannot carry into Macro CRM, counted on the review
- * card and in the final report. The serialized names are stored on ledger
- * rows: never rename one.
+ * Something a CRM import (HubSpot or Attio) cannot carry into Macro CRM,
+ * counted on the review card and in the final report. The serialized names
+ * are stored on ledger rows: never rename one.
  */
 export type CrmLoss =
   | 'owner_not_member'
@@ -3835,7 +3840,9 @@ export type CrmLoss =
   | 'company_owner'
   | 'merged_company'
   | 'merged_contact'
-  | 'contact_without_company';
+  | 'contact_without_company'
+  | 'deal_people'
+  | 'archived_stage';
 /**
  * What a Drive item loses, or why it is not imported.
  */
@@ -11477,6 +11484,10 @@ export interface NotionImportReport {
    * A Google Drive plan's counts, sizes and losses.
    */
   drive?: DriveReport | null;
+  /**
+   * An Attio plan's counts, owners and losses.
+   */
+  attio?: CrmReport | null;
 }
 /**
  * Details alongside the outcome on a Notion import card.
@@ -11723,7 +11734,7 @@ export interface NotionImporter {
   count: number;
 }
 /**
- * What a CRM plan holds, for the review card.
+ * What a CRM plan (HubSpot or Attio) holds, for the review card.
  */
 export interface CrmReport {
   /**
@@ -11735,7 +11746,7 @@ export interface CrmReport {
    */
   companies: number;
   /**
-   * Contacts.
+   * Contacts (Attio's people).
    */
   contacts: number;
   /**
@@ -11768,8 +11779,8 @@ export interface CrmReport {
    */
   losses: CrmLossCount[];
   /**
-   * Properties the source defined itself, as `object.name`; their values
-   * stay in the source.
+   * Properties (HubSpot) or attributes (Attio) the source workspace
+   * defined itself, as `object.name`; their values stay in the source.
    */
   customProperties: string[];
 }
@@ -11836,6 +11847,22 @@ export interface DriveLossCount {
    * Items affected.
    */
   count: number;
+}
+/**
+ * Import a connected Attio workspace into the team's Macro CRM (only where the Attio import is turned on for the account; elsewhere it is refused): Attio's deal stages become one Sales pipeline named "Attio deals", companies and people become CRM companies and contacts, and deals become pipeline entries with stage, outcome, value and owner. Plan reads every company, person and deal through the user's connected Attio account; nothing is written to Attio. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: attio}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.
+ */
+export interface ImportFromAttio {
+  action: NotionImportAction;
+}
+/**
+ * Where an Attio import stands and what the agent should do next.
+ */
+export interface AttioImportResponse {
+  report: NotionImportReport;
+  /**
+   * Guidance on presenting or approving the current plan.
+   */
+  message: string;
 }
 /**
  * Import ClickUp into Macro: tasks and subtasks become tasks, and Workspaces, Spaces, Folders and Lists become Macro projects. Works only where the ClickUp import is turned on for the user (early access). Plan reads every Workspace visible through the user's connected ClickUp account; no source writes are possible. First plan without sharing unless the user already chose. If sharing is required, ask team, personal, or AI; users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: clickup}], even while it is running. Do not poll status or recreate plan items with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps completed copies.

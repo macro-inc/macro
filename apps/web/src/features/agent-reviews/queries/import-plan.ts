@@ -3,6 +3,7 @@ import { parseRunErrorKind } from '@service-cognition/import';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 import type {
+  CrmPlanReport,
   ImportDraft,
   ImportPlanEntry,
   ImportProgress,
@@ -61,6 +62,7 @@ export function decodePlanEntries(
         'linear',
         'jira',
         'hubspot',
+        'attio',
         'asana',
         'clickup',
         'google_drive',
@@ -103,10 +105,10 @@ export function decodePlanEntries(
             'clickup_list',
             () => 'project' as const
           )
-          .with('hubspot_pipeline', () => 'pipeline' as const)
-          .with('hubspot_company', () => 'company' as const)
-          .with('hubspot_contact', () => 'contact' as const)
-          .with('hubspot_deal', () => 'deal' as const)
+          .with('hubspot_pipeline', 'attio_pipeline', () => 'pipeline' as const)
+          .with('hubspot_company', 'attio_company', () => 'company' as const)
+          .with('hubspot_contact', 'attio_person', () => 'contact' as const)
+          .with('hubspot_deal', 'attio_deal', () => 'deal' as const)
           .with('drive_folder', () => 'folder' as const)
           .with('drive_file', () => 'file' as const)
           .with(
@@ -182,15 +184,7 @@ export function decodeImportProgress(
       title: item.title,
       reason: item.reason ?? '',
     })),
-    hubspot: report.hubspot
-      ? {
-          owners: report.hubspot.owners,
-          ownersMatched: report.hubspot.ownersMatched,
-          created: report.hubspot.created ?? 0,
-          linked: report.hubspot.linked ?? 0,
-          losses: report.hubspot.losses,
-        }
-      : null,
+    crm: decodeCrmReport(source === 'attio' ? report.attio : report.hubspot),
     drive: report.drive
       ? {
           outsideMyDrive: report.drive.outsideMyDrive,
@@ -201,5 +195,19 @@ export function decodeImportProgress(
           losses: report.drive.losses,
         }
       : null,
+  };
+}
+
+/** A CRM source's owners, writes and losses, from its own report section. */
+function decodeCrmReport(
+  crm: NotionImportReport['hubspot'] | NotionImportReport['attio']
+): CrmPlanReport | null {
+  if (!crm) return null;
+  return {
+    owners: crm.owners,
+    ownersMatched: crm.ownersMatched,
+    created: crm.created ?? 0,
+    linked: crm.linked ?? 0,
+    losses: crm.losses,
   };
 }

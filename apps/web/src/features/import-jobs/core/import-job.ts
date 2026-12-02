@@ -13,6 +13,7 @@ export type WorkspaceSource =
   | 'linear'
   | 'jira'
   | 'hubspot'
+  | 'attio'
   | 'asana'
   | 'clickup'
   | 'google_drive';
@@ -76,6 +77,7 @@ export function isWorkspaceSource(
     source === 'linear' ||
     source === 'jira' ||
     source === 'hubspot' ||
+    source === 'attio' ||
     source === 'asana' ||
     source === 'clickup' ||
     source === 'google_drive'

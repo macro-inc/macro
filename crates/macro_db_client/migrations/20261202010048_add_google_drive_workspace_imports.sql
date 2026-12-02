@@ -1,14 +1,15 @@
--- Expand the ledger to Google Drive without rewriting existing rows. Older
--- binaries keep writing exactly the same source/kind pairs. Drive imports are
+-- Expand the ledger to Google Drive without rewriting existing rows, keeping
+-- every source and kind main allows (through Attio's). Older binaries keep
+-- writing exactly the same source/kind pairs. Drive imports are
 -- personal, so they need no team object index.
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE import_entity DROP CONSTRAINT import_entity_source_check;
 ALTER TABLE import_entity ADD CONSTRAINT import_entity_source_check
-    CHECK (source IN ('linear', 'notion', 'slack', 'jira', 'hubspot', 'clickup', 'asana', 'google_drive')) NOT VALID;
+    CHECK (source IN ('linear', 'notion', 'slack', 'jira', 'hubspot', 'clickup', 'asana', 'attio', 'google_drive')) NOT VALID;
 ALTER TABLE import_run DROP CONSTRAINT import_run_source_check;
 ALTER TABLE import_run ADD CONSTRAINT import_run_source_check
-    CHECK (source IN ('linear', 'notion', 'slack', 'jira', 'hubspot', 'clickup', 'asana', 'google_drive')) NOT VALID;
+    CHECK (source IN ('linear', 'notion', 'slack', 'jira', 'hubspot', 'clickup', 'asana', 'attio', 'google_drive')) NOT VALID;
 ALTER TABLE import_entity DROP CONSTRAINT import_entity_kind_check;
 ALTER TABLE import_entity ADD CONSTRAINT import_entity_kind_check CHECK (
     kind IS NULL
@@ -23,6 +24,9 @@ ALTER TABLE import_entity ADD CONSTRAINT import_entity_kind_check CHECK (
         'clickup_workspace', 'clickup_space', 'clickup_folder', 'clickup_list', 'clickup_task'
     ))
     OR (source = 'asana' AND kind IN ('asana_task', 'asana_project'))
+    OR (source = 'attio' AND kind IN (
+        'attio_pipeline', 'attio_company', 'attio_person', 'attio_deal'
+    ))
     OR (source = 'google_drive' AND kind IN ('drive_folder', 'drive_document', 'drive_file'))
 ) NOT VALID;
 -- A run can fail because Macro's daily Google quota ran out: its own kind,

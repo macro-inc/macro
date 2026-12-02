@@ -99,6 +99,7 @@ function WorkspaceScanProgress(props: {
     | 'linear'
     | 'jira'
     | 'hubspot'
+    | 'attio'
     | 'asana'
     | 'clickup'
     | 'google_drive';
@@ -113,11 +114,15 @@ function WorkspaceScanProgress(props: {
             .with('notion', () => 'pages')
             .with('linear', 'jira', 'clickup', () => 'issues')
             .with('asana', () => 'tasks')
-            .with('hubspot', () => 'records')
+            .with('hubspot', 'attio', () => 'records')
             .with('google_drive', () => 'items')
             .exhaustive()}
           <Show
-            when={props.source !== 'hubspot' && props.source !== 'google_drive'}
+            when={
+              props.source !== 'hubspot' &&
+              props.source !== 'attio' &&
+              props.source !== 'google_drive'
+            }
           >
             , {scanned().dataSources}{' '}
             {props.source === 'notion' ? 'databases' : 'projects'}
@@ -136,6 +141,7 @@ function WorkspaceImportTool(
     | 'ImportFromJira'
     | 'ImportFromAsana'
     | 'ImportFromHubspot'
+    | 'ImportFromAttio'
     | 'ImportFromClickup'
     | 'ImportFromGoogleDrive'
   > &
@@ -145,6 +151,7 @@ function WorkspaceImportTool(
         | 'linear'
         | 'jira'
         | 'hubspot'
+        | 'attio'
         | 'asana'
         | 'clickup'
         | 'google_drive';
@@ -160,6 +167,7 @@ function WorkspaceImportTool(
       .with('jira', () => 'Jira')
       .with('asana', () => 'Asana')
       .with('hubspot', () => 'HubSpot')
+      .with('attio', () => 'Attio')
       .with('clickup', () => 'ClickUp')
       .with('google_drive', () => 'Google Drive')
       .exhaustive();
@@ -223,6 +231,11 @@ export const importFromHubspotHandler = createToolRenderer({
   name: 'ImportFromHubspot',
   render: (ctx) => <WorkspaceImportTool {...ctx} source="hubspot" />,
 });
+export const importFromAttioHandler = createToolRenderer({
+  name: 'ImportFromAttio',
+  render: (ctx) => <WorkspaceImportTool {...ctx} source="attio" />,
+});
+
 export const importFromGoogleDriveHandler = createToolRenderer({
   name: 'ImportFromGoogleDrive',
   render: (ctx) => <WorkspaceImportTool {...ctx} source="google_drive" />,

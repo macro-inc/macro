@@ -287,6 +287,9 @@ pub enum ForbiddenReason {
     /// The calling project's daily quota ran out (Google's
     /// `dailyLimitExceeded`); not retried, it resets the next day.
     ProjectQuota,
+    /// The workspace's plan does not allow the read (Attio's
+    /// `billing_error`).
+    Billing,
     /// Any other refusal.
     Other,
 }

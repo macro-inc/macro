@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
 
+mod import_from_attio;
 mod import_from_google_drive;
 mod import_from_hubspot;
 
@@ -38,6 +39,7 @@ fn failure_reason(source: ImportSource, kind: Option<RunErrorKind>) -> String {
 
 mod import_from_notion;
 mod import_from_tracker;
+pub use import_from_attio::{AttioImportResponse, ImportFromAttio};
 pub use import_from_google_drive::{GoogleDriveImportResponse, ImportFromGoogleDrive};
 pub use import_from_hubspot::{HubspotImportResponse, ImportFromHubspot};
 pub use import_from_tracker::{
@@ -103,6 +105,7 @@ pub fn import_toolset<T: ImportStager + NotionPageImporter + WorkspaceImporter>(
         .add_tool::<ImportFromClickup, ImportToolContext<T>>()
         .add_tool::<ImportFromHubspot, ImportToolContext<T>>()
         .add_tool::<ImportFromGoogleDrive, ImportToolContext<T>>()
+        .add_tool::<ImportFromAttio, ImportToolContext<T>>()
         .add_tool::<DeleteImportEntity, ImportToolContext<T>>()
         .add_tool::<ListImportEntities, ImportToolContext<T>>()
 }
