@@ -321,6 +321,12 @@ const GENERATION_WRITES: &[(&str, &str)] = &[
     ("POST", "/structured-completion"),
 ];
 
+/// Requests only an artifact's page makes, at any level: each asks for what
+/// the artifact's owner approved for it (a routine run), never acts as the
+/// viewer, and carries nothing the page chose. Every background scope is
+/// refused them; that is why the artifact scopes have names of their own.
+const ARTIFACT_PAGE_ROUTES: &[(&str, &str)] = &[("POST", "/artifacts/{id}/refresh/{id}")];
+
 /// Reads the SDK sends as POST (batch lookups, search); the harness checks
 /// this list against the SDK's operation catalog.
 pub const POST_READS: &[(&str, &str)] = &[
@@ -395,6 +401,12 @@ impl SessionScope {
         PERMANENT_DELETES
     }
 
+    /// The requests only an artifact's page makes, which every background
+    /// scope is refused.
+    pub fn artifact_page_routes() -> &'static [(&'static str, &'static str)] {
+        ARTIFACT_PAGE_ROUTES
+    }
+
     /// The changes to who is in the team, which a page at "Can use" never
     /// makes.
     pub fn team_membership_changes() -> &'static [(&'static str, &'static str)] {
@@ -407,7 +419,8 @@ impl SessionScope {
     /// [`POST_READS`], and a dry run or a page at "Can view" only on
     /// [`POST_READS`]; a run that sends nothing makes any but the ones that
     /// reach someone else, and a page at "Can use" neither those nor
-    /// [`PERMANENT_DELETES`] nor [`TEAM_MEMBERSHIP_CHANGES`]. `path` may
+    /// [`PERMANENT_DELETES`] nor [`TEAM_MEMBERSHIP_CHANGES`]. Only a page,
+    /// at either level, makes [`ARTIFACT_PAGE_ROUTES`]. `path` may
     /// carry one service prefix before the SDK's path. Credentials are not
     /// decided here: a scoped
     /// credential is a `ScopedMacroApiJwt`, which `AccountHolderOrInternal`
@@ -423,13 +436,18 @@ impl SessionScope {
             Self::Generation => {
                 listed(GENERATION_WRITES, method, path) || listed(POST_READS, method, path)
             }
-            Self::NoSend => !listed(SENDS, method, path),
+            Self::NoSend => {
+                !listed(SENDS, method, path) && !listed(ARTIFACT_PAGE_ROUTES, method, path)
+            }
             Self::ArtifactUse => {
                 !listed(SENDS, method, path)
                     && !listed(PERMANENT_DELETES, method, path)
                     && !listed(TEAM_MEMBERSHIP_CHANGES, method, path)
             }
-            Self::DryRun | Self::ArtifactView => listed(POST_READS, method, path),
+            Self::DryRun => listed(POST_READS, method, path),
+            Self::ArtifactView => {
+                listed(POST_READS, method, path) || listed(ARTIFACT_PAGE_ROUTES, method, path)
+            }
         }
     }
 

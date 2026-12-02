@@ -5,6 +5,7 @@
 pub mod credential_limiter;
 pub mod flagged_rollout;
 pub mod pg_records;
+pub mod pg_routine_grants;
 pub mod pg_runtime;
 pub mod pg_shared_reads;
 pub mod pg_versions;

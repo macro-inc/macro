@@ -33,6 +33,15 @@ const MAX_PROPS: usize = 32;
 /// The most reads a version may ask its owner to share.
 const MAX_SHARED_READS: usize = 20;
 
+/// The most routines a version may ask its owner to let pages run.
+const MAX_REFRESHES: usize = 10;
+
+/// The shortest gap between runs a page may ask for, in seconds.
+pub const MIN_REFRESH_GAP_SECONDS: u32 = 60;
+
+/// The longest gap between runs a version may declare, in seconds.
+pub const MAX_REFRESH_GAP_SECONDS: u32 = 86_400;
+
 /// The content type a file is served with, from its extension. A file whose
 /// extension is not here cannot be published: a page has no reason to ship
 /// anything a browser would not render or run.
@@ -174,7 +183,8 @@ pub fn is_shared_read_name(name: &str) -> bool {
 /// that code. A declared database is resolved when the version is saved
 /// (`service::database`): only one its owner owns, fixed once made. A shared
 /// read is accepted: declaring one shares nothing until the owner approves it
-/// (`domain/shared_reads.rs`).
+/// (`domain/shared_reads.rs`), and so is a routine a page may run: it runs
+/// nothing until the owner approves it (`domain/refresh.rs`).
 fn validate_declares(declares: &Declares) -> Result<(), ArtifactError> {
     if declares.props.len() > MAX_PROPS {
         return Err(ArtifactError::InvalidPage(format!(
@@ -206,6 +216,29 @@ fn validate_declares(declares: &Declares) -> Result<(), ArtifactError> {
         if !is_shared_read_name(name) {
             return Err(ArtifactError::InvalidPage(format!(
                 "shared read name {name:?} must be 1 to 64 lowercase letters, digits, `_` or `-`"
+            )));
+        }
+    }
+    if declares.refresh.len() > MAX_REFRESHES {
+        return Err(ArtifactError::InvalidPage(format!(
+            "a version declares at most {MAX_REFRESHES} routines to refresh"
+        )));
+    }
+    for (name, refresh) in &declares.refresh {
+        if !is_shared_read_name(name) {
+            return Err(ArtifactError::InvalidPage(format!(
+                "refresh name {name:?} must be 1 to 64 lowercase letters, digits, `_` or `-`"
+            )));
+        }
+        // An artifact's approvals share one name space.
+        if declares.shared.contains_key(name) {
+            return Err(ArtifactError::InvalidPage(format!(
+                "{name:?} names both a shared read and a refresh; give them different names"
+            )));
+        }
+        if !(MIN_REFRESH_GAP_SECONDS..=MAX_REFRESH_GAP_SECONDS).contains(&refresh.gap_seconds) {
+            return Err(ArtifactError::InvalidPage(format!(
+                "refresh {name:?} needs a gap of {MIN_REFRESH_GAP_SECONDS} to {MAX_REFRESH_GAP_SECONDS} seconds"
             )));
         }
     }

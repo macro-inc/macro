@@ -363,7 +363,7 @@ pub async fn served_read_response<T: SharedReadsApi>(
 /// decisions, and a preview shows rows read with the owner's own access
 /// before anyone agreed to share them, so a page the owner opens must not
 /// read it.
-async fn person_only<Auth: MacroAuthorizationService>(
+pub(crate) async fn person_only<Auth: MacroAuthorizationService>(
     State(authorization): State<MacroAuthorizationState<Auth>>,
     request: Request,
     next: Next,

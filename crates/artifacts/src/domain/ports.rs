@@ -33,6 +33,15 @@ impl<T: VersionSaved> VersionSaved for std::sync::Arc<T> {
     }
 }
 
+/// Both listen, one after the other: shared reads and refreshes each tell
+/// the owner what waits for them.
+impl<A: VersionSaved, B: VersionSaved> VersionSaved for (A, B) {
+    async fn saved(&self, base: Option<&ArtifactVersion>, version: &ArtifactVersion) {
+        self.0.saved(base, version).await;
+        self.1.saved(base, version).await;
+    }
+}
+
 /// Nobody listens.
 impl VersionSaved for () {
     async fn saved(&self, _base: Option<&ArtifactVersion>, _version: &ArtifactVersion) {}

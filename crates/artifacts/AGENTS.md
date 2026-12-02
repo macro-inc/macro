@@ -8,7 +8,8 @@ content token and the content domain that serves each page from an origin of
 its own inside Macro's frame document; the runtime's server side (a page's
 credential, viewer consent and rail pins); its own database (row changes at
 "Can use"); shared reads; and public links (the visitor's view, the team
-switch, reports). Hosted by `services/document_storage_service`; the web
+switch, reports); and refreshes (a page asking a routine its owner approved
+to run now). Hosted by `services/document_storage_service`; the web
 block is
 `apps/web/src/features/block-artifact`. Architecture:
 [docs/architecture/artifacts.md](../../docs/architecture/artifacts.md).
@@ -37,6 +38,10 @@ block is
   `src/outbound/pg_shared_reads.rs`, `src/inbound/shared_reads_router.rs` and,
   behind the `consumer` feature, `src/inbound/database_events.rs` (the
   `macro.databases` consumer and the refresher).
+- `src/domain/refresh/`: refreshes (declared, approved by the recorded owner
+  for a routine they own, pinned to its revision, run as the approver past
+  the gap); `src/outbound/pg_routine_grants.rs`, `src/inbound/refresh_router.rs`.
+  DSS implements `OwnerRoutines` over the scheduled-action service.
 
 ## Scope
 
@@ -115,6 +120,12 @@ block is
 - Who gets their own view and who is a visitor is one rule,
   `runtime_service::page_level`: the credential route and `audience` (which
   `POST /view` and the public page use) both call it.
+- A refresh request passes the routine nothing and never runs it for a
+  visitor; check `enabled` and the pinned revision before every run (a paused
+  routine still runs by hand). Approving, revoking and the preview are
+  person-only and need the recorded owner, as for shared reads.
+- Shared reads and refreshes share `artifact_grants` and one live name space;
+  their queries filter by `kind`.
 - Shared reads never run a query for a reader: serving reads the stored
   answer only. Never record an answer's rows in a span. Every answer goes
   through `Answer::within_limit` before it is stored (`MAX_ANSWER_BYTES`).

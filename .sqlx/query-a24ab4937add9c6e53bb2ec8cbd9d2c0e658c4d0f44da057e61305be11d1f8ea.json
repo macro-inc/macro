@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, document_id, name, target_id AS \"target_id!\",\n                config AS \"config: Json<RefreshConfig>\", approved_by, team_id, approved_at\n            FROM artifact_grants\n            WHERE document_id = $1 AND revoked_at IS NULL AND kind = 'routine'\n            ORDER BY name\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "document_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "target_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "config: Json<RefreshConfig>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 5,
+        "name": "approved_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "team_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "approved_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "a24ab4937add9c6e53bb2ec8cbd9d2c0e658c4d0f44da057e61305be11d1f8ea"
+}

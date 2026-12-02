@@ -476,6 +476,9 @@ fn api_router(state: ApiContext) -> Router {
                         state.shared_reads_state.clone(),
                     ),
                 )
+                .merge(artifacts::inbound::refresh_router::refresh_router(
+                    state.refresh_state.clone(),
+                ))
                 .merge(artifacts::inbound::runtime_router::runtime_router(
                     state.artifact_runtime_state.clone(),
                 )),

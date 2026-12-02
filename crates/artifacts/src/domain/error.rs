@@ -113,7 +113,58 @@ pub enum ArtifactError {
     /// declare it.
     #[error("{0:?} is not shared")]
     SharedReadNotShared(String),
+    /// The refresh is declared and waits for its owner's approval.
+    #[error("{name:?} waits for its owner's approval")]
+    RefreshWaiting {
+        /// The refresh.
+        name: String,
+        /// Who must approve it, by name; `None` when a team owns the
+        /// artifact, so nobody can.
+        owner: Option<String>,
+    },
+    /// No live approval serves this name and the current version does not
+    /// declare it.
+    #[error("{0:?} is not a refresh this artifact has")]
+    RefreshNotDeclared(String),
+    /// The refresh is approved but does not run now.
+    #[error("{name:?} can't run now: {}", refresh_stop_text(*stop))]
+    RefreshStopped {
+        /// The refresh.
+        name: String,
+        /// Why.
+        stop: crate::domain::refresh::models::RefreshStop,
+    },
+    /// The scheduler did not start the run.
+    #[error("the routine did not run: {}", run_refusal_text(*.0))]
+    RefreshRefused(crate::domain::refresh::models::RunRefusal),
+    /// The current version declares another routine or gap under this name
+    /// than the one being approved.
+    #[error("the artifact now declares a different routine or gap for {0:?}; review it again")]
+    RefreshDeclarationChanged(String),
+    /// Only a routine's owner can let pages run it.
+    #[error("only the routine's owner can let pages run it")]
+    RoutineNotOwned,
     /// A dependency failed.
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
+}
+
+fn refresh_stop_text(stop: crate::domain::refresh::models::RefreshStop) -> &'static str {
+    use crate::domain::refresh::models::RefreshStop;
+    match stop {
+        RefreshStop::Paused => "its routine is paused",
+        RefreshStop::RoutineChanged => {
+            "its routine changed since the owner approved it, and waits for their approval again"
+        }
+        RefreshStop::RoutineUnavailable => "its routine is no longer available",
+    }
+}
+
+fn run_refusal_text(refusal: crate::domain::refresh::models::RunRefusal) -> &'static str {
+    use crate::domain::refresh::models::RunRefusal;
+    match refusal {
+        RunRefusal::AllowanceExhausted => "its owner's AI allowance is spent",
+        RunRefusal::AppsNotConnected => "an app it uses is no longer connected for its owner",
+        RunRefusal::Unavailable => "routines are unavailable right now; try again shortly",
+    }
 }

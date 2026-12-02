@@ -810,7 +810,26 @@ pub(crate) type ArtifactServiceType = artifacts::domain::service::ArtifactServic
     artifacts::outbound::flagged_rollout::FlaggedArtifacts<PostHogFeatureFlags>,
     artifacts::outbound::pg_records::PgArtifactRecords,
     artifacts::outbound::service_databases::ServiceDatabases<DatabasesServiceType>,
-    Arc<SharedReadsServiceType>,
+    (Arc<SharedReadsServiceType>, Arc<RefreshServiceType>),
+>;
+
+/// Refreshes: routine grants in Postgres, routines read and run through the
+/// scheduled-action service as their owner, owners told as for shared reads.
+pub(crate) type RefreshServiceType = artifacts::domain::refresh::service::RefreshService<
+    artifacts::outbound::pg_routine_grants::PgRoutineGrants,
+    artifacts::outbound::pg_versions::PgArtifactVersions,
+    crate::outbound::artifacts::DssArtifactDocuments,
+    crate::outbound::artifact_refresh::DssOwnerRoutines,
+    crate::outbound::artifact_shared_reads::DssSharedReadPeople,
+    crate::outbound::artifact_shared_reads::DssSharedReadNotices,
+>;
+
+/// The `/artifacts/{id}/refresh` routes' state.
+pub(crate) type DssRefreshState = artifacts::inbound::refresh_router::RefreshRouterState<
+    RefreshServiceType,
+    crate::outbound::artifacts::DssArtifactDocuments,
+    EntityAccessService,
+    AuthorizationService,
 >;
 
 /// Shared reads: grants and answers in Postgres, saved queries run through
@@ -1187,6 +1206,8 @@ pub(crate) struct ApiContext {
     pub artifacts_state: DssArtifactsState,
     pub artifact_runtime_state: DssArtifactRuntimeState,
     pub shared_reads_state: DssSharedReadsState,
+    /// The `/artifacts/{id}/refresh` routes.
+    pub refresh_state: DssRefreshState,
     pub database_starter_state: DssDatabaseStarterState,
     pub collab_surface_state: DssCollabSurfaceState,
     pub foreign_entity_state: DssForeignEntityState,
