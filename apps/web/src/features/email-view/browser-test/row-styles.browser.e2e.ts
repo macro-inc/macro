@@ -382,11 +382,9 @@ for (const size of SIZES) {
         expect(senderBox && countBox).toBeTruthy();
         if (!senderBox || !countBox) return;
         expect(countBox.x).toBeGreaterThan(senderBox.x + senderBox.width);
-        expect(
-          Math.abs(
-            countBox.y + countBox.height / 2 - senderBox.y - senderBox.height / 2
-          )
-        ).toBeLessThan(2);
+        const middle = (box: { y: number; height: number }) =>
+          box.y + box.height / 2;
+        expect(Math.abs(middle(countBox) - middle(senderBox))).toBeLessThan(2);
         expect(
           await count.evaluate((node) => node.scrollWidth <= node.clientWidth)
         ).toBe(true);
