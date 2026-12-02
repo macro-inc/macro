@@ -51,15 +51,19 @@ export function createEmailOpenThread(options: EmailOpenThreadOptions) {
     /**
      * An action moved the cursor from the thread `leftId` to `entity`. The
      * pane follows when it showed that thread or was about to follow the
-     * cursor, so it never opens a row an action just took away.
+     * cursor, so it never opens a row an action just took away, nor opens
+     * again the thread it shows.
      */
     actionMovedCursor: (
       entity: EntityData | undefined,
       leftId: string | undefined
     ) => {
-      const wasFollowing = followDue || leftId === options.shownThreadId();
+      const shownId = options.shownThreadId();
+      const wasFollowing = followDue || leftId === shownId;
       cancelFollow();
-      if (entity && wasFollowing) followInPane(entity);
+      if (entity && entity.id !== shownId && wasFollowing) {
+        followInPane(entity);
+      }
     },
     openEntity: (): OpenEntity | undefined => {
       if (followDue) return;

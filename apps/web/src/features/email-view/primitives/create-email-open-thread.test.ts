@@ -216,6 +216,20 @@ describe('createEmailOpenThread', () => {
     });
   });
 
+  it('keeps the pane on its thread when an undo brings the cursor back to it', () => {
+    createRoot((dispose) => {
+      const { openInPane, shown, open, moveOn } = createMailList();
+
+      open('alder');
+      moveOn('birch');
+      moveOn('alder');
+      vi.advanceTimersByTime(60);
+      expect(openInPane).not.toHaveBeenCalled();
+      expect(shown()).toBe('alder');
+      dispose();
+    });
+  });
+
   it('opens nothing when an action leaves no row under the cursor', () => {
     createRoot((dispose) => {
       const { actionState, openInPane, shown, open, navigate } =
