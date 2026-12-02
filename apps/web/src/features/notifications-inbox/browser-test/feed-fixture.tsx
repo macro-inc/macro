@@ -88,7 +88,7 @@ export function seedPeople(names: readonly string[]) {
   }
   userNameCache()
     .control(VIEWER)
-    .mutate({ id: VIEWER, first_name: 'Jacob', last_name: null });
+    .mutate({ id: VIEWER, first_name: 'Viewer', last_name: null });
 }
 
 /**
@@ -191,9 +191,9 @@ export function seedChannelMessage(
 // --- Email ------------------------------------------------------------------
 
 const EMAIL_THREAD_ID = 'office-visit';
-const ME = { email: 'viewer@example.test', name: 'Jacob' };
-const CURTIS = { email: 'curtis@example.test', name: 'Curtis' };
-const JULIA = { email: 'julia@example.test', name: 'Julia' };
+const ME = { email: 'viewer@example.test', name: 'Viewer' };
+const SENDER = { email: 'sam@example.test', name: 'Sam' };
+const COPIED = { email: 'noor@example.test', name: 'Noor' };
 
 const paragraphs = (text: string) =>
   text
@@ -201,7 +201,7 @@ const paragraphs = (text: string) =>
     .map((block) => `<p>${block.replaceAll('\n', '<br>')}</p>`)
     .join('');
 
-const fromCurtis = (id: string, at: string, body: string): EmailMessage =>
+const fromSender = (id: string, at: string, body: string): EmailMessage =>
   emailMessage(id, {
     thread_db_id: EMAIL_THREAD_ID,
     provider_id: `provider-${id}`,
@@ -209,8 +209,8 @@ const fromCurtis = (id: string, at: string, body: string): EmailMessage =>
     updated_at: at,
     internal_date_ts: at,
     sent_at: at,
-    from: CURTIS,
-    to: [ME, JULIA],
+    from: SENDER,
+    to: [ME, COPIED],
     subject: 'Office visit',
     body_html_sanitized: paragraphs(body),
     body_text: body,
@@ -218,35 +218,35 @@ const fromCurtis = (id: string, at: string, body: string): EmailMessage =>
   });
 
 const EMAIL_MESSAGES: EmailMessage[] = [
-  fromCurtis(
-    'curtis-1',
+  fromSender(
+    'mail-1',
     '2026-11-10T15:12:00Z',
-    'Hi Jacob,\n\nI am in town the week of the 16th and would love to stop by the office and meet the team.\n\nCheers,\nCurtis'
+    'Hello,\n\nI am in town the week of the 16th and would love to stop by the office and meet the team.\n\nCheers,\nSam'
   ),
-  fromCurtis(
-    'curtis-2',
+  fromSender(
+    'mail-2',
     '2026-11-13T09:30:00Z',
-    'Hi Jacob,\n\nFollowing up on my note from Tuesday. Any day that week works on my side.\n\nCheers,\nCurtis'
+    'Hello,\n\nFollowing up on my note from Tuesday. Any day that week works on my side.\n\nCheers,\nSam'
   ),
-  fromCurtis(
-    'curtis-3',
+  fromSender(
+    'mail-3',
     '2026-11-13T16:05:00Z',
-    'One more thing: I put together a short list of ideas after trying the product. Happy to walk you through it.\n\nCurtis'
+    'One more thing: I put together a short list of ideas after trying the product. Happy to walk you through it.\n\nSam'
   ),
-  fromCurtis(
-    'curtis-4',
+  fromSender(
+    'mail-4',
     '2026-11-20T11:48:00Z',
-    'Hi Jacob,\n\nSorry I missed you last week. I am still keen to talk whenever you have a moment.\n\nCheers,\nCurtis'
+    'Hello,\n\nSorry I missed you last week. I am still keen to talk whenever you have a moment.\n\nCheers,\nSam'
   ),
-  fromCurtis(
-    'curtis-5',
+  fromSender(
+    'mail-5',
     '2026-12-01T14:20:00Z',
-    'Hi Jacob,\n\nCircling back one more time. I am free this week for a call if you have time.\n\nCheers,\nCurtis'
+    'Hello,\n\nCircling back one more time. I am free this week for a call if you have time.\n\nCheers,\nSam'
   ),
 ];
 
 const DRAFT_TEXT =
-  "Hey Curtis,\n\nHappy to hop on a quick call Thursday at 3:00pm. Let me know if that works and I'll send an invite.";
+  "Hello Sam,\n\nHappy to hop on a quick call Thursday at 3:00pm. Let me know if that works and I'll send an invite.";
 
 const EMAIL_DRAFT: EmailMessage = emailMessage('reply-draft', {
   thread_db_id: EMAIL_THREAD_ID,
@@ -254,13 +254,13 @@ const EMAIL_DRAFT: EmailMessage = emailMessage('reply-draft', {
   updated_at: '2026-12-02T08:10:00Z',
   internal_date_ts: '2026-12-02T08:10:00Z',
   from: ME,
-  to: [CURTIS],
-  cc: [JULIA],
+  to: [SENDER],
+  cc: [COPIED],
   subject: 'Re: Office visit',
   body_html_sanitized: paragraphs(DRAFT_TEXT),
   body_text: DRAFT_TEXT,
   is_draft: true,
-  replying_to_id: 'curtis-5',
+  replying_to_id: 'mail-5',
 });
 
 const EMAIL_THREAD = emailThread([...EMAIL_MESSAGES, EMAIL_DRAFT], {
@@ -420,8 +420,8 @@ export const emailRow = (at: number): NotificationInboxRow => ({
       isDraft: false,
       isImportant: false,
       done: false,
-      senderName: CURTIS.name,
-      senderEmail: CURTIS.email,
+      senderName: SENDER.name,
+      senderEmail: SENDER.email,
     } as never,
     notifications: [
       {
@@ -435,8 +435,8 @@ export const emailRow = (at: number): NotificationInboxRow => ({
           content: {
             threadId: EMAIL_THREAD_ID,
             subject: 'Office visit',
-            sender: CURTIS.email,
-            senderName: CURTIS.name,
+            sender: SENDER.email,
+            senderName: SENDER.name,
             snippet: 'Circling back one more time.',
           },
         },
