@@ -20,6 +20,7 @@ fn observer_receives_statistics_once_without_default_payload_logging() {
         inner: DefaultConsumerContext,
         offset_resets: offset_resets_counter(),
         revoked: Revoked::default(),
+        unmarked: Unmarked::default(),
         observer: Some(Arc::new(move |stats| {
             assert_eq!(stats.rxmsgs, 12);
             observed.fetch_add(1, Ordering::SeqCst);
@@ -56,6 +57,7 @@ fn wrapping_statistics_preserves_iam_token_refresh() {
         inner: AuthContext,
         offset_resets: offset_resets_counter(),
         revoked: Revoked::default(),
+        unmarked: Unmarked::default(),
         observer: None,
     };
     let token = context
@@ -100,6 +102,7 @@ async fn ungrouped_consumer_reports_application_offsets_without_commits() {
             inner: DefaultConsumerContext,
             offset_resets: offset_resets_counter(),
             revoked: Revoked::default(),
+            unmarked: Unmarked::default(),
             observer: Some(observer),
         })
         .expect("consumer");
@@ -186,6 +189,7 @@ fn only_offset_reset_warnings_are_counted_by_topic() {
         observer: None,
         offset_resets: provider.meter("test").u64_counter(OFFSET_RESETS).build(),
         revoked: Revoked::default(),
+        unmarked: Unmarked::default(),
     };
 
     context.log(RDKafkaLogLevel::Warning, OFFSET_FACILITY, OUT_OF_RANGE);
@@ -239,6 +243,7 @@ async fn statistics_keep_arriving_while_idle_and_stop_without_polling() {
             inner: DefaultConsumerContext,
             offset_resets: offset_resets_counter(),
             revoked: Revoked::default(),
+            unmarked: Unmarked::default(),
             observer: Some(observer),
         })
         .expect("consumer");
@@ -297,4 +302,59 @@ fn a_refused_commit_is_a_failure_and_an_empty_one_is_not() {
             refusals: Vec::new(),
         })
     );
+}
+
+fn one_partition(topic: &str, partition: i32) -> TopicPartitionList {
+    let mut partitions = TopicPartitionList::new();
+    partitions.add_partition(topic, partition);
+    partitions
+}
+
+#[test]
+fn a_partition_has_one_first_mark_per_assignment() {
+    let unmarked = Unmarked::default();
+    let partition = one_partition("topic", 0);
+    unmarked.assign(&partition);
+    let first = unmarked.latest();
+
+    assert!(unmarked.first_mark("topic", 0, first));
+    assert!(
+        !unmarked.first_mark("topic", 0, first),
+        "later marks are not"
+    );
+    assert!(
+        !unmarked.first_mark("topic", 1, first),
+        "nor unassigned ones"
+    );
+
+    unmarked.revoke(&partition);
+    unmarked.assign(&partition);
+    assert!(unmarked.first_mark("topic", 0, unmarked.latest()));
+}
+
+#[test]
+fn a_mark_stored_before_an_assignment_is_not_its_first() {
+    let unmarked = Unmarked::default();
+    let partition = one_partition("topic", 0);
+    unmarked.assign(&partition);
+    // A task reads the assignment, then the partition is lost and assigned
+    // again before it stores its mark.
+    let stale = unmarked.latest();
+    unmarked.revoke(&partition);
+    unmarked.assign(&partition);
+
+    assert!(!unmarked.first_mark("topic", 0, stale));
+    assert!(unmarked.first_mark("topic", 0, unmarked.latest()));
+}
+
+#[test]
+fn a_revoked_partition_has_no_first_mark() {
+    let unmarked = Unmarked::default();
+    let partition = one_partition("topic", 0);
+    unmarked.assign(&partition);
+    let latest = unmarked.latest();
+
+    unmarked.revoke(&partition);
+
+    assert!(!unmarked.first_mark("topic", 0, latest));
 }
