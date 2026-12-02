@@ -5405,6 +5405,15 @@ export const unpinArtifactFromRailParams = zod.object({
 });
 
 /**
+ * @summary The picture of the artifact's page, for someone who gets its own view.
+404 until a render has stored one; asks for a new render when the last
+is a day old.
+ */
+export const getArtifactPreviewParams = zod.object({
+  document_id: zod.string().describe('The artifact document'),
+});
+
+/**
  * @summary The visitor's view of a public page: its current version, with a content
 token that names nobody, while its link is public and the owner's team
 allows public links. Everyone gets this view here, signed in or not;

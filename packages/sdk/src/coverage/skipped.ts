@@ -348,6 +348,9 @@ export const storageExcluded = [
   // The web frame's content token: a page URL for one viewer, renewed every
   // few minutes. Programs read an artifact's files with `files()` instead.
   'viewArtifact',
+  // The picture on an artifact's card on the Artifacts page, rendered on the
+  // server; programs read the page itself with `files()`.
+  'getArtifactPreview',
   // The frame sends a page's own-database writes here for a viewer who can
   // use the artifact; programs write the database itself.
   'applyArtifactDatabaseOps',

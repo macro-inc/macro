@@ -1926,6 +1926,71 @@
         }
       }
     },
+    "/artifacts/{document_id}/preview": {
+      "get": {
+        "tags": ["artifacts"],
+        "summary": "The picture of the artifact's page, for someone who gets its own view.\n404 until a render has stored one; asks for a new render when the last\nis a day old.",
+        "operationId": "get_artifact_preview",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "The artifact document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture, a WebP image",
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only the artifact's link lets the caller in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No preview yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/artifacts/{document_id}/public": {
       "post": {
         "tags": ["artifacts"],

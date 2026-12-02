@@ -28088,6 +28088,41 @@ export type PinArtifactToRailResponses = {
 
 export type PinArtifactToRailResponse = PinArtifactToRailResponses[keyof PinArtifactToRailResponses];
 
+export type GetArtifactPreviewData = {
+    body?: never;
+    path: {
+        /**
+         * The artifact document
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/artifacts/{document_id}/preview';
+};
+
+export type GetArtifactPreviewErrors = {
+    401: ErrorResponse;
+    /**
+     * Only the artifact's link lets the caller in
+     */
+    403: ErrorResponse;
+    /**
+     * No preview yet
+     */
+    404: ErrorResponse;
+};
+
+export type GetArtifactPreviewError = GetArtifactPreviewErrors[keyof GetArtifactPreviewErrors];
+
+export type GetArtifactPreviewResponses = {
+    /**
+     * The picture, a WebP image
+     */
+    200: Array<number>;
+};
+
+export type GetArtifactPreviewResponse = GetArtifactPreviewResponses[keyof GetArtifactPreviewResponses];
+
 export type ViewPublicArtifactData = {
     body: VisitorViewRequest;
     path: {
