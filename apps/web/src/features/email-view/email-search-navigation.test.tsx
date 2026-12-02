@@ -36,6 +36,9 @@ import { createEmailSearchSuggestions } from './search/create-email-search-sugge
 
 const mocks = vi.hoisted(() => ({ touch: false }));
 
+vi.mock('@property/tags/drop-deleted-tags', () => ({
+  useDropDeletedTags: () => {},
+}));
 vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => mocks.touch,
 }));

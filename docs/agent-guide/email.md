@@ -608,7 +608,8 @@ still closes the phone reply. A draft that cannot be
 read shows "Unable to load this draft" with Retry in place of the composer.
 After Retry the keyboard stays there: on the loading skeleton while the draft
 reloads, then on Retry again if it fails, or in the composer once it can be
-edited (the desktop composer's To field, a reply's text, a forward's To),
+edited (the draft composer's To field, or on a phone its recipients summary
+when the draft has recipients; a reply's text; a forward's To),
 unless the user moved focus, pressed or typed meanwhile.
 If local cache initialization fails, ordinary server threads must still load
 through the session's uncached GraphQL client, including the thread being opened.

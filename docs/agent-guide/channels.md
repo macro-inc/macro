@@ -2,10 +2,11 @@
 
 ## Deleting a channel
 
-The channel owner can permanently delete their channel. A team owner or admin
-can also delete a team channel belonging to their own team. Being a participant,
-administering another team, or sharing a team with the channel creator does not
-grant permission to delete it.
+The channel owner can permanently delete their channel, including a direct
+message. A team owner or admin can also delete a team channel of their own
+team, and a private or public channel they participate in whose active owner
+belongs to that team. Membership alone, or administering a different team, does
+not.
 
 Use Delete from the channel row or title menu, or the mobile long-press menu.
 Confirm the deletion in the existing delete dialog; it removes the channel for
@@ -476,7 +477,11 @@ show whatever has arrived so far.
 An image attached to a channel message renders inline. So does a document
 attachment whose file is an image (PNG, JPG, GIF, WebP, SVG), the way agents
 post the images they make; its file chip stays below it for opening, renaming
-and sharing the document. Hovering an inline image, or focusing
+and sharing the document. A message's image documents share one gallery, like
+uploaded images; they carry no size, so each tile is a square (400px alone,
+200px among others), the image contained in it. The tile appears with the
+document's chip, before its file's URL arrives, and the message does not grow
+as the images load. Hovering an inline image, or focusing
 it with the keyboard, reveals a small toolbar at its top right with
 `Copy image` and `Download image`, the same two actions the lightbox offers;
 it fades out when the pointer leaves and stays up while an action runs. Copy writes the full-resolution image to the

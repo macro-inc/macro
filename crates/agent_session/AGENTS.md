@@ -147,10 +147,16 @@ not bring one back. Finished pull requests end them from the pull request consum
 of auto-archive preferences; every archive path ends them in its own transaction, so a new
 archive path must call `end_work_registrations_on_archive`; the sweep ends idle and blocked
 sessions and catches up on the rest, in one guarded statement that is safe across replicas.
-`WorkRegistrationRealtime` wraps a session service's realtime so turn, rename, and archive
-changes reach viewers of registered sessions as Soup patches
-(`soup_realtime::outbound::agent_sessions::SoupWorkRegistrationSignal`); wrap any new
-publisher of list-field changes. GraphQL is `graphql_registered_work`.
+GraphQL is `graphql_registered_work`.
+
+Session lists: `SessionListRealtime` (`domain/work_registration.rs`) wraps a session service's
+realtime so every session's list-field changes (turn state, rename, archive, pull request,
+branch, task: whatever calls `publish_updated`, `publish_turn_updated` or `publish_renamed`)
+reach its viewers as Soup patches (`soup_realtime::outbound::agent_sessions::SoupWorkRegistrationSignal`),
+for their Soup lists and registered work; wrap any new publisher of list-field changes. The
+signal is best effort, spawned off the caller under an `agent_session.soup_patch` span. A
+session entering lists (`opened`, including a warm claim) or leaving them (`deleted`) reaches
+them from the lifecycle topic instead, through `soup_realtime`'s consumer.
 
 Followers: a session started from a thread (`SessionPurpose::visibility`, any
 agent) is `hidden`. The harness calls `add_follower` beside `set_turn_prompter`
@@ -248,9 +254,11 @@ skips the turn before any model call; unset or unreadable, summaries run.
   and delete it makes in the index, so it must stay one clock for all workers,
   never a process clock.
 - `modified_at` is Agents/Home list recency. Bump it for user-visible work
-  (`moves_session_list`: starting/running/stopping/blocked) and metadata
-  the viewer asked to change. Do not bump it for claim, release, recovery,
-  ACP session id, or system events (`acp_ready`, `disconnected`).
+  (`moves_session_list`: starting/running/stopping/blocked), metadata
+  the viewer asked to change, and a warm claim (the session becomes its
+  owner's then, not when the warm row was prepared). Do not bump it for a
+  runtime's claim or release of the session, recovery, ACP session id, or
+  system events (`acp_ready`, `disconnected`).
 
 ## Related
 

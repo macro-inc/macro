@@ -19,11 +19,13 @@ read it before changing behaviour.
 ## Start here
 
 - `src/domain/lifecycle.rs` + `lifecycle/test.rs`: states, events, effects, invariants; `lifecycle/billing.rs` holds the billing and charging transitions.
-- `src/domain/service.rs`: the team-facing `ComputerService` (purchase, offers, purchase_offers, list, power, retry, cancel, release). `purchase_offers` is the buy dialog's listing: one `Billing::purchase_terms` call for every size (today's prorated charge, renewal date, card), never made on the purchase path.
+- `src/domain/service.rs`: the team-facing `ComputerService` (purchase, offer_for, purchase_offer, list, power, retry, cancel, release). `purchase_offer` is the buy dialog's offer: one `Billing::purchase_terms` call (today's prorated charge, renewal date, card), never made on the purchase path.
 - `src/domain/enrollment.rs`: the first-boot contract with `macrod enroll`.
 - `src/domain/image.rs`: versioned images and the root/data disk split.
-- `src/domain/size.rs`: `SIZE_SPECS`, every tier's vCPUs, memory, root and
-  `/home` disks and units written out; tests pin them to the fleet's derivations.
+- `src/domain/spec.rs`: `COMPUTER_SPEC`, the one computer every purchase
+  buys, its vCPUs, memory, root and `/home` disks and units written out; tests
+  pin them to the fleet's derivations. Rows bought at the former Large and XL
+  sizes keep their saved resources.
 - `src/domain/operator.rs`: the control plane (fleet effects, timers, reconcile,
   macrod presence); wired in `services/agent_harness_service/src/computers.rs`.
 - `src/inbound/axum_router.rs`: `/team/computers*`, mounted by
@@ -118,10 +120,10 @@ read it before changing behaviour.
 
 ## Scope
 
-- Owns: computer rows, hosts, outbox, timers, lifecycle, size catalog.
+- Owns: computer rows, hosts, outbox, timers, lifecycle, the computer spec.
 - Not here: harness rows and pairing → `crates/harnesses`; the subscription's
   seat logic → `crates/teams`; macrod enrollment → `crates/coding_agent_worker`.
-- Sizes are this crate's own; do not reuse `agent_harness`'s `SandboxSize`.
+- The computer spec is this crate's own; do not reuse `agent_harness`'s `SandboxSize`.
 
 ## Boundaries
 

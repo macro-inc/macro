@@ -31,6 +31,7 @@ import {
   AgentEditableMetadata,
   type AgentItemAccess,
   type AgentSearchHit,
+  CredentialUse,
   type ErrorCode,
   headers,
   type ItemKind,
@@ -63,6 +64,8 @@ type Item = {
   /** Shared with the team, or private to the person who made it. */
   readonly share: 'team' | 'private';
   totpSeed?: string;
+  /** Where its value may be sent as a credential; agents can't change it once set. */
+  use?: z.infer<typeof CredentialUse>;
 };
 
 type Grant = { permission: Permission; approved: boolean };
@@ -104,6 +107,7 @@ const statusOf: Record<ErrorCode, number> = {
   forbidden: 403,
   invalid_request: 400,
   unsupported_kind: 400,
+  credential_use_required: 409,
   field_not_set: 409,
   rate_limited: 429,
   version_conflict: 409,
@@ -137,12 +141,14 @@ const Create = z.strictObject({
   name: z.string().min(1).max(200),
   url: z.string().nullable().optional(),
   secret: z.looseObject({ kind: z.string() }),
+  use: CredentialUse.optional(),
 });
 const Patch = z.strictObject({
   operationId: UuidV7,
   expectedVersion: z.number().int(),
   secretPatch: z.looseObject({ kind: z.string() }).optional(),
   metadataPatch: AgentEditableMetadata.optional(),
+  use: CredentialUse.optional(),
 });
 const SetTotp = z.strictObject({
   operationId: UuidV7,
@@ -258,6 +264,7 @@ export const stubVault = ({
     url: item.url,
     version: item.version,
     access: access(item),
+    credentialUse: item.use ?? null,
   });
 
   const requestState = (item: Item): AccessRequestState => {
@@ -387,6 +394,7 @@ export const stubVault = ({
           version: 1,
           creator: true,
           share: 'team',
+          ...(input.use === undefined ? {} : { use: input.use }),
         };
         items.set(item.id, item);
         // Creation grants the creator Edit, needing no approval.
@@ -490,9 +498,16 @@ export const stubVault = ({
       });
     }
 
-    const { operationId, expectedVersion, secretPatch, metadataPatch } =
+    const { operationId, expectedVersion, secretPatch, metadataPatch, use } =
       Patch.parse(input);
     if (!access(item).canUpdate) return refuse('forbidden');
+    // An agent can't change a pin: a different use is refused, the same one is a no-op.
+    if (
+      use !== undefined &&
+      item.use !== undefined &&
+      JSON.stringify(use) !== JSON.stringify(item.use)
+    )
+      return refuse('forbidden');
     if (!isAgentKind(item.kind)) return refuse('unsupported_kind');
     const typedPatch =
       secretPatch === undefined
@@ -523,6 +538,7 @@ export const stubVault = ({
       }
       if (metadataPatch?.name !== undefined) item.name = metadataPatch.name;
       if (metadataPatch?.url !== undefined) item.url = metadataPatch.url;
+      if (use !== undefined) item.use = use;
       item.version += 1;
       return { status: 200, body: { item: hit(item), version: item.version } };
     });
