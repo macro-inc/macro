@@ -16,7 +16,7 @@ use agent_session::domain::ports::AgentSessionRepo;
 use bot_id::BotId;
 use bots::domain::models::{Agent, AgentChannelScope, Bot, BotKind, BotOwner};
 use entity_access::domain::models::EntityAccessReceipt;
-use messages::domain::mentions::bot_mention_ids;
+use messages::domain::mentions::mentioned_bot_ids;
 use messages::domain::service::MessageWrite;
 use messages::domain::{events::MessagePostedMetadata, models::MessageParent};
 
@@ -468,7 +468,7 @@ where
                 ConversationDecision::Deliver(decisions) => return Ok(decisions),
             }
         }
-        let mut mentioned = bot_mention_ids(&posted.mentions);
+        let mut mentioned = mentioned_bot_ids(posted);
         mentioned.sort_by_key(ToString::to_string);
         tracing::Span::current().record(
             "message.scope",

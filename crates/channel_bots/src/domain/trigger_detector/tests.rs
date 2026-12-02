@@ -73,6 +73,27 @@ async fn document_mention_triggers_each_canonical_bot_once_without_classificatio
     assert_eq!(admission.calls.load(std::sync::atomic::Ordering::SeqCst), 0);
 }
 #[tokio::test]
+async fn build_and_cursor_typed_as_text_invoke_grok_build() {
+    for content in ["@build fix the login page", "@cursor fix the login page"] {
+        let trigger = message(1, None, content);
+        let classifier = classifier(Ok(true));
+        let detector = MentionOrInferredDetector::new(
+            Arc::new(MockMessageServiceApi::new()),
+            Arc::new(Access::default()),
+            classifier.clone(),
+        );
+        assert_eq!(
+            detector.detect(&event(&trigger)).await,
+            vec![BotInvocation {
+                bot_id: bot_id::CURSOR_BOT_ID,
+                trigger: BotTrigger::Mention
+            }],
+            "{content}"
+        );
+        assert!(classifier.calls.lock().unwrap().is_empty());
+    }
+}
+#[tokio::test]
 async fn unattributed_bot_messages_never_trigger_another_response() {
     let mut trigger = message(1, None, "@macro help");
     trigger.sender_id = channel_sender::ChannelSender::new_from_bot(bot_id::MACRO_AI_BOT_ID);

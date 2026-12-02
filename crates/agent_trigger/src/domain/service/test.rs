@@ -459,6 +459,88 @@ async fn a_system_agent_is_available_without_channel_membership() {
     assert!(mention_yields_event(&posted, bots).await);
 }
 
+/// Grok Build answers to `@build`, and to `@cursor` from when it was Cursor,
+/// typed as plain text as well as picked as a mention chip.
+#[tokio::test]
+async fn build_and_cursor_typed_as_text_open_a_grok_build_session() {
+    for content in [
+        "@build fix the login page",
+        "@cursor fix the login page",
+        "hey @Build, fix it",
+    ] {
+        let mut posted = message(vec![]);
+        posted.content = content.to_owned();
+        let mut sessions = MockAgentSessionRepo::new();
+        sessions
+            .expect_find_for_thread()
+            .with(
+                mockall::predicate::eq(posted.thread_id),
+                mockall::predicate::eq(Some(bot_id::CURSOR_BOT_ID)),
+            )
+            .once()
+            .return_once(|_, _| Box::pin(async { Ok(ThreadSession::None) }));
+        let mut bots = MockAgentBotLookup::new();
+        bots.expect_get_agent()
+            .once()
+            .return_once(|_| Box::pin(async { Ok(None) }));
+        bots.expect_get_bot()
+            .once()
+            .return_once(|bot_id| Box::pin(async move { Ok(Some(system_bot(bot_id))) }));
+        let (replies, judge) = no_implicit();
+        let service = service(sessions, bots, replies, judge);
+
+        let events = service.evaluate(&posted).await.expect("evaluate message");
+        assert!(
+            matches!(
+                events.as_slice(),
+                [TriggerDecision::Open { bot_id: opened, .. }] if *opened == bot_id::CURSOR_BOT_ID
+            ),
+            "{content}: {events:?}"
+        );
+    }
+}
+
+/// A chip and the typed handle in one message reach Grok Build once.
+#[tokio::test]
+async fn a_grok_build_chip_and_its_typed_handle_open_one_session() {
+    let mut posted = message(vec![mention_of(bot_id::CURSOR_BOT_ID)]);
+    posted.content = "@build and again @cursor".to_owned();
+    let mut bots = MockAgentBotLookup::new();
+    bots.expect_get_agent()
+        .once()
+        .return_once(|_| Box::pin(async { Ok(None) }));
+    bots.expect_get_bot()
+        .once()
+        .return_once(|bot_id| Box::pin(async move { Ok(Some(system_bot(bot_id))) }));
+    let (replies, judge) = no_implicit();
+    let service = service(sessions_without_existing(), bots, replies, judge);
+
+    let events = service.evaluate(&posted).await.expect("evaluate message");
+    assert_eq!(events.len(), 1);
+}
+
+/// Only Grok Build answers to typed text; `@macro` still needs the chip,
+/// and an address is not a handle.
+#[tokio::test]
+async fn other_typed_handles_and_addresses_open_nothing() {
+    for content in ["@macro help", "@codex help", "mail ops@build.test"] {
+        let mut posted = message(vec![]);
+        posted.content = content.to_owned();
+        let sessions = implicit_sessions(vec![]);
+        let (replies, judge) = no_implicit();
+        let service = service(sessions, MockAgentBotLookup::new(), replies, judge);
+
+        assert!(
+            service
+                .evaluate(&posted)
+                .await
+                .expect("evaluate message")
+                .is_empty(),
+            "{content}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn forwards_a_mentioned_thread_reply_to_its_session() {
     let posted = message(vec![mention_of(BotId::TEST_A)]);
