@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO agent_mailbox_messages (\n                provider_mailbox_id, message_id, user_id, direction, thread_id,\n                from_address, to_addresses, cc_addresses, subject, preview, text_body, at,\n                injection_risk, disposition, event_id, traceparent\n            )\n            VALUES ($1, $2, $3, 'inbound', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)\n            ON CONFLICT (provider_mailbox_id, message_id) DO UPDATE\n            SET injection_risk = EXCLUDED.injection_risk,\n                disposition = EXCLUDED.disposition,\n                event_id = EXCLUDED.event_id,\n                traceparent = EXCLUDED.traceparent,\n                retry_after = now()\n            WHERE agent_mailbox_messages.disposition IS NULL\n              AND agent_mailbox_messages.direction = 'inbound'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "TextArray",
+        "TextArray",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f3ae4db4efa3b497b1babdd71a00c1755c6e5d289ede03672e3386cd193bcc3a"
+}

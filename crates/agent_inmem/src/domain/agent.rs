@@ -117,6 +117,15 @@ pub const ASK_COMMAND: &str = "/ask";
 /// The property the `/ask` form's one field is sent back under.
 const ASK_FIELD: &str = "answer";
 
+/// The free-text "Other" companion of a question with options: the answer
+/// the user typed instead of picking one, sent back under this name.
+const ASK_CUSTOM_FIELD: &str = "answer_custom";
+
+/// The `_meta` key that marks [`ASK_CUSTOM_FIELD`] as the select's "Other"
+/// box: the un-namespaced marker Claude Code shares, which the fold reads for
+/// any harness and collapses into one field with a text box.
+const CUSTOM_ANSWER_MARKER: &str = "_askUserQuestionCustomAnswer";
+
 /// What one turn reads out of its session's state before running.
 struct TurnInput {
     /// The conversation so far plus the prompt being answered.
@@ -598,25 +607,45 @@ fn string_format(format: &str) -> Option<StringFormat> {
     }
 }
 
+/// The form for one question: free text, or a single select with an "Other"
+/// box, so the user can always give an answer the agent did not offer.
+///
+/// Neither half of a select is required: the user answers with one or the
+/// other, and the fold marks the collapsed field required.
+fn ask_form_schema(options: &[String]) -> ElicitationSchema {
+    let field = StringPropertySchema::new().title("Answer");
+    if options.is_empty() {
+        return ElicitationSchema::new().property(ASK_FIELD, field, true);
+    }
+    let select = field.one_of(
+        options
+            .iter()
+            .map(|option| EnumOption::new(option.clone(), option.clone()))
+            .collect::<Vec<_>>(),
+    );
+    let mut marker = Meta::new();
+    marker.insert(
+        CUSTOM_ANSWER_MARKER.to_owned(),
+        serde_json::json!({ "questionId": ASK_FIELD, "isCustomAnswer": true }),
+    );
+    let other = StringPropertySchema::new()
+        .title("Other")
+        .description("Type your own answer instead of choosing an option above.")
+        .meta(marker);
+    ElicitationSchema::new()
+        .property(ASK_FIELD, select, false)
+        .property(ASK_CUSTOM_FIELD, other, false)
+}
+
 #[async_trait]
 impl UserInputRequester for AcpUserInputRequester {
     async fn ask(&self, request: UserInputRequest) -> Result<UserInputOutcome, UserInputError> {
         let _waiting = self.awaiting.begin();
         let options = request.options;
-        let mut field = StringPropertySchema::new().title("Answer");
-        if !options.is_empty() {
-            field = field.one_of(
-                options
-                    .iter()
-                    .map(|option| EnumOption::new(option.clone(), option.clone()))
-                    .collect::<Vec<_>>(),
-            );
-        }
-        let schema = ElicitationSchema::new().property(ASK_FIELD, field, true);
         let request = CreateElicitationRequest::new(
             ElicitationFormMode::new(
                 ElicitationSessionScope::new(self.session_id.clone()),
-                schema,
+                ask_form_schema(&options),
             ),
             request.question,
         );
@@ -629,17 +658,31 @@ impl UserInputRequester for AcpUserInputRequester {
             .map_err(|error| UserInputError::RequestFailed(error.to_string()))?;
         match response.action {
             ElicitationAction::Accept(accept) => {
-                let answer = accept
-                    .content
-                    .as_ref()
-                    .and_then(|content| content.get(ASK_FIELD))
-                    .and_then(|value| serde_json::to_value(value).ok())
-                    .ok_or(UserInputError::MissingAnswer)?;
-                let serde_json::Value::String(answer) = answer else {
-                    return Err(UserInputError::InvalidAnswer(
-                        "the answer was not a string".to_owned(),
-                    ));
+                let text_of = |field: &str| -> Result<Option<String>, UserInputError> {
+                    let Some(value) = accept
+                        .content
+                        .as_ref()
+                        .and_then(|content| content.get(field))
+                        .and_then(|value| serde_json::to_value(value).ok())
+                    else {
+                        return Ok(None);
+                    };
+                    match value {
+                        serde_json::Value::String(text) => Ok(Some(text)),
+                        _ => Err(UserInputError::InvalidAnswer(
+                            "the answer was not a string".to_owned(),
+                        )),
+                    }
                 };
+                // Typed text wins over a choice, as the fold reads the pair.
+                // A companion that is not text is no answer; the choice stands.
+                if !options.is_empty()
+                    && let Ok(Some(custom)) = text_of(ASK_CUSTOM_FIELD)
+                    && !custom.trim().is_empty()
+                {
+                    return Ok(UserInputOutcome::Answered(custom.trim().to_owned()));
+                }
+                let answer = text_of(ASK_FIELD)?.ok_or(UserInputError::MissingAnswer)?;
                 if !options.is_empty() && !options.contains(&answer) {
                     return Err(UserInputError::InvalidAnswer(format!(
                         "{answer:?} was not one of the offered options"
@@ -1115,6 +1158,15 @@ async fn run_turn(
         return Err(AcpError::new(-32602, notice.title.clone())
             .data(serde_json::to_value(notice).expect("failure notice is serializable")));
     }
+    // Kept for a failure notice: the request takes the model, and only a turn
+    // on Macro's key can be failed by Macro's provider account. Auto picks
+    // its model per turn, and closed chat models have no house name here, so
+    // those are not named rather than named wrongly or by their raw id.
+    let model_name = (model != super::models::AUTO_MODEL)
+        .then(|| super::models::display_name(&model))
+        .filter(|name| *name != model.as_str())
+        .map(str::to_owned);
+    let on_macro_key = funding.agent_key().is_none();
     let awaiting = Arc::new(AwaitingUser::default());
     let requester = user_input_requester(state, connection, acp_session_id.clone(), &awaiting);
     let mut parts = state.engine.run_turn(TurnRequest {
@@ -1143,6 +1195,7 @@ async fn run_turn(
     let mut accumulator = StreamAccumulator::new();
     let mut streaming = StreamingCalls::default();
     let mut failure = None;
+    let mut notice = None;
     let mut was_cancelled = false;
     let mut first_part_seen = false;
     let mut first_text_seen = false;
@@ -1191,10 +1244,15 @@ async fn run_turn(
                     was_cancelled = true;
                 } else if error.was_cancelled() {
                     failure = Some("Gemini could not continue the turn's tool calls".into());
-                } else if genai_telemetry::content_withheld() {
-                    failure = Some(WITHHELD_TURN_FAILURE.to_owned());
                 } else {
-                    failure = Some(error.to_string());
+                    if on_macro_key {
+                        notice = model_unavailable_notice(&error, model_name.as_deref());
+                    }
+                    failure = Some(if genai_telemetry::content_withheld() {
+                        WITHHELD_TURN_FAILURE.to_owned()
+                    } else {
+                        error.to_string()
+                    });
                 }
                 break;
             }
@@ -1262,7 +1320,10 @@ async fn run_turn(
     }
     // A failure first: the idle timeout cancels the stream itself, and a turn
     // it stopped failed rather than being stopped by the user.
-    let result = if let Some(failure) = failure {
+    let result = if let Some(notice) = notice {
+        Err(AcpError::new(-32603, notice.title.clone())
+            .data(serde_json::to_value(notice).expect("failure notice is serializable")))
+    } else if let Some(failure) = failure {
         Err(AcpError::internal_error().data(failure))
     } else if was_cancelled || cancel.is_cancelled() {
         Ok(StopReason::Cancelled)
@@ -1273,6 +1334,37 @@ async fn run_turn(
     let replay = replay.filter(|_| matches!(result, Ok(StopReason::EndTurn)));
     state.push_turn(request_id, prompt, turn_parts, replay);
     result
+}
+
+/// The notice for a turn the provider refused because Macro's account with it
+/// is suspended or out of credit: every turn on that provider fails until
+/// someone fixes billing, so the person is told to pick another model rather
+/// than shown a generic error. The provider's own text names Macro's account
+/// and its billing page, so none of it reaches them.
+fn model_unavailable_notice(
+    error: &agent::AgentError,
+    model_name: Option<&str>,
+) -> Option<FailureNotice> {
+    let completion = error.completion_error()?;
+    let reason = genai_telemetry::provider_account::account_unavailable(
+        completion
+            .provider_response_status()
+            .map(|status| status.as_u16()),
+        completion.provider_response_body()?,
+    )?;
+    let reason: &'static str = reason.into();
+    // The notice replaces the provider's text as the prompt's error; keep the
+    // reason on the turn's span so the session stays searchable by it.
+    tracing::warn!(reason, "turn failed: provider account unavailable");
+    Some(FailureNotice {
+        kind: FailureNoticeKind::ModelUnavailable,
+        title: format!(
+            "{} is unavailable right now",
+            model_name.unwrap_or("This model")
+        ),
+        body: "Choose another model to continue.".to_owned(),
+        link: None,
+    })
 }
 
 /// Save a finished Gemini turn's replay state. Any failure leaves the turn

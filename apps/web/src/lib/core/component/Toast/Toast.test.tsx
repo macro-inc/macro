@@ -216,6 +216,98 @@ it('leaves the keyboard where it was when a notice is dismissed', async () => {
   expect(document.activeElement).toBe(field);
 });
 
+it('leaves the keyboard where it was when a notice’s text is clicked, and the notice still times out', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Draft" />
+      <ToastRegion />
+    </>
+  ));
+  const field = screen.getByRole('textbox', { name: 'Draft' });
+  field.focus();
+  toast.success('Restore requested');
+  const title = screen.getByText('Restore requested');
+  const notice = title.closest('[data-macro-toast]');
+
+  await user.click(title);
+  expect(document.activeElement).toBe(field);
+
+  await user.unhover(title);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(notice?.hasAttribute('data-closed')).toBe(true);
+});
+
+it('leaves the keyboard where it was after a right-click on a notice, or a press released off it', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Draft" />
+      <ToastRegion />
+    </>
+  ));
+  const field = screen.getByRole('textbox', { name: 'Draft' });
+  field.focus();
+  toast.success('Restore requested');
+  const title = screen.getByText('Restore requested');
+
+  await user.pointer({ keys: '[MouseRight]', target: title });
+  expect(document.activeElement).toBe(field);
+
+  await user.pointer([
+    { keys: '[MouseLeft>]', target: title },
+    { target: document.body },
+    { keys: '[/MouseLeft]' },
+  ]);
+  expect(document.activeElement).toBe(field);
+});
+
+it('lets a press select a notice’s text where its content allows selection', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Draft" />
+      <ToastRegion />
+    </>
+  ));
+  screen.getByRole('textbox', { name: 'Draft' }).focus();
+  toast.custom({
+    title: 'Upload failed',
+    content: () => (
+      <p>
+        <span style={{ 'user-select': 'text' }}>
+          Error 4021: quota exceeded
+        </span>
+      </p>
+    ),
+  });
+  const reason = screen.getByText('Error 4021: quota exceeded');
+
+  await user.pointer([
+    { keys: '[MouseLeft>]', target: reason, offset: 0 },
+    { offset: 10 },
+    { keys: '[/MouseLeft]' },
+  ]);
+  expect(getSelection()?.toString()).toBe('Error 4021');
+});
+
+it('keeps the keyboard on a notice reached from the keyboard when its text is clicked', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Draft" />
+      <ToastRegion />
+    </>
+  ));
+  toast.success('Restore requested');
+  const title = screen.getByText('Restore requested');
+  const notice = title.closest<HTMLElement>('[data-macro-toast]');
+  notice?.focus();
+
+  await user.click(title);
+  expect(document.activeElement).toBe(notice);
+});
+
 it('preserves actions and only reports explicit dismissal as a user dismissal', () => {
   render(() => <ToastRegion />);
   const action = vi.fn();

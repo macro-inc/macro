@@ -27,7 +27,7 @@ calendar account metadata and other conferencing providers keep their original U
   Without a period, Calendar restores the last choice; new sessions default to
   Day on phones and Week on desktop. Event links preserve occurrence identity.
 - Desktop has one navigation-first row: previous/next, Today, and the title on
-  the left; Booking links, view tabs/menu, and New on the right.
+  the left; view tabs/menu and New on the right. Booking links live in the sidebar.
   Search occupies no lane while its feature flag is off.
 - Phone header islands open navigation, month selection, Today, and Search.
   The drawer lists views, account calendars, booking links, and Settings.
@@ -313,7 +313,8 @@ The banner stays visible as partial results arrive and disappears when sync fini
 A routine sync of an already imported account never shows it.
 With the GraphQL calendar cache, months already in the cache fetch nothing, so
 the client reads the status itself: when the cache starts, whenever it catches
-up with the server (reconnect, coming online, becoming visible, a cache reset),
+up with the server (a Soup or gateway reconnect, coming online, becoming
+visible after five minutes hidden, a cache reset),
 and every minute while the server says syncing. Verify a reload during an
 import: load the calendar while the server reports syncing, let the background
 backfill settle, reload the same tab, and confirm the banner is back.
@@ -609,10 +610,16 @@ the same browser-local preferences) controls the app rail's Calendar badge:
 hides the badge and stops its upcoming-events fetch. The row previews the
 Calendar button beside the switch, with a sample `23m` pill only while it is on.
 
-Desktop `Booking links` uses the existing dropdown in the header's right group,
-before the view switcher and New. It collapses to a link icon below 600px pane width.
-Its entries copy existing links, and Manage opens Scheduling. Phone booking links
-stay in the navigation drawer. The first header, drawer, or Scheduling mount after a
+Desktop `Booking links` is a persisted collapsible section below the mini calendar.
+Up to five active links appear with leading link icons and separate hover copy/edit
+actions. `+n more` shows all active links, with search above ten or while a filter is
+active. An open overflow stays available when refreshed links fit in the sidebar.
+Rows open the existing booking details dialog; edit and Create open the existing
+editor over Calendar, without changing its date, view, or overflow popover. Empty
+sections show one compact `No booking links` row with Create. Manage all opens
+Scheduling from the overflow footer, or from
+the section when there is no overflow. Phone booking links stay in the navigation drawer.
+The first sidebar, drawer, or Scheduling mount after a
 primary writable calendar connects sets up the default personal booking link
 (`usePersonalBookingProfile`). Until then the dropdown and drawer offer
 `Connect calendar` instead of links, the workspace's personal Booking links tab
@@ -707,7 +714,7 @@ content appears only for a nonempty selection. Hiding a member closes its select
 grid card without clearing saved pin intent.
 The left-aligned
 `Settings` control with a gear icon fills the sidebar footer; booking management
-lives in the header's `Booking links` dropdown.
+lives in the sidebar's `Booking links` section.
 On a tablet the footer adds `--mobile-content-inset-bottom` to its padding, so
 `Settings` sits above the floating dock instead of under it.
 An account checkbox toggles its calendars together in one update. The checkbox
@@ -793,12 +800,14 @@ titles or private event metadata.
 The desktop Calendar header uses one navigation-first row with existing 32px
 controls. Previous/next and Today precede the month title on the left; view tabs
 and New stay on the right. The hidden sidebar's toggle leads the same row.
-Breakpoints use the calendar pane's width, including inline previews: below 760px
-views become a menu; below 600px Today shows its date and New becomes +. Below
-420px the title becomes a short month/year, and below 340px only the short month.
-Booking links collapses to a link icon below 600px. Search adds no lane while its feature flag
-is off. When enabled, it retains its existing inline field above 1040px and
-expanding icon treatment below that width, without making another header row.
+The header measures its own controls in both the full calendar and Home preview,
+restoring labels whenever they fit. It collapses Search to its expanding icon,
+view tabs to a menu, and New to + before shortening the month title and dropping
+the year. Today keeps its label until the narrowest fallback, where it shows the
+date number. These decisions follow content fit, not fixed pane breakpoints.
+The loading header uses the same month-title shortening before its last fallback.
+Booking links remain in the sidebar. Search adds no lane while its feature flag
+is off. When its inline field fits, Search stays expanded in the same row.
 Click Search or press Cmd/Ctrl+F to expand and focus the wider inline search field.
 The field slides out with a short width transition and focuses immediately.
 The results popup stays hidden, letting clicks through to the controls under
@@ -841,7 +850,7 @@ text. Availability lives in the desktop sidebar's Upcoming events header and
 in the mobile header.
 
 Desktop navigation, title, view selection, and New occupy one row. The sidebar
-toggle leads it when hidden, and Booking links precedes the view switcher and New.
+toggle leads it when hidden, and Booking links live below the sidebar mini calendar.
 The month title opens a 296px picker with 36px month/year choices and the shared
 selected fill. Y focuses Go to date, and Escape restores the title's focus.
 The same pane-width collapse order applies to inline previews and the workspace.
@@ -887,12 +896,15 @@ stays local until `Start call` creates the Quick Call, connects the creator, and
 rings selected teammates. Microphone and camera are not shared before starting.
 If invitations fail after connecting, `Retry invites` sends them again without
 creating another call. Shared-link join screens do not show the teammate picker.
-Incoming invitations appear in a bottom-left notification with the call name,
-caller initials/name, and `Decline` and `Join` buttons. This stays visible across
-app pages, including call setup, hidden sidebars, narrow splits, and mobile (above
-the bottom dock). The card uses the app's menu surface, with semantic success
-color for `Join` and danger color for `Decline`. A top bar and seconds counter
-show the time remaining before the 30-second dismissal deadline.
+On desktop, incoming invitations appear in the incoming call stack at the top of
+the window (the same stack as ringing channel calls; see
+[Calls](calls.md#incoming-call-banners)) with the caller's profile picture and
+name, `Calling you`, and `Decline` and `Join` buttons, and a bar along the
+card's top edge showing the time remaining before the 30-second dismissal
+deadline. On touch devices they appear in a card at the bottom left with the
+meeting name, the caller, a seconds counter and the same buttons. Both stay
+visible across app pages, including call setup, hidden sidebars and narrow
+splits.
 `Join` opens call setup; `Decline` stops ringing across the
 recipient's tabs. Unanswered invitations disappear and stop ringing after 30 seconds.
 Declining or timing out does not remove an invited live call from Channels `Live`.

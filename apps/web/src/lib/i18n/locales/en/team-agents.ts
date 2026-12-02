@@ -1,11 +1,4 @@
 export default {
-  inviteTitle: 'Invite an agent',
-  nameIt: 'Name it',
-  defaultName: 'Macronaught',
-  tooLong: {
-    one: 'Use at most {{count}} character',
-    other: 'Use at most {{count}} characters',
-  },
   voice: 'Voice',
   chooseVoice: 'Choose a voice',
   loadingVoices: 'Loading voices…',
@@ -28,26 +21,7 @@ export default {
   voiceInvalid: "That voice isn't available. Choose another one.",
   voiceSaveFailed:
     "Couldn't save the voice. Your choice is still selected; try again.",
-  giveItAComputer: 'Give it a computer',
-  chargeAdded:
-    "Its own computer, always on. {{price}} is added to your team subscription, prorated for the rest of this billing period. The agent's seat costs nothing extra.",
-  chargeIncluded:
-    "Its own computer, always on. Nothing is added to your team subscription, and the agent's seat costs nothing extra.",
-  sizesFailed: "Couldn't load computer sizes.",
   tryAgain: 'Try again',
-  nameRequired: 'Give your agent a name to continue.',
-  add: 'Add agent',
-  addPriced: 'Add agent · {{price}}',
-  declined:
-    'Your card was declined. Nothing was charged and nothing was set up. Update the card, or try again if your bank has cleared it.',
-  updateCard: 'Update card',
-  noSizeForSale: 'Every computer size is sold out right now. Try again later.',
-  noRoom:
-    'No room for a {{size}} computer right now. Nothing was charged. Pick another size.',
-  notStarted:
-    "{{name}} didn't start on its computer. Use Add agent to start it on the same computer at no extra charge.",
-  refunded:
-    "{{name}} didn't start again. The charge was undone and the computer released. Use Add agent to start a fresh one. You aren't charged twice.",
   inviteInProgress: 'This agent is still being added. Wait a moment.',
   invalid: 'Check the name, job description, and personality.',
   notEnabled: "Agent teammates aren't available for this team yet.",
@@ -67,12 +41,9 @@ export default {
   statusNotRunning: 'Not running',
   statusRemoved: 'Removed',
   retrySetup: 'Retry',
-  retryFailed: "Couldn't retry setting up {{name}}. Try again.",
-  readyNotice: '{{name}} is ready',
   readyNoticeBody: 'Message {{name}} to get started.',
-  failedNotice: "{{name}} couldn't be set up",
   failedNoticeBody: "Retry from {{name}}'s row in Members.",
-  messageAgent: 'Message {{name}}',
+  retryFailed: "Couldn't retry setting up {{name}}. Try again.",
   openDirectMessageFailed: "Couldn't open the conversation. Try again.",
   connectClaude: 'Connect Claude plan',
   reconnectClaude: 'Reconnect Claude plan',
@@ -82,6 +53,12 @@ export default {
   dmNotRunning: "{{name}} isn't running right now.",
   dmRemoved:
     "This agent was removed from the team. It won't answer messages here.",
+  dmSetupTitle: 'Setting up {{name}}',
+  dmSetupBody:
+    "Usually about 2 minutes. You can leave; it says hello here when it's ready.",
+  dmFailedTitle: "{{name}} didn't start on its computer",
+  dmFailedBody: 'Retry starts it again on the same computer.',
+  setupSaysHello: 'Says hello',
   remove: 'Remove agent',
   removeTitle: 'Remove {{name}}?',
   removeBody:
