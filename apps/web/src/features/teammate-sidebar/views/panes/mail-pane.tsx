@@ -40,6 +40,8 @@ function formatMailTime(value: string | null | undefined): string {
 export function MailPane(props: { agent: TeamAgent }) {
   const agentUserId = () => props.agent.userId;
   const mailbox = useTeamAgentMailboxQuery(agentUserId);
+  // Read alongside the address, not after it: one round trip, not two.
+  const mail = useTeamAgentMailQuery(agentUserId);
   const [openId, setOpenId] = createSignal<string>();
   const address = () => (mailbox.isSuccess ? mailbox.data.address : undefined);
 
@@ -108,11 +110,7 @@ export function MailPane(props: { agent: TeamAgent }) {
                   <p class="px-4 pb-3 text-xs text-ink-muted">{notice()}</p>
                 )}
               </Show>
-              <MailList
-                agentUserId={agentUserId()}
-                address={current()}
-                onOpen={setOpenId}
-              />
+              <MailList mail={mail} address={current()} onOpen={setOpenId} />
             </>
           )}
         </Match>
@@ -122,11 +120,11 @@ export function MailPane(props: { agent: TeamAgent }) {
 }
 
 function MailList(props: {
-  agentUserId: string;
+  mail: ReturnType<typeof useTeamAgentMailQuery>;
   address: string;
   onOpen: (messageId: string) => void;
 }) {
-  const mail = useTeamAgentMailQuery(() => props.agentUserId);
+  const mail = props.mail;
   const messages = (): TeamAgentMailSummary[] =>
     mail.isPending
       ? []
