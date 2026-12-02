@@ -29,6 +29,7 @@ impl<Reader: DailyUsageCostReader> AgentModelCosts for BillingAgentModelCosts<Re
             .map(|day| DailyModelCost {
                 day: day.day,
                 cost_cents: day.cost_cents,
+                counted_cost_cents: day.counted_cost_cents,
             })
             .collect())
     }

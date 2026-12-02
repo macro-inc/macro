@@ -173,6 +173,11 @@ impl CostMonth {
         self.first_day.iter_days().take_while(move |day| *day < end)
     }
 
+    /// Whether `day` is in the month.
+    fn contains(self, day: NaiveDate) -> bool {
+        self.first_day <= day && day < self.next_first_day
+    }
+
     /// Its start (inclusive) and end (exclusive) as UTC instants.
     pub fn bounds(self) -> (DateTime<Utc>, DateTime<Utc>) {
         (
@@ -192,8 +197,11 @@ impl CostMonth {
 pub struct DailyModelCost {
     /// The UTC day.
     pub day: NaiveDate,
-    /// Cost cents: provider cost, as AI billing prices it.
+    /// Cost cents of all the day's usage: provider cost, as AI billing
+    /// prices it, whether or not billing counts it.
     pub cost_cents: i64,
+    /// The part of `cost_cents` billing counts against the AI allowance.
+    pub counted_cost_cents: i64,
 }
 
 /// The currency of every amount.
@@ -212,7 +220,7 @@ pub enum CostCurrency {
 pub struct TeamAgentCostDay {
     /// The UTC day.
     pub date: NaiveDate,
-    /// Model usage, in cents at provider cost.
+    /// Model usage, in cents at provider cost: what the agent actually spent.
     pub model_cost_cents: i64,
 }
 
@@ -225,11 +233,16 @@ pub struct TeamAgentCosts {
     pub month: String,
     /// Always `usd`.
     pub currency: CostCurrency,
-    /// Everything counted below, in cents.
+    /// Everything the agent spent, in cents: the sum of the costs below.
     pub total_cost_cents: i64,
     /// Model usage over the month, in cents at provider cost: the sum of the
-    /// days'.
+    /// days'. Every model call the agent made, counted against an allowance
+    /// or not.
     pub model_cost_cents: i64,
+    /// The part of `model_cost_cents` counted against the AI allowance, as
+    /// billing counts it (`count_usage`); agent session usage, for one, is
+    /// not.
+    pub counted_cost_cents: i64,
     /// Every day of the month, oldest first; a day without usage is zero.
     pub days: Vec<TeamAgentCostDay>,
 }
@@ -249,11 +262,17 @@ impl TeamAgentCosts {
             })
             .collect();
         let model_cost_cents = days.iter().map(|day| day.model_cost_cents).sum();
+        let counted_cost_cents = model
+            .iter()
+            .filter(|cost| month.contains(cost.day))
+            .map(|cost| cost.counted_cost_cents)
+            .sum();
         Self {
             month: month.label(),
             currency: CostCurrency::Usd,
             total_cost_cents: model_cost_cents,
             model_cost_cents,
+            counted_cost_cents,
             days,
         }
     }

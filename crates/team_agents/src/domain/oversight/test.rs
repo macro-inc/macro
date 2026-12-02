@@ -150,13 +150,18 @@ impl AgentModelCosts for Costs {
     ) -> Result<Vec<DailyModelCost>, TeamAgentError> {
         self.ranges.lock().unwrap().push((start, end));
         Ok(vec![
+            // Agent session usage, recorded with `count_usage` false, is
+            // spent but not counted against the allowance.
             DailyModelCost {
                 day: NaiveDate::from_ymd_opt(2026, 11, 2).unwrap(),
                 cost_cents: 125,
+                counted_cost_cents: 0,
             },
+            // A counted row counts in both.
             DailyModelCost {
                 day: NaiveDate::from_ymd_opt(2026, 11, 30).unwrap(),
                 cost_cents: 7,
+                counted_cost_cents: 7,
             },
         ])
     }
@@ -276,6 +281,7 @@ async fn costs_cover_every_day_of_the_utc_month_asked_for() {
     assert_eq!(costs.days[29].model_cost_cents, 7);
     assert_eq!(costs.model_cost_cents, 132);
     assert_eq!(costs.total_cost_cents, 132);
+    assert_eq!(costs.counted_cost_cents, 7);
 }
 
 #[test]

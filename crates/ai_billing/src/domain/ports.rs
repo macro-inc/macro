@@ -109,8 +109,8 @@ pub trait UsageReader: Send + Sync + 'static {
 /// than for charging it.
 pub trait DailyUsageCostReader: Send + Sync + 'static {
     /// Each UTC day in `period` with usage, oldest first, priced with
-    /// [`UsageReader`]'s cost expression over the same `count_usage = TRUE`
-    /// rows: uncounted rows are charged to no one.
+    /// [`UsageReader`]'s cost expression: every row the user recorded, and
+    /// separately the `count_usage = TRUE` rows [`UsageReader`] charges.
     fn daily_usage_cost_cents(
         &self,
         user: &MacroUserIdStr<'_>,

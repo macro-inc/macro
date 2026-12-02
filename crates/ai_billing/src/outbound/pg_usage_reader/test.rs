@@ -58,7 +58,7 @@ fn free_completions(user: MacroUserIdStr<'static>) -> [CompletionUsage; 4] {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn daily_cost_sums_counted_rows_per_utc_day(pool: PgPool) {
+async fn daily_cost_sums_every_row_and_counted_rows_per_utc_day(pool: PgPool) {
     use chrono::TimeZone;
     let agent = MacroUserIdStr::try_from("macro|agent@agents.macro.invalid".to_string()).unwrap();
     let other = MacroUserIdStr::try_from("macro|other@example.com".to_string()).unwrap();
@@ -76,11 +76,19 @@ async fn daily_cost_sums_counted_rows_per_utc_day(pool: PgPool) {
             true,
             Utc.with_ymd_and_hms(2026, 11, 2, 23, 59, 59).unwrap(),
         ),
+        // Agent session usage is recorded uncounted: it is spent, not
+        // charged against the allowance.
         (
             &agent,
             50.0,
             false,
             Utc.with_ymd_and_hms(2026, 11, 2, 12, 0, 0).unwrap(),
+        ),
+        (
+            &agent,
+            0.25,
+            false,
+            Utc.with_ymd_and_hms(2026, 11, 4, 8, 0, 0).unwrap(),
         ),
         (
             &agent,
@@ -132,11 +140,18 @@ async fn daily_cost_sums_counted_rows_per_utc_day(pool: PgPool) {
         vec![
             DailyUsageCost {
                 day: chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap(),
-                cost_cents: 175,
+                cost_cents: 5175,
+                counted_cost_cents: 175,
             },
             DailyUsageCost {
                 day: chrono::NaiveDate::from_ymd_opt(2026, 11, 3).unwrap(),
                 cost_cents: 7,
+                counted_cost_cents: 7,
+            },
+            DailyUsageCost {
+                day: chrono::NaiveDate::from_ymd_opt(2026, 11, 4).unwrap(),
+                cost_cents: 25,
+                counted_cost_cents: 0,
             },
         ]
     );

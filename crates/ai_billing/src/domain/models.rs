@@ -444,9 +444,12 @@ pub struct SeatUsage {
 pub struct DailyUsageCost {
     /// The UTC day.
     pub day: chrono::NaiveDate,
-    /// Usage that day in cents at provider cost, priced as
-    /// [`super::ports::UsageReader`] prices it and rounded up per day.
+    /// All usage that day, counted or not, in cents at provider cost, priced
+    /// as [`super::ports::UsageReader`] prices it and rounded up per day.
     pub cost_cents: i64,
+    /// The part of [`Self::cost_cents`] recorded with `count_usage = TRUE`,
+    /// which billing charges against allowances; priced and rounded the same.
+    pub counted_cost_cents: i64,
 }
 
 /// A user's resolved plan and payer.

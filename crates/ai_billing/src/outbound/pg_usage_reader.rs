@@ -1,4 +1,5 @@
-//! Reads prospectively counted AI usage from `ai_usage` at provider cost.
+//! Reads AI usage from `ai_usage` at provider cost: counted usage for
+//! billing, and every row for showing what an account spends.
 
 #[cfg(test)]
 mod test;
@@ -156,6 +157,7 @@ impl DailyUsageCostReader for PgUsageReader {
             .map(|row| DailyUsageCost {
                 day: row.day,
                 cost_cents: cost_cents(row.usd),
+                counted_cost_cents: cost_cents(row.counted_usd),
             })
             .collect())
     }
