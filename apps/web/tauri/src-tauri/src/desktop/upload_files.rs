@@ -73,13 +73,16 @@ pub(crate) struct DesktopUploadSupport {
 
 impl DesktopUploadFiles {
     fn record_dropped(&self, paths: &[PathBuf]) {
+        // A runtime that only knows a dropped file's name reports it as a
+        // relative path, which would resolve against the working directory.
+        let paths: Vec<&PathBuf> = paths.iter().filter(|path| path.is_absolute()).collect();
         let now = Instant::now();
         let mut dropped = self.dropped.lock().unwrap();
         dropped.retain(|entry| {
-            now.duration_since(entry.at) < DROPPED_PATH_TTL && !paths.contains(&entry.path)
+            now.duration_since(entry.at) < DROPPED_PATH_TTL && !paths.contains(&&entry.path)
         });
         dropped.extend(paths.iter().map(|path| DroppedPath {
-            path: path.clone(),
+            path: (*path).clone(),
             at: now,
         }));
         while dropped.len() > MAX_DROPPED_PATHS {
@@ -297,11 +300,10 @@ pub(crate) async fn pick_desktop_upload_files<R: Runtime>(
         if !metadata.is_file() {
             continue;
         }
-        // Lets the page preview the file through the asset protocol.
-        scope
-            .allow_file(&path)
-            .map_err(|error| format!("failed to allow a preview of the picked file: {error}"))?;
-        if let Some(file) = files.describe(path, &metadata, true) {
+        // Lets the page preview the file through the asset protocol. Without
+        // it the file still uploads; the page shows no preview.
+        let preview = scope.allow_file(&path).is_ok();
+        if let Some(file) = files.describe(path, &metadata, preview) {
             registered.push(file);
         }
     }
@@ -428,6 +430,13 @@ mod tests {
 
         let (found, _) = files.find_dropped("clip.mp4", 5, modified).unwrap();
         assert_eq!(found, second);
+    }
+
+    #[test]
+    fn ignores_relative_drop_paths() {
+        let files = DesktopUploadFiles::default();
+        files.record_dropped(&[PathBuf::from("clip.mp4")]);
+        assert!(files.dropped.lock().unwrap().is_empty());
     }
 
     #[test]

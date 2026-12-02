@@ -30,6 +30,8 @@ const STAGED_FILE_TTL_SECS: u64 = 60 * 60 * 24;
 /// is read ahead of the socket by at most its send buffer, so a slow link
 /// still reads every few seconds; a dead one stops. A total timeout would
 /// instead fail every large file on a slow link.
+/// How long storage may take to answer once the whole file has been read.
+const UPLOAD_RESPONSE_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const UPLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// How often an upload reports its progress and checks for a stall.
@@ -299,17 +301,18 @@ pub(crate) async fn upload_staged_file_to_presigned_url<R: Runtime>(
         outcome = tracing::field::Empty,
     );
 
-    let path = staged_upload_path(&app, source, &token)?;
     let description = source.description();
     let progress = on_progress.map(|id| id.channel_on::<R, UploadProgress>(webview));
     let active = app.state::<ActiveUploads>();
+    // Taken before anything can fail, so `finish` always releases it.
     let cancel = upload_id
         .as_deref()
         .map(|upload_id| active.begin(upload_id))
         .unwrap_or_default();
 
-    let result = tracing::Instrument::instrument(
-        upload_file_to_presigned_url(
+    let upload = async {
+        let path = staged_upload_path(&app, source, &token)?;
+        let bytes = upload_file_to_presigned_url(
             &path,
             &upload_url,
             &mime_type,
@@ -319,27 +322,29 @@ pub(crate) async fn upload_staged_file_to_presigned_url<R: Runtime>(
                 progress: progress.as_ref(),
                 cancel: &cancel,
             },
-        ),
-        span.clone(),
-    )
-    .await;
+        )
+        .await?;
+        Ok::<_, String>((path, bytes))
+    };
+    let result = tracing::Instrument::instrument(upload, span.clone()).await;
     if let Some(upload_id) = upload_id.as_deref() {
         active.finish(upload_id);
     }
     match &result {
-        Ok(bytes) => {
+        Ok((_, bytes)) => {
             span.record("bytes", bytes);
             span.record("outcome", "uploaded");
         }
         Err(error) if error == UPLOAD_CANCELLED => {
             span.record("outcome", "cancelled");
         }
-        Err(error) => {
+        Err(_) => {
+            // The error can quote the storage service's response; JS reports it.
             span.record("outcome", "failed");
-            tracing::warn!(parent: &span, %error, "staged upload failed");
+            tracing::warn!(parent: &span, "staged upload failed");
         }
     }
-    result?;
+    let (path, _) = result?;
 
     // The user's own file, not a staged copy.
     if matches!(source, StagedUploadSource::DesktopFile) {
@@ -524,7 +529,10 @@ async fn upload_file_with_idle_timeout(
     let response = loop {
         tokio::select! {
             response = &mut send => {
-                break response.map_err(|error| format!("failed to upload {description}: {error}"))?;
+                // Without the URL: it carries the presigned signature.
+                break response.map_err(|error| {
+                    format!("failed to upload {description}: {}", error.without_url())
+                })?;
             }
             () = control.cancel.cancelled() => return Err(UPLOAD_CANCELLED.to_string()),
             _ = ticker.tick() => {
@@ -533,10 +541,13 @@ async fn upload_file_with_idle_timeout(
                     reported = Some(sent);
                     report(sent);
                 }
-                if transfer.idle_for() > idle_timeout {
+                // Once the whole file is read, the socket's buffer drains
+                // and storage answers with no further reads to show for it.
+                let limit = if sent < size { idle_timeout } else { UPLOAD_RESPONSE_TIMEOUT };
+                if transfer.idle_for() > limit {
                     return Err(format!(
                         "failed to upload {description}: no progress for {} seconds",
-                        idle_timeout.as_secs()
+                        limit.as_secs()
                     ));
                 }
             }

@@ -1,10 +1,6 @@
 import { blockNameToFileExtensionSet } from '@core/constant/allBlocks';
 import { staticFileIdEndpoint } from '@core/constant/servers';
 import { heicConversionService } from '@core/heic/service';
-import {
-  acceptList,
-  pickUploadFilesOrOpenInput,
-} from '@core/util/desktopUploadPicker';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { ResultError } from '@core/util/result';
 import {
@@ -590,8 +586,11 @@ function registerMediaPlugin(editor: LexicalEditor) {
         input.multiple = true;
         input.style.display = 'none';
 
-        const addFiles = (files: File[]) => {
-          for (const file of files) {
+        input.addEventListener('change', () => {
+          const files = input.files;
+          if (!files || files.length === 0) return;
+
+          for (const file of Array.from(files)) {
             const isImage = file.type.startsWith('image/');
             const isVideo = file.type.startsWith('video/');
             const type: MediaType | null = isImage
@@ -611,28 +610,14 @@ function registerMediaPlugin(editor: LexicalEditor) {
               );
             }
           }
-        };
-        input.addEventListener('change', () => {
-          addFiles(Array.from(input.files ?? []));
           input.remove();
         });
 
         input.addEventListener('cancel', () => {
           input.remove();
         });
-        const openInput = () => {
-          document.body.appendChild(input);
-          input.click();
-        };
-        // The desktop app picks natively, so large videos upload from disk.
-        const pick = async () =>
-          addFiles(
-            await pickUploadFilesOrOpenInput(openInput, {
-              multiple: true,
-              accept: acceptList(input.accept),
-            })
-          );
-        fireAndForget(pick(), 'media-upload');
+        document.body.appendChild(input);
+        input.click();
         return true;
       },
       COMMAND_PRIORITY_NORMAL
