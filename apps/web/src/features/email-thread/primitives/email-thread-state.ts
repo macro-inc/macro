@@ -13,6 +13,7 @@ import type {
 import type { EmailThread } from '../core/email-thread';
 import { selectThreadMessages } from '../core/thread-messages';
 import type { HoveredThreadStop } from '../core/thread-stops';
+import { openedThreadLength } from '../core/thread-window';
 import { hiddenMessagesControl } from './scroll-to-message';
 import { createThreadDrafts } from './thread-drafts';
 import { createThreadRecipients } from './thread-recipients';
@@ -45,6 +46,9 @@ export type EmailThreadState = {
   messages: {
     unfiltered: Accessor<EmailMessage[]>;
     list: Accessor<EmailMessage[]>;
+    /** How many messages of `list`, oldest first, the thread opened with;
+     *  later ones arrived while it was open. */
+    openedLength: Accessor<number>;
     targetMessageId: Accessor<string | undefined>;
     clearTargetMessage: () => void;
     focusedId: Accessor<string | undefined>;
@@ -134,6 +138,21 @@ export function createEmailThreadState(
   const selected = createMemo(() => {
     const thread = threadSnapshot();
     return thread ? selectThreadMessages(thread) : undefined;
+  });
+  // The thread's newest message when it opened. Mail that lands while it is
+  // open joins below without folding the messages the reader already sees.
+  const openedNewest = createMemo<
+    { threadId: string; messageId: string } | undefined
+  >((previous) => {
+    const thread = selected();
+    if (!thread) return previous;
+    if (
+      previous?.threadId === thread.db_id &&
+      thread.filtered.some((message) => message.db_id === previous.messageId)
+    )
+      return previous;
+    const messageId = thread.filtered.at(-1)?.db_id;
+    return messageId ? { threadId: thread.db_id, messageId } : undefined;
   });
   const [isScrollingToMessage, setIsScrollingToMessage] = createSignal(false);
   const [focusedMessageId, setFocusedMessageId] = createSignal<string>();
@@ -311,6 +330,12 @@ export function createEmailThreadState(
       targetMessageId,
       clearTargetMessage: () => setClearedTarget(navigationTarget()),
       list: createMemo(() => selected()?.filtered ?? []),
+      openedLength: createMemo(() =>
+        openedThreadLength(
+          selected()?.filtered ?? [],
+          openedNewest()?.messageId
+        )
+      ),
       unfiltered: createMemo(() => selected()?.messages ?? []),
       // Google's CATEGORY_PERSONAL classification is inconsistent across
       // identical messages, so promote it per-sender across the thread

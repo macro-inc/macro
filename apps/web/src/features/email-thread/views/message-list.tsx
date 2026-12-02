@@ -51,7 +51,7 @@ export function MessageList(props: MessageListProps) {
     (a, b) => !!a && !!b && a === b
   );
   const hiddenCount = createMemo(() =>
-    truncatedMiddleCount(context.messages.list().length)
+    truncatedMiddleCount(context.messages.openedLength())
   );
   createEffect(() => {
     const list = context.messagesListRef();
@@ -174,7 +174,7 @@ export function MessageList(props: MessageListProps) {
                   !props.showMiddleMessages &&
                   isTruncatedMiddleMessage(
                     chronologicalIndex(),
-                    context.messages.list().length
+                    context.messages.openedLength()
                   )
                 );
               });
@@ -193,7 +193,7 @@ export function MessageList(props: MessageListProps) {
                 if (!messageId) return false;
                 return threadMessageIsExpanded({
                   chronologicalIndex: chronologicalIndex(),
-                  listLength: context.messages.list().length,
+                  openedLength: context.messages.openedLength(),
                   expansionOverride:
                     context.messages.expandedBodyIds[messageId],
                   isUnread: isUnreadMessage(message()),

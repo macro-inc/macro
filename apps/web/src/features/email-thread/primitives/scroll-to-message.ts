@@ -16,9 +16,13 @@ export function hiddenMessagesControl(
   return el instanceof HTMLButtonElement ? el : undefined;
 }
 
+/**
+ * The newest message the thread opened with stays open, and so does every
+ * message that arrived after it, so new mail never folds the one being read.
+ */
 export function threadMessageIsExpanded(args: {
   chronologicalIndex: number;
-  listLength: number;
+  openedLength: number;
   expansionOverride?: boolean;
   isUnread: boolean;
   hasDraft: boolean;
@@ -26,7 +30,7 @@ export function threadMessageIsExpanded(args: {
   if (args.expansionOverride === false) return false;
   if (args.expansionOverride === true) return true;
   return (
-    args.chronologicalIndex === args.listLength - 1 ||
+    args.chronologicalIndex >= args.openedLength - 1 ||
     args.isUnread ||
     args.hasDraft
   );

@@ -264,10 +264,11 @@ export function createThreadNavigation(
   const showMiddleMessages = createMemo(() => {
     if (userOpenedMiddle()) return true;
     const messages = context.messages.list();
+    const openedLength = context.messages.openedLength();
     const focus = context.messages.focusedId();
     const target = context.messages.targetMessageId();
     for (let i = 0; i < messages.length; i++) {
-      if (!isTruncatedMiddleMessage(i, messages.length)) continue;
+      if (!isTruncatedMiddleMessage(i, openedLength)) continue;
       const id = messages[i]?.db_id;
       if (id && (id === focus || id === target)) return true;
       if (isUnreadMessage(messages[i])) return true;
@@ -362,6 +363,7 @@ export function createThreadNavigation(
 
     const stops = shownStops({
       length: messages.length,
+      openedLength: context.messages.openedLength(),
       showMiddle: showMiddleMessages(),
       hasComposer: Boolean(markdownDomRef),
     });
@@ -485,7 +487,7 @@ export function createThreadNavigation(
 
     return threadMessageIsExpanded({
       chronologicalIndex,
-      listLength: list.length,
+      openedLength: context.messages.openedLength(),
       expansionOverride: context.messages.expandedBodyIds[messageId],
       isUnread: isUnreadMessage(target.message),
       hasDraft:
