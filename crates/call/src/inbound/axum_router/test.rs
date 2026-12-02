@@ -492,7 +492,8 @@ mod authenticated_join_routes {
                         token: "test-token".to_string(),
                         room_name: call_id.to_string(),
                         server_url: "wss://example.com".to_string(),
-                        recording_notice: false,
+                        recording_enabled: true,
+                        consent_required: false,
                     })
                 })
             });
@@ -547,7 +548,8 @@ mod authenticated_join_routes {
                                     token: "test-token".to_string(),
                                     room_name: call_id.to_string(),
                                     server_url: "wss://example.com".to_string(),
-                                    recording_notice: false,
+                                    recording_enabled: true,
+                                    consent_required: false,
                                 })
                             })
                         });
@@ -1029,7 +1031,7 @@ mod recording_settings {
 
     const OFF: CallRecordingSettings = CallRecordingSettings {
         recording_enabled: false,
-        participant_notice: true,
+        require_consent: true,
     };
 
     fn put(bearer: &str, code_execution: bool) -> Request<Body> {
@@ -1041,7 +1043,7 @@ mod recording_settings {
         }
         request
             .body(Body::from(
-                r#"{"recordingEnabled":false,"participantNotice":true}"#,
+                r#"{"recordingEnabled":false,"requireConsent":true}"#,
             ))
             .unwrap()
     }
@@ -1081,7 +1083,7 @@ mod recording_settings {
             .unwrap();
         assert_eq!(
             serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
-            serde_json::json!({ "recordingEnabled": false, "participantNotice": true })
+            serde_json::json!({ "recordingEnabled": false, "requireConsent": true })
         );
     }
 

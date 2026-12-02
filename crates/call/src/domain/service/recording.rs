@@ -35,23 +35,35 @@ impl<
         self.egress_s3_config.is_some() && recording.recording_enabled
     }
 
-    /// Whether `participant` is told, as they join, that the call is recorded:
-    /// only when its owner asked for it, and never the owner themselves.
-    pub(super) async fn recording_notice_for(
+    /// What `participant`'s client is told about the recording of the call
+    /// they are joining: whether it is recorded, and whether they must agree
+    /// before publishing anything. The owner set that policy, so they are
+    /// never asked.
+    pub(super) async fn recording_for_participant(
         &self,
         call: &Call,
         participant: &str,
-    ) -> Result<bool, CallError> {
-        if call.created_by == participant {
-            return Ok(false);
-        }
+    ) -> Result<ParticipantRecording, CallError> {
         let recording = self
             .repo
             .get_call_recording(&call.id)
             .await
             .map_err(|e| CallError::Internal(e.into()))?;
-        Ok(recording.is_some_and(|recording| recording.notifies_participants()))
+        let Some(recording) = recording else {
+            return Ok(ParticipantRecording::default());
+        };
+        Ok(ParticipantRecording {
+            recording_enabled: recording.recording_enabled,
+            consent_required: recording.asks_consent() && call.created_by != participant,
+        })
     }
+}
+
+/// How a call's recording applies to one participant joining it.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct ParticipantRecording {
+    pub recording_enabled: bool,
+    pub consent_required: bool,
 }
 
 /// Start the transcription agent and the recorder for a call whose owner

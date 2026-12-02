@@ -11,10 +11,11 @@ start and meetings they organize. Each call keeps the choices its owner
 had when it started.
  */
 export interface CallRecordingSettings {
-  /** Tell everyone else who joins that the call is recorded. Has no effect
-while recording is off. */
-  participantNotice: boolean;
   /** Record and transcribe calls. Off starts no recording, transcript or
 AI summary. */
   recordingEnabled: boolean;
+  /** Ask everyone else who joins to agree to be recorded before their
+microphone, camera or screen is published. Has no effect while
+recording is off. */
+  requireConsent: boolean;
 }

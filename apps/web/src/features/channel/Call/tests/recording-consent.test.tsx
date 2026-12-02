@@ -145,12 +145,20 @@ function fakeRoom() {
   };
 }
 
-function token(callId: string) {
+/** A join answer; by default the call's owner asks for consent. */
+function token(
+  callId: string,
+  recording: Pick<CallTokenResponse, 'recordingEnabled' | 'consentRequired'> = {
+    recordingEnabled: true,
+    consentRequired: true,
+  }
+) {
   return {
     callId,
     channelId: null,
     serverUrl: 'wss://example.com',
     token: 'rtc-token',
+    ...recording,
   } as unknown as CallTokenResponse;
 }
 
@@ -238,9 +246,7 @@ describe('recording consent', () => {
     });
     const room = controller.rooms[0];
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Agree' })
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Agree' }));
 
     await waitFor(() => expect(call.isAudioMuted()).toBe(false));
     expect(enabled(room.localParticipant.setMicrophoneEnabled)).toBe(true);
@@ -255,9 +261,7 @@ describe('recording consent', () => {
     });
     const room = controller.rooms[0];
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Agree' })
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Agree' }));
 
     await waitFor(() => expect(noticeShown()).toBe(false));
     expect(enabled(room.localParticipant.setMicrophoneEnabled)).toBe(false);
@@ -299,9 +303,7 @@ describe('recording consent', () => {
   it('remembers consent for the same call only', async () => {
     const call = renderCall();
     await call.meetingSession.connectWithToken(token('call-1'));
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Agree' })
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Agree' }));
     await waitFor(() => expect(noticeShown()).toBe(false));
 
     // Rejoining the same call publishes as before, without asking again.
@@ -363,9 +365,7 @@ describe('recording consent', () => {
       cameraEnabled: true,
     });
     const second = controller.rooms[1];
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Agree' })
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Agree' }));
 
     await waitFor(() =>
       expect(enabled(second.localParticipant.setCameraEnabled)).toBe(true)
@@ -433,9 +433,7 @@ describe('recording consent', () => {
     await waitFor(() => expect(held).toHaveLength(1));
     const room = controller.rooms[0];
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Agree' })
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Agree' }));
     await waitFor(() => expect(held).toHaveLength(2));
     // Setup resumes while consent's microphone is still turning on.
     held[0]();
@@ -445,5 +443,63 @@ describe('recording consent', () => {
     await waitFor(() => expect(call.isAudioMuted()).toBe(false));
     const calls = room.localParticipant.setMicrophoneEnabled.mock.calls;
     expect(calls.map((args) => args[0])).toEqual([false, true]);
+  });
+});
+
+describe('calls that do not ask for consent', () => {
+  it('publish the chosen defaults at once and still say they are recorded', async () => {
+    const call = renderCall();
+    await call.meetingSession.connectWithToken(
+      token('call-1', { recordingEnabled: true, consentRequired: false }),
+      { microphoneEnabled: true, cameraEnabled: true }
+    );
+    const room = controller.rooms[0];
+
+    await waitFor(() =>
+      expect(enabled(room.localParticipant.setMicrophoneEnabled)).toBe(true)
+    );
+    expect(call.isAudioMuted()).toBe(false);
+    expect(call.isVideoMuted()).toBe(false);
+    expect(call.hasRecordingConsent()).toBe(true);
+    expect(call.isRecorded()).toBe(true);
+    expect(noticeShown()).toBe(false);
+
+    // Turning the microphone off and on again asks nothing either.
+    await call.toggleAudio();
+    await call.toggleAudio();
+    expect(call.isAudioMuted()).toBe(false);
+    expect(noticeShown()).toBe(false);
+  });
+
+  it('are not recorded when recording is off: no notice and no Recording pill', async () => {
+    const call = renderCall();
+    await call.meetingSession.connectWithToken(
+      token('call-1', { recordingEnabled: false, consentRequired: false }),
+      { microphoneEnabled: true }
+    );
+    const room = controller.rooms[0];
+
+    await waitFor(() =>
+      expect(enabled(room.localParticipant.setMicrophoneEnabled)).toBe(true)
+    );
+    expect(call.isRecorded()).toBe(false);
+    expect(noticeShown()).toBe(false);
+  });
+
+  it('follow each call: one that asks gates, the next that does not publishes', async () => {
+    const call = renderCall();
+    await call.meetingSession.connectWithToken(token('call-1'));
+    expect(await findNotice()).toBeTruthy();
+    expect(call.hasRecordingConsent()).toBe(false);
+
+    await call.meetingSession.connectWithToken(
+      token('call-2', { recordingEnabled: true, consentRequired: false })
+    );
+    const second = controller.rooms[1];
+    await waitFor(() =>
+      expect(enabled(second.localParticipant.setMicrophoneEnabled)).toBe(true)
+    );
+    await waitFor(() => expect(noticeShown()).toBe(false));
+    expect(call.hasRecordingConsent()).toBe(true);
   });
 });

@@ -100,12 +100,12 @@ async fn download_returns_not_found_when_object_is_missing() {
 
 const RECORDING_OFF: CallRecordingSettings = CallRecordingSettings {
     recording_enabled: false,
-    participant_notice: true,
+    require_consent: true,
 };
 
-const RECORDING_WITH_NOTICE: CallRecordingSettings = CallRecordingSettings {
+const RECORDING_ASKING_CONSENT: CallRecordingSettings = CallRecordingSettings {
     recording_enabled: true,
-    participant_notice: true,
+    require_consent: true,
 };
 
 fn egress_config() -> EgressS3Config {
@@ -182,7 +182,8 @@ async fn a_call_started_with_recording_off_keeps_that_choice_and_says_it_is_not_
         .unwrap();
 
     assert!(response.started);
-    assert!(!response.recording_notice);
+    assert!(!response.recording_enabled);
+    assert!(!response.consent_required);
     let started = broker
         .events()
         .into_iter()
@@ -191,11 +192,13 @@ async fn a_call_started_with_recording_off_keeps_that_choice_and_says_it_is_not_
     assert_eq!(started.envelope["metadata"]["recording_enabled"], false);
 }
 
+/// What a join answers about the recording: whether the call is recorded,
+/// and whether this participant must agree before publishing.
 async fn join_existing_call(
     created_by: &str,
     joiner: &'static str,
     owner_recording: CallRecordingSettings,
-) -> bool {
+) -> (bool, bool) {
     let repo = mock_get_or_create_repo_for_owner(
         GetOrCreateScenario::ExistingCall,
         started_event_call(created_by),
@@ -208,53 +211,62 @@ async fn join_existing_call(
         RecordingEventBroker::default(),
         true,
     );
-    service
+    let response = service
         .get_or_create_call(&STARTED_EVENT_CHANNEL_ID, user(joiner))
         .await
-        .unwrap()
-        .recording_notice
+        .unwrap();
+    (response.recording_enabled, response.consent_required)
 }
 
 #[tokio::test]
-async fn participants_are_told_a_call_is_recorded_when_its_owner_asked() {
-    assert!(
+async fn participants_must_agree_before_publishing_when_the_owner_asks() {
+    assert_eq!(
         join_existing_call(
             STARTED_EVENT_CREATOR,
             "requester@example.com",
-            RECORDING_WITH_NOTICE
+            RECORDING_ASKING_CONSENT
         )
-        .await
+        .await,
+        (true, true)
     );
 }
 
 #[tokio::test]
-async fn the_owner_is_never_told_their_own_call_is_recorded() {
-    assert!(
-        !join_existing_call(
+async fn the_owner_is_never_asked_to_agree_to_their_own_recording() {
+    assert_eq!(
+        join_existing_call(
             "macro|requester@example.com",
             "requester@example.com",
-            RECORDING_WITH_NOTICE
+            RECORDING_ASKING_CONSENT
         )
-        .await
+        .await,
+        (true, false)
     );
 }
 
 #[tokio::test]
-async fn nobody_is_told_about_a_recording_that_is_off_or_unannounced() {
-    assert!(
-        !join_existing_call(
-            STARTED_EVENT_CREATOR,
-            "requester@example.com",
-            RECORDING_OFF
-        )
-        .await
-    );
-    assert!(
-        !join_existing_call(
+async fn a_recorded_call_that_does_not_ask_still_says_it_is_recorded() {
+    assert_eq!(
+        join_existing_call(
             STARTED_EVENT_CREATOR,
             "requester@example.com",
             CallRecordingSettings::default()
         )
-        .await
+        .await,
+        (true, false)
+    );
+}
+
+#[tokio::test]
+async fn nobody_is_asked_about_a_call_that_is_not_recorded() {
+    // The owner's consent choice is kept but does nothing while recording is off.
+    assert_eq!(
+        join_existing_call(
+            STARTED_EVENT_CREATOR,
+            "requester@example.com",
+            RECORDING_OFF
+        )
+        .await,
+        (false, false)
     );
 }

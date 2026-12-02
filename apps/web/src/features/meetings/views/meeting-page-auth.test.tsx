@@ -108,7 +108,8 @@ it.each([
               participantId: 'member',
               started: false,
               shareToken: 'share',
-              recordingNotice: false,
+              recordingEnabled: true,
+              consentRequired: false,
             }),
             release: () => released,
             connect: async () => {

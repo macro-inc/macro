@@ -1,3 +1,4 @@
+import type { CallTokenResponse } from '@service-call/client';
 import { createStore } from 'solid-js/store';
 
 /** What to publish once the participant agrees to be recorded. */
@@ -6,7 +7,18 @@ type ConsentedMedia = {
   camera: boolean;
 };
 
+/** How the joined call's recording applies to this participant. */
+type CallRecording = {
+  callId: string;
+  /** The call is recorded and transcribed. */
+  recorded: boolean;
+  /** The call's owner asks this participant to agree before publishing. */
+  consentRequired: boolean;
+};
+
 type RecordingConsentState = {
+  /** Each call joined this app session, as its latest join answer said. */
+  recordings: CallRecording[];
   /** Calls this participant agreed to be recorded in, this app session. */
   consentedCallIds: string[];
   /** Calls this participant chose to stay muted in, this app session. */
@@ -18,26 +30,57 @@ type RecordingConsentState = {
 };
 
 /**
- * Every call is recorded and transcribed, so nothing is published until the
- * participant agrees, once per call. Until then the call owner asks here
- * before publishing anything and shows the notice when this says no.
+ * A call's owner can ask everyone else to agree to be recorded before they
+ * publish anything; the join answer says whether this participant is asked.
+ * In such a call nothing is published until they agree, once per call:
+ * `CallContext` asks here before publishing anything and shows the notice
+ * when this says no. Every other call publishes as it always did.
  */
 export function createRecordingConsent() {
   const [state, setState] = createStore<RecordingConsentState>({
+    recordings: [],
     consentedCallIds: [],
     declinedCallIds: [],
     noticeCallId: null,
     pending: null,
   });
 
-  const hasConsent = (callId: string | null) =>
-    callId !== null && state.consentedCallIds.includes(callId);
+  const recordingOf = (callId: string | null) =>
+    state.recordings.find((recording) => recording.callId === callId);
+
+  /** Whether this participant may publish into the call. */
+  const hasConsent = (callId: string | null) => {
+    if (callId === null) return false;
+    if (!recordingOf(callId)?.consentRequired) return true;
+    return state.consentedCallIds.includes(callId);
+  };
 
   return {
     hasConsent,
 
+    /** Whether the call is recorded, as its join answer said. */
+    recorded: (callId: string | null) => recordingOf(callId)?.recorded === true,
+
     noticeOpen: (callId: string | null) =>
       callId !== null && state.noticeCallId === callId,
+
+    /** Joining a call: keep what its join answer says about its recording. */
+    connecting(
+      token: Pick<
+        CallTokenResponse,
+        'callId' | 'recordingEnabled' | 'consentRequired'
+      >
+    ) {
+      const recording: CallRecording = {
+        callId: token.callId,
+        recorded: token.recordingEnabled,
+        consentRequired: token.consentRequired,
+      };
+      setState('recordings', (recordings) => [
+        ...recordings.filter((known) => known.callId !== token.callId),
+        recording,
+      ]);
+    },
 
     /**
      * Joining a call without consent: publish nothing, remember the

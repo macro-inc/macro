@@ -67,7 +67,6 @@ import {
 } from './native-call-state';
 import { createCallMediaPermissions } from './primitives/call-media-permissions';
 import { createCallPin } from './primitives/create-call-pin';
-import { createRecordingNotice } from './primitives/create-recording-notice';
 import { createRecordingConsent } from './primitives/create-recording-consent';
 import { ScreenShareError } from './screen-share-error';
 import {
@@ -436,8 +435,13 @@ export type CallState = {
   cancelMediaPermissionRecovery: (device: 'microphone' | 'camera') => void;
   /** Whether local screen share is active */
   isScreenSharing: () => boolean;
-  /** Whether this participant agreed to be recorded in the current call */
+  /**
+   * Whether this participant may publish into the current call: it doesn't
+   * ask for recording consent, or they agreed.
+   */
   hasRecordingConsent: () => boolean;
+  /** Whether the current call is recorded and transcribed */
+  isRecorded: () => boolean;
   /** Whether the recording notice is asking this participant for consent */
   recordingNoticeOpen: () => boolean;
   /** Agree to be recorded in this call and publish the chosen media */
@@ -503,10 +507,6 @@ export type CallState = {
   isSharedWithTeam: () => boolean;
   /** Update the locally-cached team-sharing flag (after a record load, an edit, or a sync event) */
   setSharedWithTeam: (value: boolean) => void;
-  /** Whether to tell this participant that the call they joined is recorded. */
-  recordingNotice: () => boolean;
-  /** The participant saw the recording notice; don't show it again for this call. */
-  dismissRecordingNotice: () => void;
 };
 
 const CallContext = createContext<CallState>();
@@ -1508,8 +1508,9 @@ function createCallState() {
         microphone: preferences?.microphoneEnabled !== false,
         camera: preferences?.cameraEnabled === true,
       };
-      // Without consent the participant joins with everything off and sees
-      // the recording notice; consent then restores these defaults.
+      // In a call that asks for recording consent, the participant joins
+      // with everything off and sees the notice until they agree; consent
+      // then restores these defaults. Other calls apply them now.
       const callId = store.activeCallId;
       const consented = callId !== null && recordingConsent.hasConsent(callId);
       if (callId && !consented)
@@ -1866,15 +1867,15 @@ function createCallState() {
     }
   }
 
-  // Every surface (channel, meeting, native) joins through here, so the
-  // recording notice a call's owner asked for reaches whoever joins.
-  const recordingNotice = createRecordingNotice({
-    connect: mediaSession.connectWithToken,
-    activeCallId: currentActiveCallId,
-  });
+  // Every surface (channel, meeting, native) joins through here, so what
+  // each join answer says about the call's recording is known before any
+  // media is set up.
   const callSession: CallSessionController = {
     ...mediaSession,
-    connectWithToken: recordingNotice.connectWithToken,
+    connectWithToken: (token, metadata) => {
+      recordingConsent.connecting(token);
+      return mediaSession.connectWithToken(token, metadata);
+    },
   };
 
   // When this client joined its current call, for time-in-call analytics.
@@ -2048,6 +2049,7 @@ function createCallState() {
     cancelMediaPermissionRecovery: mediaPermissions.cancelRecovery,
     isScreenSharing: () => store.isScreenSharing,
     hasRecordingConsent,
+    isRecorded: () => recordingConsent.recorded(store.activeCallId),
     recordingNoticeOpen: () =>
       room() !== null && recordingConsent.noticeOpen(store.activeCallId),
     consentToRecording,
@@ -2087,8 +2089,6 @@ function createCallState() {
     setBackgroundEffect,
     isSharedWithTeam: () => store.isSharedWithTeam,
     setSharedWithTeam,
-    recordingNotice: recordingNotice.open,
-    dismissRecordingNotice: recordingNotice.dismiss,
   };
 
   return state;

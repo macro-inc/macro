@@ -4150,11 +4150,16 @@ export const meetingGuestJoinResponse = zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
-    participantId: zod.string().describe('RTC participant identity.'),
-    recordingNotice: zod
+    consentRequired: zod
       .boolean()
       .describe(
-        "Whether to tell this participant, as they join, that the call is\nrecorded. Only when the call's owner asked for it, and never the owner."
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
+    participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
       ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
@@ -4452,11 +4457,16 @@ export const meetingJoinResponse = zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
-    participantId: zod.string().describe('RTC participant identity.'),
-    recordingNotice: zod
+    consentRequired: zod
       .boolean()
       .describe(
-        "Whether to tell this participant, as they join, that the call is\nrecorded. Only when the call's owner asked for it, and never the owner."
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
+    participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
       ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
@@ -5047,11 +5057,16 @@ export const joinCallResponse = zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
-    participantId: zod.string().describe('RTC participant identity.'),
-    recordingNotice: zod
+    consentRequired: zod
       .boolean()
       .describe(
-        "Whether to tell this participant, as they join, that the call is\nrecorded. Only when the call's owner asked for it, and never the owner."
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
+    participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
       ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
@@ -5293,15 +5308,15 @@ export const declineRingParams = zod.object({
  */
 export const getCallRecordingSettingsResponse = zod
   .object({
-    participantNotice: zod
-      .boolean()
-      .describe(
-        'Tell everyone else who joins that the call is recorded. Has no effect\nwhile recording is off.'
-      ),
     recordingEnabled: zod
       .boolean()
       .describe(
         'Record and transcribe calls. Off starts no recording, transcript or\nAI summary.'
+      ),
+    requireConsent: zod
+      .boolean()
+      .describe(
+        'Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off.'
       ),
   })
   .describe(
@@ -5314,15 +5329,15 @@ they started with.
  */
 export const setCallRecordingSettingsBody = zod
   .object({
-    participantNotice: zod
-      .boolean()
-      .describe(
-        'Tell everyone else who joins that the call is recorded. Has no effect\nwhile recording is off.'
-      ),
     recordingEnabled: zod
       .boolean()
       .describe(
         'Record and transcribe calls. Off starts no recording, transcript or\nAI summary.'
+      ),
+    requireConsent: zod
+      .boolean()
+      .describe(
+        'Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off.'
       ),
   })
   .describe(
@@ -5331,15 +5346,15 @@ export const setCallRecordingSettingsBody = zod
 
 export const setCallRecordingSettingsResponse = zod
   .object({
-    participantNotice: zod
-      .boolean()
-      .describe(
-        'Tell everyone else who joins that the call is recorded. Has no effect\nwhile recording is off.'
-      ),
     recordingEnabled: zod
       .boolean()
       .describe(
         'Record and transcribe calls. Off starts no recording, transcript or\nAI summary.'
+      ),
+    requireConsent: zod
+      .boolean()
+      .describe(
+        'Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off.'
       ),
   })
   .describe(
@@ -5362,11 +5377,16 @@ export const getOrCreateCallResponse = zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
-    participantId: zod.string().describe('RTC participant identity.'),
-    recordingNotice: zod
+    consentRequired: zod
       .boolean()
       .describe(
-        "Whether to tell this participant, as they join, that the call is\nrecorded. Only when the call's owner asked for it, and never the owner."
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
+    participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
       ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod
@@ -5412,11 +5432,16 @@ export const startCallResponse = zod
       .uuid()
       .nullish()
       .describe('The channel this call is associated with.'),
-    participantId: zod.string().describe('RTC participant identity.'),
-    recordingNotice: zod
+    consentRequired: zod
       .boolean()
       .describe(
-        "Whether to tell this participant, as they join, that the call is\nrecorded. Only when the call's owner asked for it, and never the owner."
+        'Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner.'
+      ),
+    participantId: zod.string().describe('RTC participant identity.'),
+    recordingEnabled: zod
+      .boolean()
+      .describe(
+        'Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it.'
       ),
     roomName: zod.string().describe('The RTC room name.'),
     serverUrl: zod

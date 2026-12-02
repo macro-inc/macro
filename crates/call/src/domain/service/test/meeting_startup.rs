@@ -410,7 +410,7 @@ async fn a_meeting_keeps_its_organizers_choice_to_not_record() {
     let call = started_event_call(&organizer);
     let off = CallRecordingSettings {
         recording_enabled: false,
-        participant_notice: false,
+        require_consent: false,
     };
     let mut repo = MockCallRepository::new();
     repo.expect_get_recording_settings()

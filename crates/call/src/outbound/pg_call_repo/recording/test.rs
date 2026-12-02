@@ -10,16 +10,16 @@ use crate::domain::meetings::{Meeting, MeetingToken};
 use crate::domain::models::CallRecordingSettings;
 use crate::domain::ports::CallRepository;
 
-const OFF_WITH_NOTICE: CallRecordingSettings = CallRecordingSettings {
+const OFF_ASKING_CONSENT: CallRecordingSettings = CallRecordingSettings {
     recording_enabled: false,
-    participant_notice: true,
+    require_consent: true,
 };
 
 #[sqlx::test(
     fixtures(path = "../../../../fixtures", scripts("call_repo")),
     migrator = "MACRO_DB_MIGRATIONS"
 )]
-async fn settings_default_to_recording_without_notice_until_changed(
+async fn settings_default_to_recording_without_consent_until_changed(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     insert_user_mapping(&pool, &USER_B, Uuid::now_v7()).await?;
@@ -29,15 +29,15 @@ async fn settings_default_to_recording_without_notice_until_changed(
         repo.get_recording_settings(USER_B.as_ref()).await?,
         CallRecordingSettings {
             recording_enabled: true,
-            participant_notice: false,
+            require_consent: false,
         }
     );
 
-    repo.set_recording_settings(USER_B.as_ref(), OFF_WITH_NOTICE)
+    repo.set_recording_settings(USER_B.as_ref(), OFF_ASKING_CONSENT)
         .await?;
     assert_eq!(
         repo.get_recording_settings(USER_B.as_ref()).await?,
-        OFF_WITH_NOTICE
+        OFF_ASKING_CONSENT
     );
 
     // Saving again replaces the row rather than failing on it.
@@ -65,13 +65,16 @@ async fn a_channel_call_keeps_the_choices_it_started_with(
         "room-ch2",
         USER_B.deref().copied(),
         false,
-        OFF_WITH_NOTICE,
+        OFF_ASKING_CONSENT,
     )
     .await?
     .expect("call created");
 
-    assert_eq!(repo.get_call_recording(&id).await?, Some(OFF_WITH_NOTICE));
-    // A call that predates the setting reads as recorded, with no notice.
+    assert_eq!(
+        repo.get_call_recording(&id).await?,
+        Some(OFF_ASKING_CONSENT)
+    );
+    // A call that predates the setting reads as recorded, asking nobody to agree.
     assert_eq!(
         repo.get_call_recording(&CALL1).await?,
         Some(CallRecordingSettings::default())
@@ -123,13 +126,13 @@ async fn a_meeting_call_keeps_the_choices_it_started_with(
         .await?;
 
     let (call, created) = repo
-        .get_or_create_meeting_call(&meeting.id, &Uuid::now_v7(), OFF_WITH_NOTICE)
+        .get_or_create_meeting_call(&meeting.id, &Uuid::now_v7(), OFF_ASKING_CONSENT)
         .await?;
 
     assert!(created);
     assert_eq!(
         repo.get_call_recording(&call.id).await?,
-        Some(OFF_WITH_NOTICE)
+        Some(OFF_ASKING_CONSENT)
     );
     Ok(())
 }

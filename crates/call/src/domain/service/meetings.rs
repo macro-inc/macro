@@ -416,7 +416,9 @@ impl<
             }
         }
         let (call, started) = self.prepare_meeting_call(&meeting).await?;
-        let recording_notice = self.recording_notice_for(&call, actor.as_ref()).await?;
+        let recording = self
+            .recording_for_participant(&call, actor.as_ref())
+            .await?;
         if let Some((other_id, _)) = self
             .repo
             .find_active_call_for_user(actor.copied())
@@ -506,7 +508,8 @@ impl<
             server_url: self.server_url.clone(),
             participant_id: actor.to_string(),
             share_token: Some(token.into()),
-            recording_notice,
+            recording_enabled: recording.recording_enabled,
+            consent_required: recording.consent_required,
         })
     }
 
@@ -527,8 +530,8 @@ impl<
         let (call, started) = self.prepare_meeting_call(&meeting).await?;
         let guest_id = GuestId::generate();
         // Read before the guest is admitted, so a failed read admits no one.
-        let recording_notice = self
-            .recording_notice_for(&call, &guest_id.to_string())
+        let recording = self
+            .recording_for_participant(&call, &guest_id.to_string())
             .await?;
         // Lock and persist before minting so a join racing archival fails here.
         self.repo.add_guest(&call.id, guest_id, &name).await?;
@@ -557,7 +560,8 @@ impl<
             server_url: self.server_url.clone(),
             participant_id: guest_id.to_string(),
             share_token: Some(token.into()),
-            recording_notice,
+            recording_enabled: recording.recording_enabled,
+            consent_required: recording.consent_required,
         })
     }
 
