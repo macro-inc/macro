@@ -29,6 +29,7 @@ echo "\${OTEL_EXPORTER_OTLP_ENDPOINT-unset}" >"$root/bun.otlp"
 echo "\${MACRO_LAUNCH_TIMINGS-unset}" >"$root/bun.launch"
 echo "\${OTEL_EXPORTER_OTLP_HEADERS-unset}" >"$root/bun.headers"
 echo "\${OTEL_DEPLOYMENT_ENVIRONMENT-unset}" >"$root/bun.deployment"
+echo "\${BUN_RUNTIME_TRANSPILER_CACHE_PATH-unset}" >"$root/bun.cache"
 EOF
 chmod +x "$root/bin/bun"
 export PATH=$root/bin:$PATH
@@ -337,5 +338,13 @@ start
 check 'B13 a first start times each step, the clone included' bash -c "[[ \$(cat '$root/bun.launch') =~ $first ]]"
 start
 check 'B13 a restart has no clone step' bash -c "[[ \$(cat '$root/bun.launch') =~ $again ]]"
+
+# --- B14: the runtime reads the image's transpiler cache ----------------------
+fresh
+start
+check 'B14 a runtime without a transpiler cache keeps the default one' bash -c "[[ \$(cat '$root/bun.cache') == unset ]]"
+mkdir "$root/case/runtime/transpiler-cache"
+start
+check 'B14 one the runtime ships is passed to Bun' bash -c "[[ \$(cat '$root/bun.cache') == '$root/case/runtime/transpiler-cache' ]]"
 
 exit "$failed"

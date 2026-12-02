@@ -247,3 +247,103 @@ test("a request that already shows its event's data isn't sent it twice", async 
     'say hello\n\nThis was prompted by a "conversations" event:\n\n{\n  "id": "m1"\n}',
   ]);
 });
+
+test("secrets are masked out of a script's result and other tools' output before the model sees them, and the wake's span counts them", async () => {
+  // A fake token of a real shape, joined so the repository's secret scan passes it.
+  const token = `${'xoxb-'}1234567890-0987654321-AbCdEfGhIjKlMnOpQrStUv`;
+  const attributes: Record<string, unknown> = {};
+  const results: unknown[] = [];
+  const outputs: unknown[] = [];
+  const query = (params: {
+    readonly prompt: string;
+    readonly options?: Options;
+  }) =>
+    (async function* (): AsyncGenerator<SDKMessage, void> {
+      const server = params.options?.mcpServers?.[capabilityServer];
+      const tools =
+        server !== undefined && 'instance' in server
+          ? Reflect.get(server.instance, '_registeredTools')
+          : undefined;
+      const handler = Reflect.get(
+        Reflect.get(tools ?? {}, 'RunCapabilityScript') ?? {},
+        'handler'
+      );
+      if (typeof handler === 'function')
+        results.push(
+          await handler({ source: 'export const main = () => token' }, {})
+        );
+      const hooks = (params.options?.hooks?.PostToolUse ?? []).flatMap(
+        ({ hooks }) => hooks
+      );
+      for (const tool of ['Bash', 'Read', 'Grep'])
+        for (const hook of hooks)
+          outputs.push(
+            await hook(
+              {
+                session_id: 's',
+                transcript_path: '/t',
+                cwd: '/w',
+                hook_event_name: 'PostToolUse',
+                tool_name: tool,
+                tool_input: {},
+                tool_response: { stdout: `SLACK_BOT_TOKEN=${token}\n` },
+                tool_use_id: `toolu_${tool}`,
+              },
+              undefined,
+              { signal: new AbortController().signal }
+            )
+          );
+      yield* [];
+    })();
+  await agentClaude({
+    ...agentOptions,
+    query,
+    trace: async (_name, run) =>
+      run({
+        set: (key, value) => {
+          attributes[key] = value;
+        },
+        traceparent: () => undefined,
+      }),
+  }).wake({
+    ...wake,
+    state: {
+      code: {
+        ...wake.state.code,
+        execute: async () => ({
+          kind: 'succeeded' as const,
+          output: { field: token },
+          logs: `saw\n${token}`,
+        }),
+      },
+    },
+  });
+  expect(results).toEqual([
+    {
+      content: [
+        {
+          type: 'text',
+          text: '{"kind":"succeeded","output":{"field":"xoxb-…[redacted 44 chars]"},"logs":"saw\\nxoxb-…[redacted 44 chars]"}',
+        },
+      ],
+      isError: false,
+    },
+  ]);
+  // A shell's output is rewritten; a file's content (Read, Grep), which may be written back, isn't.
+  expect(outputs).toEqual([
+    {
+      hookSpecificOutput: {
+        hookEventName: 'PostToolUse',
+        updatedToolOutput: {
+          stdout: 'SLACK_BOT_TOKEN=xoxb-…[redacted 44 chars]\n',
+        },
+      },
+    },
+    {},
+    {},
+  ]);
+  expect(attributes).toMatchObject({
+    'agent.script_secrets_masked': 2,
+    'agent.tool_output_secrets_masked': 1,
+  });
+});
