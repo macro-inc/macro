@@ -346,7 +346,11 @@ async fn a_document_query_that_only_repeats_its_author_is_dropped() {
         ("from Person A", vec!["Person A"], None),
         ("by Julia", vec!["julia"], None),
         ("budget", vec!["julia"], Some("budget")),
-        ("budget from julia", vec!["julia"], Some("budget from julia")),
+        (
+            "budget from julia",
+            vec!["julia"],
+            Some("budget from julia"),
+        ),
         ("julia notes", vec![], Some("julia notes")),
         ("juliana", vec!["julia"], Some("juliana")),
     ] {
