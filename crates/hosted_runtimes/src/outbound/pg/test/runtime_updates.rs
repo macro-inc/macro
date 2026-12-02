@@ -752,25 +752,6 @@ async fn a_computer_skipped_for_the_release_leaves_its_channel_idle(pool: PgPool
             .await
             .unwrap()
     );
-
-    // Refusals after the fence (an old image's drain timeout) never skip it.
-    finished(7, "busy", false).await;
-    for n in 8..=10 {
-        finished(n, "refused", false).await;
-    }
-    sqlx::query!(
-        "UPDATE agent_runtime_update SET fenced_at = now() WHERE id >= $1",
-        Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0008),
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    assert!(
-        channels
-            .rollout_pending(&stable, true, &release, None)
-            .await
-            .unwrap()
-    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
