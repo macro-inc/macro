@@ -12,7 +12,10 @@ import { fileStore, scheduling } from '@macro-inc/muppet/utilities/schedules';
 import packageJson from '../package.json' with { type: 'json' };
 import { type Wakes, wakes as wakeRegistry } from './agent/wakes.ts';
 import { browserContext } from './capabilities/browser/context.ts';
-import { browserCapabilities } from './capabilities/browser/index.ts';
+import {
+  browserCapabilities,
+  runSubgoal,
+} from './capabilities/browser/index.ts';
 import { callsContext } from './capabilities/calls/context.ts';
 import { callsCapabilities } from './capabilities/calls/index.ts';
 import { captchaContext } from './capabilities/captcha/context.ts';
@@ -189,17 +192,24 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser);
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   const mailbox = mailboxContext(base);
-  // A skill's steps go through the areas above: the browser, the vault,
-  // the mailbox, and the human-check solver.
+  // A skill's steps go through the areas above: the browser and its fast
+  // loop, the vault, the mailbox, and the human-check solver.
+  const solving = { ...base, ...captcha.decorations, ...later.decorations };
   const skills = skillsContext(base, {
     browser: browser.decorations.browser,
+    subgoal: (request) =>
+      runSubgoal(
+        {
+          ...solving,
+          ...browser.decorations,
+          ...mailbox.decorations,
+        },
+        request
+      ),
     secrets: { ...base, ...secrets.decorations },
     mailbox: mailbox.decorations.mailbox,
     captcha: async (reason) => {
-      const answer = await solveCaptcha(
-        { ...base, ...captcha.decorations, ...later.decorations },
-        { reason }
-      );
+      const answer = await solveCaptcha(solving, { reason });
       return answer.outcome === 'solved' || answer.outcome === 'noChallenge';
     },
     claude,

@@ -8,13 +8,12 @@ spec is "Packaged skills for agent teammates" (bead mac-goz5.22).
 |---------------|------------|
 | `skill.ts`    | `skill({...})`: the contract (name, version, "use when", zod input and output, needs, preconditions, guidance, run), checked when it loads, packed for the runner; `granted` cuts the kit to the needs. |
 | `outcome.ts`  | The closed outcome: `ok`, `blocked`, `needs_owner`, `failed`. `stop(outcome)` ends a run from any step. |
-| `kit.ts`      | The step kit `s` a skill composes: browser subgoals, vault pastes, mailbox codes and links, proof. A port. |
+| `kit.ts`      | The step kit `s` a skill composes: browser subgoals (the browser's fast loop, `runSubgoal`), vault pastes, mailbox codes and links, proof. A port. |
 | `proof.ts`    | Whether a proof holds on a page: read from the page, never from a model. |
 | `library.ts`  | Which skill a name means (own, then team, then macro), text search over "use when", the contract as text, catalog entries, a run. |
 | `replay.ts`   | Replay tests: a recorded run in, the skill's decisions out. |
 | `index.ts`    | The `skills` module: `findSkills`, `describeSkill`, `runSkill`. |
 | `steps.ts`    | The real kit: browser steps, vault pastes (copy, then paste, in the agent's process), mail codes and links read with a wait. |
-| `subgoal.ts`  | A subgoal on the Claude path (`subgoal.md`): one small-model choice per step, checked against the page. The browser's fast loop replaces it with the same request and result. |
 | `telemetry.ts`| A run as one `skill.run` span (name, version, source, outcome, counts), a `skill.subgoal` or `skill.grant` child per step, and a line in the `skills` work log of the hosts and vault items it touched. |
 | `switches.ts` | Turning skills off: the owner's `config/skills.json` (`{ "disabled": [...] }`, read on every use; missing means all on). An operator hold will be another layer. Off skills aren't found and run as `blocked`. |
 | `routing.ts`  | Routing at wake time: a yes/no question per skill that is on, to Macro's decision model, within 1 s; at most two sure skills go at the end of the wake's system prompt (`showSkills`). |
