@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { passthrough } from '../../../agent/trace.ts';
 import { guards } from '../../../agent/guards/index.ts';
+import { passthrough } from '../../../agent/trace.ts';
 import { relayRefusalHeader } from '../../../context/relay.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { outsideWake } from '../config.ts';

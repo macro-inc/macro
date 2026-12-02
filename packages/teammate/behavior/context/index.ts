@@ -29,8 +29,8 @@ import {
   authority,
   authorityFiles,
 } from '../agent/authority.ts';
-import type { Trace } from '../agent/trace.ts';
 import { guards } from '../agent/guards/index.ts';
+import type { Trace } from '../agent/trace.ts';
 import {
   ledgerDirectory,
   owner as mcpOwner,

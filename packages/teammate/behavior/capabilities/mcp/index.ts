@@ -7,8 +7,8 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
-import type { Trace, TraceSpan } from '../../agent/trace.ts';
 import type { Guard } from '../../agent/guard.ts';
+import type { Trace, TraceSpan } from '../../agent/trace.ts';
 import { type McpCaps, type McpLimits, outsideWake, routes } from './config.ts';
 import { admit, badKey, isServerKind, type ServerKind } from './guarded.ts';
 import {
