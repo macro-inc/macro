@@ -2052,7 +2052,9 @@ channel messages, item cards, calendar agendas, tags, charts and bot token cards
 the same full-width view as AI chat. An item card (one to four items: a document or
 spreadsheet, an email thread, an event, a project, a channel, a routine, a form
 or an initiative) loads its item with the viewer's own access and opens it; a
-routine's card can pause it or run it now. An agenda loads its events live
+routine's card can pause it or run it now. An artifact's card is its page,
+live in the reply under a header with its name, open-beside (a new split) and
+hide controls (see [Artifacts in chat](artifacts.md#in-chat)). An agenda loads its events live
 from the viewer's calendars and groups them by day. A tags widget nests tags
 to any depth as coloured pills. A chart draws numbers the agent worked out (one
 to 300 labels, one to five series) as bars or a line, the way a saved query's

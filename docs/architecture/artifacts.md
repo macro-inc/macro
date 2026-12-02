@@ -139,8 +139,9 @@ it (UNIQUE: one artifact per database).
 - **One card in chat.** The artifact stands for its database and the
   routines that feed or refresh it, as a form stands for its database: an
   agent presents the artifact's card alone (the SDK's `@agent` guide and
-  ExecuteCode's PresentView description say so), and the card says when its
-  routines last ran. The web's cards widget leaves out a database or routine
+  ExecuteCode's PresentView description say so), and the card is the page
+  itself, with when its routines last ran (see [In chat](#in-chat)). The
+  web's cards widget leaves out a database or routine
   card the artifact's card in the same widget stands for: its own database
   (`GET /artifacts/{id}`'s `databaseId`), a refresh's routine
   (`GET /artifacts/{id}/refresh`), or a routine whose knobs, code or
@@ -917,6 +918,36 @@ with the host document and never on the server.
 Everything here is behind `enable-artifacts`; off, an artifact card is a plain
 document card again.
 
+## In chat
+
+An artifact an agent presents in a cards widget shows inline in the
+conversation as its page (`agent-cards/components/artifact-card.tsx`, which
+`ItemCard` picks for a document whose preview says it is an artifact the
+viewer can open). The page goes through `ArtifactSurface` with `host="embed"`,
+so the frame's rules hold as in a document: the sandbox, the content token,
+and consent shown as an overlay with Review, never a dialog the page opens
+over the conversation.
+
+- **Header.** The artifact's name, when its routines last refreshed it (or
+  when it was updated), **Open beside the conversation** (a new split on
+  desktop, the artifact in place on touch) and a caret that hides and shows
+  the page. Hiding unmounts the frame.
+- **Height.** The page's `macro:size`, fitted between 48 and 640px
+  (`CHAT_MAX_HEIGHT`), 320px until reported; taller content scrolls inside.
+- **Live frames.** A card's frame mounts only while the card is within one
+  transcript height of the visible part of the transcript
+  (`agent-cards/primitives/near-viewport.ts`, observed against the
+  transcript's scroller), and unmounts beyond it, keeping its height, so a
+  long conversation runs a few pages at most. A page scrolled back to loads
+  again.
+- **Touch.** The page takes no input, so the conversation scrolls over it,
+  and a tap opens the artifact.
+- **States.** While the preview loads, and for a viewer without access or an
+  artifact deleted or in the trash (the preview says it does not exist), the
+  card is the usual reference tile with its no-access or deleted line. A view
+  the service refuses later shows "This artifact couldn't be shown."
+- Flag off, an artifact is a reference tile again.
+
 ## Traces
 
 `artifact.create`, `artifact.publish`, `artifact.restore`, `artifact.remix`
@@ -935,7 +966,11 @@ around `artifact.content`
 shown), `artifact.pin` and `artifact.unpin`. In the web app each page request
 is an `artifact.page_request` span (kind, write, status, gesture), and each
 Present an `artifact.present` interaction (document id, whether the browser
-entered full screen). Tokens and credentials are never recorded.
+entered full screen). In chat, each mount of a page is an `artifact.chat`
+flow (artifact id, `artifact.chat.mount` counting remounts) over its
+`artifact.view` and `artifact.frame` phases, and the view request joins it;
+**Open beside the conversation** is an `artifact.chat.open` interaction that
+the opened artifact view joins. Tokens and credentials are never recorded.
 
 Gallery: `artifact.gallery.{listing,set_listed,list}` (document or team id;
 `set_listed` records whether listing made the team share or unlisting

@@ -196,9 +196,18 @@ to an artifact the person can no longer open is not shown.
 
 An agent that builds an artifact presents one card, the artifact's: its own
 database and the routines that feed or refresh it belong to it, as a form's
-database belongs to the form. The card says when its routines last ran
-("Artifact · Refreshed 4:12 PM"), on phones too; without a refresh it says
-when the page was updated. When an agent presents their cards anyway, the
+database belongs to the form. The card is the page itself, live in the
+conversation at the transcript's width and as tall as its content (up to
+640px, then it scrolls inside), under a header line: the artifact's name,
+when its routines last ran ("Artifact · Refreshed 4:12 PM"; without a
+refresh, when the page was updated), **Open beside the conversation** (the
+↗↙ icon, which opens it in a new split) and a caret that hides or shows the
+page. A page that asks to act as the viewer shows the consent bar with
+Review over itself. Scrolled far away, a page unmounts and keeps its height;
+scrolled back, it loads again. On phones and tablets the page takes no
+touch input and a tap opens the artifact full screen. A viewer without
+access, or an artifact deleted or in the trash, gets the plain reference
+card ("Document · You don't have access", "Document · Deleted"). When an agent presents their cards anyway, the
 cards widget (`features/dynamic-ui/widgets/Cards.tsx`, through
 `agent-cards/primitives/visible-cards.ts`) leaves out a database card for an
 artifact's own database and a routine card for one of its refreshes, or for
