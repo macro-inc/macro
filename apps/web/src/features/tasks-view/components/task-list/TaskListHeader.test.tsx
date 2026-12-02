@@ -84,12 +84,38 @@ it('offers no column sort while a search keeps its own order, and restores the s
   );
 });
 
-it('keeps column sort while a search follows the list sort', () => {
+it('keeps the sorts a search follows, and shows Updated in place of a date sort it swaps', () => {
   view.source.sortsSearchResults = true;
   view.setState('search', 'brief');
   const header = renderHeader();
 
-  expect(sortButtons(header)).toEqual(['Task', 'Due date', 'Updated']);
+  expect(sortButtons(header)).toEqual(['Task', 'Updated']);
+  expect(within(header).getByText('Due date').closest('button')).toBeNull();
+  expect(
+    within(header)
+      .getByRole('button', { name: 'Updated' })
+      .classList.contains('text-ink')
+  ).toBe(true);
+  fireEvent.click(within(header).getByText('Due date'));
+  expect(view.setPrimarySort).not.toHaveBeenCalled();
+
   fireEvent.click(within(header).getByRole('button', { name: 'Updated' }));
   expect(view.setPrimarySort).toHaveBeenCalledExactlyOnceWith('updated_at');
+});
+
+it('shows the sort a search follows as the active column', () => {
+  view.source.sortsSearchResults = true;
+  view.setState({ search: 'brief', sort: [{ id: 'title', reversed: false }] });
+  const header = renderHeader();
+
+  expect(
+    within(header)
+      .getByRole('button', { name: 'Task' })
+      .classList.contains('text-ink')
+  ).toBe(true);
+  expect(
+    within(header)
+      .getByRole('button', { name: 'Updated' })
+      .classList.contains('text-ink')
+  ).toBe(false);
 });
