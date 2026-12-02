@@ -379,6 +379,7 @@ describe('taskListExcludes', () => {
   it.each([
     ['no property filter', list(), false],
     ['its project', list(project('project')), false],
+    ['its project in other letter case', list(project('PROJECT')), false],
     ['another project', list(project('other')), true],
     [
       'another project among other conditions',

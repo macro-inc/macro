@@ -228,15 +228,16 @@ export function optimisticTaskRecord(
 }
 
 /**
- * The one entity or option a single-valued property input sets. A
- * multi-valued set can grow on the server (a project's agents join its
- * tasks' assignees), so it never rules a list out.
+ * The one entity or option a single-valued property input sets, lower-cased:
+ * the server stores ids as canonical UUIDs, so a spelling in other letter case
+ * names the same one. A multi-valued set can grow on the server (a project's
+ * agents join its tasks' assignees), so it never rules a list out.
  */
 function singlePropertyValue(
   input: GraphqlSetPropertyValue
 ): { entityRef: string } | { selectOption: string } | undefined {
   if (input.entityReference)
-    return { entityRef: input.entityReference.entityId };
+    return { entityRef: input.entityReference.entityId.toLowerCase() };
   if (input.selectOption !== undefined && input.selectOption !== null)
     return { selectOption: String(input.selectOption).toLowerCase() };
   return undefined;
@@ -263,7 +264,9 @@ export function taskListExcludes(input: unknown, task: NewTask): boolean {
       const value = literal.value as Record<string, unknown> | undefined;
       if ('entityRef' in set) {
         const wanted = value?.entityRef;
-        return typeof wanted === 'string' && wanted !== set.entityRef;
+        return (
+          typeof wanted === 'string' && wanted.toLowerCase() !== set.entityRef
+        );
       }
       const wanted = value?.selectOption;
       if (typeof wanted !== 'string' && typeof wanted !== 'number')
