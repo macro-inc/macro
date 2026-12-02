@@ -379,8 +379,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   30 s, `computers::release_rollout`) run in every environment; release
   channel rows decide what rolls, and with none nothing does. The rollout
   pass reads release records from, and presigns bundle downloads in, the
-  required `TEAMMATE_RUNTIME_BUCKET` (`macro-nix-cache` in dev and prd) in
-  the process's AWS region; the task role may list that bucket and read
+  required `TEAMMATE_RUNTIME_BUCKET` in the process's AWS region. The
+  agent-harness-service Pulumi stack owns the value (`macro-nix-cache`) and
+  writes it into Doppler dev/prd; `local/lcl_personal` sets it by hand; the task role may list that bucket and read
   only `agent-runtime-bundles/*` in it.
   See hosted_runtimes' `domain::release_rollout`.
 - `src/computers/agent_enrollment.rs`: the operator's `AgentEnrollmentSource`;
