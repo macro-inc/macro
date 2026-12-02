@@ -423,6 +423,10 @@ pub(crate) enum SolveRefused {
     Ledger(#[from] LedgerError),
 }
 
+/// CapSolver answers at most this many `getTaskResult` calls per task
+/// (<https://docs.capsolver.com/en/guide/api-gettaskresult/>).
+pub(crate) const MAX_POLLS_PER_TASK: u32 = 120;
+
 /// Per-agent caps and the polling schedule. Every cap counts the solves
 /// ledger, so it holds across replicas.
 #[derive(Debug, Clone, Copy)]
@@ -430,6 +434,11 @@ pub(crate) struct SolveLimits {
     pub(crate) concurrent: u8,
     pub(crate) hourly: u16,
     pub(crate) daily: u16,
+    /// The wait between `getTaskResult` calls. CapSolver documents results
+    /// in 1 to 30 s and no request rate; a rate limit while polling is
+    /// waited out like any other wait. A poll is due only before `max_wait`
+    /// (119 at the defaults), and [`MAX_POLLS_PER_TASK`] is a backstop for
+    /// other limits.
     pub(crate) poll_interval: Duration,
     pub(crate) max_wait: Duration,
     /// How long a recognition may take in all; CapSolver usually answers
@@ -450,7 +459,7 @@ impl Default for SolveLimits {
             concurrent: 1,
             hourly: 20,
             daily: 100,
-            poll_interval: Duration::from_secs(2),
+            poll_interval: Duration::from_secs(1),
             max_wait: Duration::from_secs(120),
             recognize_wait: Duration::from_secs(30),
             recognize_concurrent: 1,
@@ -676,10 +685,11 @@ pub(crate) async fn bill(
     solver_runs::track(tracking, invocation, evidence).await;
 }
 
-/// Create the task, then poll it every `poll_interval` until it is decided
-/// or `max_wait` has passed since the start. A rate limit or an outage while
-/// polling is waited out, not given up on: the task may still be solved, and
-/// charged. Answers the vendor's task id when one was created.
+/// Create the task, then poll it every `poll_interval` until it is decided,
+/// `max_wait` has passed since the start, or CapSolver would answer no more.
+/// A rate limit or an outage while polling is waited out, not given up on:
+/// the task may still be solved, and charged. Answers the vendor's task id
+/// when one was created.
 async fn run_task<Solver: CaptchaSolver>(
     solver: &Solver,
     task: &CaptchaTask,
@@ -701,7 +711,7 @@ async fn run_task<Solver: CaptchaSolver>(
     let mut polls: u32 = 0;
     loop {
         let next = Instant::now() + limits.poll_interval;
-        if next >= deadline {
+        if next >= deadline || polls >= MAX_POLLS_PER_TASK {
             span.record("captcha.polls", polls);
             return (SolveOutcome::Timeout, Some(task_id));
         }

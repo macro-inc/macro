@@ -248,6 +248,18 @@ struct PendingHarnessWork {
 
 const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 
+/// TypeSafe's Jev at [`macro_service_urls::TypesafeApiUrl`], so a local stack
+/// can point it at a stand-in with `OVERRIDE_TYPESAFE_API_URL`.
+fn typesafe_jev(api_key: &str) -> anyhow::Result<jev::outbound::SystemOneJev> {
+    let url = macro_service_urls::TypesafeApiUrl::new()?;
+    jev::outbound::SystemOneJev::typesafe_at(api_key, url.as_ref()).with_context(|| {
+        format!(
+            "TypeSafe's API base {url} is unusable; check {}",
+            url.override_env_var_name()
+        )
+    })
+}
+
 fn macro_mcp_endpoint(base_url: &McpServiceUrl) -> Result<url::Url, url::ParseError> {
     // Append rather than Url::join("/mcp"), which would discard the gateway prefix.
     url::Url::parse(&format!("{}/mcp", base_url.trim_end_matches('/')))
@@ -396,7 +408,7 @@ pub async fn run() -> anyhow::Result<()> {
         config
             .typesafe_api_key
             .value()
-            .map(jev::outbound::SystemOneJev::typesafe)
+            .map(typesafe_jev)
             .transpose()?
             .map(|provider| jev::domain::JevClassifier::new(provider, recorder.clone())),
         universal_input::domain::temporal::WithTemporalExtraction::new(
@@ -454,7 +466,7 @@ pub async fn run() -> anyhow::Result<()> {
                 config
                     .typesafe_api_key
                     .value()
-                    .map(jev::outbound::SystemOneJev::typesafe)
+                    .map(typesafe_jev)
                     .transpose()?
                     .map(|provider| jev::domain::JevClassifier::new(provider, recorder.clone())),
             ),
@@ -1592,8 +1604,8 @@ pub async fn run() -> anyhow::Result<()> {
         config.capsolver_api_key.as_ref(),
         macro_service_urls::CapsolverApiUrl::new()?.as_str(),
     )?;
-    // CAPTCHA solves and Fireworks slot releases outlive their requests;
-    // shutdown waits for them.
+    // CAPTCHA solves, Fireworks slot releases and brain answers still being
+    // read for their usage outlive their requests; shutdown waits for them.
     let brain_tasks = tokio_util::task::TaskTracker::new();
     let run_limits = solver_runs::RunLimits::default();
     let solver_runs = Arc::new(solver_runs::pg::PgSolverRuns::new(pool.clone(), run_limits));
@@ -1615,6 +1627,24 @@ pub async fn run() -> anyhow::Result<()> {
             brain_gateway::outbound::openai::OpenaiWire::new(
                 brain_gateway::outbound::openai::OPENAI_API_URL,
                 config.openai_api_key.as_ref(),
+            )?,
+            brain_gateways::AccessCallers(brain_access.clone()),
+            Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
+            recorder.clone(),
+            brain_tasks.clone(),
+        ),
+    );
+    // Gemini 4 Neon only where its catalog is on, like the in-process agent,
+    // and only to Google's own host.
+    let gemini_4_host = macro_service_urls::GoogleGenerativeAiApiUrl::dev();
+    let google_brain = brain_gateway::inbound::axum_router::google_router(
+        brain_gateway::domain::service::BrainGateway::new(
+            brain_gateway::outbound::google::GoogleWire::new(
+                macro_service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
+                config.google_generative_ai_api_key.as_ref(),
+                config
+                    .gemini_4_api_key()
+                    .map(|key| (gemini_4_host.as_str(), key)),
             )?,
             brain_gateways::AccessCallers(brain_access.clone()),
             Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
@@ -1645,7 +1675,8 @@ pub async fn run() -> anyhow::Result<()> {
     .merge(speech_gateway::router(speech.clone()))
     .merge(captcha_gateway::router(captcha))
     .merge(fireworks_gateway::router(fireworks))
-    .merge(openai_brain);
+    .merge(openai_brain)
+    .merge(google_brain);
     let sign_in_ahead = Arc::new(std::sync::OnceLock::new());
     let runtimes = RuntimeRegistry::with_presence(
         Arc::new(computers::ComputerPresence::new(
@@ -2610,7 +2641,7 @@ pub async fn run() -> anyhow::Result<()> {
     let trigger_classifier = config
         .typesafe_api_key
         .value()
-        .map(jev::outbound::SystemOneJev::typesafe)
+        .map(typesafe_jev)
         .transpose()
         .context("invalid TYPESAFE_API_KEY")?
         .map(|provider| Arc::new(jev::domain::JevClassifier::new(provider, recorder.clone())));
@@ -2920,7 +2951,7 @@ pub async fn run() -> anyhow::Result<()> {
         .await
         .is_err()
     {
-        tracing::warn!("CAPTCHA solves were still running at shutdown");
+        tracing::warn!("CAPTCHA solves or brain answers were still running at shutdown");
     }
     scheduling_runtime.stop();
     cognition_runtime.stop();
