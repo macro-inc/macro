@@ -203,13 +203,17 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   keeps running. The enforcement is the display: `macro-agent-xgate`
   (`files/macro-agent-xgate.py`, its own user `macro-agent-xgate`) is the
   only thing on `:1`'s socket and relays to Xvnc on loopback TCP `:11`,
-  turning XTEST FakeInput, SendEvent and WarpPointer into NoOperation of the
-  same length while `/run/macro-agent-screen/driver` exists (written by the
-  harness, as macro, before a take-over counts and removed on the hand-back;
-  hidden from the agent with `InaccessiblePaths`), so not even a Bash
-  `xdotool` reaches the screen. Screenshots, accessibility and the clipboard
-  still pass. The agent's Xvnc runs with `-SendPrimary=0`.
-  `checks.macro-box-agent-xgate` tests its framing.
+  turning XTEST FakeInput, the core SendEvent and WarpPointer, and XInput's
+  SendExtensionEvent and XIWarpPointer into NoOperation of the same length
+  while `/run/macro-agent-screen/driver` exists (written by the harness, as
+  macro, before a take-over counts, which is refused when it can't be, and
+  removed on the hand-back; hidden from the agent with `InaccessiblePaths`),
+  so not even a Bash `xdotool` reaches the screen. It fails closed: a
+  missing or unreadable `/run/macro-agent-screen` holds the input too. It
+  logs each change of state and each such error to the journal.
+  Screenshots, accessibility and the clipboard still pass. The agent's Xvnc
+  runs with `-SendPrimary=0`. `checks.macro-box-agent-xgate` tests its
+  framing and the driver state.
 - `macro-agent-restart` (from `macro-agent.path`) and the runtime updater's
   switch take one lock, `/run/macro-agent-restart/lock` (root only), so a
   restart never lands mid-switch. No CI job builds the macro-box checks

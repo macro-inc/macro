@@ -11,9 +11,13 @@ While a person drives the agent's screen (the harness writes the driver file
 `/run/macro-agent-screen/driver`, which the agent's sandbox can't see, before
 the take-over counts), it turns every request that makes input into a
 NoOperation of the same length: XTEST's FakeInput, the core SendEvent and
-WarpPointer. Everything else passes byte for byte, so the agent can still
+WarpPointer, and XInput's SendExtensionEvent and XIWarpPointer. Everything else passes byte for byte, so the agent can still
 look (screenshots, accessibility), and the request's sequence number, which
 the server's replies count by, stays the same.
+
+It fails closed: when it can't tell (the driver file's directory is gone or
+unreadable) it holds the agent's input back. It logs each change of state,
+and each such error, on stderr (the journal).
 
 Pure Python standard library: it runs from the image's python3 with no
 packages. `python3 macro-agent-xgate.py --listen PATH --upstream HOST:PORT
@@ -23,7 +27,6 @@ packages. `python3 macro-agent-xgate.py --listen PATH --upstream HOST:PORT
 import argparse
 import asyncio
 import os
-import socket
 import struct
 import sys
 import time
@@ -34,6 +37,10 @@ WARP_POINTER = 41
 NO_OPERATION = 127
 # XTEST's FakeInput minor opcode.
 XTEST_FAKE_INPUT = 2
+# XInput's minor opcodes that make input: XI 1's SendExtensionEvent and XI 2's
+# XIWarpPointer.
+XI_SEND_EXTENSION_EVENT = 31
+XI_WARP_POINTER = 41
 QUERY_EXTENSION = 98
 # How long a read of the driver file is trusted: a take-over is seen within this.
 DRIVER_FRESH_SECONDS = 0.1
@@ -56,8 +63,9 @@ def setup_length(head: bytes) -> int | None:
 class Requests:
     """Frames a client's requests after its setup, and gates the ones that make input."""
 
-    def __init__(self, xtest: int | None):
+    def __init__(self, xtest: int | None, xinput: int | None = None):
         self.xtest = xtest
+        self.xinput = xinput
         self.order: str | None = None
         self.setup_done = False
         self.buffer = b""
@@ -66,7 +74,11 @@ class Requests:
         opcode = request[0]
         if opcode in (SEND_EVENT, WARP_POINTER):
             return True
-        return self.xtest is not None and opcode == self.xtest and request[1] == XTEST_FAKE_INPUT
+        if self.xtest is not None and opcode == self.xtest:
+            return request[1] == XTEST_FAKE_INPUT
+        if self.xinput is not None and opcode == self.xinput:
+            return request[1] in (XI_SEND_EXTENSION_EVENT, XI_WARP_POINTER)
+        return False
 
     def feed(self, data: bytes, driving: bool) -> bytes:
         """What goes on to the server for `data` from the client."""
@@ -102,31 +114,56 @@ class Requests:
         return bytes(out)
 
 
+def log(message: str) -> None:
+    print(message, file=sys.stderr, flush=True)
+
+
 class Driver:
-    """Whether a person drives, from the harness's file, read at most every DRIVER_FRESH_SECONDS."""
+    """Whether a person drives, from the harness's file, read at most every DRIVER_FRESH_SECONDS.
+
+    Only a missing file in a directory that is there means nobody drives;
+    anything else holds the agent's input back.
+    """
 
     def __init__(self, path: str):
         self.path = path
-        self.checked = 0.0
+        self.checked = float("-inf")
         self.value = True
+        # What was last logged: "driving", "not driving" or an error's name.
+        self.state: str | None = None
+
+    def read(self) -> tuple[bool, str]:
+        try:
+            os.stat(self.path)
+            return True, "driving"
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            return True, type(error).__name__
+        try:
+            os.stat(os.path.dirname(self.path))
+            return False, "not driving"
+        except OSError as error:
+            return True, type(error).__name__
 
     def driving(self) -> bool:
         now = time.monotonic()
         if now - self.checked >= DRIVER_FRESH_SECONDS:
-            try:
-                os.stat(self.path)
-                self.value = True
-            except FileNotFoundError:
-                self.value = False
-            except OSError:
-                # Can't tell: hold the agent's input back.
-                self.value = True
+            self.value, state = self.read()
             self.checked = now
+            if state != self.state:
+                self.state = state
+                if state == "driving":
+                    log("a person drives: the agent's input is held")
+                elif state == "not driving":
+                    log("nobody drives: the agent's input passes")
+                else:
+                    log(f"can't read the driver state ({state}): the agent's input is held")
         return self.value
 
 
-async def query_xtest(host: str, port: int) -> int | None:
-    """XTEST's major opcode on the server, or None when it has no XTEST."""
+async def query_extensions(host: str, port: int, names: list[bytes]) -> list[int | None]:
+    """Each extension's major opcode on the server, or None where it has none."""
     reader, writer = await asyncio.open_connection(host, port)
     try:
         writer.write(struct.pack("<cxHHHHxx", b"l", 11, 0, 0, 0))
@@ -135,12 +172,15 @@ async def query_xtest(host: str, port: int) -> int | None:
             raise RuntimeError("the display refused the broker")
         (extra,) = struct.unpack("<H", head[6:8])
         await reader.readexactly(extra * 4)
-        name = b"XTEST"
-        request = struct.pack("<BxHHxx", QUERY_EXTENSION, 2 + (len(name) + pad(len(name))) // 4, len(name))
-        writer.write(request + name + b"\0" * pad(len(name)))
-        reply = await reader.readexactly(32)
-        present, major = reply[8], reply[9]
-        return major if present else None
+        for name in names:
+            request = struct.pack("<BxHHxx", QUERY_EXTENSION, 2 + (len(name) + pad(len(name))) // 4, len(name))
+            writer.write(request + name + b"\0" * pad(len(name)))
+        majors = []
+        for _ in names:
+            reply = await reader.readexactly(32)
+            present, major = reply[8], reply[9]
+            majors.append(major if present else None)
+        return majors
     finally:
         writer.close()
 
@@ -155,7 +195,7 @@ async def pump(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, chang
 
 
 async def serve(listen: str, host: str, port: int, driver: Driver) -> None:
-    xtest = await query_xtest(host, port)
+    xtest, xinput = await query_extensions(host, port, [b"XTEST", b"XInputExtension"])
 
     async def client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
@@ -163,7 +203,7 @@ async def serve(listen: str, host: str, port: int, driver: Driver) -> None:
         except OSError:
             writer.close()
             return
-        requests = Requests(xtest)
+        requests = Requests(xtest, xinput)
         await asyncio.gather(
             pump(reader, up_writer, lambda data: requests.feed(data, driver.driving())),
             pump(up_reader, writer),
