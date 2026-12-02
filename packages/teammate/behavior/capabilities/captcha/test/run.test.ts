@@ -10,7 +10,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
-import type { Trace } from '../../../agent/claude.ts';
+import type { Trace } from '../../../agent/trace.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';

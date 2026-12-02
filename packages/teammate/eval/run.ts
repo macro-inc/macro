@@ -7,10 +7,10 @@ import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { AgentState, Woke } from '@macro-inc/muppet/core/agent';
 import { systemPromptFor } from '@macro-inc/muppet/runtimes/pieces';
-import type { Trace } from '../behavior/agent/claude.ts';
 import type { Guard } from '../behavior/agent/guard.ts';
 import { guards as realGuards } from '../behavior/agent/guards/index.ts';
 import { profile } from '../behavior/agent/profile.ts';
+import type { Trace } from '../behavior/agent/trace.ts';
 import { starterPrinciples } from '../behavior/capabilities/identity/principles.ts';
 import {
   givenName,

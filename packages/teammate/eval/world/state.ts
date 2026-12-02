@@ -13,7 +13,7 @@ import {
 import { join } from 'node:path';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
-import type { Trace } from '../../behavior/agent/claude.ts';
+import type { Trace } from '../../behavior/agent/trace.ts';
 import type { BrowserPorts } from '../../behavior/capabilities/browser/context.ts';
 import type {
   EmailLine,

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { z } from 'zod';
-import type { Trace } from '../../../agent/claude.ts';
+import type { Trace } from '../../../agent/trace.ts';
 import type { Stepped } from '../../browser/browse.ts';
 import type { Kit } from '../kit.ts';
 import { run } from '../library.ts';

@@ -5,13 +5,10 @@
  */
 import { query, type SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { Agent } from '@macro-inc/muppet/core/agent';
-import {
-  agentClaude,
-  type Profile,
-  type Query,
-  type Trace,
-} from '../behavior/agent/claude.ts';
+import { agentClaude, type Query } from '../behavior/agent/claude.ts';
 import type { Guard } from '../behavior/agent/guard.ts';
+import type { Trace } from '../behavior/agent/trace.ts';
+import type { Profile } from '../behavior/agent/wake.ts';
 import { conversationsSource } from '../behavior/capabilities/chat/entry.ts';
 import { claude } from '../behavior/context/children.ts';
 

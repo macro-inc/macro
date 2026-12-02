@@ -4,7 +4,7 @@
  * and one work-log line with what the run touched. Spans and the log carry
  * names, counts, hosts and ids, never a value, page text or a full URL.
  */
-import type { Trace } from '../../agent/claude.ts';
+import type { Trace } from '../../agent/trace.ts';
 import { hostOf } from '../browser/browse.ts';
 import type { Kit, Secret, Subgoal } from './kit.ts';
 import type { SkillRun } from './library.ts';
