@@ -33,3 +33,22 @@ impl From<anyhow::Error> for AuthServiceClientError {
         AuthServiceClientError::Generic(GenericErrorResponse::from(err))
     }
 }
+
+/// A failed send, with every cause under it. reqwest's own `Display` stops at
+/// "error sending request" and leaves out why (refused, reset, TLS, DNS),
+/// which is the part anyone debugging needs. The URL is left out: it can name
+/// the user.
+pub(crate) fn send_failure(error: reqwest::Error) -> AuthServiceClientError {
+    let error = error.without_url();
+    let mut details = error.to_string();
+    let mut cause = std::error::Error::source(&error);
+    while let Some(next) = cause {
+        details.push_str(": ");
+        details.push_str(&next.to_string());
+        cause = next.source();
+    }
+    AuthServiceClientError::RequestBuildError { details }
+}
+
+#[cfg(test)]
+mod test;

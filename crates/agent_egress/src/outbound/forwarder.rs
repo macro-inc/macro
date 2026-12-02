@@ -66,7 +66,10 @@ impl Forwarder for ReqwestForwarder {
         guarded_http::check_url(self.policy, request.url())
             .map_err(|error| EgressError::Upstream(rootcause::report!(error).into()))?;
         let response = self.client.execute(request).await.map_err(|error| {
-            EgressError::Upstream(rootcause::report!("upstream did not answer: {error}"))
+            EgressError::Upstream(rootcause::report!(
+                "upstream did not answer: {}",
+                with_causes(&error)
+            ))
         })?;
         tracing::Span::current().record("status", response.status().as_u16());
 
@@ -80,6 +83,20 @@ impl Forwarder for ReqwestForwarder {
                 .boxed_unsync()
         }))
     }
+}
+
+/// `error` and every cause under it. reqwest's own `Display` stops at "error
+/// sending request" and leaves out why (refused, reset, TLS, DNS), which is the
+/// part anyone debugging a failed upstream needs.
+fn with_causes(error: &reqwest::Error) -> String {
+    let mut text = error.to_string();
+    let mut cause = std::error::Error::source(error);
+    while let Some(next) = cause {
+        text.push_str(": ");
+        text.push_str(&next.to_string());
+        cause = next.source();
+    }
+    text
 }
 
 #[cfg(test)]
