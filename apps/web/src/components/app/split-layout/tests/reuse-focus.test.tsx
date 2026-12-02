@@ -146,7 +146,11 @@ const reusePaths = [
   [
     'a new split asked for it',
     (view: View) =>
-      view.manager.createNewSplit({ content: DOCUMENT, activate: true }),
+      view.manager.createNewSplit({
+        content: DOCUMENT,
+        activate: true,
+        referredFrom: null,
+      }),
   ],
 ] as const;
 
