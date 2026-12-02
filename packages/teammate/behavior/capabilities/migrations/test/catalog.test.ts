@@ -104,14 +104,28 @@ for (const catalog of catalogs)
       const directory = join(catalog, folder);
       const main = join(directory, 'main.ts');
 
-      test('its manifest is valid, unrequested, and numbered as its folder', async () => {
+      test('its manifest is valid, has an owner message and no state, and is numbered as its folder', async () => {
         const read = readManifest(
           await readFile(join(directory, 'MIGRATION.md'), 'utf8')
         );
         if (read.kind !== 'valid') throw new Error(read.error);
         expect(folderOf(read.manifest.number)).toBe(folder);
         expect(read.manifest.status).toBeNull();
-        expect(read.manifest.requestedAt).toBeNull();
+        expect(read.manifest.ownerMessage.trim()).not.toBe('');
+        // A source carries no answer: those are written only into a brain.
+        expect(
+          read.document.entries
+            .map(({ key }) => key)
+            .filter((key) =>
+              [
+                'status',
+                'decided_at',
+                'decided_by',
+                'reason',
+                'commit',
+              ].includes(key)
+            )
+        ).toEqual([]);
         expect((await stat(main)).isFile()).toBe(true);
       });
 

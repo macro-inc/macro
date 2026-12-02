@@ -1,7 +1,9 @@
-/** The brain's migrations, read from `.migrations/<NN>/MIGRATION.md`. */
+/**
+ * Migrations on disk: the runtime package's (the source, with no state) and
+ * the brain's (a staged copy, or the record of an answer).
+ */
 import type { Disk } from '../../context/disk.ts';
 import { settings } from './config.ts';
-import type { Migrations } from './context.ts';
 import {
   type Document,
   folderOf,
@@ -9,7 +11,7 @@ import {
   readManifest,
 } from './manifest.ts';
 
-/** One folder under `.migrations/`, read. */
+/** One migration's folder, read. */
 export type Found =
   | {
       readonly kind: 'valid';
@@ -26,21 +28,23 @@ export type Found =
       readonly error: string;
     };
 
+export type Valid = Extract<Found, { readonly kind: 'valid' }>;
+
 /** What reading migrations needs. */
 export type Reads = {
   readonly disk: Pick<Disk, 'list' | 'read'>;
   readonly join: (...parts: readonly string[]) => string;
-  readonly migrations: Pick<Migrations, 'directory'>;
 };
 
 const numbered = /^\d+$/;
 
-/** One migration's folder, read; undefined when it has no manifest. */
+/** The folder `folder` under `directory`, read; undefined when it has no manifest. */
 export const readFolder = async (
-  { disk, join, migrations }: Reads,
+  { disk, join }: Reads,
+  directory: string,
   folder: string
 ): Promise<Found | undefined> => {
-  const path = join(migrations.directory, folder);
+  const path = join(directory, folder);
   const text = await disk.read(join(path, settings.manifest));
   if (text === undefined) return undefined;
   const read = readManifest(text);
@@ -62,13 +66,16 @@ export const readFolder = async (
   };
 };
 
-/** Every numbered folder with a manifest, in number order. */
-export const scan = async (reads: Reads): Promise<readonly Found[]> => {
-  const folders = (await reads.disk.list(reads.migrations.directory))
+/** Every numbered folder with a manifest under `directory`, in number order. */
+export const scan = async (
+  reads: Reads,
+  directory: string
+): Promise<readonly Found[]> => {
+  const folders = (await reads.disk.list(directory))
     .filter((name) => numbered.test(name))
     .sort((a, b) => Number(a) - Number(b));
   const found = await Promise.all(
-    folders.map((folder) => readFolder(reads, folder))
+    folders.map((folder) => readFolder(reads, directory, folder))
   );
   return found.flatMap((one) => (one === undefined ? [] : [one]));
 };

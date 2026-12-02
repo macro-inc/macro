@@ -1,15 +1,14 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
-import { source } from '@macro-inc/muppet/core/event';
+import { channel } from '@macro-inc/muppet/core/event';
 import type { Base } from '../../context/index.ts';
-import { maintenanceSource } from '../../context/runtime-maintenance.ts';
 import type { Ran } from '../../context/shell.ts';
-import { directoryChanges } from '../../context/watch.ts';
-import { requested } from '../../events/sources/migrations.ts';
 import type { Repository } from '../heartbeat/repository.ts';
 import { limits, settings } from './config.ts';
-import { scan } from './scan.ts';
+import type { Available } from './pending.ts';
 
 const runnerFile = 'runner.ts';
+/** This package's root, from this file: `behavior/capabilities/migrations/`. */
+const packageRoot = [import.meta.dir, '..', '..', '..'] as const;
 /**
  * How Bun runs a migration: never installing anything, and with no
  * bunfig.toml, so the brain's preloads (which need its node_modules) don't
@@ -17,64 +16,64 @@ const runnerFile = 'runner.ts';
  */
 export const runnerFlags = ['--no-install', '--config=/dev/null'] as const;
 
-/** What the migrations area works with: the brain's folder of migrations, its repository, and a way to run a migration's code. */
+/** What the migrations area works with. */
 export type Migrations = {
-  /** The repository's root, which a migration's `apply` is given. */
+  /** The brain's root, which a migration's `apply` is given. */
   readonly root: string;
-  /** `.migrations/` under it. */
+  /** `.migrations/` in the brain: staged copies and the records of answers. */
   readonly directory: string;
+  /** `.migrations/` in the runtime package: every migration this runtime carries. */
+  readonly catalog: string;
+  /** When each pending migration was raised and asked about (the memory bucket). */
+  readonly notes: string;
   readonly repository: () => Repository;
-  /** Runs a migration's `main.ts` on the repository, in a process of its own. */
+  /** Runs a migration's `main.ts` on the brain, in a process of its own. */
   readonly run: (main: string) => Promise<Ran>;
   readonly lockWaitMs: number;
-  /** Says "look again" whenever anything under `directory` changes. */
-  readonly changes: AsyncIterable<void>;
+  /** Raises `migrationsAvailable`. */
+  readonly raise: (available: Available) => void;
 };
 
-/** The migrations area's context, and its source: each migration Macro requested. */
+/** The migrations area's context, and its source: the pending migrations, when some are due. */
 export const migrationsContext = (
-  base: Pick<
-    Base,
-    'config' | 'disk' | 'join' | 'shell' | 'sandbox' | 'clock' | 'trace'
-  >,
+  base: Pick<Base, 'config' | 'join' | 'shell' | 'sandbox' | 'state'>,
   /** The agent's repository, as the heartbeat commits it. */
   repository: () => Repository
 ) => {
   const root = base.config.root;
-  const directory = base.join(root, settings.folder);
-  const runner = base.join(import.meta.dir, runnerFile);
+  // Replayable: what is pending is worked out again on every boot.
+  const available = channel<Available>('replayable');
   const migrations: Migrations = {
     root,
-    directory,
+    directory: base.join(root, settings.folder),
+    // The runtime's own folder, never the brain's: a runtime update brings
+    // its migrations with it.
+    catalog: base.join(...packageRoot, settings.folder),
+    notes: base.join(base.state.memory(settings.owner), settings.notes),
     repository,
-    // Under the agent's sandbox, from a cleared environment: the code is
-    // the brain's, and gets nothing but the brain.
+    // Under the agent's sandbox, from a cleared environment: the code gets
+    // nothing but the brain.
     run: (main) =>
       base.shell.run(
-        [...base.sandbox, process.execPath, ...runnerFlags, runner, main, root],
+        [
+          ...base.sandbox,
+          process.execPath,
+          ...runnerFlags,
+          base.join(import.meta.dir, runnerFile),
+          main,
+          root,
+        ],
         { cwd: root, timeoutMs: limits.runTimeout }
       ),
     lockWaitMs: limits.lockWait,
-    changes: directoryChanges(directory, { recursive: true }),
+    raise: (pending) => {
+      // Handled by the agent's own process; nothing waits on the handling.
+      available.push(pending).catch(() => undefined);
+    },
   };
-  return (
-    behavior()
-      .decorate({ migrations })
-      // Read only by the agent's own process (sources are lazy). Replayable:
-      // the state is the repository's, rescanned on every boot.
-      .source({
-        migrationRequested: maintenanceSource(
-          source(
-            requested({
-              scan: () =>
-                scan({ disk: base.disk, join: base.join, migrations }),
-              changes: migrations.changes,
-            })
-          ),
-          'replayable'
-        ),
-      })
-  );
+  return behavior()
+    .decorate({ migrations })
+    .source({ migrationsAvailable: available.source });
 };
 
 export type MigrationsArea = ContextOf<ReturnType<typeof migrationsContext>>;

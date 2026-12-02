@@ -1,6 +1,6 @@
 /**
- * Applying and declining against real repositories: the live checkout, its
- * remote, and Macro's side, which commits a request the way agent_git does.
+ * Staging, applying and declining against real repositories: the live
+ * checkout and its remote, with a runtime catalog in a folder of its own.
  */
 import { afterEach, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
@@ -15,6 +15,7 @@ import {
   declineMigration,
   listMigrations,
   type MigrationsContext,
+  stageMigration,
 } from '../index.ts';
 import { readManifest } from '../manifest.ts';
 
@@ -27,16 +28,21 @@ afterEach(async () => {
   for (const one of opened.splice(0)) await one.remove();
 });
 
-const never: AsyncIterable<void> = {
-  [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => undefined) }),
-};
-
-/** A brain with a greeting to rename, and the migrations context over it. */
-const brain = async () => {
+/** A brain with a greeting to rename, a runtime carrying migration 01 (with `main` as its code), and the context over both. */
+const brain = async (main?: string) => {
   const box = await sandbox();
   opened.push(box);
   await box.theirs('config/greeting.json', '{\n  "hello": "Hi"\n}\n');
   await box.git(box.live, 'pull', '-q', '--rebase', 'origin', 'main');
+  const catalog = `${box.root}/runtime/.migrations`;
+  await box.write(
+    `${catalog}/01/MIGRATION.md`,
+    await readFile(joinPath(fixture, 'MIGRATION.md'), 'utf8')
+  );
+  await box.write(
+    `${catalog}/01/main.ts`,
+    main ?? (await readFile(joinPath(fixture, 'main.ts'), 'utf8'))
+  );
   const context: MigrationsContext = {
     disk,
     join,
@@ -45,43 +51,23 @@ const brain = async () => {
     migrations: {
       root: box.live,
       directory: `${box.live}/.migrations`,
+      catalog,
+      notes: `${box.live}/state/memory/migrations/pending.json`,
       repository: () => box.repository(),
-      run: (main) =>
-        shell.run([process.execPath, ...runnerFlags, runner, main, box.live], {
+      run: (path) =>
+        shell.run([process.execPath, ...runnerFlags, runner, path, box.live], {
           cwd: box.live,
           timeoutMs: 20_000,
         }),
       lockWaitMs: 1000,
-      changes: never,
+      raise: () => undefined,
     },
   };
-  return { box, context };
+  return { box, context, catalog };
 };
 
-/** Macro asks: commits the migration's folder, with its request, to main. */
-const request = async (
-  box: Sandbox,
-  main?: string,
-  requestedAt = '2026-12-02T10:00:00Z'
-): Promise<void> => {
-  const source = await readFile(joinPath(fixture, 'MIGRATION.md'), 'utf8');
-  const manifest = source.replace(
-    /\n---\n/,
-    `\nstatus: requested\nrequested_at: ${requestedAt}\n---\n`
-  );
-  await box.git(box.other, 'pull', '-q', '--rebase', 'origin', 'main');
-  await box.write(`${box.other}/.migrations/01/MIGRATION.md`, manifest);
-  await box.write(
-    `${box.other}/.migrations/01/main.ts`,
-    main ?? (await readFile(joinPath(fixture, 'main.ts'), 'utf8'))
-  );
-  await box.git(box.other, 'add', '-A');
-  await box.git(box.other, 'commit', '-qm', 'migration 01: requested');
-  await box.git(box.other, 'push', '-q', 'origin', 'HEAD:main');
-};
-
-/** The manifest as the remote has it. */
-const remoteManifest = async (box: Sandbox) => {
+/** The brain's record as the remote has it. */
+const remoteRecord = async (box: Sandbox) => {
   const read = readManifest(
     await box.git(box.remote, 'show', 'main:.migrations/01/MIGRATION.md')
   );
@@ -89,11 +75,25 @@ const remoteManifest = async (box: Sandbox) => {
   return read.manifest;
 };
 
-test('apply runs main.ts, commits the change with its trailer, records it and pushes', async () => {
-  const { box, context } = await brain();
-  await request(box);
+const changeCommit = async (box: Sandbox): Promise<string> =>
+  (
+    await box.git(
+      box.remote,
+      'log',
+      '-1',
+      '--format=%H',
+      '--grep=^Macro-Migration: 1$',
+      'main'
+    )
+  ).trim();
+
+test('apply copies the folder in, runs it, commits the change with its trailer, records it and pushes', async () => {
+  const { box, context, catalog } = await brain();
   // Something the agent was in the middle of: committed first, on its own.
   await box.write(`${box.live}/state/memory/notes.md`, 'busy\n');
+  expect((await listMigrations(context)).pending).toMatchObject([
+    { number: 1, staged: false, askOwner: true },
+  ]);
 
   const answered = await applyMigration(context, { number: 1 });
 
@@ -112,38 +112,59 @@ test('apply runs main.ts, commits the change with its trailer, records it and pu
     'migration 01: config/greeting.json: rename "hello" to "greeting"',
     'migration 01: commit what was pending',
   ]);
-  const change = (await box.git(box.remote, 'rev-parse', 'main~1')).trim();
+  const change = await changeCommit(box);
   expect(answered.commit).toBe(change);
-  expect(
-    await box.git(box.remote, 'log', '-1', '--format=%B', change)
-  ).toContain('Macro-Migration: 1');
   expect(
     (
       await box.git(box.remote, 'show', '--name-only', '--format=', change)
     ).trim()
   ).toBe('config/greeting.json');
-  expect(await remoteManifest(box)).toMatchObject({
+  // The record: the source, its answer, and the main.ts that ran; never test/.
+  expect(await remoteRecord(box)).toMatchObject({
     status: 'applied',
-    requestedAt: '2026-12-02T10:00:00Z',
     decidedAt: '2026-11-09T15:00:00Z',
     decidedBy: 'agent',
     reason: null,
     commit: change,
   });
-  expect(await listMigrations(context)).toMatchObject([
-    { number: 1, status: 'applied', commit: change },
-  ]);
-  // Answered, it can't be applied again.
+  expect(await box.git(box.remote, 'show', 'main:.migrations/01/main.ts')).toBe(
+    await readFile(`${catalog}/01/main.ts`, 'utf8')
+  );
+  expect(
+    (
+      await box.git(
+        box.remote,
+        'ls-tree',
+        '-r',
+        '--name-only',
+        'main',
+        '.migrations'
+      )
+    ).trim()
+  ).toBe('.migrations/01/MIGRATION.md\n.migrations/01/main.ts');
+  expect(await listMigrations(context)).toMatchObject({
+    pending: [],
+    recorded: [{ number: 1, status: 'applied', commit: change }],
+  });
   await expect(applyMigration(context, { number: 1 })).rejects.toThrow(
-    'only a requested or failed one'
+    'already applied'
   );
 });
 
-test('an edited main.ts is adapted, and the owner who decided is recorded', async () => {
+test('a staged main.ts the agent edits is adapted, and the owner who decided is recorded', async () => {
   const { box, context } = await brain();
-  await request(box);
+  const staged = await stageMigration(context, { number: 1 });
+  expect(staged).toEqual({
+    path: `${box.live}/.migrations/01`,
+    staged: true,
+  });
+  expect(await stageMigration(context, { number: 1 })).toMatchObject({
+    staged: false,
+  });
+  expect((await listMigrations(context)).pending).toMatchObject([
+    { number: 1, staged: true },
+  ]);
   const main = `${box.live}/.migrations/01/main.ts`;
-  await box.git(box.live, 'pull', '-q', '--rebase', 'origin', 'main');
   await box.write(
     main,
     ((await box.read(main)) ?? '').replace('greeting: hello', 'welcome: hello')
@@ -158,16 +179,14 @@ test('an edited main.ts is adapted, and the owner who decided is recorded', asyn
   expect(await box.read(`${box.live}/config/greeting.json`)).toBe(
     '{\n  "welcome": "Hi"\n}\n'
   );
-  expect(await remoteManifest(box)).toMatchObject({
+  expect(await remoteRecord(box)).toMatchObject({
     status: 'adapted',
     decidedBy: owner,
   });
 });
 
-test('a change outside touches is undone and the migration fails', async () => {
-  const { box, context } = await brain();
-  await request(
-    box,
+test('a change outside touches is undone and recorded as failed, and can be applied again', async () => {
+  const { box, context } = await brain(
     `import { writeFile } from 'node:fs/promises';
 export const apply = async (repo: string): Promise<boolean> => {
   await writeFile(\`\${repo}/config/greeting.json\`, '{}\\n');
@@ -191,20 +210,26 @@ export const apply = async (repo: string): Promise<boolean> => {
   );
   expect(await box.exists(`${box.live}/stray.md`)).toBe(false);
   expect(await box.git(box.live, 'status', '--porcelain')).toBe('');
-  expect(await remoteManifest(box)).toMatchObject({ status: 'failed' });
+  expect(await remoteRecord(box)).toMatchObject({ status: 'failed' });
+  // Failed is an answer, not pending.
+  expect((await listMigrations(context)).pending).toEqual([]);
 
-  // A failed migration can be tried again, here after the agent fixed it.
+  // The agent fixes its copy and tries again.
   await box.write(
     `${box.live}/.migrations/01/main.ts`,
     await readFile(joinPath(fixture, 'main.ts'), 'utf8')
   );
-  expect((await applyMigration(context, { number: 1 })).status).toBe('adapted');
+  expect(await applyMigration(context, { number: 1 })).toMatchObject({
+    status: 'adapted',
+  });
+  expect(await remoteRecord(box)).toMatchObject({
+    status: 'adapted',
+    reason: null,
+  });
 });
 
 test('a throw fails the migration with its message, and nothing it wrote stays', async () => {
-  const { box, context } = await brain();
-  await request(
-    box,
+  const { box, context } = await brain(
     `import { writeFile } from 'node:fs/promises';
 export const apply = async (repo: string): Promise<boolean> => {
   await writeFile(\`\${repo}/config/greeting.json\`, 'half\\n');
@@ -213,9 +238,7 @@ export const apply = async (repo: string): Promise<boolean> => {
 `
   );
 
-  const answered = await applyMigration(context, { number: 1 });
-
-  expect(answered).toMatchObject({
+  expect(await applyMigration(context, { number: 1 })).toMatchObject({
     status: 'failed',
     reason: 'no greeting here',
     commit: null,
@@ -228,7 +251,6 @@ export const apply = async (repo: string): Promise<boolean> => {
 test('a migration with nothing to change is applied with no commit', async () => {
   const { box, context } = await brain();
   await box.theirs('config/greeting.json', '{\n  "greeting": "Hi"\n}\n');
-  await request(box);
 
   expect(await applyMigration(context, { number: 1 })).toMatchObject({
     status: 'applied',
@@ -239,7 +261,6 @@ test('a migration with nothing to change is applied with no commit', async () =>
 
 test('decline records the reason and who decided, and changes nothing else', async () => {
   const { box, context } = await brain();
-  await request(box);
 
   const answered = await declineMigration(context, {
     number: 1,
@@ -251,7 +272,7 @@ test('decline records the reason and who decided, and changes nothing else', asy
   expect(await box.read(`${box.live}/config/greeting.json`)).toBe(
     '{\n  "hello": "Hi"\n}\n'
   );
-  expect(await remoteManifest(box)).toMatchObject({
+  expect(await remoteRecord(box)).toMatchObject({
     status: 'declined',
     reason: "my owner wants 'hello' kept: their scripts read it",
     decidedBy: owner,
@@ -259,15 +280,17 @@ test('decline records the reason and who decided, and changes nothing else', asy
   });
   await expect(
     declineMigration(context, { number: 1, reason: 'again' })
-  ).rejects.toThrow('only a requested or failed one');
+  ).rejects.toThrow('already declined');
   await expect(
     declineMigration(context, { number: 2, reason: 'x' })
-  ).rejects.toThrow('there is no migration 02');
+  ).rejects.toThrow('this runtime carries no migration 02');
+  await expect(stageMigration(context, { number: 1 })).rejects.toThrow(
+    'already declined'
+  );
 });
 
 test('a push that rebases the change records the commit the remote has', async () => {
   const { box, context } = await brain();
-  await request(box);
   // The owner pushes while the migration runs, so the push first rebases.
   const run = context.migrations.run;
   const racing: MigrationsContext = {
@@ -284,19 +307,10 @@ test('a push that rebases the change records the commit the remote has', async (
 
   const answered = await applyMigration(racing, { number: 1 });
 
-  const change = (
-    await box.git(
-      box.remote,
-      'log',
-      '-1',
-      '--format=%H',
-      '--grep=^Macro-Migration: 1$',
-      'main'
-    )
-  ).trim();
+  const change = await changeCommit(box);
   expect(answered.commit).toBe(change);
   expect(
     await box.git(box.remote, 'cat-file', '-e', `${change}:owner.md`)
   ).toBe('');
-  expect((await remoteManifest(box)).commit).toBe(change);
+  expect((await remoteRecord(box)).commit).toBe(change);
 });

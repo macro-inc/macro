@@ -1,33 +1,102 @@
 /**
- * A migration Macro asked for wakes the agent, once per request: it decides,
- * usually with its owner, and answers with `applyMigration` or
- * `declineMigration`.
+ * Pending brain migrations wake the agent. At boot (a runtime update is a
+ * restart) and on a daily schedule, the check works out what is pending and
+ * raises `migrationsAvailable` when something is due (`pending.ts`); that
+ * event wakes the agent, which decides, asks its owner where it should, and
+ * answers with `applyMigration` or `declineMigration`.
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import type { Source } from '@macro-inc/muppet/core/event';
-import { requestedPrompt } from '../../capabilities/migrations/prompt.ts';
+import type { Started } from '@macro-inc/muppet/utilities/boot';
+import type { Fired, Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { settings } from '../../capabilities/migrations/config.ts';
+import type { MigrationsContext } from '../../capabilities/migrations/index.ts';
+import {
+  type Available,
+  check,
+} from '../../capabilities/migrations/pending.ts';
+import { availablePrompt } from '../../capabilities/migrations/prompt.ts';
 import type { Base } from '../../context/index.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
-import type { Requested } from '../sources/migrations.ts';
 import { recordOutcome } from './outcome.ts';
 
-const requestedSpan = 'agent.migration.requested';
+const availableSpan = 'agent.migration.available';
+const checkSpan = 'agent.migration.check';
+const migrationsLog = 'migrations';
 
-export const migrationsHandlers = (requested: Source<Requested>) =>
-  behavior<Pick<Base, 'trace'>>()
-    .source({ migrationRequested: requested })
+type Needs = MigrationsContext &
+  Pick<Base, 'log'> & {
+    readonly schedules: Pick<Schedules, 'set' | 'list'>;
+  };
+
+/** Makes sure the daily check exists, leaving it alone if it does. */
+export const ensureCheck = async (
+  schedules: Pick<Schedules, 'set' | 'list'>
+): Promise<void> => {
+  if ((await schedules.list()).some(({ name }) => name === settings.schedule))
+    return;
+  const set = await schedules.set(settings.schedule, {
+    every: settings.every,
+    why: 'Looks for brain migrations the runtime carries that you have not answered.',
+  });
+  if (set.kind === 'invalid') throw new Error(set.error);
+};
+
+/** Checks, in a span, logging (never throwing) when it can't. */
+const checked = (context: Needs): Promise<void> =>
+  context
+    .trace(checkSpan, async (span) => {
+      const raised = await check(context);
+      span.set('agent.migration.raised', raised?.pending.length ?? 0);
+    })
+    .catch(async (error: unknown) => {
+      await context.log.event(migrationsLog, { check: String(error) });
+    });
+
+export const migrationsHandlers = (
+  clock: { readonly sources: { readonly schedules: Source<Fired> } },
+  boot: { readonly sources: { readonly started: Source<Started> } },
+  available: Source<Available>
+) =>
+  behavior<Needs>()
+    .source({
+      schedules: clock.sources.schedules,
+      started: boot.sources.started,
+      migrationsAvailable: available,
+    })
     .on(
-      (sources) => sources.migrationRequested,
-      async (migration, context) => {
-        // The source doesn't wait on the agent's work: another request can
-        // come in meanwhile. A wake that fails leaves the request standing,
-        // for the next boot or reminder.
+      (sources) => sources.started,
+      async (_started, context) => {
+        await ensureCheck(context.schedules).catch(async (error: unknown) => {
+          await context.log.event(migrationsLog, { schedule: String(error) });
+        });
+        await checked(context);
+      }
+    )
+    .on(
+      (sources) => sources.schedules,
+      async (fired, context) => {
+        if (fired.name === settings.schedule) await checked(context);
+      }
+    )
+    .on(
+      (sources) => sources.migrationsAvailable,
+      async (raised, context) => {
+        // The event doesn't wait on the agent's work. A wake that fails
+        // leaves the migrations pending, for the next check.
         void trackMaintenanceTask(() =>
           context
-            .trace(requestedSpan, async (span) => {
-              span.set('agent.migration.number', migration.number);
-              span.set('agent.migration.ask_owner', migration.askOwner);
-              const woke = await context.wake(requestedPrompt(migration));
+            .trace(availableSpan, async (span) => {
+              span.set('agent.migration.pending', raised.pending.length);
+              span.set(
+                'agent.migration.numbers',
+                raised.pending.map(({ number }) => number).join(',')
+              );
+              span.set(
+                'agent.migration.ask_owner_now',
+                raised.pending.filter(({ askOwnerNow }) => askOwnerNow).length
+              );
+              const woke = await context.wake(availablePrompt(raised));
               recordOutcome(span, 'agent.migration', woke);
               return woke;
             })

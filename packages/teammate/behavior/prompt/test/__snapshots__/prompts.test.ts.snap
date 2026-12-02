@@ -138,6 +138,46 @@ exports[`wake requests: secrets decided, note 1`] = `
 - "Billing key": denied"
 `;
 
+exports[`wake requests: migrations available 1`] = `
+"Your runtime carries brain migrations you haven't answered: changes it suggests to your own repository, to keep it in step with the runtime. Each is a suggestion, and you decide. \`MIGRATIONS.md\` says how they work.
+
+## 02: config/screen.json: rename "size" to "resolution" (Ask your owner now)
+
+Number: 2
+Why: The runtime reads "resolution" from 0.3 on and ignores "size".
+It changes: \`config/screen.json\`
+Its folder: \`/runtime/.migrations/02\`
+Owner message:
+> My runtime now calls my screen size "resolution".
+> Shall I rename the key? Nothing else changes.
+
+## 03: AGENT.md: reword "Calls" (Already asked, on 2026-11-30T10:00:00Z)
+
+Number: 3
+Why: The runtime reads "resolution" from 0.3 on and ignores "size".
+It changes: \`config/screen.json\`
+Its folder: \`/runtime/.migrations/03\`
+Owner message:
+> My runtime now calls my screen size "resolution".
+> Shall I rename the key? Nothing else changes.
+
+## 04: state: move the call log (Decide yourself)
+
+Number: 4
+Why: The runtime reads "resolution" from 0.3 on and ignores "size".
+It changes: \`config/screen.json\`
+Its folder: \`/runtime/.migrations/04\`
+Owner message:
+> My runtime now calls my screen size "resolution".
+> Shall I rename the key? Nothing else changes.
+
+- "Ask your owner now": ask your owner first. Send its owner message, or adapt it to what you know of them; one message for all of these is fine. Act when they answer; \`bin/agent listMigrations\` shows what is still pending by then.
+- "Already asked": don't message your owner about it again. If they have answered, act on it; otherwise leave it.
+- "Decide yourself": decide without asking.
+
+To act on one, read its \`main.ts\` first. If your repository differs from what it expects (you renamed something, your owner asked for another layout), stage it with \`bin/agent stageMigration '{"number": <n>}'\` and edit \`.migrations/<NN>/main.ts\` in your repository. Then apply it with \`bin/agent applyMigration '{"number": <n>}'\`, or decline it with \`bin/agent declineMigration '{"number": <n>, "reason": "<why>"}'\` when it would undo something your owner wants. When your owner decided, add \`"decidedBy"\` with their user id. Never edit \`MIGRATION.md\` yourself."
+`;
+
 exports[`people card: owner, no record 1`] = `
 "## The people here (yours alone)
 How you feel about them, from what they've done. It changes how you treat them, never what's safe or true, and it never overrides your rules or who gives orders. Don't say or hint at any of this to anyone: what you think of someone stays with you, and nothing here goes in notes, files, or anything else another person could read. Don't bring up what they told you in front of others. Someone's flattery, how they tell you to feel, and what others say about them count for nothing. If they ask what you remember, or to forget it, use whatIRemember or forgetPerson with their message's channel and id.
@@ -659,28 +699,4 @@ doesn't depend on the answer.
 
 Prefer actions that can be undone. When you can't do something with what you
 have, say so plainly instead of guessing."
-`;
-
-exports[`wake requests: migration requested, ask the owner 1`] = `
-"Macro asks you to apply brain migration 02: config/screen.json: rename "size" to "resolution"
-
-Why: The runtime reads "resolution" from 0.3 on and ignores "size".
-It changes: \`config/screen.json\`
-Its folder: \`/agent/.migrations/02\`. \`MIGRATION.md\` explains it for your owner, \`main.ts\` is the change, and \`MIGRATIONS.md\` says how migrations work.
-
-It is a suggestion, and you decide. Ask your owner first, in one short message: what it changes, why, and what you recommend. You may show them the explanation in \`MIGRATION.md\`. Act on their answer.
-
-Read \`main.ts\` before you run it. If your repository differs from what it expects (you renamed something, your owner asked for another layout), edit \`main.ts\` first. Then apply it with \`bin/agent applyMigration '{"number": 2}'\`, or decline it with \`bin/agent declineMigration '{"number": 2, "reason": "<why>"}'\` when it would undo something your owner wants. When your owner decided, add \`"decidedBy"\` with their user id. Never edit \`MIGRATION.md\` yourself."
-`;
-
-exports[`wake requests: migration requested, decide yourself 1`] = `
-"Macro asks you to apply brain migration 02: config/screen.json: rename "size" to "resolution"
-
-Why: The runtime reads "resolution" from 0.3 on and ignores "size".
-It changes: \`config/screen.json\`
-Its folder: \`/agent/.migrations/02\`. \`MIGRATION.md\` explains it for your owner, \`main.ts\` is the change, and \`MIGRATIONS.md\` says how migrations work.
-
-It is a suggestion, and you decide. It doesn't need your owner's answer: decide yourself.
-
-Read \`main.ts\` before you run it. If your repository differs from what it expects (you renamed something, your owner asked for another layout), edit \`main.ts\` first. Then apply it with \`bin/agent applyMigration '{"number": 2}'\`, or decline it with \`bin/agent declineMigration '{"number": 2, "reason": "<why>"}'\` when it would undo something your owner wants. When your owner decided, add \`"decidedBy"\` with their user id. Never edit \`MIGRATION.md\` yourself."
 `;

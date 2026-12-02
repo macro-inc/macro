@@ -1,13 +1,14 @@
 /**
- * The migrations area's names and limits. A brain's migrations are its
- * `.migrations/<NN>/` folders, each a manifest and the code that applies it
- * (docs/design/brain-migrations.md in the Macro monorepo).
+ * The migrations area's names and limits. The runtime package carries its
+ * migrations in `.migrations/<NN>/` (a manifest and the code that applies
+ * it); a brain gets a migration's folder when the agent stages or answers
+ * it (docs/design/brain-migrations.md in the Macro monorepo).
  */
 
 export const settings = {
-  /** The folder of migrations at the repository's root. */
+  /** The folder of migrations, in the runtime package and at the brain's root. */
   folder: '.migrations',
-  /** A migration's manifest: frontmatter for its state, and a body for the owner. */
+  /** A migration's manifest: frontmatter, and a longer explanation. */
   manifest: 'MIGRATION.md',
   /** A migration's code: `export const apply = async (repo: string): Promise<boolean>`. */
   main: 'main.ts',
@@ -15,6 +16,12 @@ export const settings = {
   trailer: 'Macro-Migration',
   /** Who decided, when nobody else is named. */
   agent: 'agent',
+  /** The owner of the area's state: when each pending migration was raised and asked about. */
+  owner: 'migrations',
+  notes: 'pending.json',
+  /** The standing schedule that looks for pending migrations once a day. */
+  schedule: 'migrations-check',
+  every: '1d',
 } as const;
 
 export const limits = {
@@ -23,3 +30,8 @@ export const limits = {
   /** How long applying or declining waits for the git lock. */
   lockWait: 60_000,
 } as const;
+
+/** How long before the owner is asked about a pending migration again. */
+export const askAgainAfter = Temporal.Duration.from({ hours: 7 * 24 });
+/** How long before a migration the agent decides itself is raised again. */
+export const raiseAgainAfter = Temporal.Duration.from({ hours: 24 });

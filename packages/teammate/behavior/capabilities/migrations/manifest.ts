@@ -1,7 +1,9 @@
 /**
  * A migration's manifest, `.migrations/<NN>/MIGRATION.md`: YAML frontmatter
- * and an explanation for the owner. Macro writes the request; the agent
- * writes only its decision, through `applyMigration` and `declineMigration`.
+ * and a longer explanation. The runtime package carries the source, with no
+ * state; the brain gets a copy only when the agent answers, with its answer
+ * written in (`applyMigration`, `declineMigration`): that copy is the record
+ * Macro indexes.
  *
  * The frontmatter is flat: scalars and one list (`touches`). This reads that
  * much YAML, and writes the decision back by rewriting only the state fields:
@@ -11,13 +13,7 @@
  */
 import { z } from 'zod';
 
-export const statuses = [
-  'requested',
-  'applied',
-  'adapted',
-  'declined',
-  'failed',
-] as const;
+export const statuses = ['applied', 'adapted', 'declined', 'failed'] as const;
 export type Status = (typeof statuses)[number];
 
 /** The fields in the order they are written back; any other key follows them, as it was. */
@@ -25,12 +21,12 @@ const order = [
   'number',
   'title',
   'why',
+  'owner_message',
   'requires',
   'touches',
   'ask_owner',
   'reversible',
   'status',
-  'requested_at',
   'decided_at',
   'decided_by',
   'reason',
@@ -194,10 +190,10 @@ const Fields = z.object({
   why: Text,
   requires: optional(z.string()),
   touches: z.array(Touch).min(1),
-  ask_owner: z.boolean(),
+  owner_message: Text,
+  ask_owner: optional(z.boolean()),
   reversible: z.boolean(),
   status: optional(Status),
-  requested_at: optional(z.string()),
   decided_at: optional(z.string()),
   decided_by: optional(z.string()),
   reason: optional(z.string()),
@@ -209,13 +205,14 @@ export type Manifest = {
   readonly number: number;
   readonly title: string;
   readonly why: string;
+  /** The message the agent suggests to its owner, sent as it is or adapted. */
+  readonly ownerMessage: string;
   readonly requires: string | null;
   readonly touches: readonly string[];
   readonly askOwner: boolean;
   readonly reversible: boolean;
-  /** Null in the source: Macro sets `requested` when it asks. */
+  /** Null in the source, and in a copy staged but not answered yet. */
   readonly status: Status | null;
-  readonly requestedAt: string | null;
   readonly decidedAt: string | null;
   readonly decidedBy: string | null;
   readonly reason: string | null;
@@ -240,12 +237,13 @@ export const manifestOf = (
       number: fields.number,
       title: fields.title,
       why: fields.why,
+      ownerMessage: fields.owner_message,
       requires: fields.requires ?? null,
       touches: fields.touches,
-      askOwner: fields.ask_owner,
+      // Asking is the default: a migration says so when it needn't.
+      askOwner: fields.ask_owner ?? true,
       reversible: fields.reversible,
       status: fields.status ?? null,
-      requestedAt: fields.requested_at ?? null,
       decidedAt: fields.decided_at ?? null,
       decidedBy: fields.decided_by ?? null,
       reason: fields.reason ?? null,
@@ -278,7 +276,7 @@ export const readManifest = (
 
 /** The agent's answer to a request. */
 export type Decision = {
-  readonly status: Exclude<Status, 'requested'>;
+  readonly status: Status;
   /** ISO-8601, UTC. */
   readonly decidedAt: string;
   /** `agent`, or the owner who answered. */

@@ -610,21 +610,6 @@ impl RepoStore for BareRepoStore {
         contents: &[u8],
         message: &str,
     ) -> Result<(), BareRepoStoreError> {
-        self.commit_paths(agent_user_id, &[(path, contents)], message)
-            .await
-            .map(|_| ())
-    }
-}
-
-impl BareRepoStore {
-    /// Commit `files` to `main` in one commit, as in [`RepoStore::commit_file`];
-    /// `None` when every file already had its contents.
-    async fn commit_paths(
-        &self,
-        agent_user_id: &MacroUserIdStr<'_>,
-        files: &[(&str, &[u8])],
-        message: &str,
-    ) -> Result<Option<String>, BareRepoStoreError> {
         let repo = self.directories.repo_path(agent_user_id);
         let index = self
             .directories
@@ -632,33 +617,22 @@ impl BareRepoStore {
             .join(format!(".index-{}", Uuid::now_v7()));
 
         let committed = async {
-            let mut blobs = Vec::with_capacity(files.len());
-            for (path, contents) in files {
-                let blob = git_stdout("hash-object", Some(contents), |git| {
-                    git.arg("--git-dir")
-                        .arg(&repo)
-                        .args(["hash-object", "-w", "--stdin"]);
-                })
-                .await?;
-                blobs.push((*path, blob));
-            }
+            let blob = git_stdout("hash-object", Some(contents), |git| {
+                git.arg("--git-dir")
+                    .arg(&repo)
+                    .args(["hash-object", "-w", "--stdin"]);
+            })
+            .await?;
 
             for attempt in 1..=COMMIT_ATTEMPTS {
                 tracing::Span::current().record("attempts", attempt);
                 let parent = main_commit(&repo).await?;
 
-                let mut unchanged = true;
-                for (path, blob) in &blobs {
-                    let current = tree_entry(&repo, path).await?;
-                    if !current.is_some_and(|entry| {
-                        entry.mode == REGULAR_FILE_MODE && &entry.object == blob
-                    }) {
-                        unchanged = false;
-                        break;
-                    }
-                }
-                if unchanged {
-                    return Ok(None);
+                let current = tree_entry(&repo, path).await?;
+                if current
+                    .is_some_and(|entry| entry.mode == REGULAR_FILE_MODE && entry.object == blob)
+                {
+                    return Ok(());
                 }
 
                 let indexed = |git: &mut tokio::process::Command| {
@@ -671,20 +645,18 @@ impl BareRepoStore {
                     git.args(["read-tree", &parent]);
                 })
                 .await?;
-                for (path, blob) in &blobs {
-                    // Without `--replace`, a path whose parent is a file or
-                    // symlink in the tree is refused instead of replaced.
-                    git_stdout("update-index", None, |git| {
-                        indexed(git);
-                        git.args([
-                            "update-index",
-                            "--add",
-                            "--cacheinfo",
-                            &format!("{REGULAR_FILE_MODE},{blob},{path}"),
-                        ]);
-                    })
-                    .await?;
-                }
+                // Without `--replace`, a path whose parent is a file or
+                // symlink in the tree is refused instead of replaced.
+                git_stdout("update-index", None, |git| {
+                    indexed(git);
+                    git.args([
+                        "update-index",
+                        "--add",
+                        "--cacheinfo",
+                        &format!("{REGULAR_FILE_MODE},{blob},{path}"),
+                    ]);
+                })
+                .await?;
                 let tree = git_stdout("write-tree", None, |git| {
                     indexed(git);
                     git.arg("write-tree");
@@ -711,7 +683,7 @@ impl BareRepoStore {
                 // git exits 128 for a lost swap and for real failures alike;
                 // only a moved `main` is worth another attempt.
                 let Err(error) = swapped else {
-                    return Ok(Some(commit));
+                    return Ok(());
                 };
                 if main_commit(&repo).await? == parent {
                     return Err(error);
@@ -734,68 +706,6 @@ impl BareRepoStore {
         }
 
         committed
-    }
-}
-
-impl MigrationStore for BareRepoStore {
-    type Err = BareRepoStoreError;
-
-    #[tracing::instrument(name = "agent_git.migration_manifests", skip_all, fields(files = tracing::field::Empty), err)]
-    async fn migration_manifests(
-        &self,
-        agent_user_id: &MacroUserIdStr<'_>,
-    ) -> Result<Option<ManifestListing>, BareRepoStoreError> {
-        let repo = self.directories.repo_path(agent_user_id);
-        // A repo with no main yet has nothing to index.
-        let Ok(commit_sha) = main_commit(&repo).await else {
-            return Ok(None);
-        };
-        // Read at that commit, so the listing and its sha agree even if a
-        // push lands meanwhile.
-        let listed = git_stdout("ls-tree", None, |git| {
-            git.arg("--git-dir").arg(&repo).args([
-                "ls-tree",
-                "-r",
-                "--full-tree",
-                &commit_sha,
-                "--",
-                &format!("{MIGRATIONS_DIRECTORY}/"),
-            ]);
-        })
-        .await?;
-        let files = manifest_files(&listed);
-        tracing::Span::current().record("files", files.len());
-        Ok(Some(ManifestListing { commit_sha, files }))
-    }
-
-    async fn read_file(
-        &self,
-        agent_user_id: &MacroUserIdStr<'_>,
-        path: &str,
-    ) -> Result<Option<Vec<u8>>, BareRepoStoreError> {
-        RepoStore::read_file(self, agent_user_id, path).await
-    }
-
-    async fn read_blob(
-        &self,
-        agent_user_id: &MacroUserIdStr<'_>,
-        blob_sha: &str,
-    ) -> Result<Vec<u8>, BareRepoStoreError> {
-        RepoStore::read_blob(self, agent_user_id, blob_sha).await
-    }
-
-    #[tracing::instrument(skip_all, fields(files = files.len(), attempts = tracing::field::Empty), err)]
-    async fn commit_files(
-        &self,
-        agent_user_id: &MacroUserIdStr<'_>,
-        files: &[(String, Vec<u8>)],
-        message: &str,
-    ) -> Result<Option<String>, BareRepoStoreError> {
-        let files: Vec<(&str, &[u8])> = files
-            .iter()
-            .map(|(path, contents)| (path.as_str(), contents.as_slice()))
-            .collect();
-        self.commit_paths(agent_user_id, &files, message).await
     }
 }
 
@@ -837,7 +747,73 @@ fn digest_files(listed: &str) -> Vec<DigestFile> {
         .collect()
 }
 
-/// The manifests in `ls-tree -r` output of `.migrations/`: regular files at
+async fn tree_entry(repo: &Path, path: &str) -> Result<Option<TreeEntry>, BareRepoStoreError> {
+    let listed = git_stdout("ls-tree", None, |git| {
+        git.arg("--git-dir").arg(repo).args([
+            "ls-tree",
+            "--full-tree",
+            "refs/heads/main",
+            "--",
+            path,
+        ]);
+    })
+    .await?;
+
+    // `<mode> <type> <object>\t<path>`; empty when the path is missing.
+    let Some((meta, listed_path)) = listed.split_once('\t') else {
+        return Ok(None);
+    };
+    let mut fields = meta.split(' ');
+    match (fields.next(), fields.next(), fields.next()) {
+        (Some(mode), Some(_), Some(object)) if listed_path == path => Ok(Some(TreeEntry {
+            mode: mode.to_owned(),
+            object: object.to_owned(),
+        })),
+        _ => Ok(None),
+    }
+}
+
+impl MigrationStore for BareRepoStore {
+    type Err = BareRepoStoreError;
+
+    #[tracing::instrument(name = "agent_git.migration_manifests", skip_all, fields(files = tracing::field::Empty), err)]
+    async fn migration_manifests(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ManifestListing>, BareRepoStoreError> {
+        let repo = self.directories.repo_path(agent_user_id);
+        // A repo with no main yet has nothing to index.
+        let Ok(commit_sha) = main_commit(&repo).await else {
+            return Ok(None);
+        };
+        // Read at that commit, so the listing and its sha agree even if a
+        // push lands meanwhile.
+        let listed = git_stdout("ls-tree", None, |git| {
+            git.arg("--git-dir").arg(&repo).args([
+                "ls-tree",
+                "-r",
+                "--full-tree",
+                &commit_sha,
+                "--",
+                &format!("{MIGRATIONS_DIRECTORY}/"),
+            ]);
+        })
+        .await?;
+        let files = manifest_files(&listed);
+        tracing::Span::current().record("files", files.len());
+        Ok(Some(ManifestListing { commit_sha, files }))
+    }
+
+    async fn read_blob(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        blob_sha: &str,
+    ) -> Result<Vec<u8>, BareRepoStoreError> {
+        RepoStore::read_blob(self, agent_user_id, blob_sha).await
+    }
+}
+
+/// The records in `ls-tree -r` output of `.migrations/`: regular files at
 /// `.migrations/<NN>/MIGRATION.md` whose folder is a migration number.
 fn manifest_files(listed: &str) -> Vec<ManifestFile> {
     let prefix = format!("{MIGRATIONS_DIRECTORY}/");
@@ -864,30 +840,4 @@ fn manifest_files(listed: &str) -> Vec<ManifestFile> {
             })
         })
         .collect()
-}
-
-async fn tree_entry(repo: &Path, path: &str) -> Result<Option<TreeEntry>, BareRepoStoreError> {
-    let listed = git_stdout("ls-tree", None, |git| {
-        git.arg("--git-dir").arg(repo).args([
-            "ls-tree",
-            "--full-tree",
-            "refs/heads/main",
-            "--",
-            path,
-        ]);
-    })
-    .await?;
-
-    // `<mode> <type> <object>\t<path>`; empty when the path is missing.
-    let Some((meta, listed_path)) = listed.split_once('\t') else {
-        return Ok(None);
-    };
-    let mut fields = meta.split(' ');
-    match (fields.next(), fields.next(), fields.next()) {
-        (Some(mode), Some(_), Some(object)) if listed_path == path => Ok(Some(TreeEntry {
-            mode: mode.to_owned(),
-            object: object.to_owned(),
-        })),
-        _ => Ok(None),
-    }
 }

@@ -205,7 +205,13 @@ export const assistant = (
     .use(mailboxCapabilities)
     .use(migrations)
     .use(migrationsCapabilities)
-    .use(migrationsHandlers(migrations.sources.migrationRequested))
+    .use(
+      migrationsHandlers(
+        scheduled,
+        booted,
+        migrations.sources.migrationsAvailable
+      )
+    )
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<

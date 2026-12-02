@@ -1,18 +1,35 @@
-import type { Requested } from '../../events/sources/migrations.ts';
 import { fill } from '../../prompt/fill.ts';
-import askOwnerText from './ask-owner.md' with { type: 'text' };
+import askNowText from './ask-now.md' with { type: 'text' };
+import askedText from './asked.md' with { type: 'text' };
+import availableText from './available.md' with { type: 'text' };
 import decideYourselfText from './decide-yourself.md' with { type: 'text' };
+import itemText from './item.md' with { type: 'text' };
 import { folderOf } from './manifest.ts';
-import requestedText from './requested.md' with { type: 'text' };
+import type { Available, Pending } from './pending.ts';
 
-/** The request a migration Macro asked for wakes the agent with. */
-export const requestedPrompt = (requested: Requested): string =>
-  fill(requestedText, {
-    folder: folderOf(requested.number),
-    title: requested.title,
-    why: requested.why,
-    touches: requested.touches.map((path) => `\`${path}\``).join(', '),
-    path: requested.path,
-    ask: fill(requested.askOwner ? askOwnerText : decideYourselfText),
-    number: String(requested.number),
+const how = (pending: Pending): string => {
+  if (!pending.askOwner) return fill(decideYourselfText);
+  if (pending.askOwnerNow || pending.askedOwnerAt === undefined)
+    return fill(askNowText);
+  return fill(askedText, { askedOwnerAt: pending.askedOwnerAt });
+};
+
+const item = (pending: Pending): string =>
+  fill(itemText, {
+    folder: folderOf(pending.number),
+    title: pending.title,
+    how: how(pending),
+    number: String(pending.number),
+    why: pending.why,
+    touches: pending.touches.map((path) => `\`${path}\``).join(', '),
+    path: pending.path,
+    ownerMessage: pending.ownerMessage
+      .trim()
+      .split('\n')
+      .map((line) => `> ${line}`.trimEnd())
+      .join('\n'),
   });
+
+/** The request pending migrations wake the agent with. */
+export const availablePrompt = ({ pending }: Available): string =>
+  fill(availableText, { migrations: pending.map(item).join('\n\n') });

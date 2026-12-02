@@ -2,7 +2,6 @@
 
 use std::str::FromStr;
 
-use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -344,8 +343,8 @@ impl MigrationRecords for PgRepoRepository {
     ) -> Result<Vec<IndexedMigration>, PgRepoRepositoryError> {
         let rows = sqlx::query!(
             r#"
-            SELECT migration_id, status, requested_at, decided_at, decided_by, reason,
-                   commit_sha, manifest_blob
+            SELECT migration_id, status, decided_at, decided_by, reason, commit_sha,
+                   manifest_blob
             FROM teammate_repo_migration
             WHERE agent_user_id = $1
             "#,
@@ -359,7 +358,6 @@ impl MigrationRecords for PgRepoRepository {
                     number: stored_number(row.migration_id)?,
                     status: MigrationStatus::from_str(&row.status)
                         .map_err(|_| PgRepoRepositoryError::MalformedMigration(row.status))?,
-                    requested_at: row.requested_at,
                     decided_at: row.decided_at,
                     decided_by: row.decided_by,
                     reason: row.reason,
@@ -395,13 +393,12 @@ impl MigrationRecords for PgRepoRepository {
             sqlx::query!(
                 r#"
                 INSERT INTO teammate_repo_migration (
-                    agent_user_id, migration_id, status, requested_at, decided_at,
-                    decided_by, reason, commit_sha, manifest_blob
+                    agent_user_id, migration_id, status, decided_at, decided_by, reason,
+                    commit_sha, manifest_blob
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
                 ON CONFLICT (agent_user_id, migration_id) DO UPDATE SET
                     status = EXCLUDED.status,
-                    requested_at = EXCLUDED.requested_at,
                     decided_at = EXCLUDED.decided_at,
                     decided_by = EXCLUDED.decided_by,
                     reason = EXCLUDED.reason,
@@ -412,7 +409,6 @@ impl MigrationRecords for PgRepoRepository {
                 agent_user_id.as_ref(),
                 database_number(row.number)?,
                 row.status.as_ref(),
-                row.requested_at,
                 row.decided_at,
                 row.decided_by,
                 row.reason,
@@ -427,7 +423,7 @@ impl MigrationRecords for PgRepoRepository {
     }
 
     #[tracing::instrument(skip_all, fields(migration = number.get(), limit), err)]
-    async fn unasked(
+    async fn unanswered(
         &self,
         number: MigrationNumber,
         limit: u32,
@@ -444,30 +440,6 @@ impl MigrationRecords for PgRepoRepository {
             LIMIT $2
             "#,
             database_number(number)?,
-            i64::from(limit),
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        agents.into_iter().map(stored_agent).collect()
-    }
-
-    #[tracing::instrument(skip_all, fields(migration = number.get(), limit), err)]
-    async fn waiting(
-        &self,
-        number: MigrationNumber,
-        asked_before: DateTime<Utc>,
-        limit: u32,
-    ) -> Result<Vec<MacroUserIdStr<'static>>, PgRepoRepositoryError> {
-        let agents = sqlx::query_scalar!(
-            r#"
-            SELECT agent_user_id
-            FROM teammate_repo_migration
-            WHERE migration_id = $1 AND status = 'requested' AND requested_at < $2
-            ORDER BY requested_at, agent_user_id
-            LIMIT $3
-            "#,
-            database_number(number)?,
-            asked_before,
             i64::from(limit),
         )
         .fetch_all(&self.pool)

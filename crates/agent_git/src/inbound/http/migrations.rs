@@ -1,13 +1,8 @@
-//! The internal brain migration API (internal key).
+//! The internal brain migration API (internal key), read only.
 //!
-//! - `GET /internal/brain-migrations`: the migrations this build carries.
-//! - `GET /internal/brain-migrations/{number}/unasked?limit=`: agents never
-//!   asked for it.
-//! - `GET /internal/brain-migrations/{number}/waiting?olderThanSeconds=&limit=`:
-//!   agents asked that haven't answered.
-//! - `GET /internal/repos/{agent_user_id}/migrations`: one brain's rows.
-//! - `POST /internal/repos/{agent_user_id}/migrations/{number}/request`: ask.
-//! - `POST /internal/repos/{agent_user_id}/migrations/{number}/remind`: ask again.
+//! - `GET /internal/repos/{agent_user_id}/migrations`: one brain's answers.
+//! - `GET /internal/brain-migrations/{number}/unanswered?limit=`: agents that
+//!   haven't answered it.
 
 use std::sync::Arc;
 
@@ -16,7 +11,7 @@ use axum::{
     extract::{FromRef, Path, Query, State},
     http::{StatusCode, header},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::get,
 };
 use futures::future::BoxFuture;
 use macro_authorization::{
@@ -25,8 +20,8 @@ use macro_authorization::{
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument as _;
 
-use crate::api::{AgentsResponse, UnaskedQuery, WaitingQuery};
-use crate::domain::migrations::service::{AskOutcome, BrainMigrationError, CatalogEntry};
+use crate::api::{AgentsResponse, UnansweredQuery};
+use crate::domain::migrations::service::BrainMigrationError;
 use crate::domain::migrations::{IndexedMigration, MigrationNumber};
 use crate::domain::ports::BrainMigrations;
 use crate::inbound::http::AfterPush;
@@ -77,31 +72,18 @@ where
     Outer: Send + Sync + 'static,
 {
     Router::new()
-        .route("/internal/brain-migrations", get(catalog::<Service, Auth>))
         .route(
-            "/internal/brain-migrations/{number}/unasked",
-            get(unasked::<Service, Auth>),
-        )
-        .route(
-            "/internal/brain-migrations/{number}/waiting",
-            get(waiting::<Service, Auth>),
+            "/internal/brain-migrations/{number}/unanswered",
+            get(unanswered::<Service, Auth>),
         )
         .route(
             "/internal/repos/{agent_user_id}/migrations",
             get(status::<Service, Auth>),
         )
-        .route(
-            "/internal/repos/{agent_user_id}/migrations/{number}/request",
-            post(request::<Service, Auth>),
-        )
-        .route(
-            "/internal/repos/{agent_user_id}/migrations/{number}/remind",
-            post(remind::<Service, Auth>),
-        )
         .with_state(state)
 }
 
-/// After a push, index the brain's manifests: the smart-HTTP router's
+/// After a push, index the brain's records: the smart-HTTP router's
 /// [`AfterPush`]. The index span records a failure; the next push heals it.
 pub struct IndexAfterPush<Service>(pub Arc<Service>);
 
@@ -128,71 +110,42 @@ impl From<BrainMigrationError> for BrainMigrationHttpError {
 
 impl IntoResponse for BrainMigrationHttpError {
     fn into_response(self) -> Response {
-        let status = match &self.0 {
-            BrainMigrationError::NotFound | BrainMigrationError::UnknownMigration(_) => {
-                StatusCode::NOT_FOUND
-            }
-            BrainMigrationError::NotAsked(_) | BrainMigrationError::NotWaiting { .. } => {
-                StatusCode::CONFLICT
-            }
+        let (status, message) = match &self.0 {
+            BrainMigrationError::NotFound => (StatusCode::NOT_FOUND, self.0.to_string()),
             BrainMigrationError::Internal(report) => {
                 tracing::error!(error = ?report, "brain migration request failed");
-                return (
+                (
                     StatusCode::INTERNAL_SERVER_ERROR,
-                    [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
-                    "internal error\n",
+                    "internal error".to_owned(),
                 )
-                    .into_response();
             }
         };
         (
             status,
             [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
-            format!("{}\n", self.0),
+            format!("{message}\n"),
         )
             .into_response()
     }
 }
 
-fn agent(agent_user_id: String) -> Result<MacroUserIdStr<'static>, BrainMigrationHttpError> {
-    MacroUserIdStr::try_from(agent_user_id)
-        .map_err(|_| BrainMigrationHttpError(BrainMigrationError::NotFound))
-}
-
-async fn catalog<Service: BrainMigrations, Auth: MacroAuthorizationService>(
-    State(state): State<BrainMigrationsRouterState<Service, Auth>>,
-    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
-) -> Json<Vec<CatalogEntry>> {
-    Json(state.service.catalog())
+impl std::fmt::Display for BrainMigrationHttpError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(formatter)
+    }
 }
 
 #[tracing::instrument(skip_all, fields(migration = number.get()), err)]
-async fn unasked<Service: BrainMigrations, Auth: MacroAuthorizationService>(
+async fn unanswered<Service: BrainMigrations, Auth: MacroAuthorizationService>(
     State(state): State<BrainMigrationsRouterState<Service, Auth>>,
     _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
     Path(number): Path<MigrationNumber>,
-    Query(query): Query<UnaskedQuery>,
+    Query(query): Query<UnansweredQuery>,
 ) -> Result<Json<AgentsResponse>, BrainMigrationHttpError> {
     Ok(Json(AgentsResponse {
         agents: state
             .service
-            .unasked(number, query.limit.min(MAX_LISTED_AGENTS))
-            .await?,
-    }))
-}
-
-#[tracing::instrument(skip_all, fields(migration = number.get()), err)]
-async fn waiting<Service: BrainMigrations, Auth: MacroAuthorizationService>(
-    State(state): State<BrainMigrationsRouterState<Service, Auth>>,
-    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
-    Path(number): Path<MigrationNumber>,
-    Query(query): Query<WaitingQuery>,
-) -> Result<Json<AgentsResponse>, BrainMigrationHttpError> {
-    let older_than = chrono::Duration::seconds(i64::from(query.older_than_seconds));
-    Ok(Json(AgentsResponse {
-        agents: state
-            .service
-            .waiting(number, older_than, query.limit.min(MAX_LISTED_AGENTS))
+            .unanswered(number, query.limit.min(MAX_LISTED_AGENTS))
             .await?,
     }))
 }
@@ -203,32 +156,7 @@ async fn status<Service: BrainMigrations, Auth: MacroAuthorizationService>(
     _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
     Path(agent_user_id): Path<String>,
 ) -> Result<Json<Vec<IndexedMigration>>, BrainMigrationHttpError> {
-    let agent_user_id = agent(agent_user_id)?;
+    let agent_user_id = MacroUserIdStr::try_from(agent_user_id)
+        .map_err(|_| BrainMigrationHttpError(BrainMigrationError::NotFound))?;
     Ok(Json(state.service.status(&agent_user_id).await?))
-}
-
-#[tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(&agent_user_id), migration = number.get()), err)]
-async fn request<Service: BrainMigrations, Auth: MacroAuthorizationService>(
-    State(state): State<BrainMigrationsRouterState<Service, Auth>>,
-    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
-    Path((agent_user_id, number)): Path<(String, MigrationNumber)>,
-) -> Result<Json<AskOutcome>, BrainMigrationHttpError> {
-    let agent_user_id = agent(agent_user_id)?;
-    Ok(Json(state.service.request(&agent_user_id, number).await?))
-}
-
-#[tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(&agent_user_id), migration = number.get()), err)]
-async fn remind<Service: BrainMigrations, Auth: MacroAuthorizationService>(
-    State(state): State<BrainMigrationsRouterState<Service, Auth>>,
-    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
-    Path((agent_user_id, number)): Path<(String, MigrationNumber)>,
-) -> Result<Json<AskOutcome>, BrainMigrationHttpError> {
-    let agent_user_id = agent(agent_user_id)?;
-    Ok(Json(state.service.remind(&agent_user_id, number).await?))
-}
-
-impl std::fmt::Display for BrainMigrationHttpError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.fmt(formatter)
-    }
 }

@@ -3,9 +3,9 @@
 A teammate's brain is its own git repository (`crates/agent_git`, seeded from
 `packages/starter-agent`). The template only shapes new brains; existing ones
 keep whatever they were born with plus what the agent changed itself. A brain
-migration is a numbered change Macro asks a teammate to make to its own brain.
-The teammate decides: it usually asks its owner, then applies the migration,
-adapts it to its brain first, or declines. Nothing is forced.
+migration is a numbered change the teammate runtime suggests to its own
+brain. The teammate asks its owner first, then applies it, adapts it to its
+brain, or declines it. Nothing is forced.
 
 ## When to use one
 
@@ -26,168 +26,142 @@ packages/teammate/.migrations/
     test/<case>/after/...       # and after
 ```
 
-- The source lives in `packages/teammate`, so migrations version with the
-  teammate release and its contract.
-- The folder number is the order (`01`, `02`, … `100`); numbers never change
-  and gaps are not refilled.
-- `MIGRATION.md` is the manifest. Its body is the explanation the agent can
-  show its owner; its frontmatter is the state:
+Migrations ship inside the runtime package, so a runtime update brings them.
+The folder number is the order (`01`, `02`, … `100`); numbers never change.
 
 ```markdown
 ---
 number: 2
 title: 'config/screen.json: rename "size" to "resolution"'
 why: The runtime reads "resolution" from 0.3 on and ignores "size".
-requires: '>=0.3.0'          # teammate runtime that expects the new shape
+owner_message: >-
+  The new runtime renames one key in my screen settings, "size" to
+  "resolution". Nothing else changes. May I make the change?
+requires: '>=0.3.0'          # optional: the runtime that expects the new shape
 touches: [config/screen.json]
-ask_owner: true              # ask the owner before applying
+ask_owner: true              # optional, defaults to true
 reversible: true             # git revert of its commit undoes it
-status: requested            # requested | applied | adapted | declined | failed
-requested_at: 2026-12-02T10:00:00Z
-decided_at:
-decided_by:                  # the agent, or the owner who answered
-reason:
-commit:                      # the commit that applied it
 ---
 
-Your screen settings file names its size `size`; the runtime now calls it
+Your screen settings name their size `size`; the runtime now calls it
 `resolution`. This renames the key and keeps its value.
 ```
 
-  In the source, the state fields (`status` onward) are absent; Macro sets
-  `status: requested` and `requested_at` when it asks, and the agent fills the
-  rest when it answers.
+- `owner_message` is the message the agent sends its owner, or adapts.
 - `main.ts` exports `apply(repo: string): Promise<boolean>` (whether it
-  changed anything). It must be idempotent, touch only the paths in
-  `touches`, and import only `node:` modules and files in its own folder.
-- CI type-checks every migration, checks each manifest (fields, number equals
-  folder, `touches` covers the cases' diffs), runs its `test/` cases
-  (compared byte for byte), and runs it on the freshly rendered template,
-  where it must change nothing.
-
-```ts
-// packages/teammate/.migrations/02/main.ts
-import { readFile, writeFile } from 'node:fs/promises';
-
-export const apply = async (repo: string): Promise<boolean> => {
-  const path = `${repo}/config/screen.json`;
-  const screen = JSON.parse(await readFile(path, 'utf8'));
-  if (!('size' in screen)) return false;
-  const { size, ...rest } = screen;
-  await writeFile(path, `${JSON.stringify({ ...rest, resolution: size }, null, 2)}\n`);
-  return true;
-};
-```
+  changed anything). It must be idempotent, change only paths in `touches`,
+  and import only `node:` modules and files in its own folder.
+- `bun run check` in `packages/teammate` checks every migration: the
+  manifest, each `test/` case byte for byte, that only `touches` changed, that
+  a second run changes nothing, and that it changes nothing on a freshly
+  rendered starter template.
 
 ## In the brain
 
 The template ships `MIGRATIONS.md` (how this works, for the agent) and an
-empty `.migrations/`. A requested migration is its folder, copied into the
-brain without `test/`: `.migrations/02/MIGRATION.md` and `main.ts`. The brain
-is the record: the agent reads `MIGRATIONS.md` and `.migrations/` to know what
-Macro asked of it, what it did, and why.
+empty `.migrations/`. A brain records a migration only when the agent answers
+it: `.migrations/02/MIGRATION.md` is the runtime's manifest plus the answer,
+next to the `main.ts` it ran.
+
+```yaml
+status: applied              # applied | adapted | declined | failed
+decided_at: 2026-12-02T10:00:00Z
+decided_by: macro|owner@…   # or "agent"
+reason: null                 # why it declined or failed
+commit: 3f2a…                # the commit that applied it
+```
+
+A migration in the runtime with no record in the brain is pending.
 
 ## Flow
 
 ```
- operator: brain-migrations request <agent> 02   (or rollout 02 --batch N)
+ runtime update (or any boot), and once a day
         │
         ▼
- agent_harness_service · agent_git
-   commit .migrations/02/{MIGRATION.md (status: requested), main.ts}
-   to the brain's main (plumbing commit + update-ref compare-and-swap,
-   like config/voice.json); row (agent, 2) = requested
-   wake the teammate's computer (POST /internal/computers/agents/{id}/wake)
-        │
-        ▼
- teammate computer
-   heartbeat sync pulls main → migrations source sees a manifest with
-   status: requested → event migrationRequested {number, title, why, path}
-   (replayable: rescanned from the repository on every boot)
+ teammate: compare the runtime's .migrations with the brain's
+   pending = no .migrations/NN/MIGRATION.md in the brain
+   due     = never raised, or (ask_owner) owner last asked ≥ 7 days ago,
+             or (not ask_owner) raised ≥ 1 day ago
+   → one event migrationsAvailable {pending: [{number, title, why,
+     ownerMessage, askOwner, touches, path, askedOwnerAt?, askOwnerNow}]}
+   (askedOwnerAt is the agent's own state, not the brain record; the
+    handler sets it for the items it asks the agent to raise with the owner)
         │
         ▼
  the agent, guided by MIGRATIONS.md and the wake's prompt
-   ask_owner: true → one short message to its owner (what it changes, why,
-   its recommendation); then, on the answer:
-     bin/agent applyMigration {number}
-        runs main.ts on the brain; commits "migration 02: <title>"
-        (trailer Macro-Migration: 2); then sets status applied, or adapted
-        when main.ts was edited first, decided_at, decided_by, commit; pushes.
-        A throw sets status failed with the error as reason.
+   askOwnerNow → send (or adapt) owner_message; act on the answer
+   then:
+     bin/agent applyMigration {number}       copies the folder into the
+        brain, runs main.ts, commits "migration 02: <title>" (trailer
+        Macro-Migration: 2), records applied, or adapted when the brain's
+        main.ts differs from the runtime's; a throw or a change outside
+        touches is undone and recorded failed
+     bin/agent stageMigration {number}       copies it without running, to
+                                             edit main.ts first (adapt)
      bin/agent declineMigration {number, reason}
         │  push
         ▼
  agent_git, after every accepted push (beside the job index)
-   reads .migrations/*/MIGRATION.md frontmatter on main → updates the rows
+   reads .migrations/*/MIGRATION.md frontmatter on main → teammate_repo_migration
 ```
 
 ## Table
 
 `teammate_repo_migration` (MacroDB), primary key
 `(agent_user_id, migration_id)`, deleted with its `agent_repos` row. It indexes
-the brains' manifests, so a lost write heals on the next push.
+the brains' records, so a lost write heals on the next push; no row means not
+answered.
 
 | Column | |
 | --- | --- |
 | `agent_user_id`, `migration_id` | the brain and the number |
-| `status` | `requested`, `applied`, `adapted`, `declined`, `failed` |
-| `requested_at`, `decided_at` | from the manifest |
-| `decided_by`, `reason`, `commit_sha` | from the manifest |
-| `manifest_blob` | the manifest's git blob, so a push re-reads only what changed |
+| `status` | `applied`, `adapted`, `declined`, `failed` |
+| `decided_at`, `decided_by`, `reason`, `commit_sha` | from the record |
+| `manifest_blob` | the record's git blob, so a push re-reads only what changed |
 | `indexed_at` | |
 
 ## CLI
 
-`brain-migrations` (in `crates/agent_git`, internal key, one environment):
+`brain-migrations` (`crates/agent_git`, `--features cli`, internal key, one
+environment), read only:
 
-- `catalog`: the migrations this build carries.
-- `status <agent>`: one brain's rows.
-- `request <agent> <NN>`: ask one teammate.
-- `rollout <NN> --batch N`: ask N more teammates that were never asked.
-- `remind <NN> --older-than 7d`: ask again where it is still `requested`
-  (a new `requested_at`, which fires the event again).
+- `status <agent>`: one teammate's answers.
+- `unanswered <NN> [--limit N]`: teammates that haven't answered.
+
+There is no server-side request or remind: the runtime raises pending
+migrations itself.
 
 ## Guidance to the agent
 
 `MIGRATIONS.md` and the event's prompt say:
 
-- A migration is Macro's suggestion for keeping your brain in step with your
-  runtime. You decide; nothing runs unless you run it.
-- When `ask_owner` is true, ask your owner first in one short message: what it
-  changes (`touches`), why, and what you recommend. You may show them the
-  manifest's explanation.
+- A migration is the runtime's suggestion for keeping your brain in step with
+  it. You decide; nothing runs unless you run it.
+- When `ask_owner` is true (the default), ask your owner first with the
+  `owner_message`, sent as it is or adapted. Don't ask again within a week;
+  act when they answer.
 - Read `main.ts` before running it. If your brain differs from what it
-  expects (you renamed something, the owner asked for another layout), edit
-  `main.ts` first; the outcome is then `adapted`.
+  expects, stage it, edit `main.ts`, then apply it; the outcome is `adapted`.
 - Decline with a reason when it would undo something your owner wants.
-- Change the manifest only through `applyMigration` and
-  `declineMigration`.
+- Write the record only through `applyMigration` and `declineMigration`.
 
-## Later (PR 2)
+## Later
 
-- Rollout joins the runtime release channels: a release whose `requires`
-  needs a migration asks for it first, and brains that have not answered are
-  reminded.
+- A release whose `requires` needs a migration can wait for it in the
+  release-channel rollout.
 - Each migration commit shows in the teammate's Activity with Revert, like a
   self-change; reverting is `git revert` of `commit` (when `reversible`).
+- The `brain-migrations` skill (`.agents/skills/`), and the first real
+  migration when a brain's layout next changes.
 
 ## Guardrails
 
-- No silent or forced migrations: Macro only commits the request.
-- A migration touches only its `touches`: never `packages/teammate`, never the
-  SOPS secrets file, never `.migrations/`; `applyMigration` refuses a run
-  that changed anything else.
+- No silent or forced migrations: the runtime only suggests.
+- A migration changes only its `touches`: never `packages/teammate`, never
+  `.migrations/`; `applyMigration` refuses a run that changed anything else.
 - `applyMigration` runs `main.ts` in a child process with the brain as its
   working directory and a timeout; the brain is the agent's own, and the agent
   already has a shell there.
-- One `agent_git.migration.request` span per request and one
-  `agent_git.migration.index` span per index pass (brain, numbers, outcome).
-
-## The skill (PR 3)
-
-`.agents/skills/brain-migrations/SKILL.md`, linked from `CLAUDE.md`: decide
-migration vs release vs self-change; write `.migrations/NN/MIGRATION.md` and
-`main.ts` (next number); change `packages/starter-agent` the same way; keep it
-idempotent and inside `touches`; add `test/` cases; run the checks; request it
-on a dev teammate; roll out. Examples: edit an `AGENT.md` section, rename a
-config key, move a memory layout. PR 3 ships one real migration.
+- One `agent.migration` span per wake and one `agent_git.migration.index`
+  span per index pass (brain, counts).

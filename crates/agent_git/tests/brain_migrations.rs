@@ -1,19 +1,14 @@
-//! Brain migrations end to end: the internal API asks a real bare repo, a
-//! real `git` clone answers by pushing, and the index follows in Postgres.
+//! Brain migrations end to end: a real `git` clone records its answer and
+//! pushes; the index follows in Postgres and the internal API reads it.
 
 use std::path::Path;
 use std::process::Output;
 use std::sync::Arc;
 
 use agent_git::client::AgentGitClient;
-use agent_git::domain::migrations::service::{
-    AskOutcome, BrainMigrationAdapters, BrainMigrationService, WakeOutcome,
-};
-use agent_git::domain::migrations::{
-    EmbeddedMigration, MigrationCatalog, MigrationNumber, MigrationStatus, parse_manifest,
-};
+use agent_git::domain::migrations::service::BrainMigrationService;
+use agent_git::domain::migrations::{MigrationNumber, MigrationStatus};
 use agent_git::domain::models::{GitProcessLimits, RepoLimits};
-use agent_git::domain::ports::TeammateWake;
 use agent_git::domain::service::{AgentGitAdapters, AgentGitServiceImpl};
 use agent_git::domain::template::WORKSPACE_TEMPLATE;
 use agent_git::inbound::http::migrations::{
@@ -41,42 +36,25 @@ const TEAM_ID: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_0001)
 const AGENT: &str = "macro|agent-a@example.com";
 const OTHER_AGENT: &str = "macro|agent-b@example.com";
 
-const MANIFEST: &str = "---
+/// The teammate's record of migration 02, applied.
+const RECORD: &str = "---
 number: 2
 title: 'config/screen.json: rename \"size\" to \"resolution\"'
 why: The runtime reads resolution and ignores size.
-requires: '>=0.3.0'
+owner_message: May I rename one key in my screen settings? Nothing else changes.
 touches: [config/screen.json]
 ask_owner: true
 reversible: true
+status: applied
+decided_at: 2026-12-02T10:00:00Z
+decided_by: macro|admin@example.com
+reason: null
+commit: abc123
 ---
 
 Your screen settings name their size `size`; the runtime now calls it
-`resolution`. This renames the key and keeps its value.
+`resolution`.
 ";
-
-const PROGRAM: &str = "export const apply = async (repo: string): Promise<boolean> => false;\n";
-
-const MIGRATIONS: &[EmbeddedMigration] = &[EmbeddedMigration {
-    folder: "02",
-    manifest: MANIFEST,
-    program: PROGRAM,
-}];
-
-/// Agents without a computer.
-struct NoComputers;
-
-#[derive(Debug, thiserror::Error)]
-#[error("never fails")]
-struct NeverFails;
-
-impl TeammateWake for NoComputers {
-    type Err = NeverFails;
-
-    async fn wake(&self, _: &MacroUserIdStr<'_>) -> Result<WakeOutcome, NeverFails> {
-        Ok(WakeOutcome::NotAComputer)
-    }
-}
 
 struct Rollout;
 
@@ -147,12 +125,8 @@ async fn start_server(pool: PgPool, storage_root: &Path) -> String {
         WORKSPACE_TEMPLATE,
     );
     let migrations = Arc::new(BrainMigrationService::new(
-        BrainMigrationAdapters {
-            records: PgRepoRepository::new(pool.clone()),
-            store: BareRepoStore::new(directories),
-            wake: NoComputers,
-        },
-        MigrationCatalog::new(MIGRATIONS).unwrap(),
+        PgRepoRepository::new(pool.clone()),
+        BareRepoStore::new(directories),
     ));
     let authorization = MacroAuthorizationState::new(Arc::new(MacroAuthorizationServiceImpl::new(
         NoopMacroAuthJwtValidator,
@@ -213,29 +187,25 @@ fn seed() -> agent_git::domain::template::PersonaSeed {
     }
 }
 
-/// The row's status once it is `wanted`, polled: indexing runs after the
+/// The brain's rows once there are `count`, polled: indexing runs after the
 /// push's answer.
-async fn indexed_status(
+async fn indexed(
     client: &AgentGitClient,
     agent: &MacroUserIdStr<'_>,
-    wanted: MigrationStatus,
-) -> MigrationStatus {
-    let mut last = MigrationStatus::Requested;
+    count: usize,
+) -> Vec<agent_git::domain::migrations::IndexedMigration> {
     for _ in 0..100 {
         let rows = client.migrations(agent).await.unwrap();
-        if let Some(row) = rows.first() {
-            last = row.status;
-            if last == wanted {
-                return last;
-            }
+        if rows.len() == count {
+            return rows;
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
-    last
+    client.migrations(agent).await.unwrap()
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_teammate_is_asked_and_its_answer_is_indexed_after_its_push(pool: PgPool) {
+async fn a_teammates_answer_is_indexed_after_its_push(pool: PgPool) {
     insert_fixtures(&pool).await;
     let storage = tempfile::tempdir().unwrap();
     let work = tempfile::tempdir().unwrap();
@@ -245,10 +215,6 @@ async fn a_teammate_is_asked_and_its_answer_is_indexed_after_its_push(pool: PgPo
     let other = MacroUserIdStr::try_from(OTHER_AGENT.to_owned()).unwrap();
     let number = MigrationNumber::new(2).unwrap();
 
-    let catalog = client.migration_catalog().await.unwrap();
-    assert_eq!(catalog.len(), 1);
-    assert_eq!(catalog[0].touches, ["config/screen.json"]);
-
     let repo = client
         .create_repo(agent.clone(), TEAM_ID, seed())
         .await
@@ -257,126 +223,72 @@ async fn a_teammate_is_asked_and_its_answer_is_indexed_after_its_push(pool: PgPo
         .create_repo(other.clone(), TEAM_ID, seed())
         .await
         .unwrap();
-    let mut unasked = client.unasked_for_migration(number, 10).await.unwrap();
-    unasked.sort_by(|a, b| a.as_ref().cmp(b.as_ref()));
-    assert_eq!(unasked, [agent.clone(), other.clone()]);
+    let mut unanswered = client.unanswered_migration(number, 10).await.unwrap();
+    unanswered.sort_by(|a, b| a.as_ref().cmp(b.as_ref()));
+    assert_eq!(unanswered, [agent.clone(), other.clone()]);
+    assert!(client.migrations(&agent).await.unwrap().is_empty());
 
-    let asked = client.request_migration(&agent, number).await.unwrap();
-    let AskOutcome::Asked { commit_sha, wake } = asked else {
-        panic!("not asked: {asked:?}");
-    };
-    assert!(commit_sha.is_some());
-    assert_eq!(wake, WakeOutcome::NotAComputer);
-    assert_eq!(
-        client.unasked_for_migration(number, 10).await.unwrap(),
-        [other.clone()]
-    );
-    let rows = client.migrations(&agent).await.unwrap();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].status, MigrationStatus::Requested);
-
-    // Asking again changes nothing; it says where the teammate stands.
-    assert_eq!(
-        client.request_migration(&agent, number).await.unwrap(),
-        AskOutcome::AlreadyAsked {
-            status: Some(MigrationStatus::Requested)
-        }
-    );
-
-    // The request is in the teammate's repo: the manifest asked, and the program.
+    // The teammate applies it and records its answer in its repository.
     let clone_url = with_password(&repo.clone_url, repo.token.expose());
     assert!(
-        git(work.path(), &["clone", &clone_url, "agent"])
+        git(work.path(), &["clone", "-q", &clone_url, "agent"])
             .await
             .status
             .success()
     );
     let checkout = work.path().join("agent");
-    let manifest_path = checkout.join(".migrations/02/MIGRATION.md");
-    let manifest = std::fs::read_to_string(&manifest_path).unwrap();
-    let parsed = parse_manifest(&manifest).unwrap();
-    assert_eq!(parsed.status, Some(MigrationStatus::Requested));
-    assert!(parsed.requested_at.is_some());
+    let folder = checkout.join(".migrations/02");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("MIGRATION.md"), RECORD).unwrap();
+    std::fs::write(
+        folder.join("main.ts"),
+        "export const apply = async (repo: string): Promise<boolean> => false;\n",
+    )
+    .unwrap();
+    assert!(git(&checkout, &["add", "-A"]).await.status.success());
     assert!(
-        manifest.ends_with("keeps its value.\n"),
-        "body kept: {manifest}"
-    );
-    assert_eq!(
-        std::fs::read_to_string(checkout.join(".migrations/02/main.ts")).unwrap(),
-        PROGRAM
-    );
-    let log = git(&checkout, &["log", "-1", "--format=%an%n%B"]).await;
-    let log = String::from_utf8(log.stdout).unwrap();
-    assert!(log.starts_with("Macro\nAsk for migration 02: "), "{log}");
-    assert!(log.contains("Macro-Migration-Request: 2"), "{log}");
-
-    // A reminder while it waits: a new requested_at only.
-    let waiting = client.waiting_on_migration(number, 0, 10).await.unwrap();
-    assert_eq!(waiting, [agent.clone()]);
-    assert!(matches!(
-        client.remind_migration(&agent, number).await.unwrap(),
-        AskOutcome::Asked { .. }
-    ));
-    assert!(
-        git(&checkout, &["pull", "-q", "origin", "main"])
-            .await
-            .status
-            .success()
-    );
-
-    // The teammate applies it and says so in the manifest; its push is indexed.
-    let reminded = std::fs::read_to_string(&manifest_path).unwrap();
-    let answered = reminded.replace(
-        "status: requested",
-        "status: applied\ndecided_at: 2026-12-02T10:00:00Z\ndecided_by: agent\ncommit: abc123",
-    );
-    std::fs::write(&manifest_path, answered).unwrap();
-    assert!(
-        git(&checkout, &["commit", "-qam", "migration 02: applied"])
+        git(&checkout, &["commit", "-qm", "migration 02: applied"])
             .await
             .status
             .success()
     );
     let pushed = git(&checkout, &["push", "-q", "origin", "main"]).await;
     assert!(pushed.status.success(), "{pushed:?}");
-    assert_eq!(
-        indexed_status(&client, &agent, MigrationStatus::Applied).await,
-        MigrationStatus::Applied
-    );
-    let rows = client.migrations(&agent).await.unwrap();
-    assert_eq!(rows[0].decided_by.as_deref(), Some("agent"));
-    assert_eq!(rows[0].commit_sha.as_deref(), Some("abc123"));
 
-    // Answered: no reminder, and it no longer waits.
-    assert!(client.remind_migration(&agent, number).await.is_err());
-    assert!(
-        client
-            .waiting_on_migration(number, 0, 10)
-            .await
-            .unwrap()
-            .is_empty()
+    let rows = indexed(&client, &agent, 1).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].number, number);
+    assert_eq!(rows[0].status, MigrationStatus::Applied);
+    assert_eq!(
+        rows[0].decided_by.as_deref(),
+        Some("macro|admin@example.com")
     );
+    assert_eq!(rows[0].commit_sha.as_deref(), Some("abc123"));
+    assert_eq!(
+        client.unanswered_migration(number, 10).await.unwrap(),
+        [other.clone()]
+    );
+
+    // A revert takes the record away; the row follows.
+    assert!(
+        git(&checkout, &["revert", "--no-edit", "HEAD"])
+            .await
+            .status
+            .success()
+    );
+    let pushed = git(&checkout, &["push", "-q", "origin", "main"]).await;
+    assert!(pushed.status.success(), "{pushed:?}");
+    assert!(indexed(&client, &agent, 0).await.is_empty());
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn unknown_migrations_and_agents_are_not_found(pool: PgPool) {
+async fn an_unknown_agent_has_no_status(pool: PgPool) {
     insert_fixtures(&pool).await;
     let storage = tempfile::tempdir().unwrap();
     let base = start_server(pool, storage.path()).await;
     let client = AgentGitClient::new(base, INTERNAL_API_KEY.to_owned()).unwrap();
     let agent = MacroUserIdStr::try_from(AGENT.to_owned()).unwrap();
 
-    let no_repo = client
-        .request_migration(&agent, MigrationNumber::new(2).unwrap())
-        .await;
-    assert!(format!("{:?}", no_repo.unwrap_err()).contains("404"));
-    client
-        .create_repo(agent.clone(), TEAM_ID, seed())
-        .await
-        .unwrap();
-    let unknown = client
-        .request_migration(&agent, MigrationNumber::new(3).unwrap())
-        .await;
-    assert!(format!("{:?}", unknown.unwrap_err()).contains("404"));
-    assert!(client.migrations(&agent).await.unwrap().is_empty());
+    let missing = client.migrations(&agent).await;
+    assert!(format!("{:?}", missing.unwrap_err()).contains("404"));
 }
