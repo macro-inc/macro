@@ -89,7 +89,7 @@ export function createMyActivityQuery(
         .flatMap((page) => page.user.activity.items)
         .map(decodeActivityEvent),
   }));
-  const readAgain = async () => {
+  const readOnce = async () => {
     if (!options.enabled()) return;
     const before = new Set(pushed().map(({ id }) => id));
     // A failed read keeps what is on top: it rejects before the filter.
@@ -97,6 +97,26 @@ export function createMyActivityQuery(
     // The read has every event shown on top before it, or the server
     // dropped it; an event pushed during the read stays on top.
     setPushed((current) => current.filter(({ id }) => !before.has(id)));
+  };
+  // A read asked for during another starts after it, so it never joins a read
+  // from before an event it would then drop. Asks during one wait share it.
+  let reading: Promise<void> | undefined;
+  let queued: Promise<void> | undefined;
+  const readAgain = (): Promise<void> => {
+    if (queued) return queued;
+    if (!reading) {
+      reading = readOnce().finally(() => {
+        reading = undefined;
+      });
+      return reading;
+    }
+    queued = reading
+      .catch(() => undefined)
+      .then(() => {
+        queued = undefined;
+        return readAgain();
+      });
+    return queued;
   };
   const show = (events: readonly ActivityEventFieldsFragment[]) => {
     if (events.length === 0) return;

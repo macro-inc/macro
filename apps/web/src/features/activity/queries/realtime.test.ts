@@ -202,6 +202,33 @@ describe('activity pushes', () => {
     }
   });
 
+  it('starts a second read after one in flight, so an event pushed between them stays', async () => {
+    const { graphql, feed } = mountFeed('mine');
+    await settle();
+    const first = revalidateActivityQueries(graphql.client, null);
+    await settle();
+    expect(reads(graphql, 'MyActivity')).toBe(2);
+    const early = graphql.latest('MyActivity');
+    await revalidateActivityQueries(graphql.client, new Set(['doc-1']), [
+      pushed('101'),
+    ]);
+    const second = revalidateActivityQueries(graphql.client, null);
+    const third = revalidateActivityQueries(graphql.client, null);
+    await settle();
+    // The read from before the push answers without it; the event stays.
+    early.resolve(feedPage([row('100'), row('99')]));
+    await first;
+    await settle();
+    expect(feed.data?.map((event) => event.id)).toEqual(['101', '100', '99']);
+    // One more read, shared by both later asks, starts after the first.
+    expect(reads(graphql, 'MyActivity')).toBe(3);
+    graphql
+      .latest('MyActivity')
+      .resolve(feedPage([row('101'), row('100'), row('99')]));
+    await Promise.all([second, third]);
+    expect(feed.data?.map((event) => event.id)).toEqual(['101', '100', '99']);
+  });
+
   it('keeps a pushed event once, after a full read includes it', async () => {
     const { graphql, feed } = mountFeed('mine');
     await settle();
