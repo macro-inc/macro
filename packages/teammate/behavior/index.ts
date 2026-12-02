@@ -78,6 +78,8 @@ import { telemetryCapabilities } from './capabilities/telemetry/index.ts';
 import { dailyFile, rollupRules } from './capabilities/telemetry/rollup.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
+import { workLogContext } from './capabilities/work-log/context.ts';
+import { workLogCapabilities } from './capabilities/work-log/index.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
 import type { Side, SideRun } from './context/side.ts';
@@ -218,6 +220,7 @@ export const assistant = (
   const mailbox = mailboxContext(base);
   // Answers to brain migrations are committed under the same git lock.
   const migrations = migrationsContext(base, repository);
+  const workLog = workLogContext(base);
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
   const skills = skillsContext(base, {
@@ -302,6 +305,8 @@ export const assistant = (
         migrations.sources.migrationsAvailable
       )
     )
+    .use(workLog)
+    .use(workLogCapabilities)
     .use(skills)
     .use(skillsCapabilities)
     .use(telemetry)

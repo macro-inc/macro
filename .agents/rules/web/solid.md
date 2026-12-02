@@ -33,7 +33,8 @@ State ownership, reactivity, and async error handling.
   and never leave a promise floating: `await` or `return` it, or start a
   deliberate fire-and-forget with `fireAndForget(promise, surface)` from
   `@core/util/fireAndForget`, which reports a rejection through
-  `Telemetry.error`. When a failure needs recovery (reset state, show the
+  `Telemetry.error`, except a page navigating away from its cache work
+  (`isCacheNavigationCancellation`, which other cache error reporters share). When a failure needs recovery (reset state, show the
   feature's existing toast), catch it where the work starts instead. `void`
   never marks a promise as handled, because whether a promise can reject isn't
   visible in its type. Call the TanStack `QueryClient` methods that can't reject

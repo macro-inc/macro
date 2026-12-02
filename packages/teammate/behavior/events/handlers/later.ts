@@ -1,6 +1,6 @@
 /**
- * The job runner, in the agent's own process: one job at a time, picked
- * from the digests the moment one is handed over (the digests' directory is
+ * The job runner, in the agent's own process: a pool of jobs at once (the
+ * most urgent first, one on the computer), picked from the digests the moment one is handed over (the digests' directory is
  * watched, so a script's `doLater` starts a job without waiting on a poll),
  * when a run ends, when a blocked job is answered, at boot, and on a
  * one-minute scan in case a change went unseen. Every change to a digest
@@ -33,8 +33,9 @@ import {
   lost,
   matchAnswer,
   needsFallback,
-  pick,
+  picks,
   resumed,
+  waited,
 } from '../../capabilities/jobs/digest.ts';
 import { quietPrefix, scanSchedule } from '../../capabilities/jobs/names.ts';
 import {
@@ -45,7 +46,9 @@ import {
 } from '../../capabilities/jobs/reports.ts';
 import {
   type JobTasks,
+  jobPriorityOf,
   type Synced,
+  taskPriorityOf,
   taskStatusOf,
   taskWork,
 } from '../../capabilities/jobs/tasks.ts';
@@ -82,14 +85,39 @@ export type Runner = Pick<LaterContext, 'jobs' | 'post' | 'clock'> & {
   readonly log: Pick<Log, 'event'>;
   readonly commits: Pick<Committer, 'soon'>;
   readonly boot: { readonly bootId: string };
-  /** The one slot: whether a job of this process is running. */
-  readonly slot: { busy: boolean };
+  /**
+   * The pool: the jobs this process is running (at most `size`), and
+   * whether it is choosing what to start now (`again` if asked meanwhile).
+   */
+  readonly pool: Pool;
+  /**
+   * Why no new job may start now, or undefined: a spending limit reached.
+   * Today the teammate's daily budget; the team's monthly limit joins it
+   * with #12866.
+   */
+  readonly holds: () => Promise<string | undefined>;
   /** Each digest's last change as the runner saw it, to tell what changed. */
   readonly seen: Map<string, string>;
   readonly tasks: JobTasks;
   /** What was done to each job's Macro task. */
   readonly synced: Map<string, Synced>;
 };
+
+/** The jobs one process runs at once. */
+export type Pool = {
+  readonly size: number;
+  readonly running: Set<string>;
+  picking: boolean;
+  again: boolean;
+};
+
+/** An empty pool of `size`. */
+export const pool = (size: number): Pool => ({
+  size,
+  running: new Set(),
+  picking: false,
+  again: false,
+});
 
 /** How a run's wake ended, for the job. */
 export const wokeAs = (woke: Woke): 'done' | 'failed' | 'timed_out' => {
@@ -213,6 +241,8 @@ const runJob = async (
     async (span) => {
       span.set('agent.task_id', job.id);
       span.set('agent.job.attempt', job.attempts);
+      span.set('agent.job.priority', job.priority);
+      span.set('agent.job.computer', job.computer);
       span.set('agent.job.queue_depth', depth);
       span.set(
         'agent.job.pickup_ms',
@@ -239,53 +269,93 @@ const runJob = async (
 };
 
 /**
- * Runs what is due, one job at a time, until nothing is: the oldest queued
- * job first. Returns at once if a job of this process holds the slot; the
- * end of that run picks the next.
+ * Starts what is due, up to the pool's size, the most urgent and then the
+ * oldest first, one computer job at a time (`picks`). Each run goes on by
+ * itself; its end looks again. If a look is already under way, it looks
+ * once more when done instead. Due jobs left waiting say why on the job.
  */
 export const runNext = async (
   context: Runner & { readonly wake: (request: string) => Promise<Woke> }
 ): Promise<void> => {
-  const { jobs, clock, boot, slot } = context;
-  if (slot.busy) return;
-  slot.busy = true;
+  const { jobs, clock, boot, pool: jobPool } = context;
+  if (jobPool.picking) {
+    jobPool.again = true;
+    return;
+  }
+  jobPool.picking = true;
   try {
-    for (;;) {
+    do {
+      jobPool.again = false;
       const { digests } = await jobs.list();
-      // This process holds the slot, so a run of this boot still on record
-      // as running is one whose end went wrong: it ends now, failed, or it
-      // would hold the slot until a restart.
+      // A run of this boot on record as running that this process isn't
+      // running is one whose end went wrong: it ends now, failed, or it
+      // would hold its place until a restart.
       const stale = digests.filter(
         (digest) =>
-          digest.status === 'running' && digest.run?.bootId === boot.bootId
+          digest.status === 'running' &&
+          digest.run?.bootId === boot.bootId &&
+          !jobPool.running.has(digest.id)
       );
       for (const { id } of stale) await settle(context, id, 'failed');
-      if (stale.length > 0) continue;
-      const picked = pick(digests, clock.now(), boot.bootId);
-      if (picked.kind !== 'run') return;
-      const claimed = await jobs.change(picked.job.id, (now) =>
-        now?.status === 'queued'
-          ? claim(now, boot.bootId, clock.now())
-          : undefined
-      );
-      // Changed under us (cancelled, say): look again.
-      if (claimed?.status !== 'running' || claimed.run?.bootId !== boot.bootId)
+      if (stale.length > 0) {
+        jobPool.again = true;
         continue;
-      ask(context, claimed, 'started', false);
-      const depth = digests.filter(({ status }) => status === 'queued').length;
-      try {
-        await runJob(context, claimed, depth, runRequest(picked.job));
-      } catch (error) {
-        await context.log.event(laterLog, {
-          job: claimed.id,
-          error: String(error),
-        });
-        // Whatever threw, the run is over: it never holds the slot.
-        await settle(context, claimed.id, 'failed');
       }
-    }
+      const hold = await context.holds();
+      const chosen = picks(digests, clock.now(), boot.bootId, {
+        size: jobPool.size,
+        held: hold !== undefined,
+      });
+      for (const digest of digests) {
+        const why = chosen.waiting.get(digest.id);
+        if (digest.status !== 'queued' || digest.waiting === why) continue;
+        const after = await jobs.change(digest.id, (now) =>
+          now === undefined ? undefined : waited(now, why, clock.now())
+        );
+        if (after !== undefined) ask(context, after, 'waiting', false);
+      }
+      const depth = digests.filter(({ status }) => status === 'queued').length;
+      for (const job of chosen.start) {
+        const claimed = await jobs.change(job.id, (now) =>
+          now?.status === 'queued'
+            ? claim(now, boot.bootId, clock.now())
+            : undefined
+        );
+        // Changed under us (cancelled, say): look again.
+        if (
+          claimed?.status !== 'running' ||
+          claimed.run?.bootId !== boot.bootId
+        ) {
+          jobPool.again = true;
+          continue;
+        }
+        jobPool.running.add(claimed.id);
+        ask(context, claimed, 'started', false);
+        void trackMaintenanceTask(async () => {
+          try {
+            await runJob(context, claimed, depth, runRequest(job));
+          } catch (error) {
+            await context.log.event(laterLog, {
+              job: claimed.id,
+              error: String(error),
+            });
+            // Whatever threw, the run is over: it never holds its place.
+            await settle(context, claimed.id, 'failed').catch(
+              (failure: unknown) =>
+                context.log.event(laterLog, {
+                  job: claimed.id,
+                  settle: String(failure),
+                })
+            );
+          } finally {
+            jobPool.running.delete(claimed.id);
+            kick(context);
+          }
+        });
+      }
+    } while (jobPool.again);
   } finally {
-    slot.busy = false;
+    jobPool.picking = false;
   }
 };
 
@@ -516,26 +586,66 @@ export const changesSince = (
  * and tried again at the next change or scan.
  */
 export const syncTasks = async (
-  context: Pick<Runner, 'tasks' | 'synced' | 'log'>,
+  context: Pick<
+    Runner,
+    'tasks' | 'synced' | 'log' | 'jobs' | 'clock' | 'commits'
+  >,
   digests: readonly Digest[]
 ): Promise<void> => {
   const { tasks, synced, log } = context;
-  for (const digest of digests) {
-    const taskId = digest.macroTaskId;
+  for (const listed of digests) {
+    const taskId = listed.macroTaskId;
     if (taskId === undefined) continue;
-    const before = synced.get(digest.id);
-    const work = taskWork(digest, before);
+    const before = synced.get(listed.id);
     try {
+      // A queued job takes the priority its owner gave its task in Macro:
+      // a change there since the job last set it wins.
+      const digest = await adoptPriority(context, listed, taskId, before);
+      // Taken from the task: the task has it already.
+      const level =
+        before === undefined || digest === listed
+          ? before
+          : { ...before, priority: taskPriorityOf(digest.priority) };
+      const work = taskWork(digest, level);
       if (work.status !== undefined) await tasks.setStatus(taskId, work.status);
+      if (work.priority !== undefined)
+        await tasks.setPriority(taskId, work.priority);
       if (work.comment !== undefined) await tasks.comment(taskId, work.comment);
       synced.set(digest.id, {
         status: taskStatusOf(digest),
+        priority: taskPriorityOf(digest.priority),
         commented: (before?.commented ?? false) || work.comment !== undefined,
       });
     } catch (error) {
-      await log.event(laterLog, { task_sync: digest.id, error: String(error) });
+      await log.event(laterLog, { task_sync: listed.id, error: String(error) });
     }
   }
+};
+
+/** A queued job, with the priority its task was given in Macro if that changed since the job last set it. */
+const adoptPriority = async (
+  {
+    tasks,
+    jobs,
+    clock,
+    commits,
+  }: Pick<Runner, 'tasks' | 'jobs' | 'clock' | 'commits'>,
+  digest: Digest,
+  taskId: string,
+  synced: Synced | undefined
+): Promise<Digest> => {
+  if (digest.status !== 'queued' || synced?.priority === undefined)
+    return digest;
+  const now = await tasks.priority(taskId);
+  if (now === undefined || now === synced.priority) return digest;
+  const priority = jobPriorityOf(now);
+  const after = await jobs.change(digest.id, (current) =>
+    current === undefined || current.priority === priority
+      ? undefined
+      : { ...current, priority, updatedAt: isoText(clock.now()) }
+  );
+  if (after !== undefined) ask({ commits }, after, 'reprioritized', false);
+  return after ?? digest;
 };
 
 /** At boot: the tasks of jobs that ended before were brought level then. */
@@ -545,7 +655,11 @@ export const seedSynced = (
 ): void => {
   for (const digest of digests)
     if (finished(digest))
-      synced.set(digest.id, { status: taskStatusOf(digest), commented: true });
+      synced.set(digest.id, {
+        status: taskStatusOf(digest),
+        priority: taskPriorityOf(digest.priority),
+        commented: true,
+      });
 };
 
 /**
