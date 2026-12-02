@@ -77,7 +77,7 @@ index c08418c9b22..a60a9f90678 100644
  
  [dependencies]
 diff --git a/crates/agents/harnesses/outbound/Cargo.toml b/crates/agents/harnesses/outbound/Cargo.toml
-index f9781826ddb..fd204614acb 100644
+index f9781826ddb..5c8ac8a8746 100644
 --- a/crates/agents/harnesses/outbound/Cargo.toml
 +++ b/crates/agents/harnesses/outbound/Cargo.toml
 @@ -5,7 +5,7 @@ publish = false
@@ -99,6 +99,14 @@ index f9781826ddb..fd204614acb 100644
  macro_user_id = { workspace = true }
  pairing_id = { workspace = true, features = ["schema", "sqlx"] }
  permissions_types = { workspace = true }
+@@ -31,3 +32,7 @@ uuid = { workspace = true }
+ [dev-dependencies]
+ harness_id = { workspace = true, features = ["test-utils"] }
+ macro_db_migrator = { workspace = true }
++
++# Turns on sqlx::Type for AgentProvider, which the queries bind; no path names the crate.
++[package.metadata.cargo-shear]
++ignored = ["harnessd_protocol"]
 diff --git a/crates/agents/harnesses/outbound/src/pg_harness_repo.rs b/crates/agents/harnesses/outbound/src/pg_harness_repo.rs
 index 4544ce58f49..8964387e752 100644
 --- a/crates/agents/harnesses/outbound/src/pg_harness_repo.rs
