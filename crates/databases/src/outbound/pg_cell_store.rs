@@ -211,6 +211,19 @@ where
     ) -> Result<WritesOutcome, Self::Error> {
         let mut transaction = self.pool.begin().await?;
 
+        // The writer's user row first, as the synced tables' lock order puts
+        // it above the database's: its profile's deletion cascades to the
+        // database and the sync, and the rows' foreign keys need it. A
+        // deleted writer writes nothing.
+        let writer = sqlx::query_scalar!(
+            r#"SELECT id FROM "User" WHERE id = $1 FOR KEY SHARE"#,
+            writes.created_by.as_ref(),
+        )
+        .fetch_optional(&mut *transaction)
+        .await?;
+        if writer.is_none() {
+            return Ok(WritesOutcome::SyncLeaseLost);
+        }
         if !rows::lock_live_database(&mut transaction, writes.database_id).await? {
             return Ok(missing_database(writes));
         }

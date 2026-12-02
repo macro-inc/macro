@@ -165,8 +165,9 @@ async fn lease_held(
     Ok(held.is_some())
 }
 
-/// Serialize a sync id's claim, finish and delete: each takes this lock
-/// first.
+/// Serialize a sync id's claim, finish and delete: level 5 of the lock
+/// order in `claims`, after any user, database and table locks the path
+/// takes and before the sync or claim row.
 async fn lock_sync_id(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     sync_id: SyncId,
@@ -301,6 +302,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         let claim = match self.claim_slot(database_id, source, creator, sync_id).await {
             Ok(claim) => claim,
             Err(ClaimError::Busy) => SourceClaim::Busy,
+            Err(ClaimError::Interrupted) => SourceClaim::Interrupted,
             Err(ClaimError::Failed(report)) => return Err(report),
         };
         tracing::Span::current().record("outcome", claim_outcome(&claim));
@@ -312,6 +314,7 @@ impl DatabaseSyncsRepo for PgSyncsRepo {
         let finished = match self.finish_slot(sync).await {
             Ok(finished) => finished,
             Err(ClaimError::Busy) => FinishedClaim::Busy,
+            Err(ClaimError::Interrupted) => FinishedClaim::Interrupted,
             Err(ClaimError::Failed(report)) => return Err(report),
         };
         tracing::Span::current().record("outcome", finish_outcome(&finished));

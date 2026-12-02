@@ -57,6 +57,17 @@ async fn a_busy_source_slot_answers_a_rate_limit_the_client_retries_after() {
 }
 
 #[tokio::test]
+async fn an_interrupted_create_answers_a_conflict_to_retry_not_a_busy_slot() {
+    assert_eq!(
+        answer(DatabaseSyncError::CreateInterrupted).await,
+        (
+            StatusCode::CONFLICT,
+            json!({ "message": "the database changed while the synced table was made; try again" })
+        )
+    );
+}
+
+#[tokio::test]
 async fn a_create_whose_claim_ended_answers_a_conflict() {
     assert_eq!(
         answer(DatabaseSyncError::ClaimEnded).await,

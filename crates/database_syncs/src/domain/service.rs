@@ -559,6 +559,7 @@ where
             FinishedClaim::Live(live) => Ok(Finished::Elsewhere(live)),
             FinishedClaim::Ended => self.ended_claim(database_id, &source, creator).await,
             FinishedClaim::Busy => Err(DatabaseSyncError::SlotBusy),
+            FinishedClaim::Interrupted => Err(DatabaseSyncError::CreateInterrupted),
         }
     }
 
@@ -617,7 +618,8 @@ where
             SourceClaim::Live(existing) => return Ok((existing, CreateOutcome::Deduplicated)),
             SourceClaim::IdTaken => return Err(DatabaseSyncError::IdTaken),
             SourceClaim::Busy => return Err(DatabaseSyncError::SlotBusy),
-            SourceClaim::DatabaseGone => return Err(DatabaseSyncError::NotFound),
+            SourceClaim::Gone => return Err(DatabaseSyncError::NotFound),
+            SourceClaim::Interrupted => return Err(DatabaseSyncError::CreateInterrupted),
             SourceClaim::Pending(claimed) => claimed,
         };
         let (name, wanted) = self.source_columns(&creator, claimed, &sync.source).await?;

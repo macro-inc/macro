@@ -8,24 +8,27 @@
 //! order, each a prefix-ordered subset, never a lower level and then a
 //! higher one:
 //!
+//! 0. the `"User"` row of the user the path acts as (`FOR KEY SHARE`, as the
+//!    claims', syncs' and rows' foreign keys take it);
 //! 1. the `database_entities` row (the database's lifecycle);
 //! 2. the `databases` row (its storage);
 //! 3. the `database_tables` row, which carries the table's version;
 //! 4. the slot's advisory lock (claims and finishes only);
 //! 5. the sync id's advisory lock (`lock_sync_id`'s key);
 //! 6. the `database_syncs` or `database_sync_claims` row;
-//! 7. the id's tombstone and the sync's row ledger.
+//! 7. the id's tombstone and the sync's row ledger, written.
 //!
 //! | Path | Locks, in order |
 //! | --- | --- |
-//! | claim (`claim_slot`) | 1 key share, 4, 5, 6 (insert) |
-//! | a create's table write (claim fence) | 1 share, 2, 3 for update, 6 share |
-//! | a run's write (lease fence) | 1 share, 2, 3 for update, 6 key share, 7 |
+//! | claim (`claim_slot`) | 0, 1 key share, 4, 5, 6 (insert) |
+//! | a create's table write (claim fence) | 0, 1 share, 2, 3 for update, 6 share |
+//! | a run's write (lease fence) | 0, 1 share, 2, 3 for update, 6 key share, 7 |
 //! | finish (`finish_slot`), already promoted | none: two plain reads |
-//! | finish, otherwise | 1 key share, 3 key share, 4, 5, 6, 7 |
+//! | finish, otherwise | 0, 1 key share, 3 key share, 4, 5, 6 (it only reads 7) |
 //! | stop (`unlink`) | 5, 6, 7 |
 //! | table delete (`database_sync_table_deleted`) | 1 share, 2, 3, then the trigger's 5, 6, 7 |
 //! | permanent database delete | 1 exclusive, then its cascade (below) |
+//! | profile delete | 0 exclusive, then its cascade (below) |
 //!
 //! A permanent database delete holds the entity exclusively before
 //! anything else, and Postgres then runs its cascade in its own order: the
@@ -33,7 +36,14 @@
 //! trigger deletes the `databases` row and its tables (2, 3), whose trigger
 //! finds no sync left. Every other path that would hold 2 or 3 holds 1
 //! first, so it waits for the delete or finishes before it, and nothing
-//! below 1 can be held against the cascade.
+//! below 1 can be held against the cascade. A profile delete is the same
+//! one level up: it holds the `"User"` row exclusively, then cascades to
+//! the databases it owns and the syncs and claims it made; every path that
+//! acts as that user holds its row first.
+//!
+//! A deadlock victim on a claim or a finish answers `Interrupted`, a
+//! conflict the caller retries; only a lock wait past [`CLAIM_LOCK_WAIT`]
+//! is `Busy`.
 
 use macro_user_id::user_id::MacroUserIdStr;
 use models_databases::DatabaseId;
@@ -103,9 +113,10 @@ async fn lock_source_slot(
 /// Why a claim or a finish stopped.
 #[derive(Debug)]
 pub(super) enum ClaimError {
-    /// A lock it waited for stayed held past [`CLAIM_LOCK_WAIT`], or its
-    /// wait was chosen to break a deadlock.
+    /// A lock it waited for stayed held past [`CLAIM_LOCK_WAIT`].
     Busy,
+    /// Its wait was chosen to break a deadlock.
+    Interrupted,
     Failed(rootcause::Report),
 }
 
@@ -115,8 +126,10 @@ impl From<sqlx::Error> for ClaimError {
             .as_database_error()
             .and_then(|database| database.code().map(|code| code.into_owned()));
         match code.as_deref() {
-            // lock_not_available, deadlock_detected
-            Some("55P03" | "40P01") => ClaimError::Busy,
+            // lock_not_available
+            Some("55P03") => ClaimError::Busy,
+            // deadlock_detected
+            Some("40P01") => ClaimError::Interrupted,
             _ => ClaimError::Failed(error.into()),
         }
     }
@@ -139,6 +152,22 @@ fn foreign_key_violated(error: &sqlx::Error) -> bool {
     error
         .as_database_error()
         .is_some_and(|database| database.is_foreign_key_violation())
+}
+
+/// Hold the `"User"` row of the user a claim or finish acts as against the
+/// profile's deletion until the transaction ends; `false` when it is gone.
+/// `FOR KEY SHARE`, as the foreign keys take it.
+async fn lock_user(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user: &MacroUserIdStr<'static>,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT id FROM "User" WHERE id = $1 FOR KEY SHARE"#,
+        user.as_ref(),
+    )
+    .fetch_optional(&mut **transaction)
+    .await?
+    .is_some())
 }
 
 /// Hold the database entity against its permanent deletion until the
@@ -191,7 +220,8 @@ pub(super) fn claim_outcome(claim: &SourceClaim) -> &'static str {
         SourceClaim::Pending(_) => "pending",
         SourceClaim::IdTaken => "id_taken",
         SourceClaim::Busy => "busy",
-        SourceClaim::DatabaseGone => "database_gone",
+        SourceClaim::Gone => "gone",
+        SourceClaim::Interrupted => "interrupted",
     }
 }
 
@@ -202,6 +232,7 @@ pub(super) fn finish_outcome(finished: &FinishedClaim) -> &'static str {
         FinishedClaim::Live(_) => "live",
         FinishedClaim::Ended => "ended",
         FinishedClaim::Busy => "busy",
+        FinishedClaim::Interrupted => "interrupted",
     }
 }
 
@@ -216,10 +247,13 @@ impl PgSyncsRepo {
         let (kind, config) = stored_source(source)?;
         let owner = slot_owner(source, creator);
         let mut transaction = begin_bounded(&self.pool).await?;
-        // The lock order (see the module doc): the database entity, then the
-        // slot, then the id. A database deleted meanwhile has nothing to sync.
-        if !lock_database_entity(&mut transaction, database_id).await? {
-            return Ok(SourceClaim::DatabaseGone);
+        // The lock order (see the module doc): the creator, the database
+        // entity, the slot, then the id. Either deleted meanwhile leaves
+        // nothing to sync.
+        if !lock_user(&mut transaction, creator).await?
+            || !lock_database_entity(&mut transaction, database_id).await?
+        {
+            return Ok(SourceClaim::Gone);
         }
         // Serializes this against other claims and finishes of the slot, so
         // the live sync and the claim are read as one.
@@ -303,10 +337,12 @@ impl PgSyncsRepo {
             transaction.rollback().await?;
             return Ok(FinishedClaim::Live(live));
         }
-        // Only a finish that may insert takes the lock order: the database
-        // entity, the table, the slot, then the id. Either gone means the
-        // claim was retired with it.
-        if !lock_database_entity(&mut transaction, sync.database_id).await? {
+        // Only a finish that may insert takes the lock order: the creator,
+        // the database entity, the table, the slot, then the id. Any of them
+        // gone means the claim was retired with it.
+        if !lock_user(&mut transaction, &sync.created_by).await?
+            || !lock_database_entity(&mut transaction, sync.database_id).await?
+        {
             transaction.rollback().await?;
             return Ok(FinishedClaim::Ended);
         }

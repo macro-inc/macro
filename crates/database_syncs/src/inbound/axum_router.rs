@@ -188,6 +188,10 @@ impl IntoResponse for DatabaseSyncError {
                 );
                 return response;
             }
+            DatabaseSyncError::CreateInterrupted => (
+                StatusCode::CONFLICT,
+                "the database changed while the synced table was made; try again".to_string(),
+            ),
             DatabaseSyncError::ClaimEnded => (
                 StatusCode::CONFLICT,
                 "the sync was stopped or removed while it was being made".to_string(),

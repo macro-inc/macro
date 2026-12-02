@@ -273,8 +273,10 @@ pub enum SourceClaim {
     IdTaken,
     /// Another create held the slot longer than a claim waits for it.
     Busy,
-    /// The database was deleted.
-    DatabaseGone,
+    /// The database, or the creator's profile, was deleted.
+    Gone,
+    /// The claim was chosen to break a deadlock; a retry may succeed.
+    Interrupted,
 }
 
 /// How a claim's finish ended.
@@ -291,6 +293,8 @@ pub enum FinishedClaim {
     Ended,
     /// Another create held the slot longer than a finish waits for it.
     Busy,
+    /// The finish was chosen to break a deadlock; a retry may succeed.
+    Interrupted,
 }
 
 /// A Notion data source the creator's connection can read.
@@ -397,6 +401,10 @@ pub enum DatabaseSyncError {
     /// shortly.
     #[error("another create of this source is in progress")]
     SlotBusy,
+    /// Another change to the database or its users interrupted the create;
+    /// a retry may succeed.
+    #[error("the database changed while the synced table was made")]
+    CreateInterrupted,
     /// The create's claim was stopped, or finished and its sync removed,
     /// before this create made its table: nothing was made.
     #[error("the sync this create was making was stopped or removed meanwhile")]

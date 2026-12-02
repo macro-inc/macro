@@ -91,8 +91,10 @@ minutes and Notion every 30.
   `mark_seen`, `settle_rows`, `defer_rows`) and `finish` check the lease the same way.
 - A deleted sync's id, or a stopped claim's, goes to
   `database_sync_tombstones`, so a create of it still in flight cannot store
-  it again; `claim_source`, `finish_claim` and `delete_sync` take the id's
-  advisory lock first, so the tombstone check never reads a stale snapshot.
+  it again; `claim_source`, `finish_claim`, `delete_sync` and the table
+  delete trigger take the id's advisory lock (level 5 of the lock order)
+  before they read or write its rows, so the tombstone check never reads a
+  stale snapshot.
 - A database keeps one live sync per source: a Notion data source by its
   canonical id (`NotionId` normalizes case and dashes), Granola per creator
   (it is their meetings). `create_sync` answers the live sync of the source
@@ -143,7 +145,8 @@ takes a prefix-ordered subset, never a lower level and then a higher one.
 The full per-path table is the module doc of
 `src/outbound/pg_syncs_repo/claims.rs`; change both together.
 
-1. `database_entities` row, 2. `databases` row, 3. `database_tables` row
+0. the acting user's `"User"` row, 1. `database_entities` row,
+2. `databases` row, 3. `database_tables` row
 (its version), 4. the slot's advisory lock, 5. the sync id's advisory lock
 (`lock_sync_id`), 6. `database_syncs` / `database_sync_claims` row,
 7. tombstone and row ledger.
@@ -151,10 +154,14 @@ The full per-path table is the module doc of
 - Fenced writes (a run's lease, a create's claim) check the fence after the
   batch's table locks, inside `PgCellStore`.
 - A finish answers an already promoted claim with two plain reads and no
-  lock; only a finish that may insert takes 1, 3, 4, 5, 6.
-- A permanent database delete holds 1 exclusively first; its cascade below
-  it runs in Postgres' order, safe because every other holder of 2 or 3
-  holds 1 first.
+  lock; only a finish that may insert takes 0, 1, 3, 4, 5, 6 (it reads the
+  tombstone without locking it).
+- Fenced writes take the writer's `"User"` row before the database.
+- A profile delete holds 0 exclusively first, a permanent database delete 1;
+  each cascade below runs in Postgres' order, safe because every other
+  holder of a lower level holds that one first.
+- A deadlock victim on a claim or finish is `CreateInterrupted` (409); only
+  a lock wait past `CLAIM_LOCK_WAIT` is `SlotBusy` (429).
 
 ## Related
 
