@@ -86,7 +86,11 @@ const releaseListeners = new Set<() => void>();
 let scheduled = false;
 let nativeHoldSyncing = false;
 
-/** Checks active calls/uploads/imports without executing unload side effects. */
+/**
+ * Whether work a reload would cut off or lose holds reloads (a call, a
+ * recording, an upload or import, unsaved edits), without running unload
+ * side effects.
+ */
 export function hasAutomaticReloadHolds(): boolean {
   return holds.size > 0;
 }
