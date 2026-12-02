@@ -901,7 +901,7 @@ impl AgentRepository for PgRepository {
                     AND ($4::text IS NULL OR item.user_id=$4) AND ($5::uuid IS NULL OR item.id>$5)
                 ORDER BY item.id LIMIT $6)
             )
-            SELECT item.metadata,item.user_id,item.grants,item.deleting,item.revision,item.totp_key_id,
+            SELECT item.metadata,item.user_id,item.grants,item.deleting,item.revision,item.totp_key_id,item.credential_use,
                 access.agent_user_id IS NOT NULL AS "has_access!",COALESCE(access.approved_by IS NOT NULL,FALSE) AS "approved!",
                 COALESCE(access.permission_revision,0) AS "permission_revision!",access.request_id AS "request_id?",
                 access.request_permission AS "request_permission?",access.request_status AS "request_status?",
@@ -930,6 +930,7 @@ impl AgentRepository for PgRepository {
                     stored.deleting,
                     stored.revision,
                     stored.totp_key_id,
+                    stored.credential_use,
                 )?;
                 let access = stored
                     .has_access
