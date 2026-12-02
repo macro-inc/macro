@@ -4,12 +4,16 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
+import type { RenewLeaseGeneration } from './renewLeaseGeneration';
 import type { RenewLeaseProxyId } from './renewLeaseProxyId';
 
 /**
- * The computer's renewal: the proxy it runs on, or none while direct.
+ * The computer's renewal: the proxy and generation it runs on, or none
+while direct.
  */
 export interface RenewLease {
+  /** The lease generation the browser runs on, or none. */
+  generation?: RenewLeaseGeneration;
   /** The proxy the browser runs on, or none. */
   proxyId?: RenewLeaseProxyId;
 }

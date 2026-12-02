@@ -12,7 +12,7 @@ import type { BrowserNetworkEventReasonProperty } from './browserNetworkEventRea
  * One change of an agent's browser network.
  */
 export interface BrowserNetworkEvent {
-  /** When. */
+  /** When, by the database's clock. */
   at: string;
   country?: BrowserNetworkEventCountry;
   /** Its id (v7), the cursor's tiebreak. */

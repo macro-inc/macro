@@ -37,6 +37,11 @@ export type AgentBrowserNetwork = {
      */
     country: ProxyCountry;
     /**
+     * The lease's generation, which the computer names with the proxy:
+     * a new lease or a new sign-in changes it.
+     */
+    generation: number;
+    /**
      * The browser's locale, the country's.
      */
     locale: string;
@@ -190,7 +195,7 @@ export type BrowserCountry = {
  */
 export type BrowserNetworkEvent = {
     /**
-     * When.
+     * When, by the database's clock.
      */
     at: string;
     country?: null | ProxyCountry;
@@ -1965,6 +1970,11 @@ export type ProxyCountry = 'AU' | 'BR' | 'CA' | 'DE' | 'ES' | 'FR' | 'GB' | 'IE'
  */
 export type ProxyFailed = {
     /**
+     * The lease generation it ran on; a report for an older one is
+     * ignored.
+     */
+    generation: number;
+    /**
      * The proxy the browser ran on.
      */
     proxyId: string;
@@ -2196,9 +2206,14 @@ export type ReleaseBody = {
 };
 
 /**
- * The computer's renewal: the proxy it runs on, or none while direct.
+ * The computer's renewal: the proxy and generation it runs on, or none
+ * while direct.
  */
 export type RenewLease = {
+    /**
+     * The lease generation the browser runs on, or none.
+     */
+    generation?: number | null;
     /**
      * The proxy the browser runs on, or none.
      */

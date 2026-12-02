@@ -18,6 +18,9 @@ addresses them. */
   bypass: string[];
   /** Where the exit is: the proxy's country. */
   country: ProxyCountry;
+  /** The lease's generation, which the computer names with the proxy:
+a new lease or a new sign-in changes it. */
+  generation: number;
   /** The browser's locale, the country's. */
   locale: string;
   mode: AgentBrowserNetworkOneOfMode;

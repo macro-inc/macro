@@ -1256,8 +1256,8 @@ async fn run_computer_agent_effects(
 }
 
 /// The pool's upkeep every [`BROWSER_PROXY_ROUND_INTERVAL`]; each round is
-/// its own span (`team_agents.browser_proxies.round`), and a failed one is
-/// logged and the next goes on.
+/// its own span (`team_agents.browser_proxies.round`), whose steps run even
+/// when an earlier one fails, each failure logged with its step.
 async fn run_browser_proxy_rounds(
     service: Arc<crate::api::context::BrowserProxyServiceType>,
     stop: CancellationToken,
@@ -1271,9 +1271,7 @@ async fn run_browser_proxy_rounds(
             () = stop.cancelled() => return,
             _ = interval.tick() => {}
         }
-        if let Err(error) = service.round(chrono::Utc::now()).await {
-            tracing::error!(error = ?error, "agent browser proxy round failed");
-        }
+        service.round().await;
     }
 }
 

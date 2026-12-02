@@ -274,6 +274,7 @@ export * from './quote';
 export * from './redeemGtmInviteLinkRequest';
 export * from './releaseBody';
 export * from './renewLease';
+export * from './renewLeaseGeneration';
 export * from './renewLeaseProxyId';
 export * from './resendFusionauthVerifyUserEmailRequest';
 export * from './savedAgentApiKey';

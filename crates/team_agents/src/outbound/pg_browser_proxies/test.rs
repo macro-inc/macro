@@ -1,4 +1,3 @@
-use chrono::{Duration, SubsecRound};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 use super::*;
@@ -122,6 +121,26 @@ async fn newest_events(
     .collect()
 }
 
+async fn generation(pool: &PgPool, proxy: Uuid) -> i64 {
+    sqlx::query_scalar!(
+        "SELECT generation FROM agent_browser_proxies WHERE id = $1",
+        proxy,
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn holder(pool: &PgPool, proxy: Uuid) -> Option<String> {
+    sqlx::query_scalar!(
+        "SELECT lease_agent_id FROM agent_browser_proxies WHERE id = $1",
+        proxy,
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
 async fn waiting_since(pool: &PgPool, agent: &str) -> Option<DateTime<Utc>> {
     sqlx::query_scalar!(
         "SELECT browser_proxy_waiting_since FROM team_agents WHERE user_id = $1",
@@ -136,45 +155,41 @@ async fn waiting_since(pool: &PgPool, agent: &str) -> Option<DateTime<Utc>> {
 async fn the_oldest_waiter_leases_first_and_the_rest_browse_directly_once(pool: PgPool) {
     insert_team_and_agents(&pool).await;
     let store = PgBrowserProxyStore::new(pool.clone());
-    store
-        .insert(&proxy(US_1, 8001, ProxyCountry::Us))
-        .await
-        .unwrap();
-    // Postgres keeps microseconds.
-    let start = Utc::now().trunc_subsecs(6);
-    store
-        .wait(&agent(BEN), start + Duration::seconds(1))
-        .await
-        .unwrap();
-    store.wait(&agent(ANN), start).await.unwrap();
-    // Waiting again keeps the place.
-    store
-        .wait(&agent(BEN), start + Duration::seconds(5))
-        .await
-        .unwrap();
+    // Ben gets in line before Ann; asking again keeps his place.
+    assert_eq!(store.settle(&agent(BEN)).await.unwrap(), None);
+    assert_eq!(store.settle(&agent(ANN)).await.unwrap(), None);
+    let bens_place = waiting_since(&pool, BEN).await;
+    assert_eq!(store.settle(&agent(BEN)).await.unwrap(), None);
+    assert_eq!(waiting_since(&pool, BEN).await, bens_place);
+    assert!(
+        store
+            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
 
-    let assigned = store
-        .assign_waiting(start + Duration::seconds(6), 10)
-        .await
-        .unwrap();
-    store
-        .assign_waiting(start + Duration::seconds(7), 10)
-        .await
-        .unwrap();
+    let assigned = store.assign_waiting().await.unwrap();
+    store.assign_waiting().await.unwrap();
 
-    assert_eq!(assigned, vec![(agent(ANN), US_1)]);
-    assert_eq!(store.lease_of(&agent(ANN)).await.unwrap().unwrap().id, US_1);
-    assert_eq!(waiting_since(&pool, ANN).await, None);
+    assert_eq!(assigned, vec![(agent(BEN), US_1)]);
     assert_eq!(
-        waiting_since(&pool, BEN).await,
-        Some(start + Duration::seconds(1))
+        store.lease_of(&agent(BEN)).await.unwrap().unwrap(),
+        ProxyAtGeneration {
+            proxy: proxy(US_1, 8001, ProxyCountry::Us),
+            generation: 1,
+        }
+    );
+    assert_eq!(waiting_since(&pool, BEN).await, None);
+    assert!(waiting_since(&pool, ANN).await.is_some());
+    assert_eq!(
+        newest_events(&pool, BEN).await,
+        vec![
+            ("leased".to_owned(), None, Some("US".to_owned())),
+            ("direct".to_owned(), Some("pool_empty".to_owned()), None),
+        ]
     );
     assert_eq!(
         newest_events(&pool, ANN).await,
-        vec![("leased".to_owned(), None, Some("US".to_owned()))]
-    );
-    assert_eq!(
-        newest_events(&pool, BEN).await,
         vec![("direct".to_owned(), Some("pool_empty".to_owned()), None)]
     );
     assert_eq!(
@@ -185,27 +200,15 @@ async fn the_oldest_waiter_leases_first_and_the_rest_browse_directly_once(pool: 
             bad: 0,
             lapsed: 0,
             waiting: 1,
+            waiting_asking: 1,
         }
     );
-    assert!(!store.has_free(ProxyCountry::Us).await.unwrap());
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_waiter_leases_in_its_country_then_its_last_proxy_then_any(pool: PgPool) {
     insert_team_and_agents(&pool).await;
     let store = PgBrowserProxyStore::new(pool.clone());
-    store
-        .insert(&proxy(US_1, 8001, ProxyCountry::Us))
-        .await
-        .unwrap();
-    store
-        .insert(&proxy(US_2, 8002, ProxyCountry::Us))
-        .await
-        .unwrap();
-    store
-        .insert(&proxy(GB_1, 8011, ProxyCountry::Gb))
-        .await
-        .unwrap();
     sqlx::query!(
         "UPDATE team_agents SET browser_proxy_country = 'GB' WHERE user_id = ANY($1)",
         &[ANN.to_owned(), CY.to_owned()],
@@ -221,208 +224,303 @@ async fn a_waiter_leases_in_its_country_then_its_last_proxy_then_any(pool: PgPoo
     .execute(&pool)
     .await
     .unwrap();
-    // Postgres keeps microseconds.
-    let start = Utc::now().trunc_subsecs(6);
-    store.wait(&agent(ANN), start).await.unwrap();
-    store
-        .wait(&agent(BEN), start + Duration::seconds(1))
-        .await
-        .unwrap();
-    store
-        .wait(&agent(CY), start + Duration::seconds(2))
-        .await
-        .unwrap();
+    for waiter in [ANN, BEN, CY] {
+        assert_eq!(store.settle(&agent(waiter)).await.unwrap(), None);
+    }
+    for (id, port, country) in [
+        (US_1, 8001, ProxyCountry::Us),
+        (US_2, 8002, ProxyCountry::Us),
+        (GB_1, 8011, ProxyCountry::Gb),
+    ] {
+        assert!(store.add(&proxy(id, port, country)).await.unwrap());
+    }
 
-    let assigned = store
-        .assign_waiting(start + Duration::seconds(3), 10)
-        .await
-        .unwrap();
+    let assigned = store.assign_waiting().await.unwrap();
 
     assert_eq!(
         assigned,
         vec![(agent(ANN), GB_1), (agent(BEN), US_2), (agent(CY), US_1)]
     );
     assert_eq!(
-        newest_events(&pool, CY).await,
+        newest_events(&pool, CY).await[0],
+        ("leased".to_owned(), None, Some("US".to_owned()))
+    );
+}
+
+/// Finding: a renewal that saw no lease could put an agent back in line
+/// after another request leased it a proxy, and the next assignment's
+/// unique violation rolled back everyone else's.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn concurrent_settles_for_one_agent_never_double_its_lease_or_undo_anothers(pool: PgPool) {
+    insert_team_and_agents(&pool).await;
+    let store = PgBrowserProxyStore::new(pool.clone());
+    assert!(
+        store
+            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .add(&proxy(US_2, 8002, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
+    let other = PgBrowserProxyStore::new(pool.clone());
+    let third = PgBrowserProxyStore::new(pool.clone());
+    let ann = agent(ANN);
+    let ben = agent(BEN);
+
+    let (first, second, bens) =
+        tokio::join!(store.settle(&ann), other.settle(&ann), third.settle(&ben),);
+    let first = first.unwrap().unwrap();
+    let second = second.unwrap().unwrap();
+    let bens = bens.unwrap().unwrap();
+
+    assert_eq!(first, second);
+    assert_ne!(first.proxy.id, bens.proxy.id);
+    assert_eq!(
+        store.lease_of(&agent(ANN)).await.unwrap(),
+        Some(first.clone())
+    );
+    assert_eq!(waiting_since(&pool, ANN).await, None);
+    assert_eq!(
+        newest_events(&pool, ANN).await,
         vec![("leased".to_owned(), None, Some("US".to_owned()))]
     );
-}
+    assert_eq!(store.counts().await.unwrap().leased, 2);
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn concurrent_assignments_never_share_a_proxy_or_double_an_agent(pool: PgPool) {
-    insert_team_and_agents(&pool).await;
-    let store = PgBrowserProxyStore::new(pool.clone());
-    store
-        .insert(&proxy(US_1, 8001, ProxyCountry::Us))
-        .await
-        .unwrap();
-    store
-        .insert(&proxy(US_2, 8002, ProxyCountry::Us))
-        .await
-        .unwrap();
-    store
-        .insert(&proxy(US_3, 8003, ProxyCountry::Us))
-        .await
-        .unwrap();
-    // Postgres keeps microseconds.
-    let start = Utc::now().trunc_subsecs(6);
-    store.wait(&agent(ANN), start).await.unwrap();
-    store
-        .wait(&agent(BEN), start + Duration::seconds(1))
-        .await
-        .unwrap();
-    store
-        .wait(&agent(CY), start + Duration::seconds(2))
-        .await
-        .unwrap();
-    store
-        .wait(&agent(DAN), start + Duration::seconds(3))
-        .await
-        .unwrap();
-    let other = PgBrowserProxyStore::new(pool.clone());
-
-    let (first, second) = tokio::join!(
-        store.assign_waiting(start + Duration::seconds(4), 2),
-        other.assign_waiting(start + Duration::seconds(4), 2),
-    );
-    let mut assigned = first.unwrap();
-    assigned.extend(second.unwrap());
-    // Whatever either call skipped, the next one serves.
-    assigned.extend(
-        store
-            .assign_waiting(start + Duration::seconds(5), 10)
-            .await
-            .unwrap(),
-    );
-
-    let mut proxies: Vec<Uuid> = assigned.iter().map(|(_, proxy)| *proxy).collect();
-    proxies.sort();
-    assert_eq!(proxies, vec![US_1, US_2, US_3]);
-    let mut agents: Vec<String> = assigned
-        .iter()
-        .map(|(agent, _)| agent.as_ref().to_owned())
-        .collect();
-    agents.sort();
-    agents.dedup();
-    assert_eq!(agents.len(), 3);
-    let leases = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "count!" FROM agent_browser_proxies WHERE lease_agent_id IS NOT NULL"#
+    // A lease on a proxy past its expiry ends before the agent is settled,
+    // so it gets in line and leases the free one without a conflict.
+    sqlx::query!(
+        "UPDATE agent_browser_proxies SET expires_at = now() WHERE id = $1",
+        first.proxy.id,
     )
-    .fetch_one(&pool)
+    .execute(&pool)
     .await
     .unwrap();
-    assert_eq!(leases, 3);
-    assert_eq!(store.counts().await.unwrap().waiting, 1);
+    sqlx::query!(
+        "UPDATE agent_browser_proxies SET lease_agent_id = NULL WHERE id = $1",
+        bens.proxy.id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (first, second) = tokio::join!(store.settle(&ann), other.settle(&ann));
+
+    assert_eq!(first.unwrap().unwrap().proxy.id, bens.proxy.id);
+    assert_eq!(second.unwrap().unwrap().proxy.id, bens.proxy.id);
+    assert_eq!(
+        newest_events(&pool, ANN).await[..2],
+        [
+            (
+                "moved".to_owned(),
+                Some("lapsed".to_owned()),
+                Some("US".to_owned())
+            ),
+            ("released".to_owned(), Some("lapsed".to_owned()), None),
+        ]
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_renewal_that_raced_the_stale_sweep_keeps_the_lease(pool: PgPool) {
+async fn concurrent_assigners_serve_the_line_strictly_oldest_first(pool: PgPool) {
     insert_team_and_agents(&pool).await;
     let store = PgBrowserProxyStore::new(pool.clone());
-    store
-        .insert(&proxy(US_1, 8001, ProxyCountry::Us))
-        .await
-        .unwrap();
-    // Postgres keeps microseconds.
-    let start = Utc::now().trunc_subsecs(6);
-    store.wait(&agent(ANN), start).await.unwrap();
-    store.assign_waiting(start, 10).await.unwrap();
-    let swept = store
-        .stale_leases(start + Duration::minutes(20))
-        .await
-        .unwrap();
+    for waiter in [ANN, BEN, CY, DAN] {
+        assert_eq!(store.settle(&agent(waiter)).await.unwrap(), None);
+    }
+    assert!(
+        store
+            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .add(&proxy(US_2, 8002, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
+    let other = PgBrowserProxyStore::new(pool.clone());
+
+    let (first, second) = tokio::join!(store.assign_waiting(), other.assign_waiting());
+    let mut assigned: Vec<String> = first
+        .unwrap()
+        .into_iter()
+        .chain(second.unwrap())
+        .map(|(agent, _)| agent.as_ref().to_owned())
+        .collect();
+    assigned.sort();
+
+    assert_eq!(assigned, vec![ANN.to_owned(), BEN.to_owned()]);
+    assert!(waiting_since(&pool, CY).await.is_some());
+    assert!(waiting_since(&pool, DAN).await.is_some());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_waiter_whose_computer_stopped_asking_keeps_its_place_but_isnt_served(pool: PgPool) {
+    insert_team_and_agents(&pool).await;
+    let store = PgBrowserProxyStore::new(pool.clone());
+    assert_eq!(store.settle(&agent(ANN)).await.unwrap(), None);
+    assert_eq!(store.settle(&agent(BEN)).await.unwrap(), None);
+    sqlx::query!(
+        r#"
+        UPDATE team_agents
+        SET browser_network_asked_at = now() - interval '20 minutes'
+        WHERE user_id = $1
+        "#,
+        ANN,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let anns_place = waiting_since(&pool, ANN).await;
+    assert_eq!(store.counts().await.unwrap().waiting_asking, 1);
+    assert!(
+        store
+            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
+
+    let assigned = store.assign_waiting().await.unwrap();
+
+    assert_eq!(assigned, vec![(agent(BEN), US_1)]);
+    assert_eq!(waiting_since(&pool, ANN).await, anns_place);
+
+    // Back and asking, she is first in line for the next proxy.
+    assert_eq!(store.settle(&agent(ANN)).await.unwrap(), None);
+    assert_eq!(waiting_since(&pool, ANN).await, anns_place);
+    assert!(
+        store
+            .add(&proxy(US_2, 8002, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
     assert_eq!(
-        swept,
-        vec![Lease {
-            agent: agent(ANN),
-            proxy_id: US_1,
-            renewed_at: sqlx::query_scalar!(
-                r#"SELECT lease_renewed_at AS "renewed!" FROM agent_browser_proxies WHERE id = $1"#,
-                US_1,
-            )
-            .fetch_one(&pool)
-            .await
-            .unwrap(),
-        }]
+        store.assign_waiting().await.unwrap(),
+        vec![(agent(ANN), US_2)]
     );
+}
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_new_sign_in_moves_the_generation_so_an_older_one_no_longer_matches(pool: PgPool) {
+    insert_team_and_agents(&pool).await;
+    let store = PgBrowserProxyStore::new(pool.clone());
     assert!(
         store
-            .renew(&agent(ANN), US_1, start + Duration::minutes(19))
+            .add(&proxy(US_1, 8001, ProxyCountry::Us))
             .await
             .unwrap()
     );
-    let ended = store
-        .release_stale(&swept[0], BrowserNetworkEventReason::Stale)
-        .await
-        .unwrap();
+    let leased = store.settle(&agent(ANN)).await.unwrap().unwrap();
+    let rotated = StoredProxy {
+        credentials: EncryptedProxyCredentials {
+            ciphertext: vec![9, 9],
+            kms_key_id: "arn:aws:kms:us-east-1:1:key/proxy".to_owned(),
+            encryption_version: 1,
+        },
+        ..proxy(US_1, 8001, ProxyCountry::Us)
+    };
 
-    assert!(!ended);
-    assert_eq!(store.lease_of(&agent(ANN)).await.unwrap().unwrap().id, US_1);
-    assert!(
-        store
-            .stale_leases(start + Duration::minutes(18))
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    assert!(store.replace(&rotated, leased.generation).await.unwrap());
+    // A second import that read the old generation loses.
+    assert!(!store.replace(&rotated, leased.generation).await.unwrap());
 
-    let swept = store
-        .stale_leases(start + Duration::minutes(40))
-        .await
-        .unwrap();
-    assert!(
-        store
-            .release_stale(&swept[0], BrowserNetworkEventReason::Stale)
-            .await
-            .unwrap()
-    );
-    assert_eq!(store.lease_of(&agent(ANN)).await.unwrap(), None);
-    assert!(
-        !store
-            .renew(&agent(ANN), US_1, start + Duration::minutes(41))
-            .await
-            .unwrap()
-    );
+    let renewed = store.settle(&agent(ANN)).await.unwrap().unwrap();
     assert_eq!(
-        newest_events(&pool, ANN).await[0],
-        ("released".to_owned(), Some("stale".to_owned()), None)
+        renewed,
+        ProxyAtGeneration {
+            proxy: rotated,
+            generation: leased.generation + 1,
+        }
     );
-    // A stale lease doesn't put the agent in line; its computer asks again.
-    assert_eq!(waiting_since(&pool, ANN).await, None);
+    assert_eq!(holder(&pool, US_1).await.as_deref(), Some(ANN));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_check_started_before_a_rotation_doesnt_count(pool: PgPool) {
+    insert_team_and_agents(&pool).await;
+    let store = PgBrowserProxyStore::new(pool.clone());
+    assert!(
+        store
+            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
+    let claimed = store.claim_due_checks(10).await.unwrap();
+    assert_eq!(claimed.len(), 1);
+    assert!(
+        store
+            .replace(&proxy(US_1, 8001, ProxyCountry::Gb), 0)
+            .await
+            .unwrap()
+    );
+
+    let recorded = store
+        .record_check(US_1, claimed[0].generation, false, true)
+        .await
+        .unwrap();
+
+    assert_eq!(recorded, CheckRecorded::Superseded);
+    assert_eq!(store.counts().await.unwrap().bad, 0);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn concurrent_claims_never_check_one_proxy_twice_an_interval(pool: PgPool) {
+    insert_team_and_agents(&pool).await;
+    let store = PgBrowserProxyStore::new(pool.clone());
+    for (id, port) in [(US_1, 8001), (US_2, 8002), (US_3, 8003)] {
+        assert!(store.add(&proxy(id, port, ProxyCountry::Us)).await.unwrap());
+    }
+    let other = PgBrowserProxyStore::new(pool.clone());
+
+    let (first, second) = tokio::join!(store.claim_due_checks(10), other.claim_due_checks(10));
+    let mut claimed: Vec<Uuid> = first
+        .unwrap()
+        .into_iter()
+        .chain(second.unwrap())
+        .map(|claimed| claimed.proxy.id)
+        .collect();
+    claimed.sort();
+
+    assert_eq!(claimed, vec![US_1, US_2, US_3]);
+    assert!(store.claim_due_checks(10).await.unwrap().is_empty());
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn the_third_failed_check_makes_a_proxy_bad_and_moves_its_agent(pool: PgPool) {
     insert_team_and_agents(&pool).await;
     let store = PgBrowserProxyStore::new(pool.clone());
-    store
-        .insert(&proxy(US_1, 8001, ProxyCountry::Us))
-        .await
-        .unwrap();
-    // Postgres keeps microseconds.
-    let start = Utc::now().trunc_subsecs(6);
-    store.wait(&agent(ANN), start).await.unwrap();
-    store.assign_waiting(start, 10).await.unwrap();
-
-    let checks = [
-        store.record_check(US_1, false, false, start).await.unwrap(),
-        store.record_check(US_1, true, false, start).await.unwrap(),
-        store.record_check(US_1, false, false, start).await.unwrap(),
-        store.record_check(US_1, false, false, start).await.unwrap(),
-    ];
-    assert_eq!(
-        checks,
-        [
-            CheckRecorded::Counted,
-            CheckRecorded::Counted,
-            CheckRecorded::Counted,
-            CheckRecorded::Counted,
-        ]
+    assert!(
+        store
+            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .await
+            .unwrap()
     );
-    let check_time = start + Duration::minutes(1);
+    let leased = store.settle(&agent(ANN)).await.unwrap().unwrap();
+
+    let mut checks = Vec::new();
+    for passed in [false, true, false, false] {
+        checks.push(
+            store
+                .record_check(US_1, leased.generation, passed, false)
+                .await
+                .unwrap(),
+        );
+    }
+    assert_eq!(checks, vec![CheckRecorded::Counted; 4]);
+    assert!(
+        store
+            .add(&proxy(US_2, 8002, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
+
     let bad = store
-        .record_check(US_1, false, false, check_time)
+        .record_check(US_1, leased.generation, false, false)
         .await
         .unwrap();
 
@@ -432,33 +530,9 @@ async fn the_third_failed_check_makes_a_proxy_bad_and_moves_its_agent(pool: PgPo
             released: Some(agent(ANN))
         }
     );
-    assert_eq!(store.lease_of(&agent(ANN)).await.unwrap(), None);
-    assert_eq!(waiting_since(&pool, ANN).await, Some(check_time));
-    assert!(
-        store
-            .due_for_check(start + Duration::hours(1), 10)
-            .await
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(
-        store.counts().await.unwrap(),
-        PoolCounts {
-            usable: 0,
-            leased: 0,
-            bad: 1,
-            lapsed: 0,
-            waiting: 1,
-        }
-    );
-
-    store
-        .insert(&proxy(US_2, 8002, ProxyCountry::Us))
-        .await
-        .unwrap();
-    let assigned = store.assign_waiting(Utc::now(), 10).await.unwrap();
-
-    assert_eq!(assigned, vec![(agent(ANN), US_2)]);
+    // The line was served in the same step.
+    assert_eq!(holder(&pool, US_2).await.as_deref(), Some(ANN));
+    assert_eq!(waiting_since(&pool, ANN).await, None);
     assert_eq!(
         newest_events(&pool, ANN).await,
         vec![
@@ -471,149 +545,263 @@ async fn the_third_failed_check_makes_a_proxy_bad_and_moves_its_agent(pool: PgPo
             ("leased".to_owned(), None, Some("US".to_owned())),
         ]
     );
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_conclusive_failed_check_makes_a_proxy_bad_at_once(pool: PgPool) {
-    insert_team_and_agents(&pool).await;
-    let store = PgBrowserProxyStore::new(pool.clone());
-    store
-        .insert(&proxy(US_1, 8001, ProxyCountry::Us))
-        .await
-        .unwrap();
-
-    let bad = store
-        .record_check(US_1, false, true, Utc::now())
-        .await
-        .unwrap();
-
-    assert_eq!(bad, CheckRecorded::MarkedBad { released: None });
-    assert_eq!(store.counts().await.unwrap().bad, 1);
-    assert!(!store.has_free(ProxyCountry::Us).await.unwrap());
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_proxy_past_its_expiry_lapses_and_its_agent_waits(pool: PgPool) {
-    insert_team_and_agents(&pool).await;
-    let store = PgBrowserProxyStore::new(pool.clone());
-    // Postgres keeps microseconds.
-    let start = Utc::now().trunc_subsecs(6);
-    store
-        .insert(&StoredProxy {
-            expires_at: Some(start + Duration::hours(1)),
-            ..proxy(US_1, 8001, ProxyCountry::Us)
-        })
-        .await
-        .unwrap();
-    store
-        .insert(&proxy(US_2, 8002, ProxyCountry::Us))
-        .await
-        .unwrap();
-    store.wait(&agent(ANN), start).await.unwrap();
-    assert_eq!(
-        store.assign_waiting(start, 10).await.unwrap(),
-        vec![(agent(ANN), US_1)]
-    );
-
-    assert_eq!(
-        store.lapse(start + Duration::minutes(59)).await.unwrap(),
-        (0, vec![])
-    );
-    let lapsed = store.lapse(start + Duration::hours(2)).await.unwrap();
-
-    assert_eq!(lapsed, (1, vec![agent(ANN)]));
-    assert_eq!(
-        waiting_since(&pool, ANN).await,
-        Some(start + Duration::hours(2))
-    );
-    assert_eq!(
-        newest_events(&pool, ANN).await[0],
-        ("released".to_owned(), Some("lapsed".to_owned()), None)
-    );
     assert_eq!(
         store.counts().await.unwrap(),
         PoolCounts {
             usable: 1,
-            leased: 0,
-            bad: 0,
-            lapsed: 1,
-            waiting: 1,
+            leased: 1,
+            bad: 1,
+            lapsed: 0,
+            waiting: 0,
+            waiting_asking: 0,
         }
-    );
-    assert_eq!(
-        store
-            .assign_waiting(start + Duration::hours(2), 10)
-            .await
-            .unwrap(),
-        vec![(agent(ANN), US_2)]
-    );
-    assert_eq!(
-        newest_events(&pool, ANN).await[0],
-        (
-            "moved".to_owned(),
-            Some("lapsed".to_owned()),
-            Some("US".to_owned())
-        )
     );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn replacing_a_proxy_keeps_its_lease_and_revives_a_bad_one(pool: PgPool) {
+async fn an_identical_reimport_revives_a_bad_proxy_once(pool: PgPool) {
     insert_team_and_agents(&pool).await;
     let store = PgBrowserProxyStore::new(pool.clone());
+    assert!(
+        store
+            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        store.record_check(US_1, 0, false, true).await.unwrap(),
+        CheckRecorded::MarkedBad { released: None }
+    );
+    let found = store.find("203.0.113.7", 8001).await.unwrap().unwrap();
+    assert_eq!(found.status, ProxyStatus::Bad);
+
+    assert!(store.revive(US_1, found.current.generation).await.unwrap());
+    assert!(!store.revive(US_1, found.current.generation).await.unwrap());
+
+    let found = store.find("203.0.113.7", 8001).await.unwrap().unwrap();
+    assert_eq!(found.status, ProxyStatus::Healthy);
+    assert_eq!(found.current.generation, 1);
+    assert_eq!(store.claim_due_checks(10).await.unwrap().len(), 1);
+    // The same host:port again adds nothing.
+    assert!(
+        !store
+            .add(&proxy(US_2, 8001, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn events_follow_the_database_clock_with_one_direct_per_wait(pool: PgPool) {
+    insert_team_and_agents(&pool).await;
+    let store = PgBrowserProxyStore::new(pool.clone());
+    for _ in 0..3 {
+        assert_eq!(store.settle(&agent(ANN)).await.unwrap(), None);
+    }
+    assert!(
+        store
+            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
+    let leased = store.settle(&agent(ANN)).await.unwrap().unwrap();
     store
-        .insert(&proxy(US_1, 8001, ProxyCountry::Us))
+        .record_check(US_1, leased.generation, false, true)
         .await
         .unwrap();
-    store
-        .insert(&proxy(US_2, 8002, ProxyCountry::Us))
-        .await
-        .unwrap();
-    // Postgres keeps microseconds.
-    let start = Utc::now().trunc_subsecs(6);
-    store.wait(&agent(ANN), start).await.unwrap();
-    store.assign_waiting(start, 1).await.unwrap();
-    store.record_check(US_2, false, true, start).await.unwrap();
-    let rotated = StoredProxy {
-        scheme: ProxyScheme::Socks5,
-        credentials: EncryptedProxyCredentials {
-            ciphertext: vec![9, 9],
-            kms_key_id: "arn:aws:kms:us-east-1:1:key/proxy".to_owned(),
-            encryption_version: 1,
-        },
-        ..proxy(US_1, 8001, ProxyCountry::Us)
+    assert_eq!(store.settle(&agent(ANN)).await.unwrap(), None);
+
+    let events = store.events(&agent(ANN), None, 10).await.unwrap();
+
+    assert_eq!(
+        events
+            .iter()
+            .map(|event| (event.kind, event.reason))
+            .collect::<Vec<_>>(),
+        vec![
+            (
+                BrowserNetworkEventKind::Direct,
+                Some(BrowserNetworkEventReason::PoolEmpty)
+            ),
+            (
+                BrowserNetworkEventKind::Released,
+                Some(BrowserNetworkEventReason::Bad)
+            ),
+            (BrowserNetworkEventKind::Leased, None),
+            (
+                BrowserNetworkEventKind::Direct,
+                Some(BrowserNetworkEventReason::PoolEmpty)
+            ),
+        ]
+    );
+    // Each was stamped by the database's clock as it was written, so time
+    // never runs backwards down the page.
+    assert!(events.windows(2).all(|pair| pair[0].at >= pair[1].at));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_renewal_that_raced_the_stale_sweep_keeps_the_lease(pool: PgPool) {
+    insert_team_and_agents(&pool).await;
+    let store = PgBrowserProxyStore::new(pool.clone());
+    assert!(
+        store
+            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
+    let leased = store.settle(&agent(ANN)).await.unwrap().unwrap();
+    let backdate = || {
+        sqlx::query!(
+            r#"
+            UPDATE agent_browser_proxies
+            SET lease_renewed_at = now() - interval '20 minutes'
+            WHERE id = $1
+            "#,
+            US_1,
+        )
+        .execute(&pool)
     };
-
-    store.replace(&rotated).await.unwrap();
-    store
-        .replace(&proxy(US_2, 8002, ProxyCountry::Gb))
-        .await
-        .unwrap();
-
-    assert_eq!(store.lease_of(&agent(ANN)).await.unwrap(), Some(rotated));
+    backdate().await.unwrap();
+    let swept = store.stale_leases().await.unwrap();
+    assert_eq!(swept.len(), 1);
     assert_eq!(
-        store.find("203.0.113.7", 8002).await.unwrap(),
-        Some(proxy(US_2, 8002, ProxyCountry::Gb))
+        (swept[0].proxy_id, swept[0].generation, swept[0].past_grace),
+        (US_1, leased.generation, false)
     );
-    assert!(store.has_free(ProxyCountry::Gb).await.unwrap());
-    assert_eq!(
-        store.counts().await.unwrap(),
-        PoolCounts {
-            usable: 2,
-            leased: 1,
-            bad: 0,
-            lapsed: 0,
-            waiting: 0,
-        }
+
+    // The computer renews between the sweep's read and its release.
+    store.settle(&agent(ANN)).await.unwrap();
+    assert!(
+        !store
+            .release_stale(&swept[0], BrowserNetworkEventReason::Stale)
+            .await
+            .unwrap()
     );
-    // Importing the same host:port again adds nothing.
-    store
-        .insert(&proxy(US_3, 8002, ProxyCountry::Us))
-        .await
-        .unwrap();
+    assert_eq!(holder(&pool, US_1).await.as_deref(), Some(ANN));
+    assert!(store.stale_leases().await.unwrap().is_empty());
+
+    backdate().await.unwrap();
+    let swept = store.stale_leases().await.unwrap();
+    assert!(
+        store
+            .release_stale(&swept[0], BrowserNetworkEventReason::Stale)
+            .await
+            .unwrap()
+    );
+    assert_eq!(store.lease_of(&agent(ANN)).await.unwrap(), None);
     assert_eq!(
-        store.find("203.0.113.7", 8002).await.unwrap().unwrap().id,
-        US_2
+        newest_events(&pool, ANN).await[0],
+        ("released".to_owned(), Some("stale".to_owned()), None)
+    );
+    // A stale lease doesn't put the agent in line; its computer asks again.
+    assert_eq!(waiting_since(&pool, ANN).await, None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_proxy_past_its_expiry_lapses_and_its_agent_moves(pool: PgPool) {
+    insert_team_and_agents(&pool).await;
+    let store = PgBrowserProxyStore::new(pool.clone());
+    assert!(
+        store
+            .add(&StoredProxy {
+                expires_at: Some(Utc::now() + chrono::Duration::hours(1)),
+                ..proxy(US_1, 8001, ProxyCountry::Us)
+            })
+            .await
+            .unwrap()
+    );
+    assert!(
+        store
+            .add(&proxy(US_2, 8002, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        store.settle(&agent(ANN)).await.unwrap().unwrap().proxy.id,
+        US_1
+    );
+    assert_eq!(store.lapse().await.unwrap(), 0);
+
+    sqlx::query!(
+        "UPDATE agent_browser_proxies SET expires_at = now() WHERE id = $1",
+        US_1,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(store.lapse().await.unwrap(), 1);
+
+    assert_eq!(holder(&pool, US_2).await.as_deref(), Some(ANN));
+    assert_eq!(
+        newest_events(&pool, ANN).await[..2],
+        [
+            (
+                "moved".to_owned(),
+                Some("lapsed".to_owned()),
+                Some("US".to_owned())
+            ),
+            ("released".to_owned(), Some("lapsed".to_owned()), None),
+        ]
+    );
+    assert_eq!(store.counts().await.unwrap().lapsed, 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agent_moves_to_a_free_proxy_in_its_country_in_one_step(pool: PgPool) {
+    insert_team_and_agents(&pool).await;
+    let store = PgBrowserProxyStore::new(pool.clone());
+    assert!(
+        store
+            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
+    store.settle(&agent(ANN)).await.unwrap();
+    sqlx::query!(
+        "UPDATE team_agents SET browser_proxy_country = 'GB' WHERE user_id = ANY($1)",
+        &[ANN.to_owned(), BEN.to_owned()],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Ben waits for Britain too, ahead of Ann's move.
+    assert_eq!(store.settle(&agent(BEN)).await.unwrap(), None);
+    assert!(
+        store
+            .add(&proxy(GB_1, 8011, ProxyCountry::Gb))
+            .await
+            .unwrap()
+    );
+
+    // The line is served first: Ben takes the British proxy, Ann stays.
+    assert_eq!(
+        store.settle(&agent(ANN)).await.unwrap().unwrap().proxy.id,
+        US_1
+    );
+    assert_eq!(holder(&pool, GB_1).await.as_deref(), Some(BEN));
+
+    sqlx::query!(
+        "UPDATE agent_browser_proxies SET lease_agent_id = NULL WHERE id = $1",
+        GB_1,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let moved = store.settle(&agent(ANN)).await.unwrap().unwrap();
+
+    assert_eq!(moved.proxy.id, GB_1);
+    assert_eq!(holder(&pool, US_1).await, None);
+    assert_eq!(generation(&pool, GB_1).await, moved.generation);
+    assert_eq!(
+        newest_events(&pool, ANN).await[..2],
+        [
+            (
+                "moved".to_owned(),
+                Some("country".to_owned()),
+                Some("GB".to_owned())
+            ),
+            ("released".to_owned(), Some("country".to_owned()), None),
+        ]
     );
 }
 
@@ -621,19 +809,20 @@ async fn replacing_a_proxy_keeps_its_lease_and_revives_a_bad_one(pool: PgPool) {
 async fn removing_a_teammate_ends_its_lease(pool: PgPool) {
     insert_team_and_agents(&pool).await;
     let store = PgBrowserProxyStore::new(pool.clone());
-    store
-        .insert(&proxy(US_1, 8001, ProxyCountry::Us))
-        .await
-        .unwrap();
-    store.wait(&agent(ANN), Utc::now()).await.unwrap();
-    store.assign_waiting(Utc::now(), 10).await.unwrap();
+    assert!(
+        store
+            .add(&proxy(US_1, 8001, ProxyCountry::Us))
+            .await
+            .unwrap()
+    );
+    store.settle(&agent(ANN)).await.unwrap();
 
     sqlx::query!("DELETE FROM team_agents WHERE user_id = $1", ANN)
         .execute(&pool)
         .await
         .unwrap();
 
-    assert!(store.has_free(ProxyCountry::Us).await.unwrap());
+    assert_eq!(holder(&pool, US_1).await, None);
     assert_eq!(store.counts().await.unwrap().leased, 0);
     assert!(newest_events(&pool, ANN).await.is_empty());
 }
@@ -642,75 +831,27 @@ async fn removing_a_teammate_ends_its_lease(pool: PgPool) {
 async fn events_page_newest_first_from_a_cursor(pool: PgPool) {
     insert_team_and_agents(&pool).await;
     let store = PgBrowserProxyStore::new(pool.clone());
-    store
-        .insert(&proxy(US_1, 8001, ProxyCountry::Us))
-        .await
-        .unwrap();
-    store
-        .insert(&proxy(GB_1, 8011, ProxyCountry::Gb))
-        .await
-        .unwrap();
-    store.wait(&agent(ANN), Utc::now()).await.unwrap();
-    store.assign_waiting(Utc::now(), 10).await.unwrap();
-    assert_eq!(
+    assert_eq!(store.settle(&agent(ANN)).await.unwrap(), None);
+    assert!(
         store
-            .release(&agent(ANN), BrowserNetworkEventReason::Country)
+            .add(&proxy(US_1, 8001, ProxyCountry::Us))
             .await
-            .unwrap(),
-        Some(US_1)
+            .unwrap()
     );
-    assert_eq!(
-        store
-            .release(&agent(ANN), BrowserNetworkEventReason::Country)
-            .await
-            .unwrap(),
-        None
-    );
-    sqlx::query!(
-        "UPDATE team_agents SET browser_proxy_country = 'GB' WHERE user_id = $1",
-        ANN,
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    store.wait(&agent(ANN), Utc::now()).await.unwrap();
-    store.assign_waiting(Utc::now(), 10).await.unwrap();
+    store.settle(&agent(ANN)).await.unwrap();
 
-    let first = store.events(&agent(ANN), None, 2).await.unwrap();
+    let first = store.events(&agent(ANN), None, 1).await.unwrap();
     let cursor = EventCursor {
-        at: first[1].at,
-        id: first[1].id,
+        at: first[0].at,
+        id: first[0].id,
     };
     let second = store.events(&agent(ANN), Some(cursor), 2).await.unwrap();
 
+    assert_eq!(first[0].kind, BrowserNetworkEventKind::Leased);
+    assert_eq!(first[0].country, Some(ProxyCountry::Us));
     assert_eq!(
-        first
-            .iter()
-            .map(|event| (event.kind, event.reason, event.country))
-            .collect::<Vec<_>>(),
-        vec![
-            (
-                BrowserNetworkEventKind::Moved,
-                Some(BrowserNetworkEventReason::Country),
-                Some(ProxyCountry::Gb)
-            ),
-            (
-                BrowserNetworkEventKind::Released,
-                Some(BrowserNetworkEventReason::Country),
-                None
-            ),
-        ]
-    );
-    assert_eq!(
-        second
-            .iter()
-            .map(|event| (event.kind, event.reason, event.country))
-            .collect::<Vec<_>>(),
-        vec![(
-            BrowserNetworkEventKind::Leased,
-            None,
-            Some(ProxyCountry::Us)
-        )]
+        second.iter().map(|event| event.kind).collect::<Vec<_>>(),
+        vec![BrowserNetworkEventKind::Direct]
     );
     assert!(store.events(&agent(BEN), None, 2).await.unwrap().is_empty());
 }

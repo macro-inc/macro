@@ -6,12 +6,14 @@
 // are their contract (see crates/team_agents/AGENTS.md):
 //
 // - `agent browser proxy pool exhausted`, error level, from the pool's round:
-//   teammates are waiting for a proxy or none is free; waiting teammates'
-//   browsers run directly from their computers until one frees up. Fields:
-//   `waiting`, `free`, `bound`, `total`.
+//   after serving the line, teammates whose computers are asking still wait
+//   for a proxy, so their browsers run directly from their computers until
+//   one frees up. A waiter whose computer stopped asking isn't counted.
+//   Fields: `waiting`, `waiting_asking`, `free`, `leased`, `usable`.
 // - `agent browser proxy pool running low`, warn level, from the round: at
-//   least 80% of usable proxies are leased. Fields: `waiting`, `free`,
-//   `bound`, `total`.
+//   least 80% of usable proxies are leased, or none is free while nobody
+//   waits yet. Fields: `waiting`, `waiting_asking`, `free`, `leased`,
+//   `usable`.
 // - `agent browser proxy marked bad`, warn level: a proxy failed Macro's
 //   checks and left the pool; its teammate moved to another proxy, or to
 //   direct if none was free. Fields: `proxy_id`.
@@ -30,9 +32,9 @@ for (const environment of ['dev', 'prod'] as const) {
       name: `[${environment.toUpperCase()}] Agent browser proxies: pool exhausted`,
       type: 'log alert',
       query: `logs("service:authentication-service status:error \\"agent browser proxy pool exhausted\\" ${env}").index("*").rollup("count").last("15m") > 0`,
-      message: `The residential proxy pool has teammates waiting, or no proxy free. Waiting teammates' browsers run directly from their computers' datacenter addresses (their Activity says 'Browsing directly: no residential IP free') until a proxy frees up or the pool is refilled; then they move to a residential IP at a quiet point.
+      message: `The residential proxy pool has no proxy free for teammates whose computers are asking for one. Those teammates' browsers are not down: they run directly from their computers' datacenter addresses (their Activity says 'Browsing directly: no residential IP free') until a proxy frees up or the pool is refilled; then they move to a residential IP at a quiet point.
 
-The log's waiting, free, bound and total fields show how short the pool is. ${RUNBOOK}
+The log's waiting_asking, free, leased and usable fields show how short the pool is. ${RUNBOOK}
 
 ${notify({ pages: environment === 'prod', environment })}`,
       monitorThresholds: { critical: '0' },
@@ -54,9 +56,9 @@ ${notify({ pages: environment === 'prod', environment })}`,
       name: `[${environment.toUpperCase()}] Agent browser proxies: pool running low`,
       type: 'log alert',
       query: `logs("service:authentication-service status:warn \\"agent browser proxy pool running low\\" ${env}").index("*").rollup("count").last("1h") > 0`,
-      message: `At least 80% of the residential proxies are leased to agent teammates. When the rest are taken, further teammates' browsers run directly from their computers until a proxy frees up.
+      message: `At least 80% of the residential proxies are leased to agent teammates, or none is free though no teammate waits yet. When the rest are taken, further teammates' browsers run directly from their computers (not down) until a proxy frees up.
 
-The log's waiting, free, bound and total fields show what is left. ${RUNBOOK}
+The log's free, leased and usable fields show what is left. ${RUNBOOK}
 
 ${notify({ pages: false, environment })}`,
       monitorThresholds: { critical: '0' },
@@ -76,7 +78,7 @@ ${notify({ pages: false, environment })}`,
       name: `[${environment.toUpperCase()}] Agent browser proxies: {{proxy_id.name}} marked bad`,
       type: 'log alert',
       query: `logs("service:authentication-service status:warn \\"agent browser proxy marked bad\\" ${env}").index("*").rollup("count").by("@proxy_id").last("1h") > 0`,
-      message: `Residential proxy {{proxy_id.name}} failed Macro's checks and was taken out of the pool, so the pool is one proxy smaller. Its teammate moved to another proxy, or runs directly if none was free. A provider that rotated its password: import the list again to revive it.
+      message: `Residential proxy {{proxy_id.name}} failed Macro's checks and was taken out of the pool, so the pool is one proxy smaller. Its teammate moved to another proxy, or runs directly if none was free. A provider that rotated its password, or fixed the proxy: import the list again to revive it.
 
 Check the proxy with its provider; replace it if it stays bad. ${RUNBOOK}
 

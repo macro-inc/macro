@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, scheme, host, port, country, credentials_ciphertext, kms_key_id,\n                   encryption_version, expires_at\n            FROM agent_browser_proxies\n            WHERE status = 'healthy'\n              AND (expires_at IS NULL OR expires_at > now())\n              AND (last_checked_at IS NULL OR last_checked_at < $1)\n            ORDER BY last_checked_at NULLS FIRST, id\n            LIMIT $2\n            ",
+  "query": "\n            SELECT id, scheme, host, port, country, credentials_ciphertext, kms_key_id,\n                   encryption_version, expires_at, generation\n            FROM agent_browser_proxies\n            WHERE lease_agent_id = $1\n              AND status = 'healthy'\n              AND (expires_at IS NULL OR expires_at > now())\n            ",
   "describe": {
     "columns": [
       {
@@ -47,12 +47,16 @@
         "ordinal": 8,
         "name": "expires_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "generation",
+        "type_info": "Int8"
       }
     ],
     "parameters": {
       "Left": [
-        "Timestamptz",
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
@@ -64,8 +68,9 @@
       false,
       false,
       false,
-      true
+      true,
+      false
     ]
   },
-  "hash": "6f120d276301520ec54418b4dc566ab300b2391ccb5908a31bbf7b5229936e54"
+  "hash": "c3b207efb02b209bd2f700db6a9842d38df52806b79bc14112e860f70eef7994"
 }

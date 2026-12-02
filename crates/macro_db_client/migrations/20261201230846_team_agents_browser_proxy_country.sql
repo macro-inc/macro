@@ -14,6 +14,10 @@ ALTER TABLE public.team_agents
     -- When the agent got in line for a proxy; NULL when it isn't waiting.
     -- Waiters are served oldest first and browse directly meanwhile.
     ADD COLUMN browser_proxy_waiting_since TIMESTAMPTZ,
+    -- When the agent's computer last read or renewed its browser network. A
+    -- waiter is served only while its computer asks; one that stopped keeps
+    -- its place in line.
+    ADD COLUMN browser_network_asked_at TIMESTAMPTZ,
     -- The proxy the agent leased last, which it prefers when it leases again
     -- so it keeps its exit IP. A hint, not a reference: no foreign key.
     ADD COLUMN browser_last_proxy_id UUID;
@@ -56,7 +60,12 @@ CREATE TABLE public.agent_browser_proxies (
     -- The agent's computer renews every few minutes; a lease it stops
     -- renewing ends.
     lease_renewed_at TIMESTAMPTZ,
+    -- Bumped on every new lease and every change of sign-in, country or
+    -- expiry: a computer's renewal or failure report for an older one no
+    -- longer applies, nor does a check started before it.
+    generation BIGINT NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- The host is stored lowercase, so one endpoint has one row.
     UNIQUE (host, port)
 );
 

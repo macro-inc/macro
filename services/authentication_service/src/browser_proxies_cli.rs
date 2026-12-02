@@ -40,8 +40,10 @@ pub struct ProxyCli {
 enum ProxyCommand {
     /// Add or update proxies from a provider's list: one
     /// `host:port:username:password` per line. A proxy already in the pool
-    /// (by host and port) gets the list's sign-in, country and expiry, and
-    /// is healthy again. Waiting agents are served afterwards.
+    /// (by host, lowercased, and port) gets the list's sign-in, country and
+    /// expiry, and is healthy again; a bad one listed unchanged is revived.
+    /// A list naming one host:port twice with different sign-ins is
+    /// refused. Waiting agents are served afterwards.
     Import {
         /// The list. Read, never printed.
         file: PathBuf,
@@ -57,8 +59,9 @@ enum ProxyCommand {
     },
     /// The pool's counts.
     Status,
-    /// Lease free proxies to waiting agents now, rather than at the
-    /// service's next round.
+    /// Serve the whole waiting line now, rather than at the service's next
+    /// round: until no proxy is free or no waiter whose computer is asking
+    /// is left.
     Drain,
 }
 
@@ -171,32 +174,32 @@ async fn run(cli: ProxyCli) -> anyhow::Result<()> {
             let expires_at = expires.map(expiry).transpose()?;
             let proxies = parse_proxy_list(&list, country, scheme, expires_at)?;
             let read = proxies.len();
-            let report = service.import(proxies, Utc::now()).await?;
+            let report = service.import(proxies).await?;
             println!(
-                "read {read}: added {}, rotated {}, unchanged {}; {} waiting agents served",
-                report.added, report.rotated, report.unchanged, report.assigned
+                "read {read}: added {}, rotated {}, revived {}, unchanged {}; {} waiting agents served",
+                report.added, report.rotated, report.revived, report.unchanged, report.assigned
             );
         }
         ProxyCommand::Status => {
             let counts = service.counts().await?;
             println!(
-                "usable {} (leased {}, free {}), bad {}, lapsed {}, waiting {}",
+                "usable {} (leased {}, free {}), bad {}, lapsed {}, waiting {} ({} asking)",
                 counts.usable,
                 counts.leased,
                 counts.free(),
                 counts.bad,
                 counts.lapsed,
-                counts.waiting
+                counts.waiting,
+                counts.waiting_asking
             );
         }
         ProxyCommand::Drain => {
-            // An import of nothing serves the line and nothing else.
-            let report = service.import(Vec::new(), Utc::now()).await?;
+            let assigned = service.drain().await?;
             let counts = service.counts().await?;
             println!(
-                "{} waiting agents served; {} still waiting, {} free",
-                report.assigned,
+                "{assigned} waiting agents served; {} still waiting ({} asking), {} free",
                 counts.waiting,
+                counts.waiting_asking,
                 counts.free()
             );
         }

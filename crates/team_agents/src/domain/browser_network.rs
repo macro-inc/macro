@@ -222,6 +222,9 @@ pub enum AgentBrowserNetwork {
         /// reports it failing.
         #[cfg_attr(feature = "inbound", schema(value_type = String))]
         proxy_id: Uuid,
+        /// The lease's generation, which the computer names with the proxy:
+        /// a new lease or a new sign-in changes it.
+        generation: i64,
         /// Where the exit is: the proxy's country.
         country: ProxyCountry,
         /// The browser's IANA time zone, the country's.
@@ -247,17 +250,19 @@ pub enum AgentBrowserNetwork {
 #[serde(rename_all = "camelCase")]
 #[strum(serialize_all = "snake_case")]
 pub enum LeaseRenewal {
-    /// The agent still leases the proxy it named; renewed.
+    /// The agent still leases the proxy and generation it named; renewed.
     Kept,
-    /// The agent now leases another proxy (its own went bad, moved to its
-    /// country, or one freed up while it browsed directly): read the network
-    /// again and restart the browser on it.
+    /// The agent now leases another proxy, or the same one at another
+    /// generation (its own went bad, it moved to its country, one freed up
+    /// while it browsed directly, or the sign-in was replaced): read the
+    /// network again and restart the browser on it.
     Changed,
     /// The agent leases no proxy: direct until one frees up.
     None,
 }
 
-/// The computer's renewal: the proxy it runs on, or none while direct.
+/// The computer's renewal: the proxy and generation it runs on, or none
+/// while direct.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
@@ -265,6 +270,8 @@ pub struct RenewLease {
     /// The proxy the browser runs on, or none.
     #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
     pub proxy_id: Option<Uuid>,
+    /// The lease generation the browser runs on, or none.
+    pub generation: Option<i64>,
 }
 
 /// The renewal's answer.
@@ -284,6 +291,9 @@ pub struct ProxyFailed {
     /// The proxy the browser ran on.
     #[cfg_attr(feature = "inbound", schema(value_type = String))]
     pub proxy_id: Uuid,
+    /// The lease generation it ran on; a report for an older one is
+    /// ignored.
+    pub generation: i64,
 }
 
 /// The distinct hosts of `addresses`' URL values, sorted.

@@ -132,8 +132,9 @@ where
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(network)).into_response())
 }
 
-/// The computer renews the lease its browser runs on, every few minutes
-/// while it runs, or asks, browsing directly, whether a proxy freed up.
+/// The computer renews the lease its browser runs on (the proxy and its
+/// generation), every few minutes while it runs, or asks, browsing directly,
+/// whether a proxy freed up. `kept` only when both match the agent's lease;
 /// `changed` means read the network again and restart the browser on it.
 #[utoipa::path(
     post,
@@ -168,9 +169,10 @@ where
     ))
 }
 
-/// The computer reports its proxy failing. Macro checks it at once; a
-/// failed check makes it bad and moves the agent to another proxy, which
-/// its next renewal sees.
+/// The computer reports its proxy failing, at the generation it ran on.
+/// Macro checks it at once; a failed check makes it bad and moves the agent
+/// to another proxy, which its next renewal sees. A report for a lease the
+/// agent no longer holds is ignored.
 #[utoipa::path(
     post,
     tag = "team-agents",

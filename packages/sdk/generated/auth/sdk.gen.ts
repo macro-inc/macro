@@ -1131,9 +1131,10 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * The computer reports its proxy failing. Macro checks it at once; a
-     * failed check makes it bad and moves the agent to another proxy, which
-     * its next renewal sees.
+     * The computer reports its proxy failing, at the generation it ran on.
+     * Macro checks it at once; a failed check makes it bad and moves the agent
+     * to another proxy, which its next renewal sees. A report for a lease the
+     * agent no longer holds is ignored.
      */
     public reportOwnTeamAgentBrowserProxyFailed<ThrowOnError extends boolean = false>(options: Options<ReportOwnTeamAgentBrowserProxyFailedData, ThrowOnError>): RequestResult<ReportOwnTeamAgentBrowserProxyFailedResponses, ReportOwnTeamAgentBrowserProxyFailedErrors, ThrowOnError> {
         return (options.client ?? this.client).post<ReportOwnTeamAgentBrowserProxyFailedResponses, ReportOwnTeamAgentBrowserProxyFailedErrors, ThrowOnError>({
@@ -1147,8 +1148,9 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * The computer renews the lease its browser runs on, every few minutes
-     * while it runs, or asks, browsing directly, whether a proxy freed up.
+     * The computer renews the lease its browser runs on (the proxy and its
+     * generation), every few minutes while it runs, or asks, browsing directly,
+     * whether a proxy freed up. `kept` only when both match the agent's lease;
      * `changed` means read the network again and restart the browser on it.
      */
     public renewOwnTeamAgentBrowserProxy<ThrowOnError extends boolean = false>(options: Options<RenewOwnTeamAgentBrowserProxyData, ThrowOnError>): RequestResult<RenewOwnTeamAgentBrowserProxyResponses, RenewOwnTeamAgentBrowserProxyErrors, ThrowOnError> {

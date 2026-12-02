@@ -9,34 +9,46 @@
 //! when the proxy goes bad or lapses. The lease is the agent's, not its
 //! computer's: a computer enrolled again or moved to another host keeps it. An
 //! agent with no lease waits in line, oldest first; until a proxy frees up
-//! its browser runs directly, in plain sight. Every change of lease is a
-//! span and a log line, and the pool's counts are gauges.
+//! its browser runs directly, in plain sight. Every lease carries its
+//! proxy's generation, so a computer, a check or an import acting on an
+//! older one is told or ignored. Every change of lease is a span and a log
+//! line, and the pool's counts are gauges.
 
 use std::future::Future;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::Duration;
 use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt, MemberTeamRole};
+use futures::StreamExt;
 use macro_user_id::user_id::MacroUserIdStr;
 use opentelemetry::global;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::browser_network::{
-    AgentBrowserNetwork, DirectReason, LeaseRenewal, LeaseRenewed, ProxyCountry, ProxyFailed,
-    ProxyScheme, ProxySecret, ProxyUpstream, RenewLease, bypass_hosts,
+    AgentBrowserNetwork, DirectReason, LeaseRenewal, LeaseRenewed, ProxyFailed, ProxyUpstream,
+    RenewLease, bypass_hosts,
 };
-use super::models::{ComputerState, TeamAgentError};
+use super::models::{ComputerState, TeamAgentError, TeamAgentRecord};
 use super::ports::{Computers, EnrollmentEnvironment, TeamAgentRepository};
 
 mod list;
+mod models;
+mod ports;
 pub use list::{ProxyListError, parse_proxy_list};
+pub use models::{
+    BrowserNetworkEvent, BrowserNetworkEventKind, BrowserNetworkEventReason, BrowserNetworkEvents,
+    CheckRecorded, EncryptedProxyCredentials, EventCursor, ExistingProxy, ImportReport,
+    ImportedProxy, PoolCounts, ProxyAtGeneration, ProxyCredentials, ProxyStatus, RoundReport,
+    StaleLease, StoredProxy,
+};
+pub use ports::{BrowserProxyStore, ProxyCredentialsCipher, ProxyProber};
 
 #[cfg(test)]
 mod test;
 
 /// A lease not renewed for this long, on a computer that isn't asleep or
-/// stopped, ends: its browser crashed or its computer is gone. The computer
-/// renews every 5 minutes.
+/// stopped, ends: its browser crashed or its computer is gone. A waiter
+/// whose computer hasn't asked for this long keeps its place but isn't
+/// served. The computer renews every 5 minutes.
 pub const LEASE_STALE_AFTER: Duration = Duration::minutes(15);
 
 /// A computer asleep or stopped keeps its lease this long after its last
@@ -53,381 +65,17 @@ pub const BAD_AFTER_FAILURES: i16 = 3;
 /// The share of the pool leased at which the pool is running low.
 pub const LOW_WATER: f64 = 0.8;
 
-/// Most waiting agents one assignment serves.
-const ASSIGN_LIMIT: u16 = 256;
-
 /// Most events one page holds.
 pub const MAX_EVENTS_PAGE: u16 = 100;
 
 /// Most proxies one round checks.
 const CHECK_LIMIT: u16 = 50;
 
-/// A proxy's sign-in, decrypted.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProxyCredentials {
-    /// The username.
-    pub username: ProxySecret,
-    /// The password.
-    pub password: ProxySecret,
-}
+/// Checks one round runs at once; each is bounded in time by the prober.
+const CHECK_CONCURRENCY: usize = 8;
 
-/// A proxy's sign-in as stored: KMS ciphertext bound to the proxy's id.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EncryptedProxyCredentials {
-    /// The KMS ciphertext of `username:password`.
-    pub ciphertext: Vec<u8>,
-    /// The KMS key that encrypted it.
-    pub kms_key_id: String,
-    /// The scheme that produced it.
-    pub encryption_version: i16,
-}
-
-/// A proxy as the pool stores it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StoredProxy {
-    /// Its id.
-    pub id: Uuid,
-    /// How to talk to it.
-    pub scheme: ProxyScheme,
-    /// Its host.
-    pub host: String,
-    /// Its port.
-    pub port: u16,
-    /// Where its exit IP is.
-    pub country: ProxyCountry,
-    /// Its sign-in.
-    pub credentials: EncryptedProxyCredentials,
-    /// When the provider stops serving it, if it said.
-    pub expires_at: Option<DateTime<Utc>>,
-}
-
-/// A proxy read from a provider's list, to import.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ImportedProxy {
-    /// How to talk to it.
-    pub scheme: ProxyScheme,
-    /// Its host.
-    pub host: String,
-    /// Its port.
-    pub port: u16,
-    /// Where its exit IP is.
-    pub country: ProxyCountry,
-    /// Its sign-in.
-    pub credentials: ProxyCredentials,
-    /// When the provider stops serving it, if it said.
-    pub expires_at: Option<DateTime<Utc>>,
-}
-
-/// What importing a list did.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct ImportReport {
-    /// New proxies.
-    pub added: u32,
-    /// Proxies already in the pool whose sign-in, country or expiry changed
-    /// (a rotated password); they are healthy again.
-    pub rotated: u32,
-    /// Proxies already in the pool, unchanged.
-    pub unchanged: u32,
-    /// Waiting agents that got a proxy afterwards.
-    pub assigned: u32,
-}
-
-/// What happened to an agent's browser network, for its Activity.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
-)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "snake_case")]
-#[strum(serialize_all = "snake_case")]
-pub enum BrowserNetworkEventKind {
-    /// It leased a proxy: residential from now, exiting in `country`.
-    Leased,
-    /// It leased another proxy right after losing one (`reason`: its proxy
-    /// went bad or lapsed, or it moved to its own country).
-    Moved,
-    /// Its lease ended (see the reason); it reads again or waits.
-    Released,
-    /// No proxy was free: its browser runs directly until one frees up.
-    Direct,
-}
-
-/// Why an agent's browser network changed.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::EnumString,
-)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "snake_case")]
-#[strum(serialize_all = "snake_case")]
-pub enum BrowserNetworkEventReason {
-    /// The pool had no healthy proxy free.
-    PoolEmpty,
-    /// Moved to a proxy in the agent's own country.
-    Country,
-    /// Its proxy failed Macro's checks.
-    Bad,
-    /// Its proxy passed the provider's expiry.
-    Lapsed,
-    /// Its computer stopped renewing while not asleep (crashed, or gone).
-    Stale,
-    /// Its computer stayed asleep or stopped past [`PAUSED_GRACE`].
-    PausedGrace,
-}
-
-/// One change of an agent's browser network.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct BrowserNetworkEvent {
-    /// Its id (v7), the cursor's tiebreak.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
-    pub id: Uuid,
-    /// When.
-    pub at: DateTime<Utc>,
-    /// What.
-    pub kind: BrowserNetworkEventKind,
-    /// Why, when it says more than the kind.
-    pub reason: Option<BrowserNetworkEventReason>,
-    /// The exit country, for a lease.
-    pub country: Option<ProxyCountry>,
-}
-
-/// Where a page of events continues: before this event.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct EventCursor {
-    /// The last event's time.
-    pub at: DateTime<Utc>,
-    /// The last event's id.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
-    pub id: Uuid,
-}
-
-/// A page of an agent's browser network events, newest first.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct BrowserNetworkEvents {
-    /// The events.
-    pub entries: Vec<BrowserNetworkEvent>,
-    /// Where the next page starts, when there may be one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub next_cursor: Option<EventCursor>,
-}
-
-/// A lease the pool holds.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Lease {
-    /// The agent holding it.
-    pub agent: MacroUserIdStr<'static>,
-    /// The proxy.
-    pub proxy_id: Uuid,
-    /// When its computer last renewed it.
-    pub renewed_at: DateTime<Utc>,
-}
-
-/// What a proxy check changed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CheckRecorded {
-    /// Passed, or failed fewer than [`BAD_AFTER_FAILURES`] times in a row.
-    Counted,
-    /// The proxy is bad now; the agent that leased it, if any, lost the
-    /// lease and waits for another.
-    MarkedBad {
-        /// The agent that leased it.
-        released: Option<MacroUserIdStr<'static>>,
-    },
-}
-
-/// The pool's counts.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct PoolCounts {
-    /// Healthy, unlapsed proxies.
-    pub usable: u32,
-    /// Of those, leased.
-    pub leased: u32,
-    /// Bad proxies.
-    pub bad: u32,
-    /// Proxies past their provider's expiry.
-    pub lapsed: u32,
-    /// Agents waiting for a proxy, browsing directly meanwhile.
-    pub waiting: u32,
-}
-
-impl PoolCounts {
-    /// Usable proxies nobody leases.
-    pub fn free(&self) -> u32 {
-        self.usable.saturating_sub(self.leased)
-    }
-}
-
-/// What one round of the pool did.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct RoundReport {
-    /// Proxies that lapsed.
-    pub lapsed: u32,
-    /// Leases that ended for want of renewal.
-    pub expired: u32,
-    /// Proxies checked.
-    pub checked: u32,
-    /// Proxies that went bad.
-    pub marked_bad: u32,
-    /// Waiting agents that got a proxy.
-    pub assigned: u32,
-    /// The pool afterwards.
-    pub counts: PoolCounts,
-}
-
-/// The pool's storage. Every change of a lease writes a
-/// [`BrowserNetworkEvent`] for its agent in the same transaction: a lease
-/// taken (`leased` with its country, or `moved` with the reason when the
-/// agent's previous lease ended for `bad`, `lapsed` or `country` with no
-/// lease in between), one ended (`released`, with why), and an agent put in
-/// line (`direct`, `pool_empty`) when it wasn't already.
-pub trait BrowserProxyStore: Send + Sync + 'static {
-    /// Storage failure.
-    type Err: std::error::Error + Send + Sync + 'static;
-
-    /// The healthy, unlapsed proxy `agent` leases, if any.
-    fn lease_of(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<Option<StoredProxy>, Self::Err>> + Send;
-
-    /// Renew `agent`'s lease on `proxy_id`; false if it doesn't hold it.
-    fn renew(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-        proxy_id: Uuid,
-        now: DateTime<Utc>,
-    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
-
-    /// Put `agent` in line for a proxy, keeping its place if it already is.
-    fn wait(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-        now: DateTime<Utc>,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
-
-    /// Lease free proxies to waiting agents, oldest first, at most `limit`:
-    /// each gets a healthy, unlapsed proxy in its country if one is free,
-    /// preferring the last one it held, else any free one. Agents and
-    /// proxies another assignment holds are skipped (`SKIP LOCKED`), so two
-    /// never lease one proxy. Returns who got which.
-    fn assign_waiting(
-        &self,
-        now: DateTime<Utc>,
-        limit: u16,
-    ) -> impl Future<Output = Result<Vec<(MacroUserIdStr<'static>, Uuid)>, Self::Err>> + Send;
-
-    /// End `agent`'s lease for `reason`, keeping the proxy as its last one.
-    /// Returns the proxy it held.
-    fn release(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-        reason: BrowserNetworkEventReason,
-    ) -> impl Future<Output = Result<Option<Uuid>, Self::Err>> + Send;
-
-    /// Whether a healthy, unlapsed proxy in `country` is free.
-    fn has_free(
-        &self,
-        country: ProxyCountry,
-    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
-
-    /// Leases last renewed before `renewed_before`.
-    fn stale_leases(
-        &self,
-        renewed_before: DateTime<Utc>,
-    ) -> impl Future<Output = Result<Vec<Lease>, Self::Err>> + Send;
-
-    /// End the lease for `reason` if it is still `lease` (renewed no later
-    /// than then), so a renewal that raced the sweep keeps it. True if it
-    /// ended.
-    fn release_stale(
-        &self,
-        lease: &Lease,
-        reason: BrowserNetworkEventReason,
-    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
-
-    /// The proxy at `host:port`, whatever its status.
-    fn find(
-        &self,
-        host: &str,
-        port: u16,
-    ) -> impl Future<Output = Result<Option<StoredProxy>, Self::Err>> + Send;
-
-    /// Add a proxy.
-    fn insert(&self, proxy: &StoredProxy) -> impl Future<Output = Result<(), Self::Err>> + Send;
-
-    /// Replace a proxy's sign-in, country and expiry, and make it healthy
-    /// again with no failures counted. Its lease stays.
-    fn replace(&self, proxy: &StoredProxy) -> impl Future<Output = Result<(), Self::Err>> + Send;
-
-    /// Healthy, unlapsed proxies last checked before `checked_before` (or
-    /// never), at most `limit`.
-    fn due_for_check(
-        &self,
-        checked_before: DateTime<Utc>,
-        limit: u16,
-    ) -> impl Future<Output = Result<Vec<StoredProxy>, Self::Err>> + Send;
-
-    /// Record a check of `proxy_id`: a pass clears its failures; a failure
-    /// counts one, and the [`BAD_AFTER_FAILURES`]th in a row (or any, with
-    /// `conclusive`) makes it bad, ends its lease and puts that agent in
-    /// line.
-    fn record_check(
-        &self,
-        proxy_id: Uuid,
-        passed: bool,
-        conclusive: bool,
-        now: DateTime<Utc>,
-    ) -> impl Future<Output = Result<CheckRecorded, Self::Err>> + Send;
-
-    /// Mark healthy proxies past their expiry lapsed, ending their leases and
-    /// putting those agents in line. Returns the agents that lost a lease,
-    /// and how many proxies lapsed.
-    fn lapse(
-        &self,
-        now: DateTime<Utc>,
-    ) -> impl Future<Output = Result<(u32, Vec<MacroUserIdStr<'static>>), Self::Err>> + Send;
-
-    /// The pool's counts.
-    fn counts(&self) -> impl Future<Output = Result<PoolCounts, Self::Err>> + Send;
-
-    /// `agent`'s events, newest first, before `before`, at most `limit`.
-    fn events(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-        before: Option<EventCursor>,
-        limit: u16,
-    ) -> impl Future<Output = Result<Vec<BrowserNetworkEvent>, Self::Err>> + Send;
-}
-
-/// Encrypts and decrypts proxies' sign-ins, each bound to its proxy.
-pub trait ProxyCredentialsCipher: Send + Sync + 'static {
-    /// KMS or encoding failure; says nothing of the plaintext.
-    type Err: std::error::Error + Send + Sync + 'static;
-
-    /// Encrypt `credentials` for `proxy_id`.
-    fn encrypt(
-        &self,
-        proxy_id: Uuid,
-        credentials: &ProxyCredentials,
-    ) -> impl Future<Output = Result<EncryptedProxyCredentials, Self::Err>> + Send;
-
-    /// Decrypt `proxy_id`'s sign-in.
-    fn decrypt(
-        &self,
-        proxy_id: Uuid,
-        encrypted: &EncryptedProxyCredentials,
-    ) -> impl Future<Output = Result<ProxyCredentials, Self::Err>> + Send;
-}
-
-/// Checks a proxy from Macro's side.
-pub trait ProxyProber: Send + Sync + 'static {
-    /// Whether a tunnel through `upstream` reaches Macro's gateway.
-    fn passes(&self, upstream: &ProxyUpstream) -> impl Future<Output = bool> + Send;
-}
+/// Times one proxy's import is tried when another change to it wins.
+const IMPORT_ATTEMPTS: u8 = 3;
 
 /// The pool, for agents' computers and for operators.
 pub trait BrowserProxyService: Send + Sync + 'static {
@@ -449,7 +97,8 @@ pub trait BrowserProxyService: Send + Sync + 'static {
 
     /// The computer reports its proxy failing: Macro checks it at once, and
     /// a failed check makes it bad and moves the agent to another proxy. The
-    /// agent alone can't make a proxy bad.
+    /// agent alone can't make a proxy bad, and a report for a lease it no
+    /// longer holds (another proxy or generation) is ignored.
     fn report_failed(
         &self,
         receipt: EntityAccessReceipt<MemberTeamRole>,
@@ -460,15 +109,15 @@ pub trait BrowserProxyService: Send + Sync + 'static {
     fn import(
         &self,
         proxies: Vec<ImportedProxy>,
-        now: DateTime<Utc>,
     ) -> impl Future<Output = Result<ImportReport, TeamAgentError>> + Send;
 
+    /// Serve the whole line now. How many got a proxy.
+    fn drain(&self) -> impl Future<Output = Result<u32, TeamAgentError>> + Send;
+
     /// One round of upkeep: lapse expired proxies, end unrenewed leases,
-    /// check proxies, serve the line, and report the pool.
-    fn round(
-        &self,
-        now: DateTime<Utc>,
-    ) -> impl Future<Output = Result<RoundReport, TeamAgentError>> + Send;
+    /// check proxies, serve the line, and report the pool. Each step runs
+    /// even when an earlier one failed; failures are logged and counted.
+    fn round(&self) -> impl Future<Output = RoundReport> + Send;
 
     /// The pool's counts.
     fn counts(&self) -> impl Future<Output = Result<PoolCounts, TeamAgentError>> + Send;
@@ -518,6 +167,19 @@ impl<Store, Cipher, Prober, Agents, Computer, Env>
     }
 }
 
+/// What importing one proxy did.
+enum Imported {
+    Added,
+    Rotated,
+    Revived,
+    Unchanged,
+}
+
+/// Another change to a proxy kept winning over the import's.
+#[derive(Debug, thiserror::Error)]
+#[error("a proxy kept changing during its import; import the list again")]
+struct ImportContended;
+
 fn caller(
     receipt: &EntityAccessReceipt<MemberTeamRole>,
 ) -> Result<(MacroUserIdStr<'static>, Uuid), TeamAgentError> {
@@ -533,8 +195,16 @@ fn telemetry_id(agent: &MacroUserIdStr<'_>) -> String {
     agent_credentials::telemetry_id(agent.as_ref())
 }
 
+fn count(items: usize) -> u32 {
+    u32::try_from(items).unwrap_or(u32::MAX)
+}
+
 /// Gauge the pool (`agent_browser_proxy.*`) and say when it runs out or
 /// low: the monitors in `infra/stacks/monitoring` read these lines.
+/// Exhausted means agents whose computers are asking browse directly for
+/// want of a proxy (the line was just served, so none is free for them);
+/// running low means most of the pool is leased, or none is free though
+/// nobody waits yet.
 fn report_pool(counts: PoolCounts) {
     let meter = global::meter("team_agents");
     for (name, value) in [
@@ -544,28 +214,37 @@ fn report_pool(counts: PoolCounts) {
         ("agent_browser_proxy.bad", counts.bad),
         ("agent_browser_proxy.lapsed", counts.lapsed),
         ("agent_browser_proxy.waiting", counts.waiting),
+        ("agent_browser_proxy.waiting_asking", counts.waiting_asking),
     ] {
         meter.u64_gauge(name).build().record(u64::from(value), &[]);
     }
 
-    let fields = (counts.waiting, counts.free(), counts.leased, counts.usable);
-    if counts.waiting > 0 || counts.free() == 0 {
+    let mostly_leased = f64::from(counts.leased) >= LOW_WATER * f64::from(counts.usable);
+    if counts.waiting_asking > 0 {
         tracing::error!(
-            waiting = fields.0,
-            free = fields.1,
-            bound = fields.2,
-            total = fields.3,
+            waiting = counts.waiting,
+            waiting_asking = counts.waiting_asking,
+            free = counts.free(),
+            leased = counts.leased,
+            usable = counts.usable,
             "agent browser proxy pool exhausted"
         );
-    } else if f64::from(counts.leased) >= LOW_WATER * f64::from(counts.usable) {
+    } else if mostly_leased || counts.free() == 0 {
         tracing::warn!(
-            waiting = fields.0,
-            free = fields.1,
-            bound = fields.2,
-            total = fields.3,
+            waiting = counts.waiting,
+            waiting_asking = counts.waiting_asking,
+            free = counts.free(),
+            leased = counts.leased,
+            usable = counts.usable,
             "agent browser proxy pool running low"
         );
     }
+}
+
+/// Log a round's failed step or item and count it; the round goes on.
+fn round_failed(report: &mut RoundReport, step: &'static str, error: &TeamAgentError) {
+    report.errors += 1;
+    tracing::error!(step, error = ?error, "agent browser proxy round step failed");
 }
 
 impl<Store, Cipher, Prober, Agents, Computer, Env>
@@ -578,20 +257,18 @@ where
     Computer: Computers,
     Env: EnrollmentEnvironment,
 {
-    /// The agent's preferred country, checking it is an agent of `team`.
-    async fn preferred_country(
+    /// The agent's record, checking it is an agent of `team`.
+    async fn agent_of_team(
         &self,
         agent: &MacroUserIdStr<'_>,
         team: Uuid,
-    ) -> Result<ProxyCountry, TeamAgentError> {
-        let record = self
-            .agents
+    ) -> Result<TeamAgentRecord, TeamAgentError> {
+        self.agents
             .get(agent)
             .await
             .map_err(TeamAgentError::internal)?
             .filter(|record| record.team_id == team)
-            .ok_or(TeamAgentError::NotFound)?;
-        Ok(record.browser_country)
+            .ok_or(TeamAgentError::NotFound)
     }
 
     async fn upstream(&self, proxy: &StoredProxy) -> Result<ProxyUpstream, TeamAgentError> {
@@ -609,10 +286,10 @@ where
         })
     }
 
-    async fn assign(&self, now: DateTime<Utc>) -> Result<u32, TeamAgentError> {
+    async fn assign(&self) -> Result<u32, TeamAgentError> {
         let assigned = self
             .store
-            .assign_waiting(now, ASSIGN_LIMIT)
+            .assign_waiting()
             .await
             .map_err(TeamAgentError::internal)?;
         for (agent, proxy_id) in &assigned {
@@ -622,59 +299,193 @@ where
                 "agent browser proxy leased"
             );
         }
-        Ok(u32::try_from(assigned.len()).unwrap_or(u32::MAX))
+        Ok(count(assigned.len()))
     }
 
-    /// The agent's lease, after moving it to its preferred country when it
-    /// runs elsewhere and a proxy there is free, and after taking one in
-    /// line when it has none.
-    async fn settle_lease(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-        preferred: ProxyCountry,
-        now: DateTime<Utc>,
-    ) -> Result<Option<StoredProxy>, TeamAgentError> {
-        let lease = self
-            .store
-            .lease_of(agent)
-            .await
-            .map_err(TeamAgentError::internal)?;
-
-        if let Some(proxy) = &lease {
-            let elsewhere = proxy.country != preferred;
-            if !elsewhere {
-                return Ok(lease);
-            }
-            let free_there = self
+    /// Add `imported`, or bring the proxy at its `host:port` up to date.
+    /// Each write is conditional on what was read, so a concurrent import
+    /// or lease change makes it read again.
+    async fn import_one(&self, imported: &ImportedProxy) -> Result<Imported, TeamAgentError> {
+        for _ in 0..IMPORT_ATTEMPTS {
+            let existing = self
                 .store
-                .has_free(preferred)
+                .find(&imported.host, imported.port)
                 .await
                 .map_err(TeamAgentError::internal)?;
-            if !free_there {
-                return Ok(lease);
-            }
-            self.store
-                .release(agent, BrowserNetworkEventReason::Country)
-                .await
-                .map_err(TeamAgentError::internal)?;
-            tracing::info!(
-                agent_user_id = %telemetry_id(agent),
-                proxy_id = %proxy.id,
-                from = %proxy.country,
-                to = %preferred,
-                "agent browser proxy released for the agent's country"
-            );
-        }
 
-        self.store
-            .wait(agent, now)
+            let Some(existing) = existing else {
+                let id = Uuid::now_v7();
+                let credentials = self
+                    .cipher
+                    .encrypt(id, &imported.credentials)
+                    .await
+                    .map_err(TeamAgentError::internal)?;
+                let added = self
+                    .store
+                    .add(&StoredProxy {
+                        id,
+                        scheme: imported.scheme,
+                        host: imported.host.clone(),
+                        port: imported.port,
+                        country: imported.country,
+                        credentials,
+                        expires_at: imported.expires_at,
+                    })
+                    .await
+                    .map_err(TeamAgentError::internal)?;
+                if added {
+                    return Ok(Imported::Added);
+                }
+                continue;
+            };
+
+            let ExistingProxy { current, status } = existing;
+            // Ciphertexts differ every time, so compare the plaintext.
+            let stored_credentials = self
+                .cipher
+                .decrypt(current.proxy.id, &current.proxy.credentials)
+                .await
+                .map_err(TeamAgentError::internal)?;
+            let same = stored_credentials == imported.credentials
+                && current.proxy.scheme == imported.scheme
+                && current.proxy.country == imported.country
+                && current.proxy.expires_at == imported.expires_at;
+
+            if same && status != ProxyStatus::Bad {
+                return Ok(Imported::Unchanged);
+            }
+
+            // Listing a bad proxy again as it is means the operator vouches
+            // for it: healthy again, and checked like any other.
+            if same {
+                let revived = self
+                    .store
+                    .revive(current.proxy.id, current.generation)
+                    .await
+                    .map_err(TeamAgentError::internal)?;
+                if revived {
+                    return Ok(Imported::Revived);
+                }
+                continue;
+            }
+
+            let credentials = self
+                .cipher
+                .encrypt(current.proxy.id, &imported.credentials)
+                .await
+                .map_err(TeamAgentError::internal)?;
+            let replaced = self
+                .store
+                .replace(
+                    &StoredProxy {
+                        id: current.proxy.id,
+                        scheme: imported.scheme,
+                        host: current.proxy.host,
+                        port: current.proxy.port,
+                        country: imported.country,
+                        credentials,
+                        expires_at: imported.expires_at,
+                    },
+                    current.generation,
+                )
+                .await
+                .map_err(TeamAgentError::internal)?;
+            if replaced {
+                return Ok(Imported::Rotated);
+            }
+        }
+        Err(TeamAgentError::internal(ImportContended))
+    }
+
+    /// End leases their computers stopped renewing, unless the computer is
+    /// asleep or stopped and within the grace window. One agent's failure
+    /// is counted and the rest go on.
+    async fn end_stale_leases(&self, report: &mut RoundReport) -> Result<(), TeamAgentError> {
+        let leases = self
+            .store
+            .stale_leases()
             .await
             .map_err(TeamAgentError::internal)?;
-        self.assign(now).await?;
-        self.store
-            .lease_of(agent)
+
+        for lease in leases {
+            let paused = match self.paused(&lease.agent).await {
+                Ok(paused) => paused,
+                Err(error) => {
+                    round_failed(report, "stale_lease", &error);
+                    continue;
+                }
+            };
+            if paused && !lease.past_grace {
+                continue;
+            }
+
+            let reason = if paused {
+                BrowserNetworkEventReason::PausedGrace
+            } else {
+                BrowserNetworkEventReason::Stale
+            };
+            match self.store.release_stale(&lease, reason).await {
+                Ok(true) => {
+                    report.expired += 1;
+                    tracing::info!(
+                        agent_user_id = %telemetry_id(&lease.agent),
+                        proxy_id = %lease.proxy_id,
+                        paused,
+                        "agent browser proxy lease expired"
+                    );
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    round_failed(report, "stale_lease", &TeamAgentError::internal(error));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Check one claimed proxy and record the result.
+    async fn check(&self, claimed: ProxyAtGeneration) -> Result<CheckRecorded, TeamAgentError> {
+        let passed = self
+            .prober
+            .passes(&self.upstream(&claimed.proxy).await?)
+            .await;
+        let recorded = self
+            .store
+            .record_check(claimed.proxy.id, claimed.generation, passed, false)
             .await
-            .map_err(TeamAgentError::internal)
+            .map_err(TeamAgentError::internal)?;
+        if let CheckRecorded::MarkedBad { .. } = recorded {
+            tracing::warn!(proxy_id = %claimed.proxy.id, "agent browser proxy marked bad");
+        }
+        Ok(recorded)
+    }
+
+    /// Check the proxies due, a few at a time.
+    async fn run_checks(&self, report: &mut RoundReport) -> Result<(), TeamAgentError> {
+        let claimed = self
+            .store
+            .claim_due_checks(CHECK_LIMIT)
+            .await
+            .map_err(TeamAgentError::internal)?;
+
+        let results: Vec<_> = futures::stream::iter(claimed)
+            .map(|proxy| self.check(proxy))
+            .buffer_unordered(CHECK_CONCURRENCY)
+            .collect()
+            .await;
+
+        for result in results {
+            match result {
+                Ok(CheckRecorded::Counted) => report.checked += 1,
+                Ok(CheckRecorded::MarkedBad { .. }) => {
+                    report.checked += 1;
+                    report.marked_bad += 1;
+                }
+                Ok(CheckRecorded::Superseded) => {}
+                Err(error) => round_failed(report, "check", &error),
+            }
+        }
+        Ok(())
     }
 }
 
@@ -695,6 +506,7 @@ where
             agent_user_id = tracing::field::Empty,
             browser_network = tracing::field::Empty,
             proxy_id = tracing::field::Empty,
+            generation = tracing::field::Empty,
             browser_proxy_country = tracing::field::Empty,
         ),
         err
@@ -706,10 +518,14 @@ where
         let (agent, team) = caller(&receipt)?;
         let span = tracing::Span::current();
         span.record("agent_user_id", telemetry_id(&agent));
-        let preferred = self.preferred_country(&agent, team).await?;
-        let now = Utc::now();
+        self.agent_of_team(&agent, team).await?;
 
-        let Some(proxy) = self.settle_lease(&agent, preferred, now).await? else {
+        let lease = self
+            .store
+            .settle(&agent)
+            .await
+            .map_err(TeamAgentError::internal)?;
+        let Some(ProxyAtGeneration { proxy, generation }) = lease else {
             span.record("browser_network", "direct");
             tracing::warn!(
                 agent_user_id = %telemetry_id(&agent),
@@ -720,12 +536,9 @@ where
             });
         };
 
-        self.store
-            .renew(&agent, proxy.id, now)
-            .await
-            .map_err(TeamAgentError::internal)?;
         span.record("browser_network", "residential");
         span.record("proxy_id", tracing::field::display(proxy.id));
+        span.record("generation", generation);
         span.record(
             "browser_proxy_country",
             tracing::field::display(proxy.country),
@@ -733,6 +546,7 @@ where
         let addresses = self.environment.environment()?;
         Ok(AgentBrowserNetwork::Residential {
             proxy_id: proxy.id,
+            generation,
             country: proxy.country,
             time_zone: proxy.country.time_zone().to_owned(),
             locale: proxy.country.locale().to_owned(),
@@ -747,6 +561,7 @@ where
         fields(
             agent_user_id = tracing::field::Empty,
             proxy_id = ?renewal.proxy_id,
+            generation = ?renewal.generation,
             lease = tracing::field::Empty,
         ),
         err
@@ -759,24 +574,26 @@ where
         let (agent, team) = caller(&receipt)?;
         let span = tracing::Span::current();
         span.record("agent_user_id", telemetry_id(&agent));
-        let preferred = self.preferred_country(&agent, team).await?;
-        let now = Utc::now();
+        self.agent_of_team(&agent, team).await?;
 
-        let lease = self.settle_lease(&agent, preferred, now).await?;
+        // Settling renews whatever lease the agent ends up with: a computer
+        // still on an older lease, or direct while it waits for a quiet
+        // moment to switch, is alive, so the wait never loses the new one.
+        let lease = self
+            .store
+            .settle(&agent)
+            .await
+            .map_err(TeamAgentError::internal)?;
 
-        // A computer still on another proxy, or direct while it waits for
-        // a quiet moment to switch, is alive: its new lease is renewed too,
-        // so the wait never loses it.
-        if let Some(proxy) = &lease {
-            self.store
-                .renew(&agent, proxy.id, now)
-                .await
-                .map_err(TeamAgentError::internal)?;
-        }
-        let renewed = match (lease, renewal.proxy_id) {
-            (Some(proxy), Some(running)) if proxy.id == running => LeaseRenewal::Kept,
-            (Some(_), _) => LeaseRenewal::Changed,
-            (None, _) => LeaseRenewal::None,
+        let renewed = match lease {
+            Some(current)
+                if renewal.proxy_id == Some(current.proxy.id)
+                    && renewal.generation == Some(current.generation) =>
+            {
+                LeaseRenewal::Kept
+            }
+            Some(_) => LeaseRenewal::Changed,
+            None => LeaseRenewal::None,
         };
         span.record("lease", tracing::field::display(renewed));
         if renewed != LeaseRenewal::Kept {
@@ -792,7 +609,12 @@ where
     #[tracing::instrument(
         name = "team_agents.browser_network.failed",
         skip_all,
-        fields(agent_user_id = tracing::field::Empty, proxy_id = %failed.proxy_id, passed = tracing::field::Empty),
+        fields(
+            agent_user_id = tracing::field::Empty,
+            proxy_id = %failed.proxy_id,
+            generation = failed.generation,
+            passed = tracing::field::Empty,
+        ),
         err
     )]
     async fn report_failed(
@@ -803,107 +625,54 @@ where
         let (agent, team) = caller(&receipt)?;
         let span = tracing::Span::current();
         span.record("agent_user_id", telemetry_id(&agent));
-        self.preferred_country(&agent, team).await?;
+        self.agent_of_team(&agent, team).await?;
 
-        // Only the agent's own proxy, and only Macro's own check decides.
-        let Some(proxy) = self
+        // Only the agent's own current lease, and only Macro's own check
+        // decides; the check counts only if the lease is unchanged when it
+        // is recorded.
+        let Some(lease) = self
             .store
             .lease_of(&agent)
             .await
             .map_err(TeamAgentError::internal)?
-            .filter(|proxy| proxy.id == failed.proxy_id)
+            .filter(|lease| {
+                lease.proxy.id == failed.proxy_id && lease.generation == failed.generation
+            })
         else {
             return Ok(());
         };
-        let passed = self.prober.passes(&self.upstream(&proxy).await?).await;
+        let passed = self
+            .prober
+            .passes(&self.upstream(&lease.proxy).await?)
+            .await;
         span.record("passed", passed);
-        let now = Utc::now();
         let recorded = self
             .store
-            .record_check(proxy.id, passed, true, now)
+            .record_check(lease.proxy.id, lease.generation, passed, true)
             .await
             .map_err(TeamAgentError::internal)?;
         if let CheckRecorded::MarkedBad { .. } = recorded {
-            tracing::warn!(proxy_id = %proxy.id, "agent browser proxy marked bad");
-            self.assign(now).await?;
+            tracing::warn!(proxy_id = %lease.proxy.id, "agent browser proxy marked bad");
         }
         Ok(())
     }
 
     #[tracing::instrument(name = "team_agents.browser_proxies.import", skip_all, fields(proxies = proxies.len()), err)]
-    async fn import(
-        &self,
-        proxies: Vec<ImportedProxy>,
-        now: DateTime<Utc>,
-    ) -> Result<ImportReport, TeamAgentError> {
+    async fn import(&self, proxies: Vec<ImportedProxy>) -> Result<ImportReport, TeamAgentError> {
         let mut report = ImportReport::default();
-        for imported in proxies {
-            let existing = self
-                .store
-                .find(&imported.host, imported.port)
-                .await
-                .map_err(TeamAgentError::internal)?;
-
-            let Some(existing) = existing else {
-                let id = Uuid::now_v7();
-                let credentials = self
-                    .cipher
-                    .encrypt(id, &imported.credentials)
-                    .await
-                    .map_err(TeamAgentError::internal)?;
-                self.store
-                    .insert(&StoredProxy {
-                        id,
-                        scheme: imported.scheme,
-                        host: imported.host,
-                        port: imported.port,
-                        country: imported.country,
-                        credentials,
-                        expires_at: imported.expires_at,
-                    })
-                    .await
-                    .map_err(TeamAgentError::internal)?;
-                report.added += 1;
-                continue;
-            };
-
-            // Ciphertexts differ every time, so compare the plaintext.
-            let current = self
-                .cipher
-                .decrypt(existing.id, &existing.credentials)
-                .await
-                .map_err(TeamAgentError::internal)?;
-            let same = current == imported.credentials
-                && existing.scheme == imported.scheme
-                && existing.country == imported.country
-                && existing.expires_at == imported.expires_at;
-            if same {
-                report.unchanged += 1;
-                continue;
+        for imported in &proxies {
+            match self.import_one(imported).await? {
+                Imported::Added => report.added += 1,
+                Imported::Rotated => report.rotated += 1,
+                Imported::Revived => report.revived += 1,
+                Imported::Unchanged => report.unchanged += 1,
             }
-            let credentials = self
-                .cipher
-                .encrypt(existing.id, &imported.credentials)
-                .await
-                .map_err(TeamAgentError::internal)?;
-            self.store
-                .replace(&StoredProxy {
-                    id: existing.id,
-                    scheme: imported.scheme,
-                    host: existing.host,
-                    port: existing.port,
-                    country: imported.country,
-                    credentials,
-                    expires_at: imported.expires_at,
-                })
-                .await
-                .map_err(TeamAgentError::internal)?;
-            report.rotated += 1;
         }
-        report.assigned = self.assign(now).await?;
+        report.assigned = self.assign().await?;
         tracing::info!(
             added = report.added,
             rotated = report.rotated,
+            revived = report.revived,
             unchanged = report.unchanged,
             assigned = report.assigned,
             "agent browser proxies imported"
@@ -911,83 +680,45 @@ where
         Ok(report)
     }
 
+    #[tracing::instrument(name = "team_agents.browser_proxies.drain", skip_all, err)]
+    async fn drain(&self) -> Result<u32, TeamAgentError> {
+        self.assign().await
+    }
+
     #[tracing::instrument(
         name = "team_agents.browser_proxies.round",
         skip_all,
-        fields(lapsed, expired, checked, marked_bad, assigned, waiting),
-        err
+        fields(lapsed, expired, checked, marked_bad, assigned, waiting, errors)
     )]
-    async fn round(&self, now: DateTime<Utc>) -> Result<RoundReport, TeamAgentError> {
+    async fn round(&self) -> RoundReport {
         let mut report = RoundReport::default();
 
-        let (lapsed, _) = self
-            .store
-            .lapse(now)
-            .await
-            .map_err(TeamAgentError::internal)?;
-        report.lapsed = lapsed;
-
-        // A lease past its renewal ends, unless its computer is asleep or
-        // stopped and within the grace window.
-        for lease in self
-            .store
-            .stale_leases(now - LEASE_STALE_AFTER)
-            .await
-            .map_err(TeamAgentError::internal)?
-        {
-            let paused = self.paused(&lease.agent).await?;
-            let within_grace = lease.renewed_at > now - PAUSED_GRACE;
-            if paused && within_grace {
-                continue;
+        match self.store.lapse().await {
+            Ok(lapsed) => report.lapsed = lapsed,
+            Err(error) => round_failed(&mut report, "lapse", &TeamAgentError::internal(error)),
+        }
+        if let Err(error) = self.end_stale_leases(&mut report).await {
+            round_failed(&mut report, "stale_leases", &error);
+        }
+        if let Err(error) = self.run_checks(&mut report).await {
+            round_failed(&mut report, "checks", &error);
+        }
+        match self.assign().await {
+            Ok(assigned) => report.assigned = assigned,
+            Err(error) => round_failed(&mut report, "assign", &error),
+        }
+        match self.store.counts().await {
+            Ok(counts) => {
+                report.counts = counts;
+                report_pool(counts);
             }
-            let reason = if paused {
-                BrowserNetworkEventReason::PausedGrace
-            } else {
-                BrowserNetworkEventReason::Stale
-            };
-            let ended = self
-                .store
-                .release_stale(&lease, reason)
-                .await
-                .map_err(TeamAgentError::internal)?;
-            if ended {
-                report.expired += 1;
-                tracing::info!(
-                    agent_user_id = %telemetry_id(&lease.agent),
-                    proxy_id = %lease.proxy_id,
-                    paused,
-                    "agent browser proxy lease expired"
-                );
-            }
+            Err(error) => round_failed(&mut report, "counts", &TeamAgentError::internal(error)),
         }
 
-        for proxy in self
-            .store
-            .due_for_check(now - CHECK_EVERY, CHECK_LIMIT)
-            .await
-            .map_err(TeamAgentError::internal)?
-        {
-            let passed = self.prober.passes(&self.upstream(&proxy).await?).await;
-            report.checked += 1;
-            let recorded = self
-                .store
-                .record_check(proxy.id, passed, false, now)
-                .await
-                .map_err(TeamAgentError::internal)?;
-            if let CheckRecorded::MarkedBad { .. } = recorded {
-                report.marked_bad += 1;
-                tracing::warn!(proxy_id = %proxy.id, "agent browser proxy marked bad");
-            }
-        }
-
-        report.assigned = self.assign(now).await?;
-        report.counts = self
-            .store
-            .counts()
-            .await
-            .map_err(TeamAgentError::internal)?;
-        report_pool(report.counts);
-
+        global::meter("team_agents")
+            .u64_counter("agent_browser_proxy.rounds")
+            .build()
+            .add(1, &[]);
         let span = tracing::Span::current();
         span.record("lapsed", report.lapsed);
         span.record("expired", report.expired);
@@ -995,7 +726,8 @@ where
         span.record("marked_bad", report.marked_bad);
         span.record("assigned", report.assigned);
         span.record("waiting", report.counts.waiting);
-        Ok(report)
+        span.record("errors", report.errors);
+        report
     }
 
     async fn counts(&self) -> Result<PoolCounts, TeamAgentError> {
@@ -1017,7 +749,7 @@ where
     ) -> Result<BrowserNetworkEvents, TeamAgentError> {
         let team =
             Uuid::parse_str(&receipt.entity().entity_id).map_err(TeamAgentError::internal)?;
-        self.preferred_country(agent, team).await?;
+        self.agent_of_team(agent, team).await?;
         let limit = limit.clamp(1, MAX_EVENTS_PAGE);
         let entries = self
             .store

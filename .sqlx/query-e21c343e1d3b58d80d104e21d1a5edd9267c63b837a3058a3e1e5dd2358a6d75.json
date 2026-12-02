@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, lease_agent_id AS \"lease_agent_id!\", generation,\n                   lease_renewed_at AS \"lease_renewed_at!\",\n                   lease_renewed_at < now() - $2::bigint * interval '1 second' AS \"past_grace!\"\n            FROM agent_browser_proxies\n            WHERE lease_agent_id IS NOT NULL\n              AND lease_renewed_at < now() - $1::bigint * interval '1 second'\n            ORDER BY lease_renewed_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "lease_agent_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "generation",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "lease_renewed_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "past_grace!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "e21c343e1d3b58d80d104e21d1a5edd9267c63b837a3058a3e1e5dd2358a6d75"
+}

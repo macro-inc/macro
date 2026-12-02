@@ -5934,7 +5934,7 @@
     "/team_agents/me/browser_network/failed": {
       "post": {
         "tags": ["team-agents"],
-        "summary": "The computer reports its proxy failing. Macro checks it at once; a\nfailed check makes it bad and moves the agent to another proxy, which\nits next renewal sees.",
+        "summary": "The computer reports its proxy failing, at the generation it ran on.\nMacro checks it at once; a failed check makes it bad and moves the agent\nto another proxy, which its next renewal sees. A report for a lease the\nagent no longer holds is ignored.",
         "operationId": "report_own_team_agent_browser_proxy_failed",
         "requestBody": {
           "content": {
@@ -5996,7 +5996,7 @@
     "/team_agents/me/browser_network/renew": {
       "post": {
         "tags": ["team-agents"],
-        "summary": "The computer renews the lease its browser runs on, every few minutes\nwhile it runs, or asks, browsing directly, whether a proxy freed up.\n`changed` means read the network again and restart the browser on it.",
+        "summary": "The computer renews the lease its browser runs on (the proxy and its\ngeneration), every few minutes while it runs, or asks, browsing directly,\nwhether a proxy freed up. `kept` only when both match the agent's lease;\n`changed` means read the network again and restart the browser on it.",
         "operationId": "renew_own_team_agent_browser_proxy",
         "requestBody": {
           "content": {
@@ -8091,6 +8091,7 @@
             "description": "Through the forwarder to the proxy the agent leases.",
             "required": [
               "proxyId",
+              "generation",
               "country",
               "timeZone",
               "locale",
@@ -8109,6 +8110,11 @@
               "country": {
                 "$ref": "#/components/schemas/ProxyCountry",
                 "description": "Where the exit is: the proxy's country."
+              },
+              "generation": {
+                "type": "integer",
+                "format": "int64",
+                "description": "The lease's generation, which the computer names with the proxy:\na new lease or a new sign-in changes it."
               },
               "locale": {
                 "type": "string",
@@ -8319,7 +8325,7 @@
           "at": {
             "type": "string",
             "format": "date-time",
-            "description": "When."
+            "description": "When, by the database's clock."
           },
           "country": {
             "oneOf": [
@@ -10692,8 +10698,13 @@
       "ProxyFailed": {
         "type": "object",
         "description": "The computer's report that its proxy stopped working.",
-        "required": ["proxyId"],
+        "required": ["proxyId", "generation"],
         "properties": {
+          "generation": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The lease generation it ran on; a report for an older one is\nignored."
+          },
           "proxyId": {
             "type": "string",
             "description": "The proxy the browser ran on."
@@ -10967,8 +10978,13 @@
       },
       "RenewLease": {
         "type": "object",
-        "description": "The computer's renewal: the proxy it runs on, or none while direct.",
+        "description": "The computer's renewal: the proxy and generation it runs on, or none\nwhile direct.",
         "properties": {
+          "generation": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "The lease generation the browser runs on, or none."
+          },
           "proxyId": {
             "type": ["string", "null"],
             "description": "The proxy the browser runs on, or none."

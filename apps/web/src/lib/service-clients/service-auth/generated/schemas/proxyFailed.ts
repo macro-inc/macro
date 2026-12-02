@@ -9,6 +9,9 @@
  * The computer's report that its proxy stopped working.
  */
 export interface ProxyFailed {
+  /** The lease generation it ran on; a report for an older one is
+ignored. */
+  generation: number;
   /** The proxy the browser ran on. */
   proxyId: string;
 }

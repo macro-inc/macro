@@ -1,6 +1,12 @@
 //! Checks a residential proxy from Macro's side: a request to Macro's
-//! gateway through it. Any HTTP answer passes, since the tunnel works;
-//! a refused sign-in, an unreachable proxy or a timeout fails.
+//! gateway through it. An answer from the gateway passes, whatever its
+//! status; a refused sign-in, an unreachable proxy or a timeout fails. To an
+//! `http://` gateway (local stacks) the request goes to the proxy as a plain
+//! absolute-URI request, and a proxy that can't sign the caller in or reach
+//! the gateway answers it itself, so its own failure statuses (407, 502,
+//! 503, 504) fail too. To an `https://` gateway a refused `CONNECT` is
+//! already an error, and any status comes from the gateway through the
+//! tunnel, so a gateway outage doesn't mark the whole pool bad.
 //!
 //! reqwest sets proxies per client, not per request, so each check builds a
 //! client for its proxy; a round checks a bounded few. Nothing here logs the
@@ -14,6 +20,9 @@ use reqwest::{Client, Proxy};
 
 use crate::domain::browser_network::{ProxyScheme, ProxyUpstream};
 use crate::domain::browser_proxies::ProxyProber;
+
+#[cfg(test)]
+mod test;
 
 /// How long one check may take, connect and answer together.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
@@ -59,6 +68,31 @@ impl HttpProxyProber {
     }
 }
 
+/// Statuses a proxy answers with itself when it can't sign the caller in
+/// or reach the gateway.
+const PROXY_FAILURE_STATUSES: [reqwest::StatusCode; 4] = [
+    reqwest::StatusCode::PROXY_AUTHENTICATION_REQUIRED,
+    reqwest::StatusCode::BAD_GATEWAY,
+    reqwest::StatusCode::SERVICE_UNAVAILABLE,
+    reqwest::StatusCode::GATEWAY_TIMEOUT,
+];
+
+/// Why a check failed: a fixed category, never the error's text (it can
+/// name the proxy).
+enum Failure {
+    Request(&'static str),
+    ProxyStatus(reqwest::StatusCode),
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Request(kind) => formatter.write_str(kind),
+            Self::ProxyStatus(status) => write!(formatter, "proxy_status_{}", status.as_u16()),
+        }
+    }
+}
+
 fn failure_kind(error: &reqwest::Error) -> &'static str {
     if error.is_timeout() {
         "timeout"
@@ -79,7 +113,7 @@ impl ProxyProber for HttpProxyProber {
     )]
     async fn passes(&self, upstream: &ProxyUpstream) -> bool {
         let span = tracing::Span::current();
-        let outcome = match Self::client(upstream) {
+        let response = match Self::client(upstream) {
             Ok(client) => {
                 let mut headers = reqwest::header::HeaderMap::new();
                 macro_tower_layers::inject_trace_headers(&mut headers);
@@ -88,9 +122,19 @@ impl ProxyProber for HttpProxyProber {
                     .headers(headers)
                     .send()
                     .await
-                    .map(|_| ())
             }
             Err(error) => Err(error),
+        };
+        // Only a plain-HTTP request is answered by the proxy itself.
+        let proxy_answers = self.gateway.scheme() == "http";
+        let outcome = match response {
+            Ok(response)
+                if proxy_answers && PROXY_FAILURE_STATUSES.contains(&response.status()) =>
+            {
+                Err(Failure::ProxyStatus(response.status()))
+            }
+            Ok(_) => Ok(()),
+            Err(error) => Err(Failure::Request(failure_kind(&error))),
         };
 
         match outcome {
@@ -98,9 +142,9 @@ impl ProxyProber for HttpProxyProber {
                 span.record("passed", true);
                 true
             }
-            Err(error) => {
+            Err(failure) => {
                 span.record("passed", false);
-                span.record("failure", failure_kind(&error));
+                span.record("failure", tracing::field::display(failure));
                 false
             }
         }

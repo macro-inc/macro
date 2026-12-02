@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id\n        FROM agent_browser_proxies\n        WHERE status = 'healthy'\n          AND lease_agent_id IS NULL\n          AND (expires_at IS NULL OR expires_at > $1)\n          AND (country = $2 OR NOT $4)\n        ORDER BY (country = $2) DESC, (id = $3) DESC, created_at, id\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Text",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9f10e7bdfa2c5853dc381ebd4c15397ceaf6503ea37352d0472a07ea506fb923"
+}

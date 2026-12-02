@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, scheme, host, port, country, credentials_ciphertext, kms_key_id,\n                   encryption_version, expires_at\n            FROM agent_browser_proxies\n            WHERE host = $1 AND port = $2\n            ",
+  "query": "\n            UPDATE agent_browser_proxies p\n            SET last_checked_at = now()\n            FROM (\n                SELECT id\n                FROM agent_browser_proxies\n                WHERE status = 'healthy'\n                  AND (expires_at IS NULL OR expires_at > now())\n                  AND (\n                      last_checked_at IS NULL\n                      OR last_checked_at < now() - $1::bigint * interval '1 second'\n                  )\n                ORDER BY last_checked_at NULLS FIRST, id\n                LIMIT $2\n                FOR UPDATE SKIP LOCKED\n            ) due\n            WHERE p.id = due.id\n            RETURNING p.id, p.scheme, p.host, p.port, p.country, p.credentials_ciphertext,\n                      p.kms_key_id, p.encryption_version, p.expires_at, p.generation\n            ",
   "describe": {
     "columns": [
       {
@@ -47,12 +47,17 @@
         "ordinal": 8,
         "name": "expires_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "generation",
+        "type_info": "Int8"
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Int4"
+        "Int8",
+        "Int8"
       ]
     },
     "nullable": [
@@ -64,8 +69,9 @@
       false,
       false,
       false,
-      true
+      true,
+      false
     ]
   },
-  "hash": "6ce57b3f2d67cecfd12eed1253f15b79894bb83566077e96105c323feecc6803"
+  "hash": "5aba9a95e9fa1021825ad312d2eb6a21a1b40a5e70f2da3f115c3d4fcf7340cb"
 }

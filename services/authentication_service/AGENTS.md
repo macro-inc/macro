@@ -62,21 +62,25 @@ key issuance, and account merge/link flows.
   `agent-browser-proxy` encryption context).
 - Every replica runs the pool's `round` every 60 s
   (`run_browser_proxy_rounds`, its own `TaskTracker`, drained at shutdown):
-  lapse expired proxies, end unrenewed leases, check proxies through
-  Macro's gateway, serve the waiting line, gauge the pool. A failed round
-  logs and the next goes on.
+  lapse expired proxies, end unrenewed leases, check the proxies it claims
+  through Macro's gateway, serve the waiting line, gauge the pool. Each step
+  runs even when an earlier one failed (logged with its step); the pool's
+  lock keeps replicas' changes one at a time.
 - Operators fill the pool with the `agent_browser_proxies` binary, run with
   the service's own config (its Doppler config) to reach MacroDB and KMS:
   - `agent_browser_proxies import <file> --country US [--scheme http|https|socks5] [--expires 2027-01-31]`:
     one `host:port:username:password` per line (`#` comments and blank
-    lines skipped). Idempotent on `host:port`: a proxy already there gets
-    the list's sign-in, country and expiry and is healthy again; many
-    proxies may share one sign-in. `--expires` is the last day (UTC) the
-    provider serves them. Prints counts only, never hosts or sign-ins, and
-    never echoes the file; a bad line is named by number.
+    lines skipped). Idempotent on `host:port` (host lowercased): a proxy
+    already there gets the list's sign-in, country and expiry and is
+    healthy again at a new generation, and a bad one listed unchanged is
+    revived; many proxies may share one sign-in. A list naming one
+    `host:port` twice with different sign-ins is refused. `--expires` is the
+    last day (UTC) the provider serves them. Prints counts (added, rotated,
+    revived, unchanged, served) only, never hosts or sign-ins, and never
+    echoes the file; a bad line is named by number.
   - `agent_browser_proxies status`: usable, leased, free, bad, lapsed and
-    waiting counts.
-  - `agent_browser_proxies drain`: lease free proxies to waiting agents now.
+    waiting (and of those, asking) counts.
+  - `agent_browser_proxies drain`: serve the whole waiting line now.
     Ending stale leases asks each agent's computer whether it sleeps, so it
     stays the service's round.
 
