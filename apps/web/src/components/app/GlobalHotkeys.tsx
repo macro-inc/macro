@@ -250,12 +250,14 @@ export default function GlobalShortcuts() {
     hotkey: 'c',
     scopeId: 'global',
     description: () => t('commands.create'),
-    keyDownHandler: () => {
+    keyDownHandler: (event) => {
       const willOpen = !createMenuOpen();
 
       if (willOpen) {
         analytics.track('create_menu_open', { from: 'global_hotkey' });
-        openCreateMenuFromShortcut();
+        // Only a real key press starts a chord; the command menu passes none.
+        if (event) openCreateMenuFromShortcut();
+        else setCreateMenuOpen(true);
       } else {
         setCreateMenuOpen(false);
       }

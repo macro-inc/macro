@@ -63,9 +63,11 @@ afterEach(() => {
   setActiveScope('global');
 });
 
-function press(key: string) {
+function press(key: string, repeat = false) {
   const target = document.activeElement ?? document.body;
-  target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', { key, repeat, bubbles: true })
+  );
   target.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true }));
 }
 
@@ -177,4 +179,11 @@ it('runs the chord again after a menu closed without a key', async () => {
   );
   type('e');
   expect(createEmail).toHaveBeenCalledOnce();
+});
+
+it('does not treat an auto-repeated key as the chord', async () => {
+  const { createEmail } = await openWithC();
+  press('e', true);
+  expect(createEmail).not.toHaveBeenCalled();
+  expect(createMenuOpen()).toBe(true);
 });

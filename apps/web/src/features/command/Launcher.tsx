@@ -971,8 +971,18 @@ function endCreateChord() {
   document.removeEventListener('keydown', endChordOnKey, { capture: true });
 }
 
+const CHORD_NEUTRAL_KEYS = [
+  'Shift',
+  'Control',
+  'Alt',
+  'AltGraph',
+  'Meta',
+  'CapsLock',
+  'Fn',
+];
+
 const endChordOnKey = (e: KeyboardEvent) => {
-  if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) endCreateChord();
+  if (!CHORD_NEUTRAL_KEYS.includes(e.key)) endCreateChord();
 };
 
 /** Opens the create menu from its `c` shortcut. */
@@ -1146,7 +1156,9 @@ export const LauncherShell = (
       condition: () => itemHotkeysActive() && availableBlocks().includes(item),
       registrationType: item.registrationType,
       runWithInputFocused: true,
-      keyDownHandler: () => {
+      keyDownHandler: (event) => {
+        // A held `c` repeats; that is not a chord, so let it type.
+        if (searchMode() && event?.repeat) return false;
         return runLauncherItem(item, false);
       },
     }).withGroup(hkGroup);
@@ -1164,7 +1176,8 @@ export const LauncherShell = (
           itemHotkeysActive() && availableBlocks().includes(item),
         registrationType: item.registrationType,
         runWithInputFocused: true,
-        keyDownHandler: () => {
+        keyDownHandler: (event) => {
+          if (searchMode() && event?.repeat) return false;
           return runLauncherItem(item);
         },
       }).withGroup(hkGroup);
@@ -1292,9 +1305,6 @@ export const LauncherShell = (
   });
 
   onCleanup(hkGroup.dispose);
-  // A menu closed without a key (a click outside) must not leave the chord
-  // pending for the next opening.
-  onCleanup(endCreateChord);
 
   const bodyState: LauncherBodyState = {
     sections,
@@ -1461,6 +1471,10 @@ const CarouselLauncher = lazy(() => import('./CarouselLauncher'));
 
 export const LauncherInner = (props: LauncherInnerProps) => {
   const carouselFlag = useFeatureFlag(enableCarouselCreateMenu);
+  // A menu closed without a key (a click outside) must not leave the chord
+  // pending for the next opening. Owned here, outside the Suspense and layout
+  // switch, so a late layout swap doesn't end it either.
+  onCleanup(endCreateChord);
   return (
     <Suspense>
       <Show
