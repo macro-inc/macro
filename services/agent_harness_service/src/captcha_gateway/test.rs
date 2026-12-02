@@ -145,10 +145,10 @@ const ROOMY: RunLimits = RunLimits {
     daily: 100,
 };
 
-/// Held shared by every test here and exclusively by the telemetry test: a
-/// thread-local subscriber misses spans whose callsites another thread hits
-/// at the same time.
-static GATEWAY_CALLSITES: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+/// Held shared by every test here and the adapter's, and exclusively by the
+/// telemetry tests: a thread-local subscriber misses spans whose callsites
+/// another thread hits at the same time.
+pub(crate) static GATEWAY_CALLSITES: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
 
 /// Every key is held: a person drives the agent's computer past the bound.
 struct Held;
@@ -960,6 +960,10 @@ impl<Subscriber: tracing::Subscriber> tracing_subscriber::Layer<Subscriber> for 
         _: &tracing::span::Id,
         _: tracing_subscriber::layer::Context<'_, Subscriber>,
     ) {
+        self.0
+            .lock()
+            .unwrap()
+            .push(format!("span={}", attributes.metadata().name()));
         attributes.record(&mut self.clone());
     }
 
@@ -1039,6 +1043,118 @@ async fn telemetry_records_the_host_and_outcome_but_never_the_token_site_key_or_
         "capsolver-key",
     ] {
         assert!(!recorded.contains(secret), "{secret} in {recorded}");
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn every_vendor_call_gets_a_span_with_its_status_but_never_a_secret(pool: PgPool) {
+    let _callsites = GATEWAY_CALLSITES.write().await;
+    insert_agents(&pool).await;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    let recorded = Recorded::default();
+    let _default =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(recorded.clone()));
+    tracing::callsite::rebuild_interest_cache();
+
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    emulator.set_outcome("site-key-slow", Outcome::ProcessingThenReady { polls: 1 });
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+    let (_, solved) = answer(
+        &app,
+        solve_request(
+            "mak_agent",
+            &run,
+            json!({
+                "solveId": Uuid::from_u128(1),
+                "challenge": {
+                    "kind": "recaptchaV2",
+                    "pageUrl": "https://shop.example.com/private-path?order=secret-query",
+                    "siteKey": "site-key-slow",
+                },
+            }),
+        ),
+    )
+    .await;
+
+    assert_eq!(solved["outcome"], "solved");
+    let task_id = emulator.created_tasks()[0].task_id.clone().unwrap();
+    let recorded = recorded.0.lock().unwrap().join("\n");
+    let spans = |name: &str| {
+        recorded
+            .lines()
+            .filter(|line| *line == format!("span={name}"))
+            .count()
+    };
+    assert_eq!(spans("capsolver.create_task"), 1, "{recorded}");
+    assert_eq!(spans("capsolver.get_task_result"), 2, "{recorded}");
+    for expected in [
+        "capsolver.status=idle",
+        "capsolver.status=processing",
+        "capsolver.status=ready",
+        "capsolver.error_id=0",
+        "http.response.status_code=200",
+        "otel.kind=client",
+    ] {
+        assert!(recorded.contains(expected), "{expected} not in {recorded}");
+    }
+    assert!(
+        recorded.contains(&format!("captcha.task_id={task_id}")),
+        "{recorded}"
+    );
+    for secret in [
+        "emulated-token",
+        "site-key",
+        "private-path",
+        "secret-query",
+        "capsolver-key",
+    ] {
+        assert!(!recorded.contains(secret), "{secret} in {recorded}");
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_refused_vendor_call_records_its_error_code_and_status(pool: PgPool) {
+    let _callsites = GATEWAY_CALLSITES.write().await;
+    insert_agents(&pool).await;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    let recorded = Recorded::default();
+    let _default =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(recorded.clone()));
+    tracing::callsite::rebuild_interest_cache();
+
+    let emulator = CapsolverEmulator::start().await.unwrap();
+    emulator.set_outcome("key-broke", Outcome::ZeroBalance);
+    let (app, _) = gateway_on(&pool, &emulator, FAST);
+    let run = start_run(&app, "mak_agent").await;
+    answer(
+        &app,
+        solve_request(
+            "mak_agent",
+            &run,
+            json!({
+                "solveId": Uuid::from_u128(1),
+                "challenge": {
+                    "kind": "turnstile",
+                    "pageUrl": "https://shop.example.com/",
+                    "siteKey": "key-broke",
+                },
+            }),
+        ),
+    )
+    .await;
+
+    let recorded = recorded.0.lock().unwrap().join("\n");
+    for expected in [
+        "span=capsolver.create_task",
+        "capsolver.error_id=1",
+        "capsolver.error_code=ERROR_ZERO_BALANCE",
+        "http.response.status_code=400",
+        "otel.status_code=ERROR",
+    ] {
+        assert!(recorded.contains(expected), "{expected} not in {recorded}");
     }
 }
 

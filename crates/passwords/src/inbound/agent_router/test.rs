@@ -14,6 +14,20 @@ const PATH: &str = "/teams/00000000-0000-0000-0000-00000000007e/items/00000000-0
 /// The fake authorization's user for every non-agent token, including "key".
 const KEY_USER: &str = "macro|synthetic@example.test";
 
+/// The directory's record of the key's user as an agent of `team`.
+fn key_user_agent(team: u128) -> DirectoryAgent {
+    let user = macro_user_id::user_id::MacroUserIdStr::parse_from_str(KEY_USER)
+        .unwrap()
+        .into_owned();
+    DirectoryAgent {
+        agent_user_id: user.clone(),
+        team_id: TeamId(Uuid::from_u128(team)),
+        owner_user_id: user,
+        enabled: true,
+        computer_live: true,
+    }
+}
+
 async fn send(
     app: Router,
     token: &str,
@@ -50,13 +64,12 @@ fn app(vault: crate::domain::agent::test::Vault) -> Router {
 #[tokio::test]
 async fn flags_off_masks_malformed_bodies_and_wake_as_not_found() {
     let vault = vault();
+    *vault.directory.agent.lock().unwrap() = Some(key_user_agent(0x7e));
     vault.availability.enabled.store(false, Ordering::SeqCst);
-    let directory = vault.directory.clone();
     let (status, body, cache) = send(app(vault), "key", None, "{not json").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body, serde_json::json!({"code": "not_found"}));
     assert_eq!(cache.as_deref(), Some("private, no-store"));
-    assert_eq!(directory.calls.load(Ordering::SeqCst), 0);
 }
 
 #[tokio::test]
@@ -70,24 +83,21 @@ async fn only_user_api_keys_reach_agent_routes() {
 
 #[tokio::test]
 async fn typed_failures_keep_their_codes() {
-    // The directory knows a different agent than the key's user.
+    // An unknown caller has no rollout to evaluate: the same 404 as flags off.
     let (status, body, _) = send(app(vault()), "key", None, "{}").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body, serde_json::json!({"code": "not_found"}));
+
+    // An agent of another team, under its owner's rollout, is not admitted.
+    let other_team = vault();
+    *other_team.directory.agent.lock().unwrap() = Some(key_user_agent(0x99));
+    let (status, body, _) = send(app(other_team), "key", None, "{}").await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body, serde_json::json!({"code": "invalid_agent"}));
 
     // An admitted key with a bad wake keeps its specific 400 code.
     let admitted = vault();
-    *admitted.directory.agent.lock().unwrap() = Some(DirectoryAgent {
-        agent_user_id: macro_user_id::user_id::MacroUserIdStr::parse_from_str(KEY_USER)
-            .unwrap()
-            .into_owned(),
-        team_id: TeamId(Uuid::from_u128(0x7e)),
-        owner_user_id: macro_user_id::user_id::MacroUserIdStr::parse_from_str(KEY_USER)
-            .unwrap()
-            .into_owned(),
-        enabled: true,
-        computer_live: true,
-    });
+    *admitted.directory.agent.lock().unwrap() = Some(key_user_agent(0x7e));
     let (status, body, _) = send(app(admitted), "key", Some("not-a-uuid"), "{}").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(
@@ -106,6 +116,7 @@ async fn json(app: Router, request: Request<Body>) -> (StatusCode, serde_json::V
 #[tokio::test]
 async fn flags_off_masks_an_oversized_body_as_not_found() {
     let vault = vault();
+    *vault.directory.agent.lock().unwrap() = Some(key_user_agent(0x7e));
     vault.availability.enabled.store(false, Ordering::SeqCst);
     let request = Request::post(PATH)
         .header("authorization", "Bearer key")
