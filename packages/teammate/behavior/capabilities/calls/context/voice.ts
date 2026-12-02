@@ -19,6 +19,7 @@ import { charter } from '../../../prompt/charter.ts';
 import { settings } from '../../heartbeat/config.ts';
 import { gitCommand } from '../../heartbeat/repository.ts';
 import { readIdentity } from '../../identity/index.ts';
+import { readPrinciples } from '../../identity/principles.ts';
 import {
   type Brain,
   type BrainNeeds,
@@ -137,9 +138,11 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
         claude,
         config,
         charter: async () =>
-          charter(
-            (await disk.read(config.charter).catch(() => undefined)) ?? ''
-          ),
+          charter({
+            principles: await readPrinciples(base),
+            standing:
+              (await disk.read(config.charter).catch(() => undefined)) ?? '',
+          }),
         identity: () => readIdentity(base).catch(() => undefined),
         briefing: () => briefing({ disk, shell, config, state, join }),
         environment: async () =>

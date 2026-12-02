@@ -70,7 +70,7 @@ pub fn deploy_mcp_chatgpt_worker() -> Workflow {
 fn deploy() -> Job {
     Job::default()
         .name("Deploy to Cloudflare")
-        .runs_on(runners::Runner::Small.to_string())
+        .runs_on(runners::Runner::Small.with_environment_priority(environment()))
         .add_step(steps::checkout(false, false))
         .add_step(steps::setup_bun())
         .add_step(setup_node())

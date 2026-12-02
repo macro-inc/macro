@@ -5,7 +5,6 @@ import type {
   Options,
   SDKMessage,
 } from '@anthropic-ai/claude-agent-sdk';
-import type { Trace } from '../claude.ts';
 import { agentClaude } from '../claude.ts';
 import {
   desktopAction,
@@ -17,6 +16,7 @@ import {
   type ScreenDriver,
 } from '../computer.ts';
 import type { Guard } from '../guard.ts';
+import type { Trace } from '../trace.ts';
 
 /** A trace that keeps each span's name, fields and failure category. */
 const recording = () => {
@@ -173,6 +173,11 @@ const agent = ({
     }),
     environment: async () => ({}),
     after: () => () => undefined,
+    status: {
+      started: () => undefined,
+      tool: () => undefined,
+      ended: () => undefined,
+    },
     record: async () => undefined,
     wakeId: () => '0190e3b0-0000-7000-8000-00000000000f',
   });

@@ -130,7 +130,9 @@ use provider consent. Most functionality needs a connected account. Search is `C
 
 Email search covers all mail from every tab ("Search all mail"), as the All
 tab lists it, except Spam and Trash, which the search index leaves out (they
-have no search field). The tab you search from does not narrow it: a search
+have no search field). `in:trash` and `in:spam` in the field find nothing: the
+empty state reads "Search doesn't reach Trash" (or Spam) with an Open Trash
+(or Open Spam) action that switches to that tab. The tab you search from does not narrow it: a search
 from the Inbox finds archived and Noise mail too, and Focus, Scheduled and
 Reminders list the search's results while it runs. The Filters menu, the inbox
 picker, an alias and an open saved view's conditions still apply. To narrow a
@@ -598,6 +600,16 @@ resolve. Verify a cold open and switching directly between threads with delayed
 cache reads: neither should flash "Sorry, an unexpected error has occurred" or
 show the previous email. A failed load must still show its error and Retry action;
 reconciling an already-open offline draft must preserve its composer and text.
+While a saved draft is read back, the reply area and the standalone composer
+keep the composer's frame with the shared skeleton where the recipients and
+text will be, never bare text. The phone composers keep their header actions,
+send time control included, disabled, so the header keeps its width and Back
+still closes the phone reply. A draft that cannot be
+read shows "Unable to load this draft" with Retry in place of the composer.
+After Retry the keyboard stays there: on the loading skeleton while the draft
+reloads, then on Retry again if it fails, or in the composer once it can be
+edited (the desktop composer's To field, a reply's text, a forward's To),
+unless the user moved focus, pressed or typed meanwhile.
 If local cache initialization fails, ordinary server threads must still load
 through the session's uncached GraphQL client, including the thread being opened.
 In that fallback, leave a thread open and mark it Done/Not Done from its list:
@@ -1488,7 +1500,7 @@ focus belongs to the sent message card in the same thread pane, even while
 the thread refresh is still pending. Replying again requires clicking Reply
 or using a reply shortcut.
 Sending a new email opens its thread with the message already shown as sent; it
-must not show the draft or **Loading draft…** first. The thread opens by the
+must not show the draft or the composer's loading skeleton first. The thread opens by the
 server's id: a new email sent before its draft's first save is confirmed (paste
 the body and press `Cmd+Enter` at once, from **New**, `Create` → `Email` or
 `Cmd+K`) stays in the locked composer until the server accepts the send, then

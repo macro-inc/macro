@@ -18,6 +18,7 @@ import type { ScreenCapabilities } from '../context/screen-context';
 import { agentScreenContent } from '../core/route';
 import { createScreenInput } from '../primitives/screen-input';
 import { createScreenSession } from '../primitives/screen-session';
+import { createTakeOverPrompt } from '../primitives/take-over-prompt';
 import type { ScreenState } from '../transports/types';
 import { VNC_TRANSPORT } from '../transports/vnc';
 import { AgentScreen } from '../views/agent-screen';
@@ -157,7 +158,17 @@ const capabilities: ScreenCapabilities = {
       });
       return {
         sendInput: () => {},
-        takeOver: () => {},
+        // As the harness answers a Take over: this viewer drives.
+        takeOver: () =>
+          setTimeout(() =>
+            handlers.onState({
+              ...serverState(),
+              driver: { name: 'Alex Rivera', isYou: true },
+              agentHeld: true,
+              drivingHere: true,
+              leaseId: 'fixture-drive',
+            })
+          ),
         handBack: (note, leaseId) => {
           if (note === null && leaseId === 'fixture-drive') {
             setTimeout(() =>
@@ -210,6 +221,10 @@ function Viewer(props: { phone: boolean }) {
     transport: () => 'vnc',
     capabilities: scenario === 'telemetry' ? realVnc : capabilities,
   });
+  const takeOverPrompt = createTakeOverPrompt({
+    offers: session.offersTakeOver,
+    takeOver: () => session.takeOver(),
+  });
   const [size, setSize] = createSignal({ width: 0, height: 0 });
   const input = createScreenInput({
     frame: () => session.store.frame,
@@ -219,6 +234,8 @@ function Viewer(props: { phone: boolean }) {
     send: (event) => session.sendInput(event),
     onHandBackHold: () => session.handBack(null),
     isMac: false,
+    offersTakeOver: session.offersTakeOver,
+    onWatcherInput: () => takeOverPrompt.request(),
   });
   const model: AgentScreenModel = {
     harnessId: 'harness-1',
@@ -226,9 +243,11 @@ function Viewer(props: { phone: boolean }) {
     canDrive: () => true,
     session,
     input,
+    takeOverPrompt,
     setContainerSize: setSize,
     driverName: () => session.store.server?.driver?.name ?? undefined,
     retry: () => session.retry(),
+    close: undefined,
     // As the route does around the power call.
     turnOn: () =>
       scenario === 'asleep'

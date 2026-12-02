@@ -108,6 +108,26 @@ pub enum DeleteEntryOutcome {
     TaskUnavailable,
 }
 
+/// What starting a timer does with the person's timer already running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreviousTimer<'a> {
+    /// Stop it and save this entry, whose id is the timer's.
+    Stop(&'a NewEntryRow),
+    /// Remove the timer with this id and save nothing: it ran too short to
+    /// round to a minute.
+    Drop(Uuid),
+}
+
+impl PreviousTimer<'_> {
+    /// The id of the running timer this ends.
+    pub fn timer_id(&self) -> Uuid {
+        match self {
+            Self::Stop(row) => row.id,
+            Self::Drop(timer_id) => *timer_id,
+        }
+    }
+}
+
 /// Result of starting a timer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartTimerOutcome {
@@ -189,15 +209,16 @@ pub trait TimeTrackingRepository: Send + Sync + 'static {
         user_id: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Option<RunningTimer>, Self::Err>> + Send;
 
-    /// In one transaction: stop the person's running timer `previous` (its
-    /// entry is `previous`, whose id is that timer's), then start `timer`.
-    /// With no `previous`, the person must have no timer. When their timer is
-    /// not the expected one, nothing changes. Only a live task takes a timer.
+    /// In one transaction: end the person's running timer `previous` (saving
+    /// its entry, whose id is that timer's, or dropping it), then start
+    /// `timer`. With no `previous`, the person must have no timer. When their
+    /// timer is not the expected one, nothing changes. Only a live task takes
+    /// a timer.
     fn start_timer(
         &self,
         user_id: &MacroUserIdStr<'_>,
         timer: &RunningTimer,
-        previous: Option<&NewEntryRow>,
+        previous: Option<PreviousTimer<'_>>,
     ) -> impl Future<Output = Result<StartTimerOutcome, Self::Err>> + Send;
 
     /// In one transaction: remove the person's timer whose id is `row.id` and
@@ -207,12 +228,13 @@ pub trait TimeTrackingRepository: Send + Sync + 'static {
         row: &NewEntryRow,
     ) -> impl Future<Output = Result<StopTimerOutcome, Self::Err>> + Send;
 
-    /// Remove the person's timer `timer_id` without saving anything.
+    /// Remove the person's timer `timer_id` without saving anything; false
+    /// when it was no longer running.
     fn discard_timer(
         &self,
         user_id: &MacroUserIdStr<'_>,
         timer_id: Uuid,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 }
 
 /// Which copy of the data a report reads.

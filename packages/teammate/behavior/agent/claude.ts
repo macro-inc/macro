@@ -14,59 +14,66 @@ import type {
   Woke,
 } from '@macro-inc/muppet/core/agent';
 import { z } from 'zod';
+import { maskSecretsIn } from '../redaction/index.ts';
 import {
-  desktopActions,
   desktopStatus,
   desktopStatusAttribute,
   failedResult,
   type ScreenDriver,
 } from './computer.ts';
-import { type Guard, refusal } from './guard.ts';
+import type { Guard } from './guard.ts';
+import { packagedPlugin } from './skills.ts';
+import { passthrough, type Trace, type TraceSpan } from './trace.ts';
+import {
+  capabilityServer,
+  capabilityTools,
+  endedEntry,
+  mainLoopHeader,
+  type Profile,
+  spannedWakes,
+  startedEntry,
+  timedOutPrefix,
+  toolGate,
+  toolMaskedAttribute,
+  type WakeStatus,
+  type WakeTool,
+  wakePrompt,
+} from './wake.ts';
 
-/** The name of the agent's own MCP server, which no server it is given may take. */
-export const capabilityServer = 'agent';
-
-const wakeSpan = 'agent.wake';
-
-/** What code inside a span may record on it: ids, counts and outcomes. */
-export type TraceSpan = {
-  readonly set: (name: string, value: string | number | boolean) => void;
-  /** This span's W3C trace context, for a child process. */
-  readonly traceparent: () => string | undefined;
-  /** Marks the span failed (error status), with a category, never error text. */
-  readonly fail?: (category: string) => void;
-};
-
-/**
- * Runs `run` inside a span named `name` (the Telemetry facade, injected): a
- * child of the active span, or of `parent` (a W3C `traceparent` another run
- * or process recorded) when one is given.
- */
-export type Trace = <Value>(
-  name: string,
-  run: (span: TraceSpan) => Promise<Value>,
-  parent?: string
-) => Promise<Value>;
-
-/** A trace that records nothing. */
-export const passthrough: Trace = (_name, run) =>
-  run({ set: () => undefined, traceparent: () => undefined });
 const server = capabilityServer;
+/**
+ * Tools whose output is a file's content, which the model may write back
+ * or copy into an edit: masked, a token in a file the agent edits would be
+ * replaced by its mask, or an edit's text wouldn't match the file.
+ */
+const fileTools: readonly string[] = [
+  'Read',
+  'Grep',
+  'Write',
+  'Edit',
+  'MultiEdit',
+  'NotebookEdit',
+];
 
 /**
  * Marks this query's model requests as the agent's main loop (Claude Code
- * sends `ANTHROPIC_CUSTOM_HEADERS` with each), so the harness gives it, and
- * no side query, the notices of a person taking over its screen.
+ * sends `ANTHROPIC_CUSTOM_HEADERS` with each). With the wake's
+ * `traceparent`, each model request's gateway span is a child of the wake,
+ * so a wake's model calls are in its trace.
  */
 export const mainLoop = (
-  env: Readonly<Record<string, string>>
+  env: Readonly<Record<string, string>>,
+  traceparent?: string
 ): Record<string, string> => {
-  const header = 'x-macro-agent-loop: main';
+  const headers = [
+    `${mainLoopHeader.name}: ${mainLoopHeader.value}`,
+    ...(traceparent === undefined ? [] : [`traceparent: ${traceparent}`]),
+  ].join('\n');
   const given = env.ANTHROPIC_CUSTOM_HEADERS;
   return {
     ...env,
     ANTHROPIC_CUSTOM_HEADERS:
-      given === undefined || given === '' ? header : `${given}\n${header}`,
+      given === undefined || given === '' ? headers : `${given}\n${headers}`,
   };
 };
 
@@ -76,14 +83,18 @@ export type Query = (params: {
   readonly options?: Options;
 }) => AsyncIterable<SDKMessage>;
 
-/** How one wake is run: what it may spend, how long it may take, and where it works. */
-export type Profile = {
-  readonly budgetUsd: number;
-  readonly timeoutMs: number;
-  readonly cwd: string;
-  /** Other directories the run may work in. */
-  readonly directories: readonly string[];
-};
+/** One of the wake's own tools, on the SDK's MCP server. */
+const sdkTool = <Shape extends z.ZodRawShape>(wakeTool: WakeTool<Shape>) =>
+  tool(wakeTool.name, wakeTool.description, wakeTool.shape, async (input) => {
+    // The SDK has checked the input against the shape; parsing it again gives it zod's type.
+    const { text, isError } = await wakeTool.run(
+      z.object(wakeTool.shape).parse(input)
+    );
+    return {
+      content: [{ type: 'text' as const, text }],
+      ...(isError ? { isError } : {}),
+    };
+  });
 
 /**
  * The agent as Claude Code, through the Claude Agent SDK. Like lib's
@@ -108,6 +119,7 @@ export const agentClaude = ({
   processStopped = () => 0,
   started,
   shownInRequest = [],
+  status,
 }: {
   /** The SDK's `query`, injected. */
   readonly query: Query;
@@ -144,50 +156,37 @@ export const agentClaude = ({
   /** How many times this process was stopped so far (`processStops`), so a desktop call that a take-over froze says so. */
   readonly processStopped?: () => number;
   /** Told each wake's id as it starts, with its event (`wakes.ts`). */
-  readonly started?: (event: EventContext, id: string) => void;
+  readonly started?: (event: EventContext, id: string) => void | Promise<void>;
   /** Events whose request already shows their data (a reply's messages), so it isn't sent twice. */
   readonly shownInRequest?: readonly string[];
+  /** Told as each wake starts and ends, and of its tool calls, for the status line. */
+  readonly status: WakeStatus;
 }): Agent => {
   const wakeOnce = async (
     { request, systemPrompt, event, state }: WakeContext,
     id: string,
     span: TraceSpan
   ): Promise<Woke> => {
+    const [runScript, describe] = capabilityTools(state, id, span);
+    let toolMasked = 0;
     const capabilities = createSdkMcpServer({
       name: server,
-      tools: [
-        tool(
-          'RunCapabilityScript',
-          'Type-check a TypeScript module that exports `async function main({ context, log })`, then run it with your context, and get back what main returned and everything it passed to log, or the type errors that kept it from running. Use it to use your capabilities.',
-          { source: z.string() },
-          async ({ source }) => {
-            const executed = await state.code.execute(source, { wakeId: id });
-            return {
-              content: [{ type: 'text', text: JSON.stringify(executed) }],
-              isError: executed.kind === 'failed',
-            };
-          }
-        ),
-        tool(
-          'DescribeCapabilities',
-          'Read the full docs of capabilities in your catalog, or of single functions by name, several at once.',
-          { names: z.array(z.string()) },
-          async ({ names }) => ({
-            content: [{ type: 'text', text: await state.code.describe(names) }],
-          })
-        ),
-      ],
+      tools: [sdkTool(runScript), sdkTool(describe)],
     });
 
-    const { budgetUsd, timeoutMs, cwd, directories } = profile(event);
+    const { budgetUsd, timeoutMs, maxTurns, cwd, directories } = profile(event);
     const env = mainLoop(
       Object.fromEntries(
         Object.entries(await environment()).flatMap(([name, value]) =>
           value === undefined ? [] : [[name, value]]
         )
-      )
+      ),
+      span.traceparent()
     );
-    const desktop = desktopActions({
+    const gate = toolGate({
+      guards,
+      environment: env,
+      event,
       trace,
       driver: screenDriver,
       stopped: processStopped,
@@ -201,24 +200,15 @@ export const agentClaude = ({
       abort.abort();
     });
 
-    // A request that already shows its event's data gets only its name, so
-    // the model reads each message once.
-    const prompt = shownInRequest.includes(event.name)
-      ? [request, `This was prompted by a "${event.name}" event.`].join('\n\n')
-      : [
-          request,
-          `This was prompted by a "${event.name}" event:`,
-          JSON.stringify(event.payload, null, 2),
-        ].join('\n\n');
-
     try {
       for await (const message of run({
-        prompt,
+        prompt: wakePrompt(request, event, shownInRequest),
         options: {
           model,
           cwd,
           additionalDirectories: [...directories],
           maxBudgetUsd: budgetUsd,
+          ...(maxTurns === undefined ? {} : { maxTurns }),
           abortController: abort,
           env,
           pathToClaudeCodeExecutable: claude(),
@@ -238,23 +228,22 @@ export const agentClaude = ({
           },
           // Only what is passed here: the machine's own Claude settings belong to its user's sessions.
           settingSources: [],
+          // Skills the package ships, and nothing from the machine's or the repository's own.
+          plugins: [{ type: 'local', path: packagedPlugin }],
           hooks: {
             PreToolUse: [
               {
                 hooks: [
                   async (input) => {
                     if (input.hook_event_name !== 'PreToolUse') return {};
-                    const reason = await desktop.start(
-                      input.tool_use_id,
-                      input.tool_name,
-                      refusal(guards, {
-                        tool: input.tool_name,
-                        input: input.tool_input,
-                        cwd: input.cwd,
-                        environment: env,
-                        event,
-                      })
-                    );
+                    const reason = await gate.check({
+                      id: input.tool_use_id,
+                      tool: input.tool_name,
+                      input: input.tool_input,
+                      cwd: input.cwd,
+                    });
+                    if (reason === undefined)
+                      status.tool(id, input.tool_name, input.tool_input);
                     return reason === undefined
                       ? {}
                       : {
@@ -272,12 +261,22 @@ export const agentClaude = ({
               {
                 hooks: [
                   async (input) => {
-                    if (input.hook_event_name === 'PostToolUse')
-                      desktop.finish(
-                        input.tool_use_id,
-                        failedResult(input.tool_response) ? 'error' : 'ok'
-                      );
-                    return {};
+                    if (input.hook_event_name !== 'PostToolUse') return {};
+                    gate.finish(
+                      input.tool_use_id,
+                      failedResult(input.tool_response) ? 'error' : 'ok'
+                    );
+                    if (fileTools.includes(input.tool_name)) return {};
+                    const clean = maskSecretsIn(input.tool_response);
+                    if (clean.count === 0) return {};
+                    toolMasked += clean.count;
+                    span.set(toolMaskedAttribute, toolMasked);
+                    return {
+                      hookSpecificOutput: {
+                        hookEventName: 'PostToolUse',
+                        updatedToolOutput: clean.value,
+                      },
+                    };
                   },
                 ],
               },
@@ -287,7 +286,7 @@ export const agentClaude = ({
                 hooks: [
                   async (input) => {
                     if (input.hook_event_name === 'PostToolUseFailure')
-                      desktop.finish(
+                      gate.finish(
                         input.tool_use_id,
                         input.is_interrupt === true ? 'interrupted' : 'error'
                       );
@@ -306,23 +305,20 @@ export const agentClaude = ({
         if (message.type === 'system' && message.subtype === 'init') {
           session = message.session_id;
           span.set(desktopStatusAttribute, desktopStatus(message.mcp_servers));
-          await record({
-            event: event.name,
-            phase: 'start',
-            session_id: session,
-          });
+          await record(startedEntry(event, session));
         }
         if (message.type === 'result') {
           span.set('agent.cost_usd', message.total_cost_usd);
           span.set('agent.turns', message.num_turns);
-          await record({
-            event: event.name,
-            session_id: message.session_id,
-            result: message.subtype,
-            cost_usd: message.total_cost_usd,
-            turns: message.num_turns,
-            ms: message.duration_ms,
-          });
+          await record(
+            endedEntry(event, {
+              sessionId: message.session_id,
+              result: message.subtype,
+              costUsd: message.total_cost_usd,
+              turns: message.num_turns,
+              ms: message.duration_ms,
+            })
+          );
           return message.subtype === 'success'
             ? { kind: 'done', reply: message.result }
             : { kind: 'failed', error: message.subtype };
@@ -331,28 +327,30 @@ export const agentClaude = ({
       return { kind: 'failed', error: 'session ended without a result' };
     } catch (error) {
       if (!late) throw error;
-      await record({
-        event: event.name,
-        session_id: session,
-        result: 'timeout',
-        ms: timeoutMs,
-      });
-      return { kind: 'failed', error: `timed out after ${timeoutMs}ms` };
+      await record(
+        endedEntry(event, {
+          sessionId: session,
+          result: 'timeout',
+          ms: timeoutMs,
+        })
+      );
+      return { kind: 'failed', error: `${timedOutPrefix}${timeoutMs}ms` };
     } finally {
       cancel();
-      await desktop.settle();
+      await gate.settle();
     }
   };
-  return {
-    wake: (wake) =>
-      trace(wakeSpan, async (span) => {
-        const id = wakeId();
-        started?.(wake.event, id);
-        span.set('agent.event', wake.event.name);
-        span.set('agent.wake_id', id);
-        const woke = await wakeOnce(wake, id, span);
-        span.set('agent.outcome', woke.kind);
-        return woke;
-      }),
-  };
+  return spannedWakes({
+    trace,
+    wakeId,
+    started,
+    run: async (wake, id, span) => {
+      status.started(id, wake.event, wake.request);
+      try {
+        return await wakeOnce(wake, id, span);
+      } finally {
+        status.ended(id);
+      }
+    },
+  });
 };

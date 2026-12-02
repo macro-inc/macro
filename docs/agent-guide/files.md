@@ -390,7 +390,10 @@ header exposes **Download** on desktop, phone, and tablet. The file menu uses
 the same action. Video routes also expose it in their header; channel videos
 expose it over the player on hover or keyboard focus (always visible on touch)
 and in the expanded viewer. Linked video cards also offer Download in their
-preview header without opening the file.
+preview header without opening the file. An email attachment chip's download
+segment saves the attachment under its original name, without filing a Drive
+copy, in the browser and in the desktop, iOS and Android apps. It hands off
+like the action below but shows no progress, Cancel or Retry.
 
 - Click Download once. The control shows preparation progress when the server
   provides a length, disables repeat clicks, and offers Cancel. Browser users
@@ -408,7 +411,9 @@ preview header without opening the file.
   for another attempt and does not report success.
 - Installed iOS binaries without the optional file-export bridge use the system
   share sheet for saving too. After a slow preparation, tap **Save file** to open
-  it, then choose Save to Files or another available system action. The dedicated
+  it, then choose Save to Files or another available system action. An email
+  attachment chip has no button of its own to tap again, so its **File ready**
+  notice carries the **Save file** button. The dedicated
   save picker becomes available when the new native binary ships.
 - Change files or close the viewer during preparation: the old request must stop
   and must not save a late response. Close the expanded viewer with Escape and
@@ -420,6 +425,25 @@ extension with the original. Repeat at 390px with touch enabled and at tablet
 width. Exercise a failed request, retry, cancellation, and changing selection.
 Native save/share dialogs require physical iOS/Android verification in addition
 to browser emulation.
+
+## Previews that aren't ready
+
+A file whose content is still `pending` when the viewer's 15-second location
+wait ends (a `.docx` whose PDF preview has not been converted, an upload not yet
+finalized) shows **The preview isn’t ready yet** instead of a load error: in
+the Drive file detail on desktop, and in the document block on touch, where a
+`pdf` open stays a block. **Try again** loads the viewer again. A Word document
+also offers **Download**, which saves the file rebuilt from its stored parts
+(Drive's own DOCX download, so it works in the native apps). While the panel is
+open it keeps checking the location for two minutes and shows the preview once
+it is ready, without a reload.
+
+Verification: dev's conversions finish in seconds, so make a copy look pending
+with a `navigate_page` init script that wraps `fetch` and sets
+`content.state = 'pending'` on `/documents/<id>/location_v3` responses whose
+`metadata.fileType` is `docx`. @macro.com accounts open `.docx` in the Word
+editor; open the PDF preview directly at `/app/mail/<thread>/~/pdf/<docId>`
+(desktop) or `/app/pdf/<docId>` (390px with touch).
 
 ## Uploading folders
 

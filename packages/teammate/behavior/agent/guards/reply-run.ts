@@ -8,8 +8,8 @@
  * for slow work by habit, which is what left people unanswered.
  */
 import ts from 'typescript';
-import { capabilityServer } from '../claude.ts';
 import { bashCommand, type Guard, type ToolCall } from '../guard.ts';
+import { capabilityServer } from '../wake.ts';
 import { basename } from './path.ts';
 import { commands, program } from './shell.ts';
 
