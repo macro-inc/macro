@@ -279,8 +279,8 @@ function RefreshRow(props: {
 /**
  * The owner's switch for listing the artifact in their team's gallery, which
  * shares it with the team at Can view. It says what the team will see when
- * the artifact shares data. Only the owner sees it, and only on a team: a
- * gallery is a team's.
+ * the artifact shares data. Only the owner sees it; an owner on no team is
+ * told why there is nothing to list it in.
  */
 function GallerySection(props: {
   documentId: string;
@@ -288,16 +288,32 @@ function GallerySection(props: {
   hasDatabase: boolean;
 }) {
   const team = useCurrentTeamQuery(() => true);
-  const shown = () =>
-    props.overview?.callerIsOwner === true && team.isSuccess && !!team.data;
+  const isOwner = () => props.overview?.callerIsOwner === true;
 
   return (
-    <Show when={shown()}>
-      <GallerySwitch
-        documentId={props.documentId}
-        sharesData={props.hasDatabase || sharesData(props.overview)}
-      />
+    <Show when={isOwner() && team.isSuccess}>
+      <Show when={team.data} fallback={<GalleryNoTeam />}>
+        <GallerySwitch
+          documentId={props.documentId}
+          sharesData={props.hasDatabase || sharesData(props.overview)}
+        />
+      </Show>
     </Show>
+  );
+}
+
+/** A gallery is a team's; an owner on none shares the artifact directly. */
+function GalleryNoTeam() {
+  return (
+    <section
+      aria-label={t('artifactAccess.galleryHeading')}
+      class="flex flex-col gap-1 border-t border-edge-muted pt-3"
+    >
+      <h3 class="text-xs text-ink-muted">
+        {t('artifactAccess.galleryHeading')}
+      </h3>
+      <p class="text-ink-muted">{t('artifactAccess.galleryNoTeam')}</p>
+    </section>
   );
 }
 

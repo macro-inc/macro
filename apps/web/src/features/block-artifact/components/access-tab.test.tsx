@@ -175,18 +175,26 @@ describe('ArtifactAccessTab', () => {
     });
   });
 
-  it('offers the gallery to nobody but an owner on a team', () => {
+  it('offers the gallery to nobody but its owner', () => {
     waiting(false);
     mocks.team = { id: 'team-1' };
-    const { unmount } = render(() => (
-      <ArtifactAccessTab documentId={DOCUMENT} />
-    ));
+    render(() => <ArtifactAccessTab documentId={DOCUMENT} />);
     expect(screen.queryByText('Team gallery')).toBeNull();
-    unmount();
+  });
 
+  it('tells an owner on no team why there is no gallery to list it in', () => {
     waiting(true);
     mocks.team = null;
     render(() => <ArtifactAccessTab documentId={DOCUMENT} />);
-    expect(screen.queryByText('Team gallery')).toBeNull();
+
+    expect(screen.getByText('Team gallery')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'A team gallery is shared within a team, and you’re not on one. To show this artifact to someone, share it with them.'
+      )
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('switch', { name: 'List in your team’s gallery' })
+    ).toBeNull();
   });
 });
