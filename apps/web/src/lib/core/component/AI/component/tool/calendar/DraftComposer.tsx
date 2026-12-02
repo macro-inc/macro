@@ -328,6 +328,7 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
                         startAddInbox({
                           scopes: calendarConsentScopes(link()),
                           emailAddress: link().email_address,
+                          purpose: 'calendar',
                         }),
                         'add-inbox'
                       )
@@ -343,7 +344,10 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
                   size="sm"
                   onClick={() =>
                     fireAndForget(
-                      startAddInbox({ scopes: 'gmail_and_calendar' }),
+                      startAddInbox({
+                        scopes: 'gmail_and_calendar',
+                        purpose: 'calendar',
+                      }),
                       'add-inbox'
                     )
                   }

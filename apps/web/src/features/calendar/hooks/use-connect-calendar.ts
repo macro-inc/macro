@@ -43,10 +43,11 @@ export function useConnectCalendar() {
   const userId = useUserId();
   const startAddInbox = useAddInboxFlow();
   return () =>
-    startAddInbox(
-      connectCalendarOptions(
+    startAddInbox({
+      ...connectCalendarOptions(
         linksQuery.isSuccess ? linksQuery.data.links : [],
         userId()
-      )
-    );
+      ),
+      purpose: 'calendar',
+    });
 }

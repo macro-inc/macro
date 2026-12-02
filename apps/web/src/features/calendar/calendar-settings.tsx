@@ -118,7 +118,7 @@ function CalendarSettingsContent() {
         }}
         onConnect={() =>
           fireAndForget(
-            connect({ scopes: 'gmail_and_calendar' }),
+            connect({ scopes: 'gmail_and_calendar', purpose: 'calendar' }),
             'calendar-settings'
           )
         }

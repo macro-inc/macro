@@ -432,6 +432,7 @@ describe('AI calendar draft account selection', () => {
     expect(mocks.startAddInbox).toHaveBeenCalledExactlyOnceWith({
       scopes: 'gmail_and_calendar',
       emailAddress: 'work@example.com',
+      purpose: 'calendar',
     });
     expect(mocks.execute).not.toHaveBeenCalled();
   });
@@ -466,6 +467,7 @@ describe('AI calendar draft account selection', () => {
       );
       expect(mocks.startAddInbox).toHaveBeenCalledExactlyOnceWith({
         scopes: 'gmail_and_calendar',
+        purpose: 'calendar',
       });
     }
   );

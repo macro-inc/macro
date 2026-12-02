@@ -128,6 +128,7 @@ it('asks for a provider when connecting another account', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Connect account' }));
   expect(mocks.startAddInbox).toHaveBeenCalledExactlyOnceWith({
     scopes: 'gmail_and_calendar',
+    purpose: 'calendar',
   });
 });
 

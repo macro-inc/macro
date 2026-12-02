@@ -152,6 +152,7 @@ describe('SetupStatus', () => {
       reconnectLinkId: undefined,
       emailAddress: undefined,
       scopes: 'gmail_and_calendar',
+      purpose: 'calendar',
     });
   });
   it('does not ask a delegate to connect when their shared calendar works', () => {
@@ -224,6 +225,7 @@ describe('SetupStatus', () => {
       reconnectLinkId: 'own',
       emailAddress: 'own@example.com',
       scopes: 'calendar',
+      purpose: 'calendar',
     });
   });
 
@@ -272,6 +274,7 @@ describe('SetupStatus', () => {
       reconnectLinkId: 'stopped',
       emailAddress: 'stopped@example.com',
       scopes: 'calendar',
+      purpose: 'calendar',
     });
 
     setLinks([link('working'), link('stopped')]);

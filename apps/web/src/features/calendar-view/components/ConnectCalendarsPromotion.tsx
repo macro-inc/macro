@@ -95,7 +95,10 @@ export function ConnectCalendarsPromotion(props: { class?: string }) {
         // A brand-new account needs the mailbox scopes alongside calendar.
         onClick: () =>
           fireAndForget(
-            startAddInbox({ scopes: 'gmail_and_calendar' }),
+            startAddInbox({
+              scopes: 'gmail_and_calendar',
+              purpose: 'calendar',
+            }),
             'sidebar-promotion.calendar'
           ),
       };
@@ -107,6 +110,7 @@ export function ConnectCalendarsPromotion(props: { class?: string }) {
           startAddInbox({
             scopes: fix.scopes,
             emailAddress: fix.emailAddress,
+            purpose: 'calendar',
           }),
           'sidebar-promotion.calendar'
         ),

@@ -223,7 +223,10 @@ export function MobileCalendarSidebar() {
                       aria-label={t('calendar.connectAccount')}
                       onClick={() =>
                         fireAndForget(
-                          connect({ scopes: 'gmail_and_calendar' }),
+                          connect({
+                            scopes: 'gmail_and_calendar',
+                            purpose: 'calendar',
+                          }),
                           'calendar-connect'
                         )
                       }

@@ -907,11 +907,15 @@ section listing each connected account with a per-account `Enable` (grant calend
 the calendar view says), or `Turn off` action, plus
 `Connect another account` to connect a new Google account
 (email + calendar; the item and the account chooser both say the email
-and calendar connect together). The chooser is titled `Connect calendar` when its
-consent asks for calendar access, and `Connect email` otherwise. A Google consent that leaves the email
+and calendar connect together). Calendar's entry points (this item, the setup
+banner's `Connect calendar`, Settings → Calendar's `Connect account`, the
+sidebar card, the phone sidebar's Calendars `+`, Booking links, an invitation
+card and an agent's event draft) open the chooser titled `Connect calendar`;
+every other one, the universal composer's Connect Google included, opens it
+titled `Connect email`. A Google consent that leaves the email
 permissions unchecked connects nothing: the callback returns to the calendar
 with a persistent `Email access required` prompt whose `Try again` reopens
-the chooser asking for the same permissions. The auth service also tries
+`Connect email` asking for the same permissions. The auth service also tries
 to revoke the partial grant at Google, unless an inbox for that address still
 works on it; when the revocation succeeds, Google lists every permission again
 on the retry instead of folding the earlier calendar grant into an "already

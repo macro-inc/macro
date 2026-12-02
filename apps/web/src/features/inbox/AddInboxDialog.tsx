@@ -76,7 +76,6 @@ export function AddInboxDialog() {
       onSelect={handleConfirm}
       disabled={pending()}
       outlookAvailable={outlookAvailable() === true}
-      scopes={request()?.scopes}
     />
   );
 }
