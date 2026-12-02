@@ -43,7 +43,7 @@ utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
-calendar_scheduling_outbound = { workspace = true, default-features = false }
+calendar_scheduling_outbound = { workspace = true, default-features = false, features = ["postgres"] }
 model_user = { workspace = true }
 reqwest = { workspace = true }
 rootcause = { workspace = true }

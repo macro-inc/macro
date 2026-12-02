@@ -1,7 +1,10 @@
 //! Real HTTP adapter/router contract with in-memory scheduling persistence.
-use super::*;
-use crate::{
+#![cfg(all(feature = "client", feature = "inbound"))]
+
+use calendar_scheduling_core::testing::*;
+use calendar_scheduling_core::{
     administration::SchedulingAdministration, insights::InsightQuery, management::BookingChange,
+    models::*,
 };
 use calendar_scheduling_inbound::router::{RouterState, router};
 use calendar_scheduling_outbound::administration_client::SchedulingAdministrationClient;
@@ -11,6 +14,8 @@ use macro_authorization::{
 };
 use model_user::UserContext;
 use rootcause::Report;
+use std::sync::Arc;
+use uuid::Uuid;
 
 #[derive(Clone)]
 struct Identity;

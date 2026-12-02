@@ -17,3 +17,9 @@ pub mod insights;
 pub mod management;
 
 pub mod administration;
+
+/// In-memory doubles of the scheduling ports, for this family's tests.
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub mod testing;

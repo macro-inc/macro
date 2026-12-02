@@ -5,6 +5,8 @@ edition = "2024"
 publish = false
 
 [features]
+# Exposes the in-memory port doubles to the family's tests.
+test-utils = ["dep:tokio"]
 client = []
 ai_tools = ["dep:schemars"]
 inbound = ["schema"]
@@ -21,13 +23,8 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
+tokio = { workspace = true, optional = true }
 
 [dev-dependencies]
-ai_toolset = { workspace = true }
-axum = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
-model_user = { workspace = true }
-reqwest = { workspace = true }
-rootcause = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
