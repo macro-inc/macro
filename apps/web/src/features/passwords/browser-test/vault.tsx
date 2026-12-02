@@ -2,6 +2,7 @@ import { ItemDndProvider } from '@components/app/ItemDragAndDrop';
 import '@app/index.css';
 import { FloatRegionHost } from '@components/app/mobile/float-regions/FloatRegionHost';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
+import { UserContextProvider } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { parseExportFile } from '@core/password-import/client';
 import { getDisplayName, tryMacroId } from '@core/user';
@@ -270,33 +271,36 @@ const View = () => (
   <QueryClientProvider
     client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
   >
-    <PasswordsProvider
-      value={{
-        scope: FIXTURE_SCOPE,
-        source,
-        recipients: () => [
-          { id: 'fixture-person', name: 'Avery Lee', kind: 'user' },
-          { id: 'fixture-team', name: 'Product team', kind: 'team' },
-        ],
-        recipientsLoading: () => false,
-        recipientsError: () => false,
-        writeClipboard: async (value) => {
-          document.body.dataset.copied = value;
-        },
-        displayName: (accountId) => getDisplayName(tryMacroId(accountId)),
-        // The real wasm parser in its worker (`just ensure-password-import-wasm`).
-        parseExport: parseExportFile,
-        importResume: createMemoryImportResume(),
-      }}
-    >
-      <ItemDndProvider>
-        <div class="relative h-dvh bg-panel text-ink">
-          <VaultView agentRequests={agentRequests} focus={focus} />
-          <FloatRegionHost />
-          <ToastRegion />
-        </div>
-      </ItemDndProvider>
-    </PasswordsProvider>
+    {/* The vault's sidebar reads the signed-in user (`useUserId`). */}
+    <UserContextProvider>
+      <PasswordsProvider
+        value={{
+          scope: FIXTURE_SCOPE,
+          source,
+          recipients: () => [
+            { id: 'fixture-person', name: 'Avery Lee', kind: 'user' },
+            { id: 'fixture-team', name: 'Product team', kind: 'team' },
+          ],
+          recipientsLoading: () => false,
+          recipientsError: () => false,
+          writeClipboard: async (value) => {
+            document.body.dataset.copied = value;
+          },
+          displayName: (accountId) => getDisplayName(tryMacroId(accountId)),
+          // The real wasm parser in its worker (`just ensure-password-import-wasm`).
+          parseExport: parseExportFile,
+          importResume: createMemoryImportResume(),
+        }}
+      >
+        <ItemDndProvider>
+          <div class="relative h-dvh bg-panel text-ink">
+            <VaultView agentRequests={agentRequests} focus={focus} />
+            <FloatRegionHost />
+            <ToastRegion />
+          </div>
+        </ItemDndProvider>
+      </PasswordsProvider>
+    </UserContextProvider>
   </QueryClientProvider>
 );
 render(() => <View />, root);
