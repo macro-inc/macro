@@ -23,7 +23,13 @@ import type {
   Super,
 } from 'acorn';
 import { Acceptor, parseOrDiagnose } from './accept';
-import { findMethod, hasProp, type MethodSpec, type NamespaceConfig, type Returns } from './config';
+import {
+  findMethod,
+  hasProp,
+  type MethodSpec,
+  type NamespaceConfig,
+  type Returns,
+} from './config';
 import {
   BUILTIN_FUNCTIONS,
   BUILTIN_MEMBERS,
@@ -60,8 +66,9 @@ export type AnalyzeResult =
 
 const DATA: Kind = { k: 'data' };
 
-function fail(rule: string, message: string, node: Node): never {
-  throw new Violation(rule, message, locationOf(node));
+/** The violation to throw: `throw fail(...)`. */
+function fail(rule: string, message: string, node: Node): Violation {
+  return new Violation(rule, message, locationOf(node));
 }
 
 function describe(kind: Kind): string {
@@ -129,11 +136,15 @@ function callKind(spec: MethodSpec): Kind {
 function needData(kind: Kind, node: Node, where: string): void {
   if (kind.k === 'data') return;
   if (kind.k === 'promise' || kind.k === 'promises')
-    fail('T4', `${where} takes data, not ${describe(kind)}; await it first`, node);
-  fail(
+    throw fail(
+      'T4',
+      `${where} takes data, not ${describe(kind)}; await it first`,
+      node
+    );
+  throw fail(
     'T5',
     `${where} takes data, not ${describe(kind)}; a handle is only chained on, passed to the SDK, or passed to a named function`,
-    node,
+    node
   );
 }
 
@@ -174,17 +185,21 @@ class Analyzer {
   run(program: Program): AnalyzedCall[] {
     const scope = new Scope();
     const ctx: Ctx = { scope, frame: { kind: 'program' } };
-    for (const statement of program.body) this.statement(statement as Statement, ctx);
+    for (const statement of program.body)
+      this.statement(statement as Statement, ctx);
     for (const fn of this.declared)
       if (!this.analyzedNames.has(fn.name))
-        this.analyzeFunction(fn, fn.node.params.map(() => DATA));
+        this.analyzeFunction(
+          fn,
+          fn.node.params.map(() => DATA)
+        );
     return [...this.calls.entries()]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([method, recorded]) => ({
         method,
         receivers: [...recorded.receivers].sort(),
         locations: [...recorded.locations.values()].sort(
-          (a, b) => a.line - b.line || a.column - b.column,
+          (a, b) => a.line - b.line || a.column - b.column
         ),
       }));
   }
@@ -209,13 +224,15 @@ class Analyzer {
         return;
       case 'ObjectPattern':
         for (const property of pattern.properties)
-          if (property.type === 'Property') this.bindPattern(property.value, ctx);
+          if (property.type === 'Property')
+            this.bindPattern(property.value, ctx);
         return;
       case 'ArrayPattern':
-        for (const element of pattern.elements) if (element) this.bindPattern(element, ctx);
+        for (const element of pattern.elements)
+          if (element) this.bindPattern(element, ctx);
         return;
       default:
-        fail('G', `A ${pattern.type}`, pattern);
+        throw fail('G', `A ${pattern.type}`, pattern);
     }
   }
 
@@ -229,7 +246,10 @@ class Analyzer {
       case 'VariableDeclaration': {
         const declarator = node.declarations[0]!;
         const init = declarator.init!;
-        if (init.type === 'ArrowFunctionExpression' && declarator.id.type === 'Identifier') {
+        if (
+          init.type === 'ArrowFunctionExpression' &&
+          declarator.id.type === 'Identifier'
+        ) {
           const fn = { name: declarator.id.name, node: init, scope: ctx.scope };
           this.functions.set(fn.name, fn);
           this.declared.push(fn);
@@ -238,7 +258,7 @@ class Analyzer {
         needData(
           this.kindOf(init, ctx),
           init,
-          `\`${node.kind}\` (names hold only data; a handle is named only as a function parameter)`,
+          `\`${node.kind}\` (names hold only data; a handle is named only as a function parameter)`
         );
         this.bindPattern(declarator.id, ctx);
         return;
@@ -252,26 +272,37 @@ class Analyzer {
         needData(
           this.kindOf(node.right, ctx),
           node.right,
-          'A for-of (it iterates data; map a list of handles with `.map`)',
+          'A for-of (it iterates data; map a list of handles with `.map`)'
         );
         const scope = new Scope(ctx.scope);
-        const left = node.left as Extract<typeof node.left, { type: 'VariableDeclaration' }>;
+        const left = node.left as Extract<
+          typeof node.left,
+          { type: 'VariableDeclaration' }
+        >;
         this.bindPattern(left.declarations[0]!.id, { ...ctx, scope });
-        this.block((node.body as Extract<Statement, { type: 'BlockStatement' }>).body, {
-          ...ctx,
-          scope,
-        });
+        this.block(
+          (node.body as Extract<Statement, { type: 'BlockStatement' }>).body,
+          {
+            ...ctx,
+            scope,
+          }
+        );
         return;
       }
       case 'TryStatement': {
         this.block(node.block.body, ctx);
         const scope = new Scope(ctx.scope);
-        if (node.handler?.param) this.bindPattern(node.handler.param, { ...ctx, scope });
+        if (node.handler?.param)
+          this.bindPattern(node.handler.param, { ...ctx, scope });
         this.block(node.handler!.body.body, { ...ctx, scope });
         return;
       }
       case 'ReturnStatement':
-        this.returnValue(node.argument ? this.kindOf(node.argument, ctx) : DATA, node, ctx);
+        this.returnValue(
+          node.argument ? this.kindOf(node.argument, ctx) : DATA,
+          node,
+          ctx
+        );
         return;
       case 'ThrowStatement':
         needData(this.kindOf(node.argument, ctx), node.argument, '`throw`');
@@ -292,11 +323,15 @@ class Analyzer {
         const kind = this.kindOf(e, ctx);
         // A statement's value is discarded, so a handle result is fine here.
         if (kind.k === 'promise' || kind.k === 'promises')
-          fail('T4', 'This promise is never awaited; `await` every call that does work', e);
+          throw fail(
+            'T4',
+            'This promise is never awaited; `await` every call that does work',
+            e
+          );
         return;
       }
       default:
-        fail('G', `A ${node.type}`, node);
+        throw fail('G', `A ${node.type}`, node);
     }
   }
 
@@ -311,7 +346,11 @@ class Analyzer {
       if (frame.async) needData(settled, node, "A named function's result");
       else if (settled.k === 'promise') {
         if (settled.of.k !== 'data')
-          fail('T5', `A named function returns data or a promise of data, not a promise of ${describe(settled.of)}`, node);
+          throw fail(
+            'T5',
+            `A named function returns data or a promise of data, not a promise of ${describe(settled.of)}`,
+            node
+          );
       } else needData(settled, node, "A named function's result");
     }
     frame.returns.push(settled);
@@ -337,7 +376,11 @@ class Analyzer {
     if (fn.node.async) result = { k: 'promise', of: settled };
     else {
       if (settled.k === 'mixed')
-        fail('T4', 'A named function returns data on some paths and a promise on others', fn.node);
+        throw fail(
+          'T4',
+          'A named function returns data on some paths and a promise on others',
+          fn.node
+        );
       result = settled;
     }
     this.memo.set(key, result);
@@ -354,10 +397,15 @@ class Analyzer {
   }
 
   /** An inline arrow callback: its params' kinds in, its result's kind out. */
-  private inlineArrow(node: ArrowFunctionExpression, params: Kind[], ctx: Ctx): Kind {
+  private inlineArrow(
+    node: ArrowFunctionExpression,
+    params: Kind[],
+    ctx: Ctx
+  ): Kind {
     const scope = new Scope(ctx.scope);
     node.params.forEach((param, i) => {
-      if (param.type === 'Identifier') scope.names.set(param.name, params[i] ?? DATA);
+      if (param.type === 'Identifier')
+        scope.names.set(param.name, params[i] ?? DATA);
     });
     const frame: Frame = { kind: 'inline', async: node.async, returns: [] };
     this.body(node, { scope, frame });
@@ -372,48 +420,91 @@ class Analyzer {
       case 'Identifier': {
         if (node.name === 'undefined') return DATA;
         const kind = ctx.scope.lookup(node.name);
-        if (!kind) fail('S1', `"${node.name}" is not bound`, node);
+        if (!kind) throw fail('S1', `"${node.name}" is not bound`, node);
         return kind;
       }
       case 'Literal':
         return DATA;
       case 'TemplateLiteral':
-        for (const e of node.expressions) needData(this.kindOf(e, ctx), e, 'A template');
+        for (const e of node.expressions)
+          needData(this.kindOf(e, ctx), e, 'A template');
         return DATA;
       case 'ArrayExpression':
         for (const element of node.elements) {
           const e = element as Expression | SpreadElement;
           const value = e.type === 'SpreadElement' ? e.argument : e;
-          needData(this.kindOf(value, ctx), value, 'An array literal (outside an SDK argument)');
+          needData(
+            this.kindOf(value, ctx),
+            value,
+            'An array literal (outside an SDK argument)'
+          );
         }
         return DATA;
       case 'ObjectExpression':
         for (const property of node.properties) {
           const value =
-            property.type === 'SpreadElement' ? property.argument : (property.value as Expression);
-          needData(this.kindOf(value, ctx), value, 'An object literal (outside an SDK argument)');
+            property.type === 'SpreadElement'
+              ? property.argument
+              : (property.value as Expression);
+          needData(
+            this.kindOf(value, ctx),
+            value,
+            'An object literal (outside an SDK argument)'
+          );
         }
         return DATA;
       case 'UnaryExpression':
-        needData(this.kindOf(node.argument, ctx), node.argument, `\`${node.operator}\``);
+        needData(
+          this.kindOf(node.argument, ctx),
+          node.argument,
+          `\`${node.operator}\``
+        );
         return DATA;
       case 'BinaryExpression':
-        needData(this.kindOf(node.left as Expression, ctx), node.left, `\`${node.operator}\``);
-        needData(this.kindOf(node.right, ctx), node.right, `\`${node.operator}\``);
+        needData(
+          this.kindOf(node.left as Expression, ctx),
+          node.left,
+          `\`${node.operator}\``
+        );
+        needData(
+          this.kindOf(node.right, ctx),
+          node.right,
+          `\`${node.operator}\``
+        );
         return DATA;
       case 'LogicalExpression':
-        needData(this.kindOf(node.left, ctx), node.left, `\`${node.operator}\``);
-        needData(this.kindOf(node.right, ctx), node.right, `\`${node.operator}\``);
+        needData(
+          this.kindOf(node.left, ctx),
+          node.left,
+          `\`${node.operator}\``
+        );
+        needData(
+          this.kindOf(node.right, ctx),
+          node.right,
+          `\`${node.operator}\``
+        );
         return DATA;
       case 'ConditionalExpression':
         needData(this.kindOf(node.test, ctx), node.test, 'A condition');
-        needData(this.kindOf(node.consequent, ctx), node.consequent, '`?:` (outside an SDK argument)');
-        needData(this.kindOf(node.alternate, ctx), node.alternate, '`?:` (outside an SDK argument)');
+        needData(
+          this.kindOf(node.consequent, ctx),
+          node.consequent,
+          '`?:` (outside an SDK argument)'
+        );
+        needData(
+          this.kindOf(node.alternate, ctx),
+          node.alternate,
+          '`?:` (outside an SDK argument)'
+        );
         return DATA;
       case 'AwaitExpression': {
         const kind = this.kindOf(node.argument, ctx);
         if (kind.k !== 'promise')
-          fail('T4', `\`await\` takes a promise, not ${describe(kind)}`, node);
+          throw fail(
+            'T4',
+            `\`await\` takes a promise, not ${describe(kind)}`,
+            node
+          );
         return kind.of;
       }
       case 'MemberExpression':
@@ -429,7 +520,7 @@ class Analyzer {
         }
         return DATA;
       default:
-        fail('G', `A ${node.type}`, node);
+        throw fail('G', `A ${node.type}`, node);
     }
   }
 
@@ -437,28 +528,60 @@ class Analyzer {
   private read(node: MemberExpression, ctx: Ctx): Kind {
     const object = this.kindOf(node.object as Expression, ctx);
     if (node.optional && object.k !== 'data')
-      fail('D2', `\`?.\` is only on data, not ${describe(object)}`, node);
+      throw fail('D2', `\`?.\` is only on data, not ${describe(object)}`, node);
     if (node.computed && object.k !== 'data')
-      fail('D2', `Computed access is only on data, not ${describe(object)}`, node);
-    const name = node.computed ? undefined : (node.property as { name: string }).name;
+      throw fail(
+        'D2',
+        `Computed access is only on data, not ${describe(object)}`,
+        node
+      );
+    const name = node.computed
+      ? undefined
+      : (node.property as { name: string }).name;
     switch (object.k) {
       case 'data':
-        if (node.computed) needData(this.kindOf(node.property as Expression, ctx), node.property, 'A computed key');
+        if (node.computed)
+          needData(
+            this.kindOf(node.property as Expression, ctx),
+            node.property,
+            'A computed key'
+          );
         return DATA;
       case 'handle':
-        if (name === undefined) fail('D2', 'Computed access is only on data, not on a handle', node);
+        if (name === undefined)
+          throw fail(
+            'D2',
+            'Computed access is only on data, not on a handle',
+            node
+          );
         if (hasProp(this.config, object.t, name)) return DATA;
         if (findMethod(this.config, object.t, name))
-          fail('T2', `${object.t}.${name} is a method; it is only called, never read`, node);
-        fail('T2', `${object.t} has no prop or method "${name}"`, node);
+          throw fail(
+            'T2',
+            `${object.t}.${name} is a method; it is only called, never read`,
+            node
+          );
+        throw fail('T2', `${object.t} has no prop or method "${name}"`, node);
       case 'handles':
         if (name === 'length') return DATA;
-        fail('T5', `A list of handles has only \`.length\` and \`.map\``, node);
+        throw fail(
+          'T5',
+          `A list of handles has only \`.length\` and \`.map\``,
+          node
+        );
       case 'mixed':
-        fail('T5', 'A mix of handles and data is only passed to the SDK', node);
+        throw fail(
+          'T5',
+          'A mix of handles and data is only passed to the SDK',
+          node
+        );
       case 'promise':
       case 'promises':
-        fail('T4', `This is ${describe(object)}; await it first: \`(await x).y\``, node);
+        throw fail(
+          'T4',
+          `This is ${describe(object)}; await it first: \`(await x).y\``,
+          node
+        );
     }
   }
 
@@ -467,11 +590,13 @@ class Analyzer {
     const names: string[] = [];
     let current: Expression | Super = node;
     while (current.type === 'MemberExpression') {
-      if (current.computed || current.property.type !== 'Identifier') return undefined;
+      if (current.computed || current.property.type !== 'Identifier')
+        return undefined;
       names.unshift(current.property.name);
       current = current.object;
     }
-    if (current.type === 'Identifier' && current.name === this.config.root) return names;
+    if (current.type === 'Identifier' && current.name === this.config.root)
+      return names;
     return undefined;
   }
 
@@ -484,60 +609,98 @@ class Analyzer {
         const kinds = args.map((arg) => {
           const kind = this.kindOf(arg as Expression, ctx);
           if (kind.k === 'promise' || kind.k === 'promises')
-            fail('T4', 'A promise is not an argument; await it first', arg);
+            throw fail(
+              'T4',
+              'A promise is not an argument; await it first',
+              arg
+            );
           return kind;
         });
         return this.analyzeFunction(fn, kinds);
       }
       if (BUILTIN_FUNCTIONS.has(callee.name)) {
-        for (const arg of args) needData(this.kindOf(arg as Expression, ctx), arg, `\`${callee.name}\``);
+        for (const arg of args)
+          needData(
+            this.kindOf(arg as Expression, ctx),
+            arg,
+            `\`${callee.name}\``
+          );
         return DATA;
       }
-      fail('S8', `"${callee.name}" is not a named function`, callee);
+      throw fail('S8', `"${callee.name}" is not a named function`, callee);
     }
-    if (callee.type !== 'MemberExpression' || callee.computed || callee.property.type !== 'Identifier')
-      fail('S8', 'This callee', callee);
+    if (
+      callee.type !== 'MemberExpression' ||
+      callee.computed ||
+      callee.property.type !== 'Identifier'
+    )
+      throw fail('S8', 'This callee', callee);
     const name = callee.property.name;
 
     const path = this.rootPath(callee);
     if (path) return this.namespaceCall(node, path, ctx);
 
-    if (callee.object.type === 'Identifier' && !ctx.scope.lookup(callee.object.name)) {
+    if (
+      callee.object.type === 'Identifier' &&
+      !ctx.scope.lookup(callee.object.name)
+    ) {
       const builtin = callee.object.name;
-      if (BUILTIN_MEMBERS.has(builtin)) return this.builtinCall(node, builtin, name, ctx);
+      if (BUILTIN_MEMBERS.has(builtin))
+        return this.builtinCall(node, builtin, name, ctx);
     }
 
     const receiver = this.kindOf(callee.object as Expression, ctx);
     if (callee.optional && receiver.k !== 'data')
-      fail('D2', `\`?.\` is only on data, not ${describe(receiver)}`, callee);
+      throw fail(
+        'D2',
+        `\`?.\` is only on data, not ${describe(receiver)}`,
+        callee
+      );
     switch (receiver.k) {
       case 'handle': {
         const found = findMethod(this.config, receiver.t, name);
-        if (!found) fail('T2', `${receiver.t} has no method "${name}"`, callee.property);
+        if (!found)
+          throw fail(
+            'T2',
+            `${receiver.t} has no method "${name}"`,
+            callee.property
+          );
         this.record(`${found.declaredOn}.${name}`, receiver.t, callee.property);
         for (const arg of args) this.sdkArgument(arg, ctx);
         return callKind(found.spec);
       }
       case 'handles': {
         if (name !== 'map')
-          fail('T5', `A list of ${receiver.t} handles has only \`.length\` and \`.map\``, callee.property);
+          throw fail(
+            'T5',
+            `A list of ${receiver.t} handles has only \`.length\` and \`.map\``,
+            callee.property
+          );
         const [arrow] = args;
         if (arrow?.type !== 'ArrowFunctionExpression' || args.length !== 1)
-          fail('B2', '`.map` takes one inline arrow', node);
+          throw fail('B2', '`.map` takes one inline arrow', node);
         const result = this.inlineArrow(
           arrow,
           [{ k: 'handle', t: receiver.t }, DATA, receiver],
-          ctx,
+          ctx
         );
         return listOf(result);
       }
       case 'data':
         return this.dataMethodCall(node, name, ctx);
       case 'mixed':
-        fail('T5', 'A mix of handles and data is only passed to the SDK', callee);
+        throw fail(
+          'T5',
+          'A mix of handles and data is only passed to the SDK',
+          callee
+        );
       case 'promise':
       case 'promises':
-        fail('T4', `This is ${describe(receiver)}; await it first: \`(await x).${name}()\``, callee);
+        throw fail(
+          'T4',
+          `This is ${describe(receiver)}; await it first: \`(await x).${name}()\``,
+          callee
+        );
     }
   }
 
@@ -550,11 +713,19 @@ class Analyzer {
       const last = i === path.length - 1;
       if (last) {
         if (!Object.hasOwn(methods, name))
-          fail('T1', `${where.join('.')} has no method "${name}"`, node.callee);
+          throw fail(
+            'T1',
+            `${where.join('.')} has no method "${name}"`,
+            node.callee
+          );
         break;
       }
       if (!Object.hasOwn(namespaces, name))
-        fail('T1', `${where.join('.')} has no namespace "${name}"`, node.callee);
+        throw fail(
+          'T1',
+          `${where.join('.')} has no namespace "${name}"`,
+          node.callee
+        );
       const ns = namespaces[name]!;
       where.push(name);
       namespaces = ns.namespaces ?? {};
@@ -562,7 +733,11 @@ class Analyzer {
     }
     const method = path.at(-1)!;
     const spec = methods[method]!;
-    this.record(path.join('.'), undefined, (node.callee as MemberExpression).property);
+    this.record(
+      path.join('.'),
+      undefined,
+      (node.callee as MemberExpression).property
+    );
     for (const arg of node.arguments) this.sdkArgument(arg as Expression, ctx);
     return callKind(spec);
   }
@@ -571,18 +746,21 @@ class Analyzer {
   private sdkArgument(node: Expression | SpreadElement, ctx: Ctx): void {
     switch (node.type) {
       case 'ArrowFunctionExpression':
-        fail('T8', 'An SDK argument is never a function', node);
+        throw fail('T8', 'An SDK argument is never a function', node);
       case 'SpreadElement':
         this.sdkArgument(node.argument, ctx);
         return;
       case 'ArrayExpression':
-        for (const element of node.elements) if (element) this.sdkArgument(element, ctx);
+        for (const element of node.elements)
+          if (element) this.sdkArgument(element, ctx);
         return;
       case 'ObjectExpression':
         for (const property of node.properties)
           this.sdkArgument(
-            property.type === 'SpreadElement' ? property.argument : (property.value as Expression),
-            ctx,
+            property.type === 'SpreadElement'
+              ? property.argument
+              : (property.value as Expression),
+            ctx
           );
         return;
       case 'ConditionalExpression':
@@ -597,48 +775,77 @@ class Analyzer {
       default: {
         const kind = this.kindOf(node, ctx);
         if (kind.k === 'promise' || kind.k === 'promises')
-          fail('T8', 'An SDK argument is never a promise; await it first', node);
+          throw fail(
+            'T8',
+            'An SDK argument is never a promise; await it first',
+            node
+          );
       }
     }
   }
 
-  private builtinCall(node: CallExpression, builtin: string, name: string, ctx: Ctx): Kind {
+  private builtinCall(
+    node: CallExpression,
+    builtin: string,
+    name: string,
+    ctx: Ctx
+  ): Kind {
     const args = node.arguments as Expression[];
-    if (builtin === 'Promise' && name === 'all') return this.promiseAll(node, ctx);
+    if (builtin === 'Promise' && name === 'all')
+      return this.promiseAll(node, ctx);
     if (builtin === 'JSON' && name === 'parse') {
       const [text, reviver] = args;
       if (text) needData(this.kindOf(text, ctx), text, '`JSON.parse`');
       if (reviver) {
         if (reviver.type !== 'ArrowFunctionExpression')
-          fail('B2', "JSON.parse's reviver is an inline arrow", reviver);
-        needData(this.inlineArrow(reviver, [DATA, DATA], ctx), reviver, 'A reviver result');
+          throw fail('B2', "JSON.parse's reviver is an inline arrow", reviver);
+        needData(
+          this.inlineArrow(reviver, [DATA, DATA], ctx),
+          reviver,
+          'A reviver result'
+        );
       }
-      for (const extra of args.slice(2)) needData(this.kindOf(extra, ctx), extra, '`JSON.parse`');
+      for (const extra of args.slice(2))
+        needData(this.kindOf(extra, ctx), extra, '`JSON.parse`');
       return DATA;
     }
-    for (const arg of args) needData(this.kindOf(arg, ctx), arg, `\`${builtin}.${name}\``);
+    for (const arg of args)
+      needData(this.kindOf(arg, ctx), arg, `\`${builtin}.${name}\``);
     return DATA;
   }
 
   /** T7. */
   private promiseAll(node: CallExpression, ctx: Ctx): Kind {
     const args = node.arguments as Expression[];
-    if (args.length !== 1) fail('T7', '`Promise.all` takes one argument', node);
+    if (args.length !== 1)
+      throw fail('T7', '`Promise.all` takes one argument', node);
     const arg = args[0]!;
     if (arg.type === 'ArrayExpression') {
       const settled = arg.elements.map((element) => {
         if (!element || element.type === 'SpreadElement')
-          fail('T7', "`Promise.all`'s array holds promises, written out", arg);
+          throw fail(
+            'T7',
+            "`Promise.all`'s array holds promises, written out",
+            arg
+          );
         const kind = this.kindOf(element, ctx);
         if (kind.k !== 'promise')
-          fail('T7', `\`Promise.all\` takes promises, not ${describe(kind)}`, element);
+          throw fail(
+            'T7',
+            `\`Promise.all\` takes promises, not ${describe(kind)}`,
+            element
+          );
         return kind.of;
       });
       return { k: 'promise', of: listOfAll(settled) };
     }
     const kind = this.kindOf(arg, ctx);
     if (kind.k !== 'promises')
-      fail('T7', `\`Promise.all\` takes an array of promises or \`xs.map(...)\` of them, not ${describe(kind)}`, arg);
+      throw fail(
+        'T7',
+        `\`Promise.all\` takes an array of promises or \`xs.map(...)\` of them, not ${describe(kind)}`,
+        arg
+      );
     return { k: 'promise', of: listOf(kind.of) };
   }
 
@@ -649,32 +856,43 @@ class Analyzer {
       const [callback, ...rest] = args;
       if (callback !== undefined || name !== 'sort') {
         if (callback?.type !== 'ArrowFunctionExpression')
-          fail('B2', `\`.${name}\` takes an inline arrow`, node);
-        const params = name === 'reduce' ? [DATA, DATA, DATA, DATA] : [DATA, DATA, DATA];
+          throw fail('B2', `\`.${name}\` takes an inline arrow`, node);
+        const params =
+          name === 'reduce' ? [DATA, DATA, DATA, DATA] : [DATA, DATA, DATA];
         const result = this.inlineArrow(callback, params, ctx);
-        for (const extra of rest) needData(this.kindOf(extra, ctx), extra, `\`.${name}\``);
+        for (const extra of rest)
+          needData(this.kindOf(extra, ctx), extra, `\`.${name}\``);
         if (name === 'map') return listOf(result);
         needData(result, callback, `\`.${name}\`'s callback result`);
       }
       return DATA;
     }
     if (PLAIN_DATA_METHODS.has(name)) {
-      for (const arg of args) needData(this.kindOf(arg, ctx), arg, `\`.${name}\``);
+      for (const arg of args)
+        needData(this.kindOf(arg, ctx), arg, `\`.${name}\``);
       return DATA;
     }
-    fail('B2', `"${name}" is not a data method, and the receiver here is data`, node.callee);
+    throw fail(
+      'B2',
+      `"${name}" is not a data method, and the receiver here is data`,
+      node.callee
+    );
   }
 }
 
 /** The SDK methods `source` can call under `config` (RULES.md T10), or why not. */
-export function analyze(source: string, config: NamespaceConfig): AnalyzeResult {
+export function analyze(
+  source: string,
+  config: NamespaceConfig
+): AnalyzeResult {
   const parsed = parseOrDiagnose(source);
   if ('error' in parsed) return { ok: false, errors: [parsed.error] };
   try {
     new Acceptor({ root: config.root }).check(parsed.program);
     return { ok: true, calls: new Analyzer(config).run(parsed.program) };
   } catch (error) {
-    if (error instanceof Violation) return { ok: false, errors: [error.toDiagnostic()] };
+    if (error instanceof Violation)
+      return { ok: false, errors: [error.toDiagnostic()] };
     throw error;
   }
 }

@@ -34,14 +34,33 @@ describe('config checks', () => {
   });
 
   const bad: [string, unknown][] = [
-    ['a banned method name', withHandles({ X: { methods: { then: { returns: 'data' } } } })],
+    [
+      'a banned method name',
+      // biome-ignore lint/suspicious/noThenProperty: a config naming a `then` method is the case under test
+      withHandles({ X: { methods: { then: { returns: 'data' } } } }),
+    ],
     ['a banned prop name', withHandles({ X: { props: ['constructor'] } })],
-    ['a banned namespace name', { ...BASE, namespaces: { __proto__x: {}, toString: {} } }],
-    ['an unknown returned type', withHandles({ X: { methods: { y: { returns: { handle: 'Nope' } } } } })],
+    [
+      'a banned namespace name',
+      { ...BASE, namespaces: { __proto__x: {}, toString: {} } },
+    ],
+    [
+      'an unknown returned type',
+      withHandles({ X: { methods: { y: { returns: { handle: 'Nope' } } } } }),
+    ],
     ['an unknown extends', withHandles({ X: { extends: 'Nope' } })],
-    ['an extends cycle', withHandles({ A: { extends: 'B' }, B: { extends: 'A' } })],
-    ['a prop that is also a method', withHandles({ X: { props: ['y'], methods: { y: { returns: 'data' } } } })],
-    ['a bad returns', withHandles({ X: { methods: { y: { returns: 'handle' } } } })],
+    [
+      'an extends cycle',
+      withHandles({ A: { extends: 'B' }, B: { extends: 'A' } }),
+    ],
+    [
+      'a prop that is also a method',
+      withHandles({ X: { props: ['y'], methods: { y: { returns: 'data' } } } }),
+    ],
+    [
+      'a bad returns',
+      withHandles({ X: { methods: { y: { returns: 'handle' } } } }),
+    ],
     ['an unknown key', { ...BASE, extra: 1 }],
     ['a root that is not an identifier', { ...BASE, root: 'a.b' }],
   ];
@@ -58,7 +77,7 @@ describe('the analyzer follows the config', () => {
     const result = analyze(
       'await Promise.all((await sdk.crm.contacts.list()).map((c) => c.archive()));\n' +
         'return await sdk.crm.contacts.byId("c1").email();',
-      config,
+      config
     );
     expect(methodNames(result)).toEqual([
       'Contact.email',
@@ -67,11 +86,15 @@ describe('the analyzer follows the config', () => {
       'crm.contacts.list',
     ]);
     if (result.ok)
-      expect(result.calls.find((c) => c.method === 'Entity.archive')?.receivers).toEqual(['Contact']);
+      expect(
+        result.calls.find((c) => c.method === 'Entity.archive')?.receivers
+      ).toEqual(['Contact']);
   });
 
   test('an inherited prop reads as data', () => {
-    expect(analyze('return sdk.crm.contacts.byId("c1").id;', config).ok).toBe(true);
+    expect(analyze('return sdk.crm.contacts.byId("c1").id;', config).ok).toBe(
+      true
+    );
   });
 
   for (const [source, rule] of [

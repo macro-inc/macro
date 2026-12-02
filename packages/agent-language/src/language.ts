@@ -4,7 +4,7 @@
  * config check.
  */
 
-import { parse, type Program } from 'acorn';
+import { type Program, parse } from 'acorn';
 
 /** D1: names banned as a static member, object key, or literal computed key. */
 export const BANNED_NAMES: ReadonlySet<string> = new Set([
@@ -30,7 +30,10 @@ export const BANNED_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 /** B1: builtin objects and the members of each that may be called. */
-export const BUILTIN_MEMBERS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+export const BUILTIN_MEMBERS: ReadonlyMap<
+  string,
+  ReadonlySet<string>
+> = new Map([
   ['Promise', new Set(['all'])],
   ['JSON', new Set(['stringify', 'parse'])],
   ['Object', new Set(['keys', 'values', 'entries'])],
@@ -40,7 +43,11 @@ export const BUILTIN_MEMBERS: ReadonlyMap<string, ReadonlySet<string>> = new Map
 ]);
 
 /** B1: builtins called directly by name. */
-export const BUILTIN_FUNCTIONS: ReadonlySet<string> = new Set(['String', 'Number', 'Boolean']);
+export const BUILTIN_FUNCTIONS: ReadonlySet<string> = new Set([
+  'String',
+  'Number',
+  'Boolean',
+]);
 
 /** Every builtin name; none of them can be rebound (S2). */
 export const BUILTIN_NAMES: ReadonlySet<string> = new Set([
@@ -103,7 +110,7 @@ export class Violation extends Error {
   constructor(
     readonly rule: Rule,
     message: string,
-    readonly location: Location,
+    readonly location: Location
   ) {
     super(message);
   }
@@ -125,7 +132,11 @@ export function parseProgram(source: string): Program {
   });
 }
 
-export function locationOf(node: { loc?: { start: { line: number; column: number } } | null }): Location {
+export function locationOf(node: {
+  loc?: { start: { line: number; column: number } } | null;
+}): Location {
   const start = node.loc?.start;
-  return start ? { line: start.line, column: start.column + 1 } : { line: 1, column: 1 };
+  return start
+    ? { line: start.line, column: start.column + 1 }
+    : { line: 1, column: 1 };
 }

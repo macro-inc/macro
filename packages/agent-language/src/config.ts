@@ -44,29 +44,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function checkName(name: string, where: string): void {
-  if (!IDENT.test(name)) throw new ConfigError(`${where}: "${name}" is not a plain identifier`);
-  if (BANNED_NAMES.has(name)) throw new ConfigError(`${where}: "${name}" is a banned name (D1)`);
+  if (!IDENT.test(name))
+    throw new ConfigError(`${where}: "${name}" is not a plain identifier`);
+  if (BANNED_NAMES.has(name))
+    throw new ConfigError(`${where}: "${name}" is a banned name (D1)`);
 }
 
 function parseReturns(value: unknown, where: string): Returns {
   if (value === 'data' || value === 'mixed') return value;
   if (isRecord(value)) {
     const keys = Object.keys(value);
-    if (keys.length === 1 && typeof value.handle === 'string') return { handle: value.handle };
-    if (keys.length === 1 && typeof value.handles === 'string') return { handles: value.handles };
+    if (keys.length === 1 && typeof value.handle === 'string')
+      return { handle: value.handle };
+    if (keys.length === 1 && typeof value.handles === 'string')
+      return { handles: value.handles };
   }
   throw new ConfigError(
-    `${where}: returns must be "data", "mixed", { "handle": T } or { "handles": T }`,
+    `${where}: returns must be "data", "mixed", { "handle": T } or { "handles": T }`
   );
 }
 
-function parseMethods(value: unknown, where: string): Record<string, MethodSpec> {
+function parseMethods(
+  value: unknown,
+  where: string
+): Record<string, MethodSpec> {
   if (value === undefined) return {};
-  if (!isRecord(value)) throw new ConfigError(`${where}: methods must be an object`);
+  if (!isRecord(value))
+    throw new ConfigError(`${where}: methods must be an object`);
   const methods: Record<string, MethodSpec> = {};
   for (const [name, spec] of Object.entries(value)) {
     checkName(name, where);
-    if (!isRecord(spec)) throw new ConfigError(`${where}.${name}: must be an object`);
+    if (!isRecord(spec))
+      throw new ConfigError(`${where}.${name}: must be an object`);
     for (const key of Object.keys(spec))
       if (key !== 'returns' && key !== 'sync')
         throw new ConfigError(`${where}.${name}: unknown key "${key}"`);
@@ -89,13 +98,19 @@ function parseNamespace(value: unknown, where: string): NamespaceSpec {
   const namespaces = parseNamespaces(value.namespaces, where);
   for (const name of Object.keys(methods))
     if (name in namespaces)
-      throw new ConfigError(`${where}: "${name}" is both a method and a namespace`);
+      throw new ConfigError(
+        `${where}: "${name}" is both a method and a namespace`
+      );
   return { methods, namespaces };
 }
 
-function parseNamespaces(value: unknown, where: string): Record<string, NamespaceSpec> {
+function parseNamespaces(
+  value: unknown,
+  where: string
+): Record<string, NamespaceSpec> {
   if (value === undefined) return {};
-  if (!isRecord(value)) throw new ConfigError(`${where}: namespaces must be an object`);
+  if (!isRecord(value))
+    throw new ConfigError(`${where}: namespaces must be an object`);
   const namespaces: Record<string, NamespaceSpec> = {};
   for (const [name, spec] of Object.entries(value)) {
     checkName(name, where);
@@ -113,26 +128,35 @@ function parseHandle(value: unknown, where: string): HandleSpec {
     throw new ConfigError(`${where}: extends must be a type name`);
   const props: string[] = [];
   if (value.props !== undefined) {
-    if (!Array.isArray(value.props)) throw new ConfigError(`${where}: props must be an array`);
+    if (!Array.isArray(value.props))
+      throw new ConfigError(`${where}: props must be an array`);
     for (const prop of value.props) {
-      if (typeof prop !== 'string') throw new ConfigError(`${where}: a prop must be a string`);
+      if (typeof prop !== 'string')
+        throw new ConfigError(`${where}: a prop must be a string`);
       checkName(prop, where);
       props.push(prop);
     }
   }
   const methods = parseMethods(value.methods, where);
   for (const prop of props)
-    if (prop in methods) throw new ConfigError(`${where}: "${prop}" is both a prop and a method`);
+    if (prop in methods)
+      throw new ConfigError(`${where}: "${prop}" is both a prop and a method`);
   return { extends: value.extends, props, methods };
 }
 
 function returnedTypes(methods: Record<string, MethodSpec>): string[] {
   return Object.values(methods).flatMap(({ returns }) =>
-    typeof returns === 'string' ? [] : 'handle' in returns ? [returns.handle] : [returns.handles],
+    typeof returns === 'string'
+      ? []
+      : 'handle' in returns
+        ? [returns.handle]
+        : [returns.handles]
   );
 }
 
-function namespaceReturnedTypes(namespaces: Record<string, NamespaceSpec>): string[] {
+function namespaceReturnedTypes(
+  namespaces: Record<string, NamespaceSpec>
+): string[] {
   return Object.values(namespaces).flatMap((ns) => [
     ...returnedTypes(ns.methods ?? {}),
     ...namespaceReturnedTypes(ns.namespaces ?? {}),
@@ -143,12 +167,19 @@ function namespaceReturnedTypes(namespaces: Record<string, NamespaceSpec>): stri
 export function parseConfig(value: unknown): NamespaceConfig {
   if (!isRecord(value)) throw new ConfigError('config: must be an object');
   for (const key of Object.keys(value))
-    if (key !== 'root' && key !== 'namespaces' && key !== 'handles' && key !== '$comment')
+    if (
+      key !== 'root' &&
+      key !== 'namespaces' &&
+      key !== 'handles' &&
+      key !== '$comment'
+    )
       throw new ConfigError(`config: unknown key "${key}"`);
-  if (typeof value.root !== 'string') throw new ConfigError('config: root must be a string');
+  if (typeof value.root !== 'string')
+    throw new ConfigError('config: root must be a string');
   checkName(value.root, 'config.root');
   const namespaces = parseNamespaces(value.namespaces, 'config');
-  if (!isRecord(value.handles)) throw new ConfigError('config: handles must be an object');
+  if (!isRecord(value.handles))
+    throw new ConfigError('config: handles must be an object');
   const handles: Record<string, HandleSpec> = {};
   for (const [name, spec] of Object.entries(value.handles)) {
     checkName(name, 'config.handles');
@@ -156,10 +187,17 @@ export function parseConfig(value: unknown): NamespaceConfig {
   }
   for (const [name, spec] of Object.entries(handles)) {
     if (spec.extends !== undefined && !(spec.extends in handles))
-      throw new ConfigError(`config.handles.${name}: extends unknown type "${spec.extends}"`);
+      throw new ConfigError(
+        `config.handles.${name}: extends unknown type "${spec.extends}"`
+      );
     const seen = new Set<string>();
-    for (let t: string | undefined = name; t !== undefined; t = handles[t]?.extends) {
-      if (seen.has(t)) throw new ConfigError(`config.handles.${name}: extends cycles`);
+    for (
+      let t: string | undefined = name;
+      t !== undefined;
+      t = handles[t]?.extends
+    ) {
+      if (seen.has(t))
+        throw new ConfigError(`config.handles.${name}: extends cycles`);
       seen.add(t);
     }
   }
@@ -168,7 +206,10 @@ export function parseConfig(value: unknown): NamespaceConfig {
     ...Object.values(handles).flatMap((h) => returnedTypes(h.methods ?? {})),
   ];
   for (const t of returned)
-    if (!(t in handles)) throw new ConfigError(`config: a method returns unknown handle type "${t}"`);
+    if (!(t in handles))
+      throw new ConfigError(
+        `config: a method returns unknown handle type "${t}"`
+      );
   return { root: value.root, namespaces, handles };
 }
 
@@ -180,18 +221,33 @@ export function loadConfig(path: string): NamespaceConfig {
 export function findMethod(
   config: NamespaceConfig,
   type: string,
-  name: string,
+  name: string
 ): { declaredOn: string; spec: MethodSpec } | undefined {
-  for (let t: string | undefined = type; t !== undefined; t = config.handles[t]?.extends) {
+  for (
+    let t: string | undefined = type;
+    t !== undefined;
+    t = config.handles[t]?.extends
+  ) {
     const spec = config.handles[t]?.methods?.[name];
-    if (spec !== undefined && Object.hasOwn(config.handles[t]?.methods ?? {}, name))
+    if (
+      spec !== undefined &&
+      Object.hasOwn(config.handles[t]?.methods ?? {}, name)
+    )
       return { declaredOn: t, spec };
   }
   return undefined;
 }
 
-export function hasProp(config: NamespaceConfig, type: string, name: string): boolean {
-  for (let t: string | undefined = type; t !== undefined; t = config.handles[t]?.extends)
+export function hasProp(
+  config: NamespaceConfig,
+  type: string,
+  name: string
+): boolean {
+  for (
+    let t: string | undefined = type;
+    t !== undefined;
+    t = config.handles[t]?.extends
+  )
     if (config.handles[t]?.props?.includes(name)) return true;
   return false;
 }

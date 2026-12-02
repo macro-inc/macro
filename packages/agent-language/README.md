@@ -42,6 +42,11 @@ echo 'await macro.tasks.byId("t1").setStatus("done")' | bun src/cli.ts analyze -
 
 Exit codes: 0 accepted/analyzable, 1 rejected, 2 bad usage or bad config.
 
+The corpus files in `test/corpus/` are deliberately odd JavaScript (rejected
+programs, unused bindings), so the repository's Biome check flags them if they
+are ever part of a pull request; the source and tests in `src/` and `test/*.ts`
+pass it.
+
 Example, with `program.js`:
 
 ```js

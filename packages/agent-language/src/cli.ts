@@ -25,7 +25,10 @@ function readSource(path: string): string {
 }
 
 function printErrors(file: string, errors: Diagnostic[]): void {
-  for (const e of errors) console.log(`rejected ${file}:${e.line}:${e.column} [${e.rule}] ${e.message}`);
+  for (const e of errors)
+    console.log(
+      `rejected ${file}:${e.line}:${e.column} [${e.rule}] ${e.message}`
+    );
 }
 
 function main(argv: string[]): number {
@@ -39,7 +42,11 @@ function main(argv: string[]): number {
     else if (arg === '--config') configPath = rest[++i] ?? '';
     else files.push(arg);
   }
-  if ((command !== 'accept' && command !== 'analyze') || files.length !== 1 || !configPath) {
+  if (
+    (command !== 'accept' && command !== 'analyze') ||
+    files.length !== 1 ||
+    !configPath
+  ) {
     console.error(USAGE);
     return 2;
   }
@@ -67,9 +74,13 @@ function main(argv: string[]): number {
   const result = analyze(source, config);
   if (json) console.log(JSON.stringify(result, null, 2));
   else if (result.ok) {
-    console.log(`analyzable ${file}: may call ${result.calls.length} method(s)`);
+    console.log(
+      `analyzable ${file}: may call ${result.calls.length} method(s)`
+    );
     for (const call of result.calls) {
-      const via = call.receivers.length ? ` (on ${call.receivers.join(', ')})` : '';
+      const via = call.receivers.length
+        ? ` (on ${call.receivers.join(', ')})`
+        : '';
       const at = call.locations.map((l) => `${l.line}:${l.column}`).join(' ');
       console.log(`  ${call.method}${via}  at ${at}`);
     }

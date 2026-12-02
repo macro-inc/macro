@@ -7,14 +7,16 @@
  */
 
 import { describe, expect, test } from 'bun:test';
-import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { accept } from '../src/accept';
 import { analyze, methodNames } from '../src/analyze';
 import { loadConfig } from '../src/config';
 
 const CORPUS = join(import.meta.dir, 'corpus');
-const CONFIG = loadConfig(join(import.meta.dir, '..', 'config', 'sdk-slice.json'));
+const CONFIG = loadConfig(
+  join(import.meta.dir, '..', 'config', 'sdk-slice.json')
+);
 
 function programs(dir: string): [string, string][] {
   const path = join(CORPUS, dir);
@@ -57,8 +59,15 @@ describe('analyzer corpus', () => {
       expect(calls !== undefined || refuse !== undefined).toBe(true);
       const result = analyze(source, CONFIG);
       if (calls !== undefined) {
-        if (!result.ok) throw new Error(`refused: ${JSON.stringify(result.errors[0])}`);
-        const expected = calls === '' ? [] : calls.split(',').map((s) => s.trim()).sort();
+        if (!result.ok)
+          throw new Error(`refused: ${JSON.stringify(result.errors[0])}`);
+        const expected =
+          calls === ''
+            ? []
+            : calls
+                .split(',')
+                .map((s) => s.trim())
+                .sort();
         expect(methodNames(result)).toEqual(expected);
       } else {
         expect(result.ok).toBe(false);
