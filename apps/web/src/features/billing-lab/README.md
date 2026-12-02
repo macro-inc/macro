@@ -32,9 +32,11 @@ timeline exposes the same state and also offers **Cancel scheduled change**.
 
 ## Other states and actions
 
-The 24 presets cover Free/Pro/Max (Business shares Max's code paths), a scheduled cancellation, exhausted
+The 26 presets cover Free/Pro/Max (Business shares Max's code paths), a Pro
+trial, a scheduled cancellation, exhausted
 allowances, prepaid credits, paused reloads, spending limits, payment failures,
-team members and owners, seat changes, joining a team, unlimited access,
+team members and owners, seat changes, a team on a Pro trial, joining a team,
+unlimited access,
 loading, errors, and pre-launch UI.
 Controls advance time, change the usage percentage and credit balance, and
 open the actual usage-limit dialog. **Fail the next billing request** injects
@@ -77,7 +79,8 @@ simulation** moves the whole team to that plan.
 ## Team settings: change a member's seat
 
 A team owner's scenarios (**Mixed-plan team owner**, the other team-owner
-presets, **Free team owner upgrading**, **Team owner changing seats**) add a
+presets, **Free team owner upgrading**, **Team owner changing seats**, **Team
+on a Pro trial**) add a
 **Team settings** preview: the real Members rows, ⋯ menus and Remove
 confirmation (`TeamMemberRoster` in `settings/TeamMembers.tsx`) over the lab's
 roster of four. The team's invites, agent teammates and invite settings are
@@ -87,10 +90,10 @@ Choose **Team owner changing seats**. Northwind bills four seats: the owner on
 Max, an admin on Business, a member on Max already moving to Pro at renewal
 (**Pro at renewal** on the row), and a member on Pro.
 
-1. Open a member's ⋯ and pick a higher plan. The seat moves at once; the event
-   history shows the prorated difference charged to the team's card now. The
-   live app charges the card on file without a checkout, so the lab opens no
-   payment dialog.
+1. Open a member's ⋯ and pick a higher plan, then confirm (see **Raise a
+   seat** below). The seat moves at once; the event history shows the
+   prorated difference charged to the team's card now. The live app charges
+   the card on file without a checkout, so the lab opens no payment dialog.
 2. Pick a lower plan. The row shows **<plan> at renewal** and keeps its plan;
    **Keep <plan>** in the ⋯ cancels the change. **Advance to renewal** applies it.
 3. **Remove from team** asks to confirm, then drops the row; the event history
@@ -105,6 +108,26 @@ the real ones. Adding a member to a paid team (not simulated) charges the
 prorated rest of the period; on a trialing team the seat joins the trial,
 and a first seat above Pro ends it. **Fail the next billing request** makes the
 next seat change or removal fail, as a request error would.
+
+## Raise a seat
+
+Raising a seat asks first, in the same dialog live Team settings shows
+(`seatRaiseConfirmation` in `settings/plan-raise.tsx`, opened by
+`TeamMemberRoster`). On **Team owner changing seats**, a raise reads **Move
+<name> to <plan>?**: the team's card is charged today for the prorated
+difference, the seat's per-seat price from the next renewal (Nov 1), and
+moving it back down later waits for renewal and isn't refunded. **Cancel**
+changes nothing; a lower plan asks nothing.
+
+**Team on a Pro trial** opens Team settings for Northwind's four Pro seats in
+their free trial. The first seat raised above Pro shows **This ends the team's
+free trial** instead: confirming ends the trial, restarts the billing period
+today and charges every seat at full price, as the event history shows. A
+second raise only prorates. In Billing, the owner's **Upgrade to Business** or
+**Upgrade to Max** card notes that it ends the team's trial and asks first
+too. **Pro trial, upgrading** shows the solo version: **Upgrading ends your
+free trial**, charging the plan's full price today. **Advance to renewal**
+ends a trial that was never upgraded.
 
 ## Joining a team with a personal plan
 

@@ -45,7 +45,7 @@ import type { TeamMember } from '@service-auth/generated/schemas/teamMember';
 import { TeamRole } from '@service-auth/generated/schemas/teamRole';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Key } from '@solid-primitives/keyed';
-import { Button, ConfirmDialog, ToggleSwitch } from '@ui';
+import { Button, ConfirmDialog, confirmDialog, ToggleSwitch } from '@ui';
 import { ResultAsync } from 'neverthrow';
 import {
   createEffect,
@@ -60,6 +60,7 @@ import { TeamAgentRow } from './components/team-agent-row';
 import { TeamInviteRow } from './components/team-invite-row';
 import { TeamMemberRow } from './components/team-member-row';
 import { teamAgentComputer, teamAgentSetupStep } from './core/team-agent-setup';
+import { raiseEndsTrial, seatRaiseConfirmation } from './plan-raise';
 import {
   SettingsCard,
   SettingsPage,
@@ -139,6 +140,14 @@ export type TeamRosterSeats = {
   scheduled: Record<string, { plan: PaidPlan }> | null | undefined;
   /** A seat move is in flight; every plan menu waits for it. */
   pending: boolean;
+  /** The subscription's next renewal, when known. */
+  renewalDate?: string;
+  /** The subscription is in its free trial, which its first seat above Pro
+   * ends. */
+  trialing: boolean;
+  /** Every seat's plan on the team, including rows a filter hides. */
+  seatPlans: readonly PaidPlan[];
+  /** Applies a move the viewer has confirmed. */
   onChange: (member: TeamMember, plan: PaidPlan) => void;
 };
 
@@ -204,6 +213,36 @@ export function TeamMemberRoster(props: {
     return member.role === TeamRole.owner ? 'owner' : 'self';
   };
 
+  // Raising a seat charges the team's card at once, so it asks first; a
+  // lower plan waits for renewal and shows as pending with Keep, so it
+  // doesn't.
+  const changeSeat = async (member: TeamMember, plan: PaidPlan) => {
+    const seats = props.seats;
+    if (!seats) return;
+
+    const from = memberPlan(member);
+    if (isUpgrade(from, plan)) {
+      const confirmed = await confirmDialog(
+        seatRaiseConfirmation({
+          name: memberName(member),
+          self: member.user_id === props.viewerId,
+          from,
+          to: plan,
+          interval: seats.annual ? 'year' : 'month',
+          renewalDate: seats.renewalDate,
+          endsTrial: raiseEndsTrial({
+            trialing: seats.trialing,
+            to: plan,
+            seatPlans: seats.seatPlans,
+          }),
+        })
+      );
+      if (!confirmed) return;
+    }
+
+    seats.onChange(member, plan);
+  };
+
   const confirmRemoval = async () => {
     const member = toRemove();
     if (!member) return;
@@ -235,7 +274,9 @@ export function TeamMemberRoster(props: {
                   annual={props.seats?.annual ?? false}
                   pendingDowngrade={pendingDowngradeOf(member()) !== undefined}
                   planPending={props.seats?.pending ?? false}
-                  onPlanChange={(plan) => props.seats?.onChange(member(), plan)}
+                  onPlanChange={(plan) =>
+                    fireAndForget(changeSeat(member(), plan), 'team-settings')
+                  }
                   role={member().role}
                   roleLock={roleLockOf(member())}
                   onRoleChange={(role) => props.onRoleChange(member(), role)}
@@ -444,7 +485,16 @@ export function TeamMembers(props: { team: TeamSummary }) {
     return {
       annual: annualTeam(),
       scheduled: teamQuery.data?.scheduled_seat_plans,
-      pending: planMovePending(),
+      // The confirmation before a raise names the renewal and whether it
+      // ends a trial, so plans wait for the subscription status.
+      pending: planMovePending() || subscriptionStatus.isLoading,
+      renewalDate: queryReadyGate(subscriptionStatus)
+        ? (subscriptionStatus.data.renewalDate ?? undefined)
+        : undefined,
+      trialing: queryReadyGate(subscriptionStatus)
+        ? !!subscriptionStatus.data.trialEnd
+        : false,
+      seatPlans: members().map(memberPlan),
       onChange: (member, plan) => {
         if (!props.team.id) return;
         setMemberPlanMutation.mutate({

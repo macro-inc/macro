@@ -715,6 +715,29 @@ describe('onboarding flow', () => {
     });
   });
 
+  it.each([
+    { entry: 'saved plan step', options: { resume: 'plan' as const } },
+    { entry: 'plan step link', options: { step: 'plan' } },
+  ])(
+    'finishes a $entry on Free for a member of someone else’s team',
+    async ({ options }) => {
+      const { navigate, redirect } = setup({
+        ...options,
+        world: { teams: [ACME] },
+        teamsLatencyMs: 20,
+      });
+      // Only the team's owner buys a plan; a member's checkout is refused.
+      await waitFor(() =>
+        expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
+      );
+      expect(screen.queryByText('Free Claude & GPT for 30 days.')).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Start 30 day trial' })
+      ).toBeNull();
+      expect(redirect).not.toHaveBeenCalled();
+    }
+  );
+
   it('finishes from the tools step for a licensed member of a team', async () => {
     const { navigate } = setup({
       resume: 'tools',

@@ -20,7 +20,8 @@ export type BillingInput = {
   /** Undefined until the server confirms eligibility; never advertise a trial then. */
   trialEligible?: boolean;
   existingSubscription?: boolean;
-  /** The current paid license is still the Pro trial. Max does not inherit it. */
+  /** The subscription is still in its Pro trial; its first seat above Pro
+   * ends it. */
   trialing?: boolean;
   /** How the paid subscription bills, when known; plan changes keep it. */
   interval?: BillingInterval;

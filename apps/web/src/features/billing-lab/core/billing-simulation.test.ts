@@ -3,6 +3,7 @@ import {
   advanceDays,
   changePlan,
   createScenario,
+  fullPeriodCents,
   includedCents,
   joinInvitedTeam,
   moveSeat,
@@ -163,6 +164,32 @@ describe('billing-cycle UI fixtures', () => {
       'business',
       'business',
     ]);
+  });
+
+  it("ends a team's trial at its first seat above Pro, and only then", () => {
+    const trial = createScenario('team-owner-trial');
+    const proMove = moveSeat(trial, LEE, 'premium');
+    expect(proMove.trialEnd).toBe(trial.trialEnd);
+
+    const raised = moveSeat(trial, LEE, 'business');
+    expect(raised.trialEnd).toBeUndefined();
+    expect(raised.periodStart).toBe(trial.now);
+    expect(raised.periodEnd).toBe('2026-11-15T12:00:00.000Z');
+    expect(seatOf(raised, LEE)?.plan).toBe('business');
+    // Three Pro seats at $40 and one Business seat at $90.
+    expect(fullPeriodCents(raised)).toBe(21_000);
+
+    const again = moveSeat(raised, ADA, 'max');
+    expect(again.periodStart).toBe(raised.periodStart);
+  });
+
+  it('ends a solo Pro trial when its plan moves above Pro', () => {
+    const trial = createScenario('pro-trial');
+    const upgraded = changePlan(trial, 'max');
+    expect(upgraded.tier).toBe('max');
+    expect(upgraded.trialEnd).toBeUndefined();
+    expect(upgraded.periodStart).toBe(trial.now);
+    expect(fullPeriodCents(upgraded)).toBe(22_000);
   });
 
   it('removes a member but never the owner', () => {

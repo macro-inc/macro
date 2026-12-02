@@ -197,6 +197,32 @@ describe('TeamInviteLinkAcceptance', () => {
     }
   );
 
+  it('opens one warning and sends one join for a double click', async () => {
+    state.team = { team_id: 'team-1', team_name: 'Acme' };
+    state.billing = {
+      tier: 'premium',
+      unlimited: false,
+      can_manage_billing: true,
+    };
+    render(() => (
+      <>
+        <TeamInviteLinkAcceptance token="abc-123" />
+        <ImperativeDialogHost />
+      </>
+    ));
+
+    const join = screen.getByRole('button', { name: 'Join Team' });
+    fireEvent.click(join);
+    fireEvent.click(join);
+    expect(
+      await screen.findAllByText('Joining ends your Pro plan')
+    ).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Join team' }));
+    await waitFor(() => expect(state.join).toHaveBeenCalledOnce());
+    expect(screen.queryAllByText('Joining ends your Pro plan')).toHaveLength(0);
+  });
+
   it('explains a link that was reset or turned off', () => {
     state.teamError = new ThrownResultError([
       { code: 'NOT_FOUND', message: 'Resource not found' },

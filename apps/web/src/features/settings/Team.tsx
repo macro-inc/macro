@@ -284,14 +284,25 @@ function TeamInvites() {
   const rejectMutation = useRejectInvitationMutation();
 
   const invites = () => userInvitesQuery.data?.invites ?? [];
+  // The invite being confirmed: asking first reads billing and may open a
+  // dialog, and a second click meanwhile (on any invite: one team at a time)
+  // opens no second dialog and sends no second join.
+  const [confirming, setConfirming] = createSignal<string>();
   const accept = async (teamInviteId: string) => {
-    if (!(await confirmJoiningTeam())) return;
-    joinTeamMutation.mutate({ teamInviteId });
+    if (confirming() || joinTeamMutation.isPending) return;
+    setConfirming(teamInviteId);
+    try {
+      if (!(await confirmJoiningTeam())) return;
+      joinTeamMutation.mutate({ teamInviteId });
+    } finally {
+      setConfirming(undefined);
+    }
   };
 
   const isAccepting = (inviteId: string) =>
-    joinTeamMutation.isPending &&
-    joinTeamMutation.variables?.teamInviteId === inviteId;
+    confirming() === inviteId ||
+    (joinTeamMutation.isPending &&
+      joinTeamMutation.variables?.teamInviteId === inviteId);
   const isDeclining = (inviteId: string) =>
     rejectMutation.isPending &&
     rejectMutation.variables?.teamInviteId === inviteId;

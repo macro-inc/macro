@@ -7,6 +7,7 @@ import {
   onCleanup,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 import { BypassButton } from '../components/bypass-button';
 import {
@@ -205,6 +206,24 @@ export function OnboardingFlowView(props: {
     }
     goTo(skipsTeam ? 'plan' : next);
   };
+  // A resumed plan step (a saved step, or a `?step=plan` link) never passes
+  // through advance(), so a member of someone else's team finishes on Free
+  // here too, once the team list says so; the plan offer waits for it.
+  const planAwaitsTeams = () =>
+    step() === 'plan' && !licensed() && teamDirectory.teams().t === 'loading';
+  const memberOnPlanStep = () => {
+    const viewer = context.viewer();
+    return (
+      step() === 'plan' &&
+      viewer.t === 'signed-in' &&
+      !viewer.viewer.licensed &&
+      onSomeoneElsesTeam(viewer.viewer.id)
+    );
+  };
+  createEffect(() => {
+    if (!memberOnPlanStep()) return;
+    untrack(() => choosePlan(() => finish.finishFree()));
+  });
   const viewerEmail = () => {
     const viewer = context.viewer();
     return viewer.t === 'signed-in' ? viewer.viewer.email : undefined;
@@ -215,7 +234,9 @@ export function OnboardingFlowView(props: {
       step() === 'plan' &&
       props.checkoutReturn?.t !== 'success' &&
       viewer.t === 'signed-in' &&
-      !viewer.viewer.licensed
+      !viewer.viewer.licensed &&
+      !planAwaitsTeams() &&
+      !memberOnPlanStep()
     );
   };
   const back = () => {
@@ -271,7 +292,11 @@ export function OnboardingFlowView(props: {
     >
       <div ref={content} class="flex flex-col gap-8">
         <Switch fallback={<StepFallback />}>
-          <Match when={welcomeAwaitsTeams()}>
+          <Match
+            when={
+              welcomeAwaitsTeams() || planAwaitsTeams() || memberOnPlanStep()
+            }
+          >
             <StepFallback />
           </Match>
           <Match when={storyStep()}>

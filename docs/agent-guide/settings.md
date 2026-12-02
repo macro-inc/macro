@@ -754,7 +754,7 @@ Free and paid previews can be combined with this state, and `Reset preview`
 restores the normal dev view.
 
 Local **Developer tools → Open Billing Lab** opens `/billing-lab.html`, a
-standalone simulator with no login or billing API calls. Its 24 presets include
+standalone simulator with no login or billing API calls. Its 26 presets include
 Max with a pending Pro downgrade, exhausted allowances, credits, payment
 failures, team roles, loading, and errors. Select **Max → Pro at renewal**
 to start with a scheduled downgrade, and choose **Advance to
@@ -780,10 +780,13 @@ included-usage meter remains scoped to the viewer's own seat. **Team-paid Max
 member** previews the notice-only member view, and **Free team member** the
 free team's note. A team owner's scenarios add a **Team settings** preview:
 the real Members rows and ⋯ menus over the lab's roster. **Team owner changing
-seats** opens on it: raising a seat applies at once with the prorated charge
-in the event history, lowering one shows **<plan> at renewal** until **Advance
-to renewal**, and **Remove from team** credits the unused time; Billing's seat
-description follows the roster. **Joining a team with Pro** opens the invite
+seats** opens on it: raising a seat asks to confirm, then applies at once with
+the prorated charge in the event history, lowering one shows **<plan> at
+renewal** until **Advance to renewal**, and **Remove from team** credits the
+unused time; Billing's seat description follows the roster. **Team on a Pro
+trial** (four Pro seats) shows the trial-ending warning from a raised seat in
+Team settings and from Business or Max in Billing; **Pro trial, upgrading**
+shows the solo one. **Joining a team with Pro** opens the invite
 page; **Join Team** shows the join warning. The simulator does not meter
 other members' activity or perform automatic charges.
 See [Billing Lab setup and boundaries](../../apps/web/src/features/billing-lab/README.md).
@@ -810,9 +813,13 @@ and [subscription recovery](media/billing/subscription-recovery.png). These show
 phone-width layouts; payment-provider interactions are covered separately.
 
 `Get Business` and `Get Max` keep standard paid terms and never offer a trial. A
-Pro trial that upgrades to Business or Max is charged today; the card says
-`Charged today. The Pro trial ends.` A paid upgrade stays prorated for the rest
-of the period. Before a first purchase, Business ($80/mo) and Max ($200/mo)
+Pro trial (`trialEnd` in `GET /user/stripe/subscription_status`) that upgrades
+to Business or Max ends at once and is charged today; the card says `Ends your
+free trial: charged today at full price.` (a team owner's: `Ends the team's free
+trial: every seat is charged today at full price.`), and choosing it first asks
+to confirm in **Upgrading ends your free trial** (a team owner's: **This ends
+the team's free trial**). A paid upgrade stays prorated for the rest of the
+period and asks nothing. Before a first purchase, Business ($80/mo) and Max ($200/mo)
 cards display the annual rate with the monthly rate noted (`$90 monthly` /
 `$220 monthly`), and clicking `Get Business` or `Get Max` opens a compact
 billing-cycle dialog (centered modal on desktop, bottom drawer on mobile) to
@@ -872,6 +879,12 @@ on desktop and a sheet on touch, like Machines. Admins/owners move a seat
 between Pro, Business and Max under the ⋯'s **Plan**, each described by its AI
 usage; upgrades are immediate and prorated, except the first Business or Max
 seat on a trialing team, which ends the trial and bills a new cycle today.
+Choosing a higher plan first asks to confirm (**Move <name> to <plan>?**: the
+team's card pays the prorated difference now, the seat's price from the next
+renewal, and that moving it back down later waits for renewal unrefunded; on a
+trialing team **This ends the team's free trial** instead); Cancel changes
+nothing. Plan choices wait for the subscription status, which supplies the
+renewal date and the trial.
 Downgrades start at renewal, and the row's summary says **<plan> at renewal**
 until then. An annual team has no Pro seats: members joining it start on Business.
 **Keep <plan>** appears in the ⋯ only for a confirmed pending downgrade and cancels it;

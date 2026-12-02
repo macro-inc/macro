@@ -23,12 +23,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The providers the lab's entry mounts for the member avatars. */
+/** The providers the lab's entry mounts for the member avatars, and the
+ * host the seat confirmation opens in. */
 function LabProviders(props: { children: JSX.Element }) {
   return (
     <QueryClientProvider client={queryClient}>
       <UserContextProvider>
-        <EmailLinksContextProvider>{props.children}</EmailLinksContextProvider>
+        <EmailLinksContextProvider>
+          {props.children}
+          <ImperativeDialogHost />
+        </EmailLinksContextProvider>
       </UserContextProvider>
     </QueryClientProvider>
   );
@@ -65,6 +69,18 @@ it('charges a raised seat now and keeps Billing on the roster', async () => {
   ]);
 
   choose('lee@example.com', /^Max/);
+  expect(await screen.findByText('Move lee@example.com to Max?')).toBeTruthy();
+  expect(
+    screen.getByText(
+      "lee@example.com moves from Pro to Max now. The team's card is charged today for the difference, prorated for the rest of this billing period."
+    )
+  ).toBeTruthy();
+  expect(
+    screen.getByText(
+      'From the next renewal on Nov 1, 2026, the seat is $220 per seat / month.'
+    )
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Move to Max' }));
   await waitFor(() => expect(summaries()[3]).toBe('Member · Max'));
   expect(lab.notice()).toBe(
     "lee@example.com: Pro → Max now. $98.71 prorated for the rest of this period, charged to the team's card"
@@ -73,6 +89,48 @@ it('charges a raised seat now and keeps Billing on the roster', async () => {
     '4 users • 1 Business seat, 3 Max seats'
   );
   expect(fixtureSnapshot(lab.state()).seats).toBe(4);
+});
+
+it('leaves a seat as it was when the raise is canceled', async () => {
+  const lab = createBillingLab('team-owner-seats');
+  render(() => (
+    <LabProviders>
+      <TeamSettingsPreview lab={lab} />
+    </LabProviders>
+  ));
+
+  choose('lee@example.com', /^Business/);
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+  await waitFor(() =>
+    expect(screen.queryByText('Move lee@example.com to Business?')).toBeNull()
+  );
+  expect(summaries()[3]).toBe('Member · Pro');
+  expect(lab.events()).toEqual([]);
+});
+
+it("warns that a trialing team's first seat above Pro ends the trial", async () => {
+  const lab = createBillingLab('team-owner-trial');
+  render(() => (
+    <LabProviders>
+      <TeamSettingsPreview lab={lab} />
+    </LabProviders>
+  ));
+
+  choose('lee@example.com', /^Business/);
+  expect(
+    await screen.findByText("This ends the team's free trial")
+  ).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'End trial and move to Business' })
+  );
+  await waitFor(() => expect(summaries()[3]).toBe('Member · Business'));
+  expect(lab.notice()).toBe(
+    'lee@example.com: Pro → Business now. The Pro trial ended: the billing period restarts today (Oct 15) and $210 is charged now for 4 seats at full price'
+  );
+
+  // The trial is over: the next raise only prorates.
+  choose('ada@example.com', /^Max/);
+  expect(await screen.findByText('Move ada@example.com to Max?')).toBeTruthy();
 });
 
 it('schedules a lowered seat for renewal and applies it then', async () => {

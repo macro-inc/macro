@@ -17,9 +17,11 @@ import {
   type BillingSimulation,
   changePlan,
   createScenario,
+  fullPeriodCents,
   includedCents,
   joinInvitedTeam,
   moveSeat,
+  raiseEndsTrial,
   removeMember,
   renew,
   restOfPeriodCents,
@@ -46,12 +48,19 @@ export type LabPayment =
   | { kind: 'methods' };
 
 function defaultSurface(scenario: ScenarioId): LabSurface {
-  if (scenario === 'team-owner-seats') return 'team';
+  if (scenario === 'team-owner-seats' || scenario === 'team-owner-trial')
+    return 'team';
   if (scenario === 'join-team-with-pro') return 'invite';
   if (scenario.startsWith('team-') || scenario === 'spending-limit')
     return 'usage';
   return 'billing';
 }
+
+/** What ending the trial charged, after the move that ended it. */
+const trialEndedMessage = (state: BillingSimulation) => {
+  const seats = state.team?.length ?? 1;
+  return `The Pro trial ended: the billing period restarts today (${dateLabel(state.now)}) and ${formatCreditBalance(fullPeriodCents(state))} is charged now for ${seats} ${plural('seat', seats)} at full price`;
+};
 
 /** A member's address, the name the lab's notices use for them. */
 const memberLabel = (userId: string) => userId.replace(/^macro\|/, '');
@@ -131,6 +140,20 @@ export function createBillingLab(initial: ScenarioId) {
       // Billing's simulated failure is visible in the lab notice.
     }
   };
+  const planChangeMessage = (
+    previous: BillingSimulation,
+    next: BillingSimulation,
+    tier: PaidPlanTier
+  ) => {
+    const name = PLAN_BY_TIER[tier].name;
+    if (next.scheduledPlan)
+      return `${name} scheduled for renewal; ${PLAN_BY_TIER[previous.tier].name} stays active`;
+    if (previous.tier === tier)
+      return 'Scheduled change canceled; active plan and usage preserved';
+    if (previous.trialEnd && !next.trialEnd)
+      return `${name} active. ${trialEndedMessage(next)}`;
+    return `${name} active; included usage reset`;
+  };
   const billing: BillingContext = {
     tier: () => state().tier,
     interval: () => state().interval,
@@ -140,6 +163,7 @@ export function createBillingLab(initial: ScenarioId) {
       return plan ? { plan, effectiveAt: state().periodEnd } : undefined;
     },
     hasPaid: () => state().tier !== 'free',
+    trialing: () => state().trialEnd !== undefined,
     trialEligible: () => state().tier === 'free',
     aiUsageBilling: () => state().status !== 'before-launch',
     teamRole: () =>
@@ -183,13 +207,7 @@ export function createBillingLab(initial: ScenarioId) {
           const previous = state();
           const next = changePlan(previous, tier);
           setState(next);
-          record(
-            next.scheduledPlan
-              ? `${PLAN_BY_TIER[tier].name} scheduled for renewal; ${PLAN_BY_TIER[previous.tier].name} stays active`
-              : previous.tier === tier
-                ? 'Scheduled change canceled; active plan and usage preserved'
-                : `${PLAN_BY_TIER[tier].name} active; included usage reset`
-          );
+          record(planChangeMessage(previous, next, tier));
         });
       } catch {
         // The lab notice exposes the simulated failure; no remote mutation runs.
@@ -295,6 +313,8 @@ export function createBillingLab(initial: ScenarioId) {
     const to = PLAN_BY_TIER[plan].name;
     if (plan === seat.plan)
       return `${name} keeps ${to}; the scheduled change is canceled`;
+    if (isUpgrade(seat.plan, plan) && raiseEndsTrial(before, plan))
+      return `${name}: ${PLAN_BY_TIER[seat.plan].name} → ${to} now. ${trialEndedMessage(moveSeat(before, userId, plan))}`;
     if (isUpgrade(seat.plan, plan)) {
       const charge =
         restOfPeriodCents(before, plan) - restOfPeriodCents(before, seat.plan);
@@ -321,6 +341,9 @@ export function createBillingLab(initial: ScenarioId) {
         annual: state().interval === 'year',
         scheduled: fixtureScheduledSeatPlans(state()),
         pending: pending(),
+        renewalDate: state().periodEnd,
+        trialing: state().trialEnd !== undefined,
+        seatPlans: (state().team ?? []).map((member) => member.plan),
         onChange: (member, plan) =>
           fireAndForget(moveMemberSeat(member.user_id, plan), 'billing-lab'),
       };

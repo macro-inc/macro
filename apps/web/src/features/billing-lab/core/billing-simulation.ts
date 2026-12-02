@@ -39,6 +39,13 @@ export const SCENARIOS = [
       'Upgrade to Max and inspect the fresh allowance without moving the renewal date.',
   },
   {
+    id: 'pro-trial',
+    group: 'Plan changes',
+    title: 'Pro trial, upgrading',
+    description:
+      'A solo Pro trial. Upgrading to Business or Max ends the trial and charges the full price today.',
+  },
+  {
     id: 'canceling',
     group: 'Plan changes',
     title: 'Subscription ending',
@@ -117,6 +124,13 @@ export const SCENARIOS = [
     title: 'Team owner changing seats',
     description:
       'Team settings for a paid team. Raise a member’s seat (charged now, prorated), lower one (at renewal), or remove a member (unused time credited).',
+  },
+  {
+    id: 'team-owner-trial',
+    group: 'Teams',
+    title: 'Team on a Pro trial',
+    description:
+      'Team settings for a team of four Pro seats in its free trial. Its first seat above Pro ends the trial and charges every seat today.',
   },
   {
     id: 'join-team-with-pro',
@@ -205,6 +219,8 @@ export type BillingSimulation = {
   now: string;
   periodStart: string;
   periodEnd: string;
+  /** While the subscription is in its Pro trial: when the trial ends. */
+  trialEnd?: string;
   usedCents: number;
   creditBalanceCents: number;
   creditsConsumedCents: number;
@@ -299,6 +315,7 @@ export function createScenario(scenario: ScenarioId): BillingSimulation {
       scheduledPlan: 'premium',
     }))
     .with('max', () => ({ ...state, tier: 'max', usedCents: 12_000 }))
+    .with('pro-trial', () => ({ ...state, trialEnd: state.periodEnd }))
     .with('canceling', () => ({ ...state, scheduledPlan: 'free' }))
     .with('free', () => ({
       ...state,
@@ -380,6 +397,16 @@ export function createScenario(scenario: ScenarioId): BillingSimulation {
           : member
       ),
     }))
+    .with('team-owner-trial', () => ({
+      ...teamOwner,
+      tier: 'premium',
+      usedCents: 1_000,
+      creditBalanceCents: 0,
+      overageEnabled: false,
+      autoReload: { ...state.autoReload },
+      trialEnd: state.periodEnd,
+      team: labTeam(['premium', 'premium', 'premium', 'premium']),
+    }))
     .with('join-team-with-pro', () => ({
       ...state,
       invite: { teamName: LAB_TEAM_NAME, teamPays: true },
@@ -453,8 +480,9 @@ export function changePlan(
             })),
     };
   if (tier === 'free') return state;
+  const paying = raiseEndsTrial(state, tier) ? endTrial(state) : state;
   return {
-    ...state,
+    ...paying,
     tier,
     interval: nextPlanInterval(state, tier, interval),
     scheduledPlan: undefined,
@@ -475,6 +503,45 @@ export function changePlan(
             scheduledPlan: undefined,
           })),
   };
+}
+
+/**
+ * Whether moving a seat to `plan` ends the Pro trial: the subscription's first
+ * seat above Pro does (a solo subscriber's plan is their one seat).
+ */
+export function raiseEndsTrial(
+  state: BillingSimulation,
+  plan: PaidPlanTier
+): boolean {
+  if (!state.trialEnd || !isUpgrade('premium', plan)) return false;
+  return !(state.team ?? []).some((member) =>
+    isUpgrade('premium', member.plan)
+  );
+}
+
+/** The trial ends now: the billing period restarts today, at full price. */
+function endTrial(state: BillingSimulation): BillingSimulation {
+  const periodEnd = new Date(state.now);
+  periodEnd.setUTCMonth(periodEnd.getUTCMonth() + 1);
+  return {
+    ...state,
+    trialEnd: undefined,
+    periodStart: state.now,
+    periodEnd: periodEnd.toISOString(),
+  };
+}
+
+/** What every seat costs for a full period, in cents: what ending a trial
+ * charges. A solo subscriber has one seat, their plan. */
+export function fullPeriodCents(state: BillingSimulation): number {
+  const interval = state.interval ?? 'month';
+  const seats: PlanTier[] = state.team?.map((member) => member.plan) ?? [
+    state.tier,
+  ];
+  return seats.reduce(
+    (total, plan) => total + planPriceAt(plan, interval) * 100,
+    0
+  );
 }
 
 function withOwnerSeat(
@@ -518,8 +585,12 @@ export function moveSeat(
   const seat = state.team?.find((member) => member.userId === userId);
   if (!seat || state.tier === 'free' || state.role !== 'owner') return state;
   if (seat.role === 'owner') return changePlan(state, plan);
+  const paying =
+    isUpgrade(seat.plan, plan) && raiseEndsTrial(state, plan)
+      ? endTrial(state)
+      : state;
   return {
-    ...state,
+    ...paying,
     team: state.team?.map((member) => {
       if (member.userId !== userId) return member;
       if (plan === member.plan) return { ...member, scheduledPlan: undefined };
@@ -579,6 +650,8 @@ export function renew(state: BillingSimulation): BillingSimulation {
     tier: nextTier,
     interval: nextTier === 'free' ? undefined : state.interval,
     scheduledPlan: undefined,
+    // The trial runs one period; renewal starts paid billing.
+    trialEnd: undefined,
     now: state.periodEnd,
     reloadSpentCents:
       state.periodEnd.slice(0, 7) === state.now.slice(0, 7)
