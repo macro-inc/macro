@@ -38,6 +38,11 @@ export function isDesktopPlatform(): boolean {
   return isPlatform('desktop');
 }
 
+/** Whether this is the desktop (Tauri) app on macOS, which has a Dock. */
+export function isMacDesktopPlatform(): boolean {
+  return isDesktopPlatform() && osType() === 'macos';
+}
+
 export function getNativeMobilePlatform() {
   const platform = getPlatform();
   return isMobilePlatform(platform) ? platform : undefined;
