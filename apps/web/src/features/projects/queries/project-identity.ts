@@ -238,7 +238,8 @@ function createAuthorizedProjectQuery<
   });
   // A project shared with the viewer after their read said it was missing
   // arrives as a Soup patch, but the cached null outranks its record: read
-  // the project again from the server.
+  // the project again from the server. So does one shared while the read is
+  // still out, which can answer from before the share.
   onCleanup(
     registerInitiativeListReader(async (patches) => {
       const current = untrack(scope);
@@ -246,7 +247,7 @@ function createAuthorizedProjectQuery<
       if (
         !current.active ||
         !patches.updated.has(current.projectId) ||
-        result?.value.user.visibleInitiative !== null
+        result?.value.user.visibleInitiative
       )
         return;
       await refetch({ requestPolicy: 'network-only' });

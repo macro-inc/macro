@@ -1,10 +1,13 @@
 import { revalidateActivityQueries } from '@queries/activity/push-registry';
-import { revalidateInitiativeListsForSoupUpdates } from '@queries/soup/graphql/initiative-list-revalidation';
+import {
+  refreshInitiativeReaders,
+  revalidateInitiativeListsForSoupUpdates,
+} from '@queries/soup/graphql/initiative-list-revalidation';
 import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
 import { createClient, type Exchange } from '@urql/core';
 import { createRoot } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
-import { fromValue, mergeMap, pipe } from 'wonka';
+import { fromPromise, fromValue, mergeMap, pipe } from 'wonka';
 
 const soup = vi.hoisted(() => ({
   host: undefined as { disabled: boolean } | undefined,
@@ -154,6 +157,58 @@ it('with the cache, reads a missing project again once a patch shares it', async
   await revalidateInitiativeListsForSoupUpdates([initiativePatch(PROJECT)]);
   await vi.waitFor(() => expect(chip.data).toBeDefined());
   expect(reads).toHaveLength(before + 1);
+});
+
+it('reads a project again that the viewer gained while its first read was out', async () => {
+  soup.host = { disabled: false };
+  let shared = false;
+  const reads: Array<() => void> = [];
+  // Each read answers as the server saw it when the read arrived.
+  const exchange: Exchange = () => (operations) =>
+    pipe(
+      operations,
+      mergeMap((operation) => {
+        const visible = shared;
+        return fromPromise(
+          new Promise((resolve) => {
+            reads.push(() =>
+              resolve({
+                operation,
+                data: {
+                  user: {
+                    __typename: 'GraphqlUser',
+                    id: 'viewer',
+                    visibleInitiative: visible ? identity(PROJECT) : null,
+                  },
+                },
+                stale: false,
+                hasNext: false,
+              })
+            );
+          })
+        );
+      })
+    );
+  const client = createClient({
+    url: 'http://test.invalid/graphql',
+    exchanges: [exchange],
+  });
+  const chip = mountIdentity(client);
+  await vi.waitFor(() => expect(reads).toHaveLength(1));
+
+  // Access granted while the first read is out: no Soup patch follows.
+  shared = true;
+  const told = refreshInitiativeReaders({
+    updated: new Set([PROJECT]),
+    deleted: false,
+    taskProjects: new Set(),
+  });
+  // The read from before the grant answers that the project is missing.
+  reads.shift()?.();
+  await vi.waitFor(() => expect(reads.length).toBeGreaterThan(0));
+  for (const answer of reads.splice(0)) answer();
+  await told;
+  await vi.waitFor(() => expect(chip.data).toBeDefined());
 });
 
 it('with the cache, reads a shown project nothing for its patch', async () => {
