@@ -888,7 +888,8 @@ export const ENABLE_AGENT_DMS = defineFlag({
   default: DEV_MODE_ENV,
 }).enabled;
 
-// The built-in @cursor mention, using the mentioning user's own Cursor account.
+// The built-in Grok Build mention (@build, formerly @cursor), using the
+// mentioning user's own Grok Build account.
 // Account setup is checked after the mention; this flag controls discovery.
 // Override with VITE_ENABLE_CURSOR_AGENTS.
 export const enableCursorAgents = defineFlag({
