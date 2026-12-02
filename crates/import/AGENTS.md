@@ -771,33 +771,49 @@ can still create its copy, which is a document like any other, listed in
 its folder, and Ready once the upload finalizer handles a binary. Each
 generation's reservation records a fingerprint of what the copy is
 created as (`CopyFingerprint`: its exact name, `DriveImportWriter::copy_name`,
-and folder; column `import_entity_written.fingerprint`). A stale copy is
+folder and, for a file, the digest of the bytes it is created from,
+`documents::import_copies::content_sha`; column
+`import_entity_written.fingerprint`). A stale copy is
 resolved (`StaleCopyOutcome`) only once its row is `imported` on a
 different copy, a committed replacement (a successor that only reserved
 is not one: the copy may be the only durable one), no row links it, and it
-is an earlier generation of the row or a copy a renewal carried over. It
-is then removed only while it is as the import made it
-(`documents::import_copies::delete_copy`: same name and folder, not
-trashed, a Doc still Pending; a binary may be Ready). One the owner
-renamed, moved, trashed or published is theirs: marked `stale_copy_kept`
-and never looked at again. A copy with no fingerprint is never removed.
-Discovery does not depend on the review: `stale_drive_copies` reads every
-unresolved candidate of the owner's Drive rows, and a renewal
+is an earlier generation of the row or a copy a renewal carried over. When
+in doubt it is kept: a leftover duplicate is a nuisance, a removed edit is
+a loss. Only a file is ever removed, and only while
+`documents::import_copies::delete_copy` proves it is as the import made it:
+under the document's row lock (the lock `save_document` takes before adding
+a version), same name and folder, not trashed, and its one version is the
+recorded bytes (a binary may be Ready: the upload finalizer makes it so).
+A Doc is never removed, Pending or not: its body lives in sync-service,
+which can be edited while the row is Pending, and nothing proves it
+untouched; an earlier generation's Doc (a crash or an adoption mid-create)
+stays as a Pending duplicate. One the owner renamed, moved, trashed or
+saved again, and every Doc, is theirs: marked `stale_copy_kept` and never
+looked at again. A copy with no fingerprint, or a file without a recorded
+digest, is never removed.
+Discovery does not depend on the review: `stale_drive_copies` reads the
+owner's unresolved candidates, and a renewal
 (`renew_deleted_target`, Drive only) carries the old generation's
 unresolved copies over to the renewed row as `stale_copy` markers. They are
 resolved by the writer's own check right after creating, the adopter's
-cleanup after its publish, a sweep when every Drive write starts and ends,
-and the stalled-import reaper (`sweep_stale_drive_copies`, every minute, for
-owners with no Drive write running whose run is flagged `stale_sweep`: set
-when a copy is reserved or carried over, cleared by `finish_stale_sweep`
-once no marker keeps a fingerprint; a published copy's marker drops its
-fingerprint, and a reserved copy never created stops being a candidate
-after an hour), so a late copy is resolved within a
-reaper round once its replacement is settled, even if the owner never
-imports again. Bounded residual: a writer stalled for more than an hour
+cleanup after its publish, a sweep when every Drive write starts and when
+it ends normally, and the stalled-import reaper (`sweep_round` ->
+`sweep_stale_drive_copies`, every minute, for owners with no Drive write
+running whose run is flagged `stale_sweep`: set when a copy is reserved or
+carried over, cleared by `finish_stale_sweep` once no marker keeps a
+fingerprint; a published copy's marker drops its fingerprint, and a
+reserved copy never created stops being a candidate after an hour). A
+write that stops on a fatal error skips its end sweep; the reaper resolves
+what it left. Discovery returns only candidates a resolution decides
+(reserved over an hour ago, or whose copy exists, read in pages of the
+batch size, at most `STALE_PAGES`), so a batch never fills with
+reservations that must wait: a late copy is resolved within a reaper round
+once its replacement is settled, unless more than `STALE_PAGES` batches of
+recent never-created reservations precede it, and then within their hour.
+Bounded residual: a writer stalled for more than an hour
 after reserving (its candidate expired meanwhile) that then creates its
-copy and dies before its own check leaves that copy for good; anything
-shorter is resolved as above. Never a loss: the linked copy and any copy the owner touched
+copy and dies before its own check leaves that copy for good. Never a
+loss: the linked copy and any copy not proven untouched
 stay. Rollout: `stale_copy` / `stale_copy_kept` markers are new written
 kinds; deploy readers before writers, as for `TaskNotice`. Markdown is created with an awaited snapshot write
 (`DocumentToolContext::awaited_creator`), so a document is Ready only once
