@@ -107,7 +107,9 @@ service with Axum, agent-tool and Postgres adapters.
   refuses the batch.
 - A duplicate copies everything or, with `DuplicateContents::Structure`
   (an artifact's remix), tables, columns, options and views with no rows,
-  cells or card places.
+  cells or card places. Saved queries stay behind unless the caller names
+  them to `duplicate_queries`, which copies only those saved against the
+  source, scoped to a copy their new creator can see.
 - A duplicate rewrites IDs while walking each column config, view and card
   position as JSON. Cells are rewritten only in their option and row references,
   never in text. Copy saved appearance into the duplicate's app entity in the

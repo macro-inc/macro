@@ -530,6 +530,16 @@ impl crate::domain::duplicate::DatabaseDuplicateService for RecordingService {
             project_id: None,
         })
     }
+
+    async fn duplicate_queries(
+        &self,
+        _: EntityAccessReceipt<ViewAccessLevel>,
+        _: DatabaseId,
+        _: MacroUserIdStr<'static>,
+        _: Vec<QueryId>,
+    ) -> Result<Vec<(QueryId, QueryId)>, SavedQueryError> {
+        unimplemented!("{ONLY_OPS}")
+    }
 }
 
 impl DatabaseTransferService for RecordingService {
