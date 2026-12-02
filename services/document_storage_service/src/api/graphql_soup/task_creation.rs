@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use complete_graph::{NewGraphqlTask, TaskCreation, TaskCreationError, TaskCreationFuture};
 use documents_hex::domain::models::{CreateTaskRequest, DocumentError, PropertyInput};
-use documents_hex::inbound::axum_router::create_task::create_task_once;
+use documents_hex::inbound::axum_router::create_task::{TaskCreateOnce, create_task_once};
 use entity_access::domain::models::MemberTeamRole;
 use entity_access::inbound::axum_extractors::{ExtractorError, user_team_receipt};
 use macro_authorization::MacroUserAuthentication;
@@ -78,10 +78,13 @@ impl TaskCreation for DssTaskCreation {
                     .share_with_team
                     .unwrap_or_else(agent_correlation::context::may_share),
             };
-            create_task_once(&self.documents, &self.principal, team, task.id, request)
+            match create_task_once(&self.documents, &self.principal, team, task.id, request)
                 .await
-                .map(|_| ())
-                .map_err(creation_error)
+                .map_err(creation_error)?
+            {
+                TaskCreateOnce::Created | TaskCreateOnce::Replayed => Ok(()),
+                TaskCreateOnce::StillRunning => Err(TaskCreationError::StillRunning),
+            }
         })
     }
 }

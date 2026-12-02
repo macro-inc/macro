@@ -51,6 +51,10 @@ pub enum TaskCreationError {
     /// The id already names something other than this caller's task.
     #[error("the task id is already in use")]
     Conflict,
+    /// An earlier create with the same id is still running. Nothing was
+    /// written: sending the create again later returns its task.
+    #[error("an earlier create of this task is still running")]
+    StillRunning,
     /// The caller may not make this task.
     #[error("{0}")]
     Forbidden(String),
@@ -162,6 +166,7 @@ fn error(error: TaskCreationError) -> async_graphql::Error {
     let code = match &error {
         TaskCreationError::Invalid(_) => "INVALID",
         TaskCreationError::Conflict => "CONFLICT",
+        TaskCreationError::StillRunning => "CREATE_IN_PROGRESS",
         TaskCreationError::Forbidden(_) => "FORBIDDEN",
         TaskCreationError::Internal(internal) => {
             tracing::error!(error = ?internal, "task create failed");

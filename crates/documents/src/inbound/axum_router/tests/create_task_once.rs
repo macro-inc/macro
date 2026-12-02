@@ -57,45 +57,33 @@ async fn an_agent_retrying_for_its_user_gets_the_users_task() {
     );
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_retry_waits_for_the_create_it_repeats_to_finish() {
+/// A retry that arrives while the create it repeats is still running answers
+/// at once, without waiting and without spending the id.
+#[tokio::test]
+async fn a_retry_of_a_create_still_running_says_so() {
     let (state, service) = replaying(|service| {
-        *service.pending_content_reads.lock().unwrap() = 3;
+        *service.content_pending.lock().unwrap() = true;
     });
 
     let outcome = create(&state, CreationPrincipal::User(user(JWT_USER_ID))).await;
 
-    assert_eq!(outcome.unwrap(), TaskCreateOnce::Replayed);
-    assert_eq!(service.internal_get_calls().len(), 4);
+    assert_eq!(outcome.unwrap(), TaskCreateOnce::StillRunning);
+    assert_eq!(service.create_calls().len(), 1);
+    assert_eq!(service.internal_get_calls().len(), 1);
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_retry_of_a_create_that_then_fails_is_a_conflict() {
+/// The create can fail and be cleaned up between the retry's two reads; its
+/// id is spent then, as when the retry finds no document at all.
+#[tokio::test]
+async fn a_create_cleaned_up_between_the_retrys_reads_is_a_conflict() {
     let (state, _) = replaying(|service| {
-        *service.pending_content_reads.lock().unwrap() = 2;
-        *service.vanishes_while_pending.lock().unwrap() = true;
+        *service.vanishes_on_content_read.lock().unwrap() = true;
     });
 
     let outcome = create(&state, CreationPrincipal::User(user(JWT_USER_ID))).await;
 
     assert!(
         matches!(outcome, Err(DocumentError::Conflict(_))),
-        "{outcome:?}"
-    );
-}
-
-/// A create still running when the retry stops waiting is not a conflict: the
-/// id stays usable, and a later retry returns the task.
-#[tokio::test(start_paused = true)]
-async fn a_retry_stops_waiting_without_spending_the_id() {
-    let (state, _) = replaying(|service| {
-        *service.pending_content_reads.lock().unwrap() = u32::MAX;
-    });
-
-    let outcome = create(&state, CreationPrincipal::User(user(JWT_USER_ID))).await;
-
-    assert!(
-        matches!(outcome, Err(DocumentError::Internal(_))),
         "{outcome:?}"
     );
 }

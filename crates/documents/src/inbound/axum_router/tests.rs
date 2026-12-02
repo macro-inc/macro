@@ -176,12 +176,11 @@ struct FakeDocumentService {
     document_missing: Mutex<bool>,
     /// Whether creating a document answers that its id is in use.
     create_conflict: Mutex<bool>,
-    /// How many content reads answer that the content is still pending
-    /// before one answers ready.
-    pending_content_reads: Mutex<u32>,
-    /// Whether the document is gone once its pending content reads run out,
-    /// as a create that failed and was cleaned up leaves it.
-    vanishes_while_pending: Mutex<bool>,
+    /// Whether content reads answer that the content is still pending.
+    content_pending: Mutex<bool>,
+    /// Whether the document is cleaned up as its content is read, as a
+    /// create that fails between a retry's two reads leaves it.
+    vanishes_on_content_read: Mutex<bool>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -443,15 +442,14 @@ impl DocumentService for FakeDocumentService {
         &self,
         _document_context: &DocumentBasic,
     ) -> Result<DocumentContent, DocumentError> {
-        let mut pending = self.pending_content_reads.lock().unwrap();
-        if *pending == 0 {
-            return Ok(DocumentContent::ready(DocumentContentLocation::SyncService));
-        }
-        *pending -= 1;
-        if *pending == 0 && *self.vanishes_while_pending.lock().unwrap() {
+        if *self.vanishes_on_content_read.lock().unwrap() {
             *self.document_missing.lock().unwrap() = true;
+            return Err(DocumentError::Internal(anyhow::anyhow!("no rows returned")));
         }
-        Ok(DocumentContent::pending())
+        if *self.content_pending.lock().unwrap() {
+            return Ok(DocumentContent::pending());
+        }
+        Ok(DocumentContent::ready(DocumentContentLocation::SyncService))
     }
 
     async fn get_short_id(
