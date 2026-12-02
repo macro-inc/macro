@@ -1,12 +1,12 @@
 use super::models::MarkedPassage;
 use super::ports::{CommentMarks, ConversationAccess};
 use async_trait::async_trait;
-use entity_access::domain::models::{
+use entity_access_core::models::{
     AccessLevel, BotReceiptScope, EntityAccessReceipt, EntityPermission, EntityType,
     ParticipantRole,
 };
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::{
+use messages_core::{
     api::MockMessageServiceApi,
     events::MessagePostedMetadata,
     models::{Message, MessageParent, MessageThread, ThreadAnchor, ThreadState},
@@ -19,12 +19,12 @@ use std::sync::{
 use uuid::Uuid;
 
 pub(super) struct Admission {
-    pub result: Result<(), ai_billing::AiAdmissionError>,
+    pub result: Result<(), ai_billing_core::AiAdmissionError>,
     pub calls: std::sync::atomic::AtomicUsize,
 }
 
 impl Admission {
-    pub fn new(result: Result<(), ai_billing::AiAdmissionError>) -> Arc<Self> {
+    pub fn new(result: Result<(), ai_billing_core::AiAdmissionError>) -> Arc<Self> {
         Arc::new(Self {
             result,
             calls: std::sync::atomic::AtomicUsize::new(0),
@@ -32,23 +32,23 @@ impl Admission {
     }
 }
 
-impl ai_billing::AiAdmissionService for Admission {
+impl ai_billing_core::AiAdmissionService for Admission {
     fn admit<'a>(
         &'a self,
         caller: &'a MacroUserIdStr<'_>,
-        feature: ai_billing::AiFeature,
-    ) -> ai_billing::AdmissionFuture<'a> {
+        feature: ai_usage_core::AiFeature,
+    ) -> ai_billing_core::AdmissionFuture<'a> {
         assert_eq!(caller, &user());
-        assert_eq!(feature, ai_billing::AiFeature::ChannelBot);
+        assert_eq!(feature, ai_usage_core::AiFeature::ChannelBot);
         self.calls.fetch_add(1, Ordering::SeqCst);
         Box::pin(async { self.result })
     }
 }
 
-pub(super) fn admission_failures() -> [ai_billing::AiAdmissionError; 2] {
+pub(super) fn admission_failures() -> [ai_billing_core::AiAdmissionError; 2] {
     [
-        ai_billing::AiAdmissionError::Denied(ai_billing::DenyReason::AllowanceExhausted),
-        ai_billing::AiAdmissionError::Unavailable,
+        ai_billing_core::AiAdmissionError::Denied(ai_billing_core::DenyReason::AllowanceExhausted),
+        ai_billing_core::AiAdmissionError::Unavailable,
     ]
 }
 
@@ -60,7 +60,7 @@ pub(super) fn parent() -> MessageParent {
 }
 pub(crate) fn message(id: u128, thread: Option<Uuid>, body: &str) -> Message {
     Message {
-        kind: messages::domain::models::MessageKind::Message,
+        kind: messages_core::models::MessageKind::Message,
         id: Uuid::from_u128(id),
         parent: parent(),
         thread_id: thread,
@@ -153,7 +153,7 @@ impl Access {
     fn permission(
         &self,
         parent: &MessageParent,
-    ) -> Result<(entity_access::domain::models::Entity, EntityPermission), rootcause::Report> {
+    ) -> Result<(entity_access_core::models::Entity, EntityPermission), rootcause::Report> {
         if self.revoked.load(Ordering::SeqCst) {
             return Err(rootcause::report!("document access revoked"));
         }
@@ -163,7 +163,7 @@ impl Access {
             | MessageParent::Initiative(_)
             | MessageParent::CrmCompany(_)
             | MessageParent::CrmContact(_) => (
-                entity_access::domain::models::Entity {
+                entity_access_core::models::Entity {
                     entity_type: parent.access_entity_type(),
                     entity_id: parent.entity_id(),
                 },
@@ -172,7 +172,7 @@ impl Access {
                 },
             ),
             MessageParent::Channel(_) => (
-                entity_access::domain::models::Entity {
+                entity_access_core::models::Entity {
                     entity_type: EntityType::Channel,
                     entity_id: parent.entity_id(),
                 },

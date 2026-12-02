@@ -1,11 +1,9 @@
 //! Port definitions for built-in message agent dependencies.
 
 use async_trait::async_trait;
-use entity_access::domain::models::EntityAccessReceipt;
+use entity_access_core::models::EntityAccessReceipt;
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::{
-    events::MessagePostedMetadata, models::MessageParent, service::MessageWrite,
-};
+use messages_core::{events::MessagePostedMetadata, models::MessageParent, service::MessageWrite};
 
 use super::models::{BotInvocation, MarkedPassage, TranscriptMessage};
 

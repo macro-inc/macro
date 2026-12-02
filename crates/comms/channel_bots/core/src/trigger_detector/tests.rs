@@ -1,6 +1,6 @@
 use super::super::test::*;
 use super::*;
-use messages::domain::{api::MockMessageServiceApi, models::SimpleMention};
+use messages_core::{api::MockMessageServiceApi, models::SimpleMention};
 use std::sync::Mutex;
 
 struct Classifier {
@@ -55,7 +55,7 @@ async fn document_mention_triggers_each_canonical_bot_once_without_classificatio
     };
     trigger.mentions = vec![mention.clone(), mention];
     let classifier = classifier(Ok(false));
-    let admission = Admission::new(Err(ai_billing::AiAdmissionError::Unavailable));
+    let admission = Admission::new(Err(ai_billing_core::AiAdmissionError::Unavailable));
     let detector = MentionOrInferredDetector::new(
         Arc::new(MockMessageServiceApi::new()),
         Arc::new(Access::default()),
@@ -166,7 +166,7 @@ async fn unavailable_history_cannot_be_replaced_by_an_unverified_event_transcrip
     let mut api = MockMessageServiceApi::new();
     api.expect_get()
         .once()
-        .returning(|_, _| Err(messages::domain::ports::MessageError::NotFound));
+        .returning(|_, _| Err(messages_core::ports::MessageError::NotFound));
     let classifier = classifier(Ok(true));
     let detector = MentionOrInferredDetector::new(
         Arc::new(api),
@@ -232,8 +232,8 @@ async fn agents_handing_a_thread_back_and_forth_stop_at_the_hop_limit() {
         reply
     };
     for (hop, expected) in [
-        (messages::domain::agent_hops::MAX_AGENT_HOPS, true),
-        (messages::domain::agent_hops::MAX_AGENT_HOPS + 1, false),
+        (messages_core::agent_hops::MAX_AGENT_HOPS, true),
+        (messages_core::agent_hops::MAX_AGENT_HOPS + 1, false),
     ] {
         // Cursor posts hop `hop`; Macro and Cursor alternate before it.
         let mut replies: Vec<_> = (1..hop)
@@ -275,7 +275,7 @@ async fn an_agents_follow_up_is_inferred_for_macro_and_labelled_by_its_name() {
     let mut trigger = message(3, Some(root.id), "Macro, can you double-check this?");
     trigger.sender_id = channel_sender::ChannelSender::new_from_bot(bot_id::CURSOR_BOT_ID);
     trigger.triggered_by = Some(user().to_string());
-    trigger.bot_profile = Some(messages::domain::models::BotSenderProfile {
+    trigger.bot_profile = Some(messages_core::models::BotSenderProfile {
         name: "Cursor".to_owned(),
         avatar_url: None,
     });
@@ -311,7 +311,7 @@ fn client_comment(id: u128, thread: Option<Uuid>) -> Message {
     comment.sender_id = channel_sender::ChannelSender::new_from_bot(bot_id::MACRO_AI_BOT_ID);
     comment.triggered_by = Some(user().to_string());
     comment.triggered_via = Some("Claude Code".to_owned());
-    comment.bot_profile = Some(messages::domain::models::BotSenderProfile {
+    comment.bot_profile = Some(messages_core::models::BotSenderProfile {
         name: bot_id::MACRO_AI_NAME.to_owned(),
         avatar_url: None,
     });
@@ -427,7 +427,7 @@ async fn an_unattributed_agent_follow_up_infers_nothing() {
 
 #[tokio::test]
 async fn an_inferred_agent_chain_stops_at_the_hop_limit_before_classifying() {
-    let hop = messages::domain::agent_hops::MAX_AGENT_HOPS + 1;
+    let hop = messages_core::agent_hops::MAX_AGENT_HOPS + 1;
     let by = |id: u128, bot: bot_id::BotId| {
         let mut reply = message(id, Some(Uuid::from_u128(1)), "your turn");
         reply.sender_id = channel_sender::ChannelSender::new_from_bot(bot);

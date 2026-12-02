@@ -1,5 +1,4 @@
 use super::*;
-use channel_bots_core::test::message;
 use messages::domain::ports::MessageChange;
 use std::sync::Mutex;
 
@@ -111,5 +110,30 @@ async fn attributed_posts_and_completed_replies_reach_the_local_detector() {
             .unwrap();
         assert_eq!(receiver.try_recv().unwrap().sender, message.sender_id);
         assert!(receiver.try_recv().is_err());
+    }
+}
+
+fn message(id: u128, thread: Option<uuid::Uuid>, body: &str) -> messages::domain::models::Message {
+    let user: macro_user_id::user_id::MacroUserIdStr<'static> =
+        "macro|person@example.com".to_string().try_into().unwrap();
+    messages::domain::models::Message {
+        kind: messages::domain::models::MessageKind::Message,
+        id: uuid::Uuid::from_u128(id),
+        parent: MessageParent::parse("document", "discussion-document").unwrap(),
+        thread_id: thread,
+        sender_id: channel_sender::ChannelSender::new_from_user(user),
+        bot_profile: None,
+        mentions: vec![],
+        guest_name: None,
+        imported_author: None,
+        triggered_via: None,
+        triggered_by: None,
+        content: body.into(),
+        created_at: chrono::Utc::now(),
+        updated_at: chrono::Utc::now(),
+        edited_at: None,
+        deleted_at: None,
+        attachments: vec![],
+        reactions: vec![],
     }
 }

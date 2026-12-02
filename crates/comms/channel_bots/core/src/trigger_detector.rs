@@ -2,11 +2,12 @@
 
 use std::sync::Arc;
 
-use ai_billing::{AiAdmissionService, AiFeature, DisabledAiAdmissionService};
+use ai_billing_core::{AiAdmissionService, DisabledAiAdmissionService};
+use ai_usage_core::AiFeature;
 use async_trait::async_trait;
 use channel_sender::ChannelSender;
-use entity_access::domain::models::EntityAccessReceipt;
-use messages::domain::{
+use entity_access_core::models::EntityAccessReceipt;
+use messages_core::{
     agent_hops::{MAX_AGENT_HOPS, agent_hops},
     api::MessageReader,
     events::MessagePostedMetadata,
@@ -223,7 +224,7 @@ where
         if candidate.sender.as_bot().is_some() && !self.within_hop_limit(candidate, access).await {
             return Vec::new();
         }
-        let mentioned = messages::domain::mentions::bot_mention_ids(&candidate.mentions);
+        let mentioned = messages_core::mentions::bot_mention_ids(&candidate.mentions);
         if !mentioned.is_empty() {
             return mentioned
                 .into_iter()

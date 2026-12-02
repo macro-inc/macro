@@ -15,3 +15,7 @@ messages = { workspace = true, default-features = true, features = ["ports"] }
 
 [dev-dependencies]
 messages = { workspace = true, default-features = true, features = ["test-utils"] }
+
+[package.metadata.cargo-shear]
+# Preserve the original facade dependency activation; the layer crates use the core crates.
+ignored = ["ai_billing", "entity_access", "messages"]

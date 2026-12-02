@@ -29,5 +29,6 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+chrono = { workspace = true }
 channel_sender = { workspace = true }
 messages = { workspace = true, default-features = true, features = ["test-utils"] }

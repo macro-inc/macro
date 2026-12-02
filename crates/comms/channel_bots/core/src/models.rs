@@ -2,7 +2,7 @@
 
 use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::events::MessagePostedMetadata;
+use messages_core::events::MessagePostedMetadata;
 use uuid::Uuid;
 
 /// The kind of event that triggered a bot.

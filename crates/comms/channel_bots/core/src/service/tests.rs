@@ -2,7 +2,7 @@ use super::super::test::*;
 use super::*;
 use async_trait::async_trait;
 use chrono::{TimeZone as _, Utc};
-use messages::domain::api::MockMessageServiceApi;
+use messages_core::api::MockMessageServiceApi;
 use std::sync::Mutex;
 
 struct Responder {
@@ -70,7 +70,7 @@ fn handler_with_marks(
     )
 }
 
-fn invocation(trigger: &messages::domain::models::Message) -> BotEvent {
+fn invocation(trigger: &messages_core::models::Message) -> BotEvent {
     BotEvent {
         trigger: BotTrigger::Mention,
         message: event(trigger),

@@ -4,9 +4,10 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
-use ai_billing::{AiAdmissionService, AiFeature, DisabledAiAdmissionService};
-use entity_access::domain::models::EntityAccessReceipt;
-use messages::domain::{
+use ai_billing_core::{AiAdmissionService, DisabledAiAdmissionService};
+use ai_usage_core::AiFeature;
+use entity_access_core::models::EntityAccessReceipt;
+use messages_core::{
     api::MessageServiceApi,
     models::{
         MessageAttribution, MessageParent, PatchMessageNotificationPolicy, PostMessage,
@@ -443,7 +444,7 @@ where
         if current.deleted_at.is_some()
             || current.root_id() != event.reply_thread_id
             || current.sender_id != event.message.sender
-            || messages::domain::events::MessagePostedMetadata::from_message(&current, vec![])
+            || messages_core::events::MessagePostedMetadata::from_message(&current, vec![])
                 .invoking_user()
                 .as_ref()
                 != Some(&event.requesting_user)
@@ -573,7 +574,7 @@ where
 
     /// React to a Macro AI mention.
     #[tracing::instrument(skip(self, event), fields(parent = ?event.message.parent), err)]
-    pub(crate) async fn handle(&self, event: &BotEvent) -> anyhow::Result<()> {
+    pub async fn handle(&self, event: &BotEvent) -> anyhow::Result<()> {
         let parent = &event.message.parent;
 
         // 1. Gather conversational context (before posting, so our own
