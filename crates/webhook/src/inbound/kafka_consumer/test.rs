@@ -75,7 +75,8 @@ fn subscribes_to_all_ingestion_topics() {
             "macro.agent_sessions",
             "macro.agent_session_lifecycle",
             "macro.users",
-            "macro.passwords"
+            "macro.passwords",
+            "macro.agent_mail"
         ]
     );
 }
@@ -246,6 +247,13 @@ impl WebhookEventIngestionService for FlakyIngestionService {
     async fn ingest_password_event(
         &self,
         _event: Event<password_events::PasswordTopicEvent>,
+    ) -> Result<(), WebhookEventIngestionError> {
+        self.ingest()
+    }
+
+    async fn ingest_agent_mail_event(
+        &self,
+        _event: Event<agent_mail_events::AgentMailTopicEvent>,
     ) -> Result<(), WebhookEventIngestionError> {
         self.ingest()
     }

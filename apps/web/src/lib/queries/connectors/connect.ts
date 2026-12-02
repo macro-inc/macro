@@ -147,7 +147,7 @@ async function followStep(
  * Ask the server to record the connection until it exists, the consent tab
  * is closed, the session expires, or another user signs in. Setup can take
  * minutes and hundreds of polls, so a failed poll doesn't end it; only the
- * last answer counts.
+ * last answer counts. When it ends, `finishTab` retires the tab.
  */
 async function pollCompletion(
   key: string,

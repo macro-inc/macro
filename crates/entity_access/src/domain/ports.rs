@@ -5,8 +5,8 @@
 use super::models::EntityType;
 use crate::domain::models::{
     AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-    ChannelRoleResult, CrmEntityAccess, EntityAccessReceipt, EntityAudience, EntityPermission,
-    RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
+    ChannelRoleResult, CrmEntityAccess, EmailThreadsAccess, EntityAccessReceipt, EntityAudience,
+    EntityPermission, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
 };
 #[cfg(feature = "explain_binary")]
 use crate::domain::models::{AccessExplanation, AccessGrant};
@@ -58,6 +58,17 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         thread_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
     ) -> impl Future<Output = Result<Option<AccessLevel>, AccessError>> + Send;
+
+    /// The highest access level a signed-in user has on each requested email
+    /// thread; threads without access are left out. Each answer is the one
+    /// [`Self::get_thread_access`] gives. A part of the check that fails
+    /// lists its threads as failed and leaves the others' answers; `Err`
+    /// means no thread was answered.
+    fn get_threads_access(
+        &self,
+        thread_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<EmailThreadsAccess, AccessError>> + Send;
 
     /// Get owner or explicitly delegated-inbox access to a calendar event.
     fn get_calendar_event_access(
@@ -303,6 +314,13 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
     fn get_merged_crm_company_ids(
         &self,
         company_ids: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, Uuid>, AccessError>> + Send;
+
+    /// The contact each merged contact's old id names now, for the ids a
+    /// merge retired. Grants nothing.
+    fn get_merged_crm_contact_ids(
+        &self,
+        contact_ids: &[Uuid],
     ) -> impl Future<Output = Result<HashMap<Uuid, Uuid>, AccessError>> + Send;
 
     /// Get the access level a user has for a CRM contact, with the contact's
@@ -705,6 +723,35 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         user_org_id: Option<i64>,
     ) -> impl Future<Output = Result<EntityPermission, AccessError>> + Send;
 
+    /// Get the user's permission for each of `entities`, in their order.
+    ///
+    /// Every result is what [`Self::get_entity_permission`] returns for that
+    /// entity. Implementations may override this to share lookups across the
+    /// batch. The default preserves correctness for test and alternate
+    /// adapters by delegating to the single-entity API.
+    fn get_entity_permissions<'a>(
+        &'a self,
+        user_id: &'a MacroUserId<Lowercase<'_>>,
+        user_org_id: Option<i64>,
+        entities: &'a [model_entity::Entity<'_>],
+    ) -> impl Future<Output = Vec<Result<EntityPermission, AccessError>>> + Send + 'a {
+        async move {
+            let mut permissions = Vec::with_capacity(entities.len());
+            for entity in entities {
+                permissions.push(
+                    self.get_entity_permission(
+                        Some(user_id),
+                        &entity.entity_id,
+                        entity.entity_type,
+                        user_org_id,
+                    )
+                    .await,
+                );
+            }
+            permissions
+        }
+    }
+
     /// Resolve a user's permission for a CRM company or contact **together
     /// with the entity's owning `team_id` and the user's role on that team**
     /// — all resolved from the same ownership lookup that grants access.
@@ -734,8 +781,17 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         async { Ok(HashMap::new()) }
     }
 
-    /// The id of the entity an id names now: for a company merged away, the
-    /// company it was merged into; for anything else, the id itself.
+    /// The contact each merged contact's old id names now, for the ids a
+    /// merge retired; see [`Self::current_entity_id`].
+    fn merged_crm_contact_ids(
+        &self,
+        _contact_ids: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, Uuid>, AccessError>> + Send {
+        async { Ok(HashMap::new()) }
+    }
+
+    /// The id of the entity an id names now: for a company or contact merged
+    /// away, the record it was merged into; for anything else, the id itself.
     ///
     /// Grants nothing. Every access check here is for exactly the id it is
     /// given, so a caller that accepts old ids resolves first, then
@@ -746,13 +802,16 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         entity_type: EntityType,
     ) -> impl Future<Output = Result<String, AccessError>> + Send {
         async move {
-            let (EntityType::CrmCompany, Ok(company_id)) = (entity_type, entity_id.parse::<Uuid>())
-            else {
+            let Ok(record_id) = entity_id.parse::<Uuid>() else {
                 return Ok(entity_id.to_owned());
             };
-            let merged = self.merged_crm_company_ids(&[company_id]).await?;
+            let merged = match entity_type {
+                EntityType::CrmCompany => self.merged_crm_company_ids(&[record_id]).await?,
+                EntityType::CrmContact => self.merged_crm_contact_ids(&[record_id]).await?,
+                _ => return Ok(entity_id.to_owned()),
+            };
             Ok(merged
-                .get(&company_id)
+                .get(&record_id)
                 .map_or_else(|| entity_id.to_owned(), Uuid::to_string))
         }
     }
@@ -774,6 +833,20 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         entity_id: &str,
         entity_type: EntityType,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
+
+    /// Users eligible to see a call in Soup lists before a write changes access.
+    /// Standalone calls require a direct grant. Channel calls also admit their
+    /// team and channel grants. Alternate services may use their entity audience.
+    fn get_call_list_viewers(
+        &self,
+        call_id: &Uuid,
+        _channel_id: Option<Uuid>,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send {
+        async move {
+            self.get_users_by_entity(&call_id.to_string(), EntityType::Call)
+                .await
+        }
+    }
 
     /// Resolve a call ID to its channel ID and share permission ID.
     ///
@@ -971,7 +1044,8 @@ pub trait EntityAudienceLookup: Clone + Send + Sync + 'static {
     /// entities whose users are the same.
     ///
     /// Each entity's users are those [`EntityAccessService::get_users_by_entity`]
-    /// returns for it. Entities without users may be left out, and so are ids of
+    /// returns for it, and for an initiative also the owner's team while its
+    /// link share is `TEAM`, as Soup lists it. Entities without users may be left out, and so are ids of
     /// grant-based kinds that are not UUIDs, which can hold no grant, instead of
     /// failing the rest. Returned ids are spelled as they were passed in, every
     /// spelling of one entity included.
@@ -987,5 +1061,18 @@ pub trait EntityAudienceLookup: Clone + Send + Sync + 'static {
     fn get_current_channel_users(
         &self,
         channel_id: &str,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
+
+    /// Returns the users [`EntityAccessService::get_users_by_entity`] returns
+    /// for one entity, read now rather than from its cache: a caller comparing
+    /// the audience before and after its own write, or checking who can still
+    /// see an entity after an access change, must not see the earlier answer.
+    /// A channel answers with its active members, and an initiative adds its
+    /// `TEAM` link audience as above. Kinds outside the grant
+    /// audience (calls, email threads, ...) may still answer from a cache.
+    fn get_current_entity_users(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
 }

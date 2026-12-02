@@ -8,6 +8,8 @@
  * generated OpenAPI types once its screen routes are published.
  */
 
+import type { ViewerAttempt } from './attempt-telemetry';
+
 export type ScreenTransportKind = 'vnc';
 
 /** View needs `View` on the computer; drive needs `Manage`. */
@@ -145,6 +147,11 @@ export type ScreenSessionHandlers = {
   onFrameSize: (size: ScreenFrameSize) => void;
   onError: (error: ScreenError) => void;
   /**
+   * The guest's clipboard changed, as text (`fromGuestClipboard` checked).
+   * The harness sends it only to the driver.
+   */
+  onClipboard: (text: string) => void;
+  /**
    * The session is over: the `ended` message's reason, or the client's own
    * (`ScreenClientEndReason`).
    */
@@ -191,6 +198,7 @@ export interface ScreenTransport {
     element: HTMLElement,
     ticket: ScreenTicketGrant,
     handlers: ScreenSessionHandlers,
-    signal: AbortSignal
+    signal: AbortSignal,
+    trace?: ViewerAttempt
   ): Promise<ScreenSession>;
 }

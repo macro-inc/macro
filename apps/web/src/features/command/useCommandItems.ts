@@ -16,11 +16,15 @@ import type { TimestampedItem } from '@core/util/freshSort';
 import { mergeSortedArrays } from '@core/util/list';
 import type { CrmContactEntity } from '@entity';
 import { type Accessor, createMemo } from 'solid-js';
+import { channelNameQuery } from './core/channel-name-query';
 import {
   type CreateProjectCommandItem,
   newProjectCommand,
 } from './project-items';
-import { useEntitySearch } from './queries/entity-search';
+import {
+  type CommandServiceSearch,
+  useEntitySearch,
+} from './queries/entity-search';
 import { sameRankInput } from './rank-command-search-items';
 import { getCommandLastUsedAt } from './recency';
 import { CommandState } from './state';
@@ -361,6 +365,8 @@ export function useCommandItems(
       search: Accessor<string>,
       active: Accessor<boolean>
     ) => CommandContactSource;
+    /** Names from the search service while the cache isn't answering. */
+    serviceSearch?: CommandServiceSearch;
   }
 ) {
   const showSearchRow = options?.showSearchRow ?? true;
@@ -371,19 +377,30 @@ export function useCommandItems(
     options?.searchActive?.() === true &&
     commandScopeCommands().length === 0 &&
     !CommandState.isEntityActionMode();
-  const entities = useEntitySearch(query, categoryFilter, {
+  // `#name` searches Channels for the name, from All as from Channels; the
+  // search row keeps the text as typed.
+  const channelName = () => {
+    const category = categoryFilter();
+    if (category !== 'all' && category !== 'channels') return undefined;
+    return channelNameQuery(query());
+  };
+  const nameQuery = () => channelName() ?? query();
+  const listCategory = (): CategoryFilter =>
+    channelName() === undefined ? categoryFilter() : 'channels';
+  const entities = useEntitySearch(nameQuery, listCategory, {
     enabled: entityEnabled,
     excludeEmails: true,
     contactDiscovery: options?.contactDiscovery,
+    serviceSearch: options?.serviceSearch,
   });
   const categoryItems = (): CommandMenuItem[] => {
     if (
       commandScopeCommands().length > 0 ||
       CommandState.isEntityActionMode() ||
-      categoryFilter() === 'commands'
+      listCategory() === 'commands'
     )
       return commands();
-    if (categoryFilter() === 'all')
+    if (listCategory() === 'all')
       return entities.withDiscovery(
         mergeSortedArrays<CommandMenuItem>(
           entities.cachedItems(),
@@ -394,7 +411,7 @@ export function useCommandItems(
     const items = entities.items();
     return [
       ...items,
-      ...(categoryFilter() === 'projects' ? [newProjectCommand] : []),
+      ...(listCategory() === 'projects' ? [newProjectCommand] : []),
     ];
   };
   const rankInput = createMemo(categoryItems, undefined, {
@@ -412,11 +429,11 @@ export function useCommandItems(
 
   const filteredItems = createMemo(() => {
     const q = query();
-    const ranked = rankItems(rankInput(), q);
+    const ranked = rankItems(rankInput(), nameQuery());
 
     if (
       q.trim().length <= 3 &&
-      categoryFilter() === 'all' &&
+      listCategory() === 'all' &&
       commandScopeCommands().length === 0 &&
       !CommandState.isEntityActionMode()
     ) {

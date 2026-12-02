@@ -1,6 +1,45 @@
 use super::*;
 use std::sync::Arc;
 
+#[test]
+fn gemini_4_catalog_requires_explicit_enablement_and_a_dedicated_key() {
+    let mut values = config_values();
+    values["ENABLE_GEMINI_4_MODELS"] = serde_json::json!(true);
+    let config: Config = serde_json::from_value(values.clone()).unwrap();
+    assert!(config.gemini_4_api_key().is_none());
+
+    values["GOOGLE_GEMINI_FRONTIER_API_KEY"] = serde_json::json!(" ");
+    let config: Config = serde_json::from_value(values.clone()).unwrap();
+    assert!(config.gemini_4_api_key().is_none());
+
+    values["GOOGLE_GEMINI_FRONTIER_API_KEY"] = serde_json::json!("fixture-frontier");
+    for env in ["dev", "prod"] {
+        values["ENVIRONMENT"] = serde_json::json!(env);
+        let config: Config = serde_json::from_value(values.clone()).unwrap();
+        assert_eq!(config.gemini_4_api_key(), Some("fixture-frontier"));
+    }
+
+    values["ENVIRONMENT"] = serde_json::json!("local");
+    let config: Config = serde_json::from_value(values.clone()).unwrap();
+    assert!(config.gemini_4_api_key().is_none());
+
+    values["ENVIRONMENT"] = serde_json::json!("prod");
+    values
+        .as_object_mut()
+        .unwrap()
+        .remove("ENABLE_GEMINI_4_MODELS");
+    let config: Config = serde_json::from_value(values).unwrap();
+    assert!(config.gemini_4_api_key().is_none());
+}
+
+#[test]
+fn gemini_4_carbon_stays_unavailable_until_its_seeded_rate_is_effective() {
+    let november = chrono::NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+    let december = chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+    assert!(!Config::gemini_4_carbon_standard_rate_started(november));
+    assert!(Config::gemini_4_carbon_standard_rate_started(december));
+}
+
 pub(crate) struct TestSecretManager;
 
 impl secretsmanager_client::SecretManager for TestSecretManager {
@@ -31,6 +70,7 @@ pub(crate) fn config_values() -> serde_json::Value {
         "AUTHENTICATION_SERVICE_SECRET_KEY": "auth-secret-name",
         "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS": 500,
         "AI_USAGE_INCLUDED_ALLOWANCE_CENTS": 2000,
+        "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS": 6000,
         "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS": 10000,
         "AI_USAGE_OVERAGE_MARKUP_PERCENT": 5,
         "KAFKA_BROKERS": "localhost:9092",
@@ -51,7 +91,10 @@ pub(crate) fn config_values() -> serde_json::Value {
         "PUSHES_PER_MINUTE": 30,
         "LIVEKIT_API_KEY": "livekit-key",
         "LIVEKIT_API_SECRET": "livekit-secret",
-        "FIREWORK_API_KEY": "firework-key"
+        "OPENAI_API_KEY": "openai-key",
+        "GOOGLE_GENERATIVE_AI_API_KEY": "gemini-key",
+        "FIREWORK_API_KEY": "firework-key",
+        "CAPSOLVER_API_KEY": "capsolver-key"
     })
 }
 
@@ -128,6 +171,7 @@ fn values() -> serde_json::Value {
         "HARNESS_BOT_ID": "00000000-0000-0000-0000-000000000001",
         "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS": 500,
         "AI_USAGE_INCLUDED_ALLOWANCE_CENTS": 1500,
+        "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS": 4500,
         "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS": 15000,
         "AI_USAGE_OVERAGE_MARKUP_PERCENT": 25,
         "REPO_STORAGE_ROOT": "/data/agent-git",
@@ -135,7 +179,10 @@ fn values() -> serde_json::Value {
         "PUSHES_PER_MINUTE": 30,
         "LIVEKIT_API_KEY": "livekit-key",
         "LIVEKIT_API_SECRET": "livekit-secret",
-        "FIREWORK_API_KEY": "firework-key"
+        "OPENAI_API_KEY": "openai-key",
+        "GOOGLE_GENERATIVE_AI_API_KEY": "gemini-key",
+        "FIREWORK_API_KEY": "firework-key",
+        "CAPSOLVER_API_KEY": "capsolver-key"
     });
     for key in [
         "FUSIONAUTH_BASE_URL",
@@ -338,6 +385,10 @@ fn agent_repo_storage_limits_and_provider_credentials_are_required() {
         "PUSHES_PER_MINUTE",
         "LIVEKIT_API_KEY",
         "LIVEKIT_API_SECRET",
+        "OPENAI_API_KEY",
+        "GOOGLE_GENERATIVE_AI_API_KEY",
+        "FIREWORK_API_KEY",
+        "CAPSOLVER_API_KEY",
     ] {
         let mut incomplete = values();
         incomplete.as_object_mut().unwrap().remove(key);
@@ -347,23 +398,15 @@ fn agent_repo_storage_limits_and_provider_credentials_are_required() {
 }
 
 #[test]
-fn the_fireworks_key_is_optional() {
-    let mut unkeyed = config_values();
-    unkeyed.as_object_mut().unwrap().remove("FIREWORK_API_KEY");
-    let config: Config = serde_json::from_value(unkeyed).unwrap();
-    assert_eq!(config.firework_api_key.value(), None);
-
+fn a_blank_captcha_key_fails_validation() {
     let config: Config = serde_json::from_value(config_values()).unwrap();
-    assert_eq!(config.firework_api_key.value(), Some("firework-key"));
-}
+    assert!(config.validate_captcha_keys().is_ok());
 
-#[test]
-fn the_capsolver_key_is_optional() {
-    let config: Config = serde_json::from_value(config_values()).unwrap();
-    assert_eq!(config.capsolver_api_key.value(), None);
-
-    let mut keyed = config_values();
-    keyed["CAPSOLVER_API_KEY"] = serde_json::json!("capsolver-key");
-    let config: Config = serde_json::from_value(keyed).unwrap();
-    assert_eq!(config.capsolver_api_key.value(), Some("capsolver-key"));
+    for key in ["CAPSOLVER_API_KEY", "FIREWORK_API_KEY"] {
+        let mut blank = config_values();
+        blank[key] = serde_json::json!("  ");
+        let config: Config = serde_json::from_value(blank).unwrap();
+        let error = config.validate_captcha_keys().unwrap_err();
+        assert!(error.to_string().contains(key), "{error}");
+    }
 }

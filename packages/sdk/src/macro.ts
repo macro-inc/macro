@@ -1,6 +1,7 @@
 import type { MacroOpts } from './config';
 import { AccountManagerNamespace } from './entities/account-managers/namespace';
 import { ActivityNamespace } from './entities/activity/namespace';
+import { AgentMailboxNamespace } from './entities/agent-mailbox/namespace';
 import { AgentSessionNamespace } from './entities/agent-sessions/namespace';
 import { AgentNamespace } from './entities/agents/namespace';
 import { AiNamespace } from './entities/ai/namespace';
@@ -59,18 +60,26 @@ export type {
   EntityAppearance,
 } from '../generated/storage/types.gen';
 export type { MacroOpts } from './config';
+export type { AccountManagerGrant } from './entities/account-managers/grant';
 export type {
   ActivityAction,
   ActivityEvent,
   ActivityRange,
 } from './entities/activity/namespace';
+export type { AgentSession } from './entities/agent-sessions/agent-session';
 export { CodeExecution } from './entities/agent-sessions/code-execution';
+export type { QueuedAction } from './entities/agent-sessions/queued-action';
 export type {
   DecisionRequest,
   DecisionResponse,
   StructuredCompletionRequest,
   StructuredCompletionResponse,
 } from './entities/ai/namespace';
+export type { Booking } from './entities/calendar/booking';
+export type { BookingLink } from './entities/calendar/booking-link';
+export type { Calendar } from './entities/calendar/calendar';
+export type { CalendarEvent } from './entities/calendar/event';
+export type { CalendarReplacement } from './entities/calendar/replacement';
 export { CallRecord } from './entities/calls/call-record';
 export { CallConnection, type JoinOptions } from './entities/calls/connection';
 export {
@@ -81,12 +90,18 @@ export {
 export type { CallMessage } from './entities/calls/message';
 export type { CallSummary } from './entities/calls/namespace';
 export { CallParticipant } from './entities/calls/participant';
+export type { Channel } from './entities/channels/channel';
+export type { Message } from './entities/channels/message';
+export type { Thread } from './entities/channels/thread';
+export type { Chat } from './entities/chats/chat';
 export {
   ConnectedApp,
   ConnectedTool,
 } from './entities/connected-apps/connected-app';
 export { Connector } from './entities/connected-apps/connector';
 export { ConnectedAppNamespace } from './entities/connected-apps/namespace';
+export type { Company } from './entities/crm/company';
+export type { Contact } from './entities/crm/contact';
 export type {
   CrmEmailPolicy,
   CrmEmailPolicyHistoryEvent,
@@ -110,15 +125,39 @@ export type {
   CrmEmailRuleSet,
 } from './entities/crm-email-privacy/email-rules';
 export {
+  type CrmCompanyMerge,
+  type CrmCompanyMergeCommit,
+  type CrmContactMerge,
+  type CrmContactMergeCommit,
+  CrmMergeNamespace,
+  type CrmMergeOutcome,
+  type CrmMergePreview,
+} from './entities/crm-merges/merges';
+export type { DatabaseColumn } from './entities/databases/column';
+export {
   type AddColumnOptions,
   type ApplyOpsOptions,
   type ChangeColumnTypeOptions,
   type ColumnType,
   type ConvertIntoNewColumnOptions,
   type CreateDatabaseOptions,
+  type Database,
   MacroOpRefusedError,
   type OpResultOf,
 } from './entities/databases/database';
+export type { DatabaseRow } from './entities/databases/row';
+export type { DatabaseTable } from './entities/databases/table';
+export type { DatabaseView } from './entities/databases/view';
+export type { DatabaseWebhook } from './entities/databases/webhook';
+export type { Comment } from './entities/documents/comment';
+export type { Document } from './entities/documents/document';
+export type { SystemSkill } from './entities/documents/system-skill';
+export type { EmailAttachment } from './entities/email/attachment';
+export type { Label } from './entities/email/label';
+export type { Link } from './entities/email/link';
+export type { EmailMessage } from './entities/email/message';
+export type { EmailThread } from './entities/email/thread';
+export type { ForeignEntity } from './entities/foreign/foreign-entity';
 export {
   Form,
   type FormAnswer,
@@ -141,7 +180,16 @@ export {
 export { FormOption, FormQuestion } from './entities/forms/question';
 export { FormResponse } from './entities/forms/response';
 export { FormSection } from './entities/forms/section';
+export type { ImportEntry } from './entities/imports/entry';
+export type { DiscussionComment } from './entities/messages/discussion';
+export type { Notification } from './entities/notifications/notification';
+export type { Project } from './entities/projects/project';
+export type { PropertyDefinition } from './entities/properties/property-definition';
+export type { PropertyOption } from './entities/properties/property-option';
 export type { CreatedEntity } from './entities/routines/namespace';
+export type { RoutineRun, RoutineTemplate } from './entities/routines/routine';
+export type { Task } from './entities/tasks/task';
+export type { Team } from './entities/teams/team';
 export {
   AppLink,
   UiNamespace,
@@ -149,6 +197,9 @@ export {
   type UiOpenResult,
   type UiTarget,
 } from './entities/ui/namespace';
+export type { User } from './entities/users/user';
+export type { Webhook } from './entities/webhooks/webhook';
+export type { WorkspaceQuery } from './entities/workspace/query';
 export type { ListenOptions, MacroEvents } from './events/receiver';
 export {
   here,
@@ -218,6 +269,9 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 
   /** The current user's WhatsApp account and chat list; add chats from it. */
   readonly whatsapp: WhatsAppNamespace;
+
+  /** An agent teammate's own mailbox: its address, messages, sends and replies. */
+  readonly agentMailbox: AgentMailboxNamespace;
 
   readonly chats: ChatNamespace;
 
@@ -328,6 +382,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
     this.channels = new ChannelNamespace(client);
     this.externalChats = new ExternalChatsNamespace(client);
     this.whatsapp = new WhatsAppNamespace(client);
+    this.agentMailbox = new AgentMailboxNamespace(client);
     this.chats = new ChatNamespace(client);
     this.crm = new CrmNamespace(client);
     this.databases = new DatabaseNamespace(client);
@@ -384,6 +439,15 @@ export class Macro<T extends MacroOpts = MacroOpts> {
   }
 }
 
+export {
+  AgentMailMessage,
+  type AgentMailReplyOptions,
+} from './entities/agent-mailbox/message';
+export type {
+  AgentMailArrival,
+  AgentMailPage,
+  AgentMailSendOptions,
+} from './entities/agent-mailbox/namespace';
 export {
   type AgentActivity,
   type AgentActivityOptions,
@@ -586,13 +650,23 @@ export type { TimelineOptions } from './entities/messages/thread';
 export { type MessageParent, MessageThread } from './entities/messages/thread';
 export type {
   AgentAccessRequest,
+  AgentAttribution,
+  AgentRun,
   AgentWake,
+  CredentialUse,
   DisclosedSecret,
+  FetchedCredential,
   SecretSelector,
+  VaultItemKind,
+  VaultRefusalCode,
   VerificationCode,
 } from './entities/passwords/item';
 export { PasswordItem } from './entities/passwords/item';
-export { AgentVault, PasswordNamespace } from './entities/passwords/namespace';
+export {
+  type AgentRunVault,
+  AgentVault,
+  PasswordNamespace,
+} from './entities/passwords/namespace';
 export type { EntityReference } from './entities/reference';
 export type { ReferralLink } from './entities/referrals/namespace';
 export type {
@@ -638,6 +712,10 @@ export {
 export type {
   SuggestionInput,
   SuggestionsReview,
+  SuggestionTopic,
+  SuggestionTopicInput,
+  SuggestionTopicReason,
+  SuggestionTopicReasonInput,
 } from './entities/suggestions/namespace';
 export {
   Suggestion,
@@ -651,7 +729,11 @@ export {
   type TaskTemplateProperty,
   type UpdateTaskTemplateOptions,
 } from './entities/task-templates/task-template';
-export type { TaskSummary } from './entities/tasks/task';
+export type {
+  TaskPriority,
+  TaskStatus,
+  TaskSummary,
+} from './entities/tasks/task';
 export { TeamInvite } from './entities/teams/invite';
 export {
   NotTimeEntryAuthorError,

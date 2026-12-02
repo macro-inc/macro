@@ -21,6 +21,11 @@ import {
   type ScreenStatus,
   whileBooting,
 } from '../core/screen-status';
+import {
+  type ViewerAttempt,
+  viewerAttempt,
+  viewerCloseReason,
+} from '../transports/attempt-telemetry';
 import type {
   ScreenError,
   ScreenErrorCode,
@@ -65,6 +70,12 @@ export type ScreenSessionOptions = {
    */
   accessKnown: Accessor<boolean>;
   /**
+   * The harness list had this computer and has since dropped it: it was
+   * deleted. The session ends as `deleted` without minting a ticket, and
+   * drops a connection it has.
+   */
+  deleted?: Accessor<boolean>;
+  /**
    * This view takes over from another view of the same viewer that was
    * driving (a pop-out): once live, take the lease it left behind.
    */
@@ -73,6 +84,8 @@ export type ScreenSessionOptions = {
   parentSpan?: () => Span;
   transport: Accessor<ScreenTransportKind>;
   capabilities: ScreenCapabilities;
+  /** The guest's clipboard changed while this viewer drives (`createGuestClipboard`). */
+  onGuestClipboard?: (text: string) => void;
 };
 
 type SessionStore = {
@@ -136,6 +149,8 @@ export function createScreenSession(options: ScreenSessionOptions) {
   // Each connect attempt has its own generation; a late result from an older
   // one is dropped.
   let generation = 0;
+  const journey = crypto.randomUUID();
+  let activeAttempt: ViewerAttempt | undefined;
   let disposed = false;
   /** The mode of the ticket the current connection was opened with. */
   let connectedMode: 'view' | 'drive' | undefined;
@@ -266,6 +281,8 @@ export function createScreenSession(options: ScreenSessionOptions) {
    * until that one is live, so "Showing the last picture" holds.
    */
   const teardown = (keepPicture = false) => {
+    activeAttempt?.finish('canceled');
+    activeAttempt = undefined;
     pendingConnect?.abort();
     pendingConnect = undefined;
     session?.close();
@@ -364,6 +381,10 @@ export function createScreenSession(options: ScreenSessionOptions) {
 
   async function connect(attempt: number) {
     if (disposed || !element) return;
+    if (options.deleted?.()) {
+      showDeleted();
+      return;
+    }
     const current = ++generation;
     const target = element;
     forgetServer();
@@ -388,24 +409,30 @@ export function createScreenSession(options: ScreenSessionOptions) {
     connectSpan.setAttr('screen.transport', transportKind);
     connectSpan.setAttr('screen.mode', mode);
     connectSpan.setAttr('screen.attempt', attempt);
+    const trace = viewerAttempt(connectSpan, journey, current);
+    activeAttempt = trace;
     if (booting()) connectSpan.setAttr('screen.booting', true);
 
-    const ticket = await options.capabilities.requestTicket(
-      {
-        harnessId: options.harnessId,
-        transport: transportKind,
-        surface: 'desktop',
-        mode,
-      },
-      connectSpan
-    );
-    if (current !== generation || disposed) {
-      connectSpan.end();
-      return;
-    }
+    const ticket = await options.capabilities
+      .requestTicket(
+        {
+          harnessId: options.harnessId,
+          transport: transportKind,
+          surface: 'desktop',
+          mode,
+        },
+        connectSpan
+      )
+      .catch((error: unknown) => {
+        trace.finish('ticket_failed');
+        throw error;
+      });
+    if (current !== generation || disposed) return;
     if (ticket.isErr()) {
       connectSpan.setAttr('screen.ticket_failure', ticket.error);
-      connectSpan.end();
+      // Unknown to the harness: deleted, filtered like the list's drop.
+      if (ticket.error === 'notFound') markDeletedOnView();
+      trace.finish('ticket_failed');
       endConnectionSpan(`ticket_${ticket.error}`);
       apply(
         afterConnectFailed(ticket.error, attempt, retryContext()),
@@ -414,6 +441,7 @@ export function createScreenSession(options: ScreenSessionOptions) {
       return;
     }
 
+    trace.milestone('ticket_issued');
     let connected = false;
     // The server ended this attempt itself (computer off, access revoked):
     // that end is what the viewer shows, not the connect's later rejection.
@@ -471,6 +499,12 @@ export function createScreenSession(options: ScreenSessionOptions) {
           onFrameSize: (size) => {
             if (current === generation) setStore('frame', size);
           },
+          onClipboard: (text) => {
+            // The harness sends it only to the driver; a late one from a
+            // drive that just ended goes nowhere.
+            if (current === generation && drivingMe())
+              options.onGuestClipboard?.(text);
+          },
           onError: (error) => {
             if (current !== generation) return;
             record('computer.screen.error', { code: error.code });
@@ -516,6 +550,7 @@ export function createScreenSession(options: ScreenSessionOptions) {
             // Once per connection, whatever its transport reports.
             if (current !== generation || endedByServer) return;
             endedByServer = true;
+            trace.finish(viewerCloseReason(reason));
             record('computer.screen.ended', { reason });
             endConnectionSpan(reason);
             session = undefined;
@@ -547,7 +582,8 @@ export function createScreenSession(options: ScreenSessionOptions) {
             reconnectIfShown();
           },
         },
-        abandon.signal
+        abandon.signal,
+        trace
       );
       if (pendingConnect === abandon) pendingConnect = undefined;
       if (current !== generation || disposed) {
@@ -570,8 +606,8 @@ export function createScreenSession(options: ScreenSessionOptions) {
         resumeDriving();
         finishHandBack();
       });
-    } catch (error) {
-      connectSpan.error(error);
+    } catch {
+      trace.finish('socket_error');
       if (current !== generation || endedByServer) return;
       endConnectionSpan('connect_failed');
       apply(
@@ -579,8 +615,6 @@ export function createScreenSession(options: ScreenSessionOptions) {
         attempt + 1,
         lastError
       );
-    } finally {
-      connectSpan.end();
     }
   }
 
@@ -632,8 +666,36 @@ export function createScreenSession(options: ScreenSessionOptions) {
 
   // Closing or reloading the browser tab never runs `onCleanup`: hand back
   // on the way out too, so the agent needn't wait out the lease.
-  const handBackOnPageHide = () => handBackIfDriving();
+  const handBackOnPageHide = () => {
+    handBackIfDriving();
+    activeAttempt?.finish('canceled');
+  };
   window.addEventListener('pagehide', handBackOnPageHide);
+
+  /** One outcome on the view's load flow for every way of finding it deleted. */
+  function markDeletedOnView() {
+    options.parentSpan?.().setAttr('computer.screen.outcome', 'deleted');
+  }
+
+  /**
+   * The computer is gone: nothing to connect to again. Ends what is open
+   * (the connection's outcome says why), a retry waiting to run, and a
+   * connect in flight.
+   */
+  function showDeleted() {
+    if (disposed) return;
+    if (store.status.kind === 'ended' && store.status.reason === 'deleted')
+      return;
+    clearTimeout(retryTimer);
+    generation += 1;
+    teardown();
+    markDeletedOnView();
+    batch(() => {
+      setStore('server', undefined);
+      apply({ kind: 'show', status: { kind: 'ended', reason: 'deleted' } }, 0);
+    });
+    endConnectionSpan('deleted');
+  }
 
   function retry() {
     clearTimeout(retryTimer);
@@ -661,6 +723,15 @@ export function createScreenSession(options: ScreenSessionOptions) {
       (ready, wasReady) => {
         if (ready && !wasReady)
           fireAndForget(connect(0), 'agent-screen.connect');
+      }
+    )
+  );
+
+  createEffect(
+    on(
+      () => options.deleted?.() ?? false,
+      (deleted) => {
+        if (deleted) showDeleted();
       }
     )
   );
@@ -797,10 +868,23 @@ export function createScreenSession(options: ScreenSessionOptions) {
     };
   };
 
+  /**
+   * Nobody drives and this viewer may: a click or key on the picture offers
+   * to take over (`createTakeOverPrompt`).
+   */
+  const offersTakeOver = () =>
+    store.status.kind === 'live' &&
+    !!store.server &&
+    store.server.driver === null &&
+    !store.takingOver &&
+    !resumingDrive() &&
+    options.canDrive();
+
   return {
     store,
     drivingMe,
     drivingElsewhere,
+    offersTakeOver,
     controlLost,
     holdsKeyboard,
     resumingDrive,

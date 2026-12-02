@@ -119,6 +119,15 @@ pub struct EmailTextCondition {
     pub exclude: bool,
 }
 
+/// Messages whose sender's address is one of `addresses`, exactly, never one
+/// that only contains it or a display name holding it; or, with `exclude`,
+/// from none of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmailSenderCondition {
+    pub addresses: Vec<String>,
+    pub exclude: bool,
+}
+
 /// A tag or provider label every hit's thread must, or must not, carry: any
 /// of `labels` or of the tag options `tag_option_ids`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,14 +198,15 @@ pub(crate) struct EmailQueryBuilder {
     importance: Option<bool>,
     /// When true, only search the subject field (for name-only search mode)
     subject_only: bool,
-    /// Tag option ids the thread must carry (definition-agnostic)
-    tag_option_ids: Vec<String>,
-    /// Whether the thread must carry every tag option id instead of any
-    match_all_tags: bool,
+    /// Tag groups the thread must meet, each by any one of its option ids
+    /// (definition-agnostic)
+    tag_groups: Vec<Vec<String>>,
     /// Words or phrases matched against one part of each message
     text_conditions: Vec<EmailTextCondition>,
     /// Tags or labels each hit's thread must, or must not, carry
     label_conditions: Vec<EmailLabelCondition>,
+    /// Senders each hit must, or must not, be from
+    sender_condition: Option<EmailSenderCondition>,
     /// Threads no hit may belong to
     exclude_thread_ids: Vec<String>,
     /// Only messages sent at or after this time, in epoch milliseconds
@@ -222,10 +232,10 @@ impl EmailQueryBuilder {
             exclude_labels: Vec::new(),
             importance: None,
             subject_only: false,
-            tag_option_ids: Vec::new(),
-            match_all_tags: false,
+            tag_groups: Vec::new(),
             text_conditions: Vec::new(),
             label_conditions: Vec::new(),
+            sender_condition: None,
             exclude_thread_ids: Vec::new(),
             sent_after_millis: None,
             sent_before_millis: None,
@@ -328,18 +338,19 @@ impl EmailQueryBuilder {
         self
     }
 
-    pub fn tag_option_ids(mut self, tag_option_ids: Vec<String>) -> Self {
-        self.tag_option_ids = tag_option_ids;
-        self
-    }
-
-    pub fn match_all_tags(mut self, match_all_tags: bool) -> Self {
-        self.match_all_tags = match_all_tags;
+    /// Tag groups every hit must meet, each by any one of its option ids.
+    pub fn tag_groups(mut self, tag_groups: Vec<Vec<String>>) -> Self {
+        self.tag_groups = tag_groups;
         self
     }
 
     pub fn text_conditions(mut self, text_conditions: Vec<EmailTextCondition>) -> Self {
         self.text_conditions = text_conditions;
+        self
+    }
+
+    pub fn sender_condition(mut self, sender_condition: Option<EmailSenderCondition>) -> Self {
+        self.sender_condition = sender_condition;
         self
     }
 
@@ -399,13 +410,15 @@ impl EmailQueryBuilder {
             .text_conditions
             .iter()
             .map(|condition| (&condition.text, condition.fields));
+        let sender_clauses = usize::from(self.sender_condition.is_some());
         let term_clauses: usize = terms
             .chain(conditions)
             .map(|(text, fields)| {
                 let (keyword_fields, text_fields) = fields.fields();
                 clauses(text, keyword_fields, text_fields)
             })
-            .sum();
+            .sum::<usize>()
+            + sender_clauses;
         // Each address filter a request lists is a clause of its own; the
         // excluded labels are two together: their names and the inboxes.
         let excluded_labels = if self.exclude_labels.is_empty() { 0 } else { 2 };
@@ -452,13 +465,33 @@ impl EmailQueryBuilder {
             }
         }
 
+        if let Some(condition) = &self.sender_condition {
+            // The whole address, which is indexed lowercased: a phrase on its
+            // `.parts` would also meet an address that only contains it.
+            let from_any = QueryType::terms(
+                "sender",
+                condition
+                    .addresses
+                    .iter()
+                    .map(|address| address.to_lowercase()),
+            );
+            if condition.exclude {
+                content_bool_query.must_not(from_any);
+            } else {
+                content_bool_query.filter(from_any);
+            }
+        }
+
         for condition in &self.label_conditions {
             let mut carries = BoolQueryBuilder::new();
             carries.minimum_should_match(1);
             if !condition.labels.is_empty() {
                 carries.should(self.carrying_labels(condition.labels.clone()));
             }
-            if let Some(tags) = build_tag_filter(&condition.tag_option_ids, false) {
+            if !condition.tag_option_ids.is_empty()
+                && let Some(tags) =
+                    build_tag_filter(std::slice::from_ref(&condition.tag_option_ids))
+            {
                 carries.should(tags);
             }
             if condition.exclude {
@@ -528,7 +561,7 @@ impl EmailQueryBuilder {
         // Tag filter: nested clause(s) matching the option ids in
         // `properties.values`. Thread-level properties are denormalized onto
         // every message doc, so filtering per doc filters the thread.
-        if let Some(nested) = build_tag_filter(&self.tag_option_ids, self.match_all_tags) {
+        if let Some(nested) = build_tag_filter(&self.tag_groups) {
             content_bool_query.filter(nested);
         }
 
@@ -631,6 +664,10 @@ pub(crate) struct EmailIndex {
     /// The sent at time of the email message, in milliseconds
     #[serde(default)]
     pub sent_at_millis: Option<i64>,
+    /// When the message was last written, in milliseconds: the time a search
+    /// sorts it by when it has no sent time.
+    #[serde(default)]
+    pub updated_at_millis: Option<i64>,
 }
 
 pub struct EmailSearchArgs {
@@ -655,10 +692,10 @@ pub struct EmailSearchArgs {
     pub collapse: bool,
     pub ids_only: bool,
     pub subject_only: bool,
-    pub tag_option_ids: Vec<String>,
-    pub match_all_tags: bool,
+    pub tag_groups: Vec<Vec<String>>,
     pub text_conditions: Vec<EmailTextCondition>,
     pub label_conditions: Vec<EmailLabelCondition>,
+    pub sender_condition: Option<EmailSenderCondition>,
     pub exclude_thread_ids: Vec<String>,
     pub sent_after_millis: Option<i64>,
     pub sent_before_millis: Option<i64>,
@@ -687,10 +724,10 @@ impl From<EmailSearchArgs> for EmailQueryBuilder {
             .collapse(args.collapse)
             .ids_only(args.ids_only)
             .subject_only(args.subject_only)
-            .tag_option_ids(args.tag_option_ids)
-            .match_all_tags(args.match_all_tags)
+            .tag_groups(args.tag_groups)
             .text_conditions(args.text_conditions)
             .label_conditions(args.label_conditions)
+            .sender_condition(args.sender_condition)
             .exclude_thread_ids(args.exclude_thread_ids)
             .sent_between(args.sent_after_millis, args.sent_before_millis)
     }

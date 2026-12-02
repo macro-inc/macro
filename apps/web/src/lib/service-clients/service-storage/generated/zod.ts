@@ -3470,6 +3470,8 @@ export const guestCallChatReadThreadParams = zod.object({
   call_id: zod.uuid(),
 });
 
+export const guestCallChatReadThreadResponseThreadStateAnchorTimeMsMin = 0;
+
 export const guestCallChatReadThreadResponse = zod
   .object({
     thread: zod
@@ -3993,6 +3995,52 @@ export const guestCallChatReadThreadResponse = zod
                           })
                           .describe(
                             'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
+                          ),
+                        zod
+                          .object({
+                            region: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .object({
+                                    height: zod
+                                      .number()
+                                      .describe(
+                                        'Height, as a fraction of the frame height.'
+                                      ),
+                                    width: zod
+                                      .number()
+                                      .describe(
+                                        'Width, as a fraction of the frame width.'
+                                      ),
+                                    x: zod
+                                      .number()
+                                      .describe(
+                                        'Left edge, as a fraction of the frame width.'
+                                      ),
+                                    y: zod
+                                      .number()
+                                      .describe(
+                                        'Top edge, as a fraction of the frame height.'
+                                      ),
+                                  })
+                                  .describe(
+                                    "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                                  ),
+                              ])
+                              .optional(),
+                            timeMs: zod
+                              .number()
+                              .min(
+                                guestCallChatReadThreadResponseThreadStateAnchorTimeMsMin
+                              )
+                              .describe(
+                                'Playback position, in milliseconds from the start.'
+                              ),
+                            type: zod.enum(['video']),
+                          })
+                          .describe(
+                            'A moment in a video, and optionally a region of the frame shown then.'
                           ),
                       ])
                       .describe(
@@ -9556,6 +9604,11 @@ export const getCrmEmailPrivacyResponse = zod
   .union([
     zod
       .object({
+        archived_team_domains: zod
+          .record(zod.string(), zod.uuid())
+          .describe(
+            "Team domains listed because their company is archived, mapped to that\ncompany. They can't be removed until the company is restored. Empty for\nmembers, who can't see archived companies."
+          ),
         can_remove_team_domains: zod
           .boolean()
           .describe('Whether the caller can remove a team exclusion.'),
@@ -9699,6 +9752,11 @@ export const updateCrmEmailPrivacyBody = zod
 
 export const updateCrmEmailPrivacyResponse = zod
   .object({
+    archived_team_domains: zod
+      .record(zod.string(), zod.uuid())
+      .describe(
+        "Team domains listed because their company is archived, mapped to that\ncompany. They can't be removed until the company is restored. Empty for\nmembers, who can't see archived companies."
+      ),
     can_remove_team_domains: zod
       .boolean()
       .describe('Whether the caller can remove a team exclusion.'),
@@ -10180,6 +10238,7 @@ export const listCrmEmailPolicyHistoryResponse = zod
                     'withdrawn',
                     'mailbox_revoked',
                     'live_targets_changed',
+                    'records_merged',
                   ])
                   .describe(
                     'Events in the member-only policy history; records never contain mail content.'
@@ -10936,6 +10995,297 @@ export const getCrmMemberAccessResponse = zod
   .describe(
     'Current authority for the authenticated viewer; contribution consent is separate.'
   );
+
+/**
+ * @summary Merge records into the one that stays, as reviewed. It can't be undone.
+The records merged away are deleted; their ids keep opening the record
+that stays. Refused with `merge_preview_stale` when anything the review
+showed has changed.
+ */
+export const commitCrmMergeBodySourceIdsMax = 10;
+
+export const commitCrmMergeBody = zod
+  .object({
+    recordType: zod
+      .enum(['company', 'contact'])
+      .describe('The kind of record a merge combines.'),
+    requestKey: zod
+      .uuid()
+      .describe(
+        'A new key per merge, reused only to retry the same one: a retry\nreturns the first result.'
+      ),
+    revision: zod
+      .string()
+      .describe('The revision of the review being confirmed.'),
+    sharingRules: zod
+      .enum(['keep', 'stop'])
+      .optional()
+      .describe(
+        "What happens to a teammate's email-sharing rule that names a record merged\naway. A rule is never pointed at the record that stays, which would share\nmore than its owner chose."
+      ),
+    sourceIds: zod
+      .array(zod.uuid())
+      .min(1)
+      .max(commitCrmMergeBodySourceIdsMax)
+      .describe('The records merged into it.'),
+    survivorId: zod.uuid().describe('The record that stays.'),
+  })
+  .describe('A reviewed merge to commit.');
+
+export const commitCrmMergeResponse = zod
+  .object({
+    committedAt: zod.iso.datetime({}).describe('When the merge committed.'),
+    mergeId: zod.uuid().describe("The merge's id in the merge log."),
+    mergedIds: zod
+      .array(zod.uuid())
+      .describe(
+        'The records merged into it; their ids now open the record that stays.'
+      ),
+    recordType: zod
+      .enum(['company', 'contact'])
+      .describe('The kind of record a merge combines.'),
+    survivorId: zod.uuid().describe('The record that stays.'),
+  })
+  .describe('A committed merge.');
+
+/**
+ * @summary Review a merge: what moves to the record that stays, the values that
+differ, what happens to email sync and teammates' sharing, and anything
+that blocks it. Read-only. Admins and owners only, while merging is
+enabled for them.
+ */
+export const previewCrmMergeBodySourceIdsMax = 10;
+
+export const previewCrmMergeBody = zod
+  .object({
+    recordType: zod
+      .enum(['company', 'contact'])
+      .describe('The kind of record a merge combines.'),
+    sourceIds: zod
+      .array(zod.uuid())
+      .min(1)
+      .max(previewCrmMergeBodySourceIdsMax)
+      .describe('The records merged into it, at most ten.'),
+    survivorId: zod.uuid().describe('The record that stays.'),
+  })
+  .describe('The records a merge names.');
+
+export const previewCrmMergeResponseMovesContactsMin = 0;
+
+export const previewCrmMergeResponseMovesDiscussionMessagesMin = 0;
+
+export const previewCrmMergeResponseMovesPipelineEntriesMin = 0;
+
+export const previewCrmMergeResponseMovesReferencesMin = 0;
+
+export const previewCrmMergeResponseSharedPipelinesItemEntriesAfterMin = 0;
+
+export const previewCrmMergeResponseSharingRulesTeammatesMin = 0;
+
+export const previewCrmMergeResponse = zod
+  .object({
+    blocked: zod
+      .union([
+        zod.null(),
+        zod
+          .union([
+            zod
+              .object({
+                kind: zod.enum(['same_address_people']),
+                people: zod
+                  .array(
+                    zod
+                      .object({
+                        address: zod
+                          .string()
+                          .describe('The address both hold.'),
+                        archived: zod
+                          .boolean()
+                          .describe('Whether the contact is archived.'),
+                        contactId: zod.uuid().describe('Contact id.'),
+                        name: zod
+                          .string()
+                          .nullish()
+                          .describe('Contact name, when it has one.'),
+                        recordId: zod
+                          .uuid()
+                          .describe('The record it is filed under.'),
+                      })
+                      .describe(
+                        'A person blocking the merge: they share an address with someone filed\nunder another of the records.'
+                      )
+                  )
+                  .describe('Every person involved, archived ones too.'),
+              })
+              .describe(
+                'People under different records share an address; merging would file\ntwo people with one address under the same record.'
+              ),
+            zod
+              .object({
+                kind: zod.enum(['different_companies']),
+                people: zod
+                  .array(
+                    zod
+                      .object({
+                        companyId: zod
+                          .uuid()
+                          .describe('The company it is filed under.'),
+                        companyName: zod
+                          .string()
+                          .describe(
+                            "That company's name, as listings show it."
+                          ),
+                        contactId: zod.uuid().describe('Contact id.'),
+                        name: zod
+                          .string()
+                          .nullish()
+                          .describe('Contact name, when it has one.'),
+                      })
+                      .describe(
+                        'A person a contact merge would move to another company.'
+                      )
+                  )
+                  .describe('The people who would change company.'),
+              })
+              .describe(
+                "People merged away are filed under another company than the contact\nthat stays and hold a work address, or no address, so they can't\nchange company, as a contact edit couldn't move them: merge the\ncompanies first, or keep a contact filed under their company."
+              ),
+          ])
+          .describe(
+            "Why a merge can't go ahead until someone changes the records."
+          ),
+      ])
+      .optional(),
+    conflicts: zod
+      .array(
+        zod
+          .object({
+            dropped: zod
+              .array(
+                zod
+                  .object({
+                    recordId: zod
+                      .uuid()
+                      .describe('The record merged away that held it.'),
+                    value: zod.object({}).describe('The value.'),
+                  })
+                  .describe('One value a merge drops.')
+              )
+              .describe('The values dropped, with the record each came from.'),
+            kept: zod.object({}).describe('The value kept.'),
+            propertyId: zod.uuid().describe('The property definition.'),
+            propertyName: zod.string().describe("The property's name."),
+          })
+          .describe(
+            'A team-visible field whose values differ. The value of the record that\nstays is kept; the others are dropped and kept in the merge log.'
+          )
+      )
+      .describe('Team-visible values that differ.'),
+    emailSync: zod
+      .object({
+        keptOut: zod
+          .array(zod.string())
+          .describe('Domains joining it whose mail stays out of sync.'),
+        survivorSyncs: zod
+          .boolean()
+          .describe('Whether the record that stays syncs mail.'),
+      })
+      .describe(
+        'What email sync does after the merge. The record that stays keeps its\nsetting; domains whose sync was off stay out of sync.'
+      ),
+    identifiers: zod
+      .array(zod.string())
+      .describe(
+        'The domains (or addresses) the record that stays has after the merge,\nits own first.'
+      ),
+    moves: zod
+      .object({
+        contacts: zod
+          .number()
+          .min(previewCrmMergeResponseMovesContactsMin)
+          .describe('People filed under the records merged away.'),
+        discussionMessages: zod
+          .number()
+          .min(previewCrmMergeResponseMovesDiscussionMessagesMin)
+          .describe('Discussion messages on them.'),
+        pipelineEntries: zod
+          .number()
+          .min(previewCrmMergeResponseMovesPipelineEntriesMin)
+          .describe('Pipeline entries tracking the records merged away.'),
+        references: zod
+          .number()
+          .min(previewCrmMergeResponseMovesReferencesMin)
+          .describe(
+            'Tasks, notes, emails, calls, events and rows that reference them.'
+          ),
+      })
+      .describe('What moves to the record that stays.'),
+    recordType: zod
+      .enum(['company', 'contact'])
+      .describe('The kind of record a merge combines.'),
+    revision: zod
+      .string()
+      .describe(
+        'Changes whenever anything shown here changes; the commit must name it.'
+      ),
+    sharedPipelines: zod
+      .array(
+        zod
+          .object({
+            entriesAfter: zod
+              .number()
+              .min(previewCrmMergeResponseSharedPipelinesItemEntriesAfterMin)
+              .describe(
+                'Entries the record that stays has in it after the merge.'
+              ),
+            name: zod.string().describe('Pipeline name.'),
+            pipelineId: zod.uuid().describe('Pipeline id.'),
+          })
+          .describe(
+            'A pipeline in which the record that stays will have more than one entry.\nEntries are distinct deals, so they stay separate.'
+          )
+      )
+      .describe(
+        'Pipelines where the record that stays will have several entries.'
+      ),
+    sharingRules: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            keepFits: zod
+              .boolean()
+              .describe(
+                'Whether every changed rule set still fits the rule limits when kept.'
+              ),
+            teammates: zod
+              .number()
+              .min(previewCrmMergeResponseSharingRulesTeammatesMin)
+              .describe("How many teammates' rules change."),
+          })
+          .describe(
+            'Teammates whose email-sharing rules name a record merged away. Whose rules\nthey are is not shown.'
+          ),
+      ])
+      .optional(),
+    sources: zod
+      .array(
+        zod
+          .object({
+            id: zod.uuid().describe('Record id.'),
+            name: zod.string().describe('Display name, as listings show it.'),
+          })
+          .describe('A record as the review names it.')
+      )
+      .describe('The records merged into it.'),
+    survivor: zod
+      .object({
+        id: zod.uuid().describe('Record id.'),
+        name: zod.string().describe('Display name, as listings show it.'),
+      })
+      .describe('A record as the review names it.'),
+  })
+  .describe('The review an admin confirms before merging.');
 
 /**
  * @summary List the caller's live pipelines in their CRM.
@@ -17028,6 +17378,53 @@ export const updateCrmPipelinePermissionsResponse = zod.object({
 });
 
 /**
+ * For anyone who can view the pipeline: a team member without CRM access
+sees which record each row is, though the records still don't open for
+them. A record the pipeline doesn't reference, or that the viewer's team
+membership wouldn't show, is left out.
+ * @summary Name the companies or contacts a pipeline's rows reference.
+ */
+export const previewCrmPipelineRecordsParams = zod.object({
+  id: zod.uuid(),
+});
+
+export const previewCrmPipelineRecordsBody = zod
+  .object({
+    recordIds: zod.array(zod.uuid()).describe('Record ids, at most 100.'),
+  })
+  .describe("The companies or contacts whose names a pipeline's rows need.");
+
+export const previewCrmPipelineRecordsResponse = zod
+  .object({
+    records: zod
+      .array(
+        zod
+          .object({
+            detail: zod
+              .string()
+              .nullish()
+              .describe(
+                "A company's primary domain, or a contact's email address."
+              ),
+            id: zod.uuid().describe('The CRM company or contact id.'),
+            name: zod
+              .string()
+              .nullish()
+              .describe(
+                'Its display name; `None` when the viewer cannot see the record.'
+              ),
+          })
+          .describe('The company or contact an entry tracks.')
+      )
+      .describe(
+        'Named records, in no particular order; any other requested id is left out.'
+      ),
+  })
+  .describe(
+    "The requested records this pipeline's rows reference that its viewer may see."
+  );
+
+/**
  * @summary Read pipeline records through pipeline access.
  */
 export const getCrmPipelineRowsParams = zod.object({
@@ -18555,7 +18952,13 @@ export const previewCrmRecordsResponse = zod
               .describe(
                 "The contact's primary email, which titles a contact with no name."
               ),
-            id: zod.uuid().describe('The contact.'),
+            id: zod.uuid().describe('The requested contact id.'),
+            mergedInto: zod
+              .uuid()
+              .nullish()
+              .describe(
+                'The contact the requested one was merged into, which is the one the\nrest of the preview shows. Absent for a contact that was not merged.'
+              ),
             name: zod
               .string()
               .nullish()
@@ -76364,6 +76767,8 @@ export const messageTimelineQueryParams = zod.object({
     ),
 });
 
+export const messageTimelineResponseItemsItemStateAnchorTimeMsMin = 0;
+
 export const messageTimelineResponse = zod
   .object({
     items: zod
@@ -76661,6 +77066,52 @@ export const messageTimelineResponse = zod
                             })
                             .describe(
                               'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
+                            ),
+                          zod
+                            .object({
+                              region: zod
+                                .union([
+                                  zod.null(),
+                                  zod
+                                    .object({
+                                      height: zod
+                                        .number()
+                                        .describe(
+                                          'Height, as a fraction of the frame height.'
+                                        ),
+                                      width: zod
+                                        .number()
+                                        .describe(
+                                          'Width, as a fraction of the frame width.'
+                                        ),
+                                      x: zod
+                                        .number()
+                                        .describe(
+                                          'Left edge, as a fraction of the frame width.'
+                                        ),
+                                      y: zod
+                                        .number()
+                                        .describe(
+                                          'Top edge, as a fraction of the frame height.'
+                                        ),
+                                    })
+                                    .describe(
+                                      "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                                    ),
+                                ])
+                                .optional(),
+                              timeMs: zod
+                                .number()
+                                .min(
+                                  messageTimelineResponseItemsItemStateAnchorTimeMsMin
+                                )
+                                .describe(
+                                  'Playback position, in milliseconds from the start.'
+                                ),
+                              type: zod.enum(['video']),
+                            })
+                            .describe(
+                              'A moment in a video, and optionally a region of the frame shown then.'
                             ),
                         ])
                         .describe(
@@ -76995,6 +77446,8 @@ export const entityMessageCreateParams = zod.object({
   parent_id: zod.string(),
 });
 
+export const entityMessageCreateBodyAnchorTimeMsMin = 0;
+
 export const entityMessageCreateBody = zod
   .object({
     anchor: zod
@@ -77086,6 +77539,48 @@ export const entityMessageCreateBody = zod
               })
               .describe(
                 'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
+              ),
+            zod
+              .object({
+                region: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .object({
+                        height: zod
+                          .number()
+                          .describe(
+                            'Height, as a fraction of the frame height.'
+                          ),
+                        width: zod
+                          .number()
+                          .describe('Width, as a fraction of the frame width.'),
+                        x: zod
+                          .number()
+                          .describe(
+                            'Left edge, as a fraction of the frame width.'
+                          ),
+                        y: zod
+                          .number()
+                          .describe(
+                            'Top edge, as a fraction of the frame height.'
+                          ),
+                      })
+                      .describe(
+                        "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                      ),
+                  ])
+                  .optional(),
+                timeMs: zod
+                  .number()
+                  .min(entityMessageCreateBodyAnchorTimeMsMin)
+                  .describe(
+                    'Playback position, in milliseconds from the start.'
+                  ),
+                type: zod.enum(['video']),
+              })
+              .describe(
+                'A moment in a video, and optionally a region of the frame shown then.'
               ),
           ])
           .describe('Location supplied when creating a document discussion.'),
@@ -78340,6 +78835,8 @@ export const entityMessageGetThreadParams = zod.object({
   id: zod.uuid(),
 });
 
+export const entityMessageGetThreadResponseStateAnchorTimeMsMin = 0;
+
 export const entityMessageGetThreadResponse = zod
   .object({
     replies: zod
@@ -78807,6 +79304,50 @@ export const entityMessageGetThreadResponse = zod
                   .describe(
                     'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
                   ),
+                zod
+                  .object({
+                    region: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            height: zod
+                              .number()
+                              .describe(
+                                'Height, as a fraction of the frame height.'
+                              ),
+                            width: zod
+                              .number()
+                              .describe(
+                                'Width, as a fraction of the frame width.'
+                              ),
+                            x: zod
+                              .number()
+                              .describe(
+                                'Left edge, as a fraction of the frame width.'
+                              ),
+                            y: zod
+                              .number()
+                              .describe(
+                                'Top edge, as a fraction of the frame height.'
+                              ),
+                          })
+                          .describe(
+                            "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                          ),
+                      ])
+                      .optional(),
+                    timeMs: zod
+                      .number()
+                      .min(entityMessageGetThreadResponseStateAnchorTimeMsMin)
+                      .describe(
+                        'Playback position, in milliseconds from the start.'
+                      ),
+                    type: zod.enum(['video']),
+                  })
+                  .describe(
+                    'A moment in a video, and optionally a region of the frame shown then.'
+                  ),
               ])
               .describe(
                 "A thread's location within its document. PDF geometry remains annotation-owned."
@@ -78855,6 +79396,8 @@ export const entityMessageDeleteThreadParams = zod.object({
 export const entityMessageDeleteThreadQueryParams = zod.object({
   nonce: zod.string().nullish().describe('Client nonce.'),
 });
+
+export const entityMessageDeleteThreadResponseAnchorTimeMsMin = 0;
 
 export const entityMessageDeleteThreadResponse = zod
   .object({
@@ -78933,6 +79476,48 @@ export const entityMessageDeleteThreadResponse = zod
               .describe(
                 'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
               ),
+            zod
+              .object({
+                region: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .object({
+                        height: zod
+                          .number()
+                          .describe(
+                            'Height, as a fraction of the frame height.'
+                          ),
+                        width: zod
+                          .number()
+                          .describe('Width, as a fraction of the frame width.'),
+                        x: zod
+                          .number()
+                          .describe(
+                            'Left edge, as a fraction of the frame width.'
+                          ),
+                        y: zod
+                          .number()
+                          .describe(
+                            'Top edge, as a fraction of the frame height.'
+                          ),
+                      })
+                      .describe(
+                        "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                      ),
+                  ])
+                  .optional(),
+                timeMs: zod
+                  .number()
+                  .min(entityMessageDeleteThreadResponseAnchorTimeMsMin)
+                  .describe(
+                    'Playback position, in milliseconds from the start.'
+                  ),
+                type: zod.enum(['video']),
+              })
+              .describe(
+                'A moment in a video, and optionally a region of the frame shown then.'
+              ),
           ])
           .describe(
             "A thread's location within its document. PDF geometry remains annotation-owned."
@@ -78994,6 +79579,8 @@ export const entityMessagePatchThreadBody = zod
   .describe(
     'Partial changes to discussion lifecycle or document anchor placement.'
   );
+
+export const entityMessagePatchThreadResponseAnchorTimeMsMin = 0;
 
 export const entityMessagePatchThreadResponse = zod
   .object({
@@ -79072,6 +79659,48 @@ export const entityMessagePatchThreadResponse = zod
               .describe(
                 'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
               ),
+            zod
+              .object({
+                region: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .object({
+                        height: zod
+                          .number()
+                          .describe(
+                            'Height, as a fraction of the frame height.'
+                          ),
+                        width: zod
+                          .number()
+                          .describe('Width, as a fraction of the frame width.'),
+                        x: zod
+                          .number()
+                          .describe(
+                            'Left edge, as a fraction of the frame width.'
+                          ),
+                        y: zod
+                          .number()
+                          .describe(
+                            'Top edge, as a fraction of the frame height.'
+                          ),
+                      })
+                      .describe(
+                        "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                      ),
+                  ])
+                  .optional(),
+                timeMs: zod
+                  .number()
+                  .min(entityMessagePatchThreadResponseAnchorTimeMsMin)
+                  .describe(
+                    'Playback position, in milliseconds from the start.'
+                  ),
+                type: zod.enum(['video']),
+              })
+              .describe(
+                'A moment in a video, and optionally a region of the frame shown then.'
+              ),
           ])
           .describe(
             "A thread's location within its document. PDF geometry remains annotation-owned."
@@ -79118,6 +79747,10 @@ export const messageTimelineEntriesQueryParams = zod.object({
       'Serialized MessageTimelineQuery; absent selects the latest roots.'
     ),
 });
+
+export const messageTimelineEntriesResponseEntriesItemMessageStateAnchorTimeMsMin = 0;
+
+export const messageTimelineEntriesResponseEntriesItemMessageStateAnchorTimeMsMinOne = 0;
 
 export const messageTimelineEntriesResponse = zod
   .object({
@@ -79442,6 +80075,52 @@ export const messageTimelineEntriesResponse = zod
                                     })
                                     .describe(
                                       'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
+                                    ),
+                                  zod
+                                    .object({
+                                      region: zod
+                                        .union([
+                                          zod.null(),
+                                          zod
+                                            .object({
+                                              height: zod
+                                                .number()
+                                                .describe(
+                                                  'Height, as a fraction of the frame height.'
+                                                ),
+                                              width: zod
+                                                .number()
+                                                .describe(
+                                                  'Width, as a fraction of the frame width.'
+                                                ),
+                                              x: zod
+                                                .number()
+                                                .describe(
+                                                  'Left edge, as a fraction of the frame width.'
+                                                ),
+                                              y: zod
+                                                .number()
+                                                .describe(
+                                                  'Top edge, as a fraction of the frame height.'
+                                                ),
+                                            })
+                                            .describe(
+                                              "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                                            ),
+                                        ])
+                                        .optional(),
+                                      timeMs: zod
+                                        .number()
+                                        .min(
+                                          messageTimelineEntriesResponseEntriesItemMessageStateAnchorTimeMsMin
+                                        )
+                                        .describe(
+                                          'Playback position, in milliseconds from the start.'
+                                        ),
+                                      type: zod.enum(['video']),
+                                    })
+                                    .describe(
+                                      'A moment in a video, and optionally a region of the frame shown then.'
                                     ),
                                 ])
                                 .describe(
@@ -80103,6 +80782,52 @@ export const messageTimelineEntriesResponse = zod
                                     .describe(
                                       'A point pinned on a design (`.fig`): on a layer, or on the page\ncanvas when no layer was under it.'
                                     ),
+                                  zod
+                                    .object({
+                                      region: zod
+                                        .union([
+                                          zod.null(),
+                                          zod
+                                            .object({
+                                              height: zod
+                                                .number()
+                                                .describe(
+                                                  'Height, as a fraction of the frame height.'
+                                                ),
+                                              width: zod
+                                                .number()
+                                                .describe(
+                                                  'Width, as a fraction of the frame width.'
+                                                ),
+                                              x: zod
+                                                .number()
+                                                .describe(
+                                                  'Left edge, as a fraction of the frame width.'
+                                                ),
+                                              y: zod
+                                                .number()
+                                                .describe(
+                                                  'Top edge, as a fraction of the frame height.'
+                                                ),
+                                            })
+                                            .describe(
+                                              "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size."
+                                            ),
+                                        ])
+                                        .optional(),
+                                      timeMs: zod
+                                        .number()
+                                        .min(
+                                          messageTimelineEntriesResponseEntriesItemMessageStateAnchorTimeMsMinOne
+                                        )
+                                        .describe(
+                                          'Playback position, in milliseconds from the start.'
+                                        ),
+                                      type: zod.enum(['video']),
+                                    })
+                                    .describe(
+                                      'A moment in a video, and optionally a region of the frame shown then.'
+                                    ),
                                 ])
                                 .describe(
                                   "A thread's location within its document. PDF geometry remains annotation-owned."
@@ -80577,6 +81302,48 @@ export const passwordsAgentSearchResponse = zod
               .describe(
                 'Current agent access to one item, recomputed on every use.'
               ),
+            credentialUse: zod
+              .union([
+                zod.null(),
+                zod
+                  .object({
+                    hosts: zod
+                      .array(
+                        zod
+                          .string()
+                          .describe(
+                            'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                          )
+                      )
+                      .describe(
+                        'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
+                      ),
+                    scheme: zod
+                      .union([
+                        zod
+                          .enum(['bearer'])
+                          .describe('`Authorization: Bearer <value>`.'),
+                        zod
+                          .object({
+                            header: zod
+                              .string()
+                              .describe(
+                                'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
+                              ),
+                          })
+                          .describe(
+                            'The value as the whole value of this header, for example `X-Api-Key`.'
+                          ),
+                      ])
+                      .describe(
+                        'How the runtime injects the value into an outbound request.'
+                      ),
+                  })
+                  .describe(
+                    "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
+                  ),
+              ])
+              .optional(),
             id: zod
               .uuid()
               .describe('Vault item identity, UUIDv7 for new items.'),
@@ -80680,6 +81447,48 @@ export const passwordsAgentCreateBody = zod
           ),
       ])
       .optional(),
+    use: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            hosts: zod
+              .array(
+                zod
+                  .string()
+                  .describe(
+                    'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                  )
+              )
+              .describe(
+                'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
+              ),
+            scheme: zod
+              .union([
+                zod
+                  .enum(['bearer'])
+                  .describe('`Authorization: Bearer <value>`.'),
+                zod
+                  .object({
+                    header: zod
+                      .string()
+                      .describe(
+                        'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
+                      ),
+                  })
+                  .describe(
+                    'The value as the whole value of this header, for example `X-Api-Key`.'
+                  ),
+              ])
+              .describe(
+                'How the runtime injects the value into an outbound request.'
+              ),
+          })
+          .describe(
+            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
+          ),
+      ])
+      .optional(),
   })
   .describe("Agent item creation; the kind is the secret's tag.");
 
@@ -80727,6 +81536,48 @@ export const passwordsAgentCreateResponse = zod
           .describe(
             'Current agent access to one item, recomputed on every use.'
           ),
+        credentialUse: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                hosts: zod
+                  .array(
+                    zod
+                      .string()
+                      .describe(
+                        'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                      )
+                  )
+                  .describe(
+                    'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
+                  ),
+                scheme: zod
+                  .union([
+                    zod
+                      .enum(['bearer'])
+                      .describe('`Authorization: Bearer <value>`.'),
+                    zod
+                      .object({
+                        header: zod
+                          .string()
+                          .describe(
+                            'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
+                          ),
+                      })
+                      .describe(
+                        'The value as the whole value of this header, for example `X-Api-Key`.'
+                      ),
+                  ])
+                  .describe(
+                    'How the runtime injects the value into an outbound request.'
+                  ),
+              })
+              .describe(
+                "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
+              ),
+          ])
+          .optional(),
         id: zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
         kind: zod
           .enum([
@@ -80847,6 +81698,48 @@ export const passwordsAgentUpdateBody = zod
           ),
       ])
       .optional(),
+    use: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            hosts: zod
+              .array(
+                zod
+                  .string()
+                  .describe(
+                    'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                  )
+              )
+              .describe(
+                'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
+              ),
+            scheme: zod
+              .union([
+                zod
+                  .enum(['bearer'])
+                  .describe('`Authorization: Bearer <value>`.'),
+                zod
+                  .object({
+                    header: zod
+                      .string()
+                      .describe(
+                        'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
+                      ),
+                  })
+                  .describe(
+                    'The value as the whole value of this header, for example `X-Api-Key`.'
+                  ),
+              ])
+              .describe(
+                'How the runtime injects the value into an outbound request.'
+              ),
+          })
+          .describe(
+            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
+          ),
+      ])
+      .optional(),
   })
   .describe('Agent item update.');
 
@@ -80894,6 +81787,48 @@ export const passwordsAgentUpdateResponse = zod
           .describe(
             'Current agent access to one item, recomputed on every use.'
           ),
+        credentialUse: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                hosts: zod
+                  .array(
+                    zod
+                      .string()
+                      .describe(
+                        'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                      )
+                  )
+                  .describe(
+                    'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
+                  ),
+                scheme: zod
+                  .union([
+                    zod
+                      .enum(['bearer'])
+                      .describe('`Authorization: Bearer <value>`.'),
+                    zod
+                      .object({
+                        header: zod
+                          .string()
+                          .describe(
+                            'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
+                          ),
+                      })
+                      .describe(
+                        'The value as the whole value of this header, for example `X-Api-Key`.'
+                      ),
+                  ])
+                  .describe(
+                    'How the runtime injects the value into an outbound request.'
+                  ),
+              })
+              .describe(
+                "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
+              ),
+          ])
+          .optional(),
         id: zod.uuid().describe('Vault item identity, UUIDv7 for new items.'),
         kind: zod
           .enum([
@@ -81060,6 +81995,153 @@ export const passwordsAgentMyRequestResponse = zod
     updatedAt: zod.iso.datetime({}).nullish().describe('Last transition.'),
   })
   .describe("An agent's request state.");
+
+/**
+ * @summary The agent runtime's fetch of an approved credential's value, for
+injection into requests to the bound hosts. Never for scripts or models.
+ */
+export const passwordsAgentFetchCredentialParams = zod.object({
+  team: zod.uuid(),
+  item: zod.uuid(),
+});
+
+export const passwordsAgentFetchCredentialHeader = zod.object({
+  'X-Macro-Credential-Delivery': zod
+    .string()
+    .describe('Required; send 1. Without it the route answers 404 `not_found`'),
+  'X-Macro-Agent-Session-Id': zod
+    .string()
+    .nullish()
+    .describe('Wake UUIDv7; send exactly one of this and X-Macro-Agent-Run-Id'),
+  'X-Macro-Agent-Run-Id': zod
+    .string()
+    .nullish()
+    .describe(
+      'UUIDv7 the agent process minted at start, for fetches between wakes; accepted up to 30 days old'
+    ),
+  'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
+});
+
+export const passwordsAgentFetchCredentialBody = zod
+  .object({
+    field: zod
+      .union([
+        zod
+          .object({
+            field: zod
+              .enum(['username', 'password'])
+              .describe('Login item fields an agent may select.'),
+            kind: zod.enum(['login']),
+          })
+          .describe('A login item field.'),
+        zod
+          .object({
+            field: zod
+              .enum(['key', 'secret'])
+              .describe('API credential fields an agent may select.'),
+            kind: zod.enum(['api']),
+          })
+          .describe('An API credential field.'),
+      ])
+      .describe(
+        'Closed kind-aware selector of exactly one stored slot. Notes, custom fields\nand TOTP seeds are never selectable.'
+      ),
+    use: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            hosts: zod
+              .array(
+                zod
+                  .string()
+                  .describe(
+                    'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                  )
+              )
+              .describe(
+                'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
+              ),
+            scheme: zod
+              .union([
+                zod
+                  .enum(['bearer'])
+                  .describe('`Authorization: Bearer <value>`.'),
+                zod
+                  .object({
+                    header: zod
+                      .string()
+                      .describe(
+                        'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
+                      ),
+                  })
+                  .describe(
+                    'The value as the whole value of this header, for example `X-Api-Key`.'
+                  ),
+              ])
+              .describe(
+                'How the runtime injects the value into an outbound request.'
+              ),
+          })
+          .describe(
+            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
+          ),
+      ])
+      .optional(),
+  })
+  .describe("The runtime's fetch of one field for use as a credential.");
+
+export const passwordsAgentFetchCredentialResponse = zod
+  .object({
+    use: zod
+      .object({
+        hosts: zod
+          .array(
+            zod
+              .string()
+              .describe(
+                'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+              )
+          )
+          .describe(
+            'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
+          ),
+        scheme: zod
+          .union([
+            zod.enum(['bearer']).describe('`Authorization: Bearer <value>`.'),
+            zod
+              .object({
+                header: zod
+                  .string()
+                  .describe(
+                    'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
+                  ),
+              })
+              .describe(
+                'The value as the whole value of this header, for example `X-Api-Key`.'
+              ),
+          ])
+          .describe(
+            'How the runtime injects the value into an outbound request.'
+          ),
+      })
+      .describe(
+        "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
+      ),
+    value: zod
+      .string()
+      .describe(
+        'Owned sensitive text. Deliberately does not implement Debug or Display.'
+      ),
+    version: zod
+      .number()
+      .describe(
+        'Committed item version it was read from; a cache is valid only for it.'
+      ),
+  })
+  .describe(
+    "A fetched credential value, for the runtime's in-memory cache only."
+  );
 
 /**
  * @summary Disclose one selected field to the agent's capability.
@@ -81821,6 +82903,48 @@ export const passwordsListResponseItem = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      credentialUse: zod
+        .union([
+          zod.null(),
+          zod
+            .object({
+              hosts: zod
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
+                .describe(
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
+                ),
+              scheme: zod
+                .union([
+                  zod
+                    .enum(['bearer'])
+                    .describe('`Authorization: Bearer <value>`.'),
+                  zod
+                    .object({
+                      header: zod
+                        .string()
+                        .describe(
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
+                        ),
+                    })
+                    .describe(
+                      'The value as the whole value of this header, for example `X-Api-Key`.'
+                    ),
+                ])
+                .describe(
+                  'How the runtime injects the value into an outbound request.'
+                ),
+            })
+            .describe(
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
+            ),
+        ])
+        .optional(),
       sharedWithTeam: zod
         .boolean()
         .describe(
@@ -81998,6 +83122,48 @@ export const passwordsCreateResponse = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      credentialUse: zod
+        .union([
+          zod.null(),
+          zod
+            .object({
+              hosts: zod
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
+                .describe(
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
+                ),
+              scheme: zod
+                .union([
+                  zod
+                    .enum(['bearer'])
+                    .describe('`Authorization: Bearer <value>`.'),
+                  zod
+                    .object({
+                      header: zod
+                        .string()
+                        .describe(
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
+                        ),
+                    })
+                    .describe(
+                      'The value as the whole value of this header, for example `X-Api-Key`.'
+                    ),
+                ])
+                .describe(
+                  'How the runtime injects the value into an outbound request.'
+                ),
+            })
+            .describe(
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
+            ),
+        ])
+        .optional(),
       sharedWithTeam: zod
         .boolean()
         .describe(
@@ -82101,6 +83267,48 @@ export const passwordsMatchResponseItem = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      credentialUse: zod
+        .union([
+          zod.null(),
+          zod
+            .object({
+              hosts: zod
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
+                .describe(
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
+                ),
+              scheme: zod
+                .union([
+                  zod
+                    .enum(['bearer'])
+                    .describe('`Authorization: Bearer <value>`.'),
+                  zod
+                    .object({
+                      header: zod
+                        .string()
+                        .describe(
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
+                        ),
+                    })
+                    .describe(
+                      'The value as the whole value of this header, for example `X-Api-Key`.'
+                    ),
+                ])
+                .describe(
+                  'How the runtime injects the value into an outbound request.'
+                ),
+            })
+            .describe(
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
+            ),
+        ])
+        .optional(),
       sharedWithTeam: zod
         .boolean()
         .describe(
@@ -82189,6 +83397,48 @@ export const passwordsDetailResponse = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      credentialUse: zod
+        .union([
+          zod.null(),
+          zod
+            .object({
+              hosts: zod
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
+                .describe(
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
+                ),
+              scheme: zod
+                .union([
+                  zod
+                    .enum(['bearer'])
+                    .describe('`Authorization: Bearer <value>`.'),
+                  zod
+                    .object({
+                      header: zod
+                        .string()
+                        .describe(
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
+                        ),
+                    })
+                    .describe(
+                      'The value as the whole value of this header, for example `X-Api-Key`.'
+                    ),
+                ])
+                .describe(
+                  'How the runtime injects the value into an outbound request.'
+                ),
+            })
+            .describe(
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
+            ),
+        ])
+        .optional(),
       sharedWithTeam: zod
         .boolean()
         .describe(
@@ -82366,6 +83616,48 @@ export const passwordsUpdateResponse = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      credentialUse: zod
+        .union([
+          zod.null(),
+          zod
+            .object({
+              hosts: zod
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
+                .describe(
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
+                ),
+              scheme: zod
+                .union([
+                  zod
+                    .enum(['bearer'])
+                    .describe('`Authorization: Bearer <value>`.'),
+                  zod
+                    .object({
+                      header: zod
+                        .string()
+                        .describe(
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
+                        ),
+                    })
+                    .describe(
+                      'The value as the whole value of this header, for example `X-Api-Key`.'
+                    ),
+                ])
+                .describe(
+                  'How the runtime injects the value into an outbound request.'
+                ),
+            })
+            .describe(
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
+            ),
+        ])
+        .optional(),
       sharedWithTeam: zod
         .boolean()
         .describe(
@@ -82504,6 +83796,48 @@ export const passwordsPatchResponse = zod
         .describe(
           'Whether this caller may change grants or delete the team item now.'
         ),
+      credentialUse: zod
+        .union([
+          zod.null(),
+          zod
+            .object({
+              hosts: zod
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
+                .describe(
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
+                ),
+              scheme: zod
+                .union([
+                  zod
+                    .enum(['bearer'])
+                    .describe('`Authorization: Bearer <value>`.'),
+                  zod
+                    .object({
+                      header: zod
+                        .string()
+                        .describe(
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
+                        ),
+                    })
+                    .describe(
+                      'The value as the whole value of this header, for example `X-Api-Key`.'
+                    ),
+                ])
+                .describe(
+                  'How the runtime injects the value into an outbound request.'
+                ),
+            })
+            .describe(
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
+            ),
+        ])
+        .optional(),
       sharedWithTeam: zod
         .boolean()
         .describe(
@@ -82771,6 +84105,19 @@ export const passwordsCopyResponse = zod
     version: zod.number().describe('Committed provider value version.'),
   })
   .describe('Secret response used only by explicit reveal\/copy routes.');
+
+/**
+ * @summary Clear the hosts and scheme an agent pinned for using the item as a
+credential, with normal human-session edit access. Idempotent.
+ */
+export const passwordsClearCredentialUseParams = zod.object({
+  team: zod.uuid(),
+  item: zod.uuid(),
+});
+
+export const passwordsClearCredentialUseHeader = zod.object({
+  'X-Macro-Passwords': zod.string().describe('Required CSRF header; send 1'),
+});
 
 /**
  * @summary Change only the authenticated viewer's private preference.
@@ -86314,6 +87661,12 @@ export const listSlackImportsResponse = zod
                       .describe(
                         'Authorized target only; absent for inaccessible reused targets.'
                       ),
+                    channelUpdatesQueued: zod
+                      .boolean()
+                      .nullish()
+                      .describe(
+                        'Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it.'
+                      ),
                     counters: zod
                       .object({
                         duplicates: zod
@@ -86897,6 +88250,12 @@ export const createSlackImportResponse = zod
               .describe(
                 'Authorized target only; absent for inaccessible reused targets.'
               ),
+            channelUpdatesQueued: zod
+              .boolean()
+              .nullish()
+              .describe(
+                'Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it.'
+              ),
             counters: zod
               .object({
                 duplicates: zod
@@ -87242,6 +88601,12 @@ export const getSlackImportResponse = zod
               .nullish()
               .describe(
                 'Authorized target only; absent for inaccessible reused targets.'
+              ),
+            channelUpdatesQueued: zod
+              .boolean()
+              .nullish()
+              .describe(
+                'Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it.'
               ),
             counters: zod
               .object({
@@ -87589,6 +88954,12 @@ export const cancelSlackImportResponse = zod
               .describe(
                 'Authorized target only; absent for inaccessible reused targets.'
               ),
+            channelUpdatesQueued: zod
+              .boolean()
+              .nullish()
+              .describe(
+                'Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it.'
+              ),
             counters: zod
               .object({
                 duplicates: zod
@@ -87934,6 +89305,12 @@ export const finalizeSlackImportResponse = zod
               .nullish()
               .describe(
                 'Authorized target only; absent for inaccessible reused targets.'
+              ),
+            channelUpdatesQueued: zod
+              .boolean()
+              .nullish()
+              .describe(
+                'Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it.'
               ),
             counters: zod
               .object({
@@ -88522,6 +89899,12 @@ export const completeSlackImportUploadsResponse = zod
               .nullish()
               .describe(
                 'Authorized target only; absent for inaccessible reused targets.'
+              ),
+            channelUpdatesQueued: zod
+              .boolean()
+              .nullish()
+              .describe(
+                'Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it.'
               ),
             counters: zod
               .object({
@@ -90613,7 +91996,8 @@ export const discardTimerBody = zod
 
 /**
  * @summary Start timing a task. A timer running on another task stops and is saved in
-the same call, unless it ran past the limit (`timer_over_limit`).
+the same call, or is dropped when it ran under half a minute, unless it ran
+past the limit (`timer_over_limit`).
  */
 export const startTimerBody = zod
   .object({
@@ -90718,9 +92102,10 @@ export const startTimerResponse = zod
   .describe('A started timer, and the entry saved for the timer it replaced.');
 
 /**
- * @summary Stop the caller's timer and save its entry. A timer past the limit needs
-`endedAt` or `logAll`. Stopping a timer that already stopped returns its
-entry; one that was discarded returns `logged: null`.
+ * @summary Stop the caller's timer and save its entry; one that ran under half a minute
+saves none. A timer past the limit needs `endedAt` or `logAll`. Stopping a
+timer that already stopped returns its entry; one that was discarded returns
+`logged: null`.
  */
 export const stopTimerBody = zod
   .object({
@@ -90807,7 +92192,9 @@ export const stopTimerResponse = zod
       ])
       .optional(),
   })
-  .describe('The entry a stop saved, or none when the timer was discarded.');
+  .describe(
+    'The entry a stop saved; none when the timer was discarded or ran under half a minute.'
+  );
 
 /**
  * @summary List the caller's API keys.

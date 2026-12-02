@@ -20,6 +20,7 @@
 // refuses the hand-off.
 #[cfg(unix)]
 mod agent_env;
+mod codex_policy;
 mod computer;
 mod config;
 mod daemon;
@@ -470,19 +471,34 @@ async fn main() -> ExitCode {
     );
     #[cfg(unix)]
     log_terminating_signals();
+    #[cfg(unix)]
+    let mut receipt = update::take_restart_receipt();
+    #[cfg(not(unix))]
+    let mut receipt = None;
+    let mut first_start = true;
     loop {
-        match tui::run(&selection, logs.clone(), inherited.take()).await {
+        match tui::run(
+            &selection,
+            logs.clone(),
+            inherited.take(),
+            first_start,
+            receipt.take(),
+        )
+        .await
+        {
             Ok(None) => {
                 tracing::info!("macrod exited");
                 return ExitCode::SUCCESS;
             }
             #[cfg(unix)]
             Ok(Some(restart)) => {
+                first_start = false;
                 // Only returns when the new binary could not be started; the
                 // panel comes back up and keeps serving, with a fresh agent.
                 let error = restart
                     .installed
-                    .relaunch(&relaunch_arguments, restart.agent);
+                    .relaunch(&relaunch_arguments, restart.agent, &restart.logs)
+                    .await;
                 tracing::error!(error = ?error, "could not restart into the updated macrod");
             }
             #[cfg(not(unix))]

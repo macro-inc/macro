@@ -1,8 +1,9 @@
 //! Media paths: how a surface's pixels reach the viewer. One
 //! [`ScreenMedia`] per transport; the socket runs one at a time and drops it
 //! on stop. Raw RFB from the viewer passes [`VncMedia`]'s gate, and Xvnc's
-//! side its server filter (no clipboard to a viewer who doesn't drive); typed
-//! `input` messages go through the socket's RFB injector instead.
+//! side its server filter (no clipboard to a viewer who doesn't drive, nor
+//! while a vault secret is on the guest's clipboard); typed `input` messages
+//! go through the socket's RFB injector instead.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -12,9 +13,15 @@ use axum::body::Bytes;
 use hosted_runtimes::domain::ids::ComputerId;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::sync::{Notify, mpsc, watch};
+use tracing::Instrument as _;
 
-use super::rfb::{GateError, RfbGate};
-use super::tunnel::{GuestPort, GuestTunnel, TunnelError};
+use super::clipboard_secrets::{ClipboardSecrets, ClipboardState};
+use super::rfb::{GateError, Relayed, RfbGate};
+use super::telemetry::{RelayProgress, RelayStage};
+use super::tunnel::{GuestPort, GuestTunnel, TunnelError, TunnelRole};
+
+#[cfg(test)]
+mod test;
 
 /// Bytes read from the guest at a time.
 const READ_CHUNK: usize = 64 * 1024;
@@ -62,6 +69,7 @@ pub struct MediaContext {
     /// Notified when the driver's input reached the guest through the
     /// media (raw RFB), which keeps the lease alive.
     pub activity: Arc<Notify>,
+    pub(super) progress: Arc<RelayProgress>,
 }
 
 /// How a media path ended.
@@ -98,11 +106,50 @@ pub trait ScreenMedia: Send + Sync + 'static {
 }
 
 /// Raw RFB from the guest's Xvnc, both ways: the viewer's side passes the
-/// [`RfbGate`], the guest's its [`super::rfb::RfbServerFilter`].
-pub struct VncMedia;
+/// [`RfbGate`], the guest's its [`super::rfb::RfbServerFilter`]. The guest's
+/// clipboard reaches a driver only after `clipboard` says no vault secret is
+/// on it; the frames behind it wait for the answer, so the stream keeps its
+/// order.
+pub struct VncMedia {
+    /// Whether a vault secret is on a computer's clipboard.
+    pub clipboard: Arc<dyn ClipboardSecrets>,
+}
+
+/// Whether the guest's clipboard may go to the viewer now: only while it
+/// drives, before and after asking the guest, and never with a vault secret
+/// on it (or when the guest couldn't say).
+async fn clipboard_passes(
+    clipboard: &dyn ClipboardSecrets,
+    computer_id: ComputerId,
+    driving: &watch::Receiver<DrivingUntil>,
+) -> bool {
+    let span = tracing::info_span!(
+        "computer.screen.clipboard",
+        computer.id = %computer_id,
+        screen.clipboard = tracing::field::Empty,
+    );
+    let outcome = async {
+        if !driving.borrow().now() {
+            return "not_driving";
+        }
+        let state = clipboard.state(computer_id).await;
+        if state != ClipboardState::Clear {
+            return state.into();
+        }
+        if !driving.borrow().now() {
+            return "not_driving";
+        }
+        "passed"
+    }
+    .instrument(span.clone())
+    .await;
+    span.record("screen.clipboard", outcome);
+    outcome == "passed"
+}
 
 impl ScreenMedia for VncMedia {
     fn run(&self, context: MediaContext) -> MediaRun {
+        let clipboard = Arc::clone(&self.clipboard);
         Box::pin(async move {
             let MediaContext {
                 computer_id,
@@ -111,9 +158,17 @@ impl ScreenMedia for VncMedia {
                 mut from_viewer,
                 driving,
                 activity,
-                ..
+                progress,
             } = context;
-            let stream = tunnel.open(computer_id, GuestPort::Rfb).await?;
+            progress.advance(RelayStage::FleetExec);
+            let stream = tunnel
+                .open(
+                    computer_id,
+                    GuestPort::Rfb,
+                    TunnelRole::Relay(Arc::clone(&progress)),
+                )
+                .await?;
+            progress.advance(RelayStage::ShellMarker);
             let (mut guest_reader, mut guest_writer) = tokio::io::split(stream);
             let mut gate = RfbGate::new();
             let mut server = gate.server_filter();
@@ -121,24 +176,44 @@ impl ScreenMedia for VncMedia {
             // up the guest's frames, never its own input on the way in.
             let to_the_viewer = async {
                 let mut buffer = vec![0u8; READ_CHUNK];
+                let mut first_guest_byte = true;
+                let mut first_passed = true;
                 loop {
                     let read = guest_reader.read(&mut buffer).await?;
                     if read == 0 {
                         return Ok(MediaEnd::GuestClosed);
                     }
-                    let passed = server.filter(
+                    if first_guest_byte {
+                        first_guest_byte = false;
+                        progress.advance(RelayStage::FirstGuestByte);
+                    }
+                    let relayed = server.filter(
                         buffer.get(..read).unwrap_or_default(),
                         driving.borrow().now(),
                     )?;
-                    if passed.is_empty() {
-                        continue;
-                    }
-                    if to_viewer
-                        .send(ToViewer::Binary(Bytes::from(passed)))
-                        .await
-                        .is_err()
-                    {
-                        return Ok(MediaEnd::ViewerClosed);
+                    for each in relayed {
+                        let passed = match each {
+                            Relayed::Bytes(bytes) => bytes,
+                            Relayed::Clipboard(bytes) => {
+                                if !clipboard_passes(clipboard.as_ref(), computer_id, &driving)
+                                    .await
+                                {
+                                    continue;
+                                }
+                                bytes
+                            }
+                        };
+                        if first_passed {
+                            first_passed = false;
+                            progress.advance(RelayStage::RfbGate);
+                        }
+                        if to_viewer
+                            .send(ToViewer::Binary(Bytes::from(passed)))
+                            .await
+                            .is_err()
+                        {
+                            return Ok(MediaEnd::ViewerClosed);
+                        }
                     }
                 }
             };

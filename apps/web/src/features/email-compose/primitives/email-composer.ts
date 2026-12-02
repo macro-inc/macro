@@ -1021,6 +1021,9 @@ export function createEmailComposer(props: EmailComposerOptions) {
       },
     });
     let sent = false;
+    // Accepted sends move the composer to a new identity, yet what fails
+    // after that still needs reporting.
+    let accepted = false;
     try {
       // Durable sends need the latest local copy, without waiting for a server save.
       const epochBeforeSave = session.epoch();
@@ -1155,6 +1158,11 @@ export function createEmailComposer(props: EmailComposerOptions) {
         cleanupWatermark();
         setSentDraftId(currentDraftId());
         setCompleted(true);
+        // A save still queued behind one on the wire holds the sent text:
+        // after the reset it would make a new draft of it.
+        identityVersion += 1;
+        accepted = true;
+        autosave.cancel();
         session.dispatch({ type: 'reset' });
         setDraftGeneration(0);
         afterSend(
@@ -1173,7 +1181,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
       }
     } catch (error) {
       sendUi.finish('error');
-      if (sendGeneration !== identityVersion) return;
+      if (sendGeneration !== identityVersion && !accepted) return;
       props.notices.reportError(error);
       if (!completed()) props.notices.feedback.failure('Failed to send email');
     } finally {

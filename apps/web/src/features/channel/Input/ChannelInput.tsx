@@ -367,6 +367,7 @@ export function ChannelInput(props: ChannelInputProps) {
       ...(initialFeatures.richBlocks ? [] : RICH_BLOCK_ACTION_IDS),
       ...(initialFeatures.gifs ? [] : ['gif']),
     ],
+    promptBlocks: initialFeatures.richBlocks,
     users: mentionUsers,
     transformUsers,
     scrollContainer,
@@ -993,7 +994,6 @@ export function ChannelInput(props: ChannelInputProps) {
       </Show>
       <Dynamic
         component={props.flat ? 'div' : ComposerSurface}
-        data-glass-input={props.flat ? undefined : ''}
         onFocusOut={(e: FocusEvent & { currentTarget: HTMLElement }) => {
           const next = e.relatedTarget as Node | null;
           if (next && e.currentTarget.contains(next)) return;

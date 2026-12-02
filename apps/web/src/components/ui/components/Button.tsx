@@ -6,6 +6,7 @@ import {
 import type { PolymorphicProps } from '@kobalte/core/polymorphic';
 import {
   type ComponentProps,
+  createMemo,
   For,
   type JSX,
   Show,
@@ -23,6 +24,7 @@ import { Tooltip } from './Tooltip';
 const buttonFrames = {
   primary:
     'bg-button-primary-bg text-button-primary-ink border-transparent shadow-button',
+  value: 'bg-control text-ink border-transparent shadow-none',
   accent:
     'bg-button-accent-bg text-button-accent-ink border-transparent shadow-button',
   secondary: cn(
@@ -33,6 +35,7 @@ const buttonFrames = {
     'bg-transparent text-ink-muted border-border-secondary bg-none shadow-none',
   ghost:
     'bg-button-tertiary-bg text-ink-muted border-transparent bg-none shadow-none',
+  row: 'bg-button-tertiary-bg text-ink border-transparent bg-none shadow-none',
   danger: 'bg-button-danger-bg text-failure border-transparent shadow-button',
   'danger-ghost':
     'bg-button-tertiary-bg text-failure border-transparent bg-none shadow-none',
@@ -56,6 +59,11 @@ const buttonStyles = createVariants(
         'not-data-disabled:hover:bg-button-primary-hover not-data-disabled:active:bg-button-primary-pressed aria-pressed:bg-button-primary-pressed aria-pressed:not-data-disabled:hover:bg-button-primary-pressed popup-open:bg-button-primary-pressed popup-open:not-data-disabled:hover:bg-button-primary-pressed',
         buttonPressedStyles
       ),
+      value: cn(
+        buttonFrames.value,
+        'px-2.5 not-touch:not-data-disabled:hover:bg-button-secondary-hover not-data-disabled:active:bg-button-secondary-hover keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-edge-muted keyboard:popup-open:ring-[1.5px] keyboard:popup-open:ring-accent',
+        buttonPressedStyles
+      ),
       accent: cn(
         buttonFrames.accent,
         'not-data-disabled:hover:bg-button-accent-hover not-data-disabled:active:bg-button-accent-pressed aria-pressed:bg-button-accent-pressed aria-pressed:not-data-disabled:hover:bg-button-accent-pressed popup-open:bg-button-accent-pressed popup-open:not-data-disabled:hover:bg-button-accent-pressed',
@@ -76,6 +84,11 @@ const buttonStyles = createVariants(
       ghost: cn(
         buttonFrames.ghost,
         'not-touch:not-data-disabled:hover:bg-button-tertiary-hover not-touch:not-data-disabled:hover:text-ink not-data-disabled:active:bg-button-tertiary-pressed not-data-disabled:active:text-ink aria-pressed:bg-button-tertiary-pressed aria-pressed:text-ink not-touch:aria-pressed:not-data-disabled:hover:bg-button-tertiary-pressed popup-open:bg-button-tertiary-pressed popup-open:text-ink not-touch:popup-open:not-data-disabled:hover:bg-button-tertiary-pressed',
+        buttonPressedStyles
+      ),
+      row: cn(
+        buttonFrames.row,
+        'not-touch:not-data-disabled:hover:bg-button-tertiary-hover keyboard:not-data-disabled:focus-visible:bg-button-tertiary-hover not-data-disabled:active:bg-button-tertiary-pressed popup-open:bg-button-tertiary-pressed',
         buttonPressedStyles
       ),
       danger: cn(
@@ -103,6 +116,10 @@ const buttonStyles = createVariants(
       'icon-xs': iconControlSizes.xs,
       'icon-sm': iconControlSizes.sm,
       'icon-md': iconControlSizes.md,
+      sheet: 'min-h-11 touch:min-h-11 px-4 py-2 text-base',
+      'sheet-row': 'min-h-11 touch:min-h-11 px-0 py-2 text-base font-normal',
+      field: 'h-9 px-3 text-base font-normal',
+      select: 'h-8 min-w-0 justify-between rounded-lg px-3 text-sm font-normal',
       'icon-lg': iconControlSizes.lg,
       'icon-xl': iconControlSizes.xl,
     },
@@ -113,7 +130,12 @@ const buttonStyles = createVariants(
 export type ButtonVariantProps = VariantProps<typeof buttonStyles>;
 export type ButtonVariant = NonNullable<ButtonVariantProps['variant']>;
 export type ButtonSize = NonNullable<ButtonVariantProps['size']>;
-export type ButtonFinish = 'flat' | 'raised';
+/**
+ * `island` is the floating touch chrome material (`island` utility): every
+ * action in a mobile chrome row (sidebar toggle, filters, search, clear) is a
+ * 40px chrome island, so none can drift from the others.
+ */
+export type ButtonFinish = 'flat' | 'raised' | 'island';
 export type ButtonClassOptions = {
   variant?: ButtonVariant;
   /** Composed rows own their surface states without layering a second button face. */
@@ -126,10 +148,16 @@ export type ButtonClassOptions = {
 };
 
 function buttonFinishClasses(variant: ButtonVariant, finish?: ButtonFinish) {
-  if (finish === 'flat' || variant === 'outline') return 'shadow-none';
+  if (finish === 'island') return undefined;
+  if (finish === 'flat' || variant === 'outline' || variant === 'value') {
+    return 'shadow-none';
+  }
   if (
     finish !== 'raised' &&
-    (variant === 'ghost' || variant === 'danger-ghost' || variant === 'link')
+    (variant === 'ghost' ||
+      variant === 'danger-ghost' ||
+      variant === 'link' ||
+      variant === 'row')
   ) {
     return undefined;
   }
@@ -153,8 +181,20 @@ export function buttonClasses(options: ButtonClassOptions = {}) {
     buttonStyles({ variant: isBare ? null : variant, size: options.size }),
     isBare && 'border-transparent bg-transparent shadow-none',
     !isBare && buttonFinishClasses(variant, finish),
+    !isBare && finish === 'island' && islandFinishClasses(options.size),
     options.fullWidth && 'w-full',
     options.class
+  );
+}
+
+/**
+ * The chrome island's fill, edge and height; icon sizes are square. Like the
+ * row's tab pills, it never drops below 40px when Dynamic Type shrinks rem.
+ */
+function islandFinishClasses(size: ButtonSize | undefined) {
+  return cn(
+    'island pointer-events-auto h-10 min-h-[40px] min-w-[40px] touch:min-h-[40px] touch:min-w-[40px] rounded-full bg-chrome',
+    size?.startsWith('icon-') ? 'w-10 px-0' : 'px-3'
   );
 }
 
@@ -192,6 +232,7 @@ export type ButtonProps<T extends ValidComponent = 'button'> = PolymorphicProps<
 /**
  * Actions use Button; navigation uses anchors. Framed variants adapt to the device.
  * @do Use primary for solid neutral emphasis and accent for explicit theme-color emphasis.
+ * @do Use value for quiet editable values, and sheet size for 44px sheet actions.
  * @do Set aria-label for icon-only actions and use an explicit icon-* size.
  * @do Use tooltip strings for content only, or options for hotkeys and placement.
  * @dont Use Button for links or size descendant icons through the control.
@@ -218,7 +259,10 @@ export function Button<T extends ValidComponent = 'button'>(
   ]);
   const variant = () => local.variant ?? 'primary';
   const size = () => local.size ?? 'md';
-  const unavailable = () => !!(local.disabled || local.loading);
+  // Memoized under the component: activation handlers read it outside any
+  // root, where a derived prop getter (Kobalte triggers pass one) would
+  // create a computation that is never disposed.
+  const unavailable = createMemo(() => !!(local.disabled || local.loading));
   const activation = createButtonActivation(unavailable, local);
   const tabIndexProps = () => {
     if (unavailable()) return { tabIndex: -1 };

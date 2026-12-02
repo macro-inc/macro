@@ -23,6 +23,7 @@ impl<Teams> TeamsMembership<Teams> {
 }
 
 impl<Teams: TeamService> TeamMembership for TeamsMembership<Teams> {
+    #[tracing::instrument(name = "team_agents.membership.add_agent", skip_all, err)]
     async fn add_agent(
         &self,
         receipt: EntityAccessReceipt<AdminTeamRole>,
@@ -35,6 +36,7 @@ impl<Teams: TeamService> TeamMembership for TeamsMembership<Teams> {
             .map_err(TeamAgentError::internal)
     }
 
+    #[tracing::instrument(name = "team_agents.membership.undo_add_agent", skip_all, err)]
     async fn undo_add_agent(
         &self,
         receipt: EntityAccessReceipt<AdminTeamRole>,

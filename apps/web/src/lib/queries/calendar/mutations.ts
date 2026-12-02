@@ -9,6 +9,7 @@ import type { CalendarGuestInputBody } from '@service-calendar/generated/schemas
 import { CalendarMutationErrorCode } from '@service-calendar/generated/schemas/calendarMutationErrorCode';
 import type { CreateCalendarEventRequest } from '@service-calendar/generated/schemas/createCalendarEventRequest';
 import type { UpdateCalendarEventRequest } from '@service-calendar/generated/schemas/updateCalendarEventRequest';
+import type { VisibleCalendar } from '@service-calendar/generated/schemas/visibleCalendar';
 import {
   type CalendarDeletionScope,
   type CalendarInviteScope,
@@ -42,6 +43,7 @@ import { invalidateCalendarEventPreviews } from './mention-preview';
 import {
   type CalendarOccurrencesData,
   invalidateCalendarOccurrences,
+  snapshotOccurrenceViewports,
 } from './occurrences';
 
 export type {
@@ -71,17 +73,9 @@ async function patchOccurrenceCaches(
   await queryClient.cancelQueries({
     queryKey: calendarKeys.occurrences._def,
   });
-  const previous = queryClient.getQueriesData<CalendarOccurrencesData>({
-    queryKey: calendarKeys.occurrences._def,
-  });
+  const rollback = snapshotOccurrenceViewports(queryClient);
   patchOccurrenceQueries(update);
-  return {
-    rollback: () => {
-      for (const [queryKey, data] of previous) {
-        queryClient.setQueryData(queryKey, data);
-      }
-    },
-  };
+  return { rollback };
 }
 
 /**
@@ -719,7 +713,7 @@ type UpdateCallbacks = MutationCallbacks<
 function applyCopyPatch<
   T extends Pick<
     CalendarEventEntity,
-    'title' | 'description' | 'location' | 'reminders'
+    'title' | 'description' | 'location' | 'reminders' | 'visibility'
   >,
 >(copy: T, patch: UpdateCalendarEventArgs['patch']): T {
   const next = { ...copy };
@@ -731,6 +725,9 @@ function applyCopyPatch<
   }
   if (patch.location !== undefined) {
     next.location = patch.location;
+  }
+  if (patch.visibility !== undefined && patch.visibility !== null) {
+    next.visibility = patch.visibility;
   }
   if (patch.reminders !== undefined && patch.reminders !== null) {
     next.reminders = patch.reminders;
@@ -859,6 +856,14 @@ export type CreateCalendarEventArgs = CreateCalendarEventRequest & {
    * and queued, before the server answers. Never runs over REST.
    */
   onAccepted?: (event: CalendarEventEntity) => void;
+  /**
+   * The calendar `calendarId` names, as the caller already holds it, so the
+   * local copy is built without reading the calendar list. Never sent.
+   */
+  calendar?: Pick<
+    VisibleCalendar,
+    'id' | 'emailLinkId' | 'emailAddress' | 'capabilities'
+  >;
 };
 
 type CreateCallbacks = MutationCallbacks<
@@ -880,7 +885,7 @@ export function useCreateCalendarEventMutation(callbacks?: CreateCallbacks) {
     mutationFn: async (args: CreateCalendarEventArgs) => {
       if (answeringGraphqlCalendarHost())
         return (await executeGraphqlCreate(args)).event;
-      const { onAccepted: _localOnly, ...request } = args;
+      const { onAccepted: _accepted, calendar: _calendar, ...request } = args;
       return await throwOnErr(() => emailClient.createCalendarEvent(request));
     },
     ...withCallbacks<

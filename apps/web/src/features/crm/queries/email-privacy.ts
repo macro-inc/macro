@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { throwOnErr } from '@core/util/result';
+import { ThrownResultError, throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import {
   assertQueryAccount,
@@ -24,6 +24,10 @@ import type {
 } from '../core/email-privacy';
 import type { CrmQueryDependencies } from './dependencies';
 import { crmKeys } from './keys';
+import {
+  inputReadsContributionEmail,
+  inputReadsCrmEmail,
+} from './list-refresh';
 
 function consentFromResponse(data: CrmEmailConsentResponse): EmailConsent {
   return {
@@ -40,8 +44,19 @@ function fromResponse(data: CrmEmailPrivacyResponse): EmailPrivacy {
     personalDomains: data.personal_domains,
     teamDomainWarnings: data.team_domain_warnings ?? {},
     personalDomainWarnings: data.personal_domain_warnings ?? {},
+    archivedTeamDomains: data.archived_team_domains ?? {},
     canRemoveTeamDomains: data.can_remove_team_domains,
   };
+}
+
+/** The server refuses a team domain while its company is archived (409). */
+function isArchivedCompanyRemoval(error: Error, change: EmailPrivacyChange) {
+  return (
+    change.action === 'remove_domain' &&
+    change.scope === 'team' &&
+    error instanceof ThrownResultError &&
+    error.errors.some((e) => e.code === 'CONFLICT')
+  );
 }
 
 type EmailPrivacyDependencies = Pick<
@@ -120,14 +135,6 @@ function emailConsentOptions(
   });
 }
 
-function isContributionEmailRead(body: unknown): boolean {
-  return (
-    typeof body === 'object' &&
-    body !== null &&
-    ('ecd' in body || 'eca' in body)
-  );
-}
-
 export function createEmailPrivacyMutation(
   deps: EmailPrivacyDependencies,
   teamId: Accessor<string | undefined>,
@@ -196,29 +203,24 @@ export function createEmailPrivacyMutation(
               // server read after this mutation changes their eligibility.
               await refreshActiveGraphqlSoupQueries({
                 where: threadChange
-                  ? isContributionEmailRead
-                  : (body) =>
-                      typeof body === 'object' &&
-                      body !== null &&
-                      ('ecd' in body || 'eca' in body || 'crma' in body),
+                  ? inputReadsContributionEmail
+                  : inputReadsCrmEmail,
                 throwOnError: true,
               });
             } catch {
               graphqlFailed = true;
             }
             // A failed reader must not prevent other caches from refreshing.
-            // Thread changes refresh only contribution readers and owner pages;
-            // the PUT response already supplies current settings.
+            // Thread changes refresh only contribution readers, which are all
+            // GraphQL lists, and owner pages; the PUT response already
+            // supplies current settings.
             const invalidations = await Promise.allSettled([
-              deps.client.invalidateQueries(
-                {
-                  queryKey: soupKeys._def,
-                  predicate: threadChange
-                    ? (query) => query.queryKey.some(isContributionEmailRead)
-                    : undefined,
-                },
-                { throwOnError: true }
-              ),
+              threadChange
+                ? undefined
+                : deps.client.invalidateQueries(
+                    { queryKey: soupKeys._def },
+                    { throwOnError: true }
+                  ),
               deps.client.invalidateQueries(
                 {
                   queryKey: threadChange ? excludedThreadsKey : crmKeys._def,
@@ -236,8 +238,17 @@ export function createEmailPrivacyMutation(
           });
           return data;
         }),
-      onError: (error: Error) =>
-        deps.feedback.failure(error.message || t('crm.privacyUpdateFailed')),
+      onError: (error: Error, change: EmailPrivacyChange) => {
+        const archived = isArchivedCompanyRemoval(error, change);
+        deps.feedback.failure(
+          archived
+            ? t('crm.privacyArchivedCompanyConflict')
+            : error.message || t('crm.privacyUpdateFailed')
+        );
+        // The list was read before the company was archived: reread it so the
+        // row points at the company instead of offering Remove again.
+        if (archived) deps.client.invalidateQueries({ queryKey: key() });
+      },
     }),
     () => deps.client
   );

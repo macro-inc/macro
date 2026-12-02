@@ -2,6 +2,7 @@ import { Col, Row, View } from './core/Layout';
 import { Compose, Render } from './render';
 import { Cards } from './widgets/Cards';
 import { ChannelMessage } from './widgets/ChannelMessage';
+import { Chart } from './widgets/Chart';
 import { Events } from './widgets/Events';
 import { List } from './widgets/List';
 import { Md } from './widgets/Md';
@@ -26,4 +27,5 @@ export const Widget = {
   Events,
   Cards,
   Tags,
+  Chart,
 };

@@ -10604,6 +10604,184 @@
         }
       }
     },
+    "/crm/merges": {
+      "post": {
+        "tags": ["crm::inbound::record_merge"],
+        "summary": "Merge records into the one that stays, as reviewed. It can't be undone.\nThe records merged away are deleted; their ids keep opening the record\nthat stays. Refused with `merge_preview_stale` when anything the review\nshowed has changed.",
+        "operationId": "commit_crm_merge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeCommitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/crm/merges/preview": {
+      "post": {
+        "tags": ["crm::inbound::record_merge"],
+        "summary": "Review a merge: what moves to the record that stays, the values that\ndiffer, what happens to email sync and teammates' sharing, and anything\nthat blocks it. Read-only. Admins and owners only, while merging is\nenabled for them.",
+        "operationId": "preview_crm_merge",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergePreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/crm/pipelines": {
       "get": {
         "tags": ["crm::inbound::pipelines"],
@@ -11374,6 +11552,50 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/crm/pipelines/{id}/previews": {
+      "post": {
+        "tags": ["crm::inbound::pipelines"],
+        "summary": "Name the companies or contacts a pipeline's rows reference.",
+        "description": "For anyone who can view the pipeline: a team member without CRM access\nsees which record each row is, though the records still don't open for\nthem. A record the pipeline doesn't reference, or that the viewer's team\nmembership wouldn't show, is left out.",
+        "operationId": "preview_crm_pipeline_records",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineRecordPreviewsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineRecordPreviews"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "More than 100 ids"
           }
         }
       }
@@ -24975,6 +25197,161 @@
         }
       }
     },
+    "/passwords/agent/teams/{team}/items/{item}/credential": {
+      "post": {
+        "tags": ["passwords"],
+        "summary": "The agent runtime's fetch of an approved credential's value, for\ninjection into requests to the bound hosts. Never for scripts or models.",
+        "operationId": "passwords_agent_fetch_credential",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Macro-Credential-Delivery",
+            "in": "header",
+            "description": "Required; send 1. Without it the route answers 404 `not_found`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Macro-Agent-Session-Id",
+            "in": "header",
+            "description": "Wake UUIDv7; send exactly one of this and X-Macro-Agent-Run-Id",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "X-Macro-Agent-Run-Id",
+            "in": "header",
+            "description": "UUIDv7 the agent process minted at start, for fetches between wakes; accepted up to 30 days old",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "X-Macro-Passwords",
+            "in": "header",
+            "description": "Required CSRF header; send 1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordAgentCredentialFetch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_granted` or `pending` as for disclosure; `forbidden` when `use` differs from the item's pinned use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`credential_use_required` when neither the item nor the fetch pins a use; a conflict code, `field_not_set`, or `vault_not_provisioned`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/passwords/agent/teams/{team}/items/{item}/disclose": {
       "post": {
         "tags": ["passwords"],
@@ -26807,6 +27184,77 @@
           },
           "409": {
             "description": "`version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/passwords/teams/{team}/items/{item}/credential-use": {
+      "delete": {
+        "tags": ["passwords"],
+        "summary": "Clear the hosts and scheme an agent pinned for using the item as a\ncredential, with normal human-session edit access. Idempotent.",
+        "operationId": "passwords_clear_credential_use",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Macro-Passwords",
+            "in": "header",
+            "description": "Required CSRF header; send 1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, `vault_busy`, or `vault_not_provisioned` when the team's vault is not set up",
             "content": {
               "application/json": {
                 "schema": {
@@ -31182,7 +31630,7 @@
     "/time/timer/start": {
       "post": {
         "tags": ["time_tracking"],
-        "summary": "Start timing a task. A timer running on another task stops and is saved in\nthe same call, unless it ran past the limit (`timer_over_limit`).",
+        "summary": "Start timing a task. A timer running on another task stops and is saved in\nthe same call, or is dropped when it ran under half a minute, unless it ran\npast the limit (`timer_over_limit`).",
         "operationId": "start_timer",
         "requestBody": {
           "content": {
@@ -31281,7 +31729,7 @@
     "/time/timer/stop": {
       "post": {
         "tags": ["time_tracking"],
-        "summary": "Stop the caller's timer and save its entry. A timer past the limit needs\n`endedAt` or `logAll`. Stopping a timer that already stopped returns its\nentry; one that was discarded returns `logged: null`.",
+        "summary": "Stop the caller's timer and save its entry; one that ran under half a minute\nsaves none. A timer past the limit needs `endedAt` or `logAll`. Stopping a\ntimer that already stopped returns its entry; one that was discarded returns\n`logged: null`.",
         "operationId": "stop_timer",
         "requestBody": {
           "content": {
@@ -33155,6 +33603,26 @@
         },
         "additionalProperties": false
       },
+      "AgentMailTopicEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Mail arrived in an agent teammate's mailbox and passed the screen\nfor automated and high-risk mail.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["mail.received"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/MailReceivedMetadata",
+                "description": "Mail arrived in an agent teammate's mailbox and passed the screen\nfor automated and high-risk mail."
+              }
+            }
+          }
+        ],
+        "description": "Events that can be published to [`MacroAgentMailTopic`]."
+      },
       "AgentMcpServer": {
         "type": "object",
         "description": "One Pipedream app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.",
@@ -33342,21 +33810,6 @@
               "metadata": {
                 "$ref": "#/components/schemas/InputReceivedMetadata",
                 "description": "The question was answered or withdrawn."
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "A prompt named other users who can open the session.",
-            "required": ["metadata", "event_type"],
-            "properties": {
-              "event_type": {
-                "type": "string",
-                "enum": ["agent_session.mentioned"]
-              },
-              "metadata": {
-                "$ref": "#/components/schemas/SessionMentionedMetadata",
-                "description": "A prompt named other users who can open the session."
               }
             }
           },
@@ -39864,6 +40317,10 @@
             "format": "uuid",
             "description": "Authorized target only; absent for inaccessible reused targets."
           },
+          "channelUpdatesQueued": {
+            "type": ["boolean", "null"],
+            "description": "Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it."
+          },
           "counters": {
             "$ref": "#/components/schemas/ImportCounters",
             "description": "Durably committed record counts."
@@ -41451,6 +41908,23 @@
           }
         }
       },
+      "CredentialChangedMetadata": {
+        "type": "object",
+        "description": "Metadata for [`PasswordTopicEvent::CredentialChanged`].",
+        "required": ["teamId", "itemId"],
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Changed item."
+          },
+          "teamId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Team owning the item."
+          }
+        }
+      },
       "CrmAssociation": {
         "oneOf": [
           {
@@ -41675,7 +42149,12 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "The contact."
+            "description": "The requested contact id."
+          },
+          "mergedInto": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The contact the requested one was merged into, which is the one the\nrest of the preview shows. Absent for a contact that was not merged."
           },
           "name": {
             "type": ["string", "null"],
@@ -43820,6 +44299,22 @@
           "share_permission_updated": {
             "type": "boolean",
             "description": "Whether share permissions were updated."
+          }
+        }
+      },
+      "DroppedValue": {
+        "type": "object",
+        "description": "One value a merge drops.",
+        "required": ["recordId", "value"],
+        "properties": {
+          "recordId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The record merged away that held it."
+          },
+          "value": {
+            "type": "object",
+            "description": "The value."
           }
         }
       },
@@ -47336,7 +47831,8 @@
           "all_mail_enabled",
           "withdrawn",
           "mailbox_revoked",
-          "live_targets_changed"
+          "live_targets_changed",
+          "records_merged"
         ]
       },
       "EmailPolicyChange": {
@@ -47845,9 +48341,21 @@
           "personal_domains",
           "team_domain_warnings",
           "personal_domain_warnings",
+          "archived_team_domains",
           "can_remove_team_domains"
         ],
         "properties": {
+          "archived_team_domains": {
+            "type": "object",
+            "description": "Team domains listed because their company is archived, mapped to that\ncompany. They can't be removed until the company is restored. Empty for\nmembers, who can't see archived companies.",
+            "additionalProperties": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "can_remove_team_domains": {
             "type": "boolean",
             "description": "Whether the caller can remove a team exclusion."
@@ -50114,6 +50622,33 @@
               "$ref": "#/components/schemas/Favorite"
             },
             "description": "The requesting user's favorites, in manual order."
+          }
+        }
+      },
+      "FieldConflict": {
+        "type": "object",
+        "description": "A team-visible field whose values differ. The value of the record that\nstays is kept; the others are dropped and kept in the merge log.",
+        "required": ["propertyId", "propertyName", "kept", "dropped"],
+        "properties": {
+          "dropped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DroppedValue"
+            },
+            "description": "The values dropped, with the record each came from."
+          },
+          "kept": {
+            "type": "object",
+            "description": "The value kept."
+          },
+          "propertyId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The property definition."
+          },
+          "propertyName": {
+            "type": "string",
+            "description": "The property's name."
           }
         }
       },
@@ -54495,6 +55030,11 @@
           }
         }
       },
+      "InjectionRisk": {
+        "type": "string",
+        "description": "The mail provider's prompt-injection verdict on a message. Advisory: it\nis pattern-based, and a message rated `none` is still untrusted.",
+        "enum": ["none", "low", "medium", "high"]
+      },
       "InputReceivedMetadata": {
         "type": "object",
         "description": "The pending question was answered or withdrawn.",
@@ -55327,6 +55867,30 @@
       "MacroUserIdStr": {
         "type": "string"
       },
+      "MailReceivedMetadata": {
+        "type": "object",
+        "description": "Metadata for [`AgentMailTopicEvent::Received`].",
+        "required": ["messageId", "receivedAt", "injectionRisk"],
+        "properties": {
+          "injectionRisk": {
+            "$ref": "#/components/schemas/InjectionRisk",
+            "description": "The provider's prompt-injection verdict."
+          },
+          "messageId": {
+            "type": "string",
+            "description": "The message, as the agent's mailbox names it (`readMyEmail`)."
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the mailbox received it."
+          },
+          "traceparent": {
+            "type": ["string", "null"],
+            "description": "The W3C `traceparent` of the delivery that noticed the mail, so the\nagent's handling joins that trace. Telemetry only."
+          }
+        }
+      },
       "MailboxDomainConflict": {
         "type": "string",
         "description": "Why a domain exclusion would hide an affected mailbox's entire history.",
@@ -55459,10 +56023,362 @@
           }
         }
       },
+      "MergeBlock": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "People under different records share an address; merging would file\ntwo people with one address under the same record.",
+            "required": ["people", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["same_address_people"]
+              },
+              "people": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SameAddressPerson"
+                },
+                "description": "Every person involved, archived ones too."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "People merged away are filed under another company than the contact\nthat stays and hold a work address, or no address, so they can't\nchange company, as a contact edit couldn't move them: merge the\ncompanies first, or keep a contact filed under their company.",
+            "required": ["people", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["different_companies"]
+              },
+              "people": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OtherCompanyPerson"
+                },
+                "description": "The people who would change company."
+              }
+            }
+          }
+        ],
+        "description": "Why a merge can't go ahead until someone changes the records."
+      },
+      "MergeCommitRequest": {
+        "type": "object",
+        "description": "A reviewed merge to commit.",
+        "required": [
+          "recordType",
+          "survivorId",
+          "sourceIds",
+          "revision",
+          "requestKey"
+        ],
+        "properties": {
+          "recordType": {
+            "$ref": "#/components/schemas/MergeRecordType",
+            "description": "The kind of record merged."
+          },
+          "requestKey": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A new key per merge, reused only to retry the same one: a retry\nreturns the first result."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The revision of the review being confirmed."
+          },
+          "sharingRules": {
+            "$ref": "#/components/schemas/SharingRulesChoice",
+            "description": "What happens to teammates' email sharing that names a record merged\naway; keeps sharing it when left out."
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The records merged into it.",
+            "maxItems": 10,
+            "minItems": 1
+          },
+          "survivorId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The record that stays."
+          }
+        },
+        "additionalProperties": false
+      },
+      "MergeEmailSync": {
+        "type": "object",
+        "description": "What email sync does after the merge. The record that stays keeps its\nsetting; domains whose sync was off stay out of sync.",
+        "required": ["survivorSyncs", "keptOut"],
+        "properties": {
+          "keptOut": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Domains joining it whose mail stays out of sync."
+          },
+          "survivorSyncs": {
+            "type": "boolean",
+            "description": "Whether the record that stays syncs mail."
+          }
+        }
+      },
+      "MergeErrorResponse": {
+        "type": "object",
+        "description": "Why a merge was refused.",
+        "required": ["code", "message"],
+        "properties": {
+          "blocked": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MergeBlock",
+                "description": "For `merge_conflict`, what blocks the merge."
+              }
+            ]
+          },
+          "code": {
+            "type": "string",
+            "description": "A stable code: `merge_permission_required`, `merge_unavailable`,\n`merge_availability_unknown` (try again), `record_unavailable`,\n`record_hidden`, `record_already_merged`,\n`merge_preview_stale`, `merge_request_reused`, `merge_conflict`,\n`merge_sharing_rules_too_large`, `invalid_request`."
+          },
+          "currentId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "For `record_already_merged`, the record it opens now."
+          },
+          "message": {
+            "type": "string",
+            "description": "What happened, for people."
+          },
+          "recordId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The record a `record_hidden` or `record_already_merged` refusal is about."
+          }
+        }
+      },
       "MergeMode": {
         "type": "string",
         "description": "How `mergeShapes` combines the shapes (PowerPoint's Merge Shapes).",
         "enum": ["union", "combine", "fragment", "intersect", "subtract"]
+      },
+      "MergeMoves": {
+        "type": "object",
+        "description": "What moves to the record that stays.",
+        "required": [
+          "contacts",
+          "pipelineEntries",
+          "references",
+          "discussionMessages"
+        ],
+        "properties": {
+          "contacts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "People filed under the records merged away.",
+            "minimum": 0
+          },
+          "discussionMessages": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Discussion messages on them.",
+            "minimum": 0
+          },
+          "pipelineEntries": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pipeline entries tracking the records merged away.",
+            "minimum": 0
+          },
+          "references": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Tasks, notes, emails, calls, events and rows that reference them.",
+            "minimum": 0
+          }
+        }
+      },
+      "MergeOutcome": {
+        "type": "object",
+        "description": "A committed merge.",
+        "required": [
+          "mergeId",
+          "recordType",
+          "survivorId",
+          "mergedIds",
+          "committedAt"
+        ],
+        "properties": {
+          "committedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the merge committed."
+          },
+          "mergeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The merge's id in the merge log."
+          },
+          "mergedIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The records merged into it; their ids now open the record that stays."
+          },
+          "recordType": {
+            "$ref": "#/components/schemas/MergeRecordType",
+            "description": "The kind of record merged."
+          },
+          "survivorId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The record that stays."
+          }
+        }
+      },
+      "MergePreview": {
+        "type": "object",
+        "description": "The review an admin confirms before merging.",
+        "required": [
+          "revision",
+          "recordType",
+          "survivor",
+          "sources",
+          "identifiers",
+          "moves",
+          "sharedPipelines",
+          "conflicts",
+          "emailSync"
+        ],
+        "properties": {
+          "blocked": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MergeBlock",
+                "description": "Set when the merge can't go ahead."
+              }
+            ]
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldConflict"
+            },
+            "description": "Team-visible values that differ."
+          },
+          "emailSync": {
+            "$ref": "#/components/schemas/MergeEmailSync",
+            "description": "What email sync does."
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The domains (or addresses) the record that stays has after the merge,\nits own first."
+          },
+          "moves": {
+            "$ref": "#/components/schemas/MergeMoves",
+            "description": "What moves."
+          },
+          "recordType": {
+            "$ref": "#/components/schemas/MergeRecordType",
+            "description": "The kind of record merged."
+          },
+          "revision": {
+            "type": "string",
+            "description": "Changes whenever anything shown here changes; the commit must name it."
+          },
+          "sharedPipelines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedPipeline"
+            },
+            "description": "Pipelines where the record that stays will have several entries."
+          },
+          "sharingRules": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SharingRulesPreview",
+                "description": "Teammates' sharing rules naming a record merged away."
+              }
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergedRecord"
+            },
+            "description": "The records merged into it."
+          },
+          "survivor": {
+            "$ref": "#/components/schemas/MergedRecord",
+            "description": "The record that stays."
+          }
+        }
+      },
+      "MergePreviewRequest": {
+        "type": "object",
+        "description": "The records a merge names.",
+        "required": ["recordType", "survivorId", "sourceIds"],
+        "properties": {
+          "recordType": {
+            "$ref": "#/components/schemas/MergeRecordType",
+            "description": "The kind of record merged."
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The records merged into it, at most ten.",
+            "maxItems": 10,
+            "minItems": 1
+          },
+          "survivorId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The record that stays."
+          }
+        },
+        "additionalProperties": false
+      },
+      "MergeRecordType": {
+        "type": "string",
+        "description": "The kind of record a merge combines.",
+        "enum": ["company", "contact"]
+      },
+      "MergedRecord": {
+        "type": "object",
+        "description": "A record as the review names it.",
+        "required": ["id", "name"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Record id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name, as listings show it."
+          }
+        }
       },
       "Message": {
         "type": "object",
@@ -57264,6 +58180,34 @@
                 "description": "Vertical offset, measured like `x`."
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "A moment in a video, and optionally a region of the frame shown then.",
+            "required": ["timeMs", "type"],
+            "properties": {
+              "region": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VideoRegion",
+                    "description": "The part of the frame the thread is about; absent or null for a\nthread on the whole frame."
+                  }
+                ]
+              },
+              "timeMs": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Playback position, in milliseconds from the start.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": ["video"]
+              }
+            }
           }
         ],
         "description": "Location supplied when creating a document discussion."
@@ -57603,6 +58547,31 @@
         },
         "additionalProperties": false
       },
+      "OtherCompanyPerson": {
+        "type": "object",
+        "description": "A person a contact merge would move to another company.",
+        "required": ["contactId", "companyId", "companyName"],
+        "properties": {
+          "companyId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The company it is filed under."
+          },
+          "companyName": {
+            "type": "string",
+            "description": "That company's name, as listings show it."
+          },
+          "contactId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Contact id."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "Contact name, when it has one."
+          }
+        }
+      },
       "PairingDetails": {
         "type": "object",
         "description": "A pending pairing, as shown to the approving user.",
@@ -57911,6 +58880,17 @@
                 "description": "Optional website URL."
               }
             ]
+          },
+          "use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordCredentialUse",
+                "description": "Pins where and how the value may be sent as a credential. Optional: the\nfirst credential fetch can pin it instead."
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -57971,6 +58951,49 @@
           }
         ],
         "description": "New item values; the item kind is this tag."
+      },
+      "PasswordAgentCredential": {
+        "type": "object",
+        "description": "A fetched credential value, for the runtime's in-memory cache only.",
+        "required": ["value", "version", "use"],
+        "properties": {
+          "use": {
+            "$ref": "#/components/schemas/PasswordCredentialUse",
+            "description": "The item's pinned use: send the value only this way, to these hosts."
+          },
+          "value": {
+            "$ref": "#/components/schemas/PasswordSecretString",
+            "description": "The field's value."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Committed item version it was read from; a cache is valid only for it."
+          }
+        }
+      },
+      "PasswordAgentCredentialFetch": {
+        "type": "object",
+        "description": "The runtime's fetch of one field for use as a credential.",
+        "required": ["field"],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/PasswordAgentSecretSelector",
+            "description": "The field to send."
+          },
+          "use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordCredentialUse",
+                "description": "Pins the item's use when it has none yet (first bind). When the item\nalready has one, it must be equal or the fetch is `forbidden`."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "PasswordAgentDiscloseRequest": {
         "type": "object",
@@ -58046,7 +59069,8 @@
           "vault_busy",
           "rate_limited",
           "vault_unavailable",
-          "vault_not_provisioned"
+          "vault_not_provisioned",
+          "credential_use_required"
         ]
       },
       "PasswordAgentFailure": {
@@ -58158,6 +59182,17 @@
                 "description": "Slots to replace."
               }
             ]
+          },
+          "use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordCredentialUse",
+                "description": "Pins the credential use when the item has none; an item's pinned use is\nfixed for agents, so a different one is `forbidden` and an equal one\nchanges nothing."
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -58243,6 +59278,17 @@
           "access": {
             "$ref": "#/components/schemas/PasswordAgentItemAccess",
             "description": "Current access."
+          },
+          "credentialUse": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordCredentialUse",
+                "description": "Pinned credential use; null until an agent pins it."
+              }
+            ]
           },
           "id": {
             "$ref": "#/components/schemas/PasswordItemId",
@@ -58490,6 +59536,53 @@
           }
         },
         "additionalProperties": false
+      },
+      "PasswordCredentialHeader": {
+        "type": "string",
+        "description": "An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized."
+      },
+      "PasswordCredentialHost": {
+        "type": "string",
+        "description": "A lower-cased DNS hostname of at least two labels, optionally behind one\n`*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized."
+      },
+      "PasswordCredentialScheme": {
+        "oneOf": [
+          {
+            "type": "string",
+            "description": "`Authorization: Bearer <value>`.",
+            "enum": ["bearer"]
+          },
+          {
+            "type": "object",
+            "description": "The value as the whole value of this header, for example `X-Api-Key`.",
+            "required": ["header"],
+            "properties": {
+              "header": {
+                "$ref": "#/components/schemas/PasswordCredentialHeader",
+                "description": "The value as the whole value of this header, for example `X-Api-Key`."
+              }
+            }
+          }
+        ],
+        "description": "How the runtime injects the value into an outbound request."
+      },
+      "PasswordCredentialUse": {
+        "type": "object",
+        "description": "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built.",
+        "required": ["hosts", "scheme"],
+        "properties": {
+          "hosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PasswordCredentialHost"
+            },
+            "description": "One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`*.example.com`). Lower-cased; no scheme,\nport, path or IP address."
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/PasswordCredentialScheme",
+            "description": "How the value is sent."
+          }
+        }
       },
       "PasswordErrorCode": {
         "type": "string",
@@ -58983,6 +60076,17 @@
                 "type": "boolean",
                 "description": "Whether this caller may change grants or delete the team item now."
               },
+              "credentialUse": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PasswordCredentialUse",
+                    "description": "Where and how agents may send the value as a credential, pinned by an\nagent; read-only here, cleared through `DELETE items/{item}/credential-use`."
+                  }
+                ]
+              },
               "sharedWithTeam": {
                 "type": "boolean",
                 "description": "Whether the team has an explicit grant, independent of direct recipients."
@@ -59176,6 +60280,21 @@
               "metadata": {
                 "$ref": "#/components/schemas/AccessRequestResolvedMetadata",
                 "description": "An authorized human resolved, or revoked, an agent's access request."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An item the agent may use as a credential changed, or the agent's\naccess to it ended: drop any cached value and fetch again when needed.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["passwords.credential.changed"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/CredentialChangedMetadata",
+                "description": "An item the agent may use as a credential changed, or the agent's\naccess to it ended: drop any cached value and fetch again when needed."
               }
             }
           }
@@ -60417,6 +61536,56 @@
             "description": "Records that could not be found or created."
           }
         }
+      },
+      "PipelineRecord": {
+        "type": "object",
+        "description": "The company or contact an entry tracks.",
+        "required": ["id"],
+        "properties": {
+          "detail": {
+            "type": ["string", "null"],
+            "description": "A company's primary domain, or a contact's email address."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The CRM company or contact id."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "Its display name; `None` when the viewer cannot see the record."
+          }
+        }
+      },
+      "PipelineRecordPreviews": {
+        "type": "object",
+        "description": "The requested records this pipeline's rows reference that its viewer may see.",
+        "required": ["records"],
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineRecord"
+            },
+            "description": "Named records, in no particular order; any other requested id is left out."
+          }
+        }
+      },
+      "PipelineRecordPreviewsRequest": {
+        "type": "object",
+        "description": "The companies or contacts whose names a pipeline's rows need.",
+        "required": ["recordIds"],
+        "properties": {
+          "recordIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Record ids, at most 100."
+          }
+        },
+        "additionalProperties": false
       },
       "PipelineRecordType": {
         "type": "string",
@@ -62572,6 +63741,35 @@
           }
         }
       },
+      "SameAddressPerson": {
+        "type": "object",
+        "description": "A person blocking the merge: they share an address with someone filed\nunder another of the records.",
+        "required": ["address", "contactId", "recordId", "archived"],
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "The address both hold."
+          },
+          "archived": {
+            "type": "boolean",
+            "description": "Whether the contact is archived."
+          },
+          "contactId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Contact id."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "Contact name, when it has one."
+          },
+          "recordId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The record it is filed under."
+          }
+        }
+      },
       "SaveBomPart": {
         "type": "object",
         "required": ["sha", "path"],
@@ -62961,44 +64159,6 @@
           "source": {
             "$ref": "#/components/schemas/SessionSource",
             "description": "Who started the session. Events from before it was recorded say\nnothing and read as a person."
-          }
-        }
-      },
-      "SessionMentionedMetadata": {
-        "type": "object",
-        "description": "A prompt named other users who can open the session. Published when the\nprompt is accepted, not when it is answered: \"come look at this\" should\nnot wait for the turn.",
-        "required": ["identity", "action_id", "mentioned"],
-        "properties": {
-          "action_id": {
-            "$ref": "#/components/schemas/AgentActionId",
-            "description": "The action carrying the prompt."
-          },
-          "identity": {
-            "$ref": "#/components/schemas/SessionIdentity",
-            "description": "The session."
-          },
-          "mentioned": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MacroUserIdStr"
-            },
-            "description": "The users named, already narrowed to those who can open the session\nand never including the author."
-          },
-          "mentioned_by": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/MacroUserIdStr",
-                "description": "Who wrote the prompt, absent when a bot acted on nobody's behalf."
-              }
-            ]
-          },
-          "origin_message_id": {
-            "type": ["string", "null"],
-            "format": "uuid",
-            "description": "The channel or document message the prompt was posted as, when it\narrived from a thread rather than the session view. That message\nalready notified the users it named when it was posted."
           }
         }
       },
@@ -63560,6 +64720,50 @@
           "ownerId": {
             "type": "string",
             "description": "Macro user who added the chat and shared it."
+          }
+        }
+      },
+      "SharedPipeline": {
+        "type": "object",
+        "description": "A pipeline in which the record that stays will have more than one entry.\nEntries are distinct deals, so they stay separate.",
+        "required": ["pipelineId", "name", "entriesAfter"],
+        "properties": {
+          "entriesAfter": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Entries the record that stays has in it after the merge.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "Pipeline name."
+          },
+          "pipelineId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Pipeline id."
+          }
+        }
+      },
+      "SharingRulesChoice": {
+        "type": "string",
+        "description": "What happens to a teammate's email-sharing rule that names a record merged\naway. A rule is never pointed at the record that stays, which would share\nmore than its owner chose.",
+        "enum": ["keep", "stop"]
+      },
+      "SharingRulesPreview": {
+        "type": "object",
+        "description": "Teammates whose email-sharing rules name a record merged away. Whose rules\nthey are is not shown.",
+        "required": ["teammates", "keepFits"],
+        "properties": {
+          "keepFits": {
+            "type": "boolean",
+            "description": "Whether every changed rule set still fits the rule limits when kept."
+          },
+          "teammates": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many teammates' rules change.",
+            "minimum": 0
           }
         }
       },
@@ -67772,7 +68976,7 @@
               },
               {
                 "$ref": "#/components/schemas/LoggedTime",
-                "description": "The previous timer's saved entry, when starting stopped one."
+                "description": "The previous timer's saved entry, when starting stopped one that ran half a minute or more."
               }
             ]
           },
@@ -67844,7 +69048,7 @@
       },
       "StoppedTimer": {
         "type": "object",
-        "description": "The entry a stop saved, or none when the timer was discarded.",
+        "description": "The entry a stop saved; none when the timer was discarded or ran under half a minute.",
         "properties": {
           "logged": {
             "oneOf": [
@@ -69301,6 +70505,34 @@
                 "type": "number",
                 "format": "double",
                 "description": "Vertical offset, measured like `x`."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A moment in a video, and optionally a region of the frame shown then.",
+            "required": ["timeMs", "type"],
+            "properties": {
+              "region": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VideoRegion",
+                    "description": "The part of the frame the thread is about; absent for a thread on\nthe whole frame."
+                  }
+                ]
+              },
+              "timeMs": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Playback position, in milliseconds from the start.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": ["video"]
               }
             }
           }
@@ -71177,6 +72409,34 @@
           }
         }
       },
+      "VideoRegion": {
+        "type": "object",
+        "description": "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size.",
+        "required": ["x", "y", "width", "height"],
+        "properties": {
+          "height": {
+            "type": "number",
+            "format": "double",
+            "description": "Height, as a fraction of the frame height."
+          },
+          "width": {
+            "type": "number",
+            "format": "double",
+            "description": "Width, as a fraction of the frame width."
+          },
+          "x": {
+            "type": "number",
+            "format": "double",
+            "description": "Left edge, as a fraction of the frame width."
+          },
+          "y": {
+            "type": "number",
+            "format": "double",
+            "description": "Top edge, as a fraction of the frame height."
+          }
+        },
+        "additionalProperties": false
+      },
       "View": {
         "type": "object",
         "required": [
@@ -71751,6 +73011,10 @@
           {
             "$ref": "#/components/schemas/PasswordTopicEvent",
             "description": "Vault facts addressed to one account from the `macro.passwords` topic."
+          },
+          {
+            "$ref": "#/components/schemas/AgentMailTopicEvent",
+            "description": "Agent mailbox facts addressed to one agent from the `macro.agent_mail` topic."
           }
         ],
         "description": "Any entity event deliverable to a webhook endpoint.\n\nSerialized bodies carry an `event_type` tag naming the event (for example\n`document.created` or `message.posted`) and a `metadata` object\nwith the event payload. Endpoint validation additionally sends a\n`WebhookValidationTestEvent`, which is not part of this union."

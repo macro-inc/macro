@@ -73,6 +73,7 @@ export function AgentScreen(props: { model: AgentScreenModel }) {
         <span class="min-w-0 truncate">
           {agentWhileDriven(
             session.store.server?.agentHeld ?? false,
+            session.drivingMe(),
             props.model.agentName()
           )}
         </span>
@@ -285,9 +286,9 @@ export function AgentScreen(props: { model: AgentScreenModel }) {
         open={handingBack()}
         agentName={props.model.agentName()}
         onClose={() => setHandingBack(false)}
-        onHandBack={(note) => {
+        onHandBack={() => {
           setHandingBack(false);
-          session.handBack(note);
+          session.handBack(null);
         }}
       />
     </div>

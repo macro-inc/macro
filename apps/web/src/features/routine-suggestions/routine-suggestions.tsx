@@ -51,6 +51,7 @@ import {
   type RoutineSurface,
   SURFACE_LABEL_KEYS,
 } from './core/surfaces';
+import { createDialogFocusReturn } from './primitives/dialog-focus-return';
 import { createDiscoverSeen } from './primitives/discover-seen';
 import {
   createSuggestionActions,
@@ -245,6 +246,11 @@ function SidebarCard(props: { surface: RoutineSurface; class?: string }) {
     }
   );
   const [open, setOpen] = createSignal(false);
+  const focusReturn = createDialogFocusReturn();
+  const leave = () => {
+    focusReturn.leave();
+    setOpen(false);
+  };
   const [kind, setKind] = createSignal<SuggestionFrom>();
   const label = () => t(SURFACE_LABEL_KEYS[props.surface]);
   const counts = () => {
@@ -260,7 +266,8 @@ function SidebarCard(props: { surface: RoutineSurface; class?: string }) {
     if (!forYou || !templates) return 'all';
     return kind() ?? 'for_you';
   };
-  const openDialog = () => {
+  const openDialog = (trigger: HTMLButtonElement) => {
+    focusReturn.opened(trigger);
     analytics.track('routine_suggestions_opened', {
       surface: props.surface,
       suggestions: forSurface()?.length ?? 0,
@@ -354,9 +361,10 @@ function SidebarCard(props: { surface: RoutineSurface; class?: string }) {
         }
         generating={source.generating()}
         onSeeAll={() => {
-          setOpen(false);
+          leave();
           openAgentsPage(layout, 'routines');
         }}
+        onCloseAutoFocus={focusReturn.onCloseAutoFocus}
       >
         <TraceFlow
           name="routine_suggestions.list"
@@ -368,7 +376,7 @@ function SidebarCard(props: { surface: RoutineSurface; class?: string }) {
           <SurfaceSuggestions
             surface={props.surface}
             kind={shownKind()}
-            onLeave={() => setOpen(false)}
+            onLeave={leave}
           />
         </TraceFlow>
       </RoutineSuggestionsDialog>

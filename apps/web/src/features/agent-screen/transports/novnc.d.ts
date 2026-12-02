@@ -27,6 +27,14 @@ declare module '@novnc/novnc' {
     qualityLevel: number;
     compressionLevel: number;
     disconnect(): void;
+    /** noVNC 1.7 internals used to observe the first completed update. */
+    _framebufferUpdate(): boolean;
+    /** Reads a ServerCutText; view-only, it drops the text unannounced. */
+    _handleServerCutText(): boolean;
+    _viewOnly: boolean;
+    _handleDataRect(): boolean;
+    _FBU: { width: number; height: number };
+    _display: { flush(): Promise<void> };
   }
 }
 

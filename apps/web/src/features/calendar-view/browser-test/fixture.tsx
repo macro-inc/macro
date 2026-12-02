@@ -1,9 +1,11 @@
 import '@fontsource-variable/inter';
 import '../../../index.css';
 import { Button, ImperativeDialogHost } from '@ui';
-import { createSignal, onCleanup, Show } from 'solid-js';
+import { createSignal, For, onCleanup, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { CalendarEmbed } from '../../calendar/components/CalendarEmbed';
 import type { CalendarEvent } from '../../calendar/types';
+import { consumeSuppressedCalendarDateSelection } from '../../calendar/utils/open-event-outside-press';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import { SelectedEventDetails } from '../components/SelectedEventDetails';
 
@@ -124,6 +126,11 @@ const sampleEvent: CalendarEvent = {
 
 const shownEvent = asViewer(sampleEvent);
 
+// `?grid` puts the event's week under it as a selectable grid, wired as the
+// calendar page wires it: a selection the dismissing press armed is dropped,
+// and any other is listed as a new event.
+const showGrid = params.has('grid');
+
 /** An event the viewer organizes, its chip placed `?top=` px down the page. */
 function Fixture() {
   const [selected, setSelected] = createSignal(false);
@@ -138,11 +145,40 @@ function Fixture() {
   onCleanup(() =>
     document.removeEventListener('calendar-preview-message', onMessage)
   );
+  const [created, setCreated] = createSignal<string[]>([]);
   return (
     <main
       ref={setBoundary}
       class="relative h-dvh overflow-hidden bg-page p-4 text-ink"
+      classList={{ 'calendar-view': showGrid }}
     >
+      <Show when={showGrid}>
+        <div class="absolute inset-0">
+          <CalendarEmbed
+            initialDate={new Date(sampleEvent.start)}
+            events={[]}
+            eventsById={new Map()}
+            settings={{
+              initialView: 'timeGridWeek',
+              showDayHeaders: true,
+              showWeekends: true,
+              weekStartsOn: 0,
+              timeFormat: '12-hour',
+            }}
+            selection={{
+              color: calendar.color,
+              onDateSelect: (selection) => {
+                selection.view.calendar.unselect();
+                if (consumeSuppressedCalendarDateSelection()) return;
+                setCreated((list) => [...list, selection.startStr]);
+              },
+            }}
+          />
+        </div>
+        <ul aria-label="New events" class="absolute top-4 right-4 z-10">
+          <For each={created()}>{(start) => <li>{start}</li>}</For>
+        </ul>
+      </Show>
       <Show when={message()}>
         <p
           role="status"
@@ -153,7 +189,7 @@ function Fixture() {
         </p>
       </Show>
       <div
-        class="absolute left-[30%] w-40"
+        class="absolute left-[30%] z-10 w-40"
         style={{ top: `${Number(params.get('top') ?? 40)}px` }}
       >
         <Button

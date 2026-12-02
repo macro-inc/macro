@@ -28,7 +28,40 @@ Open a company to set **Stage**, **Owner**, and **Revenue**. **Add property** ad
 
 **People** lists contacts, with the person, their company, and when you last contacted them.
 
+A company or contact's **Projects** tab lists the [projects](/product/projects) linked to it. A project links through its **Companies** or **Contacts** property, or when its discussion @mentions the record. A company's tab also includes projects linked to its contacts. **New project** starts one already linked. From a contact, it links the contact's company too.
+
+Click **Customer** to sort companies by name, A to Z. Click it again for Z to A. A company without a name sorts by its domain. Click **Last Interaction** to put the newest first, and again to flip it. On **People**, **Person** and **Last contacted** sort the same way, and a person without a name sorts by their email. An arrow marks the column the list is sorted by, and the order stays when you switch between Companies and People. On a phone, tap the filter button and choose under **Sort**.
+
+Searching **Companies** or **People** keeps the list in the order you picked. You can search **Companies** by a website address too: pasting `https://www.example.com/pricing` finds the company with the domain `example.com`.
+
 **New** creates a **Company**, a **Contact**, or a **Pipeline**. **Import** and **Export** move companies in and out of the team. On a pipeline, those actions are **Import CSV** and **Export CSV**.
+
+## Merge duplicate companies and people
+
+When the same company or person is in Customers twice, a team admin or owner can merge them into one record. Merging is rolling out to teams gradually. If you're an admin and don't see **Merge**, it isn't on for your team yet.
+
+To start, select the duplicates in **Companies** or **People** and press **Merge** in the selection toolbar. You can also right-click a row and choose **Merge companies** or **Merge people** for the rows you selected, or **Merge with…** for that row alone. On a phone, long-press a row and tap **Merge with…**. **Merge with…** asks for the others first: search companies by name or domain, or people by name, email, or company, and tick them. One merge takes up to 11 records.
+
+Next, choose the record to keep. A company keeps its name, primary domain, and values. A person keeps their name, company, primary address, and values. Everything else moves into the record you keep. **Review merge** shows what will happen before anything changes:
+
+- The domains, or for people the addresses, the record has afterwards.
+- What moves to it: people, pipeline entries, linked items, and discussion messages.
+- **Pipelines** where it ends up with more than one entry. Those entries stay separate.
+- **Different values**: where the records disagree, the value of the record you keep wins.
+- **Email sync** for the record you keep.
+- **Teammates’ email sharing**, when a teammate shares mail from a record being merged. Choose **Keep sharing the same mail** or **Stop sharing it**. Each of those teammates gets a notification that their CRM email sharing changed, which opens **Settings → CRM**.
+
+A merge can't be undone. Press **Merge 2 companies** (or however many you're merging) to finish. A toast then offers **Open**. Links and @mentions of the merged records open the record that stays, and so do notifications about them. Its **Activity** shows the merge and the values it dropped.
+
+Some merges can't go ahead, and the review says why:
+
+- Two people under different companies with the same email address block a company merge. Take one of them out of its company, then merge again.
+- A person under another company with a work address, or with no address, blocks a merge of people. Merge their companies first.
+- An archived record has to be restored first.
+
+If the review doesn't load, press **Try again**. If something changed since the review, Macro shows it again before you merge. If Macro couldn't confirm a merge, merge again: it won't merge twice.
+
+When a merge has to wait before it can be sent, for example while you're offline, the dialog says so and you can close it. The merge still finishes on its own. When it does, you get the usual toast, or a message saying why it didn't finish.
 
 ## Pipelines
 
@@ -37,6 +70,8 @@ A pipeline is a [database](/product/databases) that lives in Customers. It track
 A sales pipeline moves companies from a first conversation to a demo to a customer. A hiring pipeline moves contacts through interview stages. A renewal pipeline tracks customers coming up for another term. A partnerships pipeline tracks organizations you are evaluating. The same company or contact can sit in more than one pipeline.
 
 **Pipelines** in the sidebar lists the ones you can open. **New pipeline** sets the name, whether it tracks **Companies** or **Contacts**, and **Share with my team**. **Create pipeline** adds it. **Add deal** adds a company. **Add contact** adds a person. **Table** is the other layout. Cells, columns, and views work the same way as in a database.
+
+To tell apart several deals for the same company, add a **Projects** column: **Add column**, then **Change type → Projects**. Each deal's **Project** then picks one of your task projects, and the company's **Pipelines** card shows it too. The project lists the deal under **Referenced by**. No pipeline gets the column until someone adds it.
 
 ## Team sharing
 
@@ -50,7 +85,7 @@ A pipeline starts private. Check **Share with my team** to share it when you cre
 
 ## Discussions
 
-Every company and contact has a discussion for notes that should stay on the record. @mention a teammate and they get a notification.
+Every company and contact has a discussion for notes that should stay on the record. @mention a teammate and they get a notification. Opening it takes them to your message, on any device.
 
 <Note>
   You can also work with the CRM through Macro's MCP server. Connect it in **Settings → MCP server**.

@@ -78,7 +78,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 >
     AgentHarnessService<
@@ -90,7 +89,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 where
@@ -102,7 +100,6 @@ where
     PromptComposer: AgentPromptComposer,
     Egress: SandboxEgressProvisioner,
     Lifecycle: AgentSessionLifecyclePublisher,
-    Mentions: PromptMentions,
     Notifier: AgentSessionNotifier,
 {
     pub(super) fn enqueue(
@@ -224,7 +221,6 @@ impl<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 >
     AgentHarnessInner<
@@ -236,7 +232,6 @@ impl<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >
 where
@@ -248,7 +243,6 @@ where
     PromptComposer: AgentPromptComposer,
     Egress: SandboxEgressProvisioner,
     Lifecycle: AgentSessionLifecyclePublisher,
-    Mentions: PromptMentions,
     Notifier: AgentSessionNotifier,
 {
     /// Execute where the session's live actor is: locally when nobody (or
@@ -1076,10 +1070,6 @@ where
             self.reject_waiting_on_denial(session_id, &error).await?;
             return Err(error);
         }
-        let prompt = match &command.action {
-            AgentAction::Prompt(prompt) => Some(prompt.prompt.clone()),
-            _ => None,
-        };
         let actor = command.actor.clone();
         let announce = command.announce.clone();
         let action = command.action.clone();
@@ -1116,19 +1106,6 @@ where
         };
         queue_result(enqueued, session_id)?;
         self.persist_or_rollback(session_id).await?;
-        // Mentions are a fact about the prompt, not the turn: published as
-        // soon as the prompt is accepted, whether it dispatches now or waits.
-        if let Some(prompt) = prompt {
-            self.publish_mentions(
-                session_id,
-                action_id,
-                actor.clone(),
-                &prompt,
-                announce.as_ref().map(|origin| origin.message_id),
-            )
-            .await;
-        }
-
         if steers {
             self.steer_channel_follow_up(session_id, action_id, &action, actor.as_ref(), announce)
                 .await?;
@@ -1300,7 +1277,10 @@ where
         // posting a pending reply for the waiting follow-up.
         self.revalidate_queue(session_id).await?;
         // Front of the queue, so the next prompt turn is this one's.
-        let prompted_message_id = self.sessions.next_prompt_message_id(session_id).await?;
+        let prompted_message_id = self
+            .sessions
+            .next_prompt_message_id(session_id, Some(action_id))
+            .await?;
         let announcement = self
             .announcement(session_id, action, actor, announce, prompted_message_id)
             .await?;
@@ -1555,10 +1535,16 @@ where
                 }
             }
 
-            // The turn this action opens, read before delivery appends the
-            // prompt to the log. Unchanged across a failed attempt, so a retry
-            // reports the same turn.
-            let prompted_message_id = match self.sessions.next_prompt_message_id(session_id).await {
+            // The turn this action answers in, read before delivery appends
+            // the prompt to the log. Unchanged across a failed attempt, so a
+            // retry reports the same turn: a failed delivery may already have
+            // logged the prompt, and the fold reopens that send's turn for the
+            // resend rather than opening another.
+            let prompted_message_id = match self
+                .sessions
+                .next_prompt_message_id(session_id, Some(entry.action_id))
+                .await
+            {
                 Ok(message_id) => message_id,
                 Err(error) => {
                     self.requeue_claimed(session_id, entry).await?;
@@ -1885,7 +1871,6 @@ pub(super) async fn run_session_worker<
     PromptComposer,
     Egress,
     Lifecycle,
-    Mentions,
     Notifier,
 >(
     session_id: AgentSessionId,
@@ -1898,7 +1883,6 @@ pub(super) async fn run_session_worker<
         PromptComposer,
         Egress,
         Lifecycle,
-        Mentions,
         Notifier,
     >,
     workers: Arc<SessionWorkers>,
@@ -1913,7 +1897,6 @@ pub(super) async fn run_session_worker<
     PromptComposer: AgentPromptComposer,
     Egress: SandboxEgressProvisioner,
     Lifecycle: AgentSessionLifecyclePublisher,
-    Mentions: PromptMentions,
     Notifier: AgentSessionNotifier,
 {
     let mut deleted = false;

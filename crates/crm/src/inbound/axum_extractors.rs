@@ -87,34 +87,11 @@ where
                 .map_err(ExtractorError::from)?;
         let macro_user_id = authorization.authorization.user.macro_user_id.clone();
 
-        let company_id = service
-            .current_entity_id(&requested_id, EntityType::CrmCompany)
-            .await
-            .map_err(ExtractorError::from)?;
-        let (permission, team_id, team_role) = service
-            .get_crm_entity_permission_with_team(
-                Some(&macro_user_id),
-                &company_id,
-                EntityType::CrmCompany,
-            )
-            .await
-            .map_err(ExtractorError::from)?;
-
-        if !permission.satisfies::<T>() {
-            return Err(ExtractorError::Unauthorized);
-        }
-
-        let receipt = EntityAccessReceipt::try_new_authenticated_user(
-            macro_user_id,
-            Entity {
-                entity_id: company_id,
-                entity_type: EntityType::CrmCompany,
-            },
-            permission,
-        )?;
+        let receipt =
+            CrmCompanyReceipt::for_user(service.as_ref(), macro_user_id, &requested_id).await?;
 
         Ok(Self {
-            receipt: CrmCompanyReceipt::new(receipt, team_id, team_role),
+            receipt,
             _marker: PhantomData,
         })
     }
@@ -133,6 +110,10 @@ where
 /// Reads `contact_id` from the path. The access check resolves the contact's
 /// owning `team_id` (its parent company's team) from the same ownership row
 /// and bundles it into the receipt.
+///
+/// A merged contact's old id names the contact it was merged into, and the
+/// receipt is for that contact: handlers act on the receipt's id, not the
+/// path's.
 #[derive(Debug)]
 pub struct CrmContactAccessLevelExtractor<T: RequiredPermission, Svc, Auth> {
     /// Capability token authorizing CRM contact service calls.
@@ -159,7 +140,7 @@ where
             .extract()
             .await
             .map_err(|_| ExtractorError::BadRequest("missing contact_id path parameter"))?;
-        let contact_id = extract_contact_id(&path_params)?.to_string();
+        let requested_id = extract_contact_id(&path_params)?.to_string();
 
         let authorization =
             MacroAuthorizationExtractor::<Auth, UserOrInternal>::from_request_parts(parts, state)
@@ -167,6 +148,10 @@ where
                 .map_err(ExtractorError::from)?;
         let macro_user_id = authorization.authorization.user.macro_user_id.clone();
 
+        let contact_id = service
+            .current_entity_id(&requested_id, EntityType::CrmContact)
+            .await
+            .map_err(ExtractorError::from)?;
         let (permission, team_id, team_role) = service
             .get_crm_entity_permission_with_team(
                 Some(&macro_user_id),

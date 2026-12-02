@@ -131,7 +131,7 @@ export type AppEvents = {
    * everything connected along the way.
    */
   onboarding_v4_completed: {
-    plan: 'free' | 'premium' | 'max';
+    plan: 'free' | 'premium' | 'business' | 'max';
     plan_skipped: boolean;
     emails_connected: number;
     connectors_connected: string[];
@@ -266,8 +266,8 @@ export type AppEvents = {
   ai_credits_checkout_start: { amountCents: number };
   /** A payer changed their AI usage billing (overage) settings. */
   ai_overage_updated: { enabled: boolean; limitCents: number };
-  /** An existing subscriber moved between Premium and Max. */
-  plan_changed: { plan: 'premium' | 'max'; from?: string };
+  /** An existing subscriber moved between Premium, Business and Max. */
+  plan_changed: { plan: 'premium' | 'business' | 'max'; from?: string };
 
   /**
    * An email the user sent, counted once when the outbox accepts it. Undo
@@ -277,7 +277,8 @@ export type AppEvents = {
   /**
    * How the inbox-link OAuth callback ended. `already_connected` is a plain add
    * whose account chooser returned an inbox the user already had; `connected`
-   * still covers reconnects and calendar upgrades of an existing inbox.
+   * still covers reconnects and calendar upgrades of an existing inbox;
+   * `expired` is a consent whose attempt had expired or been replaced.
    */
   email_link_callback_result: {
     outcome:
@@ -291,6 +292,7 @@ export type AppEvents = {
       | 'identity_conflict'
       | 'changed'
       | 'gmail_not_granted'
+      | 'expired'
       | 'failed'
       | 'exception'
       | 'missing_link_id';
@@ -324,7 +326,6 @@ export type AppEvents = {
       | 'macro-calendar'
       | 'macro-calls'
       | 'macro-agents'
-      | 'macro-macrod'
       | 'macro-github'
       | 'macro-scheduling'
       | 'macro-whatsapp';

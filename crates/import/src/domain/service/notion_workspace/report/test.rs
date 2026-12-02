@@ -5,7 +5,7 @@ use uuid::Uuid;
 use super::*;
 use crate::domain::models::{
     FidelityWarning, ImportSource, Initiator, NotionAlreadyImported, NotionPlanItem,
-    NotionReviewOmissionKind, NotionViewChangeKind, ScanCounts, ViewWarning,
+    NotionReviewOmissionKind, NotionViewChangeKind, RunErrorKind, ScanCounts, ViewWarning,
 };
 
 #[test]
@@ -36,6 +36,8 @@ fn completed_reports_only_hide_the_summary_when_failures_are_itemized() {
         scanned: None,
         review_id: None,
         review_session_id: None,
+        error_kind: None,
+        plan_warnings: Vec::new(),
     };
     let rows = std::slice::from_ref(&failed);
     assert_eq!(report(Some(&run), rows).failure_count, 1);
@@ -48,8 +50,33 @@ fn completed_reports_only_hide_the_summary_when_failures_are_itemized() {
     run.error = Some(partial_write_error(1));
     assert_eq!(report(Some(&run), rows).error, None);
 
+    // Text the run kept without a kind may predate Macro writing it
+    // (a provider's text), so the report leaves it out.
     run.error = Some("Notion stopped responding".into());
+    assert_eq!(report(Some(&run), rows).error, None);
+    run.error_kind = Some(RunErrorKind::Unreachable);
     assert_eq!(report(Some(&run), rows).error, run.error);
+}
+
+#[test]
+fn a_legacy_run_error_without_a_kind_is_never_reported() {
+    let run = ImportRun {
+        source: ImportSource::Notion,
+        status: RunStatus::Failed,
+        error: Some("Notion could not complete the request: provider-secret-body".into()),
+        updated_at: Utc::now(),
+        scanned: None,
+        review_id: None,
+        review_session_id: None,
+        error_kind: None,
+        plan_warnings: Vec::new(),
+    };
+    let report = report(Some(&run), &[]);
+    assert_eq!(report.status, Some(RunStatus::Failed));
+    assert_eq!(report.error, None);
+    assert_eq!(report.error_kind, None);
+    let json = serde_json::to_string(&report).unwrap();
+    assert!(!json.contains("provider-secret-body"), "{json}");
 }
 
 #[test]
@@ -66,7 +93,7 @@ fn workspace_notion_failures_use_safe_copy_for_direct_and_wrapped_provider_error
         ImportError::Other(anyhow::Error::new(rejected()).context("could not fetch content")),
     ] {
         assert_eq!(
-            super::super::failure_text(&error),
+            super::super::failure_text(&error, ImportSource::Notion),
             "Notion couldn’t return this item’s content."
         );
     }
@@ -477,10 +504,12 @@ fn the_report_counts_the_current_plan_and_lists_what_needs_attention() {
         source: ImportSource::Notion,
         status: RunStatus::Importing,
         error: None,
+        error_kind: None,
         updated_at: Utc.with_ymd_and_hms(2026, 10, 19, 12, 0, 0).unwrap(),
         scanned: None,
         review_id: None,
         review_session_id: None,
+        plan_warnings: Vec::new(),
     };
 
     let report = report(Some(&run), &rows);
@@ -529,6 +558,7 @@ fn while_planning_the_report_carries_what_notion_has_shown_so_far() {
         source: ImportSource::Notion,
         status: RunStatus::Running,
         error: None,
+        error_kind: None,
         updated_at: Utc.with_ymd_and_hms(2026, 10, 19, 12, 0, 0).unwrap(),
         scanned: Some(ScanCounts {
             pages: 40,
@@ -536,6 +566,7 @@ fn while_planning_the_report_carries_what_notion_has_shown_so_far() {
         }),
         review_id: None,
         review_session_id: None,
+        plan_warnings: Vec::new(),
     };
 
     assert_eq!(
@@ -652,10 +683,12 @@ fn a_plan_presented_while_it_is_decided_counts_what_is_undecided_under_the_runs_
         source: ImportSource::Notion,
         status: RunStatus::Running,
         error: None,
+        error_kind: None,
         updated_at: Utc.with_ymd_and_hms(2026, 10, 19, 12, 0, 0).unwrap(),
         scanned: None,
         review_id: Some(review),
         review_session_id: None,
+        plan_warnings: Vec::new(),
     };
 
     let report = report(Some(&run), &[imported, decided, undecided]);
@@ -1008,4 +1041,74 @@ fn identical_missing_container_notices_are_reported_once() {
     ]);
     let report = report(None, &[source]);
     assert_eq!(report.warnings.len(), 1);
+}
+
+/// An Asana plan counts its task as an issue copied as a task and its project
+/// as a group, the way Linear and Jira plans do, never as pages or documents.
+#[test]
+fn an_asana_plan_counts_tasks_and_projects() {
+    let run = ImportRun {
+        source: ImportSource::Asana,
+        status: RunStatus::Ready,
+        error: None,
+        updated_at: Utc::now(),
+        scanned: None,
+        review_id: None,
+        review_session_id: None,
+        error_kind: None,
+        plan_warnings: Vec::new(),
+    };
+    let rows = [
+        row(
+            "Ship",
+            ImportKind::AsanaTask,
+            ImportStatus::Staged,
+            NotionDecision::Copy,
+            None,
+            None,
+        ),
+        row(
+            "Launch",
+            ImportKind::AsanaProject,
+            ImportStatus::Staged,
+            NotionDecision::Copy,
+            None,
+            None,
+        ),
+    ];
+    let report = report(Some(&run), &rows);
+    assert_eq!((report.issues, report.projects, report.pages), (1, 1, 0));
+    assert_eq!(
+        (
+            report.tasks,
+            report.task_rows,
+            report.copy,
+            report.documents
+        ),
+        (1, 1, 1, 0)
+    );
+}
+
+/// Plan warnings go first; the rows' warnings stay exactly as the report
+/// built them, repeats included, and a plan warning they already carry is
+/// not added twice.
+#[test]
+fn plan_warnings_lead_without_touching_the_rows_warnings() {
+    let rows = |warnings: &[&str]| NotionImportReport {
+        warnings: warnings.iter().map(|warning| warning.to_string()).collect(),
+        ..NotionImportReport::default()
+    };
+    let mut report = rows(&["Same notice", "Same notice"]);
+    add_plan_warnings(&mut report, Vec::new());
+    assert_eq!(report.warnings, ["Same notice", "Same notice"]);
+
+    let mut report = rows(&["Same notice", "Same notice"]);
+    add_plan_warnings(
+        &mut report,
+        vec!["Plan notice".into(), "Same notice".into()],
+    );
+    assert_eq!(
+        report.warnings,
+        ["Plan notice", "Same notice", "Same notice"]
+    );
 }

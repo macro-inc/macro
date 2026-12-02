@@ -1,7 +1,6 @@
 import { toast } from '@core/component/Toast/Toast';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
-import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
@@ -25,34 +24,8 @@ import {
   getPersistedCalendarTimeFormat,
   useAvailabilitySettings,
 } from './settings';
+import { AvailabilityTimeSettings } from './time-settings';
 import { useAvailabilityRanges } from './use-availability-ranges';
-
-interface TimeOption {
-  value: string;
-  label: string;
-}
-
-const timeLabelFormatter = new Intl.DateTimeFormat(undefined, {
-  hour: 'numeric',
-  minute: '2-digit',
-});
-
-/** Half-hour choices between two local hours (inclusive). */
-function timeOptions(fromHour: number, toHour: number): TimeOption[] {
-  const options: TimeOption[] = [];
-  for (let minutes = fromHour * 60; minutes <= toHour * 60; minutes += 30) {
-    const hour = Math.floor(minutes / 60);
-    const minute = minutes % 60;
-    options.push({
-      value: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
-      label: timeLabelFormatter.format(new Date(2000, 0, 1, hour, minute)),
-    });
-  }
-  return options;
-}
-
-const START_TIME_OPTIONS = timeOptions(6, 12);
-const END_TIME_OPTIONS = timeOptions(12, 22);
 
 /** Managed availability settings and click-to-copy ranges. */
 export function CopyAvailabilityDialog(props: ManagedDialogProps) {
@@ -137,50 +110,13 @@ export function CopyAvailabilityDialog(props: ManagedDialogProps) {
           </ActionDialogShell.Header>
           <section class="space-y-3">
             <h3 class="text-sm font-medium text-ink">Availability settings</h3>
-            <div class="flex flex-wrap items-end gap-3">
-              <label class="flex min-w-32 flex-1 flex-col gap-2 text-sm font-medium text-ink-muted">
-                Start time
-                <span class="relative block">
-                  <select
-                    class="settings-input w-full appearance-none pr-9 text-sm text-ink hover:border-edge-button hover:bg-hover"
-                    value={settings().startTime}
-                    onChange={(event) =>
-                      setStartTime(event.currentTarget.value)
-                    }
-                  >
-                    <For each={START_TIME_OPTIONS}>
-                      {(option) => (
-                        <option value={option.value}>{option.label}</option>
-                      )}
-                    </For>
-                  </select>
-                  <CaretDownIcon
-                    aria-hidden="true"
-                    class="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
-                  />
-                </span>
-              </label>
-              <label class="flex min-w-32 flex-1 flex-col gap-2 text-sm font-medium text-ink-muted">
-                End time
-                <span class="relative block">
-                  <select
-                    class="settings-input w-full appearance-none pr-9 text-sm text-ink hover:border-edge-button hover:bg-hover"
-                    value={settings().endTime}
-                    onChange={(event) => setEndTime(event.currentTarget.value)}
-                  >
-                    <For each={END_TIME_OPTIONS}>
-                      {(option) => (
-                        <option value={option.value}>{option.label}</option>
-                      )}
-                    </For>
-                  </select>
-                  <CaretDownIcon
-                    aria-hidden="true"
-                    class="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted"
-                  />
-                </span>
-              </label>
-            </div>
+            <AvailabilityTimeSettings
+              startTime={settings().startTime}
+              endTime={settings().endTime}
+              format={getPersistedCalendarTimeFormat()}
+              onStartChange={setStartTime}
+              onEndChange={setEndTime}
+            />
             <ToggleSwitch
               size="md"
               label="Exclude weekends"

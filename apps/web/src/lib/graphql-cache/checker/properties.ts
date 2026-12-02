@@ -10,10 +10,17 @@
  * S1 one engine has a database open at a time.
  * S2 a live page never drops its host, short of a newer build taking over, and
  *    never asks to reload without one.
- * S3 a write that reached the durable queue stays in it.
+ * S3 a write that reached the durable queue stays in it until an engine
+ *    settles it, unless the database
+ *    could not be read: then the page that queued it is told. No page is told
+ *    otherwise, and the database is wiped only after an engine died in a page
+ *    that went on, failed to open it or stopped answering.
  * S4 no older build opens the database after a newer one.
  * S5 a refused request says why, with an error code.
  * S6 nothing throws out of an event handler or a timer.
+ * S7 a host says a queue settlement was written only when an engine wrote it.
+ * S8 a head the server answered is out of the queue, so no page sends it again,
+ *    unless the page that sent it went away first.
  * L1 every live page has its cache back: its host answers a read and takes a draft.
  * L2 an engine of the newest build is active while any page is live.
  * L3 every request a live page made has settled.
@@ -128,13 +135,121 @@ function lostWrites(world: World): Violation[] {
       symptom: 'S3:accepted write never stored',
       detail: page,
     }));
+  const { settled, unreadable } = world.storage;
   const lost = [...world.storage.admitted]
-    .filter(([uuid]) => !queue.has(uuid))
+    .filter(
+      ([uuid]) =>
+        !queue.has(uuid) && !unreadable.has(uuid) && !settled.has(uuid)
+    )
     .map(([uuid, admittedTo]) => ({
       symptom: `S3:queued write lost (${lostBecause(world, admittedTo, scope)})`,
       detail: uuid,
     }));
   return [...neverStored, ...lost];
+}
+
+/**
+ * Pages whose queued write could not be read, and which were not told. One that
+ * had been signed out, or had left its cache to a newer build, when the write
+ * was lost has no host to ask.
+ */
+function untold(world: World): Violation[] {
+  return world.calls
+    .filter(({ page, uuid, issuedAt, issuedTick, moot }) => {
+      const lost = world.storage.unreadable.get(uuid ?? '');
+      if (moot || lost === undefined) return false;
+      const asked = pageOf(world, page);
+      if (!asked || exempt(asked)) return false;
+      const signedOut =
+        issuedTick < asked.sessionTick && asked.sessionTick < lost;
+      const left =
+        asked.reloadAskedAt !== undefined && asked.reloadAskedAt < lost;
+      return (
+        !signedOut && !left && !asked.queueResets.some((at) => at >= issuedAt)
+      );
+    })
+    .map(({ page }) => ({
+      symptom: 'S3:queued write lost and its page not told',
+      detail: page,
+    }));
+}
+
+/** Faults after which a page joins a coordinator anew. It cannot know what
+ * became of the queue meanwhile, so it says that some may be gone. */
+const REJOINS =
+  /^(bfcache|crash-process|hang-coordinator|late-message|lose-coordinator|restart-coordinator)/;
+
+function needlesslyTold(world: World): Violation[] {
+  const excused = (fault: string) =>
+    fault === 'corrupt-database' || REJOINS.test(fault);
+  if (world.injected.some(excused)) return [];
+  return world.calls
+    .filter(({ page, uuid, result, settledAt }) => {
+      if (!uuid || result !== 'ok' || settledAt === undefined) return false;
+      // Chromium says a page is about to be frozen, and an owner that hears
+      // it leaves as for the back-forward cache, to join anew when it thaws.
+      // Only the reset that rejoin tells that page is excused.
+      const told = pageOf(world, page);
+      return told?.queueResets.some(
+        (at, index) => at > settledAt && !told.rejoinResets.has(index)
+      );
+    })
+    .map(({ page }) => ({
+      symptom: 'S3:told the queue was lost, which was kept',
+      detail: page,
+    }));
+}
+
+/** The faults a coordinator answers by wiping the database. */
+const WIPE_CAUSES =
+  /^(crash-engine|fail-open|corrupt-database|require-reset|late-message)/;
+
+function needlessWipes(world: World): Violation[] {
+  if (world.injected.some((fault) => WIPE_CAUSES.test(fault))) return [];
+  return [...world.storage.databases]
+    .filter(([, { wipes }]) => wipes > 0)
+    .map(([scope]) => ({
+      symptom: 'S3:database wiped though no engine failed',
+      detail: scope,
+    }));
+}
+
+/** What a host answers when an engine wrote the settlement it was sent. */
+const WRITTEN = new Set(['committed', 'rolled-back', 'deferred']);
+
+function falseAcks(world: World): Violation[] {
+  return world.deliveries
+    .filter(({ settled, written }) => WRITTEN.has(settled ?? '') && !written)
+    .map(({ page, uuid }) => ({
+      symptom: 'S7:settlement acknowledged, nothing written',
+      detail: `${page} ${uuid}`,
+    }));
+}
+
+function sentAgain(world: World): Violation[] {
+  const { queue } = world.storage.database(getOrCreateCacheScope());
+  const answered = (delivery: (typeof world.deliveries)[number]) =>
+    delivery.settled !== 'deferred' && !exempt(pageOf(world, delivery.page));
+  const queued = world.deliveries
+    .filter((delivery) => queue.has(delivery.uuid) && answered(delivery))
+    .map(({ page, uuid, settled }) => ({
+      symptom: `S8:answered head still queued (${settled ?? 'unsettled'})`,
+      detail: `${page} ${uuid}`,
+    }));
+  // Settled or not, a head is not sent once more after an answer was kept.
+  const twice = world.deliveries
+    .filter(
+      (delivery, index) =>
+        answered(delivery) &&
+        world.deliveries
+          .slice(index + 1)
+          .some(({ uuid }) => uuid === delivery.uuid)
+    )
+    .map(({ page, uuid, settled }) => ({
+      symptom: `S8:answered head sent again (${settled ?? 'unsettled'})`,
+      detail: `${page} ${uuid}`,
+    }));
+  return [...queued, ...twice];
 }
 
 function olderOpens(world: World): Violation[] {
@@ -200,8 +315,13 @@ function missingEngine(world: World, pages: Page[]): Violation[] {
     .findLast((coordinator) => coordinator.scope() === scope)
     ?.coreState();
   if (state?.startsWith('active')) return [];
-  if (state?.startsWith('resetting-after-loss') && heldByFrozen(world))
-    return [];
+  // Each attempt to take it over waits, then fails. One whose assets do not
+  // load never gets to wait.
+  const loads = !world.injected.some((fault) => /assets$/.test(fault));
+  const waits =
+    state?.startsWith('resetting-after-loss') ||
+    (state?.startsWith('activating') && loads);
+  if (waits && heldByFrozen(world)) return [];
   return [
     {
       symptom: `L2:no active engine (${state?.replace(/[@:/].*/, '') ?? 'no coordinator'})`,
@@ -231,7 +351,12 @@ export function check(world: World): Violation[] {
     ...retirements(world),
     ...needlessReloads(world),
     ...lostWrites(world),
+    ...untold(world),
+    ...needlesslyTold(world),
+    ...needlessWipes(world),
     ...olderOpens(world),
+    ...falseAcks(world),
+    ...sentAgain(world),
     ...uncodedRefusals(world),
     ...world.sim.uncaught.map((error) => ({
       symptom: `S6:uncaught ${errorClass(error)}`,

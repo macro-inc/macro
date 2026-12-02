@@ -796,19 +796,29 @@ async fn staff_inbox_notifications_keep_both_partitions_without_realtime_or_apns
     assert!(n.iter().all(|v| v[1] == false && v[2] == false));
 }
 #[tokio::test]
-async fn sent_draft_or_missing_committed_messages_never_query_notification_tiers() {
-    for kind in 0..3 {
+async fn sent_draft_read_old_or_missing_committed_messages_never_query_notification_tiers() {
+    for kind in 0..5 {
         let (mut svc, fake) = setup();
         svc.features.notifications_enabled = true;
         {
             let mut s = fake.0.lock().unwrap();
             s.message = None;
+            s.import.previews.push_back(true);
             if kind == 0 {
                 s.import.committed = None;
             } else {
                 let message = s.import.committed.as_mut().unwrap();
                 message.is_sent = kind == 1;
                 message.is_draft = kind == 2;
+                // Already read when it arrives: read in another app first, or
+                // old mail imported or moved into the mailbox.
+                message.is_read = kind == 3;
+                // Unread, but dated long before it reached the mailbox: an import.
+                if kind == 4 {
+                    message.created_at = chrono::Utc::now();
+                    message.internal_date_ts =
+                        Some(message.created_at - chrono::Duration::days(200));
+                }
             }
         }
         assert!(matches!(
@@ -882,4 +892,73 @@ async fn whole_thread_construction_keeps_message_order_flags_and_shared_thread_i
             assert_eq!(thread["messages"][1]["thread_db_id"], thread["db_id"]);
         }
     }
+}
+
+#[tokio::test]
+async fn an_arriving_message_reports_the_labels_it_brought_unless_spam_or_draft() {
+    use super::fakes::label;
+    let gained = Uuid::from_u128(0x99);
+    for (case, whole_thread, spam, reported) in [
+        ("into a stored thread", false, false, true),
+        ("into a new thread", true, false, true),
+        ("as spam", false, true, false),
+    ] {
+        let (svc, fake) = setup();
+        {
+            let mut s = fake.0.lock().unwrap();
+            let mut message = received_message(LINK, THREAD);
+            if spam {
+                message.labels = vec![label("SPAM").into()];
+            }
+            s.message = None;
+            s.gained_labels = vec![gained];
+            s.import.thread_exists = !whole_thread;
+            s.import.fetched = Ok(Some(MessageWithCalendarParts {
+                message: message.clone(),
+                calendar_parts: vec![],
+            }));
+            s.import.thread_messages = Ok(vec![MessageWithCalendarParts {
+                message,
+                calendar_parts: vec![],
+            }]);
+        }
+        svc.process(Ok(input(operation()))).await;
+        let calls = fake.calls();
+        let received: Vec<_> = events(&calls)
+            .into_iter()
+            .filter(|event| event["event_type"] == "email.message_received")
+            .collect();
+        assert_eq!(received.len(), 1, "{case}");
+        let labels = received[0]["metadata"].get("labels_gained").cloned();
+        if reported {
+            assert_eq!(labels, Some(serde_json::json!([gained])), "{case}");
+        } else {
+            assert_eq!(labels, None, "{case}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_resync_that_gives_its_thread_a_label_reports_it_instead_of_a_reindex() {
+    let gained = Uuid::from_u128(0x99);
+    let (svc, fake) = setup();
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.labels = vec![super::fakes::label("INBOX")];
+        s.import.labels_after_insert = Some(vec![
+            super::fakes::label("INBOX"),
+            super::fakes::label("Label_1"),
+        ]);
+        s.gained_labels = vec![gained];
+    }
+    svc.process(Ok(input(operation()))).await;
+    let calls = fake.calls();
+    let published = events(&calls);
+    assert_eq!(published.len(), 1);
+    assert_eq!(published[0]["event_type"], "email.thread_labels_updated");
+    assert_eq!(
+        published[0]["metadata"]["labels_gained"],
+        serde_json::json!([gained])
+    );
+    assert_eq!(published[0]["metadata"]["origin"], "provider_sync");
 }

@@ -86,8 +86,10 @@ vi.mock('@queries/auth/account-scope', () => ({
 
 vi.mock('@service-storage/graphql-soup', () => ({
   graphqlCacheEnabled: () => mocks.graphqlCacheEnabled,
-  mapGraphqlNotification: (notification: UnifiedNotification) => notification,
   subscribeGraphqlSoupReconnected: () => () => {},
+}));
+vi.mock('@queries/notification/graphql/map-notification', () => ({
+  mapGraphqlNotification: (notification: UnifiedNotification) => notification,
 }));
 
 vi.mock('@service-storage/graphql-soup-websocket', () => ({

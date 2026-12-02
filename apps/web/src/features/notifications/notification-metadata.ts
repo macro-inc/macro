@@ -1,5 +1,6 @@
 import { providerIdentity } from '@app/features/external-chat/providers/identity';
 import { t } from '@app/lib/i18n';
+import { isNamedForPeople } from '@channel/group-chat-name';
 import type { AgentProvider } from '@service-notification/generated/schemas';
 import { format } from 'date-fns';
 import { match, P } from 'ts-pattern';
@@ -136,6 +137,7 @@ export function getNotificationAction(n: UnifiedNotification): string {
       .with('github_pr_mention', () => 'mentioned you in')
       .with('github_pr_review', () => 'reviewed')
       .with('inbox_reauth_required', () => 'needs reconnection')
+      .with('crm_email_sharing_changed', () => 'changed')
       // The bot is the actor: "<bot> finished <session>".
       .with('agent_session_settled', () => 'finished')
       .with('agent_session_waiting_for_input', () => 'needs your answer in')
@@ -230,6 +232,7 @@ export function getNotificationTargetName(
       )
       .with({ tag: 'password_access_requested' }, (m) => m.content.itemName)
       .with({ tag: 'inbox_reauth_required' }, () => undefined)
+      .with({ tag: 'crm_email_sharing_changed' }, () => undefined)
       .with({ tag: 'routine_run_finished' }, () => undefined)
       .with({ tag: 'agent_sign_in_expiry' }, () => undefined)
       .with({ tag: 'computer_setup' }, () => undefined)
@@ -248,6 +251,50 @@ export function getNotificationTargetName(
       .exhaustive(() => undefined)
   );
 }
+
+/**
+ * The name of the channel a notification opens, as the notification names it,
+ * for the channel's title until its directory record loads. Only a name
+ * someone chose counts: a direct message's, or an unnamed group's (a private
+ * channel, or one whose kind the notification doesn't say, named as a list of
+ * people), is named for the sender, the reader among them, while the reader
+ * sees it named after the others. A call names its channel for the reader.
+ */
+export function getNotificationChannelName(
+  n: UnifiedNotification
+): string | undefined {
+  const m = n.notification_metadata;
+  return match(m)
+    .with(
+      {
+        tag: P.union(
+          'channel_mention',
+          'channel_message_send',
+          'channel_message_reaction',
+          'channel_message_reply',
+          'document_mention',
+          'channel_access_requested'
+        ),
+      },
+      (m) =>
+        match(m.content.channelType)
+          .with('directMessage', () => undefined)
+          .with('private', () => chosenName(m.content.channelName))
+          .with('public', 'team', () => m.content.channelName || undefined)
+          .exhaustive(() => chosenName(m.content.channelName))
+    )
+    .with({ tag: 'channel_invite' }, (m) =>
+      m.content.isDirectMessage ? undefined : chosenName(m.content.channelName)
+    )
+    .with({ tag: 'call_started' }, (m) => m.content.channel_name || undefined)
+    .with({ tag: 'ping' }, (m) =>
+      n.entity_type === 'channel' ? chosenName(m.content.entityName) : undefined
+    )
+    .otherwise(() => undefined);
+}
+
+const chosenName = (name: string | null | undefined) =>
+  name && !isNamedForPeople(name) ? name : undefined;
 
 export function getNotificationContent(
   n: UnifiedNotification
@@ -313,6 +360,12 @@ export function getNotificationContent(
       .with({ tag: 'calendar_event_join_request' }, () => undefined)
       .with({ tag: 'password_access_requested' }, () => undefined)
       .with({ tag: 'inbox_reauth_required' }, (m) => m.content.emailAddress)
+      // Names nothing the recipient may not see: their rules show the rest.
+      .with({ tag: 'crm_email_sharing_changed' }, (m) =>
+        m.content.reason === 'contacts_merged'
+          ? t('crm.emailSharingChangedPeopleBody')
+          : t('crm.emailSharingChangedBody')
+      )
       .with(
         { tag: 'agent_session_settled' },
         (m) => m.content.excerpt ?? undefined
@@ -430,6 +483,7 @@ export function shouldShowNotificationTarget(n: UnifiedNotification): boolean {
       .with({ tag: 'calendar_event_join_request' }, () => true)
       .with({ tag: 'password_access_requested' }, () => true)
       .with({ tag: 'inbox_reauth_required' }, () => false)
+      .with({ tag: 'crm_email_sharing_changed' }, () => false)
       .with({ tag: 'routine_run_finished' }, () => false)
       .with({ tag: 'agent_sign_in_expiry' }, () => false)
       .with({ tag: 'computer_setup' }, () => false)

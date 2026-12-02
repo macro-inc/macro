@@ -24,7 +24,7 @@ pub enum SetupPhase {
     /// Guest boot until macrod enrolls, claims its harness and connects.
     Boot,
     /// An agent teammate's computer: macrod connected until the agent is
-    /// handed over, which also waits for the charge to settle.
+    /// handed over (never waiting for the charge to settle).
     AgentHandoff,
     /// The hand-off until the agent reports online.
     AgentStart,

@@ -27,6 +27,7 @@ use macro_authorization::{
     MacroAuthorizationState,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::{Uuid, generate_uuid_v7};
 use model::user::UserContext;
@@ -41,6 +42,7 @@ use scheduled_action::{
             admission::EventAdmissionService,
             dispatch::{DispatchResult, EventDispatchService, EventRunDispatch},
         },
+        event_trigger::EventName,
         event_trigger::{
             EventEntityType, EventId, EventPayload, EventReference, EventRejection, IncomingEvent,
             MessageFact,
@@ -56,6 +58,7 @@ use scheduled_action::{
     inbound::{
         axum_router::{ScheduledActionRouterState, scheduled_action_router},
         event_run_worker::run_event_worker,
+        task_dates::RoutineTaskDates,
     },
     outbound::{
         email_owner_inboxes::EmailOwnerInboxes, inprocess_executor::InProcessExecutor,
@@ -65,6 +68,8 @@ use scheduled_action::{
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use task_date_firings::domain::models::{TaskDateFiring, TaskDateKind};
+use task_date_firings::domain::ports::FiringHandler;
 use tokio::sync::{Semaphore, mpsc};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tower::ServiceExt;
@@ -240,6 +245,19 @@ type Dispatch = EventDispatchService<PgEventRunRepo, FakeAccess, Executor, Every
 struct Everyone;
 impl scheduled_action::domain::event_rollout::EventRoutineRollout for Everyone {
     async fn enabled_for(&self, _: &MacroUserIdStr<'_>) -> Result<bool, rootcause::Report> {
+        Ok(true)
+    }
+
+    async fn email_labels_enabled_for(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<bool, rootcause::Report> {
+        Ok(true)
+    }
+    async fn task_dates_enabled_for(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<bool, rootcause::Report> {
         Ok(true)
     }
 }
@@ -966,4 +984,49 @@ async fn an_email_routine_filtered_to_one_inbox_runs_only_for_mail_into_it(pool:
         calls[0].1.as_ref().map(EventReference::event_id),
         Some(EventId::try_from(mail.event_id).unwrap())
     );
+}
+
+fn watching(events: Value) -> Value {
+    json!({"name":"tasks", "kind":"Agent", "trigger":{"type":"events", "filters":[{"events": events}]}, "task":{"model":"model", "prompt":"instructions", "user_prompt":"task"}, "enabled":true})
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_task_due_date_starts_only_the_routines_watching_it_once(pool: PgPool) {
+    let h = Harness::new(pool, FakeRunner::default()).await;
+    let due = action_id(&h.create(watching(json!(["task.due"]))).await);
+    h.create(watching(json!(["task.starting"]))).await;
+    h.create(watching(json!([
+        "task.property_changed",
+        "task.status_changed"
+    ])))
+    .await;
+    let task_id = generate_uuid_v7();
+    let firing = TaskDateFiring {
+        task_id,
+        kind: TaskDateKind::Due,
+        minutes_before: 0,
+        fire_at: Utc::now(),
+        owner: model_owner::Owner::User(MacroUserIdStr::parse_from_str(USER).unwrap().into_owned()),
+    };
+    let routines = RoutineTaskDates::new(h.admission());
+
+    routines.fired(&firing).await.unwrap();
+    // The sweep hands a firing over again after a failure: no second run.
+    routines.fired(&firing).await.unwrap();
+
+    assert_eq!(h.count().await, 1);
+    let head = h.head().await;
+    assert_eq!(head.action_id, due);
+    assert_eq!(head.event.event_name(), EventName::TaskDue);
+    assert_eq!(head.event.entity_id(), Some(task_id));
+    h.dispatch_head().await;
+    h.assert_terminal(
+        EventRunKey {
+            action_id: due,
+            event_id: EventId::try_from(firing.id()).unwrap(),
+        },
+        EventRunOutcome::Succeeded,
+        true,
+    )
+    .await;
 }

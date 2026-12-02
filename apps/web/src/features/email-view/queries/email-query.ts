@@ -1,16 +1,16 @@
 import {
   clause,
-  compileClause,
-  compileFacets,
+  compileGraphqlClause,
+  compileGraphqlFacets,
   confine,
   type FacetSelection,
-  mergeAst,
+  graphqlFiltersFromFacetTrees,
+  mergeGraphqlFacetTrees,
   NIL_UUID,
   type TargetExpr,
 } from '@app/features/soup';
-import type { SoupAstBody, SoupAstItemsQueryArgs } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { match } from 'ts-pattern';
-import { isExcludedEmailFolder } from '../constants';
 import {
   EMAIL_ATTACHMENT_KINDS,
   EMAIL_FACETS,
@@ -44,16 +44,19 @@ export type EmailQueryContext = {
  * The mailbox slice the server lists for each tab. Mirrors the legacy
  * `VIEW_TAB_PRESETS.mail` presets.
  */
-export const emailViewForTab = (tab: EmailTab): string =>
+/** A mailbox slice the server lists. */
+export type EmailView = NonNullable<SoupInitialInput['emailView']>;
+
+export const emailViewForTab = (tab: EmailTab): EmailView =>
   match(tab)
-    .with('important', 'noise', () => 'inbox')
-    .with('drafts', () => 'drafts')
+    .with('important', 'noise', () => 'INBOX' as const)
+    .with('drafts', () => 'DRAFTS' as const)
     // Scheduled has a dedicated REST-backed message list. Keep the dormant
     // Soup source on drafts so its query shape remains valid while disabled.
-    .with('scheduled', () => 'drafts')
-    .with('sent', () => 'sent')
-    .with('spam', () => 'spam')
-    .with('trash', () => 'trash')
+    .with('scheduled', () => 'DRAFTS' as const)
+    .with('sent', () => 'SENT' as const)
+    .with('spam', () => 'SPAM' as const)
+    .with('trash', () => 'TRASH' as const)
     .with(
       'favorites',
       'calendar',
@@ -63,13 +66,13 @@ export const emailViewForTab = (tab: EmailTab): string =>
       'archived',
       // Focus has a dedicated GraphQL list; the dormant Soup source stays valid.
       'focus',
-      () => 'all'
+      () => 'ALL' as const
     )
-    .exhaustive(() => 'all');
+    .exhaustive(() => 'ALL' as const);
 
 const anyThread = (): TargetExpr => clause.not(clause.eq('threadId', NIL_UUID));
 
-// Preserve a shallow tree through both the REST and GraphQL AST compilers.
+// Keep the tree shallow:
 // A flat 100-way clause.or becomes a linear tree and exceeds JSON ingress depth.
 function balancedOr(clauses: readonly TargetExpr[]): TargetExpr | undefined {
   if (clauses.length < 2) return clauses[0];
@@ -129,11 +132,32 @@ const isAttachmentFilter = (
   id: string
 ): id is keyof typeof EMAIL_ATTACHMENT_KINDS => id in EMAIL_ATTACHMENT_KINDS;
 
-/** Each condition narrows the view; alternatives within one are OR'd. */
-function savedViewClause(
-  scope: EmailSavedViewScope,
+/**
+ * Views whose page order the server's attachment flags are indexed in. The
+ * others (Sent, Drafts, Spam and Trash) would make it check every flagged
+ * thread of the mailbox, so they only refine the rows they loaded.
+ */
+const ATTACHMENT_INDEXED_VIEWS: readonly EmailView[] = ['INBOX', 'ALL'];
+
+/**
+ * Any of the selected attachment kinds, as the server's flags define them.
+ * Without it a page comes back short: the list would only refine rows it
+ * already loaded, and matching mail is rare.
+ */
+function attachmentsClause(
+  view: EmailView,
   facets: EmailQueryContext['facets']
-): TargetExpr {
+): TargetExpr | undefined {
+  if (!ATTACHMENT_INDEXED_VIEWS.includes(view)) return undefined;
+  return balancedOr(
+    (facets.attachments ?? [])
+      .filter(isAttachmentFilter)
+      .map((id) => clause.eq('emailAttachment', EMAIL_ATTACHMENT_KINDS[id]))
+  );
+}
+
+/** Each condition narrows the view; alternatives within one are OR'd. */
+function savedViewClause(scope: EmailSavedViewScope): TargetExpr {
   const { conditions } = scope;
   const expressions: TargetExpr[] = [clause.eq('emailShared', 'exclude')];
   if (conditions.importance)
@@ -148,13 +172,6 @@ function savedViewClause(
   if (subject) expressions.push(subject);
   if (scope.receivedSince)
     expressions.push(clause.eq('emailUpdatedAt', { gte: scope.receivedSince }));
-  // Pages would come back short if attachments only refined them locally.
-  const attachments = balancedOr(
-    (facets.attachments ?? [])
-      .filter(isAttachmentFilter)
-      .map((id) => clause.eq('emailAttachment', EMAIL_ATTACHMENT_KINDS[id]))
-  );
-  if (attachments) expressions.push(attachments);
   return clause.and(...expressions);
 }
 
@@ -220,15 +237,22 @@ function inboxClause(inboxIds: string[] | undefined): TargetExpr | undefined {
 
 /** Discovery keeps the server read filter ahead of pagination. ID-scoped
  * admission lookups drop only read status; all other membership rules remain. */
-export function buildEmailQuery(
+export function buildEmailSoupInput(
   context: EmailQueryContext,
-  admittedIds?: readonly string[]
-): SoupAstItemsQueryArgs {
+  admittedIds?: readonly string[],
+  { limit = 100 }: { limit?: number } = {}
+): SoupInitialInput {
   const expressions = [
-    context.savedView
-      ? savedViewClause(context.savedView, context.facets)
-      : tabClause(context),
+    context.savedView ? savedViewClause(context.savedView) : tabClause(context),
   ];
+  const emailView = context.savedView ? 'ALL' : emailViewForTab(context.tab);
+  // A tab's rows looked up by id are few and re-checked by the facet's own
+  // predicate; a saved view's are members only with its whole clause.
+  const attachments =
+    admittedIds && !context.savedView
+      ? undefined
+      : attachmentsClause(emailView, context.facets);
+  if (attachments) expressions.push(attachments);
   if (admittedIds) {
     expressions.push(threadIdsClause(admittedIds));
   }
@@ -248,8 +272,10 @@ export function buildEmailQuery(
     );
   }
 
-  const base = compileClause(confine({ ef: clause.and(...expressions) }));
-  const refinements = compileFacets(
+  const base = compileGraphqlClause(
+    confine({ ef: clause.and(...expressions) })
+  );
+  const refinements = compileGraphqlFacets(
     admittedIds ? { ...context.facets, read: [] } : context.facets,
     EMAIL_FACETS,
     context.facetContext
@@ -257,23 +283,16 @@ export function buildEmailQuery(
   const favoritesOnly = context.savedView
     ? context.savedView.conditions.starred
     : context.tab === 'favorites';
-  const body: SoupAstBody = {
-    ...mergeAst(base, refinements),
-    emailView: context.savedView ? 'all' : emailViewForTab(context.tab),
-    ...(favoritesOnly ? { favorites_only: true } : {}),
-  };
-
-  // Newest activity first: `updated_at` is the thread's latest message time.
+  // Newest activity first: `UPDATED_AT` is the thread's latest message time.
   return {
-    ...(isExcludedEmailFolder(context.tab)
-      ? { transport: 'rest' as const }
-      : {}),
-    params: {
-      expand: true,
-      limit: 100,
-      sort_method: 'updated_at',
-      sort_direction: 'desc',
-    },
-    body,
+    limit,
+    expand: true,
+    sortMethod: 'UPDATED_AT',
+    sortDirection: 'DESC',
+    emailView,
+    filters: graphqlFiltersFromFacetTrees(
+      mergeGraphqlFacetTrees(base, refinements),
+      favoritesOnly ? { favoritesOnly: true } : undefined
+    ),
   };
 }

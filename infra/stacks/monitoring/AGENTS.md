@@ -26,6 +26,10 @@ From `infra/`:
   except those `queues.ts` marks Datadog only, have hand-written Grafana copies in
   `infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix`. Change thresholds and windows
   in both. Grafana pages for those, so their Datadog copies use `pages: false`.
+- Monitors ported to Grafana in shadow are in
+  `infra/stacks/observability/nixos/grafana-provisioning/datadog/<file>.nix`,
+  named as their file here, listed with their rules in `MAPPING.md` there.
+  Change a ported monitor's query or thresholds in both.
 - Read `README.md` before deployment: imported resources must be adopted first
   to avoid duplicate alerts. Never deploy without explicit approval.
 - Deploying needs the `goalertIntegrationKey` and `goalertNotifyIntegrationKey`
@@ -115,6 +119,14 @@ From `infra/`:
   `search.freshness.probe_*` metrics of `services/search_freshness_probe`
   (`src/outbound/metrics.rs`); the probe's heartbeat is declared only once
   `PROBE_RUNS_IN_PROD` is true, for the same reason.
+- `monitors/soup-sync-stream.ts` reads the `soup.sync_stream` and
+  `soup.sync_stream.page` span fields (`crates/soup_sync_stream/src/runner.rs`),
+  the stream refusal and budget warn logs DSS writes
+  (`services/document_storage_service/src/api/graphql_soup/stream.rs`,
+  `stream/budget.rs`) and the web app's `graphql_cache.sync.pass` span; its
+  header is the contract. Renaming a field or rewording a log silences it.
+  `graphql-soup.ts` and `regressions.ts` leave the stream route and its
+  `graphql.sync_stream.*` lane pages out of their latency monitors.
 - `monitors/storage-pool.ts` reads the `db.client.connection.*` pool metrics
   cloud-storage-service records and the `perform_unified_search` span fields
   from `crates/search_service`; its header is the name and tag contract.

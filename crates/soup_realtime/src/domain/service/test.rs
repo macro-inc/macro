@@ -18,7 +18,7 @@ struct FakeAccessExpander {
     fail: bool,
     calls: Arc<AtomicUsize>,
     entities: Arc<Mutex<Vec<Entity<'static>>>>,
-    /// Channels whose members were read now, in call order.
+    /// Entities whose accessors were read now, in call order.
     member_reads: Arc<Mutex<Vec<String>>>,
 }
 
@@ -42,14 +42,14 @@ impl UserAccessExpander for FakeAccessExpander {
         }
     }
 
-    async fn current_channel_members(
+    async fn current_accessors(
         &self,
-        channel_id: &str,
+        entity: &Entity<'static>,
     ) -> Result<Vec<MacroUserIdStr<'static>>, Report> {
         self.member_reads
             .lock()
             .expect("member reads lock")
-            .push(channel_id.to_string());
+            .push(entity.entity_id.to_string());
         if self.fail {
             Err(rootcause::report!("members unavailable"))
         } else {
@@ -81,13 +81,13 @@ impl UserAccessExpander for PerEntityAccessExpander {
             .collect())
     }
 
-    async fn current_channel_members(
+    async fn current_accessors(
         &self,
-        channel_id: &str,
+        entity: &Entity<'static>,
     ) -> Result<Vec<MacroUserIdStr<'static>>, Report> {
         Ok(self
             .users_by_entity
-            .get(&channel(channel_id))
+            .get(entity)
             .cloned()
             .unwrap_or_default())
     }
@@ -320,6 +320,27 @@ fn harness(
 }
 
 #[tokio::test(start_paused = true)]
+async fn imported_channel_uses_current_membership_instead_of_the_cached_audience() {
+    let member = user("member");
+    let h = harness(vec![member.clone()], false, HashSet::new());
+    let channel = EntityType::Channel.with_entity_str(DOCUMENT_ID);
+    let delivery = h
+        .service
+        .notify_users(vec![SoupRealtimePatch::for_current_channel_members(
+            channel.clone(),
+        )])
+        .await
+        .unwrap();
+    assert_eq!(h.access_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(h.member_reads.lock().unwrap().as_slice(), [DOCUMENT_ID]);
+    assert_eq!(delivery.publish_count, 1);
+    assert_eq!(
+        h.messages.lock().unwrap().as_slice(),
+        [SoupRealtimeMessage::new(member, Patch::Updated(channel))]
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn consumer_service_distributes_patches_only_to_their_users() {
     let one = user("one");
     let two = user("two");
@@ -483,7 +504,7 @@ async fn a_former_member_added_back_hears_only_the_members_patch() {
         .service
         .notify_users(vec![
             SoupRealtimePatch::for_entity(for_members.clone()),
-            SoupRealtimePatch::only_for_former_members(
+            SoupRealtimePatch::only_for_former_accessors(
                 for_removed.clone(),
                 vec![user("back"), user("gone")],
             ),
@@ -514,17 +535,82 @@ async fn a_former_member_added_back_hears_only_the_members_patch() {
 }
 
 #[tokio::test]
+async fn former_accessors_of_a_granted_entity_are_checked_against_its_accessors_now() {
+    // "back" lost access and was given it again before the event was consumed;
+    // "gone" is still unshared. The document's accessors are read now, once,
+    // and answer for both patches; the possibly stale lookup is not asked.
+    let harness = harness(vec![user("member"), user("back")], false, HashSet::new());
+    let for_current = Patch::Updated(document(DOCUMENT_ID));
+    let for_former = Patch::Deleted(document(DOCUMENT_ID));
+
+    let delivery = harness
+        .service
+        .notify_users(vec![
+            SoupRealtimePatch::for_entity(for_current.clone()),
+            SoupRealtimePatch::only_for_former_accessors(
+                for_former.clone(),
+                vec![user("back"), user("gone")],
+            ),
+        ])
+        .await
+        .expect("patches are published");
+
+    let messages = harness.messages.lock().expect("messages lock").clone();
+    assert_eq!(
+        messages,
+        vec![
+            SoupRealtimeMessage::new(user("back"), for_current.clone()),
+            SoupRealtimeMessage::new(user("member"), for_current),
+            SoupRealtimeMessage::new(user("gone"), for_former),
+        ]
+    );
+    assert_eq!(delivery.publish_count, 3);
+    assert_eq!(harness.access_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        *harness.member_reads.lock().expect("member reads lock"),
+        vec![DOCUMENT_ID.to_string()]
+    );
+}
+
+#[tokio::test]
+async fn former_accessors_alone_still_read_the_accessors_now() {
+    // No patch for the current accessors shares the batch, yet the former
+    // accessors' patch must still leave out anyone who can see it again.
+    let harness = harness(vec![user("back")], false, HashSet::new());
+    let for_former = Patch::Deleted(document(DOCUMENT_ID));
+
+    harness
+        .service
+        .notify_users(vec![SoupRealtimePatch::only_for_former_accessors(
+            for_former.clone(),
+            vec![user("back"), user("gone")],
+        )])
+        .await
+        .expect("patches are published");
+
+    assert_eq!(
+        harness.messages.lock().expect("messages lock").clone(),
+        vec![SoupRealtimeMessage::new(user("gone"), for_former)]
+    );
+    assert_eq!(harness.access_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        *harness.member_reads.lock().expect("member reads lock"),
+        vec![DOCUMENT_ID.to_string()]
+    );
+}
+
+#[tokio::test]
 async fn a_channel_named_by_several_removals_is_read_once_and_other_sources_use_the_lookup() {
     let harness = harness(vec![user("member")], false, HashSet::new());
 
     harness
         .service
         .notify_users(vec![
-            SoupRealtimePatch::only_for_former_members(
+            SoupRealtimePatch::only_for_former_accessors(
                 Patch::Deleted(channel(DOCUMENT_ID)),
                 vec![user("one")],
             ),
-            SoupRealtimePatch::only_for_former_members(
+            SoupRealtimePatch::only_for_former_accessors(
                 Patch::Deleted(channel(DOCUMENT_ID)),
                 vec![user("two")],
             ),
@@ -553,7 +639,7 @@ async fn a_failed_roster_read_fails_the_batch_before_publishing() {
 
     let result = harness
         .service
-        .notify_users(vec![SoupRealtimePatch::only_for_former_members(
+        .notify_users(vec![SoupRealtimePatch::only_for_former_accessors(
             Patch::Deleted(channel(DOCUMENT_ID)),
             vec![user("gone")],
         )])
@@ -574,7 +660,7 @@ async fn an_audience_is_counted_only_as_the_patches_received_it() {
             SoupRealtimePatch::for_entity(Patch::Updated(document(OTHER_DOCUMENT_ID))),
             SoupRealtimePatch::for_entity(Patch::Updated(channel(DOCUMENT_ID))),
             SoupRealtimePatch::for_entity(Patch::Deleted(channel(DOCUMENT_ID))),
-            SoupRealtimePatch::only_for_former_members(
+            SoupRealtimePatch::only_for_former_accessors(
                 Patch::Deleted(channel(DOCUMENT_ID)),
                 vec![user("gone")],
             ),
@@ -616,7 +702,7 @@ async fn a_patch_that_reaches_no_one_adds_no_recipient_set() {
 
     let delivery = harness
         .service
-        .notify_users(vec![SoupRealtimePatch::only_for_former_members(
+        .notify_users(vec![SoupRealtimePatch::only_for_former_accessors(
             Patch::Deleted(channel(DOCUMENT_ID)),
             vec![user("back")],
         )])

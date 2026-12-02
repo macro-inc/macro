@@ -36,7 +36,7 @@ on:
 jobs:
   deploy:
     name: Deploy to Cloudflare
-    runs-on: namespace-profile-linux-small
+    runs-on: namespace-profile-linux-small;job.priority=${{ (inputs.environment || 'dev') == 'prod' && '10' || '50' }}
     steps:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10

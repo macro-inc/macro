@@ -15,7 +15,8 @@ use crate::domain::telemetry::{record_source_ids, span_count};
 use crate::domain::{
     models::{
         AccessError, AccessLevel, AgentSessionParent, BotId, CallChannelInfo, ChannelRoleResult,
-        CrmEntityAccess, EntityAudience, EntityType, UserTeamInfo,
+        CheckFailure, CrmEntityAccess, EmailThreadsAccess, EntityAudience, EntityType,
+        UserTeamInfo,
     },
     ports::AccessRepository,
 };
@@ -226,6 +227,39 @@ impl AccessRepository for PgAccessRepository {
             user_id,
         )
         .await?)
+    }
+
+    #[tracing::instrument(
+        name = "entity_access.threads_access",
+        err,
+        skip_all,
+        fields(
+            thread_count = thread_ids.len(),
+            allowed_count = tracing::field::Empty,
+            failed_count = tracing::field::Empty,
+            source_id_count = tracing::field::Empty,
+        )
+    )]
+    async fn get_threads_access(
+        &self,
+        thread_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<EmailThreadsAccess, AccessError> {
+        if thread_ids.is_empty() {
+            return Ok(EmailThreadsAccess::default());
+        }
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        let access = queries::thread_access::get_threads_access(
+            &self.pool,
+            thread_ids,
+            &source_ids,
+            user_id,
+        )
+        .await;
+        let span = tracing::Span::current();
+        span.record("allowed_count", span_count(access.levels.len()));
+        span.record("failed_count", span_count(access.failed.len()));
+        Ok(access)
     }
 
     #[tracing::instrument(err, skip(self, user_id))]
@@ -891,6 +925,17 @@ impl AccessRepository for PgAccessRepository {
         )
     }
 
+    #[tracing::instrument(err, skip_all)]
+    async fn get_merged_crm_contact_ids(
+        &self,
+        contact_ids: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, Uuid>, AccessError> {
+        Ok(
+            queries::crm_contact_access::get_merged_crm_contact_ids(&self.pool, contact_ids)
+                .await?,
+        )
+    }
+
     #[tracing::instrument(err, skip(self, user_id))]
     async fn get_crm_contact_access(
         &self,
@@ -1107,6 +1152,16 @@ fn is_transient(e: &sqlx::Error) -> bool {
         sqlx::Error::Database(db)
             if matches!(db.code().as_deref(), Some("40001") | Some("40P01"))
     )
+}
+
+/// How a failed statement of a batched check failed, classified as
+/// [`AccessError`] is.
+pub(super) fn check_failure(e: &sqlx::Error) -> CheckFailure {
+    if is_transient(e) {
+        CheckFailure::Unavailable
+    } else {
+        CheckFailure::Internal
+    }
 }
 
 fn classified(transient: bool, report: rootcause::Report) -> AccessError {

@@ -9,6 +9,8 @@
 
 use std::sync::Arc;
 
+use agent_session::domain::connection::RuntimeConnectionId;
+
 use axum::extract::{FromRef, Path, Query, State, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -29,11 +31,12 @@ use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
 
 pub mod access;
+pub mod clipboard_secrets;
 pub mod guest_files;
 pub mod media;
-pub mod refreezes;
 mod rfb;
 mod socket;
+mod telemetry;
 #[cfg(test)]
 mod test;
 pub mod tunnel;
@@ -74,6 +77,12 @@ pub type Screens = ScreenService<
     access::MacroPeople,
 >;
 
+/// Agents' status lines and their changes, shown in every `state`.
+pub type ScreenActivity = team_agents::domain::activity::ActivityFeed<
+    team_agents::outbound::pg_activity::PgActivityStore,
+    team_agents::outbound::pg_activity::PgActivityChanges,
+>;
+
 /// One media path per transport.
 #[derive(Clone)]
 pub struct ScreenMedias {
@@ -89,12 +98,17 @@ impl ScreenMedias {
     }
 }
 
+/// The current macrod connection, when registered on this replica.
+pub type MacrodConnection = Arc<dyn Fn(HarnessId) -> Option<RuntimeConnectionId> + Send + Sync>;
+
 /// State for the screen routes.
 pub struct ScreenState<Auth> {
     screens: Arc<Screens>,
+    activity: Arc<ScreenActivity>,
     tunnel: Arc<dyn tunnel::GuestTunnel>,
     waker: Arc<dyn tunnel::ScreenWaker>,
     medias: ScreenMedias,
+    macrod_connection: MacrodConnection,
     viewers: Arc<Viewers>,
     shutdown: CancellationToken,
     authorization_state: MacroAuthorizationState<Auth>,
@@ -104,9 +118,11 @@ impl<Auth> Clone for ScreenState<Auth> {
     fn clone(&self) -> Self {
         Self {
             screens: Arc::clone(&self.screens),
+            activity: Arc::clone(&self.activity),
             tunnel: Arc::clone(&self.tunnel),
             waker: Arc::clone(&self.waker),
             medias: self.medias.clone(),
+            macrod_connection: Arc::clone(&self.macrod_connection),
             viewers: Arc::clone(&self.viewers),
             shutdown: self.shutdown.clone(),
             authorization_state: self.authorization_state.clone(),
@@ -123,9 +139,11 @@ impl<Auth> FromRef<ScreenState<Auth>> for MacroAuthorizationState<Auth> {
 /// What the screen routes are built from.
 pub struct ScreenRoutes<Auth> {
     pub screens: Arc<Screens>,
+    pub activity: Arc<ScreenActivity>,
     pub tunnel: Arc<dyn tunnel::GuestTunnel>,
     pub waker: Arc<dyn tunnel::ScreenWaker>,
     pub medias: ScreenMedias,
+    pub macrod_connection: MacrodConnection,
     pub shutdown: CancellationToken,
     pub authorization_state: MacroAuthorizationState<Auth>,
 }
@@ -137,9 +155,11 @@ where
 {
     let state = ScreenState {
         screens: routes.screens,
+        activity: routes.activity,
         tunnel: routes.tunnel,
         waker: routes.waker,
         medias: routes.medias,
+        macrod_connection: routes.macrod_connection,
         viewers: Arc::new(Viewers::default()),
         shutdown: routes.shutdown,
         authorization_state: routes.authorization_state,
@@ -274,6 +294,7 @@ where
             .screens
             .issue_ticket(request, traceparent.as_deref())
             .await?;
+        tracing::info!("computer.screen.ticket_issued");
         Ok(Json(ScreenTicket {
             ticket: issued.secret.expose().to_owned(),
             expires_at: issued.expires_at,
@@ -288,6 +309,8 @@ where
 #[derive(serde::Deserialize)]
 pub struct SocketQuery {
     ticket: String,
+    journey: Option<uuid::Uuid>,
+    attempt: Option<std::num::NonZeroU32>,
 }
 
 /// Open the screen socket with a ticket. Browsers can't set headers on a
@@ -333,17 +356,22 @@ where
     };
     let deps = SocketDeps {
         screens: Arc::clone(&state.screens),
+        activity: Arc::clone(&state.activity),
         tunnel: Arc::clone(&state.tunnel),
         waker: Arc::clone(&state.waker),
         media,
+        macrod_connection: Arc::clone(&state.macrod_connection),
         viewers: Arc::clone(&state.viewers),
         reauthorize,
         reauthorize_every: socket::REAUTHORIZE_EVERY,
         idle: socket::IDLE,
         shutdown: state.shutdown.clone(),
     };
-    let traceparent = redeemed.traceparent;
+    let attempt = query.journey.zip(query.attempt);
+    let span = socket::session_span(&grant, redeemed.traceparent.as_deref(), attempt);
+    let failed_span = span.clone();
     upgrade
         .max_message_size(MAX_VIEWER_MESSAGE_BYTES)
-        .on_upgrade(move |socket| socket::serve(socket, grant, deps, traceparent))
+        .on_failed_upgrade(move |_| socket::upgrade_failed(failed_span))
+        .on_upgrade(move |socket| socket::serve(socket, grant, deps, span))
 }

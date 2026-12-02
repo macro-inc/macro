@@ -23,6 +23,31 @@ describe('parseEmailSearch', () => {
     });
   });
 
+  it('notes a folder the search index never holds, keeping it in the query', () => {
+    expect(parseEmailSearch('in:Trash budget')).toEqual({
+      query: 'in:Trash budget',
+      unsearched: 'trash',
+    });
+    expect(parseEmailSearch('in:spam')).toEqual({
+      query: 'in:spam',
+      unsearched: 'spam',
+    });
+    expect(parseEmailSearch('-in:trash budget')).toEqual({
+      query: '-in:trash budget',
+    });
+  });
+
+  it('lets the last in: win between a view and a folder, as the service does', () => {
+    expect(parseEmailSearch('in:trash in:sent invoice')).toEqual({
+      query: 'invoice',
+      scope: 'sent',
+    });
+    expect(parseEmailSearch('in:sent in:trash invoice')).toEqual({
+      query: 'in:trash invoice',
+      unsearched: 'trash',
+    });
+  });
+
   it('keeps the last view named', () => {
     expect(parseEmailSearch('in:sent in:noise invoice')).toEqual({
       query: 'invoice',

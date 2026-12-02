@@ -12,8 +12,11 @@ types, the `EmailThread` edge resolvers, and draft mutations.
 - `src/send.rs`: idempotent send/cancel/status plus actor/inbox-scoped pending-send pagination.
 - `src/mutation.rs`: `GraphqlEmailMutation` (save/delete draft, mark seen/unread,
   update label).
+- `src/mutation/folders.rs`: bounded Spam and Trash writes with per-thread
+  acknowledgements and a nullable primary-backed Mail row.
 - `src/loaders.rs`: DataLoader batching for thread metadata, mail projection,
-  and content, keyed by thread/message id.
+  and content, keyed by thread/message id. `src/loaders/thread_access.rs`:
+  the View check the three readers of one request share.
 - `src/user_query.rs` / `src/user_objects.rs`: viewer-scoped email settings
   (labels, links, sync status) separate from message content.
 
@@ -40,6 +43,26 @@ types, the `EmailThread` edge resolvers, and draft mutations.
 ## Checks
 
 - `cargo test -p graphql_email` (`SQLX_OFFLINE` unset).
+
+## Gotchas
+
+- The content loader's cost cap is per batch (`EmailContentLimits`): one
+  operation gets 20 threads and 100 messages, a streamed sync page 500 and
+  10,000.
+- The metadata and Mail projection loaders are `HashMapCache` loaders with the
+  cache off (`DataLoader::new` would have no cache at all). Only query-only
+  requests turn it on, so `graphql_soup` can prefetch a page's threads in one
+  batch: subscription data outlives a payload, and a mutation request may read
+  a thread before and after changing it.
+- Build one `EmailServiceEmailContentReader` per request and clone it into the
+  metadata, Mail projection and content loaders: its access loader merges the
+  threads they ask for at the same time into one
+  `generate_email_thread_view_access_receipts` call. Its dispatch threshold
+  (`THREAD_ACCESS_DISPATCH_KEYS`) stays above the largest Soup page
+  (`PAGE_THREADS`, the metadata and Mail projection loaders' batch size), so
+  a full page's readers share one check; raise them together. It keeps no
+  answers (subscription data outlives a payload) and its span records the
+  opaque `viewer_id`, never the email-bearing user id.
 
 ## Related
 

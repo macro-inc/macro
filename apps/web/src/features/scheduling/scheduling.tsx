@@ -6,41 +6,37 @@ import {
   useSplitPanelOrThrow,
 } from '@components/app/split-layout/layoutUtils';
 import { SplitPanel } from '@components/app/split-panel';
-import { toast } from '@core/component/Toast/Toast';
 import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserContext } from '@core/context/user';
+import { useAddInboxFlow } from '@core/email-link';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getDisplayName, macroIdToEmail, tryMacroId } from '@core/user';
-import { writeClipboardData } from '@core/util/dataTransfer';
-import { getWebOrigin } from '@core/util/webOrigin';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { useNavigate } from '@solidjs/router';
 import { type ParentProps, Suspense } from 'solid-js';
+import { copyBookingLink, schedulingLink } from './booking-link';
 import { bookingLinksSearch } from './booking-links-search';
 import { SchedulingProvider } from './context/scheduling-context';
 import { bookingLinkAgentSeed } from './core/booking-agent';
-import type { SchedulingProfile, SchedulingScope } from './core/types';
+import type { SchedulingScope } from './core/types';
 import { useBookingAccounts } from './queries/booking-accounts';
 import {
   createSchedulingSource,
   useManageBookingMutation,
+  usePersonalBookingProfile,
 } from './queries/source';
 import { BookingWorkspaceView } from './views/booking-workspace-view';
 
-export function schedulingLink(
-  profile: Pick<SchedulingProfile, 'id'>,
-  slug?: string
-) {
-  return `${getWebOrigin()}/app/book/${encodeURIComponent(profile.id)}${slug ? `/${encodeURIComponent(slug)}` : ''}`;
-}
-
-function SchedulingHost(props: ParentProps) {
+export function SchedulingHost(props: ParentProps) {
   const navigate = useNavigate();
   const manageBooking = useManageBookingMutation();
   const user = useUserContext();
   const team = useCurrentTeamQuery();
   const settings = useSettingsState();
   const bookingAccounts = useBookingAccounts();
+  const personal = usePersonalBookingProfile(() => user.userId() ?? '');
+  const startAddInbox = useAddInboxFlow();
   const currentTeam = () => (team.isSuccess ? team.data : undefined);
   const members = () => {
     const result = (currentTeam()?.members ?? []).map((member) => {
@@ -95,6 +91,12 @@ function SchedulingHost(props: ParentProps) {
         scopes,
         members,
         bookingAccounts,
+        canTakeBookings: personal.canTakeBookings,
+        connectCalendar: () =>
+          fireAndForget(
+            startAddInbox({ scopes: 'gmail_and_calendar' }),
+            'scheduling'
+          ),
         userId: () => user.userId() ?? '',
         createBookingLinkWithAgent: async (scope) => {
           const seed = bookingLinkAgentSeed(scope);
@@ -106,16 +108,8 @@ function SchedulingHost(props: ParentProps) {
         link: schedulingLink,
         openTeamSettings: () => settings.openSettings('Team'),
         copyLink: async (profile, slug) => {
-          if (
-            await writeClipboardData({
-              'text/plain': schedulingLink(profile, slug),
-            })
-          ) {
-            toast.success('Booking link copied');
-          } else {
-            toast.failure('Could not copy booking link');
+          if (!(await copyBookingLink(profile, slug)))
             throw new Error('Could not copy booking link');
-          }
         },
       }}
     >

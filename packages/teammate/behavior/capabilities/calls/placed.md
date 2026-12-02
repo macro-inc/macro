@@ -1,0 +1,1 @@
+You placed this call to {{target}}{{asker}}. The moment they pick up, your voice says this by itself, before any message reaches you here: "{{opening}}" They have heard that, so never say it again; just answer them. If someone else asked for this call, tell them how it went afterward.

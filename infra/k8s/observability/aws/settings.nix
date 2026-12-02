@@ -60,10 +60,22 @@ rec {
     name = "observability";
     # Newest version in EKS standard support; check before apply (README).
     version = "1.37";
+    # Managed node groups by name. To change the instance type, add a group,
+    # apply, drain the old group's nodes, then remove it and apply again:
+    # changing a group's type in place replaces the group, and every node
+    # with it, at once.
+    # Six spread over three zones: two in each, so a replica pinned to its
+    # zone's volume can move to the other node there, and room for the memory
+    # prod's busiest minute (57,500 spans a second) needs. With three, one
+    # ran out of memory at 45,000 (the cluster's README).
+    nodeGroups = {
+      observability-xlarge = {
+        instanceType = "m7g.xlarge";
+        count = 6;
+      };
+    };
     nodes = {
-      instanceType = "m7g.large";
       amiType = "AL2023_ARM_64_STANDARD";
-      count = 3;
       diskGiB = 40;
     };
     # Control-plane log groups are kept this long.
@@ -96,6 +108,10 @@ rec {
       namespace = "observability";
       name = "grafana";
     };
+    cloudwatchMetrics = {
+      namespace = "observability";
+      name = "cloudwatch-metrics";
+    };
     externalSecrets = {
       namespace = "external-secrets";
       name = "external-secrets";
@@ -126,9 +142,24 @@ rec {
   # Argo CD's repository deploy key).
   clusterSecretPrefix = "observability/k8s/";
 
+  # The CloudWatch Logs groups Grafana may run Logs Insights queries on, for
+  # alert rules on logs that reach only CloudWatch Logs (modules/pod-identity.nix).
+  grafanaLogGroups = {
+    region = "us-east-1";
+    # notification_retention_handler's (a Lambda), dev and prod.
+    names = [
+      "/aws/lambda/notification_retention_handler-dev"
+      "/aws/lambda/notification_retention_handler-prod"
+    ];
+  };
+
   grafanaDb = {
     identifier = "observability-grafana";
-    instanceClass = "db.t4g.micro";
+    # db.t4g.micro (1 GiB): over the 168 hours to 2026-11-30 11:00 UTC its
+    # hourly minimum FreeableMemory was 126–175 MiB and its hourly maximum
+    # SwapUsage 30–33 MiB, with CPU at most 10% and 16 connections; Grafana
+    # keeps state there for about 900 alert instances. 2 GiB here.
+    instanceClass = "db.t4g.small";
     engineVersion = "17";
     storageGiB = 20;
     name = "grafana";
@@ -196,4 +227,25 @@ rec {
   };
 
   alarms.target5xxPer5Min = 25;
+
+  # CloudWatch Logs to Loki (modules/firehose.nix): an Amazon Data Firehose
+  # stream in production's region that log groups' subscription filters send to.
+  # It posts batches to the edge (../cluster, modules/ingest-firehose.alloy)
+  # with the OTLP token as its access key, read from `secret`, whose value is
+  # set by hand (README "Secrets"). Delivery that fails for `retrySeconds`
+  # goes to `failedBucket`, kept `failedDays`.
+  firehose = {
+    region = "us-east-1";
+    stream = "observability-cloudwatch-logs";
+    secret = "observability/firehose-access-key";
+    failedBucket = "macro-observability-k8s-firehose-failed";
+    failedDays = 14;
+    url = "https://${hosts.otlp.hostname}/awsfirehose/api/v1/push";
+    # Posts at least every minute, as Datadog's stream does. 1 MiB of records
+    # is about 1 MiB gzipped on the wire, far under the edge's 8 MiB.
+    bufferMiB = 1;
+    bufferSeconds = 60;
+    retrySeconds = 300;
+    errorLogDays = 14;
+  };
 }

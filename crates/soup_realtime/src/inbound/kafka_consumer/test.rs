@@ -1,3 +1,4 @@
+mod agent_session_events;
 mod channel_events;
 mod folder_events;
 mod pull_requests;
@@ -6,7 +7,10 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use call::domain::events::{CallRecordImportedMetadata, CallRecordSummarizedMetadata};
+use call::domain::events::{
+    CallListViewersUpdatedMetadata, CallRecordImportedMetadata, CallRecordSummarizedMetadata,
+    CallRecordingReadyMetadata,
+};
 use channels::domain::broker_events::{
     ChannelDeletedMetadata, ChannelParticipantRemovedMetadata, ChannelUpdatedMetadata,
 };
@@ -86,6 +90,7 @@ fn updated_event() -> Event<DocumentTopicEvent> {
         project_id: None,
         file_type: None,
         share_permission_updated: false,
+        lost_access: Vec::new(),
     }))
 }
 
@@ -143,6 +148,7 @@ fn subscribes_to_all_existing_soup_source_topics() {
             "macro.initiatives",
             "macro.calls",
             "macro.time_entries",
+            "macro.agent_session_lifecycle",
         ]
     );
 }
@@ -266,6 +272,7 @@ fn moving_a_document_out_of_a_project_updates_the_previous_project() {
         project_id: None,
         file_type: None,
         share_permission_updated: false,
+        lost_access: Vec::new(),
     });
 
     let patches = patches_from_document_event(&event);
@@ -273,6 +280,65 @@ fn moving_a_document_out_of_a_project_updates_the_previous_project() {
     assert!(matches!(patches[1].patch, Patch::Updated(_)));
     assert_eq!(patch_entity(&patches[1]).entity_type, EntityType::Project);
     assert_eq!(patch_entity(&patches[1]).entity_id, previous_project_id);
+}
+
+#[test]
+fn unsharing_a_document_removes_it_for_the_viewers_left_out() {
+    let left_out = vec![
+        MacroUserIdStr::try_from("macro|viewer@example.com".to_string()).expect("valid user id"),
+    ];
+    let event = DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        appearance_change: None,
+        document_id: DOCUMENT_ID.to_string(),
+        owner: Owner::User(user()),
+        actor_user_id: None,
+        actor: None,
+        on_behalf_of: None,
+        document_name: None,
+        previous_project_id: None,
+        project_id: None,
+        file_type: None,
+        share_permission_updated: true,
+        lost_access: left_out.clone(),
+    });
+
+    let document = EntityType::Document.with_entity_string(DOCUMENT_ID.to_string());
+    assert_eq!(
+        patches_from_document_event(&event),
+        vec![
+            SoupRealtimePatch::for_entity(Patch::Updated(document.clone())),
+            SoupRealtimePatch::only_for_former_accessors(Patch::Deleted(document), left_out),
+        ]
+    );
+}
+
+#[test]
+fn a_document_update_from_before_lost_access_existed_names_no_one() {
+    let mut encoded = serde_json::to_value(DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+        appearance_change: None,
+        document_id: DOCUMENT_ID.to_string(),
+        owner: Owner::User(user()),
+        actor_user_id: None,
+        actor: None,
+        on_behalf_of: None,
+        document_name: None,
+        previous_project_id: None,
+        project_id: None,
+        file_type: None,
+        share_permission_updated: true,
+        lost_access: Vec::new(),
+    }))
+    .unwrap();
+    assert!(
+        encoded["metadata"].get("lost_access").is_none(),
+        "empty is omitted"
+    );
+    encoded["metadata"]
+        .as_object_mut()
+        .unwrap()
+        .remove("lost_access");
+    let event: DocumentTopicEvent = serde_json::from_value(encoded).unwrap();
+    assert_eq!(patches_from_document_event(&event).len(), 1);
 }
 
 #[test]
@@ -808,7 +874,7 @@ fn removed_participants_lose_a_private_channel_and_keep_a_team_or_public_one() {
             patches,
             vec![
                 SoupRealtimePatch::for_entity(Patch::Updated(channel.clone())),
-                SoupRealtimePatch::only_for_former_members(for_removed, removed.clone()),
+                SoupRealtimePatch::only_for_former_accessors(for_removed, removed.clone()),
             ],
             "{channel_type:?}"
         );
@@ -1206,11 +1272,13 @@ fn initiative_lifecycle_and_properties_refresh_the_soup_entity() {
             initiative_id: id,
             attribution: None,
             occurred_at: Utc::now(),
+            lost_access: Vec::new(),
         }),
         InitiativeTopicEvent::Updated(InitiativeChange {
             initiative_id: id,
             attribution: None,
             occurred_at: Utc::now(),
+            lost_access: Vec::new(),
         }),
     ] {
         assert_eq!(
@@ -1226,6 +1294,52 @@ fn initiative_lifecycle_and_properties_refresh_the_soup_entity() {
         patches_from_initiative_event(&InitiativeTopicEvent::Purged { initiative_id: id }),
         vec![delete(EntityType::Initiative, id)]
     );
+}
+
+#[test]
+fn an_initiative_update_that_ended_access_removes_it_for_those_left_out() {
+    use initiative::domain::{events::InitiativeChange, models::InitiativeId};
+
+    let id = InitiativeId::from_uuid(Uuid::from_u128(42));
+    let removed = vec![
+        MacroUserIdStr::try_from("macro|removed@example.com".to_string()).expect("valid user id"),
+    ];
+    let event = InitiativeTopicEvent::Updated(InitiativeChange {
+        initiative_id: id,
+        attribution: None,
+        occurred_at: Utc::now(),
+        lost_access: removed.clone(),
+    });
+
+    assert_eq!(
+        patches_from_initiative_event(&event),
+        vec![
+            update(EntityType::Initiative, id),
+            SoupRealtimePatch::only_for_former_accessors(
+                Patch::Deleted(entity(EntityType::Initiative, id)),
+                removed,
+            ),
+        ]
+    );
+}
+
+#[test]
+fn an_initiative_update_from_before_lost_access_existed_still_decodes() {
+    let id = Uuid::from_u128(42);
+    let event: InitiativeTopicEvent = serde_json::from_value(serde_json::json!({
+        "event_type": "initiative.updated",
+        "metadata": {
+            "initiative_id": id,
+            "attribution": null,
+            "occurred_at": "2026-12-01T00:00:00Z",
+        },
+    }))
+    .unwrap();
+    let InitiativeTopicEvent::Updated(change) = &event else {
+        panic!("an update");
+    };
+    assert!(change.lost_access.is_empty());
+    assert_eq!(patches_from_initiative_event(&event).len(), 1);
 }
 
 #[test]
@@ -1282,7 +1396,7 @@ impl PullRequestSessions for NoPullRequestSessions {
 }
 
 #[test]
-fn imported_call_records_update_soup_and_native_call_events_are_ignored() {
+fn call_records_update_soup_and_recording_ready_does_not() {
     let call_id = Uuid::now_v7();
     let imported = CallTopicEvent::RecordImported(CallRecordImportedMetadata {
         call_id,
@@ -1300,4 +1414,40 @@ fn imported_call_records_update_soup_and_native_call_events_are_ignored() {
         ai_name_generated: false,
     });
     assert!(patches_from_call_event(&summarized).is_empty());
+
+    let recording = CallTopicEvent::RecordingReady(CallRecordingReadyMetadata {
+        call_id,
+        channel_id: None,
+    });
+    assert!(patches_from_call_event(&recording).is_empty());
+}
+
+#[test]
+fn attendance_and_deletion_use_explicit_call_viewers() {
+    let call_id = Uuid::now_v7();
+    let attendance = CallTopicEvent::ListViewersUpdated(CallListViewersUpdatedMetadata {
+        call_id,
+        change: CallListChange::Updated,
+        viewers: vec![user()],
+    });
+    assert_eq!(
+        patches_from_call_event(&attendance),
+        vec![SoupRealtimePatch::only_for(
+            Patch::Updated(entity(EntityType::Call, call_id)),
+            vec![user()]
+        ),]
+    );
+
+    let deleted = CallTopicEvent::ListViewersUpdated(CallListViewersUpdatedMetadata {
+        call_id,
+        change: CallListChange::Deleted,
+        viewers: vec![user()],
+    });
+    assert_eq!(
+        patches_from_call_event(&deleted),
+        vec![SoupRealtimePatch::only_for(
+            Patch::Deleted(entity(EntityType::Call, call_id)),
+            vec![user()]
+        ),]
+    );
 }

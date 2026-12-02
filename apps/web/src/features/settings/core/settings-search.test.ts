@@ -100,6 +100,17 @@ describe('individual settings search', () => {
       })[0]
     ).toMatchObject({ tab: 'Notifications' });
   });
+  it('lists WhatsApp on mobile only while linked WhatsApp is on', () => {
+    const whatsappOnMobile = (whatsappLinked?: boolean) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'whatsapp mobile', {
+        whatsappLinked,
+      }).filter((result) => result.title === 'WhatsApp on mobile');
+
+    expect(whatsappOnMobile(true)).toMatchObject([
+      { tab: 'Notifications', target: 'whatsapp-on-mobile' },
+    ]);
+    expect(whatsappOnMobile(false)).toEqual([]);
+  });
   it('finds the team members page for inviting people', () => {
     for (const query of ['invite', 'members', 'team members', 'teammates']) {
       expect(search(query)[0]).toMatchObject({

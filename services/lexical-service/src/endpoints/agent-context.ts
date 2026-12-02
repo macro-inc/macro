@@ -211,6 +211,7 @@ const taskSnapshot = z.object({
   markdown: z.string(),
   status: z.string().optional(),
   priority: z.string().optional(),
+  start: z.string().optional(),
   due: z.string().optional(),
   assignees: z.array(triggerPerson).optional(),
   project: projectRef.optional(),
@@ -285,7 +286,14 @@ const routineEvent = z.discriminatedUnion('event', [
   }),
   z.object({ event: z.literal('task_priority_changed'), task: taskSnapshot }),
   z.object({ event: z.literal('task_property_changed'), task: taskSnapshot }),
+  z.object({ event: z.literal('task_due'), task: taskSnapshot }),
+  z.object({ event: z.literal('task_starting'), task: taskSnapshot }),
   z.object({ event: z.literal('email_received'), email: emailSnapshot }),
+  z.object({
+    event: z.literal('email_labeled'),
+    email: emailSnapshot,
+    labels: z.array(z.string()),
+  }),
   z.object({
     event: z.literal('channel_created'),
     id: z.string().min(1),

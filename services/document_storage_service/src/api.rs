@@ -31,7 +31,7 @@ mod middleware;
 mod annotations;
 mod documents;
 mod folders_query;
-mod graphql_soup;
+pub(crate) mod graphql_soup;
 mod health;
 mod history;
 mod instructions;
@@ -487,6 +487,9 @@ fn api_router(state: ApiContext) -> Router {
                 )
                 .merge(crm::inbound::pipeline_workflows::router(
                     state.pipeline_workflow_state.clone(),
+                ))
+                .merge(crm::inbound::record_merge::router(
+                    state.merge_state.clone(),
                 )),
         )
         .merge(

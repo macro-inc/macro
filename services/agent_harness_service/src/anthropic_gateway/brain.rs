@@ -61,9 +61,11 @@ pub(crate) const HOLD_BOUND: std::time::Duration = std::time::Duration::from_sec
 /// What a held brain is told to wait before retrying.
 pub(crate) const HELD_RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Holds every `/brain/*` request of an agent whose computer a person
-/// drives: wraps the one authenticator all brain routes share, so a new
-/// route built on it is held too. Keyed by the agent's user id.
+/// Holds the `/brain/*` requests that drive an agent's computer (CAPTCHA
+/// solving and its model) while a person drives it: wraps the authenticator
+/// those routes use. Replies, calls and the rest of the agent keep running;
+/// its runtime refuses computer use meanwhile (`guest_files.rs`). Keyed by
+/// the agent's user id.
 /// A shutdown answers held requests at once, with the same `Retry-After`:
 /// a deploy stops sooner than the hold's bound.
 pub(crate) struct HeldBrains {
@@ -202,15 +204,21 @@ impl BrainRefusal {
 }
 
 impl BrainAccess {
-    /// The agent behind the bearer key. The authenticator is the shared one
-    /// (wrapped by [`HeldBrains`]), so a take-over holds these routes too.
+    /// The agent behind the bearer key. These routes drive the computer: the
+    /// authenticator is wrapped by [`HeldBrains`], so a take-over holds them.
     pub(crate) async fn authorize(&self, headers: &HeaderMap) -> Result<BrainCaller, BrainRefusal> {
         let bearer = headers
             .typed_get::<Authorization<Bearer>>()
             .ok_or(BrainRefusal::Unauthenticated)?;
+        self.authorize_key(bearer.token()).await
+    }
+
+    /// The agent `key` belongs to, checked as [`Self::authorize`] checks a
+    /// bearer key.
+    pub(crate) async fn authorize_key(&self, key: &str) -> Result<BrainCaller, BrainRefusal> {
         let brain = self
             .brains
-            .authenticate(bearer.token())
+            .authenticate(key)
             .await
             .map_err(|error| match error {
                 BrainLookupError::Held { retry_after } => BrainRefusal::Held { retry_after },

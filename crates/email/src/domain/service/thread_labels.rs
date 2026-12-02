@@ -24,6 +24,8 @@ struct StagedThreadLabels {
     all_ids: Vec<Uuid>,
     /// Messages that gain or lose the label; only these go to Gmail or revert.
     changed_ids: Vec<Uuid>,
+    /// Whether the thread gained a label someone made.
+    gained: bool,
 }
 
 impl StagedThreadLabels {
@@ -147,7 +149,11 @@ where
         }
         let (provider_id, value) = match &action {
             MailboxAction::Flagged(value) => (system_labels::STARRED, *value),
-            MailboxAction::Trashed(value) => (system_labels::TRASH, *value),
+            MailboxAction::Trashed(value) => {
+                return self
+                    .set_gmail_thread_trash(&link, thread_id, actor, *value)
+                    .await;
+            }
             MailboxAction::Junk(value) => {
                 return self
                     .set_gmail_thread_junk(&link, thread_id, actor, *value)
@@ -214,6 +220,56 @@ where
         }
         Ok(self
             .update_thread_labels_with_actor(link, thread_id, spam.id, false, Some(actor))
+            .await?
+            .successful_ids
+            .len())
+    }
+
+    /// Trash and Restore for a Gmail thread. Gmail takes mail out of the inbox
+    /// as it gains TRASH, so Trash files the thread under Trash and then takes
+    /// it out of the inbox, as Report spam does, which keeps Macro's copy in
+    /// step before Gmail's sync arrives; Restore puts received mail back in
+    /// the inbox before TRASH comes off, as Not spam does, and the user's own
+    /// sent mail only leaves Trash. Taking TRASH away alone would leave
+    /// restored mail archived. The number of messages the TRASH write covers.
+    #[tracing::instrument(err, skip_all, fields(link_id = %link.id, %thread_id, trashed = trashed))]
+    async fn set_gmail_thread_trash(
+        &self,
+        link: &Link,
+        thread_id: Uuid,
+        actor: macro_user_id::user_id::MacroUserIdStr<'static>,
+        trashed: bool,
+    ) -> Result<usize, EmailErr> {
+        let trash = self
+            .link_label_by_provider_id(link.id, system_labels::TRASH)
+            .await?;
+        let messages = self
+            .email_repo
+            .mailbox_action_messages(link.id, thread_id)
+            .await
+            .map_err(|e| EmailErr::RepoErr(anyhow::Error::from(e)))?;
+        let present = || messages.iter().filter(|message| message.is_present);
+        if trashed {
+            let filed = self
+                .update_thread_labels_with_actor(
+                    link,
+                    thread_id,
+                    trash.id,
+                    true,
+                    Some(actor.clone()),
+                )
+                .await?;
+            if present().any(|message| message.in_inbox) {
+                self.set_thread_inbox(link, thread_id, actor, false).await?;
+            }
+            return Ok(filed.successful_ids.len());
+        }
+        if present().any(|message| message.in_trash && !message.is_draft && !message.is_sent) {
+            self.set_thread_inbox(link, thread_id, actor.clone(), true)
+                .await?;
+        }
+        Ok(self
+            .update_thread_labels_with_actor(link, thread_id, trash.id, false, Some(actor))
             .await?
             .successful_ids
             .len())
@@ -693,6 +749,7 @@ where
             all_ids: staged.messages.iter().map(|m| m.db_id).collect(),
             messages: staged.messages,
             changed_ids: staged.changed_ids,
+            gained: staged.thread_gained,
         })
     }
 
@@ -794,6 +851,7 @@ where
                 thread.thread_id,
                 &label,
                 add,
+                thread.gained,
                 &cancelled_send_ids,
                 actor.clone(),
             );
@@ -842,13 +900,19 @@ where
     /// macro.email event for that label (see
     /// [`EmailMacroEvent::thread_label_change`]). Scheduled sends cancelled
     /// by trashing publish `message_send_cancelled`. Actor is not tracked on
-    /// this path — the inbox owner is on `link`.
+    /// this path — the inbox owner is on `link`. `gained` says the thread
+    /// didn't have the label before.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the parts of one published change"
+    )]
     fn publish_thread_label_events(
         &self,
         link: &Link,
         thread_id: Uuid,
         label: &LinkLabel,
         add: bool,
+        gained: bool,
         cancelled_send_ids: &[Uuid],
         actor: Option<macro_user_id::user_id::MacroUserIdStr<'static>>,
     ) {
@@ -865,6 +929,9 @@ where
             add,
             EmailEventOrigin::UserAction,
         );
+        let gained_ids = if gained { vec![label.id] } else { Vec::new() };
+        let event =
+            event.with_labels_gained(None, gained_ids, agent_correlation::context::by_program());
 
         self.publish_email_event(&event);
 

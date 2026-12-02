@@ -3,11 +3,12 @@
 
 use chrono::{DateTime, Utc};
 use macro_uuid::Uuid;
-use model_entity::EntityType;
+use model_entity::{EntityAppearance, EntityType};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::run::{RunState, RunStateName};
+use super::topic::{Topic, TopicChange, TopicName};
 
 #[cfg(test)]
 mod test;
@@ -34,6 +35,12 @@ pub struct Suggestion {
     pub state: SuggestionState,
     /// Why it was resolved; only on resolved suggestions.
     pub state_reason: Option<String>,
+    /// The topic it belongs to, if any; never on a routine suggestion.
+    pub topic: Option<TopicName>,
+    /// Its icon and colour: what its generation session picked, or in the
+    /// feed a routine suggestion's drafted routine's. Absent, the app shows
+    /// its kind's.
+    pub appearance: Option<EntityAppearance>,
     /// The items it is about.
     pub about: Vec<Target>,
     /// What acting on it produced.
@@ -285,6 +292,10 @@ pub struct RoutineText {
     pub sentence: Vec<RoutineSentencePart>,
     /// When it runs, e.g. "Fridays at 9:00 AM" or "New email received".
     pub when: String,
+    /// The drafted routine's icon and colour, which the feed shows as its
+    /// suggestion's [`Suggestion::appearance`].
+    #[serde(skip)]
+    pub appearance: Option<EntityAppearance>,
 }
 
 /// A part of a routine's sentence.
@@ -530,6 +541,10 @@ pub struct SuggestionFeed {
     /// out when the feed was read with a `limit`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub done: Option<Vec<Suggestion>>,
+    /// The topics the open suggestions belong to, in the order they first
+    /// appear among them; left out when the feed was read with a `limit`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub topics: Option<Vec<Topic>>,
     /// How many suggestions the whole feed holds of each status, whatever the
     /// `limit`.
     pub counts: FeedCounts,
@@ -575,6 +590,11 @@ pub struct SuggestionsReview {
     /// Open suggestions first, best first, then closed ones newest first. A
     /// dismissed suggestion's `stateChangedAt` is when the person dismissed it.
     pub suggestions: Vec<Suggestion>,
+    /// The topics those suggestions belong to, in the order they first
+    /// appear, each with how many of its suggestions are open. Absent from a
+    /// server that has none.
+    #[schema(required = false)]
+    pub topics: Vec<Topic>,
     /// Open suggestions the person has, and the most they may have.
     pub open: u32,
     /// The most open suggestions a person may have.
@@ -601,6 +621,17 @@ pub struct NewSuggestion {
     /// The feed's filters it shows under.
     #[serde(default)]
     pub categories: Vec<Category>,
+    /// The key of the topic it belongs to, named with
+    /// `macro.suggestions.nameTopic` first, or null for none; left out, a
+    /// suggestion that exists keeps the one it has.
+    #[serde(default)]
+    #[schema(value_type = Option<String>)]
+    pub topic: TopicChange,
+    /// Its icon and colour: a Macro icon (`{ kind: 'macro', name }`) and a
+    /// palette colour. Left out, a suggestion that exists keeps the one it
+    /// has.
+    #[serde(default)]
+    pub appearance: Option<EntityAppearance>,
     /// The items it is about.
     #[serde(default)]
     pub about: Vec<Target>,
@@ -638,6 +669,13 @@ pub struct RewriteSuggestion {
     /// New categories.
     #[serde(default)]
     pub categories: Option<Vec<Category>>,
+    /// The key of the topic it now belongs to, or null for none.
+    #[serde(default)]
+    #[schema(value_type = Option<String>)]
+    pub topic: TopicChange,
+    /// A new icon and colour.
+    #[serde(default)]
+    pub appearance: Option<EntityAppearance>,
     /// New items it is about.
     #[serde(default)]
     pub about: Option<Vec<Target>>,
@@ -731,6 +769,11 @@ pub struct SuggestionContent {
     pub importance: u8,
     /// See [`Suggestion::categories`].
     pub categories: Vec<Category>,
+    /// The key of its [`Suggestion::topic`].
+    pub topic: Option<String>,
+    /// See [`Suggestion::appearance`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub appearance: Option<EntityAppearance>,
     /// See [`Suggestion::about`].
     pub about: Vec<Target>,
     /// A prompt suggestion's prompt.
@@ -752,6 +795,8 @@ impl SuggestionContent {
             summary: suggestion.summary.clone(),
             importance: suggestion.importance,
             categories: suggestion.categories.clone(),
+            topic: suggestion.topic.as_ref().map(|topic| topic.key.clone()),
+            appearance: suggestion.appearance.clone(),
             about: suggestion.about.clone(),
             prompt: match &suggestion.kind {
                 SuggestionKind::Prompt { prompt, .. } => Some(prompt.clone()),

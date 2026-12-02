@@ -42,6 +42,11 @@ export function ScreenStage(props: {
    */
   ownsKeyboard: boolean;
   /**
+   * Nobody drives and this viewer may take over: keys typed at the picture
+   * ask to (`onWatcherInput`), so it takes the keyboard too.
+   */
+  offersTakeOver: boolean;
+  /**
    * Counts the person's own Take over clicks here: the drive that follows
    * one gets the keyboard (`focusOnTakeOver`), since the button that had
    * focus is gone by then.
@@ -153,10 +158,13 @@ export function ScreenStage(props: {
       <textarea
         ref={keyboardField}
         aria-label={props.keyboardLabel}
-        tabIndex={props.ownsKeyboard ? 0 : -1}
+        tabIndex={props.ownsKeyboard || props.offersTakeOver ? 0 : -1}
         // While driving every key belongs to the remote computer: the app's
         // hotkeys stand down (core/hotkey) and nothing bubbles past here.
-        data-owns-keyboard={props.ownsKeyboard ? '' : undefined}
+        // Offered the drive, a key typed here asks to take over instead.
+        data-owns-keyboard={
+          props.ownsKeyboard || props.offersTakeOver ? '' : undefined
+        }
         autocomplete="off"
         inputmode="none"
         autocapitalize="off"

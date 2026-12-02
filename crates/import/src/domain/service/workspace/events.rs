@@ -18,10 +18,13 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::super::ImportServiceImpl;
-use super::super::notion_workspace::{confirmed_import_ids, notice_import_ids, report};
+use super::super::hubspot_workspace::withdraw_kept_companies;
+use super::super::notion_workspace::{
+    add_plan_warnings, confirmed_import_ids, notice_import_ids, report,
+};
 use crate::domain::models::{
-    ImportSource, ImportStatus, NotionImportReport, NotionReportItem, ReviewedRun, RunStatus,
-    WrittenKind,
+    ImportSource, ImportStatus, NotionImportReport, NotionReportItem, ReviewedRun, RunErrorKind,
+    RunStatus, WrittenKind, explain_failure,
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, ImportRepo, NotionPlanRepo, NotionRunRepo, Result,
@@ -47,6 +50,7 @@ where
         user: &MacroUserIdStr<'static>,
         to: RunStatus,
         error: Option<&str>,
+        error_kind: Option<RunErrorKind>,
     ) -> Result<bool> {
         // Read before the run moves: once it has, the rows still claimed go
         // back to staged and no longer say they were part of this write.
@@ -60,9 +64,10 @@ where
                 &[RunStatus::Importing, RunStatus::Dismissed],
                 to,
                 error,
+                error_kind,
                 |run| {
                     let review = run.review?;
-                    let settlement = settlement(source, &report, root_folder, run)?;
+                    let settlement = settlement(source, &report, root_folder, run, error_kind)?;
                     produce(ProduceNotification {
                         session_id: review.session_id,
                         subject_id: review.review_id.to_string(),
@@ -86,12 +91,13 @@ where
         user: &MacroUserIdStr<'static>,
         to: RunStatus,
         error: Option<&str>,
+        error_kind: Option<RunErrorKind>,
     ) -> Result<bool> {
         let report = self.current_report(user).await?;
         let source = self.workspace_source;
         let moved = self
             .repo
-            .transition_reviewed_run(user, &[RunStatus::Running], to, error, |run| {
+            .transition_reviewed_run(user, &[RunStatus::Running], to, error, error_kind, |run| {
                 let review = run.review?;
                 if run.status != RunStatus::Ready {
                     return None;
@@ -135,6 +141,12 @@ where
         let ids = notice_import_ids(run.as_ref(), &rows);
         let notices = self.repo.task_notice_counts(user, &ids).await?;
         let mut report = report(run.as_ref(), &rows, &notices)?;
+        add_plan_warnings(
+            &mut report,
+            run.as_ref()
+                .map(|run| run.plan_warnings.clone())
+                .unwrap_or_default(),
+        );
         if self.workspace_source == ImportSource::Notion
             && let Some(writes) = self
                 .confirmed_report_writes(run.as_ref(), user, &rows, settling_write)
@@ -151,7 +163,7 @@ where
             report.confirmed = Some(writes);
         }
         report.on_team = self.repo.user_team_id(user).await?.is_some();
-        if let Some(hubspot) = report.hubspot.as_mut() {
+        if let Some(crm) = report.hubspot.as_mut().or(report.attio.as_mut()) {
             // A record this import created carries its CRM marker; one it
             // matched by natural key or linked from a teammate does not.
             let imported: Vec<Uuid> = rows
@@ -164,16 +176,23 @@ where
                 })
                 .map(|row| row.id)
                 .collect();
-            let created = self
+            let created: std::collections::HashSet<Uuid> = self
                 .repo
                 .written(user, &imported)
                 .await?
                 .into_iter()
                 .filter(|object| object.kind == WrittenKind::CrmRecord)
-                .count();
-            hubspot.created = u32::try_from(created).unwrap_or(u32::MAX);
-            hubspot.linked =
-                u32::try_from(imported.len().saturating_sub(created)).unwrap_or(u32::MAX);
+                .map(|object| object.import_id)
+                .collect();
+            crm.created = u32::try_from(created.len()).unwrap_or(u32::MAX);
+            crm.linked =
+                u32::try_from(imported.len().saturating_sub(created.len())).unwrap_or(u32::MAX);
+            withdraw_kept_companies(
+                crm,
+                report.review_id,
+                rows.iter().filter(|row| row.user_id == user.as_ref()),
+                &created,
+            );
         }
         Ok(report)
     }
@@ -215,7 +234,10 @@ fn workspace(source: ImportSource) -> Option<ImportWorkspace> {
         ImportSource::Notion => Some(ImportWorkspace::Notion),
         ImportSource::Linear => Some(ImportWorkspace::Linear),
         ImportSource::Jira => Some(ImportWorkspace::Jira),
+        ImportSource::Asana => Some(ImportWorkspace::Asana),
         ImportSource::Hubspot => Some(ImportWorkspace::Hubspot),
+        ImportSource::Attio => Some(ImportWorkspace::Attio),
+        ImportSource::Clickup => Some(ImportWorkspace::Clickup),
         ImportSource::Slack => None,
     }
 }
@@ -238,6 +260,7 @@ fn settlement(
     report: &NotionImportReport,
     root_folder: Option<Uuid>,
     run: &ReviewedRun,
+    error_kind: Option<RunErrorKind>,
 ) -> Option<ImportSettlement> {
     let outcome = match run.status {
         RunStatus::Completed => ImportOutcome::Completed,
@@ -254,7 +277,15 @@ fn settlement(
         warnings: report.warnings.clone(),
         source: workspace(source)?,
         outcome,
-        error: run.error.as_deref().map(bounded),
+        // A failed write says why from its kind; a cancelled or partial one
+        // keeps Macro's own sentence. Never the importer's raw error.
+        error: match run.status {
+            RunStatus::Failed => Some(bounded(&explain_failure(error_kind, source))),
+            _ => run.error.as_deref().map(bounded),
+        },
+        error_kind: (run.status == RunStatus::Failed)
+            .then_some(error_kind)
+            .flatten(),
         imported: report.imported,
         planned: report.copy + report.tasks,
         documents: report.documents,

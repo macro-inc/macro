@@ -46,7 +46,10 @@ export function useTaskTimerTool(
       if (timingThis()) state.actions.stop();
       else state.actions.start(taskId());
     },
-    condition: () => live() !== undefined,
+    condition: () => {
+      const state = live();
+      return state !== undefined && (timingThis() || !state.timer.pending());
+    },
     get disabledReason() {
       return live()?.timer.offline()
         ? t('timeTracking.timerOffline')
