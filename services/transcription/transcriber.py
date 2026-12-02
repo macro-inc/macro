@@ -19,6 +19,7 @@ from livekit.agents import (
     JobContext,
     JobProcess,
     StopResponse,
+    UserStateChangedEvent,
     cli,
     inference,
     llm,
@@ -167,9 +168,10 @@ class Transcriber(Agent):
                 "assemblyai/assemblyai-stt-3-7-realtime-agent",
                 extra_kwargs={
                     # ms of silence before the model must end a turn, even
-                    # without terminal punctuation. Left unset, short pauses
-                    # end turns, which splits hesitant speakers mid-sentence
-                    # and costs accuracy; 1000 is AssemblyAI's API default.
+                    # without terminal punctuation. Through LiveKit this
+                    # model's default is shorter than AssemblyAI's API
+                    # default of 1000, so short pauses end turns and split
+                    # hesitant speakers mid-sentence.
                     "max_turn_silence": 1000,
                 },
             ),
@@ -197,10 +199,19 @@ class Transcriber(Agent):
         self._stream_t0_wall: datetime | None = None
         # Min/max STT-stream-relative word offsets (seconds) seen
         # across FINALs within the current turn. Combined with
-        # `_stream_t0_wall` these give started_at/ended_at without baking
-        # in FINAL-delivery lag.
+        # `_stream_t0_wall` these give ended_at without baking in
+        # FINAL-delivery lag. The model's word times are not alignments:
+        # a turn's first word starts where the previous turn ended (0.0 for
+        # the first), so the start is corrected with VAD speech onsets.
         self._pending_first_word_offset: float | None = None
         self._pending_last_word_offset: float | None = None
+        # Wall-clock instants Silero VAD heard this participant start
+        # speaking, oldest first, and the end of the last posted turn. A
+        # turn starts at its first onset after the previous turn ended.
+        # Onsets are kept past a turn's completion because the next turn's
+        # onset can arrive before the previous turn's callback runs.
+        self._speech_onsets: deque[datetime] = deque(maxlen=64)
+        self._prev_turn_ended_at: datetime | None = None
         # Resemblyzer turn-level clustering is the source of
         # diarizedSpeakerId. A turn too short or noisy to embed reuses the
         # previous turn's id: on one participant's track it is most likely
@@ -211,6 +222,37 @@ class Transcriber(Agent):
             participant_identity=participant_identity,
         )
         self._last_diarized_speaker_id: str | None = None
+
+    async def on_enter(self) -> None:
+        self.session.on("user_state_changed", self._on_user_state_changed)
+
+    def _on_user_state_changed(self, ev: UserStateChangedEvent) -> None:
+        # For "speaking", created_at is VAD's speech start, back-dated by
+        # the speech it needed to detect it.
+        if ev.new_state == "speaking":
+            self._speech_onsets.append(
+                datetime.fromtimestamp(ev.created_at, timezone.utc)
+            )
+
+    def _take_speech_onset(self, ended_at: datetime) -> datetime | None:
+        """Return the first onset in (previous turn end, ended_at].
+
+        Drops onsets up to ended_at and records ended_at as the previous
+        turn end, leaving later onsets for the next turn.
+        """
+        lower_bound = self._prev_turn_ended_at
+        onset = min(
+            (
+                o
+                for o in self._speech_onsets
+                if (lower_bound is None or o > lower_bound) and o <= ended_at
+            ),
+            default=None,
+        )
+        while self._speech_onsets and self._speech_onsets[0] <= ended_at:
+            self._speech_onsets.popleft()
+        self._prev_turn_ended_at = ended_at
+        return onset
 
     def _resolve_embedding_diarized_speaker_id(
         self, embedding: list[float] | None
@@ -384,6 +426,10 @@ class Transcriber(Agent):
             else:
                 started_at = now
                 ended_at = now
+
+            onset = self._take_speech_onset(ended_at)
+            if onset is not None:
+                started_at = min(max(started_at, onset), ended_at)
 
             extra = new_message.extra if isinstance(new_message.extra, dict) else {}
             source_id = (
