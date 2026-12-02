@@ -6,6 +6,12 @@ Repository rules as Python scripts, one rule per file in `checks/python/`,
 with their tests in `tests/`, all run by `run.py`. How to add one:
 [README.md](README.md).
 
+| Rule | What it enforces |
+| --- | --- |
+| [`service_dir_names.py`](checks/python/service_dir_names.py) | Every directory directly under `services/` ends in `_service`. |
+| [`crate_layout.py`](checks/python/crate_layout.py) | Workspace members under `crates/` follow the group and family layout, with one client group at `crates/clients`. |
+| [`crate_hex_split.py`](checks/python/crate_hex_split.py) | Crate families have a split with inward dependencies and a re-export facade, or record a reason in `EXCLUSIONS`. |
+
 ## Checks
 
 - `just checks`
@@ -22,6 +28,11 @@ with their tests in `tests/`, all run by `run.py`. How to add one:
   then runs `cargo x workflows`.
 - Checks run from the repository root; use relative paths. Tests change into a
   temporary tree instead of reading the real one.
+- The crate rules read workspace membership from the root `Cargo.toml`, including
+  member globs and local path dependencies that join the workspace.
+- Add an unsplit family or a split family missing a side to `EXCLUSIONS` in
+  `crate_hex_split.py` with a reason from `REASONS`. Remove entries once they
+  stop applying.
 
 ## Related
 

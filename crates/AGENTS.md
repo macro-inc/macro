@@ -51,6 +51,15 @@ These stay at the top level:
   published install URLs. The daemon crate and canonical installers live
   under `agents/macrod/`.
 
+## Layout rule
+
+[`crate_layout.py`](../checks/checks/python/crate_layout.py) enforces
+`crates/<group>/<name>` and `crates/<group>/<name>/{core,inbound,outbound}`
+for workspace members. [`crate_hex_split.py`](../checks/checks/python/crate_hex_split.py)
+checks the split, inward dependencies, and re-export facades. Record unsplit
+families and absent sides in its `EXCLUSIONS` using a reason from `REASONS`.
+Run both with `just checks`.
+
 ## Recipes
 
 - New crate: put it in the group for its feature (dir = package = lib name,
