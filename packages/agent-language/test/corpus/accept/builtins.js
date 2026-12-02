@@ -1,0 +1,26 @@
+// Every B1 builtin, called directly; JSON.stringify's second argument the literal null.
+const obj = { a: 1, b: 2 };
+const text = JSON.stringify(obj);
+const pretty = JSON.stringify(obj, null, 2);
+const back = JSON.parse(text);
+const keys = Object.keys(back);
+const values = Object.values(back);
+const entries = Object.entries(back);
+const isArr = Array.isArray(keys);
+const lo = Math.min(1, 2);
+const hi = Math.max(1, 2);
+const fl = Math.floor(1.5);
+const ce = Math.ceil(1.5);
+const ro = Math.round(1.5);
+const ab = Math.abs(-1);
+const str = String(42);
+const num = Number("42");
+const bool = Boolean("");
+const now = Date.now();
+const when = new Date("2026-12-02T00:00:00Z");
+const iso = when.toISOString();
+const ms = when.getTime();
+const later = new Date(ms + 1000);
+const today = new Date();
+const both = await Promise.all([macro.tasks.summaries(), macro.documents.systemSkills()]);
+return { text, pretty, keys, values, entries, isArr, lo, hi, fl, ce, ro, ab, str, num, bool, now, iso, later: later.toISOString(), today: today.getTime(), both };

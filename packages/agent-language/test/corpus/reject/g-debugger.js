@@ -1,0 +1,2 @@
+// reject: G
+debugger;
