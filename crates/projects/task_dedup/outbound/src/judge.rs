@@ -6,8 +6,8 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::domain::models::JudgeResult;
-use crate::domain::ports::TaskDuplicateJudge;
+use task_dedup_core::models::JudgeResult;
+use task_dedup_core::ports::TaskDuplicateJudge;
 
 static DUPLICATE_JUDGE_SYSTEM_PROMPT: &str = r#"You judge whether two tasks are duplicates.
 

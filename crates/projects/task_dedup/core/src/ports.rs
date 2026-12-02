@@ -3,7 +3,7 @@
 //! Embedding, reranking, and vector storage are provided by the [`embedding`]
 //! crate's traits ([`EmbeddingModel`](embedding::EmbeddingModel),
 //! [`RerankModel`](embedding::RerankModel), [`VectorDb`](embedding::VectorDb)) and
-//! injected into [`TaskDedupService`](crate::domain::service::TaskDedupService) as
+//! injected into [`TaskDedupService`](crate::service::TaskDedupService) as
 //! generic type parameters. The ports defined here cover only the
 //! task-duplicate-specific concerns the embedding crate does not: judging,
 //! match-state persistence, and live notifications.

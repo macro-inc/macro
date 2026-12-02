@@ -20,58 +20,41 @@ path = "src/bin/expand_eval_corpus.rs"
 required-features = ["backfill"]
 
 [features]
-# Pulls in everything the `backfill_task_embeddings` binary needs. The library
-# itself does not require any of these, so default builds stay lean.
 backfill = [
   "dep:aws-sdk-secretsmanager",
   "dep:clap",
   "dep:macro_aws_config",
   "dep:secretsmanager_client",
   "dep:tokio",
-  "dep:macro_env_var"
+  "dep:macro_env_var",
 ]
-
 default = ["backfill"]
 
 [dependencies]
-genai_telemetry = { workspace = true }
-rootcause = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 agent_loop = { workspace = true }
 ai_usage = { workspace = true }
 anyhow = { workspace = true }
-async-trait = { workspace = true }
-connection_gateway_client = { workspace = true }
+aws-sdk-secretsmanager = { workspace = true, optional = true }
+clap = { workspace = true, optional = true }
 embedding = { workspace = true }
 futures = { workspace = true }
 lexical_client = { workspace = true }
-entity_kind = { workspace = true }
-reqwest = { workspace = true }
-serde = { workspace = true }
+lexical_service_url = { workspace = true }
+macro_aws_config = { workspace = true, optional = true }
+macro_env = { workspace = true }
+macro_env_var = { workspace = true, optional = true }
+secretsmanager_client = { workspace = true, optional = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
-system_properties = { workspace = true }
-thiserror = { workspace = true }
-tracing = { workspace = true }
-utoipa = { workspace = true }
-uuid = { workspace = true }
-
-# Optional — only compiled in for the `backfill` feature (the backfill binary).
-aws-sdk-secretsmanager = { workspace = true, optional = true }
-clap = { workspace = true, optional = true }
-macro_aws_config = { workspace = true, optional = true }
-secretsmanager_client = { workspace = true, optional = true }
-tokio = { workspace = true, features = [
-  "macros",
-  "rt-multi-thread",
-], optional = true }
-macro_env_var = { workspace = true, optional = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
-
-lexical_service_url = { workspace = true }
-macro_env = { workspace = true }
+task_dedup_core = { workspace = true, default-features = false }
+task_dedup_outbound = { workspace = true, default-features = false }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"], optional = true }
 
 [dev-dependencies]
+async-trait = { workspace = true }
 automod = { workspace = true }
 macro_db_migrator = { workspace = true }
 macro_env_var = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+uuid = { workspace = true }

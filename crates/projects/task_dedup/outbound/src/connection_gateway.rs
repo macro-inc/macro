@@ -7,7 +7,7 @@ use connection_gateway_client::client::ConnectionGatewayClient;
 use entity_kind::EntityType;
 use serde_json::json;
 
-use crate::domain::ports::TaskDedupNotifier;
+use task_dedup_core::ports::TaskDedupNotifier;
 
 const TASK_DUPLICATE_MATCHES_UPDATED_MESSAGE_TYPE: &str = "task_duplicate_matches_updated";
 

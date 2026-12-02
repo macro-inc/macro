@@ -19,9 +19,9 @@ use uuid::Uuid;
 
 use system_properties::{StatusOption, SystemPropertyKey};
 
-use crate::domain::models::{TaskDedupError, TaskDuplicate, TaskSearchParameters};
-use crate::domain::ports::TaskMatchRepo;
-use crate::domain::service::ordered_pair;
+use task_dedup_core::models::{TaskDedupError, TaskDuplicate, TaskSearchParameters};
+use task_dedup_core::ports::TaskMatchRepo;
+use task_dedup_core::service::ordered_pair;
 
 /// Status option ids for tasks excluded from every dedup surface: a finished or
 /// cancelled task is not an actionable duplicate, so it is neither retrieved as

@@ -23,6 +23,8 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`project/inbound`](project/inbound/AGENTS.md) (package `project_inbound`) | Part of `project`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`project/outbound`](project/outbound/AGENTS.md) (package `project_outbound`) | Part of `project`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`task_dedup`](task_dedup/AGENTS.md) | Part of the Projects/Tasks feature — detects duplicate tasks by embedding a task, searching a pgvector corpus, and judging candidate duplicates with an LLM. |
+| [`task_dedup/core`](task_dedup/core/AGENTS.md) (package `task_dedup_core`) | Part of `task_dedup`: the domain: models, ports and services. No I/O. |
+| [`task_dedup/outbound`](task_dedup/outbound/AGENTS.md) (package `task_dedup_outbound`) | Part of `task_dedup`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 
 ## Recipes
 

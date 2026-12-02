@@ -9,10 +9,10 @@ use sqlx::PgPool;
 
 use super::*;
 use crate::EmbeddingMarkdown;
-use crate::domain::models::NewTask;
-use crate::domain::ports::TaskDedupNotifier;
-use crate::domain::service::TaskDedupService;
-use crate::outbound::judge::LocalDuplicateJudge;
+use crate::judge::LocalDuplicateJudge;
+use task_dedup_core::models::NewTask;
+use task_dedup_core::ports::TaskDedupNotifier;
+use task_dedup_core::service::TaskDedupService;
 
 const OWNER: &str = "macro|user@example.com";
 const TEAM_ID: Uuid = uuid::uuid!("a0000000-0000-0000-0000-000000000001");
@@ -214,7 +214,7 @@ async fn set_task_status(pool: &PgPool, document_id: &str, status: StatusOption)
 async fn insert_match(pool: &PgPool, task_id: &str, duplicate_task_id: &str) -> Uuid {
     let id = Uuid::new_v4();
     let (task_id, duplicate_task_id) =
-        crate::domain::service::ordered_pair(task_id, duplicate_task_id);
+        task_dedup_core::service::ordered_pair(task_id, duplicate_task_id);
     sqlx::query!(
         r#"
         INSERT INTO task_duplicate_match (
