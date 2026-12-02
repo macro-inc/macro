@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwind from '@tailwindcss/vite';
 import { defineConfig, type Plugin } from 'vite';
@@ -12,11 +13,12 @@ const workspaceDirectory = fileURLToPath(
 );
 
 // Pane loading is outside this fixture; retain the real split manager/router.
+// The removal settings entry reads the same stand-in context as the views.
 function navigationStandIns(): Plugin {
   return {
     name: 'privacy-navigation-stand-ins',
     enforce: 'pre',
-    resolveId(source) {
+    resolveId(source, importer) {
       if (source.endsWith('componentRegistry'))
         return `${directory}/navigation-stand-ins.tsx`;
       if (
@@ -24,6 +26,11 @@ function navigationStandIns(): Plugin {
         source.endsWith('internal/BlockEffectRunner')
       )
         return `${directory}/navigation-stand-ins.tsx`;
+      if (
+        source === './context/crm-context' &&
+        importer?.endsWith('/crm/mailbox-removal-settings.tsx')
+      )
+        return join(directory, 'preview-adapters.ts');
     },
   };
 }

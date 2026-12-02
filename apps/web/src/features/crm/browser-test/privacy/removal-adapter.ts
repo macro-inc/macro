@@ -1,0 +1,241 @@
+import { type Accessor, createSignal } from 'solid-js';
+import type { CrmQuery, MailboxRemovalSource } from '../../context/crm-sources';
+import type {
+  RemovalPreview,
+  RemovalResult,
+  SharedMailbox,
+  TrashCompany,
+  TrashContact,
+  TrashRemoval,
+  TrashRemovalDetail,
+} from '../../core/mailbox-removal';
+
+// Made-up mailboxes and records: the member's own, and a teammate's that
+// still shares. Each removes the records listed under its link.
+const params = new URLSearchParams(location.search);
+const OWN_LINK = '00000000-0000-4000-8000-000000000045';
+const TEAMMATE_LINK = '00000000-0000-4000-8000-000000000049';
+
+type Added = { companies: TrashCompany[]; contacts: TrashContact[] };
+
+const ADDED: Record<string, Added> = {
+  [OWN_LINK]: {
+    companies: [
+      {
+        id: 'company-northwind',
+        name: 'Northwind Traders',
+        domain: 'northwind.example',
+        contacts: 2,
+        hidden: false,
+      },
+      {
+        id: 'company-contoso',
+        name: 'Contoso',
+        domain: 'contoso.example',
+        contacts: 1,
+        hidden: false,
+      },
+      {
+        id: 'company-fabrikam',
+        name: null,
+        domain: 'fabrikam.example',
+        contacts: 0,
+        hidden: true,
+      },
+    ],
+    contacts: [
+      {
+        id: 'contact-avery',
+        name: 'Avery Chen',
+        email: 'avery@solo.example',
+        hidden: false,
+      },
+    ],
+  },
+  [TEAMMATE_LINK]: {
+    companies: [
+      {
+        id: 'company-tailspin',
+        name: 'Tailspin Toys',
+        domain: 'tailspin.example',
+        contacts: 3,
+        hidden: false,
+      },
+      {
+        id: 'company-litware',
+        name: 'Litware',
+        domain: 'litware.example',
+        contacts: 1,
+        hidden: false,
+      },
+    ],
+    contacts: [
+      {
+        id: 'contact-jordan',
+        name: 'Jordan Lee',
+        email: 'jordan@solo.example',
+        hidden: false,
+      },
+    ],
+  },
+};
+
+const total = (added: Added) => ({
+  companies: added.companies.length,
+  contacts:
+    added.contacts.length +
+    added.companies.reduce((sum, company) => sum + company.contacts, 0),
+});
+
+const [mailboxes, setMailboxes] = createSignal<SharedMailbox[]>(
+  params.has('removal-empty')
+    ? []
+    : [
+        {
+          linkId: OWN_LINK,
+          email: 'member@example.com',
+          userId: 'macro|member@example.com',
+          sharing: params.has('contributing'),
+        },
+        {
+          linkId: TEAMMATE_LINK,
+          email: 'riley@example.com',
+          userId: 'macro|riley@example.com',
+          sharing: true,
+        },
+      ]
+);
+const [removals, setRemovals] = createSignal<TrashRemovalDetail[]>([]);
+export const [removalCalls, setRemovalCalls] = createSignal<string[]>([]);
+let staleOnce = params.has('removal-stale');
+
+function record(call: string) {
+  setRemovalCalls((calls) => [...calls, call]);
+}
+
+function query<T>(data: Accessor<T | undefined>): CrmQuery<T> {
+  return {
+    get data() {
+      return data();
+    },
+    get isSuccess() {
+      return data() !== undefined;
+    },
+    get isPending() {
+      return data() === undefined;
+    },
+    isLoading: false,
+    get isError() {
+      return false;
+    },
+    refetch: async () => {},
+  } as CrmQuery<T>;
+}
+
+function preview(linkId: string): RemovalResult<RemovalPreview> {
+  const mailbox = mailboxes().find((entry) => entry.linkId === linkId);
+  if (!mailbox) return { ok: false, refusal: 'unavailable' };
+  const added = params.has('removal-nothing')
+    ? { companies: [], contacts: [] }
+    : ADDED[linkId];
+  const counts = total(added);
+  return {
+    ok: true,
+    value: {
+      mailbox,
+      ...counts,
+      revision: `${linkId}:${counts.companies}:${counts.contacts}`,
+    },
+  };
+}
+
+function summary(detail: TrashRemovalDetail): TrashRemoval {
+  return { ...detail.removal, ...total(detail) };
+}
+
+export const removalSource: MailboxRemovalSource = {
+  createSharedMailboxes: (enabled) =>
+    query(() => (enabled() ? mailboxes() : undefined)),
+  createTrash: () => query(() => removals().map(summary)),
+  createTrashRemoval: (removalId) =>
+    query(() => removals().find((entry) => entry.removal.id === removalId())),
+  preview: async (linkId) => {
+    record(`preview ${linkId}`);
+    return preview(linkId);
+  },
+  remove: async ({ preview: shown, requestKey }) => {
+    record(`remove ${shown.mailbox.linkId} ${shown.revision}`);
+    if (staleOnce) {
+      staleOnce = false;
+      ADDED[shown.mailbox.linkId].companies.pop();
+      return { ok: false, refusal: 'stale' };
+    }
+    const linkId = shown.mailbox.linkId;
+    const added = ADDED[linkId];
+    const counts = total(added);
+    if (shown.revision !== `${linkId}:${counts.companies}:${counts.contacts}`)
+      return { ok: false, refusal: 'stale' };
+    setMailboxes((entries) =>
+      entries.map((entry) =>
+        entry.linkId === linkId ? { ...entry, sharing: false } : entry
+      )
+    );
+    const id = `removal-${requestKey.slice(0, 8)}`;
+    setRemovals((entries) => [
+      {
+        removal: {
+          id,
+          linkId,
+          mailbox: shown.mailbox.email,
+          mailboxUserId: shown.mailbox.userId,
+          removedBy: 'macro|member@example.com',
+          removedAt: '2026-12-02T15:00:00Z',
+          purgeAfter: '2027-01-01T15:00:00Z',
+          ...counts,
+        },
+        companies: added.companies,
+        contacts: added.contacts,
+      },
+      ...entries,
+    ]);
+    return { ok: true, value: { removalId: id, ...counts } };
+  },
+  restore: async ({ removalId, records }) => {
+    record(
+      `restore ${removalId} ${records?.map((entry) => entry.id).join(',') ?? 'all'}`
+    );
+    const detail = removals().find((entry) => entry.removal.id === removalId);
+    if (!detail) return { ok: false, refusal: 'unavailable' };
+    const named = (id: string) =>
+      !records || records.some((entry) => entry.id === id);
+    const restored: Added = {
+      companies: detail.companies.filter((company) => named(company.id)),
+      contacts: detail.contacts.filter((contact) => named(contact.id)),
+    };
+    const left: TrashRemovalDetail = {
+      ...detail,
+      companies: detail.companies.filter((company) => !named(company.id)),
+      contacts: detail.contacts.filter((contact) => !named(contact.id)),
+    };
+    const remaining = total(left);
+    setRemovals((entries) =>
+      remaining.companies + remaining.contacts === 0
+        ? entries.filter((entry) => entry.removal.id !== removalId)
+        : entries.map((entry) =>
+            entry.removal.id === removalId ? left : entry
+          )
+    );
+    const counts = total(restored);
+    return {
+      ok: true,
+      value: {
+        counted: true,
+        restoredCompanies: counts.companies,
+        restoredContacts: counts.contacts,
+        skippedCompanies: 0,
+        skippedContacts: 0,
+        remaining: remaining.companies + remaining.contacts,
+      },
+    };
+  },
+};
