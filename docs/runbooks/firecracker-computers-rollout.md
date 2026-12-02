@@ -263,7 +263,9 @@ release-channel $db list
 `promote` makes a release of the channel's major its candidate; the
 operator makes the candidate the target. It refuses a version with no
 release record in the catalog (`agent-runtime-bundles/releases/` in
-`--catalog-bucket`, the harness's `TEAMMATE_RUNTIME_BUCKET`) or whose record
+`--catalog-bucket`, the bucket the **Teammate runtime release** workflow
+publishes release records to: the Nix cache bucket named by the
+`NIX_CACHE_URL` repository variable, `macro-nix-cache`) or whose record
 names another major; it reads the catalog with the AWS credentials and
 region of the shell it runs in. `edit` writes only while the channel's
 settings are still the ones it showed: if another edit landed in between,

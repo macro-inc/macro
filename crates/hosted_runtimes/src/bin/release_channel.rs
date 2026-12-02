@@ -76,8 +76,9 @@ enum Command {
         /// A release of the channel's major.
         #[arg(value_parser = parse_release)]
         version: Version,
-        /// The bucket holding the release catalog (the harness's
-        /// `TEAMMATE_RUNTIME_BUCKET`), checked for the release first.
+        /// The bucket the Teammate runtime release workflow publishes
+        /// release records to (`agent-runtime-bundles/releases/`), checked
+        /// for the release first.
         #[arg(long)]
         catalog_bucket: String,
     },
