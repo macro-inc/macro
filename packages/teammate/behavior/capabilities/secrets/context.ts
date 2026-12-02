@@ -65,10 +65,6 @@ export const agentVault = (
   });
 };
 
-/** A fresh call id outside any wake: what the agent's own process uses. */
-export const outsideWakeId = (clock: Base['clock']) => () =>
-  mintWakeId(clock.now(), randomBytes());
-
 export const secretsContext = (
   { macro, shell, clock }: Pick<Base, 'macro' | 'shell' | 'clock'>,
   schedules: Pick<Schedules, 'set' | 'list' | 'remove'>

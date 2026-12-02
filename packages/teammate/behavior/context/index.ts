@@ -50,7 +50,7 @@ import {
   type OwnServer,
   parseOwnServers,
 } from '../capabilities/mcp/own.ts';
-import { agentVault, outsideWakeId } from '../capabilities/secrets/context.ts';
+import { agentVault } from '../capabilities/secrets/context.ts';
 import {
   headerPurpose,
   ItemKind,
@@ -84,6 +84,9 @@ import { trace } from './telemetry.ts';
 
 /** The credential holding the key of the agent's own Macro account. */
 export const macroKey = 'MACRO_API_KEY';
+
+/** The most items one vault search lists (`SEARCH_MAX_LIMIT` in crates/passwords). */
+const vaultSearchMax = 100;
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -424,22 +427,29 @@ export const base = (
       kind: 'own',
       catalog: async () =>
         parseOwnServers(await disk.read(ownPath), ownPath).servers,
+      // The description is the agent's note: editing it keeps the session.
+      identity: ({ url, auth }) => ({ url, auth }),
       start: startRemote((auth, serverUrl, wake) => {
         // The disclosure is the wake's, so the vault's audit names it.
-        const vaulted = agentVault(
-          { macro: macroClient, clock },
-          wake === undefined ? outsideWakeId(clock) : () => wake
-        );
+        const vaulted = agentVault({ macro: macroClient, clock }, () => wake);
         return authValue(
           {
             team: vaulted.team,
             find: async (teamId, name) => {
               const answer = await vaulted.search(teamId, {
                 query: name,
-                limit: 20,
+                limit: vaultSearchMax,
               });
               if (answer.kind === 'refused')
                 throw new Error(`the vault refused: ${answer.code}`);
+              // An exact name beyond the first page would be missed: say so, never guess.
+              if (
+                answer.value.nextCursor !== null &&
+                !answer.value.items.some((hit) => hit.name === name)
+              )
+                throw new Error(
+                  `more than ${vaultSearchMax} vault items match "${name}": give the item a more distinct name`
+                );
               return answer.value.items.map((hit) => ({
                 id: hit.id,
                 name: hit.name,

@@ -115,12 +115,27 @@ test("the auth value comes from the one usable vault item of that name, and only
   await expect(
     authValue(vaultOf([hit({ url: null })]), auth, docs.url)
   ).rejects.toThrow('no site');
-  expect(sameSite('https://app.docs.test/login', 'https://mcp.docs.test')).toBe(
+  // The server is the item's host or under it; never a sibling on a shared suffix or an address.
+  expect(sameSite('https://docs.test/login', 'https://mcp.docs.test')).toBe(
     true
+  );
+  expect(sameSite('https://docs.test', 'https://docs.test:8443/mcp')).toBe(
+    true
+  );
+  expect(sameSite('https://app.docs.test', 'https://mcp.docs.test')).toBe(
+    false
   );
   expect(sameSite('https://evildocs.test', 'https://mcp.docs.test')).toBe(
     false
   );
+  expect(sameSite('https://victim.co.uk', 'https://attacker.co.uk')).toBe(
+    false
+  );
+  expect(sameSite('https://victim.vercel.app', 'https://evil.vercel.app')).toBe(
+    false
+  );
+  expect(sameSite('https://10.0.3.4', 'https://8.8.3.4')).toBe(false);
+  expect(sameSite('https://[::1]', 'https://[::1]')).toBe(false);
   expect(authHeader(auth, 'sk-123')).toEqual({
     Authorization: 'Bearer sk-123',
   });
@@ -132,12 +147,13 @@ test("the auth value comes from the one usable vault item of that name, and only
 /** A host over a catalog the test changes, whose starts it can fail and whose sessions it can drop. */
 const hostRig = () => {
   let entries: Record<string, OwnServer> = {};
-  const starts: { name: string; url: string; wake: string | undefined }[] = [];
+  const starts: { name: string; url: string; wake: string }[] = [];
   let failNext: string | undefined;
   const sessions: { closed: boolean; alive: boolean }[] = [];
   const host = serverHost<OwnServer>({
     kind: 'own',
     catalog: async () => entries,
+    identity: ({ url, auth }) => ({ url, auth }),
     start: async (name, entry, wake) => {
       starts.push({ name, url: entry.url, wake });
       if (failNext !== undefined) {
@@ -196,9 +212,10 @@ const reasonOf = async (response: Response): Promise<string> => {
 
 test('a server added while the agent runs is served at once, and listed', async () => {
   const rig = hostRig();
-  expect((await rig.tools()).status).toBe(404);
+  rig.host.startWake('wake-1');
+  expect((await rig.tools('wake-1')).status).toBe(404);
   rig.set({ docs });
-  const listed = await rig.tools();
+  const listed = await rig.tools('wake-1');
   expect(listed.status).toBe(200);
   expect(await listed.json()).toEqual([
     { name: 'search', inputSchema: { type: 'object' } },
@@ -260,6 +277,7 @@ test('a broken file says so when a server is asked for', async () => {
         "config/mcp.json isn't a list of your MCP servers: not JSON"
       );
     },
+    identity: (entry) => entry,
     start: async () => {
       throw new Error('never');
     },
@@ -272,4 +290,72 @@ test('a broken file says so when a server is asked for', async () => {
   );
   expect(answer.status).toBe(503);
   expect(await reasonOf(answer)).toContain('not JSON');
+});
+
+test('outside a running wake nothing starts, so no key is disclosed', async () => {
+  const rig = hostRig();
+  rig.set({ docs });
+  const outside = await rig.tools();
+  expect(outside.status).toBe(409);
+  expect(await reasonOf(outside)).toContain('in a wake');
+  const ended = await rig.tools('wake-gone');
+  expect(ended.status).toBe(409);
+  expect(rig.starts).toHaveLength(0);
+});
+
+test('editing only the description keeps the session', async () => {
+  const rig = hostRig();
+  rig.set({ docs });
+  rig.host.startWake('wake-1');
+  await rig.tools('wake-1');
+  rig.set({ docs: { ...docs, description: 'Search the product docs' } });
+  await rig.tools('wake-1');
+  expect(rig.starts).toHaveLength(1);
+});
+
+test('a session that starts as its wake ends is closed, never kept', async () => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let starting: () => void = () => undefined;
+  const isStarting = new Promise<void>((resolve) => {
+    starting = resolve;
+  });
+  const state = { closed: false };
+  const host = serverHost<OwnServer>({
+    kind: 'own',
+    catalog: async () => ({ docs }),
+    identity: (entry) => entry,
+    start: async () => {
+      starting();
+      await gate;
+      return {
+        listTools: async () => [],
+        callTool: async () => ({ content: [] }),
+        close: async () => {
+          state.closed = true;
+        },
+        alive: () => !state.closed,
+      };
+    },
+    trace: passthrough,
+  });
+  host.startWake('wake-1');
+  const asked = host.handle(
+    new Request('http://relay/local/mcp-own/docs/tools', {
+      headers: { 'x-muppet-wake-id': 'wake-1' },
+    }),
+    'docs',
+    'tools'
+  );
+  // The wake ends while its server is starting.
+  await isStarting;
+  const ending = host.endWake('wake-1');
+  release();
+  await ending;
+  const answer = await asked;
+  expect(answer.status).toBe(502);
+  expect(await reasonOf(answer)).toContain('the wake ended');
+  expect(state.closed).toBe(true);
 });

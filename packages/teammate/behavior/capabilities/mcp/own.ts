@@ -137,23 +137,26 @@ export type HeaderVault = {
   ) => Promise<string>;
 };
 
-/** A host's registrable part: its last two labels (`linear.app` for `mcp.linear.app`). */
-const domainOf = (host: string): string =>
-  host.toLowerCase().split('.').slice(-2).join('.');
+/** Whether `host` is an IP literal, which no vault item's site can vouch for. */
+const isAddress = (host: string): boolean =>
+  host.startsWith('[') || /^[\d.]+$/.test(host);
 
-/** Whether the item's site and the server are the same site: an item's key goes only where it belongs. */
+/**
+ * Whether the server is the item's own site: its host, or a subdomain of
+ * it (an item for `linear.app` serves `mcp.linear.app`; one for
+ * `victim.vercel.app` never serves `evil.vercel.app`). The owner set the
+ * item's address, so it is the one trusted; an IP address never matches.
+ */
 export const sameSite = (
   itemUrl: string | null,
   serverUrl: string
 ): boolean => {
-  if (itemUrl === null) return false;
-  try {
-    return (
-      domainOf(new URL(itemUrl).host) === domainOf(new URL(serverUrl).host)
-    );
-  } catch {
+  if (itemUrl === null || !URL.canParse(itemUrl) || !URL.canParse(serverUrl))
     return false;
-  }
+  const item = new URL(itemUrl).hostname.toLowerCase();
+  const server = new URL(serverUrl).hostname.toLowerCase();
+  if (item === '' || isAddress(item) || isAddress(server)) return false;
+  return server === item || server.endsWith(`.${item}`);
 };
 
 /**
@@ -182,7 +185,7 @@ export const authValue = async (
     );
   if (!sameSite(item.url, serverUrl))
     throw new Error(
-      `the vault item "${auth.item}" is for ${item.url ?? 'no site'}, not this server's site: name an item whose address is the server's`
+      `the vault item "${auth.item}" is for ${item.url ?? 'no site'}, not this server's site: name an item whose address is the server's host or a parent of it`
     );
   return vault.disclose(teamId, item.id, item.kind, auth.field);
 };

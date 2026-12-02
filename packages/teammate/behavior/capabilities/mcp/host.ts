@@ -3,10 +3,12 @@
  * process, behind the relay's local route. A server is started on first use
  * in a wake the agent is running and closed when the wake ends; one that
  * drops is started again once in that wake, then refused. A request that
- * names no running wake gets a session for itself alone. The catalog is read
- * on every request, so a server added mid-wake is served at once, and one
- * whose entry changed gets a fresh session (and a fresh start budget). Every
- * failure says why, to the agent and on the span.
+ * names no running wake is refused, so a key is disclosed only for a wake,
+ * at most twice for each address and auth it serves (each disclosure is in
+ * the vault's audit). The catalog is read on every request, so a
+ * server added mid-wake is served at once, and one whose address or auth
+ * changed gets a fresh session (and a fresh start budget). Every failure
+ * says why, to the agent and on the span.
  */
 import { z } from 'zod';
 import type { Trace } from '../../agent/claude.ts';
@@ -38,8 +40,10 @@ export type HostPorts<Entry extends { readonly description: string }> = {
   readonly start: (
     name: string,
     entry: Entry,
-    wake: string | undefined
+    wake: string
   ) => Promise<Session>;
+  /** What of an entry its session depends on: a change to it starts a new one. */
+  readonly identity: (entry: Entry) => unknown;
   readonly trace: Trace;
 };
 
@@ -78,6 +82,8 @@ type Started =
   | { readonly kind: 'ok'; readonly session: Session }
   | { readonly kind: 'failed'; readonly reason: string };
 
+const ended: Started = { kind: 'failed', reason: 'the wake ended' };
+
 type Slot = {
   /** The entry this slot's session was started for, as JSON. */
   readonly entry: string;
@@ -89,6 +95,7 @@ export const serverHost = <Entry extends { readonly description: string }>({
   kind,
   catalog,
   start,
+  identity,
   trace,
 }: HostPorts<Entry>) => {
   // `${wake}\n${name}`: a newline is in neither.
@@ -100,7 +107,7 @@ export const serverHost = <Entry extends { readonly description: string }>({
   const started = (
     name: string,
     entry: Entry,
-    wake: string | undefined
+    wake: string
   ): Promise<Started> =>
     trace(`agent.mcp.${kind}.start`, async (span) => {
       span.set('mcp.server.kind', kind);
@@ -129,13 +136,15 @@ export const serverHost = <Entry extends { readonly description: string }>({
     entry: Entry
   ): Promise<Started> => {
     const key = keyOf(wake, name);
-    const fingerprint = JSON.stringify(entry);
+    const fingerprint = JSON.stringify(identity(entry));
     const old = slots.get(key);
     // A changed entry (a new address or key) is a new server: the old session goes.
     if (old !== undefined && old.entry !== fingerprint) {
       slots.delete(key);
       await closed(old.session);
     }
+    // The wake may have ended while this request waited: it keeps nothing.
+    if (!live.has(wake)) return ended;
     const slot = slots.get(key) ?? {
       entry: fingerprint,
       session: undefined,
@@ -144,6 +153,7 @@ export const serverHost = <Entry extends { readonly description: string }>({
     slots.set(key, slot);
     const current = slot.session;
     const running = await current;
+    if (!live.has(wake)) return ended;
     if (running?.kind === 'ok' && running.session.alive()) return running;
     // Another request of the wake started it again while this one waited.
     if (slot.session !== current) return sessionOf(wake, name, entry);
@@ -157,26 +167,28 @@ export const serverHost = <Entry extends { readonly description: string }>({
       };
     slot.starts += 1;
     slot.session = started(name, entry, wake);
-    return slot.session;
+    const fresh = await slot.session;
+    // Ended while it started: it is never used (endWake closes it too).
+    if (!live.has(wake)) {
+      await closed(slot.session);
+      slots.delete(key);
+      return ended;
+    }
+    return fresh;
   };
 
-  /** Runs `use` on a session: this wake's, or, outside a wake, one started for this request alone. */
+  /** Runs `use` on this wake's session of the server; outside a running wake, refused. */
   const withSession = async (
     wake: string | undefined,
     name: string,
     entry: Entry,
     use: (session: Session) => Promise<Response>
   ): Promise<Response> => {
-    if (wake === undefined) {
-      const once = await started(name, entry, undefined);
-      if (once.kind === 'failed')
-        return refused(502, `"${name}" didn't start: ${once.reason}`);
-      try {
-        return await use(once.session);
-      } finally {
-        await once.session.close().catch(() => undefined);
-      }
-    }
+    if (wake === undefined)
+      return refused(
+        409,
+        'your own MCP servers are used in a wake: call it from a script in one'
+      );
     const session = await sessionOf(wake, name, entry);
     if (session.kind === 'failed')
       return refused(502, `"${name}" didn't start: ${session.reason}`);

@@ -99,8 +99,9 @@ The agent's process is the only one that holds its credentials.
   HTTP, https) with `addServer`, listed in its repo's `config/mcp.json` and
   reached through the same `mcp` functions as kind `own`. Its process hosts
   them behind the relay's `/local/mcp-own/`, under the same gate and caps. A
-  key one needs is a vault item the file names, for the server's own site;
-  the agent's process discloses it into the connection's header (vault
+  key one needs is a vault item the file names, whose host is the server's
+  host or a parent of it; only in a running wake, the agent's process
+  discloses it into the connection's header (vault
   purpose `request_header`), so no script, file, log or span sees it.
 - **Budget**: every wake is capped per run and per owner's day
   (`budgetUsdPerRun`, `budgetUsdPerDay` in `agent.json`) on a durable ledger;

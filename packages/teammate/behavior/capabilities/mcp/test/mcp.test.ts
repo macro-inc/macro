@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { invoke } from '../../../../test/invoke.ts';
 import type { TraceSpan } from '../../../agent/claude.ts';
 import { guards } from '../../../agent/guards/index.ts';
-import { keyHeader } from '../../../context/relay.ts';
+import { keyHeader, relayRefusalHeader } from '../../../context/relay.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { defaultMcpCaps, limits, type McpCaps } from '../config.ts';
 import { harness } from '../harness.ts';
@@ -568,6 +568,39 @@ describe('own servers', () => {
       kind: 'ok',
       removed: false,
     });
+  });
+
+  test("a broken config/mcp.json never hides the owner's apps, and add and remove say what's wrong", async () => {
+    const { context, disk } = rig({
+      answers: (request) =>
+        listing(request) ??
+        (new URL(request.url).pathname.endsWith('/connected-apps/tools')
+          ? ok({ matches: [], unsearched: [linear] })
+          : ok([])),
+      // What the host answers through the relay for a file it can't read.
+      own: () => ({
+        status: 503,
+        body: {
+          reason: "config/mcp.json isn't a list of your MCP servers: not JSON",
+        },
+        headers: { [relayRefusalHeader]: '1' },
+      }),
+    });
+    await disk.write('config/mcp.json', '{');
+    const listed = await servers(context);
+    expect(listed.kind).toBe('ok');
+    if (listed.kind !== 'ok') return;
+    expect(listed.servers.map((each) => each.key)).toEqual([
+      gmail.key,
+      linear.key,
+    ]);
+    expect(listed.ownUnavailable).toContain('not JSON');
+    const found = await search(context, { query: 'issues' });
+    expect(found.kind === 'ok' && found.ownUnavailable).toContain('not JSON');
+    const removed = await removeServer(context, { name: 'docs' });
+    expect(removed.kind === 'refused' && removed.reason).toContain('not JSON');
+    const added = await addServer(context, docs);
+    expect(added.kind === 'refused' && added.reason).toContain('not JSON');
   });
 
   test("addServer puts the file back when the server doesn't answer", async () => {

@@ -9,6 +9,7 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
+import { match } from 'ts-pattern';
 import type { Trace, TraceSpan } from '../../agent/claude.ts';
 import type { Guard } from '../../agent/guard.ts';
 import {
@@ -187,6 +188,21 @@ const ownServers = async (
   };
 };
 
+/** A failure in a sentence, for a result that carries it beside what worked. */
+const failureText = (failure: Failure): string =>
+  match(failure)
+    .with({ kind: 'not_found' }, () => 'not found')
+    .with(
+      { kind: 'rate_limited' },
+      ({ retryAfterMs }) => `rate limited: try again in ${retryAfterMs} ms`
+    )
+    .with(
+      { kind: 'refused' },
+      { kind: 'upstream_failed' },
+      ({ reason }) => reason
+    )
+    .exhaustive();
+
 /** Where a server's tools and calls go: the relay for your own, the harness for the owner's. */
 const placeOf = (server: ServerRef) =>
   server.kind === 'own'
@@ -204,12 +220,19 @@ const placeOf = (server: ServerRef) =>
 /**
  * The apps and MCP servers your owner connected for you, and the servers
  * you added (`own`), each with its `kind`, `key` and `name`. Pass one as
- * `server` to `tools` or `call`.
+ * `server` to `tools` or `call`. When your own servers can't be listed
+ * (config/mcp.json is broken), the owner's still are, and
+ * `ownUnavailable` says why.
  */
 export const servers = ({
   mcp,
 }: McpContext): Promise<
-  { readonly kind: 'ok'; readonly servers: readonly Server[] } | Failure
+  | {
+      readonly kind: 'ok';
+      readonly servers: readonly Server[];
+      readonly ownUnavailable?: string;
+    }
+  | Failure
 > =>
   spanned(mcp, 'agent.mcp.servers', {}, async (span) => {
     const [apps, own] = await Promise.all([
@@ -223,11 +246,15 @@ export const servers = ({
     ]);
     const answered = answer(apps, Apps);
     if (answered.kind !== 'ok') return answered;
-    if (own.kind !== 'ok') return own;
-    const all = [...answered.value, ...own.servers];
+    // A broken config/mcp.json never hides the owner's apps: it is said beside them.
+    const mine = own.kind === 'ok' ? own.servers : [];
+    const all = [...answered.value, ...mine];
     span.set('mcp.servers', all.length);
-    span.set('mcp.own.servers', own.servers.length);
-    return { kind: 'ok', servers: all };
+    span.set('mcp.own.servers', mine.length);
+    span.set('mcp.own.outcome', own.kind);
+    return own.kind === 'ok'
+      ? { kind: 'ok', servers: all }
+      : { kind: 'ok', servers: all, ownUnavailable: failureText(own) };
   });
 
 /**
@@ -277,6 +304,8 @@ export const search = (
         readonly tool: Tool;
       }[];
       readonly unsearched: readonly Server[];
+      /** Why your own servers aren't among `unsearched`, when they can't be listed. */
+      readonly ownUnavailable?: string;
     }
   | Failure
 > => {
@@ -294,9 +323,10 @@ export const search = (
     ]);
     const answered = answer(found, SearchAnswer);
     if (answered.kind !== 'ok') return answered;
-    if (own.kind !== 'ok') return own;
     // Your own servers start only when used, so a search doesn't start them all.
-    const unsearched = [...answered.value.unsearched, ...own.servers];
+    const mine = own.kind === 'ok' ? own.servers : [];
+    const unsearched = [...answered.value.unsearched, ...mine];
+    span.set('mcp.own.outcome', own.kind);
     span.set('mcp.matches', answered.value.matches.length);
     span.set('mcp.unsearched', unsearched.length);
     return {
@@ -306,6 +336,7 @@ export const search = (
         tool: toolOf(tool),
       })),
       unsearched,
+      ...(own.kind === 'ok' ? {} : { ownUnavailable: failureText(own) }),
     };
   });
 };
@@ -476,7 +507,8 @@ export const addServer = async (
         };
       span.set('mcp.own.auth', server.data.auth !== undefined);
       const before = await mcp.ownFile.read();
-      const current = parseOwnServers(before, mcp.ownFile.path);
+      const current = readOwn(before, mcp.ownFile.path);
+      if (current.kind === 'refused') return current;
       // Every name the owner's connections and the computer use is taken.
       const taken = await servers({ mcp });
       if (taken.kind !== 'ok') return taken;
@@ -487,17 +519,29 @@ export const addServer = async (
           .flatMap((each) => [each.key, each.name])
       );
       if (problem !== undefined) return { kind: 'refused', reason: problem };
-      await mcp.ownFile.write(withServer(current, name, server.data));
+      await mcp.ownFile.write(withServer(current.file, name, server.data));
       const checked = await probe(mcp, name, span.traceparent());
       if (checked.kind !== 'ok') {
         // It didn't answer: the file goes back to what it was.
-        await mcp.ownFile.write(before ?? withoutServer(current, name));
+        await mcp.ownFile.write(before ?? withoutServer(current.file, name));
         return checked;
       }
       span.set('mcp.tools', checked.tools);
       return { kind: 'ok', tools: checked.tools };
     }
   );
+
+/** config/mcp.json read, or why it can't be: fix the file by hand (it's in your repository). */
+const readOwn = (text: string | undefined, path: string) => {
+  try {
+    return { kind: 'ok', file: parseOwnServers(text, path) } as const;
+  } catch (error) {
+    return {
+      kind: 'refused',
+      reason: error instanceof Error ? error.message : String(error),
+    } as const;
+  }
+};
 
 /** Removes one of your own servers from `config/mcp.json`. Says whether there was one. */
 export const removeServer = async (
@@ -508,14 +552,15 @@ export const removeServer = async (
     mcp,
     'agent.mcp.remove',
     { server: { kind: 'own', key: nonEmpty('name', name) } },
-    async (): Promise<{ readonly kind: 'ok'; readonly removed: boolean }> => {
-      const current = parseOwnServers(
-        await mcp.ownFile.read(),
-        mcp.ownFile.path
-      );
-      if (!Object.hasOwn(current.servers, name))
+    async (): Promise<
+      | { readonly kind: 'ok'; readonly removed: boolean }
+      | { readonly kind: 'refused'; readonly reason: string }
+    > => {
+      const current = readOwn(await mcp.ownFile.read(), mcp.ownFile.path);
+      if (current.kind === 'refused') return current;
+      if (!Object.hasOwn(current.file.servers, name))
         return { kind: 'ok', removed: false };
-      await mcp.ownFile.write(withoutServer(current, name));
+      await mcp.ownFile.write(withoutServer(current.file, name));
       return { kind: 'ok', removed: true };
     }
   );

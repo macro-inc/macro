@@ -23,17 +23,9 @@ const requestTimeoutMs = 60_000;
 /** Connects to `server`, reading its auth value from the vault (`secret`) for `wake` when it has auth. */
 export const startRemote =
   (
-    secret: (
-      auth: OwnAuth,
-      serverUrl: string,
-      wake: string | undefined
-    ) => Promise<string>
+    secret: (auth: OwnAuth, serverUrl: string, wake: string) => Promise<string>
   ) =>
-  async (
-    _name: string,
-    server: OwnServer,
-    wake: string | undefined
-  ): Promise<Session> => {
+  async (_name: string, server: OwnServer, wake: string): Promise<Session> => {
     const headers =
       server.auth === undefined
         ? {}

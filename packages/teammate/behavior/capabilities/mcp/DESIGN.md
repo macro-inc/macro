@@ -2,8 +2,9 @@
 
 The owner connects apps and MCP servers for the teammate in its Connections settings; the agent
 harness holds the connections and their tokens and calls them as the teammate. This area is the
-teammate's side: four functions (`servers`, `tools`, `search`, `call`) over the harness's
-`/teammates/me/connected-apps` routes.
+teammate's side: `servers`, `tools`, `search` and `call` over the harness's
+`/teammates/me/connected-apps` routes, and `addServer`, `removeServer` and `testServer` for the
+agent's own remote servers.
 
 ```
 script ─ mcp.call ─ guards, caps (early) ─ relay: gate.ts (guards, caps, counted) ─ /agent-harness/… ─ harness ─ the app
@@ -17,7 +18,7 @@ script ─ mcp.call ─ guards, caps (early) ─ relay: gate.ts (guards, caps, c
 | `gate.ts`    | The relay's gate, in the agent's process: where the guards and caps hold.                |
 | `ledger.ts`  | Calls per owner's day, by wake: files a script reads, held in memory by the agent.       |
 | `result.ts`  | A result cut to 256 KB (content first, then structured content). Pure.                   |
-| `index.ts`   | The four functions, their spans, and the module.                                         |
+| `index.ts`   | The functions, their spans, and the module.                                              |
 | `context.ts` | The real ports: the SDK client's `agent-harness` address and key, the wake id, the disk. |
 | `own.ts`     | The agent's own remote servers (`config/mcp.json`): the schema, names it can't take, the auth header from a vault item. Pure. |
 | `host.ts`    | The sessions of the agent's own servers, by wake, behind the relay's `/local/mcp-own/`: started on first use, stopped when the wake ends. |
@@ -29,8 +30,11 @@ route `/local/mcp-own/`) and gated the same way as connected apps. The file is r
 usable in that wake, on any brain. A key a server needs is a vault item the
 file names; the agent's process discloses it (purpose `request_header`) into
 the request's header when it connects (`context/remote.ts`), for the wake
-that asked, and only from an item whose address is the server's site, so it
-never reaches a script, the file, a log or a span. Local stdio servers stay the
+that asked, and only from an item whose host is the server's host or a parent
+of it (never an IP address), so it never reaches a script, the file, a log or
+a span. Own servers are served only in a running wake (409 outside one). When
+`config/mcp.json` can't be read, `servers` and `search` still list the
+owner's apps and say why in `ownUnavailable`. Local stdio servers stay the
 image's allowlist.
 
 `context/index.ts` builds the gate with the agent's relay, and names a server for it from the
