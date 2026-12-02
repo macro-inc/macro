@@ -288,8 +288,8 @@ a result whose matches come back on two pages keeping one row with all of
 them; `GLOBAL_SEARCH_SCREENSHOT_DIR` saves that case's screenshot) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
-Phone Search's starter pills (a Type pill naming every type the search
-joins as alternatives, and its tap keeping them) and its full text keeping
+Phone Search's starter pills (the Type and From pills naming every value
+the search keeps, and their tap keeping them) and its full text keeping
 one row for a result whose matches come back on two pages are in the same
 suite's `mobile-input.browser.e2e.ts`, on phone and tablet;
 `MOBILE_SEARCH_SCREENSHOT_DIR` saves their screenshots.
