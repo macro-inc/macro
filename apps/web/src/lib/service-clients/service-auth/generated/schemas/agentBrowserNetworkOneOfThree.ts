@@ -4,25 +4,14 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
-
-import type { AgentBrowserNetworkOneOfThreeKind } from './agentBrowserNetworkOneOfThreeKind';
-import type { ProxyCountry } from './proxyCountry';
-import type { ProxyUpstream } from './proxyUpstream';
+import type { AgentBrowserNetworkOneOfThreeMode } from './agentBrowserNetworkOneOfThreeMode';
+import type { DirectReason } from './directReason';
 
 /**
- * Through the forwarder to the pool.
+ * No proxy: the computer's own address, time zone and `en-US`.
  */
 export type AgentBrowserNetworkOneOfThree = {
-  /** Hosts the browser reaches directly: Macro's own, as the computer
-addresses them. */
-  bypass: string[];
-  /** Where the exit is. */
-  country: ProxyCountry;
-  kind: AgentBrowserNetworkOneOfThreeKind;
-  /** The browser's locale. */
-  locale: string;
-  /** The browser's IANA time zone. */
-  timeZone: string;
-  /** Where the forwarder connects. */
-  upstream: ProxyUpstream;
+  mode: AgentBrowserNetworkOneOfThreeMode;
+  /** Why. */
+  reason: DirectReason;
 };

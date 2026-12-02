@@ -5,10 +5,10 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type BrowserNetworkOneOfKind =
-  (typeof BrowserNetworkOneOfKind)[keyof typeof BrowserNetworkOneOfKind];
+export type AgentBrowserNetworkOneOfThreeMode =
+  (typeof AgentBrowserNetworkOneOfThreeMode)[keyof typeof AgentBrowserNetworkOneOfThreeMode];
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
-export const BrowserNetworkOneOfKind = {
+export const AgentBrowserNetworkOneOfThreeMode = {
   direct: 'direct',
 } as const;

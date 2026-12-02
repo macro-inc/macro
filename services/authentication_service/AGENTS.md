@@ -53,13 +53,31 @@ key issuance, and account merge/link flows.
 
 ## Agent browser proxy pool
 
-- `AGENT_BROWSER_PROXY_POOL_URL` (optional, secret) is the residential proxy
-  pool agent teammates' browsers may exit through, a
-  `team_agents::domain::browser_network::ProxyPoolTemplate`. Absent or blank:
-  residential isn't offered (setting it answers 409). Set but unusable (no
-  `{session}` or country placeholder in the username or password, not
-  `scheme://user:pass@host:port`) fails startup and the
-  Doppler check, naming the variable, never its value. Never log it.
+- Agent teammates' browsers lease residential proxies from a pool Macro
+  owns (`team_agents::domain::browser_proxies`, see `crates/team_agents`).
+  Each proxy's sign-in is KMS ciphertext under `AGENT_BROWSER_PROXY_KMS_KEY_ID`
+  (required, from Doppler; the key policy in
+  `infra/stacks/authentication-service` allows only the
+  `agent-browser-proxy` encryption context).
+- Every replica runs the pool's `round` every 60 s
+  (`run_browser_proxy_rounds`, its own `TaskTracker`, drained at shutdown):
+  lapse expired proxies, end unrenewed leases, check proxies through
+  Macro's gateway, serve the waiting line, gauge the pool. A failed round
+  logs and the next goes on.
+- Operators fill the pool with the `agent_browser_proxies` binary, run with
+  the service's own config (its Doppler config) to reach MacroDB and KMS:
+  - `agent_browser_proxies import <file> --country US [--scheme http|https|socks5] [--expires 2027-01-31]`:
+    one `host:port:username:password` per line (`#` comments and blank
+    lines skipped). Idempotent on `host:port`: a proxy already there gets
+    the list's sign-in, country and expiry and is healthy again; many
+    proxies may share one sign-in. `--expires` is the last day (UTC) the
+    provider serves them. Prints counts only, never hosts or sign-ins, and
+    never echoes the file; a bad line is named by number.
+  - `agent_browser_proxies status`: usable, leased, free, bad, lapsed and
+    waiting counts.
+  - `agent_browser_proxies drain`: lease free proxies to waiting agents now.
+    Ending stale leases asks each agent's computer whether it sleeps, so it
+    stays the service's round.
 
 ## Checks
 

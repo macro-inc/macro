@@ -7,9 +7,7 @@ use macro_service_urls::{
     ConnectionGatewayWebsocketUrl, DocumentCognitionServiceUrl, DocumentStorageServiceUrl,
     McpServiceUrl, ScheduledActionServiceUrl, TelemetryIntakeUrl,
 };
-use team_agents::domain::{
-    browser_network::ProxyPoolTemplate, models::TeamAgentError, ports::EnrollmentEnvironment,
-};
+use team_agents::domain::{models::TeamAgentError, ports::EnrollmentEnvironment};
 
 #[cfg(test)]
 mod test;
@@ -30,11 +28,10 @@ pub const TELEMETRY_ENVIRONMENT_KEY: &str = "OTEL_DEPLOYMENT_ENVIRONMENT";
 
 /// Resolves [`EnrollmentEnvironment`] from the service URL types, in the
 /// service's configured environment.
+#[derive(Clone, Copy)]
 pub struct AgentAddresses {
     /// The deployment the agent's spans are tagged with.
     pub environment: macro_service_urls::macro_env::Environment,
-    /// The residential pool agents' browsers may exit through, if any.
-    pub browser_proxy_pool: Option<ProxyPoolTemplate>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -196,9 +193,5 @@ fn resolve(
 impl EnrollmentEnvironment for AgentAddresses {
     fn environment(&self) -> Result<Vec<(&'static str, String)>, TeamAgentError> {
         resolve(self.environment)
-    }
-
-    fn browser_proxy_pool(&self) -> Option<&ProxyPoolTemplate> {
-        self.browser_proxy_pool.as_ref()
     }
 }

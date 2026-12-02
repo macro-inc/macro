@@ -5875,7 +5875,7 @@
     "/team_agents/me/browser_network": {
       "get": {
         "tags": ["team-agents"],
-        "summary": "The calling agent's browser network, with its own credential: what its\ncomputer starts the browser with, including the residential pool's\ncredentials filled in for this agent. Never cached. 404 for an account\nthat isn't an agent of its team; 409 for one set to residential where no\npool is configured.",
+        "summary": "The calling agent's browser network, with its own credential: the\nresidential proxy it leases (taken now when one is free), with its\nsign-in, or direct while the pool has none free. Never cached. 404 for\nan account that isn't an agent of its team.",
         "operationId": "get_own_team_agent_browser_network",
         "responses": {
           "200": {
@@ -5918,7 +5918,128 @@
               }
             }
           },
-          "409": {
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team_agents/me/browser_network/failed": {
+      "post": {
+        "tags": ["team-agents"],
+        "summary": "The computer reports its proxy failing. Macro checks it at once; a\nfailed check makes it bad and moves the agent to another proxy, which\nits next renewal sees.",
+        "operationId": "report_own_team_agent_browser_proxy_failed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProxyFailed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team_agents/me/browser_network/renew": {
+      "post": {
+        "tags": ["team-agents"],
+        "summary": "The computer renews the lease its browser runs on, every few minutes\nwhile it runs, or asks, browsing directly, whether a proxy freed up.\n`changed` means read the network again and restart the browser on it.",
+        "operationId": "renew_own_team_agent_browser_proxy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewLease"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaseRenewed"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "",
             "content": {
               "application/json": {
@@ -6076,11 +6197,11 @@
         }
       }
     },
-    "/team_agents/{agent_user_id}/browser_network": {
+    "/team_agents/{agent_user_id}/browser_country": {
       "get": {
         "tags": ["team-agents"],
-        "summary": "How the agent's browser reaches the web, and whether residential can be\nset in this environment. Requires a team admin or owner.",
-        "operationId": "get_team_agent_browser_network",
+        "summary": "The country the agent's browser exits the residential pool in. Requires\na team admin or owner.",
+        "operationId": "get_team_agent_browser_country",
         "parameters": [
           {
             "name": "agent_user_id",
@@ -6098,7 +6219,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BrowserNetworkSetting"
+                  "$ref": "#/components/schemas/BrowserCountry"
                 }
               }
             }
@@ -6157,8 +6278,8 @@
       },
       "put": {
         "tags": ["team-agents"],
-        "summary": "Change how the agent's browser reaches the web: directly, or through the\nresidential pool in a country. Its computer reads it again when its\nagent environment changes, it boots, or its browser is restarted on\npurpose. Requires a team admin or owner; residential is a 409\nwhere no pool is configured.",
-        "operationId": "set_team_agent_browser_network",
+        "summary": "Change the country the agent's browser exits the residential pool in;\nits computer reads it again when its agent environment changes, it boots,\nor its browser is restarted on purpose. Requires a team admin or owner.",
+        "operationId": "set_team_agent_browser_country",
         "parameters": [
           {
             "name": "agent_user_id",
@@ -6174,7 +6295,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BrowserNetwork"
+                "$ref": "#/components/schemas/BrowserCountry"
               }
             }
           },
@@ -6186,7 +6307,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BrowserNetworkSetting"
+                  "$ref": "#/components/schemas/BrowserCountry"
                 }
               }
             }
@@ -6231,8 +6352,109 @@
               }
             }
           },
-          "409": {
-            "description": "Residential, with no pool configured in this environment",
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/team_agents/{agent_user_id}/browser_network/events": {
+      "get": {
+        "tags": ["team-agents"],
+        "summary": "An agent's browser network events, newest first: when it leased a\nresidential IP, moved to another, lost one, or browsed directly for\nwant of one. Requires a team admin or owner of the agent's team.",
+        "operationId": "list_team_agent_browser_network_events",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "beforeAt",
+            "in": "query",
+            "description": "The previous page's `nextCursor.at`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "beforeId",
+            "in": "query",
+            "description": "The previous page's `nextCursor.id`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many (default and most: 100).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserNetworkEvents"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -7866,25 +8088,15 @@
         "oneOf": [
           {
             "type": "object",
-            "description": "No proxy, no forwarder.",
-            "required": ["kind"],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": ["direct"]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "Through the forwarder to the pool.",
+            "description": "Through the forwarder to the proxy the agent leases.",
             "required": [
+              "proxyId",
               "country",
               "timeZone",
               "locale",
               "upstream",
               "bypass",
-              "kind"
+              "mode"
             ],
             "properties": {
               "bypass": {
@@ -7896,28 +8108,47 @@
               },
               "country": {
                 "$ref": "#/components/schemas/ProxyCountry",
-                "description": "Where the exit is."
-              },
-              "kind": {
-                "type": "string",
-                "enum": ["residential"]
+                "description": "Where the exit is: the proxy's country."
               },
               "locale": {
                 "type": "string",
-                "description": "The browser's locale."
+                "description": "The browser's locale, the country's."
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["residential"]
+              },
+              "proxyId": {
+                "type": "string",
+                "description": "The leased proxy, which the computer names when it renews or\nreports it failing."
               },
               "timeZone": {
                 "type": "string",
-                "description": "The browser's IANA time zone."
+                "description": "The browser's IANA time zone, the country's."
               },
               "upstream": {
                 "$ref": "#/components/schemas/ProxyUpstream",
                 "description": "Where the forwarder connects."
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "No proxy: the computer's own address, time zone and `en-US`.",
+            "required": ["reason", "mode"],
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": ["direct"]
+              },
+              "reason": {
+                "$ref": "#/components/schemas/DirectReason",
+                "description": "Why."
+              }
+            }
           }
         ],
-        "description": "What an agent's computer starts its browser with: the agent's own view\nof its setting, with the pool filled in for it."
+        "description": "What an agent's computer starts its browser with."
       },
       "AgentSetupResponse": {
         "type": "object",
@@ -8069,49 +8300,98 @@
           "comped"
         ]
       },
-      "BrowserNetwork": {
-        "oneOf": [
-          {
-            "type": "object",
-            "description": "From the computer's own address.",
-            "required": ["kind"],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": ["direct"]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "Through the residential pool, exiting in `country`.",
-            "required": ["country", "kind"],
-            "properties": {
-              "country": {
-                "$ref": "#/components/schemas/ProxyCountry",
-                "description": "Where the exit IP is, and the browser's time zone and locale."
-              },
-              "kind": {
-                "type": "string",
-                "enum": ["residential"]
-              }
-            }
-          }
-        ],
-        "description": "How an agent's browser reaches the web, as a team admin sets it."
-      },
-      "BrowserNetworkSetting": {
+      "BrowserCountry": {
         "type": "object",
-        "description": "An agent's browser network for a team admin: the setting, and whether\nthis deployment has a pool to offer residential at all.",
-        "required": ["network", "residentialAvailable"],
+        "description": "The country an agent's browser should exit in, as a team admin sets it:\na preference the pool meets when it has a free proxy there.",
+        "required": ["country"],
         "properties": {
-          "network": {
-            "$ref": "#/components/schemas/BrowserNetwork",
-            "description": "The agent's setting."
+          "country": {
+            "$ref": "#/components/schemas/ProxyCountry",
+            "description": "Where the exit IP should be."
+          }
+        }
+      },
+      "BrowserNetworkEvent": {
+        "type": "object",
+        "description": "One change of an agent's browser network.",
+        "required": ["id", "at", "kind"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When."
           },
-          "residentialAvailable": {
-            "type": "boolean",
-            "description": "Whether a residential pool is configured; without one only direct\ncan be set."
+          "country": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProxyCountry",
+                "description": "The exit country, for a lease."
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Its id (v7), the cursor's tiebreak."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BrowserNetworkEventKind",
+            "description": "What."
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BrowserNetworkEventReason",
+                "description": "Why, when it says more than the kind."
+              }
+            ]
+          }
+        }
+      },
+      "BrowserNetworkEventKind": {
+        "type": "string",
+        "description": "What happened to an agent's browser network, for its Activity.",
+        "enum": ["leased", "moved", "released", "direct"]
+      },
+      "BrowserNetworkEventReason": {
+        "type": "string",
+        "description": "Why an agent's browser network changed.",
+        "enum": [
+          "pool_empty",
+          "country",
+          "bad",
+          "lapsed",
+          "stale",
+          "paused_grace"
+        ]
+      },
+      "BrowserNetworkEvents": {
+        "type": "object",
+        "description": "A page of an agent's browser network events, newest first.",
+        "required": ["entries"],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserNetworkEvent"
+            },
+            "description": "The events."
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EventCursor",
+                "description": "Where the next page starts, when there may be one."
+              }
+            ]
           }
         }
       },
@@ -8903,6 +9183,11 @@
           "overage_payment_failed"
         ]
       },
+      "DirectReason": {
+        "type": "string",
+        "description": "Why an agent's browser runs directly from its computer.",
+        "enum": ["noResidentialIp"]
+      },
       "EmailConnectionProviders": {
         "type": "object",
         "description": "What the provider selector offers the requesting user.",
@@ -9084,6 +9369,22 @@
           "message": {
             "type": "string",
             "description": "Message to explain failure"
+          }
+        }
+      },
+      "EventCursor": {
+        "type": "object",
+        "description": "Where a page of events continues: before this event.",
+        "required": ["at", "id"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The last event's time."
+          },
+          "id": {
+            "type": "string",
+            "description": "The last event's id."
           }
         }
       },
@@ -9870,6 +10171,22 @@
           "th"
         ]
       },
+      "LeaseRenewal": {
+        "type": "string",
+        "description": "What a computer's lease renewal found.",
+        "enum": ["kept", "changed", "none"]
+      },
+      "LeaseRenewed": {
+        "type": "object",
+        "description": "The renewal's answer.",
+        "required": ["lease"],
+        "properties": {
+          "lease": {
+            "$ref": "#/components/schemas/LeaseRenewal",
+            "description": "What the renewal found."
+          }
+        }
+      },
       "LinkShare": {
         "type": "string",
         "description": "Defines who can access an item through its share link.",
@@ -10372,6 +10689,17 @@
           "US"
         ]
       },
+      "ProxyFailed": {
+        "type": "object",
+        "description": "The computer's report that its proxy stopped working.",
+        "required": ["proxyId"],
+        "properties": {
+          "proxyId": {
+            "type": "string",
+            "description": "The proxy the browser ran on."
+          }
+        }
+      },
       "ProxyScheme": {
         "type": "string",
         "description": "The protocol the computer's forwarder speaks to the pool.",
@@ -10379,12 +10707,12 @@
       },
       "ProxyUpstream": {
         "type": "object",
-        "description": "The pool, filled for one agent: where its computer's forwarder connects\nand with which credentials.",
+        "description": "Where a leased proxy is and how to sign in to it.",
         "required": ["scheme", "host", "port", "username", "password"],
         "properties": {
           "host": {
             "type": "string",
-            "description": "The pool's host."
+            "description": "The proxy's host."
           },
           "password": {
             "type": "string",
@@ -10393,16 +10721,16 @@
           "port": {
             "type": "integer",
             "format": "int32",
-            "description": "The pool's port.",
+            "description": "The proxy's port.",
             "minimum": 0
           },
           "scheme": {
             "$ref": "#/components/schemas/ProxyScheme",
-            "description": "How the forwarder talks to the pool."
+            "description": "How the forwarder talks to the proxy."
           },
           "username": {
             "type": "string",
-            "description": "The username, with the session or country in it as the template\nputs them."
+            "description": "The username."
           }
         }
       },
@@ -10634,6 +10962,16 @@
           "confirmName": {
             "type": "string",
             "description": "The computer's name, typed to confirm."
+          }
+        }
+      },
+      "RenewLease": {
+        "type": "object",
+        "description": "The computer's renewal: the proxy it runs on, or none while direct.",
+        "properties": {
+          "proxyId": {
+            "type": ["string", "null"],
+            "description": "The proxy the browser runs on, or none."
           }
         }
       },

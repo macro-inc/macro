@@ -192,6 +192,15 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
                     entity_access_service: state.entity_access_service.clone(),
                     authorization_state: state.authorization_state.clone(),
                 },
+            )
+            .merge(
+                team_agents::inbound::browser_network_router::browser_network_router(
+                    team_agents::inbound::browser_network_router::BrowserNetworkRouterState {
+                        service: state.browser_proxy_service.clone(),
+                        entity_access_service: state.entity_access_service.clone(),
+                        authorization_state: state.authorization_state.clone(),
+                    },
+                ),
             ),
         )
         .merge(

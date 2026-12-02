@@ -28,6 +28,7 @@ fn config_values() -> serde_json::Value {
         "STRIPE_PRICE_ID",
         "INTERNAL_API_KEY",
         "KAFKA_BROKERS",
+        "AGENT_BROWSER_PROXY_KMS_KEY_ID",
     ] {
         values[key] = serde_json::json!("test");
     }
@@ -651,31 +652,4 @@ fn the_computers_agents_worker_is_off_unless_turned_on() {
     values["COMPUTERS_AGENT_EFFECTS"] = serde_json::json!("yes");
     let config: Config = serde_json::from_value(values).unwrap();
     assert!(config.computer_agent_effects().is_err());
-}
-
-/// Residential browser networking is off without a pool, and a pool that
-/// can't be filled per agent fails startup without repeating its secret.
-#[test]
-fn the_browser_proxy_pool_is_optional_but_a_set_one_must_be_usable() {
-    let config: Config = serde_json::from_value(config_values()).unwrap();
-    assert!(config.browser_proxy_pool().unwrap().is_none());
-
-    let mut values = config_values();
-    values["AGENT_BROWSER_PROXY_POOL_URL"] = serde_json::json!(" ");
-    let config: Config = serde_json::from_value(values).unwrap();
-    assert!(config.browser_proxy_pool().unwrap().is_none());
-
-    let mut values = config_values();
-    values["AGENT_BROWSER_PROXY_POOL_URL"] =
-        serde_json::json!("http://user-{session}-{country}:s3cret@pool.example:8000");
-    let config: Config = serde_json::from_value(values).unwrap();
-    assert!(config.browser_proxy_pool().unwrap().is_some());
-
-    let mut values = config_values();
-    values["AGENT_BROWSER_PROXY_POOL_URL"] =
-        serde_json::json!("http://user:s3cret@pool.example:8000");
-    let config: Config = serde_json::from_value(values).unwrap();
-    let error = format!("{:#}", config.browser_proxy_pool().unwrap_err());
-    assert!(error.contains("AGENT_BROWSER_PROXY_POOL_URL"), "{error}");
-    assert!(!error.contains("s3cret"), "{error}");
 }

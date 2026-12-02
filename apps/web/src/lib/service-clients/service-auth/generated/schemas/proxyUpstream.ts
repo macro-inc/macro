@@ -7,22 +7,20 @@
 import type { ProxyScheme } from './proxyScheme';
 
 /**
- * The pool, filled for one agent: where its computer's forwarder connects
-and with which credentials.
+ * Where a leased proxy is and how to sign in to it.
  */
 export interface ProxyUpstream {
-  /** The pool's host. */
+  /** The proxy's host. */
   host: string;
   /** The password. */
   password: string;
   /**
-   * The pool's port.
+   * The proxy's port.
    * @minimum 0
    */
   port: number;
-  /** How the forwarder talks to the pool. */
+  /** How the forwarder talks to the proxy. */
   scheme: ProxyScheme;
-  /** The username, with the session or country in it as the template
-puts them. */
+  /** The username. */
   username: string;
 }

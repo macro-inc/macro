@@ -4,11 +4,28 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
-import type { AgentBrowserNetworkOneOfKind } from './agentBrowserNetworkOneOfKind';
+
+import type { AgentBrowserNetworkOneOfMode } from './agentBrowserNetworkOneOfMode';
+import type { ProxyCountry } from './proxyCountry';
+import type { ProxyUpstream } from './proxyUpstream';
 
 /**
- * No proxy, no forwarder.
+ * Through the forwarder to the proxy the agent leases.
  */
 export type AgentBrowserNetworkOneOf = {
-  kind: AgentBrowserNetworkOneOfKind;
+  /** Hosts the browser reaches directly: Macro's own, as the computer
+addresses them. */
+  bypass: string[];
+  /** Where the exit is: the proxy's country. */
+  country: ProxyCountry;
+  /** The browser's locale, the country's. */
+  locale: string;
+  mode: AgentBrowserNetworkOneOfMode;
+  /** The leased proxy, which the computer names when it renews or
+reports it failing. */
+  proxyId: string;
+  /** The browser's IANA time zone, the country's. */
+  timeZone: string;
+  /** Where the forwarder connects. */
+  upstream: ProxyUpstream;
 };

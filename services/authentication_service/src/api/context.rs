@@ -215,6 +215,17 @@ pub(crate) type StripeInboxType = stripe_inbox::domain::service::InboxService<
     StripeConsumersType,
 >;
 
+/// Agents' computers, as agent teammates and their browser proxies see them.
+pub(crate) type AgentComputersType =
+    team_agents::outbound::hosted_runtimes_computers::HostedRuntimesComputers<
+        hosted_runtimes::outbound::pg::PgComputerRepo,
+        crate::outbound::computer_billing::TeamComputerBilling<TeamsServiceType>,
+        hosted_runtimes::domain::service::SystemClock,
+        hosted_runtimes::outbound::pg::PgComputerRepo,
+        hosted_runtimes::domain::ports::NoComps,
+        hosted_runtimes::outbound::pg::PgComputerRepo,
+    >;
+
 /// Agent teammates on the team's Macro computers.
 pub(crate) type TeamAgentsServiceType = team_agents::domain::service::TeamAgentServiceImpl<
     team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
@@ -225,14 +236,7 @@ pub(crate) type TeamAgentsServiceType = team_agents::domain::service::TeamAgentS
         >,
     >,
     team_agents::outbound::agent_git_repos::AgentGitRepos,
-    team_agents::outbound::hosted_runtimes_computers::HostedRuntimesComputers<
-        hosted_runtimes::outbound::pg::PgComputerRepo,
-        crate::outbound::computer_billing::TeamComputerBilling<TeamsServiceType>,
-        hosted_runtimes::domain::service::SystemClock,
-        hosted_runtimes::outbound::pg::PgComputerRepo,
-        hosted_runtimes::domain::ports::NoComps,
-        hosted_runtimes::outbound::pg::PgComputerRepo,
-    >,
+    AgentComputersType,
     agent_credentials::rollout::PgAgentCreators,
     feature_flags::outbound::posthog::PostHogFeatureFlags,
     team_agents::outbound::setup_notices::IngressSetupNotices<
@@ -241,6 +245,19 @@ pub(crate) type TeamAgentsServiceType = team_agents::domain::service::TeamAgentS
     >,
     crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
 >;
+
+/// The residential proxy pool agent teammates' browsers lease from.
+pub(crate) type BrowserProxyServiceType =
+    team_agents::domain::browser_proxies::BrowserProxyServiceImpl<
+        team_agents::outbound::pg_browser_proxies::PgBrowserProxyStore,
+        team_agents::outbound::kms_proxy_credentials::KmsProxyCredentials<
+            team_agents::outbound::kms_proxy_credentials::AwsKmsCiphertexts,
+        >,
+        team_agents::outbound::http_proxy_prober::HttpProxyProber,
+        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+        AgentComputersType,
+        crate::outbound::agent_addresses::AgentAddresses,
+    >;
 
 pub(crate) type FavoritesServiceType = favorites::domain::service::FavoritesServiceImpl<
     favorites::outbound::pg_favorites_repo::PgFavoritesRepo,
@@ -344,6 +361,8 @@ pub(crate) struct ApiContext {
     pub stripe_inbox: Arc<StripeInboxType>,
     /// Invites and removes agent teammates, and issues their enrollments.
     pub team_agents_service: Arc<TeamAgentsServiceType>,
+    /// Leases agents' browsers residential proxies from Macro's pool.
+    pub browser_proxy_service: Arc<BrowserProxyServiceType>,
     /// AI allowances, credits, and overage
     pub ai_billing_service: Arc<AiBillingServiceType>,
     pub ai_payment_gateway: Arc<ai_billing::outbound::StripePaymentGateway>,

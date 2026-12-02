@@ -8,8 +8,7 @@ import type { AgentBrowserNetworkOneOf } from './agentBrowserNetworkOneOf';
 import type { AgentBrowserNetworkOneOfThree } from './agentBrowserNetworkOneOfThree';
 
 /**
- * What an agent's computer starts its browser with: the agent's own view
-of its setting, with the pool filled in for it.
+ * What an agent's computer starts its browser with.
  */
 export type AgentBrowserNetwork =
   | AgentBrowserNetworkOneOf

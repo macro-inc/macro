@@ -421,6 +421,12 @@ impl InfraEnv {
             "CURSOR_API_KEY_KMS_KEY_ID".into(),
             resources::CURSOR_API_KEY_KMS_ALIAS.into(),
         );
+        // Required by the authentication service, which encrypts residential
+        // proxy credentials on import and decrypts them per browser request.
+        env.insert(
+            "AGENT_BROWSER_PROXY_KMS_KEY_ID".into(),
+            resources::AGENT_BROWSER_PROXY_KMS_ALIAS.into(),
+        );
         env.insert(
             "CODEX_OAUTH_KMS_KEY_ID".into(),
             resources::CODEX_OAUTH_KMS_ALIAS.into(),

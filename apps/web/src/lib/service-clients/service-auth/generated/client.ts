@@ -11,8 +11,8 @@ import type {
   AgentVoice,
   AiBillingErrorBody,
   AppleLoginRequest,
-  BrowserNetwork,
-  BrowserNetworkSetting,
+  BrowserCountry,
+  BrowserNetworkEvents,
   ChangePlanRequest,
   ChangePlanResponse,
   CheckoutSessionV2Response,
@@ -70,7 +70,9 @@ import type {
   InitOutlookLinkResponse,
   InviteToTeamRequest,
   JoinTeamByInviteLinkResponse,
+  LeaseRenewed,
   ListGtmInviteLinksParams,
+  ListTeamAgentBrowserNetworkEventsParams,
   MacroApiTokenParams,
   MacroApiTokenResponse,
   MergeGithubPullRequestRequest,
@@ -92,6 +94,7 @@ import type {
   PowerBody,
   ProfilePictures,
   ProfilePictureUpload,
+  ProxyFailed,
   PublicGtmInviteLink,
   PurchaseBody,
   Purchased,
@@ -104,6 +107,7 @@ import type {
   PutUserNameParams,
   RedeemGtmInviteLinkRequest,
   ReleaseBody,
+  RenewLease,
   ResendFusionauthVerifyUserEmailRequest,
   SendDomainNoticeResponse,
   SendInviteBody,
@@ -6832,11 +6836,10 @@ export const createTeamAgent = async (
 };
 
 /**
- * @summary The calling agent's browser network, with its own credential: what its
-computer starts the browser with, including the residential pool's
-credentials filled in for this agent. Never cached. 404 for an account
-that isn't an agent of its team; 409 for one set to residential where no
-pool is configured.
+ * @summary The calling agent's browser network, with its own credential: the
+residential proxy it leases (taken now when one is free), with its
+sign-in, or direct while the pool has none free. Never cached. 404 for
+an account that isn't an agent of its team.
  */
 export type getOwnTeamAgentBrowserNetworkResponse200 = {
   data: AgentBrowserNetwork;
@@ -6858,11 +6861,6 @@ export type getOwnTeamAgentBrowserNetworkResponse404 = {
   status: 404;
 };
 
-export type getOwnTeamAgentBrowserNetworkResponse409 = {
-  data: ErrorResponse;
-  status: 409;
-};
-
 export type getOwnTeamAgentBrowserNetworkResponse500 = {
   data: ErrorResponse;
   status: 500;
@@ -6876,7 +6874,6 @@ export type getOwnTeamAgentBrowserNetworkResponseError = (
   | getOwnTeamAgentBrowserNetworkResponse401
   | getOwnTeamAgentBrowserNetworkResponse403
   | getOwnTeamAgentBrowserNetworkResponse404
-  | getOwnTeamAgentBrowserNetworkResponse409
   | getOwnTeamAgentBrowserNetworkResponse500
 ) & {
   headers: Headers;
@@ -6908,6 +6905,154 @@ export const getOwnTeamAgentBrowserNetwork = async (
     status: res.status,
     headers: res.headers,
   } as getOwnTeamAgentBrowserNetworkResponse;
+};
+
+/**
+ * @summary The computer reports its proxy failing. Macro checks it at once; a
+failed check makes it bad and moves the agent to another proxy, which
+its next renewal sees.
+ */
+export type reportOwnTeamAgentBrowserProxyFailedResponse202 = {
+  data: void;
+  status: 202;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponseSuccess =
+  reportOwnTeamAgentBrowserProxyFailedResponse202 & {
+    headers: Headers;
+  };
+export type reportOwnTeamAgentBrowserProxyFailedResponseError = (
+  | reportOwnTeamAgentBrowserProxyFailedResponse401
+  | reportOwnTeamAgentBrowserProxyFailedResponse403
+  | reportOwnTeamAgentBrowserProxyFailedResponse404
+  | reportOwnTeamAgentBrowserProxyFailedResponse500
+) & {
+  headers: Headers;
+};
+
+export type reportOwnTeamAgentBrowserProxyFailedResponse =
+  | reportOwnTeamAgentBrowserProxyFailedResponseSuccess
+  | reportOwnTeamAgentBrowserProxyFailedResponseError;
+
+export const getReportOwnTeamAgentBrowserProxyFailedUrl = () => {
+  return `/team_agents/me/browser_network/failed`;
+};
+
+export const reportOwnTeamAgentBrowserProxyFailed = async (
+  proxyFailed: ProxyFailed,
+  options?: RequestInit
+): Promise<reportOwnTeamAgentBrowserProxyFailedResponse> => {
+  const res = await fetch(getReportOwnTeamAgentBrowserProxyFailedUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(proxyFailed),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: reportOwnTeamAgentBrowserProxyFailedResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as reportOwnTeamAgentBrowserProxyFailedResponse;
+};
+
+/**
+ * @summary The computer renews the lease its browser runs on, every few minutes
+while it runs, or asks, browsing directly, whether a proxy freed up.
+`changed` means read the network again and restart the browser on it.
+ */
+export type renewOwnTeamAgentBrowserProxyResponse200 = {
+  data: LeaseRenewed;
+  status: 200;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponseSuccess =
+  renewOwnTeamAgentBrowserProxyResponse200 & {
+    headers: Headers;
+  };
+export type renewOwnTeamAgentBrowserProxyResponseError = (
+  | renewOwnTeamAgentBrowserProxyResponse401
+  | renewOwnTeamAgentBrowserProxyResponse403
+  | renewOwnTeamAgentBrowserProxyResponse404
+  | renewOwnTeamAgentBrowserProxyResponse500
+) & {
+  headers: Headers;
+};
+
+export type renewOwnTeamAgentBrowserProxyResponse =
+  | renewOwnTeamAgentBrowserProxyResponseSuccess
+  | renewOwnTeamAgentBrowserProxyResponseError;
+
+export const getRenewOwnTeamAgentBrowserProxyUrl = () => {
+  return `/team_agents/me/browser_network/renew`;
+};
+
+export const renewOwnTeamAgentBrowserProxy = async (
+  renewLease: RenewLease,
+  options?: RequestInit
+): Promise<renewOwnTeamAgentBrowserProxyResponse> => {
+  const res = await fetch(getRenewOwnTeamAgentBrowserProxyUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(renewLease),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: renewOwnTeamAgentBrowserProxyResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as renewOwnTeamAgentBrowserProxyResponse;
 };
 
 /**
@@ -7063,169 +7208,258 @@ export const deleteTeamAgent = async (
 };
 
 /**
- * @summary How the agent's browser reaches the web, and whether residential can be
-set in this environment. Requires a team admin or owner.
+ * @summary The country the agent's browser exits the residential pool in. Requires
+a team admin or owner.
  */
-export type getTeamAgentBrowserNetworkResponse200 = {
-  data: BrowserNetworkSetting;
+export type getTeamAgentBrowserCountryResponse200 = {
+  data: BrowserCountry;
   status: 200;
 };
 
-export type getTeamAgentBrowserNetworkResponse400 = {
+export type getTeamAgentBrowserCountryResponse400 = {
   data: ErrorResponse;
   status: 400;
 };
 
-export type getTeamAgentBrowserNetworkResponse401 = {
+export type getTeamAgentBrowserCountryResponse401 = {
   data: ErrorResponse;
   status: 401;
 };
 
-export type getTeamAgentBrowserNetworkResponse403 = {
+export type getTeamAgentBrowserCountryResponse403 = {
   data: ErrorResponse;
   status: 403;
 };
 
-export type getTeamAgentBrowserNetworkResponse404 = {
+export type getTeamAgentBrowserCountryResponse404 = {
   data: ErrorResponse;
   status: 404;
 };
 
-export type getTeamAgentBrowserNetworkResponse500 = {
+export type getTeamAgentBrowserCountryResponse500 = {
   data: ErrorResponse;
   status: 500;
 };
 
-export type getTeamAgentBrowserNetworkResponseSuccess =
-  getTeamAgentBrowserNetworkResponse200 & {
+export type getTeamAgentBrowserCountryResponseSuccess =
+  getTeamAgentBrowserCountryResponse200 & {
     headers: Headers;
   };
-export type getTeamAgentBrowserNetworkResponseError = (
-  | getTeamAgentBrowserNetworkResponse400
-  | getTeamAgentBrowserNetworkResponse401
-  | getTeamAgentBrowserNetworkResponse403
-  | getTeamAgentBrowserNetworkResponse404
-  | getTeamAgentBrowserNetworkResponse500
+export type getTeamAgentBrowserCountryResponseError = (
+  | getTeamAgentBrowserCountryResponse400
+  | getTeamAgentBrowserCountryResponse401
+  | getTeamAgentBrowserCountryResponse403
+  | getTeamAgentBrowserCountryResponse404
+  | getTeamAgentBrowserCountryResponse500
 ) & {
   headers: Headers;
 };
 
-export type getTeamAgentBrowserNetworkResponse =
-  | getTeamAgentBrowserNetworkResponseSuccess
-  | getTeamAgentBrowserNetworkResponseError;
+export type getTeamAgentBrowserCountryResponse =
+  | getTeamAgentBrowserCountryResponseSuccess
+  | getTeamAgentBrowserCountryResponseError;
 
-export const getGetTeamAgentBrowserNetworkUrl = (agentUserId: string) => {
-  return `/team_agents/${agentUserId}/browser_network`;
+export const getGetTeamAgentBrowserCountryUrl = (agentUserId: string) => {
+  return `/team_agents/${agentUserId}/browser_country`;
 };
 
-export const getTeamAgentBrowserNetwork = async (
+export const getTeamAgentBrowserCountry = async (
   agentUserId: string,
   options?: RequestInit
-): Promise<getTeamAgentBrowserNetworkResponse> => {
-  const res = await fetch(getGetTeamAgentBrowserNetworkUrl(agentUserId), {
+): Promise<getTeamAgentBrowserCountryResponse> => {
+  const res = await fetch(getGetTeamAgentBrowserCountryUrl(agentUserId), {
     ...options,
     method: 'GET',
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: getTeamAgentBrowserNetworkResponse['data'] = body
+  const data: getTeamAgentBrowserCountryResponse['data'] = body
     ? JSON.parse(body)
     : {};
   return {
     data,
     status: res.status,
     headers: res.headers,
-  } as getTeamAgentBrowserNetworkResponse;
+  } as getTeamAgentBrowserCountryResponse;
 };
 
 /**
- * @summary Change how the agent's browser reaches the web: directly, or through the
-residential pool in a country. Its computer reads it again when its
-agent environment changes, it boots, or its browser is restarted on
-purpose. Requires a team admin or owner; residential is a 409
-where no pool is configured.
+ * @summary Change the country the agent's browser exits the residential pool in;
+its computer reads it again when its agent environment changes, it boots,
+or its browser is restarted on purpose. Requires a team admin or owner.
  */
-export type setTeamAgentBrowserNetworkResponse200 = {
-  data: BrowserNetworkSetting;
+export type setTeamAgentBrowserCountryResponse200 = {
+  data: BrowserCountry;
   status: 200;
 };
 
-export type setTeamAgentBrowserNetworkResponse400 = {
+export type setTeamAgentBrowserCountryResponse400 = {
   data: ErrorResponse;
   status: 400;
 };
 
-export type setTeamAgentBrowserNetworkResponse401 = {
+export type setTeamAgentBrowserCountryResponse401 = {
   data: ErrorResponse;
   status: 401;
 };
 
-export type setTeamAgentBrowserNetworkResponse403 = {
+export type setTeamAgentBrowserCountryResponse403 = {
   data: ErrorResponse;
   status: 403;
 };
 
-export type setTeamAgentBrowserNetworkResponse404 = {
+export type setTeamAgentBrowserCountryResponse404 = {
   data: ErrorResponse;
   status: 404;
 };
 
-export type setTeamAgentBrowserNetworkResponse409 = {
-  data: ErrorResponse;
-  status: 409;
-};
-
-export type setTeamAgentBrowserNetworkResponse500 = {
+export type setTeamAgentBrowserCountryResponse500 = {
   data: ErrorResponse;
   status: 500;
 };
 
-export type setTeamAgentBrowserNetworkResponseSuccess =
-  setTeamAgentBrowserNetworkResponse200 & {
+export type setTeamAgentBrowserCountryResponseSuccess =
+  setTeamAgentBrowserCountryResponse200 & {
     headers: Headers;
   };
-export type setTeamAgentBrowserNetworkResponseError = (
-  | setTeamAgentBrowserNetworkResponse400
-  | setTeamAgentBrowserNetworkResponse401
-  | setTeamAgentBrowserNetworkResponse403
-  | setTeamAgentBrowserNetworkResponse404
-  | setTeamAgentBrowserNetworkResponse409
-  | setTeamAgentBrowserNetworkResponse500
+export type setTeamAgentBrowserCountryResponseError = (
+  | setTeamAgentBrowserCountryResponse400
+  | setTeamAgentBrowserCountryResponse401
+  | setTeamAgentBrowserCountryResponse403
+  | setTeamAgentBrowserCountryResponse404
+  | setTeamAgentBrowserCountryResponse500
 ) & {
   headers: Headers;
 };
 
-export type setTeamAgentBrowserNetworkResponse =
-  | setTeamAgentBrowserNetworkResponseSuccess
-  | setTeamAgentBrowserNetworkResponseError;
+export type setTeamAgentBrowserCountryResponse =
+  | setTeamAgentBrowserCountryResponseSuccess
+  | setTeamAgentBrowserCountryResponseError;
 
-export const getSetTeamAgentBrowserNetworkUrl = (agentUserId: string) => {
-  return `/team_agents/${agentUserId}/browser_network`;
+export const getSetTeamAgentBrowserCountryUrl = (agentUserId: string) => {
+  return `/team_agents/${agentUserId}/browser_country`;
 };
 
-export const setTeamAgentBrowserNetwork = async (
+export const setTeamAgentBrowserCountry = async (
   agentUserId: string,
-  browserNetwork: BrowserNetwork,
+  browserCountry: BrowserCountry,
   options?: RequestInit
-): Promise<setTeamAgentBrowserNetworkResponse> => {
-  const res = await fetch(getSetTeamAgentBrowserNetworkUrl(agentUserId), {
+): Promise<setTeamAgentBrowserCountryResponse> => {
+  const res = await fetch(getSetTeamAgentBrowserCountryUrl(agentUserId), {
     ...options,
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(browserNetwork),
+    body: JSON.stringify(browserCountry),
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
-  const data: setTeamAgentBrowserNetworkResponse['data'] = body
+  const data: setTeamAgentBrowserCountryResponse['data'] = body
     ? JSON.parse(body)
     : {};
   return {
     data,
     status: res.status,
     headers: res.headers,
-  } as setTeamAgentBrowserNetworkResponse;
+  } as setTeamAgentBrowserCountryResponse;
+};
+
+/**
+ * @summary An agent's browser network events, newest first: when it leased a
+residential IP, moved to another, lost one, or browsed directly for
+want of one. Requires a team admin or owner of the agent's team.
+ */
+export type listTeamAgentBrowserNetworkEventsResponse200 = {
+  data: BrowserNetworkEvents;
+  status: 200;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponseSuccess =
+  listTeamAgentBrowserNetworkEventsResponse200 & {
+    headers: Headers;
+  };
+export type listTeamAgentBrowserNetworkEventsResponseError = (
+  | listTeamAgentBrowserNetworkEventsResponse400
+  | listTeamAgentBrowserNetworkEventsResponse401
+  | listTeamAgentBrowserNetworkEventsResponse403
+  | listTeamAgentBrowserNetworkEventsResponse404
+  | listTeamAgentBrowserNetworkEventsResponse500
+) & {
+  headers: Headers;
+};
+
+export type listTeamAgentBrowserNetworkEventsResponse =
+  | listTeamAgentBrowserNetworkEventsResponseSuccess
+  | listTeamAgentBrowserNetworkEventsResponseError;
+
+export const getListTeamAgentBrowserNetworkEventsUrl = (
+  agentUserId: string,
+  params?: ListTeamAgentBrowserNetworkEventsParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/team_agents/${agentUserId}/browser_network/events?${stringifiedParams}`
+    : `/team_agents/${agentUserId}/browser_network/events`;
+};
+
+export const listTeamAgentBrowserNetworkEvents = async (
+  agentUserId: string,
+  params?: ListTeamAgentBrowserNetworkEventsParams,
+  options?: RequestInit
+): Promise<listTeamAgentBrowserNetworkEventsResponse> => {
+  const res = await fetch(
+    getListTeamAgentBrowserNetworkEventsUrl(agentUserId, params),
+    {
+      ...options,
+      method: 'GET',
+    }
+  );
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listTeamAgentBrowserNetworkEventsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listTeamAgentBrowserNetworkEventsResponse;
 };
 
 /**

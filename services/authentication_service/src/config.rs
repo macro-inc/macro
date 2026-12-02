@@ -37,6 +37,10 @@ env_vars! {
     pub struct StripePriceId;
     /// Comma-separated Kafka bootstrap servers for the macro event broker.
     pub struct KafkaBrokers;
+    /// KMS key (alias or ARN) that encrypts the sign-ins of the residential
+    /// proxies agent teammates' browsers exit through. Its key policy only
+    /// allows the `agent-browser-proxy` encryption context.
+    pub struct AgentBrowserProxyKmsKeyId;
 }
 
 maybe_env_vars! {
@@ -104,13 +108,6 @@ maybe_env_vars! {
     pub struct StripeComputerStandardYearlyPriceId;
     pub struct StripeComputerLargeYearlyPriceId;
     pub struct StripeComputerXlYearlyPriceId;
-    /// The residential proxy pool agent teammates' browsers may exit
-    /// through: a URL template whose username or password takes the
-    /// agent's sticky `{session}` and its `{country}` (or `{COUNTRY}`)
-    /// (`team_agents::domain::browser_network::ProxyPoolTemplate`). Secret.
-    /// Absent means residential isn't offered here: setting it is refused,
-    /// and an agent left on it gets no browser rather than a direct one.
-    pub struct AgentBrowserProxyPoolUrl;
 }
 
 /// The configuration parameters for the application.
@@ -274,9 +271,9 @@ pub struct Config {
     pub internal_api_key: InternalApiKey,
     /// Comma-separated Kafka bootstrap servers for the macro event broker.
     pub kafka_brokers: KafkaBrokers,
-    /// Agent teammates' residential proxy pool (optional, see
-    /// [`AgentBrowserProxyPoolUrl`]).
-    pub agent_browser_proxy_pool_url: AgentBrowserProxyPoolUrl,
+    /// KMS key for agent browser proxy sign-ins (see
+    /// [`AgentBrowserProxyKmsKeyId`]).
+    pub agent_browser_proxy_kms_key_id: AgentBrowserProxyKmsKeyId,
     /// Whether Gmail link consent requests the Google Calendar scope. Off by
     /// default so deployed environments don't ask users for a scope the
     /// calendar feature isn't using yet.
@@ -414,20 +411,6 @@ impl Config {
         })
     }
 
-    /// The residential proxy pool, or none where it isn't configured. A set
-    /// value that isn't a usable template fails, never quietly none; the
-    /// error names the variable, never its value.
-    pub fn browser_proxy_pool(
-        &self,
-    ) -> anyhow::Result<Option<team_agents::domain::browser_network::ProxyPoolTemplate>> {
-        nonblank_value(self.agent_browser_proxy_pool_url.value())
-            .map(|template| {
-                team_agents::domain::browser_network::ProxyPoolTemplate::parse(template)
-                    .with_context(|| "AGENT_BROWSER_PROXY_POOL_URL is not a usable pool template")
-            })
-            .transpose()
-    }
-
     pub fn from_env() -> anyhow::Result<Self> {
         let enforcement = ai_usage::config::load_ai_usage_enforcement()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
@@ -438,7 +421,6 @@ impl Config {
         config.enable_ai_usage_enforcement = enforcement;
         config.enable_ai_usage_billing = billing;
         config.computer_prices()?;
-        config.browser_proxy_pool()?;
         Ok(config)
     }
 

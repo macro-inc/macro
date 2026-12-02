@@ -24,34 +24,42 @@ export type AgentApiKey = {
 export type AgentApiKeyProvider = 'anthropic' | 'openai';
 
 /**
- * What an agent's computer starts its browser with: the agent's own view
- * of its setting, with the pool filled in for it.
+ * What an agent's computer starts its browser with.
  */
 export type AgentBrowserNetwork = {
-    kind: 'direct';
-} | {
     /**
      * Hosts the browser reaches directly: Macro's own, as the computer
      * addresses them.
      */
     bypass: Array<string>;
     /**
-     * Where the exit is.
+     * Where the exit is: the proxy's country.
      */
     country: ProxyCountry;
-    kind: 'residential';
     /**
-     * The browser's locale.
+     * The browser's locale, the country's.
      */
     locale: string;
+    mode: 'residential';
     /**
-     * The browser's IANA time zone.
+     * The leased proxy, which the computer names when it renews or
+     * reports it failing.
+     */
+    proxyId: string;
+    /**
+     * The browser's IANA time zone, the country's.
      */
     timeZone: string;
     /**
      * Where the forwarder connects.
      */
     upstream: ProxyUpstream;
+} | {
+    mode: 'direct';
+    /**
+     * Why.
+     */
+    reason: DirectReason;
 };
 
 /**
@@ -167,32 +175,55 @@ export type BillingInterval = 'month' | 'year';
 export type BillingStatus = 'purchasing' | 'active' | 'past_due' | 'ending' | 'ended' | 'comped';
 
 /**
- * How an agent's browser reaches the web, as a team admin sets it.
+ * The country an agent's browser should exit in, as a team admin sets it:
+ * a preference the pool meets when it has a free proxy there.
  */
-export type BrowserNetwork = {
-    kind: 'direct';
-} | {
+export type BrowserCountry = {
     /**
-     * Where the exit IP is, and the browser's time zone and locale.
+     * Where the exit IP should be.
      */
     country: ProxyCountry;
-    kind: 'residential';
 };
 
 /**
- * An agent's browser network for a team admin: the setting, and whether
- * this deployment has a pool to offer residential at all.
+ * One change of an agent's browser network.
  */
-export type BrowserNetworkSetting = {
+export type BrowserNetworkEvent = {
     /**
-     * The agent's setting.
+     * When.
      */
-    network: BrowserNetwork;
+    at: string;
+    country?: null | ProxyCountry;
     /**
-     * Whether a residential pool is configured; without one only direct
-     * can be set.
+     * Its id (v7), the cursor's tiebreak.
      */
-    residentialAvailable: boolean;
+    id: string;
+    /**
+     * What.
+     */
+    kind: BrowserNetworkEventKind;
+    reason?: null | BrowserNetworkEventReason;
+};
+
+/**
+ * What happened to an agent's browser network, for its Activity.
+ */
+export type BrowserNetworkEventKind = 'leased' | 'moved' | 'released' | 'direct';
+
+/**
+ * Why an agent's browser network changed.
+ */
+export type BrowserNetworkEventReason = 'pool_empty' | 'country' | 'bad' | 'lapsed' | 'stale' | 'paused_grace';
+
+/**
+ * A page of an agent's browser network events, newest first.
+ */
+export type BrowserNetworkEvents = {
+    /**
+     * The events.
+     */
+    entries: Array<BrowserNetworkEvent>;
+    nextCursor?: null | EventCursor;
 };
 
 /**
@@ -816,6 +847,11 @@ export type CursorModelsResponse = {
 export type DenyReason = 'allowance_exhausted' | 'free_allowance_exhausted' | 'overage_limit_reached' | 'overage_payment_failed';
 
 /**
+ * Why an agent's browser runs directly from its computer.
+ */
+export type DirectReason = 'noResidentialIp';
+
+/**
  * What the provider selector offers the requesting user.
  */
 export type EmailConnectionProviders = {
@@ -951,6 +987,20 @@ export type ErrorResponse = {
      * Message to explain failure
      */
     message: string;
+};
+
+/**
+ * Where a page of events continues: before this event.
+ */
+export type EventCursor = {
+    /**
+     * The last event's time.
+     */
+    at: string;
+    /**
+     * The last event's id.
+     */
+    id: string;
 };
 
 export type GenerateEmailLinkRequest = {
@@ -1547,6 +1597,21 @@ export type JoinTeamByInviteLinkResponse = {
 export type Language = 'en' | 'de' | 'fr' | 'es' | 'it' | 'nl' | 'pt-PT' | 'sv' | 'da' | 'nb' | 'fi' | 'pl' | 'ru' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant' | 'hi' | 'id' | 'vi' | 'th';
 
 /**
+ * What a computer's lease renewal found.
+ */
+export type LeaseRenewal = 'kept' | 'changed' | 'none';
+
+/**
+ * The renewal's answer.
+ */
+export type LeaseRenewed = {
+    /**
+     * What the renewal found.
+     */
+    lease: LeaseRenewal;
+};
+
+/**
  * Defines who can access an item through its share link.
  */
 export type LinkShare = 'PUBLIC' | 'TEAM';
@@ -1896,17 +1961,26 @@ export type ProfilePictures = {
 export type ProxyCountry = 'AU' | 'BR' | 'CA' | 'DE' | 'ES' | 'FR' | 'GB' | 'IE' | 'IN' | 'IT' | 'JP' | 'MX' | 'NL' | 'SG' | 'US';
 
 /**
+ * The computer's report that its proxy stopped working.
+ */
+export type ProxyFailed = {
+    /**
+     * The proxy the browser ran on.
+     */
+    proxyId: string;
+};
+
+/**
  * The protocol the computer's forwarder speaks to the pool.
  */
 export type ProxyScheme = 'http' | 'https' | 'socks5';
 
 /**
- * The pool, filled for one agent: where its computer's forwarder connects
- * and with which credentials.
+ * Where a leased proxy is and how to sign in to it.
  */
 export type ProxyUpstream = {
     /**
-     * The pool's host.
+     * The proxy's host.
      */
     host: string;
     /**
@@ -1914,16 +1988,15 @@ export type ProxyUpstream = {
      */
     password: string;
     /**
-     * The pool's port.
+     * The proxy's port.
      */
     port: number;
     /**
-     * How the forwarder talks to the pool.
+     * How the forwarder talks to the proxy.
      */
     scheme: ProxyScheme;
     /**
-     * The username, with the session or country in it as the template
-     * puts them.
+     * The username.
      */
     username: string;
 };
@@ -2120,6 +2193,16 @@ export type ReleaseBody = {
      * The computer's name, typed to confirm.
      */
     confirmName: string;
+};
+
+/**
+ * The computer's renewal: the proxy it runs on, or none while direct.
+ */
+export type RenewLease = {
+    /**
+     * The proxy the browser runs on, or none.
+     */
+    proxyId?: string | null;
 };
 
 export type ResendFusionauthVerifyUserEmailRequest = {
@@ -5487,7 +5570,6 @@ export type GetOwnTeamAgentBrowserNetworkErrors = {
     401: ErrorResponse;
     403: ErrorResponse;
     404: ErrorResponse;
-    409: ErrorResponse;
     500: ErrorResponse;
 };
 
@@ -5498,6 +5580,48 @@ export type GetOwnTeamAgentBrowserNetworkResponses = {
 };
 
 export type GetOwnTeamAgentBrowserNetworkResponse = GetOwnTeamAgentBrowserNetworkResponses[keyof GetOwnTeamAgentBrowserNetworkResponses];
+
+export type ReportOwnTeamAgentBrowserProxyFailedData = {
+    body: ProxyFailed;
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/browser_network/failed';
+};
+
+export type ReportOwnTeamAgentBrowserProxyFailedErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ReportOwnTeamAgentBrowserProxyFailedError = ReportOwnTeamAgentBrowserProxyFailedErrors[keyof ReportOwnTeamAgentBrowserProxyFailedErrors];
+
+export type ReportOwnTeamAgentBrowserProxyFailedResponses = {
+    202: unknown;
+};
+
+export type RenewOwnTeamAgentBrowserProxyData = {
+    body: RenewLease;
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/browser_network/renew';
+};
+
+export type RenewOwnTeamAgentBrowserProxyErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RenewOwnTeamAgentBrowserProxyError = RenewOwnTeamAgentBrowserProxyErrors[keyof RenewOwnTeamAgentBrowserProxyErrors];
+
+export type RenewOwnTeamAgentBrowserProxyResponses = {
+    200: LeaseRenewed;
+};
+
+export type RenewOwnTeamAgentBrowserProxyResponse = RenewOwnTeamAgentBrowserProxyResponses[keyof RenewOwnTeamAgentBrowserProxyResponses];
 
 export type ReportTeamAgentOnlineData = {
     body?: never;
@@ -5550,7 +5674,7 @@ export type DeleteTeamAgentResponses = {
 
 export type DeleteTeamAgentResponse = DeleteTeamAgentResponses[keyof DeleteTeamAgentResponses];
 
-export type GetTeamAgentBrowserNetworkData = {
+export type GetTeamAgentBrowserCountryData = {
     body?: never;
     path: {
         /**
@@ -5559,10 +5683,10 @@ export type GetTeamAgentBrowserNetworkData = {
         agent_user_id: string;
     };
     query?: never;
-    url: '/team_agents/{agent_user_id}/browser_network';
+    url: '/team_agents/{agent_user_id}/browser_country';
 };
 
-export type GetTeamAgentBrowserNetworkErrors = {
+export type GetTeamAgentBrowserCountryErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
     403: ErrorResponse;
@@ -5570,16 +5694,16 @@ export type GetTeamAgentBrowserNetworkErrors = {
     500: ErrorResponse;
 };
 
-export type GetTeamAgentBrowserNetworkError = GetTeamAgentBrowserNetworkErrors[keyof GetTeamAgentBrowserNetworkErrors];
+export type GetTeamAgentBrowserCountryError = GetTeamAgentBrowserCountryErrors[keyof GetTeamAgentBrowserCountryErrors];
 
-export type GetTeamAgentBrowserNetworkResponses = {
-    200: BrowserNetworkSetting;
+export type GetTeamAgentBrowserCountryResponses = {
+    200: BrowserCountry;
 };
 
-export type GetTeamAgentBrowserNetworkResponse = GetTeamAgentBrowserNetworkResponses[keyof GetTeamAgentBrowserNetworkResponses];
+export type GetTeamAgentBrowserCountryResponse = GetTeamAgentBrowserCountryResponses[keyof GetTeamAgentBrowserCountryResponses];
 
-export type SetTeamAgentBrowserNetworkData = {
-    body: BrowserNetwork;
+export type SetTeamAgentBrowserCountryData = {
+    body: BrowserCountry;
     path: {
         /**
          * The agent's Macro user id.
@@ -5587,28 +5711,65 @@ export type SetTeamAgentBrowserNetworkData = {
         agent_user_id: string;
     };
     query?: never;
-    url: '/team_agents/{agent_user_id}/browser_network';
+    url: '/team_agents/{agent_user_id}/browser_country';
 };
 
-export type SetTeamAgentBrowserNetworkErrors = {
+export type SetTeamAgentBrowserCountryErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
     403: ErrorResponse;
     404: ErrorResponse;
-    /**
-     * Residential, with no pool configured in this environment
-     */
-    409: ErrorResponse;
     500: ErrorResponse;
 };
 
-export type SetTeamAgentBrowserNetworkError = SetTeamAgentBrowserNetworkErrors[keyof SetTeamAgentBrowserNetworkErrors];
+export type SetTeamAgentBrowserCountryError = SetTeamAgentBrowserCountryErrors[keyof SetTeamAgentBrowserCountryErrors];
 
-export type SetTeamAgentBrowserNetworkResponses = {
-    200: BrowserNetworkSetting;
+export type SetTeamAgentBrowserCountryResponses = {
+    200: BrowserCountry;
 };
 
-export type SetTeamAgentBrowserNetworkResponse = SetTeamAgentBrowserNetworkResponses[keyof SetTeamAgentBrowserNetworkResponses];
+export type SetTeamAgentBrowserCountryResponse = SetTeamAgentBrowserCountryResponses[keyof SetTeamAgentBrowserCountryResponses];
+
+export type ListTeamAgentBrowserNetworkEventsData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: {
+        /**
+         * The previous page's `nextCursor.at`.
+         */
+        beforeAt?: string;
+        /**
+         * The previous page's `nextCursor.id`.
+         */
+        beforeId?: string;
+        /**
+         * At most this many (default and most: 100).
+         */
+        limit?: number;
+    };
+    url: '/team_agents/{agent_user_id}/browser_network/events';
+};
+
+export type ListTeamAgentBrowserNetworkEventsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListTeamAgentBrowserNetworkEventsError = ListTeamAgentBrowserNetworkEventsErrors[keyof ListTeamAgentBrowserNetworkEventsErrors];
+
+export type ListTeamAgentBrowserNetworkEventsResponses = {
+    200: BrowserNetworkEvents;
+};
+
+export type ListTeamAgentBrowserNetworkEventsResponse = ListTeamAgentBrowserNetworkEventsResponses[keyof ListTeamAgentBrowserNetworkEventsResponses];
 
 export type GetTeamAgentVoiceData = {
     body?: never;
