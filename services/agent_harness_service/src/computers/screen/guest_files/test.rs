@@ -189,7 +189,7 @@ async fn the_drive_files_land_where_the_agent_reads_them() {
     let released = std::process::Command::new("sh")
         .args(["-c", RELEASE_SCRIPT, "sh"])
         .arg(&state)
-        .arg(r#"{"driveId":"d1","note":"done"}"#)
+        .args([r#"{"driveId":"d1","note":"done"}"#, "human:d1:"])
         .status()
         .unwrap();
     assert!(released.success());
@@ -198,6 +198,19 @@ async fn the_drive_files_land_where_the_agent_reads_them() {
         read("screen-drive.json"),
         "{\"driveId\":\"d1\",\"note\":\"done\"}\n"
     );
+
+    // A hand-back written after a newer take-over leaves that drive's files.
+    std::fs::write(state.join("screen-driver"), "human:d2:2\n").unwrap();
+    std::fs::write(state.join("screen-drive.json"), "{\"driveId\":\"d2\"}\n").unwrap();
+    let late = std::process::Command::new("sh")
+        .args(["-c", RELEASE_SCRIPT, "sh"])
+        .arg(&state)
+        .args([r#"{"driveId":"d1","note":"done"}"#, "human:d1:"])
+        .status()
+        .unwrap();
+    assert!(late.success());
+    assert_eq!(read("screen-driver"), "human:d2:2\n");
+    assert_eq!(read("screen-drive.json"), "{\"driveId\":\"d2\"}\n");
 
     assert_eq!(
         String::from_utf8_lossy(&tell(&state.join("absent")).stdout).trim(),

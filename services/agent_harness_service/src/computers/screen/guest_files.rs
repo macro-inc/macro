@@ -50,8 +50,10 @@ const WRITE_SCRIPT: &str = r#"dir=$(dirname "$1"); [ -d "$dir" ] || exit 0; [ "$
 /// without the directory (not an agent's computer).
 const TELL_SCRIPT: &str = r#"dir=$1; [ -d "$dir" ] || { echo absent; exit 0; }; printf '%s\n' "$3" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json" && printf '%s\n' "$2" > "$dir/screen-driver.tmp" && mv -f "$dir/screen-driver.tmp" "$dir/screen-driver" || exit 1; echo told"#;
 /// Tell the agent in `$1` the drive ended: its record `$2` (with the
-/// hand-back), then remove the advisory.
-const RELEASE_SCRIPT: &str = r#"dir=$1; [ -d "$dir" ] || exit 0; printf '%s\n' "$2" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json"; rm -f "$dir/screen-driver""#;
+/// hand-back), then remove the advisory. Only while the advisory is gone or
+/// still names this drive (`$3`, its `human:<driveId>:` prefix): a hand-back
+/// written late never undoes a newer take-over's files.
+const RELEASE_SCRIPT: &str = r#"dir=$1; [ -d "$dir" ] || exit 0; case "$(cat "$dir/screen-driver" 2>/dev/null)" in ''|"$3"*) ;; *) exit 0;; esac; printf '%s\n' "$2" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json"; rm -f "$dir/screen-driver""#;
 /// The most the tell script says.
 const MAX_ANSWER_BYTES: u64 = 64;
 
@@ -71,6 +73,8 @@ fn path(file: &str) -> String {
 #[derive(Debug, Clone)]
 struct DriverChange {
     computer: ComputerId,
+    /// The advisory's prefix for this drive (`human:<driveId>:`).
+    drive: String,
     record: String,
 }
 
@@ -205,13 +209,24 @@ impl GuestFiles {
 }
 
 /// One write, in its own span.
-async fn write_change(exec: &dyn GuestExec, DriverChange { computer, record }: DriverChange) {
+async fn write_change(
+    exec: &dyn GuestExec,
+    DriverChange {
+        computer,
+        drive,
+        record,
+    }: DriverChange,
+) {
     let state = path("");
     let state = state.trim_end_matches('/');
     let span = tracing::info_span!("computer.screen.driver_file", computer.id = %computer, screen.driver_file = "remove");
-    run(exec, computer, &[RELEASE_SCRIPT, state, record.as_str()])
-        .instrument(span)
-        .await;
+    run(
+        exec,
+        computer,
+        &[RELEASE_SCRIPT, state, record.as_str(), drive.as_str()],
+    )
+    .instrument(span)
+    .await;
 }
 
 /// Tell `lease`'s agent a person drives, on the take-over's path: the files
@@ -327,6 +342,7 @@ impl DriverSignal for GuestFiles {
     async fn released(&self, lease: &Lease, note: Option<String>) {
         self.queue(DriverChange {
             computer: lease.computer_id,
+            drive: format!("{DRIVER_CONTENTS}:{}:", lease.drive_id().as_str()),
             record: drive_record(lease, Some((chrono::Utc::now(), note.as_deref()))),
         });
     }

@@ -406,7 +406,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   agent's computer) has nothing to tell. A take-over whose access check fails
   answers `takeOverUnavailable` and keeps the socket. The hand-back's files
   are written off the request path: only each computer's latest change, a
-  few computers at a time by one worker. It also keeps `state/harness-id`
+  few computers at a time by one worker, and never over a newer take-over's
+  files (`RELEASE_SCRIPT` checks the advisory still names its drive). It also keeps `state/harness-id`
   (written from `sign_in_ahead.rs`). Each replica runs `ScreenService::reap`
   every minute (lapsed leases nobody read).
   Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.tell`/
