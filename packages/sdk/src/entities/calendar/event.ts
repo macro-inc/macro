@@ -145,6 +145,23 @@ export class CalendarEvent extends MacroEntity<CalendarEventRecord> {
     );
   }
 
+  /**
+   * The Macro calendar, opened on this event; hand it to users as the link.
+   * Needs no fetch, so a bare {@link CalendarEvent.byId} handle has one too.
+   * It opens the viewer's own copy of the meeting when one is on their calendars.
+   *
+   * @readonly
+   */
+  webUrl(): string {
+    const focused = new URLSearchParams({ 's0.calendar.eventId': this.id });
+    return `${this.client.webAppUrl}/app/calendar/week?${focused}`;
+  }
+
+  /** Identity, loaded detail and {@link webUrl}, so serialized handles carry their link. */
+  override toJSON() {
+    return { ...super.toJSON(), url: this.webUrl() };
+  }
+
   /** A handle to a calendar event by id, for driving mutations. Reading a
    * field on it throws (there is no fetch-by-id endpoint). */
   static byId(client: MacroClient, id: string): CalendarEvent {
