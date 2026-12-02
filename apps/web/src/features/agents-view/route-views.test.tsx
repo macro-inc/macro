@@ -8,6 +8,7 @@ import {
 } from '@app/lib/split-router';
 import { paneRoute } from '@app/routes/app-route';
 import {
+  agentDmsRoute,
   agentsArchiveRoute,
   agentsRoute,
   agentsViewRoute,
@@ -48,6 +49,7 @@ const state = vi.hoisted(() => ({
   workspace: vi.fn(),
   content: undefined as (() => { type: string; id: string }) | undefined,
   selected: vi.fn(),
+  dm: vi.fn(),
 }));
 
 vi.mock('@app/lib/split-router', async (importOriginal) => ({
@@ -82,9 +84,13 @@ vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => state.touch,
 }));
 vi.mock('./views/AgentsView', () => ({
-  AgentsView: (props: { route?: { conversation: { id: string } } }) => {
+  AgentsView: (props: {
+    route?: { conversation: { id: string } };
+    dmChannelId?: string;
+  }) => {
     state.workspace(props.route);
     createEffect(() => state.selected(props.route?.conversation.id));
+    createEffect(() => state.dm(props.dmChannelId));
     return <div data-testid="conversation-list" />;
   },
 }));
@@ -192,3 +198,50 @@ it.each([false, true])(
     }
   }
 );
+
+// A teammate row navigates the mounted workspace; the DM must follow.
+it('shows a teammate DM opened from the mounted Agents workspace', async () => {
+  state.width = 1000;
+  const history = createMemoryHistory('/agents');
+  const definitions: SplitRoutes = {
+    definitions: [
+      {
+        ...appRoute,
+        children: [agentsViewRoute, agentsRoute, agentDmsRoute].map(
+          (route) => ({ ...route, component: AgentsRouteView })
+        ),
+      },
+    ],
+    defaultRoute: () => paneRoute({ id: 'view-agents', params: {} }),
+  };
+  render(() => {
+    const router = createSplitRouter({
+      routes: definitions,
+      history,
+      paneStore: createMemoryPaneStore(),
+      policy: createAppPanePolicy({
+        manager: () => undefined,
+        toContent: splitContentFromLocation,
+        defaultLocation: () => ({
+          route: paneRoute({ id: 'view-agents', params: {} }),
+        }),
+        stacked: () => false,
+      }),
+    });
+    state.content = () =>
+      splitContentFromLocation(router.entry(router.panes()[0]!)!.location);
+    onCleanup(router.dispose);
+    return (
+      <SplitRouter.Root router={router}>
+        <SplitRouter.Outlet />
+      </SplitRouter.Root>
+    );
+  });
+  expect(state.dm).toHaveBeenLastCalledWith(undefined);
+
+  await history.navigate('/agents/dm/channel-1');
+
+  await waitFor(() => expect(state.dm).toHaveBeenLastCalledWith('channel-1'));
+  expect(state.workspace).toHaveBeenCalledTimes(1);
+  expect(state.redirect).not.toHaveBeenCalled();
+});
