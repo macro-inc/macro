@@ -2,6 +2,7 @@ import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { queryReadyGate } from '@queries/gate';
+import { storageServiceClient } from '@service-storage/client';
 import { queryOptions, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import type { PipelinesSource } from '../context/pipelines';
@@ -10,7 +11,7 @@ import type { CrmQueryDependencies } from './dependencies';
 import { crmKeys } from './keys';
 
 function pipelinesQueryOptions(
-  deps: CrmQueryDependencies,
+  deps: Pick<CrmQueryDependencies, 'storage'>,
   teamId: string | undefined
 ) {
   return queryOptions({
@@ -18,6 +19,27 @@ function pipelinesQueryOptions(
     queryFn: () => throwOnErr(() => deps.storage.listCrmPipelines()),
     enabled: !!teamId,
   });
+}
+
+/**
+ * The same list, read again whenever the app regains focus or the network:
+ * nothing tells this client a pipeline was shared with or unshared from the
+ * viewer, so it is read when CRM access is checked.
+ */
+function watchedPipelinesQueryOptions(teamId: string | undefined) {
+  return queryOptions({
+    ...pipelinesQueryOptions({ storage: storageServiceClient }, teamId),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+}
+
+/** Whether the viewer holds a grant on any of the team's pipelines; read only while a team is given. */
+export function useHasPipelines(
+  teamId: Accessor<string | undefined>
+): Accessor<boolean> {
+  const query = useQuery(() => watchedPipelinesQueryOptions(teamId()));
+  return () => queryReadyGate(query) && query.data.length > 0;
 }
 
 export function createPipelinesSource(
