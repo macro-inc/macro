@@ -14,7 +14,7 @@ use super::http_safety::{
     redirect_target, send_request, validate_url,
 };
 use super::resolver::PrivateIpFilteringResolver;
-use crate::domain::ports::UnfurlFetcher;
+use unfurl_core::ports::UnfurlFetcher;
 
 /// 1 MB cap on HTML response size for meta-tag extraction.
 const MAX_HTML_SIZE: u64 = 1024 * 1024;

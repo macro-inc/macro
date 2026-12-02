@@ -11,7 +11,7 @@ use axum::{
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
-use crate::domain::{models::GetUnfurlResponse, ports::UnfurlService};
+use unfurl_core::{models::GetUnfurlResponse, ports::UnfurlService};
 
 /// Axum state for the unfurl router, holding a shared reference to a
 /// [`UnfurlService`] implementation.

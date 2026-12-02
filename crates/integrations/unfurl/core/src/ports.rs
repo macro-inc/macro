@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::domain::models::{GetUnfurlResponse, UnfurlErr};
+use crate::models::{GetUnfurlResponse, UnfurlErr};
 
 /// Outbound port: fetches and parses meta tags from a given URL.
 ///

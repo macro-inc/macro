@@ -3,7 +3,7 @@
 
 use tracing::Level;
 
-use crate::domain::{
+use crate::{
     favicon::append_optimistic_favico,
     models::{GetUnfurlResponse, UnfurlErr},
     ports::{UnfurlFetcher, UnfurlService},
@@ -47,7 +47,7 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
-    use crate::domain::ports::MockUnfurlFetcher;
+    use crate::ports::MockUnfurlFetcher;
 
     #[tokio::test]
     async fn unfurl_returns_response_built_from_fetcher_tags() {

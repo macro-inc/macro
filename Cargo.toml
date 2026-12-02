@@ -546,6 +546,9 @@ members = [
   "crates/integrations/import/core",
   "crates/integrations/import/inbound",
   "crates/integrations/import/outbound",
+  "crates/integrations/unfurl/core",
+  "crates/integrations/unfurl/inbound",
+  "crates/integrations/unfurl/outbound",
 ]
 
 [workspace.dependencies]
@@ -1466,6 +1469,9 @@ trigger_context = { path = "crates/types/trigger_context" }
 turso-opfs = { path = "crates/client/turso-opfs" }
 typesafe_api_url = { path = "crates/platform/service_urls/typesafe_api_url" }
 unfurl = { path = "crates/integrations/unfurl" }
+unfurl_core = { path = "crates/integrations/unfurl/core", default-features = false }
+unfurl_inbound = { path = "crates/integrations/unfurl/inbound", default-features = false }
+unfurl_outbound = { path = "crates/integrations/unfurl/outbound", default-features = false }
 unfurl_service = { path = "services/unfurl_service" }
 unfurl_service_url = { path = "crates/platform/service_urls/unfurl_service_url" }
 universal_input = { path = "crates/ai/universal_input" }
