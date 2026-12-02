@@ -6,4 +6,4 @@
  */
 import type { PaymentCard } from './paymentCard';
 
-export type PurchaseOffersCard = null | PaymentCard;
+export type PurchaseOfferAllOfCard = null | PaymentCard;
