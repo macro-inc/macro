@@ -606,8 +606,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   its gate: its
   consumer (group `task-date-firings`) on `stop_consumers`, its sweep on every
   instance on `workers`, both after the listener is ready. It reads a task
-  through the document repository and the properties repository by id
-  (`PgCurrentTasks`) and an owner's zone through the same `OwnerTimeZones`
+  through the document repository and the properties repository by id,
+  including its selected option's authoritative status category (`PgCurrentTasks`),
+  and an owner's zone through the same `OwnerTimeZones`
   port as code steps (`owner_zones` in `lib.rs`, one place to swap the
   resolver), and hands arriving dates to `RoutineTaskDates`.
   A step waits up to five minutes for one of `ROUTINE_CODE_SLOTS` before its

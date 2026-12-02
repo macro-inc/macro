@@ -1,7 +1,7 @@
 use chrono::{DateTime, Duration, Utc};
 use chrono_tz::Tz;
 use model_owner::Owner;
-use system_properties::StatusOption;
+use models_properties::shared::task_status::TaskStatusCategory;
 use uuid::Uuid;
 
 use super::{CurrentTask, TaskDate, TaskDateFiring, TaskDateKind};
@@ -129,16 +129,17 @@ fn a_date_keeps_the_databases_precision() {
 
 #[test]
 fn completed_and_canceled_tasks_are_closed() {
-    let task = |status: Option<Uuid>| CurrentTask {
+    let task = |status_category: Option<TaskStatusCategory>| CurrentTask {
         owner: Owner::Team(Uuid::nil()),
         trashed: false,
-        status,
+        status_category,
         date: None,
     };
 
-    assert!(task(Some(StatusOption::COMPLETED_UUID)).closed());
-    assert!(task(Some(StatusOption::CANCELED_UUID)).closed());
-    assert!(!task(Some(StatusOption::IN_PROGRESS_UUID)).closed());
+    assert!(task(Some(TaskStatusCategory::Completed)).closed());
+    assert!(task(Some(TaskStatusCategory::Canceled)).closed());
+    assert!(!task(Some(TaskStatusCategory::Started)).closed());
+    assert!(!task(Some(TaskStatusCategory::Backlog)).closed());
     assert!(!task(None).closed());
 }
 

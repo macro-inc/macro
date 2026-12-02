@@ -61,9 +61,7 @@ the due-date notification after it.
 - The row is a schedule, not the truth: the sweep compares it with the task's
   current date (within a millisecond, `TaskDate::same_as`) and reschedules a
   date changed without an event as if set then.
-- Completed and Canceled tasks don't fire; a task completed and reopened before
-  its date still does. Trash is checked only at the moment, so a task restored
-  before its date fires.
+- Completed- and canceled-category tasks do not fire; classify from authoritative option metadata, not labels or builtin IDs. A task completed and reopened before its date still fires. Unknown metadata stays unfinished. Trash is checked only at the moment, so a task restored before its date fires.
 - A handler may get the same firing again after a failure, a crash or a lost
   lease; `TaskDateFiring::id` (a UUIDv7 stamped with the moment) is the key it
   deduplicates on.

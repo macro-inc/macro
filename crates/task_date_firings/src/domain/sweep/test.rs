@@ -2,7 +2,7 @@ use chrono::{DateTime, Duration, Utc};
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
-use system_properties::StatusOption;
+use models_properties::shared::task_status::TaskStatusCategory;
 use uuid::Uuid;
 
 use super::{FiringSweep, RETRY_AFTER};
@@ -64,7 +64,7 @@ impl Fixture {
             CurrentTask {
                 owner: owner(),
                 trashed: false,
-                status: Some(StatusOption::IN_PROGRESS_UUID),
+                status_category: Some(TaskStatusCategory::Started),
                 date: Some(date),
             },
         );
@@ -137,9 +137,9 @@ async fn a_whole_day_date_waits_for_nine_in_its_owners_zone() {
 #[tokio::test]
 async fn a_completed_canceled_or_trashed_task_does_not_fire() {
     for close in [
-        (|task: &mut CurrentTask| task.status = Some(StatusOption::COMPLETED_UUID))
+        (|task: &mut CurrentTask| task.status_category = Some(TaskStatusCategory::Completed))
             as fn(&mut CurrentTask),
-        |task| task.status = Some(StatusOption::CANCELED_UUID),
+        |task| task.status_category = Some(TaskStatusCategory::Canceled),
         |task| task.trashed = true,
     ] {
         let fixture = fixture(None);
@@ -163,8 +163,8 @@ async fn a_task_completed_and_reopened_before_its_date_still_fires() {
     let fixture = fixture(None);
     let due = TaskDate::new(at("2026-12-05T15:00:00Z"), true);
     fixture.task_due(due, at("2026-12-01T10:00:00Z"));
-    fixture.update_task(|task| task.status = Some(StatusOption::COMPLETED_UUID));
-    fixture.update_task(|task| task.status = Some(StatusOption::NOT_STARTED_UUID));
+    fixture.update_task(|task| task.status_category = Some(TaskStatusCategory::Completed));
+    fixture.update_task(|task| task.status_category = Some(TaskStatusCategory::Unstarted));
 
     fixture
         .sweep
@@ -369,7 +369,7 @@ async fn a_start_date_fires_with_its_kind() {
         CurrentTask {
             owner: owner(),
             trashed: false,
-            status: None,
+            status_category: None,
             date: Some(start),
         },
     );
