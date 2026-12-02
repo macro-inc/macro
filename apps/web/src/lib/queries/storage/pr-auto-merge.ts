@@ -45,7 +45,9 @@ function prAutoMergeMutationOptions(client: QueryClient) {
       // A response can arrive before the webhook or after a write succeeded but
       // its confirmation failed. Re-read GitHub without authoring PR state.
       fireAndForget(
-        invalidateActivePrDetail(client, input.id),
+        invalidateActivePrDetail(client, input.id, () =>
+          isCurrentQueryAccount(input.queryAccount)
+        ),
         'pr-auto-merge-refresh'
       );
     },

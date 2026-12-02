@@ -1050,6 +1050,55 @@ describe('MergePullRequestButton', () => {
     }
   });
 
+  it('does not revalidate live reads when their action account retires during cancellation', async () => {
+    const account = { ...mocks.account };
+    const key = prMergeOptionsQueryOptions('retired-refresh', target).queryKey;
+    const read = vi.fn().mockResolvedValue('fresh');
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: read,
+      initialData: 'current',
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let announce!: () => void;
+    const started = new Promise<void>((resolve) => {
+      announce = resolve;
+    });
+    const originalCancel = queryClient.cancelQueries.bind(queryClient);
+    const cancel = vi
+      .spyOn(queryClient, 'cancelQueries')
+      .mockImplementation(async (filters) => {
+        await originalCancel(filters);
+        announce();
+        await blocked;
+      });
+    try {
+      const refresh = invalidateActivePrDetail(
+        queryClient,
+        'retired-refresh',
+        () =>
+          account.userId === mocks.account.userId &&
+          account.session === mocks.account.session
+      );
+      await started;
+      mocks.account = { userId: 'replacement', session: 2 };
+      release();
+      await refresh;
+      expect(read).not.toHaveBeenCalled();
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    } finally {
+      release();
+      cancel.mockRestore();
+      unsubscribe();
+      observer.destroy();
+    }
+  });
+
   it('revalidates auto-merge without publishing the mutation response', async () => {
     const disabled: GithubPullRequestMergeOptions = {
       allowedMergeMethods: ['squash'],
