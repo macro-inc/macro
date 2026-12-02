@@ -331,3 +331,21 @@ it('reads a refused minus-word search as waiting without typed search', () => {
     dispose();
   });
 });
+
+it('lists nothing for operators that match nothing, without reading the feed', () => {
+  createRoot((dispose) => {
+    const [query] = createSignal('type:pdf type:task');
+    const search = createMobileFullTextSearch(query, () => LOOKUP);
+    Object.assign(capture.browseState, { isPending: true, hasNextPage: true });
+    expect(capture.options?.enabled?.()).toBe(false);
+    expect(capture.browse?.options().enabled).toBe(false);
+    expect(search.isSettling()).toBe(false);
+    expect(search.hasNextPage()).toBe(false);
+    expect(search.data()).toEqual([]);
+    Object.assign(capture.browseState, {
+      isPending: false,
+      hasNextPage: undefined,
+    });
+    dispose();
+  });
+});

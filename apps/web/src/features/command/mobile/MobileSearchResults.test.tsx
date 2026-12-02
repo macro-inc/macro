@@ -1239,6 +1239,22 @@ it('fills empty full-text pages until pagination is exhausted', async () => {
   await waitFor(() => expect(mocks.fetchNextPage).toHaveBeenCalledTimes(2));
 });
 
+it('says it is searching while an empty list reads on, and no results once the pages run out', () => {
+  mocks.fullTextData = () => [];
+  mocks.fetchNextPage.mockImplementation(() => new Promise(() => {}));
+  SearchState.setQuery('has:attachment');
+  SearchState.searchFullText('all');
+  const view = render(() => <MobileSearchResults />);
+  expect(screen.getByText('Searching…')).toBeTruthy();
+  expect(screen.queryByText('No results')).toBeNull();
+  view.unmount();
+
+  mocks.hasMore = false;
+  render(() => <MobileSearchResults />);
+  expect(screen.getByText('No results')).toBeTruthy();
+  expect(screen.queryByText('Searching…')).toBeNull();
+});
+
 it('uses current source rows during refresh and keeps row identity when pages append', () => {
   const email: EntityData = {
     id: 'thread',
@@ -1441,6 +1457,8 @@ it('searches Channels for a name written as #name', () => {
 it('says a search waits for a word in place of no results, as the Search view does', () => {
   const [waits, setWaits] = createSignal<SearchWait>();
   mocks.fullTextWaits = waits;
+  // A search that waits sends nothing, so it has no pages to read on.
+  mocks.hasMore = false;
   SearchState.setQuery('-birds');
   SearchState.searchFullText('all');
   render(() => <MobileSearchResults />);
