@@ -38,9 +38,9 @@ const fn at(entity: u128, part: Part, millis: Option<i64>) -> Seeded {
 /// Content: channels whose messages interleave (C's at 100 and 80 with E's
 /// between them, which two names push past a page of three) and tie (A, B and
 /// C at 50, beside a document of three chunks and two chat names), a chat also
-/// found by its name (0x70), a document at 30, and two messages with no time,
-/// which the sort puts at 0.
-const CONTENT: [Seeded; 16] = [
+/// found by its name (0x70), a document at 30, two messages with no time, which
+/// the sort puts at 0, and one stamped at 0 itself, which sorts beside them.
+const CONTENT: [Seeded; 17] = [
     at(0xc0, Part::Message(1), Some(100)),
     at(0xe0, Part::Message(3), Some(85)),
     at(0xc0, Part::Message(4), Some(80)),
@@ -57,6 +57,7 @@ const CONTENT: [Seeded; 16] = [
     at(0xe0, Part::Message(12), Some(25)),
     at(0x10, Part::Message(9), None),
     at(0x11, Part::Message(10), None),
+    at(0x12, Part::Message(13), Some(0)),
 ];
 
 /// Chat names: two between C's messages, two tied with content, and 0x70,

@@ -91,8 +91,9 @@ fn cursor_from_tagged(tagged: &TaggedSearchHit) -> SearchMethodCursor {
     }
 }
 
-/// The sources' hits in one order, newest first (a hit without a time last),
-/// cut at the first hit of the first entity past `page_size`.
+/// The sources' hits in one order, newest first (a hit without a time at 0,
+/// where its search puts it), cut at the first hit of the first entity past
+/// `page_size`.
 ///
 /// The sort is by time alone and stable, so hits of one time keep the order
 /// their own search gave them (content by entity id, then message id,
@@ -105,11 +106,10 @@ fn cursor_from_tagged(tagged: &TaggedSearchHit) -> SearchMethodCursor {
 /// which its source's cursor would then pass for good.
 fn merge_page(sources: Vec<TaggedSearchHit>, page_size: usize) -> Vec<TaggedSearchHit> {
     let mut combined = sources;
-    combined.sort_by(|a, b| match (a.hit.updated_at, b.hit.updated_at) {
-        (Some(a_ts), Some(b_ts)) => b_ts.cmp(&a_ts),
-        (Some(_), None) => std::cmp::Ordering::Less,
-        (None, Some(_)) => std::cmp::Ordering::Greater,
-        (None, None) => std::cmp::Ordering::Equal,
+    // A missing time ties with time 0, as in the content sort's script, so
+    // the stable sort keeps the source's own order between them.
+    combined.sort_by_key(|tagged| {
+        std::cmp::Reverse(tagged.hit.updated_at.unwrap_or(DateTime::UNIX_EPOCH))
     });
     let mut entities = HashSet::new();
     let mut page = Vec::with_capacity(combined.len());

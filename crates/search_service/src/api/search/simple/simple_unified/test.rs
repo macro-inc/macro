@@ -331,6 +331,29 @@ fn merge_page_keeps_each_sources_order_among_ties() {
     );
 }
 
+/// A hit without a time and one at time 0 tie, as content's search sorts
+/// them, so they keep the order it gave them.
+#[test]
+fn merge_page_ties_a_missing_time_with_time_zero() {
+    let untimed = Uuid::from_u128(1);
+    let at_zero = Uuid::from_u128(2);
+    let combined = vec![
+        make_tagged_hit(untimed, None, SearchSource::Content),
+        make_tagged_hit(
+            at_zero,
+            Some(chrono::DateTime::UNIX_EPOCH),
+            SearchSource::Content,
+        ),
+    ];
+
+    let page: Vec<Uuid> = merge_page(combined, 10)
+        .iter()
+        .map(|t| t.hit.entity_id)
+        .collect();
+
+    assert_eq!(page, vec![untimed, at_zero]);
+}
+
 // ==================== Tests for find_last_of_source ====================
 
 #[test]
