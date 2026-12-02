@@ -2,20 +2,26 @@
 // swipe rows) or with a pointer as the device has: its list, stacks and done
 // paths, with no network.
 import '@app/index.css';
+import { makeMuteAction } from '@app/features/next-soup/actions/make-mute-action';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { type PaneId, SplitRouter } from '@app/lib/split-router';
 import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
-import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
+import {
+  GlobalAppStateProvider,
+  useGlobalNotificationSource,
+} from '@components/app/GlobalAppState';
 import {
   SplitLayoutContext,
   SplitPanelContext,
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
+import { initializeLexical } from '@core/component/LexicalMarkdown/init';
 import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
+import { QuickAccessProvider } from '@core/context/quickAccess/QuickAccessProvider';
 import { UserContextProvider } from '@core/context/user';
 import {
   attachGlobalDOMScope,
@@ -34,9 +40,10 @@ import { queryClient } from '@queries/client';
 import { MutationUndoProvider, useMutationUndoContext } from '@queries/undo';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal } from 'solid-js';
+import { createSignal, type JSX, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroLightTheme } from '../../theme/themes/macro-light';
+import type { NotificationsFeedHost } from '../context/notifications-feed-host';
 import type {
   InboxDoneResult,
   InboxFeedSource,
@@ -45,6 +52,7 @@ import type {
 } from '../context/notifications-inbox-context';
 import { NotificationsInboxProvider } from '../context/notifications-inbox-context';
 import { withoutDoneNotifications } from '../core/inbox-row';
+import { InboxReplyComposer } from '../inbox-reply-composer';
 import type { InboxShownRow } from '../primitives/inbox-selection';
 import { NotificationsView } from '../views/notifications-view';
 
@@ -145,6 +153,10 @@ const PROJECT = new URLSearchParams(location.search).has('project');
 // `?three`: the first stack holds three notifications instead of two.
 const THREE = new URLSearchParams(location.search).has('three');
 
+// `?feed`: the feed of cards takes the preview's place, as with
+// `enable-notifications-feed` on, and the list ends with other kinds of row.
+const FEED = new URLSearchParams(location.search).has('feed');
+
 const PROJECT_ID = '01a1899a-b629-7e50-8e65-079fca623856';
 
 const projectCommentRow = (at: number): NotificationInboxRow => ({
@@ -188,6 +200,128 @@ const projectCommentRow = (at: number): NotificationInboxRow => ({
   },
 });
 
+const channelMessage = (
+  id: string,
+  channel: string,
+  sender: string,
+  at: number,
+  text: string,
+  thread?: { rootId: string }
+) =>
+  ({
+    id,
+    entity_type: 'channel',
+    entity_id: channel,
+    sender_id: idOf(sender),
+    created_at: new Date(at).toISOString(),
+    notification_metadata: {
+      tag: thread ? 'channel_message_reply' : 'channel_message_send',
+      content: {
+        messageId: id,
+        threadId: thread?.rootId,
+        senderDisplayName: sender,
+        channelType: 'public',
+        channelName: channel,
+        messageContent: text,
+      },
+    },
+  }) as unknown as UnifiedNotification;
+
+/** A public channel's messages, or the replies in one of its threads. */
+const channelRow = (
+  id: string,
+  channel: string,
+  at: number,
+  messages: readonly (readonly [sender: string, text: string])[],
+  thread?: { rootId: string }
+): NotificationInboxRow => {
+  queryClient.setQueryData(channelKeys.picture(channel).queryKey, null);
+  const [newest] = messages;
+  return {
+    id,
+    type: thread ? 'channel_thread' : 'channel_messages',
+    alsoListedAs: [],
+    revision: 'rev',
+    latestAt: at,
+    threadId: thread?.rootId,
+    actor: { kind: 'user', id: idOf(newest?.[0] ?? 'Ana') },
+    actions: [],
+    unseen: true,
+    count: messages.length,
+    content: {
+      entity: {
+        type: 'channel',
+        id: channel,
+        name: channel,
+        channelType: 'public',
+      } as never,
+      notifications: messages.map(([sender, text], index) =>
+        channelMessage(
+          `${id}-${index + 1}`,
+          channel,
+          sender,
+          at - index,
+          text,
+          thread
+        )
+      ),
+    },
+  };
+};
+
+/** A request to view a document, which its row answers with Approve and Deny. */
+const accessRequestRow = (at: number): NotificationInboxRow => ({
+  id: 'access-request',
+  type: 'access_requested',
+  alsoListedAs: [],
+  revision: 'rev',
+  latestAt: at,
+  actor: { kind: 'user', id: idOf('Theo') },
+  actions: [
+    { kind: 'approve', targetId: 'request-1' },
+    { kind: 'deny', targetId: 'request-1' },
+  ],
+  unseen: false,
+  count: 1,
+  content: {
+    // A team has no inline preview, so its card is all there is to show.
+    entity: { type: 'team', id: 'team-1', name: 'Launch plan' } as never,
+    notifications: [
+      {
+        id: 'access-request-1',
+        entity_type: 'document',
+        entity_id: 'launch-plan',
+        sender_id: idOf('Theo'),
+        created_at: new Date(at).toISOString(),
+        notification_metadata: {
+          tag: 'entity_access_requested',
+          content: {
+            requestId: 'request-1',
+            revision: 1,
+            accessLevel: 'view',
+            entityName: 'Launch plan',
+          },
+        },
+      } as unknown as UnifiedNotification,
+    ],
+  },
+});
+
+const feedRows = (at: number): NotificationInboxRow[] => [
+  channelRow('channel-launch', 'launch', at, [
+    ['Mara', 'The vault covers billing too, so we can ship both this week.'],
+    ['Leo', 'This is the plan, yes. I wrote the steps in the launch doc.'],
+  ]),
+  channelRow(
+    'thread-support',
+    'support',
+    at - 1_000,
+    [['Noor', 'Can I keep the same workspace if we move to the team plan?']],
+    { rootId: 'support-root-message' }
+  ),
+  accessRequestRow(at - 2_000),
+];
+
 // A stack first, then one row per person.
 const ROWS: NotificationInboxRow[] = [
   dmRow(
@@ -212,6 +346,7 @@ const ROWS: NotificationInboxRow[] = [
       ]
     : []),
   ...(PROJECT ? [projectCommentRow(NOW - (PEOPLE.length + 2) * 1_000)] : []),
+  ...(FEED ? feedRows(NOW - (PEOPLE.length + 3) * 1_000) : []),
 ];
 
 /** A feed over `ROWS` that hides done rows at once, as the real one does. */
@@ -340,6 +475,15 @@ function Fixture() {
       getVisibleSplitCount: () => 1,
     } as unknown as SplitManager,
   };
+  // The feed's host as the app builds it: the channel's own composer and the
+  // shared mute menu. Nothing here is sent; `stayLocal` blocks the network.
+  const notificationSource = useGlobalNotificationSource();
+  const mute = makeMuteAction({ notificationSource: () => notificationSource });
+  const feed: NotificationsFeedHost = {
+    ReplyComposer: InboxReplyComposer,
+    muteMenu: (entity) =>
+      mute.canExecute(entity) ? mute.menu([entity]) : undefined,
+  };
   return (
     <div
       ref={(element) => attachGlobalDOMScope(element)}
@@ -351,6 +495,7 @@ function Fixture() {
             <NotificationsInboxProvider value={inboxContext}>
               <SplitRouter.Scope pane={NOTIFICATIONS_PANE}>
                 <NotificationsView
+                  feed={FEED ? feed : undefined}
                   onOpen={(row) => window.__inboxOpened.push(row.id)}
                   onOpenSettings={() => {}}
                   shownRow={{
@@ -376,6 +521,15 @@ function Fixture() {
   );
 }
 
+// The feed's reply boxes are the app's editor, and offer mentions from Quick
+// Access; the other pages mount neither.
+if (FEED) initializeLexical();
+const FeedMentions = (props: { children: JSX.Element }) => (
+  <Show when={FEED} fallback={props.children}>
+    <QuickAccessProvider>{props.children}</QuickAccessProvider>
+  </Show>
+);
+
 render(
   () => (
     <QueryClientProvider client={queryClient}>
@@ -395,16 +549,18 @@ render(
                   directory={staticChannelDirectory(() => [])}
                 >
                   <EmailLinksContextProvider>
-                    <MobileSettingsProvider>
-                      <MutationUndoProvider>
-                        {/* The split header's menu links to the split. */}
-                        <SplitRouterProvider router={ROUTER}>
-                          <MemoryRouter>
-                            <Route path="*" component={Fixture} />
-                          </MemoryRouter>
-                        </SplitRouterProvider>
-                      </MutationUndoProvider>
-                    </MobileSettingsProvider>
+                    <FeedMentions>
+                      <MobileSettingsProvider>
+                        <MutationUndoProvider>
+                          {/* The split header's menu links to the split. */}
+                          <SplitRouterProvider router={ROUTER}>
+                            <MemoryRouter>
+                              <Route path="*" component={Fixture} />
+                            </MemoryRouter>
+                          </SplitRouterProvider>
+                        </MutationUndoProvider>
+                      </MobileSettingsProvider>
+                    </FeedMentions>
                   </EmailLinksContextProvider>
                 </ChannelDirectoryProvider>
               </UserContextProvider>
