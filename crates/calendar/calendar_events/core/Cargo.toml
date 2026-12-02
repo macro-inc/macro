@@ -5,6 +5,8 @@ publish = false
 version = "0.1.0"
 
 [features]
+# Exposes fixture helpers to the adapter crates' tests.
+test-utils = []
 outlook = ["dep:tokio"]
 ai_tools = ["dep:schemars", "dep:specta"]
 dispatch = ["dep:tokio"]
@@ -21,7 +23,7 @@ chrono = { workspace = true }
 chrono-tz = { workspace = true }
 email_utils = { workspace = true }
 futures = { workspace = true }
-macro_event_broker = { workspace = true }
+macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 rootcause = { workspace = true }
 schemars = { workspace = true, optional = true }

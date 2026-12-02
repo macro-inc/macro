@@ -9,11 +9,8 @@
 //!
 //! The base URL points at the calendar service's `/calendar` gateway prefix,
 //! so the request paths here are exactly the routes
-//! [`calendar_events_inbound::mutation_router::calendar_mutation_router`] serves
+//! `calendar_events_inbound::mutation_router::calendar_mutation_router` serves
 //! (`/calendars`, `/events`, `/events/{id}`, `/events/{id}/rsvp`).
-
-#[cfg(all(test, feature = "inbound"))]
-mod test;
 
 use reqwest::StatusCode;
 use serde::Deserialize;
@@ -126,7 +123,8 @@ async fn parse_event(response: reqwest::Response) -> Result<CalendarEvent, Calen
 }
 
 /// Body of a calendar color write; `null` clears it.
-fn color_body(color: Option<&CalendarColor>) -> serde_json::Value {
+#[doc(hidden)]
+pub fn color_body(color: Option<&CalendarColor>) -> serde_json::Value {
     serde_json::json!({ "color": color.map(CalendarColor::as_str) })
 }
 
@@ -144,7 +142,8 @@ struct MutationErrorWire {
 }
 
 /// Map an error response to the domain failure its code encodes.
-fn error_from_response(status: StatusCode, body: Option<String>) -> CalendarMutationError {
+#[doc(hidden)]
+pub fn error_from_response(status: StatusCode, body: Option<String>) -> CalendarMutationError {
     let parsed = body
         .as_deref()
         .and_then(|body| serde_json::from_str::<MutationErrorWire>(body).ok());
@@ -198,7 +197,11 @@ fn fallback_error(status: StatusCode, message: String) -> CalendarMutationError 
 /// Map an error response of a create carrying a Macro call. The calendar
 /// service reports a meeting it could not mint under its own code; every
 /// other failure is the calendar write's.
-fn macro_call_error_from_response(status: StatusCode, body: Option<String>) -> MacroCallEventError {
+#[doc(hidden)]
+pub fn macro_call_error_from_response(
+    status: StatusCode,
+    body: Option<String>,
+) -> MacroCallEventError {
     let parsed = body
         .as_deref()
         .and_then(|body| serde_json::from_str::<MutationErrorWire>(body).ok());
@@ -211,7 +214,8 @@ fn macro_call_error_from_response(status: StatusCode, body: Option<String>) -> M
 }
 
 /// Wire body for event creation, matching `CreateCalendarEventRequest`.
-fn create_body(
+#[doc(hidden)]
+pub fn create_body(
     email_link_id: Option<Uuid>,
     calendar_id: Option<Uuid>,
     draft: &CalendarEventDraft,
@@ -238,7 +242,8 @@ fn create_body(
 }
 
 /// Wire body for an event patch, matching `UpdateCalendarEventRequest`.
-fn update_body(
+#[doc(hidden)]
+pub fn update_body(
     calendar_id: Option<Uuid>,
     patch: &CalendarEventPatch,
     scope: &CalendarUpdateScope,
@@ -286,7 +291,8 @@ fn attendees_body(attendees: &[CalendarAttendeeInput]) -> Vec<serde_json::Value>
 }
 
 /// Wire query for a deletion scope, matching `DeleteCalendarEventQuery`.
-fn delete_query(
+#[doc(hidden)]
+pub fn delete_query(
     calendar_id: Option<Uuid>,
     scope: &CalendarDeletionScope,
 ) -> Vec<(&'static str, String)> {
@@ -308,7 +314,8 @@ fn delete_query(
 }
 
 /// Wire body adding guests, matching `InviteCalendarEventGuestsRequest`.
-fn invite_body(
+#[doc(hidden)]
+pub fn invite_body(
     calendar_id: Option<Uuid>,
     guests: &[CalendarAttendeeInput],
     scope: &CalendarUpdateScope,
@@ -337,7 +344,8 @@ fn invite_body(
 }
 
 /// Wire body for an RSVP, matching `RsvpCalendarEventRequest`.
-fn rsvp_body(
+#[doc(hidden)]
+pub fn rsvp_body(
     calendar_id: Option<Uuid>,
     response: AttendeeResponseStatus,
     scope: &CalendarRsvpScope,

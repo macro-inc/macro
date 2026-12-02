@@ -17,7 +17,7 @@ use crate::{
     },
 };
 use chrono::{Duration, TimeZone, Utc};
-use macro_event_broker::NoopMacroEventBroker;
+use macro_event_broker_core::NoopMacroEventBroker;
 use std::sync::{Arc, Mutex};
 
 /// Stored Google calendars keyed by provider calendar id.
@@ -1636,13 +1636,13 @@ struct RecordingEventBroker {
     published: Arc<Mutex<Vec<(String, serde_json::Value)>>>,
 }
 
-impl macro_event_broker::MacroEventBroker for RecordingEventBroker {
-    fn send_event<E: macro_event_broker::MacroEvent + ?Sized>(
+impl macro_event_broker_core::MacroEventBroker for RecordingEventBroker {
+    fn send_event<E: macro_event_broker_core::MacroEvent + ?Sized>(
         &self,
         event: &E,
     ) -> Result<
-        tokio::task::JoinHandle<Result<(), macro_event_broker::EventBrokerError>>,
-        macro_event_broker::EventBrokerError,
+        tokio::task::JoinHandle<Result<(), macro_event_broker_core::EventBrokerError>>,
+        macro_event_broker_core::EventBrokerError,
     > {
         self.published.lock().unwrap().push((
             event.key().to_string(),

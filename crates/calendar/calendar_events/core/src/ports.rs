@@ -182,8 +182,9 @@ pub enum CalendarEventWrite {
     /// authorized. Unfenced: Google acknowledged the write, so persisting
     /// its response races sync only through the per-event advisory lock.
     UserMutation(CalendarEventUpsert),
-    /// Unfenced persistence used only by PostgreSQL adapter fixtures.
-    #[cfg(test)]
+    /// Unfenced persistence used only by PostgreSQL adapter fixtures; no
+    /// production path constructs it.
+    #[doc(hidden)]
     Fixture(CalendarEventUpsert),
 }
 

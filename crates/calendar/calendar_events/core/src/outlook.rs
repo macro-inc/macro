@@ -306,14 +306,6 @@ pub trait OutlookCalendarRepository: CalendarRepository {
         lease: &OutlookCalendarLease,
         calendars: Vec<OutlookCalendar>,
     ) -> impl Future<Output = Result<OutlookCalendarsChange, Report>> + Send;
-    /// Whole-snapshot fixture helper; production uses staged checkpoints.
-    #[cfg(test)]
-    fn commit_outlook_calendar(
-        &self,
-        lease: &OutlookCalendarLease,
-        observed: Option<Vec<String>>,
-        cursor: Option<String>,
-    ) -> impl Future<Output = Result<(), Report>> + Send;
     /// Advance one exact leased step, preserving all pending work across
     /// crashes, and report what the step completed.
     fn checkpoint_outlook_calendar(
@@ -778,7 +770,7 @@ pub struct CalendarProjectionRelay<R, B, N> {
 }
 impl<
     R: CalendarProjectionOutbox,
-    B: macro_event_broker::MacroEventBroker,
+    B: macro_event_broker_core::MacroEventBroker,
     N: CalendarRefreshNotifier,
 > CalendarProjectionRelay<R, B, N>
 {

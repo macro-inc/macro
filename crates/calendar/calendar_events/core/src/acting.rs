@@ -61,7 +61,7 @@ impl ActorInboxes {
     /// Returns `None` when the requester owns no connected inbox. RSVP
     /// treats that as [`super::ports::CalendarMutationError::NotAttendee`].
     /// Display leaves provider `is_self` flags untouched.
-    pub(crate) fn from_owned(owned_inboxes: Vec<OwnedInbox>) -> Option<Self> {
+    pub fn from_owned(owned_inboxes: Vec<OwnedInbox>) -> Option<Self> {
         let mut inboxes: Vec<OwnedInbox> = owned_inboxes
             .into_iter()
             .map(|inbox| OwnedInbox {
@@ -81,8 +81,9 @@ impl ActorInboxes {
     }
 
     /// A single Google inbox for fixtures.
-    #[cfg(test)]
-    pub(crate) fn sole(email: impl Into<String>) -> Self {
+    #[cfg(any(test, feature = "test-utils"))]
+    #[doc(hidden)]
+    pub fn sole(email: impl Into<String>) -> Self {
         Self {
             inboxes: vec![OwnedInbox {
                 link_id: Uuid::nil(),

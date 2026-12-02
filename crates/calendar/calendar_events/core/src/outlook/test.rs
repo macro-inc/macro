@@ -103,18 +103,18 @@ struct Broker {
     failing: Vec<Uuid>,
 }
 
-impl macro_event_broker::MacroEventBroker for Broker {
-    fn send_event<E: macro_event_broker::MacroEvent + ?Sized>(
+impl macro_event_broker_core::MacroEventBroker for Broker {
+    fn send_event<E: macro_event_broker_core::MacroEvent + ?Sized>(
         &self,
         event: &E,
     ) -> Result<
-        tokio::task::JoinHandle<Result<(), macro_event_broker::EventBrokerError>>,
-        macro_event_broker::EventBrokerError,
+        tokio::task::JoinHandle<Result<(), macro_event_broker_core::EventBrokerError>>,
+        macro_event_broker_core::EventBrokerError,
     > {
         let fails = self.failing.iter().any(|id| event.key() == id.to_string());
         Ok(tokio::spawn(async move {
             if fails {
-                Err(macro_event_broker::EventBrokerError::MissingMessageKey)
+                Err(macro_event_broker_core::EventBrokerError::MissingMessageKey)
             } else {
                 Ok(())
             }

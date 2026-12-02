@@ -29,7 +29,6 @@ postgres = ["dep:sqlx", "dep:tokio", "calendar_events_core/postgres"]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 aws-sdk-sqs = { workspace = true, optional = true }
 calendar_events_core = { workspace = true, default-features = false }
-calendar_events_inbound = { workspace = true, default-features = false }
 chrono = { workspace = true }
 connection_gateway_client = { workspace = true, optional = true }
 entity_kind = { workspace = true, optional = true }
@@ -50,6 +49,7 @@ urlencoding = { workspace = true, optional = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+calendar_events_core = { workspace = true, default-features = false, features = ["test-utils"] }
 axum = { workspace = true }
 calendar_event_id = { workspace = true }
 chrono-tz = { workspace = true }

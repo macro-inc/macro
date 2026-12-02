@@ -588,31 +588,6 @@ impl OutlookCalendarRepository for PgCalendarRepository {
         log.commit(tx).await?;
         Ok(change)
     }
-    #[cfg(test)]
-    async fn commit_outlook_calendar(
-        &self,
-        lease: &OutlookCalendarLease,
-        observed: Option<Vec<String>>,
-        cursor: Option<String>,
-    ) -> Result<(), Report> {
-        let target = lease
-            .target
-            .as_ref()
-            .ok_or_else(|| rootcause::report!("event synchronization requires a calendar"))?;
-        let mut tx = self.pool.begin().await.map_err(report)?;
-        let mut log = ChangeLogBatch::default();
-        fence(&mut tx, lease).await?;
-        if let Some(observed) = observed {
-            retire_sources(&mut tx, &mut log, target.calendar_id, &observed).await?;
-        }
-        sqlx::query!("UPDATE calendar_outlook_work SET cursor=$2,lease_id=NULL,lease_until=NULL,next_run_at=now()+interval '2 minutes',last_error=NULL,attempts=0 WHERE id=$1",lease.id,cursor).execute(&mut *tx).await.map_err(report)?;
-        sqlx::query!(r#"UPDATE calendars SET synced_at=now(),last_sync_error=NULL,last_sync_error_at=NULL,last_sync_error_kind=NULL,consecutive_sync_failures=0,
-            materialized_starts_at=$2,materialized_ends_at=$3,materialized_start_date=$4,materialized_end_date=$5 WHERE id=$1"#,
-            target.calendar_id,target.range.starts_at,target.range.ends_at,target.range.start_date,target.range.end_date).execute(&mut *tx).await.map_err(report)?;
-        sqlx::query!(r#"UPDATE calendar_accounts a SET sync_status=CASE WHEN EXISTS(SELECT 1 FROM calendars c WHERE c.account_id=a.id AND NOT c.is_deleted AND c.synced_at IS NULL) THEN 'syncing' ELSE 'ready' END,
-            last_synced_at=now(),last_sync_error=NULL WHERE a.id=$1"#,lease.account_id).execute(&mut *tx).await.map_err(report)?;
-        log.commit(tx).await
-    }
     async fn fail_outlook_calendar(
         &self,
         lease: &OutlookCalendarLease,
@@ -699,6 +674,35 @@ impl OutlookCalendarRepository for PgCalendarRepository {
             due_items: depth.due_items,
             oldest_due_seconds: depth.oldest_due_seconds,
         })
+    }
+}
+
+#[cfg(test)]
+impl PgCalendarRepository {
+    /// Whole-snapshot fixture helper; production uses staged checkpoints.
+    pub(crate) async fn commit_outlook_calendar(
+        &self,
+        lease: &OutlookCalendarLease,
+        observed: Option<Vec<String>>,
+        cursor: Option<String>,
+    ) -> Result<(), Report> {
+        let target = lease
+            .target
+            .as_ref()
+            .ok_or_else(|| rootcause::report!("event synchronization requires a calendar"))?;
+        let mut tx = self.pool.begin().await.map_err(report)?;
+        let mut log = ChangeLogBatch::default();
+        fence(&mut tx, lease).await?;
+        if let Some(observed) = observed {
+            retire_sources(&mut tx, &mut log, target.calendar_id, &observed).await?;
+        }
+        sqlx::query!("UPDATE calendar_outlook_work SET cursor=$2,lease_id=NULL,lease_until=NULL,next_run_at=now()+interval '2 minutes',last_error=NULL,attempts=0 WHERE id=$1",lease.id,cursor).execute(&mut *tx).await.map_err(report)?;
+        sqlx::query!(r#"UPDATE calendars SET synced_at=now(),last_sync_error=NULL,last_sync_error_at=NULL,last_sync_error_kind=NULL,consecutive_sync_failures=0,
+            materialized_starts_at=$2,materialized_ends_at=$3,materialized_start_date=$4,materialized_end_date=$5 WHERE id=$1"#,
+            target.calendar_id,target.range.starts_at,target.range.ends_at,target.range.start_date,target.range.end_date).execute(&mut *tx).await.map_err(report)?;
+        sqlx::query!(r#"UPDATE calendar_accounts a SET sync_status=CASE WHEN EXISTS(SELECT 1 FROM calendars c WHERE c.account_id=a.id AND NOT c.is_deleted AND c.synced_at IS NULL) THEN 'syncing' ELSE 'ready' END,
+            last_synced_at=now(),last_sync_error=NULL WHERE a.id=$1"#,lease.account_id).execute(&mut *tx).await.map_err(report)?;
+        log.commit(tx).await
     }
 }
 

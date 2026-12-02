@@ -16,7 +16,7 @@ If the notification is about an entity type that has never carried notifications
 | --- | --- | --- |
 | A kind on an existing entity, sent from a domain service | `ChannelMessageReaction` (`crates/comms/channels/outbound/src/notification_sender.rs`) | Newest end-to-end kind: push, realtime, GraphQL, inbox stacking, settings toggle |
 | Kinds planned from domain events, with derived ids | `AgentSession*` (`crates/agents/agent_harness/src/domain/notifications.rs`) | Pure planner function, audience rules, idempotent ids, port + ingress adapter |
-| A scheduled kind | `CalendarEventReminder` (`crates/calendar/calendar_events/src/outbound/notification_notifier.rs`) | Fired by a poller, collapse key per occurrence |
+| A scheduled kind | `CalendarEventReminder` (`crates/calendar/calendar_events/outbound/src/notification_notifier.rs`) | Fired by a poller, collapse key per occurrence |
 
 Names: the variant is `PascalCase`; `Notification::TYPE_NAME`, the serde tag, the
 `notification_event_type` column, and the web `tag` are all its `snake_case`

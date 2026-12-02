@@ -1,21 +1,27 @@
 //! Wire-contract tests: the client's bodies and queries must deserialize
 //! into the mutation router's request DTOs, and the router's error bodies
 //! must map back to the domain failures they encode.
+#![cfg(all(feature = "mutation-client", feature = "inbound"))]
 
 use chrono::{TimeZone, Utc};
 use reqwest::StatusCode;
 use uuid::Uuid;
 
-use super::*;
+use calendar_events_core::calendar_color::CalendarColor;
+use calendar_events_core::meeting_links::{MacroCallEventError, MeetingLinkError};
 use calendar_events_core::models::{
-    CalendarAttendeeInput, EventReminders, EventTime, OutOfOfficeAutoDeclineMode,
-    OutOfOfficeProperties,
+    AttendeeResponseStatus, CalendarAttendeeInput, CalendarEventDraft, CalendarEventPatch,
+    EventReminders, EventTime, OutOfOfficeAutoDeclineMode, OutOfOfficeProperties,
+};
+use calendar_events_core::ports::{
+    CalendarDeletionScope, CalendarMutationError, CalendarRsvpScope, CalendarUpdateScope,
 };
 use calendar_events_inbound::mutation_router::{
     CalendarMutationApiError, CalendarUpdateScopeParam, CreateCalendarEventRequest,
     DeleteCalendarEventQuery, InviteCalendarEventGuestsRequest, RsvpCalendarEventRequest,
     SetCalendarColorBody, UpdateCalendarEventRequest,
 };
+use calendar_events_outbound::calendar_service_mutations::*;
 
 fn sample_draft() -> CalendarEventDraft {
     CalendarEventDraft {

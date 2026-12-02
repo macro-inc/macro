@@ -1063,16 +1063,16 @@ impl RecordingEventBroker {
     }
 }
 
-impl macro_event_broker::MacroEventBroker for RecordingEventBroker {
-    fn send_event<E: macro_event_broker::MacroEvent + ?Sized>(
+impl macro_event_broker_core::MacroEventBroker for RecordingEventBroker {
+    fn send_event<E: macro_event_broker_core::MacroEvent + ?Sized>(
         &self,
         event: &E,
     ) -> Result<
-        tokio::task::JoinHandle<Result<(), macro_event_broker::EventBrokerError>>,
-        macro_event_broker::EventBrokerError,
+        tokio::task::JoinHandle<Result<(), macro_event_broker_core::EventBrokerError>>,
+        macro_event_broker_core::EventBrokerError,
     > {
         if self.fail {
-            return Err(macro_event_broker::EventBrokerError::Publish(
+            return Err(macro_event_broker_core::EventBrokerError::Publish(
                 "test failure".to_string(),
             ));
         }

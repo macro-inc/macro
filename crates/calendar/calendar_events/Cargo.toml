@@ -52,3 +52,13 @@ calendar_events_core = { workspace = true, default-features = false }
 calendar_events_inbound = { workspace = true, default-features = false, optional = true }
 calendar_events_outbound = { workspace = true, default-features = false, optional = true }
 macro_event_broker = { workspace = true }
+
+[dev-dependencies]
+chrono = { workspace = true }
+reqwest = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+
+[package.metadata.cargo-shear]
+# Preserve the original facade dependency activation; the layer crates use the core crates.
+ignored = ["macro_event_broker"]
