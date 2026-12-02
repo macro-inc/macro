@@ -48,6 +48,12 @@ export function useListDetailNavigation<
   getEntity: (item: TItem) => TEntity | undefined;
   getContinuation?: (item: TItem) => (() => Promise<unknown>) | undefined;
   open: (entity: TEntity) => void;
+  /**
+   * Whether another split still shows the entity, so opening it here is
+   * refused. A step passes over an item it couldn't open only while this
+   * holds; without it, until the open entity changes.
+   */
+  isHeldElsewhere?: (entity: TEntity) => boolean;
   onError?: (error: unknown) => void;
 }): ListDetailNavigation<TEntity> {
   const [navigating, setNavigating] = createSignal(false);
@@ -153,7 +159,12 @@ export function useListDetailNavigation<
       const entity = options.getEntity(item);
       // The open entity itself may have moved into the path.
       if (entity?.id === options.currentId()) continue;
-      if (entity && passed.includes(entity.id)) continue;
+      if (
+        entity &&
+        passed.includes(entity.id) &&
+        (options.isHeldElsewhere?.(entity) ?? true)
+      )
+        continue;
       if (entity) return { kind: 'entity', entity };
 
       const load =

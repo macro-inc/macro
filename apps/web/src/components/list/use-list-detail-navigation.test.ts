@@ -34,9 +34,11 @@ function stepper(ids: string[], current: string, held: string[] = []) {
         opened.push(row.id);
         if (!held.includes(row.id)) setCurrentId(row.id);
       },
+      isHeldElsewhere: (row) => held.includes(row.id),
     });
   });
-  return { navigation, opened, currentId, setCurrentId, setIds };
+  const release = (id: string) => held.splice(held.indexOf(id), 1);
+  return { navigation, opened, currentId, setCurrentId, setIds, release };
 }
 
 it('steps past an item another split shows on the next press the same way', async () => {
@@ -121,4 +123,20 @@ it('steps past several items in a row that other splits show', async () => {
 
   expect(opened).toEqual(['b', 'c', 'd']);
   expect(currentId()).toBe('d');
+});
+
+it('reaches an item again once the other split lets it go', async () => {
+  const { navigation, opened, currentId, release } = stepper(
+    ['a', 'b', 'c'],
+    'a',
+    ['b']
+  );
+
+  await navigation.navigate(1);
+  // The split that showed b closes.
+  release('b');
+  await navigation.navigate(1);
+
+  expect(opened).toEqual(['b', 'b']);
+  expect(currentId()).toBe('b');
 });
