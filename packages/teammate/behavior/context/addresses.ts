@@ -27,7 +27,7 @@ const websocketKey = 'OVERRIDE_CONNECTION_GATEWAY_WEBSOCKET_URL';
 /** `macro_service_urls::AgentHarnessEgressUrl`'s override, which enrollment writes. */
 const egressKey = 'OVERRIDE_AGENT_HARNESS_EGRESS_URL';
 const egressRoute = '/agent-harness-egress';
-/** The speech gateway enrollment gives (`authentication_service` `agent_addresses`). */
+/** The speech gateway enrollment gives (`team_agents` `outbound::agent_addresses`). */
 const speechKey = 'MACRO_SPEECH_URL';
 /** `macro_service_urls::AppServiceUrl`'s override, which enrollment writes. */
 const webAppKey = 'OVERRIDE_APP_SERVICE_URL';

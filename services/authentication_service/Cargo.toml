@@ -14,10 +14,6 @@ name = "generate_keys"
 path = "src/bin/generate_keys.rs"
 
 [[bin]]
-name = "agent_browser_proxies"
-path = "src/bin/agent_browser_proxies.rs"
-
-[[bin]]
 name = "authentication_service_openapi"
 path = "src/openapi.rs"
 
@@ -70,7 +66,6 @@ channels = { path = "../../crates/channels", default-features = false, features 
   "outbound",
 ] }
 chrono = { workspace = true }
-clap = { workspace = true }
 comms_db_client = { path = "../../crates/comms_db_client" }
 connection_gateway_client = { path = "../../crates/connection_gateway_client" }
 contacts = { path = "../../crates/contacts", default-features = false, features = [

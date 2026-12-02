@@ -576,16 +576,33 @@ async fn an_identical_reimport_revives_a_bad_proxy_once(pool: PgPool) {
             .unwrap()
     );
     assert_eq!(
-        store.record_check(US_1, 0, false, CheckWeight::Conclusive).await.unwrap(),
+        store
+            .record_check(US_1, 0, false, CheckWeight::Conclusive)
+            .await
+            .unwrap(),
         CheckRecorded::MarkedBad { released: None }
     );
-    let found = store.find(&"203.0.113.7".parse().unwrap(), std::num::NonZeroU16::new(8001).unwrap()).await.unwrap().unwrap();
+    let found = store
+        .find(
+            &"203.0.113.7".parse().unwrap(),
+            std::num::NonZeroU16::new(8001).unwrap(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(found.status, ProxyStatus::Bad);
 
     assert!(store.revive(US_1, found.current.generation).await.unwrap());
     assert!(!store.revive(US_1, found.current.generation).await.unwrap());
 
-    let found = store.find(&"203.0.113.7".parse().unwrap(), std::num::NonZeroU16::new(8001).unwrap()).await.unwrap().unwrap();
+    let found = store
+        .find(
+            &"203.0.113.7".parse().unwrap(),
+            std::num::NonZeroU16::new(8001).unwrap(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(found.status, ProxyStatus::Healthy);
     assert_eq!(found.current.generation, 1);
     assert_eq!(store.claim_due_checks(10).await.unwrap().len(), 1);

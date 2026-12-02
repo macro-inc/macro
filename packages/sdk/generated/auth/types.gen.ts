@@ -29,50 +29,6 @@ export type AgentApiKey = {
 export type AgentApiKeyProvider = 'anthropic' | 'openai';
 
 /**
- * What an agent's computer starts its browser with.
- */
-export type AgentBrowserNetwork = {
-    /**
-     * Hosts the browser reaches directly: Macro's own, as the computer
-     * addresses them.
-     */
-    bypass: Array<string>;
-    /**
-     * Where the exit is: the proxy's country.
-     */
-    country: ProxyCountry;
-    /**
-     * The lease's generation, which the computer names with the proxy:
-     * a new lease or a new sign-in changes it.
-     */
-    generation: number;
-    /**
-     * The browser's locale, the country's.
-     */
-    locale: string;
-    mode: 'residential';
-    /**
-     * The leased proxy, which the computer names when it renews or
-     * reports it failing.
-     */
-    proxyId: string;
-    /**
-     * The browser's IANA time zone, the country's.
-     */
-    timeZone: string;
-    /**
-     * Where the forwarder connects.
-     */
-    upstream: ProxyUpstream;
-} | {
-    mode: 'direct';
-    /**
-     * Why.
-     */
-    reason: DirectReason;
-};
-
-/**
  * What an agent needs to start using the SDK.
  */
 export type AgentSetupResponse = {
@@ -193,47 +149,6 @@ export type BrowserCountry = {
      * Where the exit IP should be.
      */
     country: ProxyCountry;
-};
-
-/**
- * One change of an agent's browser network.
- */
-export type BrowserNetworkEvent = {
-    /**
-     * When, by the database's clock.
-     */
-    at: string;
-    country?: null | ProxyCountry;
-    /**
-     * Its id (v7), the cursor's tiebreak.
-     */
-    id: string;
-    /**
-     * What.
-     */
-    kind: BrowserNetworkEventKind;
-    reason?: null | BrowserNetworkEventReason;
-};
-
-/**
- * What happened to an agent's browser network, for its Activity.
- */
-export type BrowserNetworkEventKind = 'leased' | 'moved' | 'released' | 'direct';
-
-/**
- * Why an agent's browser network changed.
- */
-export type BrowserNetworkEventReason = 'pool_empty' | 'country' | 'bad' | 'lapsed' | 'stale' | 'paused_grace';
-
-/**
- * A page of an agent's browser network events, newest first.
- */
-export type BrowserNetworkEvents = {
-    /**
-     * The events.
-     */
-    entries: Array<BrowserNetworkEvent>;
-    nextCursor?: null | EventCursor;
 };
 
 /**
@@ -857,11 +772,6 @@ export type CursorModelsResponse = {
 export type DenyReason = 'allowance_exhausted' | 'free_allowance_exhausted' | 'overage_limit_reached' | 'overage_payment_failed';
 
 /**
- * Why an agent's browser runs directly from its computer.
- */
-export type DirectReason = 'noResidentialIp';
-
-/**
  * What the provider selector offers the requesting user.
  */
 export type EmailConnectionProviders = {
@@ -997,20 +907,6 @@ export type ErrorResponse = {
      * Message to explain failure
      */
     message: string;
-};
-
-/**
- * Where a page of events continues: before this event.
- */
-export type EventCursor = {
-    /**
-     * The last event's time.
-     */
-    at: string;
-    /**
-     * The last event's id.
-     */
-    id: string;
 };
 
 export type GenerateEmailLinkRequest = {
@@ -1607,21 +1503,6 @@ export type JoinTeamByInviteLinkResponse = {
 export type Language = 'en' | 'de' | 'fr' | 'es' | 'it' | 'nl' | 'pt-PT' | 'sv' | 'da' | 'nb' | 'fi' | 'pl' | 'ru' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant' | 'hi' | 'id' | 'vi' | 'th';
 
 /**
- * What a computer's lease renewal found.
- */
-export type LeaseRenewal = 'kept' | 'changed' | 'none';
-
-/**
- * The renewal's answer.
- */
-export type LeaseRenewed = {
-    /**
-     * What the renewal found.
-     */
-    lease: LeaseRenewal;
-};
-
-/**
  * Defines who can access an item through its share link.
  */
 export type LinkShare = 'PUBLIC' | 'TEAM';
@@ -1965,56 +1846,10 @@ export type ProfilePictures = {
 };
 
 /**
- * A country a residential exit can be in, with the time zone and locale the
- * browser takes there, so the page sees one consistent place.
+ * A country a residential exit can be in: one of the ISO 3166-1 countries
+ * Macro buys exits in, as its alpha-2 code.
  */
 export type ProxyCountry = 'AU' | 'BR' | 'CA' | 'DE' | 'ES' | 'FR' | 'GB' | 'IE' | 'IN' | 'IT' | 'JP' | 'MX' | 'NL' | 'SG' | 'US';
-
-/**
- * The computer's report that its proxy stopped working.
- */
-export type ProxyFailed = {
-    /**
-     * The lease generation it ran on; a report for an older one is
-     * ignored.
-     */
-    generation: number;
-    /**
-     * The proxy the browser ran on.
-     */
-    proxyId: string;
-};
-
-/**
- * The protocol the computer's forwarder speaks to the pool.
- */
-export type ProxyScheme = 'http' | 'https' | 'socks5';
-
-/**
- * Where a leased proxy is and how to sign in to it.
- */
-export type ProxyUpstream = {
-    /**
-     * The proxy's host.
-     */
-    host: string;
-    /**
-     * The password.
-     */
-    password: string;
-    /**
-     * The proxy's port.
-     */
-    port: number;
-    /**
-     * How the forwarder talks to the proxy.
-     */
-    scheme: ProxyScheme;
-    /**
-     * The username.
-     */
-    username: string;
-};
 
 /**
  * What the public welcome page learns about a link.
@@ -2208,21 +2043,6 @@ export type ReleaseBody = {
      * The computer's name, typed to confirm.
      */
     confirmName: string;
-};
-
-/**
- * The computer's renewal: the proxy and generation it runs on, or none
- * while direct.
- */
-export type RenewLease = {
-    /**
-     * The lease generation the browser runs on, or none.
-     */
-    generation?: number | null;
-    /**
-     * The proxy the browser runs on, or none.
-     */
-    proxyId?: string | null;
 };
 
 export type ResendFusionauthVerifyUserEmailRequest = {
@@ -5608,70 +5428,6 @@ export type CreateTeamAgentResponses = {
 
 export type CreateTeamAgentResponse = CreateTeamAgentResponses[keyof CreateTeamAgentResponses];
 
-export type GetOwnTeamAgentBrowserNetworkData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/team_agents/me/browser_network';
-};
-
-export type GetOwnTeamAgentBrowserNetworkErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type GetOwnTeamAgentBrowserNetworkError = GetOwnTeamAgentBrowserNetworkErrors[keyof GetOwnTeamAgentBrowserNetworkErrors];
-
-export type GetOwnTeamAgentBrowserNetworkResponses = {
-    200: AgentBrowserNetwork;
-};
-
-export type GetOwnTeamAgentBrowserNetworkResponse = GetOwnTeamAgentBrowserNetworkResponses[keyof GetOwnTeamAgentBrowserNetworkResponses];
-
-export type ReportOwnTeamAgentBrowserProxyFailedData = {
-    body: ProxyFailed;
-    path?: never;
-    query?: never;
-    url: '/team_agents/me/browser_network/failed';
-};
-
-export type ReportOwnTeamAgentBrowserProxyFailedErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type ReportOwnTeamAgentBrowserProxyFailedError = ReportOwnTeamAgentBrowserProxyFailedErrors[keyof ReportOwnTeamAgentBrowserProxyFailedErrors];
-
-export type ReportOwnTeamAgentBrowserProxyFailedResponses = {
-    202: unknown;
-};
-
-export type RenewOwnTeamAgentBrowserProxyData = {
-    body: RenewLease;
-    path?: never;
-    query?: never;
-    url: '/team_agents/me/browser_network/renew';
-};
-
-export type RenewOwnTeamAgentBrowserProxyErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type RenewOwnTeamAgentBrowserProxyError = RenewOwnTeamAgentBrowserProxyErrors[keyof RenewOwnTeamAgentBrowserProxyErrors];
-
-export type RenewOwnTeamAgentBrowserProxyResponses = {
-    200: LeaseRenewed;
-};
-
-export type RenewOwnTeamAgentBrowserProxyResponse = RenewOwnTeamAgentBrowserProxyResponses[keyof RenewOwnTeamAgentBrowserProxyResponses];
-
 export type ReportTeamAgentOnlineData = {
     body?: never;
     path?: never;
@@ -5778,47 +5534,6 @@ export type SetTeamAgentBrowserCountryResponses = {
 };
 
 export type SetTeamAgentBrowserCountryResponse = SetTeamAgentBrowserCountryResponses[keyof SetTeamAgentBrowserCountryResponses];
-
-export type ListTeamAgentBrowserNetworkEventsData = {
-    body?: never;
-    path: {
-        /**
-         * The agent's Macro user id.
-         */
-        agent_user_id: string;
-    };
-    query?: {
-        /**
-         * The previous page's `nextCursor.at`.
-         */
-        beforeAt?: string;
-        /**
-         * The previous page's `nextCursor.id`.
-         */
-        beforeId?: string;
-        /**
-         * At most this many (default and most: 100).
-         */
-        limit?: number;
-    };
-    url: '/team_agents/{agent_user_id}/browser_network/events';
-};
-
-export type ListTeamAgentBrowserNetworkEventsErrors = {
-    400: ErrorResponse;
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type ListTeamAgentBrowserNetworkEventsError = ListTeamAgentBrowserNetworkEventsErrors[keyof ListTeamAgentBrowserNetworkEventsErrors];
-
-export type ListTeamAgentBrowserNetworkEventsResponses = {
-    200: BrowserNetworkEvents;
-};
-
-export type ListTeamAgentBrowserNetworkEventsResponse = ListTeamAgentBrowserNetworkEventsResponses[keyof ListTeamAgentBrowserNetworkEventsResponses];
 
 export type GetTeamAgentVoiceData = {
     body?: never;

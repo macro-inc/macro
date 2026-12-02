@@ -43,10 +43,16 @@ export const agentHarnessExcluded = [
   'startClaudeSignIn', // Computer account credentials are managed in the app.
   'getAgentVoices', // The agent voice picker is an admin app flow.
   'getAgentVoiceSample', // The agent voice picker is an admin app flow.
+  // An agent teammate's computer keeps its browser network: it reads it,
+  // renews its residential proxy lease and reports a failing proxy.
+  'getOwnTeamAgentBrowserNetwork',
+  'renewOwnTeamAgentBrowserProxy',
+  'reportOwnTeamAgentBrowserProxyFailed',
 ] as const satisfies readonly (keyof AgentHarnessSdk)[];
 
-export const agentHarnessBacklog =
-  [] as const satisfies readonly (keyof AgentHarnessSdk)[];
+export const agentHarnessBacklog = [
+  'listTeamAgentBrowserNetworkEvents', // The teammate's Activity pane reads it in the app.
+] as const satisfies readonly (keyof AgentHarnessSdk)[];
 
 export const authExcluded = [
   'appleLogin',
@@ -135,11 +141,6 @@ export const authExcluded = [
   'removeUserFromTeam',
   // An agent teammate's own report that it is up; the starter agent calls it.
   'reportTeamAgentOnline',
-  // An agent teammate's computer keeps its browser network: it reads it,
-  // renews its residential proxy lease and reports a failing proxy.
-  'getOwnTeamAgentBrowserNetwork',
-  'renewOwnTeamAgentBrowserProxy',
-  'reportOwnTeamAgentBrowserProxyFailed',
   'resendFusionauthVerifyUserEmail',
   'resolveGtmInviteLink',
   'revokeGtmInviteLink',
@@ -169,7 +170,6 @@ export const authBacklog = [
   'setTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
   'getTeamAgentBrowserCountry', // An agent teammate's browser exit country is an admin app setting.
   'setTeamAgentBrowserCountry', // An agent teammate's browser exit country is an admin app setting.
-  'listTeamAgentBrowserNetworkEvents', // The teammate's Activity pane reads it in the app.
   'cancelTeamComputer', // Computer billing and lifecycle controls belong to the app.
   'completeTeamComputerSetup', // The guided computer setup is an app flow.
   'listTeamComputerUsage', // Computer usage graphs belong to the app.

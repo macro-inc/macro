@@ -1,13 +1,16 @@
 //! The addresses an agent teammate's brain reaches Macro at, as its computer
 //! sees them: each service's canonical URL type, resolved afresh for every
-//! enrollment. Local stacks override them per fleet (`OVERRIDE_*`).
+//! enrollment (authentication_service) and every browser network the proxy
+//! pool hands out (agent_harness_service). Local stacks override them per
+//! fleet (`OVERRIDE_*`).
 
 use macro_service_urls::{
     AgentHarnessEgressUrl, AgentHarnessServiceUrl, ApiGatewayUrl, AppServiceUrl, AuthServiceUrl,
     ConnectionGatewayWebsocketUrl, DocumentCognitionServiceUrl, DocumentStorageServiceUrl,
     McpServiceUrl, ScheduledActionServiceUrl, TelemetryIntakeUrl,
 };
-use team_agents::domain::{models::TeamAgentError, ports::EnrollmentEnvironment};
+
+use crate::domain::{models::TeamAgentError, ports::EnrollmentEnvironment};
 
 #[cfg(test)]
 mod test;

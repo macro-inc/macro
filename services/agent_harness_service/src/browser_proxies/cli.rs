@@ -1,8 +1,8 @@
 //! The `agent_browser_proxies` operator command: import a provider's proxy
 //! list into the residential pool agent teammates' browsers lease from, see
-//! the pool's counts, and serve the waiting line. It runs with the service's
-//! own configuration (its Doppler config) to reach MacroDB and the pool's KMS
-//! key.
+//! the pool's counts, and serve the waiting line. It runs with
+//! agent_harness_service's own configuration (its Doppler config) to reach
+//! MacroDB and the pool's KMS key.
 //!
 //! It prints counts only: never a proxy's host or sign-in, and never the
 //! list it reads.
@@ -23,7 +23,7 @@ use team_agents::domain::models::{
 use team_agents::domain::ports::Computers;
 use zeroize::Zeroizing;
 
-use crate::Config;
+use crate::config::Config;
 
 /// What to do with the pool.
 #[derive(Debug, clap::Parser)]
@@ -141,7 +141,7 @@ async fn run(cli: ProxyCli) -> anyhow::Result<()> {
     let aws_config = macro_aws_config::get_macro_aws_config().await;
     let db = sqlx::postgres::PgPoolOptions::new()
         .max_connections(2)
-        .connect(&config.database_url)
+        .connect(config.database_url.as_ref())
         .await
         .context("could not connect to db")?;
 
@@ -156,7 +156,7 @@ async fn run(cli: ProxyCli) -> anyhow::Result<()> {
         team_agents::outbound::http_proxy_prober::HttpProxyProber::new()?,
         team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db),
         NoComputers,
-        crate::outbound::agent_addresses::AgentAddresses {
+        team_agents::outbound::agent_addresses::AgentAddresses {
             environment: config.environment,
         },
     );

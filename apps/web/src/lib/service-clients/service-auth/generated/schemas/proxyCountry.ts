@@ -6,8 +6,8 @@
  */
 
 /**
- * A country a residential exit can be in, with the time zone and locale the
-browser takes there, so the page sees one consistent place.
+ * A country a residential exit can be in: one of the ISO 3166-1 countries
+Macro buys exits in, as its alpha-2 code.
  */
 export type ProxyCountry = (typeof ProxyCountry)[keyof typeof ProxyCountry];
 

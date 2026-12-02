@@ -809,40 +809,10 @@ async fn run_server() -> anyhow::Result<()> {
         ),
         agent_mailboxes.clone(),
         agent_connections,
-        crate::outbound::agent_addresses::AgentAddresses {
+        team_agents::outbound::agent_addresses::AgentAddresses {
             environment: config.environment,
         },
     ));
-    // The residential proxy pool agent teammates' browsers lease from.
-    let browser_proxy_service = Arc::new(
-        team_agents::domain::browser_proxies::BrowserProxyServiceImpl::new(
-            team_agents::outbound::pg_browser_proxies::PgBrowserProxyStore::new(db.clone()),
-            team_agents::outbound::kms_proxy_credentials::KmsProxyCredentials::new(
-                team_agents::outbound::kms_proxy_credentials::AwsKmsCiphertexts::new(
-                    aws_sdk_kms::Client::new(&aws_config),
-                    config.agent_browser_proxy_kms_key_id.as_ref().to_owned(),
-                ),
-            ),
-            team_agents::outbound::http_proxy_prober::HttpProxyProber::new()?,
-            team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
-            team_agents::outbound::hosted_runtimes_computers::HostedRuntimesComputers::new(
-                computer_service.clone(),
-                hosted_runtimes::outbound::pg::PgComputerRepo::new(db.clone(), computer_policy),
-            ),
-            crate::outbound::agent_addresses::AgentAddresses {
-                environment: config.environment,
-            },
-        ),
-    );
-    // Lapses, checks and frees the pool's proxies and serves the waiting
-    // line. Leases are claimed with SKIP LOCKED, so every replica runs it.
-    let browser_proxies_stop = CancellationToken::new();
-    let browser_proxies_tasks = TaskTracker::new();
-    browser_proxies_tasks.spawn(run_browser_proxy_rounds(
-        browser_proxy_service.clone(),
-        browser_proxies_stop.clone(),
-    ));
-    browser_proxies_tasks.close();
     let domain_notice_service =
         Arc::new(teams::domain::domain_notice::DomainNoticeServiceImpl::new(
             // The notice goes to the admin's email correspondents, read from
@@ -1094,7 +1064,6 @@ async fn run_server() -> anyhow::Result<()> {
             stripe_inbox,
             computer_service,
             team_agents_service,
-            browser_proxy_service,
             domain_notice_service,
             channel_service: Arc::new(channel_service),
             channel_messages,
@@ -1165,18 +1134,6 @@ async fn run_server() -> anyhow::Result<()> {
         );
     }
 
-    // Lets a round in progress commit its lease changes.
-    browser_proxies_stop.cancel();
-    if tokio::time::timeout(BROWSER_PROXY_DRAIN_TIMEOUT, browser_proxies_tasks.wait())
-        .await
-        .is_err()
-    {
-        tracing::warn!(
-            timeout_seconds = BROWSER_PROXY_DRAIN_TIMEOUT.as_secs(),
-            "timed out waiting for the agent browser proxy round to finish"
-        );
-    }
-
     // Lets a sweep in progress finish: its reminders are already counted as
     // sent, so abandoning the batch would drop them.
     invite_reminders_stop.cancel();
@@ -1210,9 +1167,6 @@ const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 const INVITE_REMINDER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 const COMPUTER_BILLING_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
 const STRIPE_INBOX_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
-const BROWSER_PROXY_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
-/// How often the agent browser proxy pool runs a round.
-const BROWSER_PROXY_ROUND_INTERVAL: Duration = Duration::from_secs(60);
 /// Stripe reads per replica for the inbox: its 20 req/s share of the live
 /// limit, over up to ten replicas.
 const STRIPE_INBOX_READS_PER_SECOND: u32 = 2;
@@ -1252,26 +1206,6 @@ async fn run_computer_agent_effects(
                 tracing::error!(error = ?error, "computer agent effects pass failed");
             }
         }
-    }
-}
-
-/// The pool's upkeep every [`BROWSER_PROXY_ROUND_INTERVAL`]; each round is
-/// its own span (`team_agents.browser_proxies.round`), whose steps run even
-/// when an earlier one fails, each failure logged with its step.
-async fn run_browser_proxy_rounds(
-    service: Arc<crate::api::context::BrowserProxyServiceType>,
-    stop: CancellationToken,
-) {
-    use team_agents::domain::browser_proxies::BrowserProxyService;
-
-    let mut interval = tokio::time::interval(BROWSER_PROXY_ROUND_INTERVAL);
-    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    loop {
-        tokio::select! {
-            () = stop.cancelled() => return,
-            _ = interval.tick() => {}
-        }
-        service.round().await;
     }
 }
 

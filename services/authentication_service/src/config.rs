@@ -272,7 +272,8 @@ pub struct Config {
     /// Comma-separated Kafka bootstrap servers for the macro event broker.
     pub kafka_brokers: KafkaBrokers,
     /// KMS key for agent browser proxy sign-ins (see
-    /// [`AgentBrowserProxyKmsKeyId`]).
+    /// [`AgentBrowserProxyKmsKeyId`]). Unread since the pool moved to
+    /// agent_harness_service; removed in a later change, after that deploy.
     pub agent_browser_proxy_kms_key_id: AgentBrowserProxyKmsKeyId,
     /// Whether Gmail link consent requests the Google Calendar scope. Off by
     /// default so deployed environments don't ask users for a scope the

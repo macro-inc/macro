@@ -1,5 +1,6 @@
 //! Adapters for the team agent ports.
 
+pub mod agent_addresses;
 pub mod agent_api_keys;
 pub mod agent_git_repos;
 pub mod hosted_runtimes_computers;

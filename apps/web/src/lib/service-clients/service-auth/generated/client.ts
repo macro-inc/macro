@@ -6,13 +6,11 @@
  */
 import type {
   AgentApiKey,
-  AgentBrowserNetwork,
   AgentSetupResponse,
   AgentVoice,
   AiBillingErrorBody,
   AppleLoginRequest,
   BrowserCountry,
-  BrowserNetworkEvents,
   ChangePlanRequest,
   ChangePlanResponse,
   CheckoutSessionV2Response,
@@ -70,9 +68,7 @@ import type {
   InitOutlookLinkResponse,
   InviteToTeamRequest,
   JoinTeamByInviteLinkResponse,
-  LeaseRenewed,
   ListGtmInviteLinksParams,
-  ListTeamAgentBrowserNetworkEventsParams,
   MacroApiTokenParams,
   MacroApiTokenResponse,
   MergeGithubPullRequestRequest,
@@ -94,7 +90,6 @@ import type {
   PowerBody,
   ProfilePictures,
   ProfilePictureUpload,
-  ProxyFailed,
   PublicGtmInviteLink,
   PurchaseBody,
   Purchased,
@@ -107,7 +102,6 @@ import type {
   PutUserNameParams,
   RedeemGtmInviteLinkRequest,
   ReleaseBody,
-  RenewLease,
   ResendFusionauthVerifyUserEmailRequest,
   SendDomainNoticeResponse,
   SendInviteBody,
@@ -6836,228 +6830,6 @@ export const createTeamAgent = async (
 };
 
 /**
- * @summary The calling agent's browser network, with its own credential: the
-residential proxy it leases (taken now when one is free), with its
-sign-in, or direct while the pool has none free. Never cached. 404 for
-an account that isn't an agent of its team.
- */
-export type getOwnTeamAgentBrowserNetworkResponse200 = {
-  data: AgentBrowserNetwork;
-  status: 200;
-};
-
-export type getOwnTeamAgentBrowserNetworkResponse401 = {
-  data: ErrorResponse;
-  status: 401;
-};
-
-export type getOwnTeamAgentBrowserNetworkResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type getOwnTeamAgentBrowserNetworkResponse404 = {
-  data: ErrorResponse;
-  status: 404;
-};
-
-export type getOwnTeamAgentBrowserNetworkResponse500 = {
-  data: ErrorResponse;
-  status: 500;
-};
-
-export type getOwnTeamAgentBrowserNetworkResponseSuccess =
-  getOwnTeamAgentBrowserNetworkResponse200 & {
-    headers: Headers;
-  };
-export type getOwnTeamAgentBrowserNetworkResponseError = (
-  | getOwnTeamAgentBrowserNetworkResponse401
-  | getOwnTeamAgentBrowserNetworkResponse403
-  | getOwnTeamAgentBrowserNetworkResponse404
-  | getOwnTeamAgentBrowserNetworkResponse500
-) & {
-  headers: Headers;
-};
-
-export type getOwnTeamAgentBrowserNetworkResponse =
-  | getOwnTeamAgentBrowserNetworkResponseSuccess
-  | getOwnTeamAgentBrowserNetworkResponseError;
-
-export const getGetOwnTeamAgentBrowserNetworkUrl = () => {
-  return `/team_agents/me/browser_network`;
-};
-
-export const getOwnTeamAgentBrowserNetwork = async (
-  options?: RequestInit
-): Promise<getOwnTeamAgentBrowserNetworkResponse> => {
-  const res = await fetch(getGetOwnTeamAgentBrowserNetworkUrl(), {
-    ...options,
-    method: 'GET',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: getOwnTeamAgentBrowserNetworkResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as getOwnTeamAgentBrowserNetworkResponse;
-};
-
-/**
- * @summary The computer reports its proxy failing, at the generation it ran on.
-Macro checks it at once; a failed check makes it bad and moves the agent
-to another proxy, which its next renewal sees. A report for a lease the
-agent no longer holds is ignored.
- */
-export type reportOwnTeamAgentBrowserProxyFailedResponse202 = {
-  data: void;
-  status: 202;
-};
-
-export type reportOwnTeamAgentBrowserProxyFailedResponse401 = {
-  data: ErrorResponse;
-  status: 401;
-};
-
-export type reportOwnTeamAgentBrowserProxyFailedResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type reportOwnTeamAgentBrowserProxyFailedResponse404 = {
-  data: ErrorResponse;
-  status: 404;
-};
-
-export type reportOwnTeamAgentBrowserProxyFailedResponse500 = {
-  data: ErrorResponse;
-  status: 500;
-};
-
-export type reportOwnTeamAgentBrowserProxyFailedResponseSuccess =
-  reportOwnTeamAgentBrowserProxyFailedResponse202 & {
-    headers: Headers;
-  };
-export type reportOwnTeamAgentBrowserProxyFailedResponseError = (
-  | reportOwnTeamAgentBrowserProxyFailedResponse401
-  | reportOwnTeamAgentBrowserProxyFailedResponse403
-  | reportOwnTeamAgentBrowserProxyFailedResponse404
-  | reportOwnTeamAgentBrowserProxyFailedResponse500
-) & {
-  headers: Headers;
-};
-
-export type reportOwnTeamAgentBrowserProxyFailedResponse =
-  | reportOwnTeamAgentBrowserProxyFailedResponseSuccess
-  | reportOwnTeamAgentBrowserProxyFailedResponseError;
-
-export const getReportOwnTeamAgentBrowserProxyFailedUrl = () => {
-  return `/team_agents/me/browser_network/failed`;
-};
-
-export const reportOwnTeamAgentBrowserProxyFailed = async (
-  proxyFailed: ProxyFailed,
-  options?: RequestInit
-): Promise<reportOwnTeamAgentBrowserProxyFailedResponse> => {
-  const res = await fetch(getReportOwnTeamAgentBrowserProxyFailedUrl(), {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(proxyFailed),
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: reportOwnTeamAgentBrowserProxyFailedResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as reportOwnTeamAgentBrowserProxyFailedResponse;
-};
-
-/**
- * @summary The computer renews the lease its browser runs on (the proxy and its
-generation), every few minutes while it runs, or asks, browsing directly,
-whether a proxy freed up. `kept` only when both match the agent's lease;
-`changed` means read the network again and restart the browser on it.
- */
-export type renewOwnTeamAgentBrowserProxyResponse200 = {
-  data: LeaseRenewed;
-  status: 200;
-};
-
-export type renewOwnTeamAgentBrowserProxyResponse401 = {
-  data: ErrorResponse;
-  status: 401;
-};
-
-export type renewOwnTeamAgentBrowserProxyResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type renewOwnTeamAgentBrowserProxyResponse404 = {
-  data: ErrorResponse;
-  status: 404;
-};
-
-export type renewOwnTeamAgentBrowserProxyResponse500 = {
-  data: ErrorResponse;
-  status: 500;
-};
-
-export type renewOwnTeamAgentBrowserProxyResponseSuccess =
-  renewOwnTeamAgentBrowserProxyResponse200 & {
-    headers: Headers;
-  };
-export type renewOwnTeamAgentBrowserProxyResponseError = (
-  | renewOwnTeamAgentBrowserProxyResponse401
-  | renewOwnTeamAgentBrowserProxyResponse403
-  | renewOwnTeamAgentBrowserProxyResponse404
-  | renewOwnTeamAgentBrowserProxyResponse500
-) & {
-  headers: Headers;
-};
-
-export type renewOwnTeamAgentBrowserProxyResponse =
-  | renewOwnTeamAgentBrowserProxyResponseSuccess
-  | renewOwnTeamAgentBrowserProxyResponseError;
-
-export const getRenewOwnTeamAgentBrowserProxyUrl = () => {
-  return `/team_agents/me/browser_network/renew`;
-};
-
-export const renewOwnTeamAgentBrowserProxy = async (
-  renewLease: RenewLease,
-  options?: RequestInit
-): Promise<renewOwnTeamAgentBrowserProxyResponse> => {
-  const res = await fetch(getRenewOwnTeamAgentBrowserProxyUrl(), {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(renewLease),
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: renewOwnTeamAgentBrowserProxyResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as renewOwnTeamAgentBrowserProxyResponse;
-};
-
-/**
  * @summary The calling agent reports that it is online, with its own credential.
 The first report makes it `running` and tells its inviter it is ready;
 later ones change nothing. 404 for an account that isn't an agent of its
@@ -7366,103 +7138,6 @@ export const setTeamAgentBrowserCountry = async (
     status: res.status,
     headers: res.headers,
   } as setTeamAgentBrowserCountryResponse;
-};
-
-/**
- * @summary An agent's browser network events, newest first: when it leased a
-residential IP, moved to another, lost one, or browsed directly for
-want of one. Requires a team admin or owner of the agent's team.
- */
-export type listTeamAgentBrowserNetworkEventsResponse200 = {
-  data: BrowserNetworkEvents;
-  status: 200;
-};
-
-export type listTeamAgentBrowserNetworkEventsResponse400 = {
-  data: ErrorResponse;
-  status: 400;
-};
-
-export type listTeamAgentBrowserNetworkEventsResponse401 = {
-  data: ErrorResponse;
-  status: 401;
-};
-
-export type listTeamAgentBrowserNetworkEventsResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type listTeamAgentBrowserNetworkEventsResponse404 = {
-  data: ErrorResponse;
-  status: 404;
-};
-
-export type listTeamAgentBrowserNetworkEventsResponse500 = {
-  data: ErrorResponse;
-  status: 500;
-};
-
-export type listTeamAgentBrowserNetworkEventsResponseSuccess =
-  listTeamAgentBrowserNetworkEventsResponse200 & {
-    headers: Headers;
-  };
-export type listTeamAgentBrowserNetworkEventsResponseError = (
-  | listTeamAgentBrowserNetworkEventsResponse400
-  | listTeamAgentBrowserNetworkEventsResponse401
-  | listTeamAgentBrowserNetworkEventsResponse403
-  | listTeamAgentBrowserNetworkEventsResponse404
-  | listTeamAgentBrowserNetworkEventsResponse500
-) & {
-  headers: Headers;
-};
-
-export type listTeamAgentBrowserNetworkEventsResponse =
-  | listTeamAgentBrowserNetworkEventsResponseSuccess
-  | listTeamAgentBrowserNetworkEventsResponseError;
-
-export const getListTeamAgentBrowserNetworkEventsUrl = (
-  agentUserId: string,
-  params?: ListTeamAgentBrowserNetworkEventsParams
-) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : value.toString());
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0
-    ? `/team_agents/${agentUserId}/browser_network/events?${stringifiedParams}`
-    : `/team_agents/${agentUserId}/browser_network/events`;
-};
-
-export const listTeamAgentBrowserNetworkEvents = async (
-  agentUserId: string,
-  params?: ListTeamAgentBrowserNetworkEventsParams,
-  options?: RequestInit
-): Promise<listTeamAgentBrowserNetworkEventsResponse> => {
-  const res = await fetch(
-    getListTeamAgentBrowserNetworkEventsUrl(agentUserId, params),
-    {
-      ...options,
-      method: 'GET',
-    }
-  );
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: listTeamAgentBrowserNetworkEventsResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as listTeamAgentBrowserNetworkEventsResponse;
 };
 
 /**

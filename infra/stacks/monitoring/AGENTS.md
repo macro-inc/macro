@@ -73,7 +73,7 @@ From `infra/`:
 - `monitors/agent-browser-proxies.ts` reads the logs `agent browser proxy
   pool exhausted`, `agent browser proxy pool running low` and `agent browser
   proxy marked bad` that `crates/team_agents` writes from
-  authentication-service; its header is the message and field contract.
+  agent-harness-service; its header is the message and field contract.
 - `monitors/stripe-inbox.ts` reads the logs `stripe inbox cursor
   dead-lettered`, `stripe inbox dead cursors`, `stripe inbox backlog` and
   `stripe audit mismatch` that

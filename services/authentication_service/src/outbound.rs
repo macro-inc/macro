@@ -1,6 +1,5 @@
 //! Adapters for authentication service use cases.
 
-pub mod agent_addresses;
 pub mod agent_connections;
 pub mod agent_mailboxes;
 pub mod computer_billing;
