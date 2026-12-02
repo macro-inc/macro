@@ -103,7 +103,7 @@ struct RecordDriver<'a> {
 fn drive_record(
     lease: &Lease,
     returned: Option<(chrono::DateTime<chrono::Utc>, Option<&str>)>,
-) -> String {
+) -> Result<String, serde_json::Error> {
     let drive = lease.drive_id();
     let record = DriveRecord {
         drive_id: drive.as_str(),
@@ -116,7 +116,7 @@ fn drive_record(
         returned_at: returned.map(|(at, _)| at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
         note: returned.and_then(|(_, note)| note),
     };
-    serde_json::to_string(&record).unwrap_or_default()
+    serde_json::to_string(&record)
 }
 
 /// The advisory for `lease`'s drive: `human:<driveId>:<takenAtMs>`.
@@ -234,7 +234,13 @@ async fn write_change(
 async fn tell(exec: &dyn GuestExec, lease: &Lease) -> Told {
     let state = path("");
     let advisory = advisory(lease);
-    let record = drive_record(lease, None);
+    let record = match drive_record(lease, None) {
+        Ok(record) => record,
+        Err(error) => {
+            tracing::error!(error = %error, "the drive record could not be written out");
+            return Told::Failed;
+        }
+    };
     let argv = [
         "sh",
         "-c",
@@ -340,10 +346,17 @@ impl DriverSignal for GuestFiles {
     }
 
     async fn released(&self, lease: &Lease, note: Option<String>) {
+        let record = match drive_record(lease, Some((chrono::Utc::now(), note.as_deref()))) {
+            Ok(record) => record,
+            Err(error) => {
+                tracing::error!(computer.id = %lease.computer_id, error = %error, "the hand-back record could not be written out; the agent is not told");
+                return;
+            }
+        };
         self.queue(DriverChange {
             computer: lease.computer_id,
             drive: format!("{DRIVER_CONTENTS}:{}:", lease.drive_id().as_str()),
-            record: drive_record(lease, Some((chrono::Utc::now(), note.as_deref()))),
+            record,
         });
     }
 }

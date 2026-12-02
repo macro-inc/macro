@@ -399,7 +399,7 @@ describe('a refused Take over', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Take over/ }));
     connections[0].handlers.onError({
       code: 'agentNotPausable',
-      message: 'could not freeze the agent',
+      message: 'could not tell the agent',
     });
     await vi.advanceTimersByTimeAsync(0);
 

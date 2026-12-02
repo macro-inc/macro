@@ -196,11 +196,7 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   They keep user namespaces (Chromium's sandbox) and W+X memory (JITs). The
   firewall rejects group `macro-agent` on 127.0.0.1:5900 and :9222 (macro's
   own VNC and DevTools), and neither Xvnc listens on an abstract socket.
-- A person's take-over of the agent's screen pauses only its computer use
-  when the agent's runtime keeps the gate (`~macro/agent/state/screen-gate`):
-  it refuses its desktop and browser steps while `state/screen-driver` says a
-  person drives, and keeps running. An agent without the gate (an older
-  runtime) is frozen whole, `macro-agent.service`:
+- A person's take-over of the agent's screen freezes `macro-agent.service`:
   `macro-agent-pause.socket` (`/run/macro-agent-pause/sock`, in a root:macro
   0750 directory the sandbox hides whole with `InaccessiblePaths`, since the
   agent is in group `macro` too) runs `files/macro-agent-pause` per
