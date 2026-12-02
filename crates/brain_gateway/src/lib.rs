@@ -1,5 +1,6 @@
 //! Agent teammates' brains on Macro credits, for providers other than
-//! Anthropic: `/brain/openai/*` (OpenAI Responses).
+//! Anthropic: `/brain/openai/*` (OpenAI Responses) and `/brain/google/*`
+//! (Gemini).
 //!
 //! A teammate's brain (Pi, in `@macro-inc/teammate`) calls these routes
 //! through its relay with the agent's own Macro API key. The gateway checks

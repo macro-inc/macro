@@ -8,3 +8,5 @@ pub mod rejection;
 pub mod request;
 pub mod service;
 mod stream;
+
+pub use stream::STREAM_IDLE_TIMEOUT;

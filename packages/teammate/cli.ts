@@ -54,6 +54,7 @@ import {
 } from './behavior/context/startup.ts';
 import { ensureIntroduction } from './behavior/events/handlers/identity.ts';
 import { charter } from './behavior/prompt/charter.ts';
+import { maskSecrets, maskSecretsInJson } from './behavior/redaction/index.ts';
 import {
   base,
   assistant as built,
@@ -87,6 +88,17 @@ const print = (value: unknown): void => {
   console.log(
     typeof value === 'string' ? value : JSON.stringify(value, null, 2)
   );
+};
+
+/**
+ * What a script or a function returned, printed for whoever ran `bin/agent`
+ * (the agent's own shell, often) with the secrets in it masked.
+ */
+const printMasked = (value: unknown): void => {
+  // Nothing returned prints as it always has, not as JSON's null.
+  if (value === undefined) print(value);
+  else if (typeof value === 'string') print(maskSecrets(value).value);
+  else print(maskSecretsInJson(value).value);
 };
 
 const fail = (message: string): never => {
@@ -293,7 +305,7 @@ switch (command) {
     );
     await Telemetry.flush();
     if (marked) process.stdout.write(resultLine(executed));
-    else print(executed);
+    else printMasked(executed);
     process.exit(executed.kind === 'succeeded' ? 0 : 1);
     break;
   }
@@ -342,8 +354,8 @@ switch (command) {
       )
     );
     if (executed.kind === 'failed')
-      fail(`${command} failed: ${executed.error}`);
-    else print(executed.output);
+      fail(`${command} failed: ${maskSecrets(executed.error).value}`);
+    else printMasked(executed.output);
     process.exit(0);
   }
 }

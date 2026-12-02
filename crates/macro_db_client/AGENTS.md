@@ -130,6 +130,14 @@ owner-only Notion mirror. No existing folders or import rows are backfilled.
 
 ## Gotchas
 
+- `scheduling_profile_calendarless_removal` (migration `20261201165416`) holds the
+  personal booking pages migration `20261201170119` deleted: untouched default
+  pages whose owner had no calendar that could take bookings. It exists so they
+  can be restored (that migration's down puts back each page whose owner has not
+  started a new one) and cascades with its user. The table is created in its own
+  migration so its foreign key's lock on "User" is not held through the delete.
+  Drop it in a later migration once the removal is settled; nothing reads it.
+
 - `entity_access`, `"Document"`, `"Chat"`, `"Project"` and `document_sub_type`
   carry the `source_items` triggers. Each commit that wrote one of them takes
   ACCESS SHARE on all five, so DDL that needs ACCESS EXCLUSIVE on any of them
