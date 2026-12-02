@@ -254,6 +254,11 @@ export function useComputerOfferQuery(enabled: () => boolean) {
   return useQuery(() => computerOfferQueryOptions(enabled()));
 }
 
+/** Reads the offer again, e.g. after a purchase was refused for room. */
+export async function refetchComputerOffer() {
+  await queryClient.refetchQueries({ queryKey: computerKeys.offer.queryKey });
+}
+
 function storeComputer(updated: ComputerStatus) {
   queryClient.setQueryData<ComputerStatus[]>(
     computerKeys.list.queryKey,

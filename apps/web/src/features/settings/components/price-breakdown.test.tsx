@@ -63,7 +63,7 @@ it('keeps included item details and total without inventing a charge', () => {
           included: true,
         },
         {
-          name: 'Standard computer',
+          name: 'Computer',
           description: '4 vCPU · 8 GiB memory · 100 GiB disk',
           amount: 0,
           included: true,

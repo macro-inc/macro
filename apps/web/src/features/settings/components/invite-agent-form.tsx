@@ -12,6 +12,7 @@ import {
 } from '../computers/components/computer-offer-line';
 import { FailureNotice } from '../computers/components/failure-notice';
 import { formatQuote } from '../computers/core/computer-display';
+import { noRoomStands } from '../computers/core/purchase-refusal';
 import type { AddAgentState, AddRefusal } from '../core/team-agent-add';
 import {
   addBlocker,
@@ -41,6 +42,8 @@ function refusalText(reason: AddRefusal): string {
 export function InviteAgentForm(props: {
   /** The computer on sale, with its price; `undefined` while loading. */
   offer: ComputerOffer | undefined;
+  /** When the offer was last fetched, so a newer one ends a no-room refusal. */
+  offerUpdatedAt: number;
   offerFailed: boolean;
   onRetryOffer: () => void;
   state: AddAgentState;
@@ -68,10 +71,16 @@ export function InviteAgentForm(props: {
   let nameInput: HTMLInputElement | undefined;
 
   const adding = () => props.state.kind === 'adding';
-  // No room when Add was pressed reads as sold out until the offer reloads.
+  // No room when Add was pressed reads as sold out until the offer is read
+  // again after the refusal.
+  const noRoom = () => {
+    const state = props.state;
+    const refusedAt = state.kind === 'no_room' ? state.at : undefined;
+    return noRoomStands(refusedAt, props.offerUpdatedAt);
+  };
   const shown = () => {
     const offer = props.offer;
-    if (!offer || props.state.kind !== 'no_room') return offer;
+    if (!offer || !noRoom()) return offer;
     return { ...offer, soldOut: true };
   };
   const onSale = () => {
@@ -256,7 +265,7 @@ export function InviteAgentForm(props: {
             {t('teamAgents.declined')}
           </FailureNotice>
         </Match>
-        <Match when={props.state.kind === 'no_room'}>
+        <Match when={noRoom()}>
           <FailureNotice>{t('teamAgents.noRoom')}</FailureNotice>
         </Match>
         <Match when={props.state.kind === 'not_started'}>

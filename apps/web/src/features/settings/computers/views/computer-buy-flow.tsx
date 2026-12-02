@@ -14,6 +14,7 @@ import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { ComputerPurchaseStep } from '../components/computer-purchase-dialog';
 import { computerFailureMessage, offerFailure } from '../core/computer-display';
+import { noRoomStands } from '../core/purchase-refusal';
 import { useBuyComputer } from '../primitives/buy-computer';
 import {
   holdSetupNotices,
@@ -227,6 +228,11 @@ export function ComputerBuyFlow(props: {
       : undefined;
   };
 
+  const noRoomAt = () => {
+    const state = buyState();
+    return state.kind === 'no_room' ? state.at : undefined;
+  };
+
   // Billing is where a trial ends or a plan starts; the dialog is done.
   const openBilling = () => {
     close();
@@ -312,7 +318,7 @@ export function ComputerBuyFlow(props: {
                   pending={buying()}
                   error={failureMessage()}
                   declined={buyState().kind === 'declined'}
-                  noRoom={buyState().kind === 'no_room'}
+                  noRoom={noRoomStands(noRoomAt(), offer.dataUpdatedAt)}
                   onEdit={buyer.edit}
                   onClose={close}
                   onRetry={() =>

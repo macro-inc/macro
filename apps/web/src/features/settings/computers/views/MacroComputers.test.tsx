@@ -29,12 +29,16 @@ function Machines() {
   );
 }
 
+// When the mocked offer was last fetched; a later fetch ends a no-room refusal.
+const [offerUpdatedAt, setOfferUpdatedAt] = createSignal(1);
+
 const mocks = vi.hoisted(() => ({
   rollout: true,
   offer: undefined as ComputerOffer | undefined,
   offerError: undefined as unknown,
   offerPending: false,
   refetchOffer: vi.fn(),
+  refetchComputerOffer: vi.fn(),
   openSettings: vi.fn(),
   computers: [] as ComputerStatus[],
   release: vi.fn(),
@@ -60,6 +64,9 @@ vi.mock('@queries/computers/computers', () => ({
       return mocks.offerPending;
     },
     refetch: mocks.refetchOffer,
+    get dataUpdatedAt() {
+      return offerUpdatedAt();
+    },
     get isError() {
       return !mocks.offerPending && mocks.offerError !== undefined;
     },
@@ -76,6 +83,7 @@ vi.mock('@queries/computers/computers', () => ({
     },
   }),
   fetchComputers: mocks.fetchComputers,
+  refetchComputerOffer: mocks.refetchComputerOffer,
   usePurchaseComputerMutation: () => ({
     mutateAsync: mocks.purchase,
     isPending: false,
@@ -191,6 +199,7 @@ beforeEach(() => {
   mocks.rollout = true;
   mocks.offerError = undefined;
   mocks.offerPending = false;
+  setOfferUpdatedAt(1);
   mocks.computers = [];
   mocks.offer = {
     vcpus: 4,
@@ -281,7 +290,7 @@ it('keeps Buy open on a declined card, with Update card', async () => {
   expect(mocks.openSettings).toHaveBeenCalledWith('Billing');
 });
 
-it('reads the computer as sold out when no host has room', async () => {
+it('reads the computer as sold out when no host has room, until the offer is read again', async () => {
   mocks.purchase.mockRejectedValueOnce(
     new ThrownResultError([{ code: 'NO_ROOM', message: 'no_room' }])
   );
@@ -298,6 +307,17 @@ it('reads the computer as sold out when no host has room', async () => {
     'disabled',
     true
   );
+  expect(mocks.refetchComputerOffer).toHaveBeenCalledOnce();
+
+  // The refetch answers after the refusal: the host has room again.
+  setOfferUpdatedAt(Date.now() + 1);
+  expect(
+    screen.getByText('4 vCPU · 8 GB · 100 GB · $40.00/month')
+  ).toBeTruthy();
+  expect(screen.queryByText(/No room for a computer/)).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Buy · $40.00/month' })
+  ).toHaveProperty('disabled', false);
 });
 
 it('offers Restore instead of Turn on for a released computer still kept, and confirms before billing again', async () => {

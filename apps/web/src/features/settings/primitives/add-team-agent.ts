@@ -1,4 +1,6 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { type Span, Telemetry } from '@macro-inc/observability';
+import { refetchComputerOffer } from '@queries/computers/computers';
 import {
   fetchTeamAgents,
   useCreateTeamAgentMutation,
@@ -126,7 +128,17 @@ export function useAddTeamAgent(options: {
         phase = 'idle';
         if (disposed) return;
         if (refused.kind === 'declined') setPurchaseKey(crypto.randomUUID());
-        setState(refused);
+        setState(
+          match(refused)
+            .returnType<AddAgentState>()
+            .with({ kind: 'no_room' }, () => ({
+              kind: 'no_room',
+              at: Date.now(),
+            }))
+            .otherwise((other) => other)
+        );
+        if (refused.kind === 'no_room')
+          fireAndForget(refetchComputerOffer(), 'team-agent.add');
         return;
       }
       if (agent.computerId) span.setAttr('computer.id', agent.computerId);
