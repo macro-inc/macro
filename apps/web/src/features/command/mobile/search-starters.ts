@@ -15,7 +15,7 @@ import {
   searchOperatorTypeNamed,
   splitSearchTerms,
 } from '@app/features/next-soup/core/search-operators';
-import { type TranslationKey, t } from '@app/lib/i18n';
+import { formatLocale, type TranslationKey, t } from '@app/lib/i18n';
 
 /**
  * The phone Search's starters: each writes its operator into the field and
@@ -94,32 +94,52 @@ function tokensOf(text: string): string[] {
   return tokens;
 }
 
-/** The last operator `starter` sets in `text`, with a value, if any. */
-export function searchStarterValue(
+/** The tokens the search reads as whole operators in `text`. */
+function readOperatorTokens(
   text: string,
-  starter: SearchStarter,
-  bindings: readonly SearchOperatorBinding[] = []
-): StarterToken | undefined {
+  bindings: readonly SearchOperatorBinding[]
+): Set<string> {
   // As the search reads it: beside `type:task`, `is:unread` is a word.
-  const read = new Set(
+  return new Set(
     searchOperatorSpans(text, bindings).map(({ start, end }) =>
       text.slice(start, end)
     )
   );
+}
+
+/** Every operator `starter` sets in `text` with a value, in order. */
+export function searchStarterValues(
+  text: string,
+  starter: SearchStarter,
+  bindings: readonly SearchOperatorBinding[] = []
+): StarterToken[] {
+  const read = readOperatorTokens(text, bindings);
   return tokensOf(text)
     .filter((token) => read.has(token))
     .map(starterOf)
     .filter(
       (token): token is StarterToken =>
         token?.starter === starter && token.value !== ''
-    )
-    .at(-1);
+    );
+}
+
+/** Each kind the `type:` operators in `set` name, once, in the order typed. */
+function typeLabels(set: readonly StarterToken[]): string[] {
+  return [
+    ...new Set(
+      set.map(({ value }) => {
+        const type = searchOperatorTypeNamed(value);
+        return type ? t(TYPE_KEYS[type]) : value;
+      })
+    ),
+  ];
 }
 
 /**
  * The text with `starter` started: its operators taken out and its name
  * written at the end, so the suggestions open for it; Unread is toggled. An
- * `OR` left without an operator on one side goes with them.
+ * `OR` left without an operator on one side goes with them. Several types
+ * stay, as the field keeps each one typed: the next `type:` adds another.
  */
 export function startSearchOperator(
   text: string,
@@ -127,11 +147,18 @@ export function startSearchOperator(
   bindings: readonly SearchOperatorBinding[] = []
 ): string {
   const tokens = tokensOf(text);
+  const keeps =
+    starter === 'type' &&
+    typeLabels(searchStarterValues(text, starter, bindings)).length > 1
+      ? readOperatorTokens(text, bindings)
+      : undefined;
   // Only what the search reads as the starter's operator, or one still being
   // typed: `type:banana` is a word and stays.
   const removed = tokens.map(
     (token) =>
-      starterOf(token)?.starter === starter && isOperatorToken(token, bindings)
+      starterOf(token)?.starter === starter &&
+      isOperatorToken(token, bindings) &&
+      !keeps?.has(token)
   );
   // An `OR` that joined a removed operator goes with it.
   const joined = tokens.filter(
@@ -169,18 +196,22 @@ export function searchStarterApplies(
   );
 }
 
-/** What a starter's pill reads: its name, or the value the text sets. */
+/**
+ * What a starter's pill reads: its name, or the value the text sets; for
+ * Type, every kind the search reads as an alternative.
+ */
 export function searchStarterLabel(
   starter: SearchStarter,
-  set: StarterToken | undefined
+  values: readonly StarterToken[]
 ): string {
+  const set = values.at(-1);
   if (!set || starter === 'unread') return t(STARTER_KEYS[starter]);
   if (starter === 'from' && set.value.toLowerCase() === 'me')
     return t('searchOperators.you');
-  if (starter === 'type') {
-    const type = searchOperatorTypeNamed(set.value);
-    return type ? t(TYPE_KEYS[type]) : set.value;
-  }
+  if (starter === 'type')
+    return new Intl.ListFormat(formatLocale(), {
+      type: 'disjunction',
+    }).format(typeLabels(values));
   if (starter === 'date') {
     if (set.name === 'newer_than') {
       const span = SEARCH_DATE_SPANS.find(
