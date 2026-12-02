@@ -134,9 +134,10 @@ scope, `dry_run` for a routine's dry run).
   session, a missing token, an unknown server or a disallowed method
   (`EgressError::is_refusal`) is logged at `info` and leaves its spans unset,
   so error spans and error logs stay about faults (upstream, internal, an
-  unreachable repository). Log a new refusal through `log_proxy_error`, and
-  never put `err` on a route's `#[tracing::instrument]`: an event carrying
-  the error marks the span at any level.
+  unreachable repository), which also mark the route's span through
+  `otel.status_code`. Log a new refusal through `log_proxy_error`, and never
+  put `err` on a route's `#[tracing::instrument]`: an event carrying the
+  error marks the span at any level.
 
 ## Gotchas
 

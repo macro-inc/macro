@@ -86,8 +86,10 @@ async fn health() -> &'static str {
 // error at any level, and most of what these routes answer with an error is a
 // refusal (a `HEAD` probe, a closed session's reconnect), not a fault. The
 // service logs what reaches it by kind (`log_proxy_error`), and a refusal made
-// here, before it, is logged the same way.
-#[tracing::instrument(skip_all, fields(%slug))]
+// here, before it, is logged the same way. A failure the service returns marks
+// the route's span through `otel.status_code` (`mark_failure`), so the request
+// still reads as failed at its root.
+#[tracing::instrument(skip_all, fields(%slug, otel.status_code = tracing::field::Empty))]
 async fn mcp_handler<Service>(
     State(state): State<EgressRouterState<Service>>,
     Path(slug): Path<String>,
@@ -108,7 +110,7 @@ where
 
 /// One of the owner's custom servers, on its own route: a key is not a slug,
 /// and keeping the two apart means neither can be mistaken for the other.
-#[tracing::instrument(skip_all, fields(%key))]
+#[tracing::instrument(skip_all, fields(%key, otel.status_code = tracing::field::Empty))]
 async fn custom_mcp_handler<Service>(
     State(state): State<EgressRouterState<Service>>,
     Path(key): Path<String>,
@@ -124,7 +126,7 @@ where
     mcp_proxy(state, McpDestination::Custom(key), request).await
 }
 
-#[tracing::instrument(skip_all)]
+#[tracing::instrument(skip_all, fields(otel.status_code = tracing::field::Empty))]
 async fn preview_mcp_handler<Service: EgressService>(
     State(state): State<EgressRouterState<Service>>,
     request: Request,
@@ -135,7 +137,7 @@ async fn preview_mcp_handler<Service: EgressService>(
 /// Macro's own MCP server, on its own route rather than under `/mcp/{slug}`:
 /// with no name shared between the built-in server and the owner's connected
 /// apps, no connected app can collide with it.
-#[tracing::instrument(skip_all)]
+#[tracing::instrument(skip_all, fields(otel.status_code = tracing::field::Empty))]
 async fn macro_mcp_handler<Service>(
     State(state): State<EgressRouterState<Service>>,
     request: Request,
@@ -174,7 +176,7 @@ where
 }
 
 /// One git smart-HTTP request through the proxy.
-#[tracing::instrument(skip_all, fields(%path))]
+#[tracing::instrument(skip_all, fields(%path, otel.status_code = tracing::field::Empty))]
 async fn git_proxy<Service>(
     state: EgressRouterState<Service>,
     path: String,
@@ -235,9 +237,19 @@ where
     let response = state
         .service
         .proxy(&token, target, into_proxy_request(request))
-        .await?;
+        .await
+        .inspect_err(mark_failure)?;
 
     Ok(from_proxy_response(response))
+}
+
+/// Marks the route's span (the current one: `dispatch` runs in it) as failed
+/// when the service failed the request rather than refused it. The service
+/// has already logged it, on its own span.
+fn mark_failure(error: &EgressError) {
+    if !error.is_refusal() {
+        tracing::Span::current().record("otel.status_code", "ERROR");
+    }
 }
 
 /// Read the session token off a request.
