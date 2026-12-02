@@ -202,9 +202,7 @@ pub trait Source<Server: Send + Sync + 'static>: Send + Sync {
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
-    ) -> Result<(), rootcause::Report> {
-        self.remove(user, key).await
-    }
+    ) -> Result<(), rootcause::Report>;
 }
 
 /// What a caller may ask of the tools an [`McpRuntime`] builds besides

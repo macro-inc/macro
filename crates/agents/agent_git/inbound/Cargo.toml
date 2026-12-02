@@ -18,6 +18,7 @@ agent_credentials = { workspace = true }
 agent_git_core = { workspace = true, default-features = false, features = ["inbound"] }
 axum = { workspace = true }
 axum-extra = { workspace = true, features = ["typed-header"] }
+chrono = { workspace = true }
 futures = { workspace = true }
 macro_authorization = { workspace = true, default-features = true }
 macro_user_id = { workspace = true }

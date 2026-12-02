@@ -36,7 +36,7 @@ channels_core = { workspace = true, default-features = true, optional = true, fe
 chrono = { workspace = true }
 entity_access_core = { workspace = true, optional = true }
 harness_id = { workspace = true, features = ["schema"] }
-harnesses = { workspace = true, features = ["ports"] }
+harnesses_core = { workspace = true }
 hex = { workspace = true }
 macro_event_broker_core = { workspace = true }
 macro_event_topics = { workspace = true }

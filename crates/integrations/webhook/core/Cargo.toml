@@ -12,7 +12,7 @@ ingestion = [
   "dep:call_core", "dep:documents_core", "dep:entity_access_core", "dep:futures",
   "dep:user_events", "dep:password_events", "dep:uuid", "ports",
 ]
-stream = ["dep:tokio", "ingestion"]
+stream = ["dep:opentelemetry", "dep:tokio", "dep:tracing-opentelemetry", "ingestion"]
 schema = [
   "dep:channels_core", "dep:documents_core", "dep:utoipa",
   "agent_session_core/schema", "call_core/inbound", "channels_core/schema",
@@ -35,6 +35,7 @@ macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 messages_core = { workspace = true, default-features = false, features = ["broker"] }
+opentelemetry = { workspace = true, features = ["trace"], optional = true }
 password_events = { workspace = true, optional = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
@@ -43,6 +44,7 @@ strum = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["sync"], optional = true }
 tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true, optional = true }
 url = { workspace = true, optional = true }
 user_events = { workspace = true, optional = true }
 utoipa = { workspace = true, optional = true }
@@ -56,5 +58,7 @@ bot_id = { workspace = true, features = ["test-utils"] }
 channel_sender = { workspace = true }
 messages_core = { workspace = true, default-features = false }
 model_owner = { workspace = true }
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
+tracing-subscriber = { workspace = true }
 trigger_context = { workspace = true }

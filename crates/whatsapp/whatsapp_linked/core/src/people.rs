@@ -7,7 +7,7 @@ use super::{
     jid::phone_number,
     models::{GroupInfo, Identity},
 };
-use external_chat::domain::timeline::{ExternalChatPersonRef, view::People};
+use external_chat_core::timeline::{ExternalChatPersonRef, view::People};
 use std::collections::HashMap;
 use uuid::Uuid;
 

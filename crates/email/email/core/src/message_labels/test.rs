@@ -657,7 +657,7 @@ async fn a_thread_that_gains_the_label_is_told_and_a_programs_write_is_marked() 
     by_person.change(request(ids())).await.unwrap();
     let mut by_agent = service();
     gaining(&mut by_agent);
-    agent_correlation::context::as_program(by_agent.change(request(ids())))
+    agent_attribution::context::as_program(by_agent.change(request(ids())))
         .await
         .unwrap();
 

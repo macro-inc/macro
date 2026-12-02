@@ -14,7 +14,7 @@ use database_sql_engine::run::{Page, RowSource};
 use database_sql_engine::split::{GqlQuery, KeyHint};
 use databases_types::position::PositionError;
 use databases_types::{DateRange, OptionId, RowId, TableId};
-use email::domain::models::PreviewView;
+use email_core::models::PreviewView;
 use filter_ast::Expr;
 use grouping_types::{GroupByField, GroupingConfig};
 use item_filters::ast::calendar_event::CalendarEventLiteral;

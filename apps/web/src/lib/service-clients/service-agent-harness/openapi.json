@@ -3811,6 +3811,41 @@
         ]
       }
     },
+    "/computers/agents/me/next-wake": {
+      "put": {
+        "tags": ["computers"],
+        "summary": "Tell Macro when this agent teammate next has something scheduled, so its\ncomputer is awake for it.",
+        "operationId": "set_agent_next_wake",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NextWakeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextWakeRecorded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        }
+      }
+    },
     "/computers/{harness_id}/screen/tickets": {
       "post": {
         "tags": ["computers"],
@@ -7617,6 +7652,29 @@
           "weekday": {
             "$ref": "#/components/schemas/WeekdayCode",
             "description": "Weekday selected by the ordinal."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NextWakeRecorded": {
+        "type": "object",
+        "description": "Whether it was recorded.",
+        "required": ["recorded"],
+        "properties": {
+          "recorded": {
+            "type": "boolean",
+            "description": "False when no Macro computer runs the caller as its agent."
+          }
+        }
+      },
+      "NextWakeRequest": {
+        "type": "object",
+        "description": "When the agent next has something scheduled.",
+        "properties": {
+          "at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "The earliest scheduled firing, or null when nothing is scheduled."
           }
         },
         "additionalProperties": false

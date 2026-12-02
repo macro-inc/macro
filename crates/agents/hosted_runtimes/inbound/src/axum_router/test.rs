@@ -33,19 +33,18 @@ async fn a_trialing_team_gets_a_coded_forbidden() {
     );
 }
 
-/// The buy dialog marks the size it had no room for, so a refused purchase
-/// for lack of room names the size beside a stable code.
+/// A purchase refused for lack of room carries a stable code the buy dialog
+/// shows its own way.
 #[tokio::test]
-async fn no_room_is_a_coded_conflict_naming_the_size() {
-    let response =
-        ComputersHttpError::from(ComputerError::SoldOut(ComputerSize::Large)).into_response();
+async fn no_room_is_a_coded_conflict() {
+    let response = ComputersHttpError::from(ComputerError::SoldOut).into_response();
     assert_eq!(response.status(), StatusCode::CONFLICT);
     let body = axum::body::to_bytes(response.into_body(), 1024)
         .await
         .unwrap();
     let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(body["code"], "no_room");
-    assert_eq!(body["size"], "large");
+    assert!(body.get("size").is_none());
 }
 
 /// A declined card is shown inline, so it carries a stable code.
@@ -229,16 +228,16 @@ async fn registered_routes_reject_detached_fleet_without_side_effects() {
             (
                 Method::POST,
                 "/team/computers".to_owned(),
-                r#"{"size":"standard","purchaseKey":"buy-dialog-1"}"#.to_owned(),
+                r#"{"purchaseKey":"buy-dialog-1"}"#.to_owned(),
             ),
             (
                 Method::GET,
-                "/team/computers/offers".to_owned(),
+                "/team/computers/offer".to_owned(),
                 String::new(),
             ),
             (
                 Method::GET,
-                "/team/computers/purchase-offers".to_owned(),
+                "/team/computers/purchase-offer".to_owned(),
                 String::new(),
             ),
             (
@@ -310,10 +309,10 @@ async fn registered_routes_preserve_rollout_denials() {
         (
             Method::POST,
             "/team/computers",
-            r#"{"size":"standard","purchaseKey":"buy-dialog-1"}"#,
+            r#"{"purchaseKey":"buy-dialog-1"}"#,
         ),
-        (Method::GET, "/team/computers/offers", ""),
-        (Method::GET, "/team/computers/purchase-offers", ""),
+        (Method::GET, "/team/computers/offer", ""),
+        (Method::GET, "/team/computers/purchase-offer", ""),
     ] {
         let response = router
             .clone()
@@ -428,7 +427,7 @@ async fn listing_answers_with_the_teams_rows_while_the_fleet_is_detached() {
 /// The buy dialog's offers name the team's card, so only those who may buy
 /// see them: a member is refused before any billing read.
 #[tokio::test]
-async fn purchase_offers_are_for_admins_only() {
+async fn the_purchase_offer_is_for_admins_only() {
     for (role, expected) in [
         (TeamRole::Admin, StatusCode::OK),
         (TeamRole::Member, StatusCode::UNAUTHORIZED),
@@ -459,7 +458,7 @@ async fn purchase_offers_are_for_admins_only() {
             .oneshot(
                 Request::builder()
                     .method(Method::GET)
-                    .uri("/team/computers/purchase-offers")
+                    .uri("/team/computers/purchase-offer")
                     .header("authorization", "Bearer test-user")
                     .body(Body::empty())
                     .unwrap(),
@@ -629,4 +628,104 @@ fn enabled_rollout() -> ComputerRollout {
         )])),
     );
     ComputerRollout::new(flags)
+}
+
+fn attached_router() -> Router {
+    let service = Arc::new(
+        ComputerService::new(
+            hosted_runtimes_core::fakes::FakeRepo {
+                sold_units: 9,
+                ..hosted_runtimes_core::fakes::FakeRepo::default()
+            },
+            hosted_runtimes_core::service::test::FakeBilling::default(),
+            hosted_runtimes_core::fakes::FixedClock,
+            hosted_runtimes_core::ports::StaticFleetAttachment(
+                hosted_runtimes_core::models::FleetAttachment::Attached,
+            ),
+        )
+        .with_comp_policy(
+            hosted_runtimes_core::service::test::availability::RouterCompPolicy(false),
+        )
+        .with_rollout(enabled_rollout()),
+    );
+    team_router(ComputerRouterState {
+        service,
+        entity_access_service: Arc::new(TeamAccess(TeamRole::Admin)),
+        authorization_state: MacroAuthorizationState::new(Arc::new(Authorization)),
+    })
+}
+
+async fn send(
+    router: &Router,
+    method: Method,
+    path: &str,
+    body: &str,
+) -> (StatusCode, serde_json::Value) {
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("authorization", "Bearer test-user")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_owned()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null),
+    )
+}
+
+/// The offer is the one computer, with no size.
+#[tokio::test]
+async fn the_offer_is_the_one_computer() {
+    let router = attached_router();
+    let (status, offer) = send(&router, Method::GET, "/team/computers/offer", "").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(offer.get("size").is_none());
+    assert_eq!(
+        (&offer["vcpus"], &offer["memoryGb"], &offer["diskGb"]),
+        (
+            &serde_json::json!(4),
+            &serde_json::json!(8),
+            &serde_json::json!(100)
+        )
+    );
+}
+
+/// A purchase names no size, and one that does is refused.
+#[tokio::test]
+async fn a_purchase_buys_the_one_computer_and_takes_no_size() {
+    let router = attached_router();
+    let (status, purchased) = send(
+        &router,
+        Method::POST,
+        "/team/computers",
+        r#"{"purchaseKey":"buy-dialog-1"}"#,
+    )
+    .await;
+    assert!(status.is_success(), "{status} {purchased}");
+    let (status, _) = send(
+        &router,
+        Method::POST,
+        "/team/computers",
+        r#"{"purchaseKey":"buy-dialog-2","size":"xl"}"#,
+    )
+    .await;
+    assert!(status.is_client_error(), "{status}");
+
+    let (_, computers) = send(&router, Method::GET, "/team/computers", "").await;
+    let computers = computers.as_array().unwrap();
+    assert_eq!(computers.len(), 1);
+    assert_eq!(computers[0]["vcpus"], 4);
+    assert_eq!(computers[0]["catalogEntry"], "standard@2026-11");
+    assert!(computers[0].get("size").is_none());
 }

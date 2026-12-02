@@ -350,13 +350,15 @@ async fn an_agent_purchase_refused_by_the_card_answers_payment_failed() {
     assert!(declined.state.declined());
     assert!(!declined.state.awaiting_agent);
     drop(computers);
-    // Its caller undoes the invite on the 402: the lifecycle queues nothing
-    // for it, and no agent credentials were ever handed out.
+    // Its caller undoes the invite on the 402; the lifecycle also queues the
+    // take-back (the agent may hold its credentials if macrod had connected)
+    // in case that request dies. Nothing more is handed out.
     let effects = effects_of(&service.repo, declined_id(&service));
+    assert!(effects.contains(&Effect::UndoAgentInvite), "{effects:?}");
     assert!(
         !effects
             .iter()
-            .any(|effect| matches!(effect, Effect::UndoAgentInvite | Effect::DeliverAgent)),
+            .any(|effect| matches!(effect, Effect::DeliverAgent)),
         "{effects:?}"
     );
 }

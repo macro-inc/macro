@@ -35,7 +35,7 @@ use hosted_runtimes_core::ports::{
     Fleet, FleetEnrollment, FleetError, FleetInstance, GUEST_USER, GuestProcess, GuestUsage,
     HostLimitsState, HostMemory, InstanceStatus,
 };
-use hosted_runtimes_core::size::ComputerResources;
+use hosted_runtimes_core::spec::ComputerResources;
 
 mod images;
 pub use images::ConfiguredImageError;

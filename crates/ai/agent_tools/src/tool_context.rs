@@ -2134,7 +2134,7 @@ fn imported_entity_type(source: import::domain::models::ImportSource) -> entity_
         | ImportSource::Clickup
         | ImportSource::Notion => entity_kind::EntityType::Document,
         ImportSource::Slack => entity_kind::EntityType::Channel,
-        ImportSource::Hubspot => entity_kind::EntityType::CrmCompany,
+        ImportSource::Hubspot | ImportSource::Attio => entity_kind::EntityType::CrmCompany,
     }
 }
 

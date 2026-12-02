@@ -5,6 +5,8 @@
 
 use std::collections::HashSet;
 
+use chrono::DateTime;
+
 use opensearch_types::SearchEntityType;
 use opensearch_types::search::documents::{PropertyDateRange, PropertyFilterArg};
 use opensearch_types::search::model::SearchHit;
@@ -54,55 +56,57 @@ pub fn find_last_of_source(
     results.iter().rev().find(|h| h.source == source)
 }
 
-/// Generate a cursor from a TaggedSearchHit.
-pub fn cursor_from_tagged(tagged: &TaggedSearchHit) -> Option<SearchMethodCursor> {
-    tagged
-        .hit
-        .updated_at
-        .map(|ts| SearchMethodCursor::UpdatedAt {
-            entity_id: tagged.hit.entity_id,
-            updated_at: ts,
-        })
+/// Generate a cursor from a TaggedSearchHit. A hit without a time sorts at 0
+/// in its search, so its cursor resumes there.
+pub fn cursor_from_tagged(tagged: &TaggedSearchHit) -> SearchMethodCursor {
+    SearchMethodCursor::UpdatedAt {
+        entity_id: tagged.hit.entity_id,
+        updated_at: tagged.hit.updated_at.unwrap_or(DateTime::UNIX_EPOCH),
+        hit_id: tagged.hit.hit_id(),
+    }
 }
 
-/// Trim the merged, sorted hit list to the first `page_size` distinct entities,
-/// keeping every hit of an included entity. The page budget is entities, not
-/// hits: a content document expands to one hit per matching chunk and an email
-/// thread to one per matching message, so counting hits here lets a single
-/// chunk-heavy entity exhaust the budget and short the page.
-pub fn take_first_n_entities(
-    combined: Vec<TaggedSearchHit>,
-    page_size: usize,
-) -> Vec<TaggedSearchHit> {
-    let mut page_entities = std::collections::HashSet::new();
-    combined
-        .into_iter()
-        .filter(|tagged| {
-            if page_entities.contains(&tagged.hit.entity_id) {
-                true
-            } else if page_entities.len() < page_size {
-                page_entities.insert(tagged.hit.entity_id);
-                true
-            } else {
-                false
+/// The sources' hits in one order, newest first (a hit without a time at 0,
+/// where its search puts it), cut at the first hit of the first entity past
+/// `page_size`.
+///
+/// The sort is by time alone and stable, so hits of one time keep the order
+/// their own search gave them (content by entity id, then message id,
+/// ascending; the name searches by id, descending), and the last hit a source
+/// has on the page is the last its own order reached, where its cursor
+/// resumes. The page budget is entities, not hits: a document's matching
+/// chunks share its time and id, so they stay together. The page is a prefix:
+/// a later hit of an entity already on it (a channel's or a thread's next
+/// message) waits for the next page rather than jump a hit that was cut,
+/// which its source's cursor would then pass for good.
+pub fn merge_page(sources: Vec<TaggedSearchHit>, page_size: usize) -> Vec<TaggedSearchHit> {
+    let mut combined = sources;
+    // A missing time ties with time 0, as in the content sort's script, so
+    // the stable sort keeps the source's own order between them.
+    combined.sort_by_key(|tagged| {
+        std::cmp::Reverse(tagged.hit.updated_at.unwrap_or(DateTime::UNIX_EPOCH))
+    });
+    let mut entities = HashSet::new();
+    let mut page = Vec::with_capacity(combined.len());
+    for tagged in combined {
+        if !entities.contains(&tagged.hit.entity_id) {
+            if entities.len() == page_size {
+                break;
             }
-        })
-        .collect()
-}
-
-/// Count distinct entities among `hits` (multiple hits can share one entity_id —
-/// content chunks of a document, messages of an email thread).
-pub fn distinct_entity_count<'a>(hits: impl IntoIterator<Item = &'a SearchHit>) -> usize {
-    hits.into_iter()
-        .map(|h| h.entity_id)
-        .collect::<HashSet<_>>()
-        .len()
+            entities.insert(tagged.hit.entity_id);
+        }
+        page.push(tagged);
+    }
+    page
 }
 
 /// Computes the next cursor for a search source based on pagination state.
 ///
-/// `included_count`/`original_count` are measured in distinct entities, not hits,
-/// so a chunk-heavy source is not falsely judged truncated.
+/// `included_count`/`original_count` are measured in hits: the page is a
+/// prefix of the merged order ([`merge_page`]), so a source kept every hit or
+/// was cut, and one that was cut resumes after the last hit it kept. A
+/// document's chunks stay together, so a chunk-heavy source is not cut by
+/// its own chunks.
 pub fn compute_next_cursor(
     next_cursor_from_search: &SearchCursorOption,
     included_count: usize,
@@ -111,7 +115,7 @@ pub fn compute_next_cursor(
     original_cursor: &SearchCursorOption,
 ) -> SearchCursorOption {
     // `included_count < original_count` means the cross-source merge dropped some
-    // of this source's entities to stay within the page budget — they must be
+    // of this source's hits to stay within the page budget — they must be
     // re-surfaced next page even when the sub-search itself reported Done, so the
     // sub-search reporting Done is not on its own enough to end this source.
     let truncated_in_merge = included_count < original_count;
@@ -120,7 +124,7 @@ pub fn compute_next_cursor(
         SearchCursorOption::Done
     } else if truncated_in_merge || next_cursor_from_search.has_more() {
         if included_count > 0 {
-            SearchCursorOption::NotDone(last_included_hit.and_then(cursor_from_tagged))
+            SearchCursorOption::NotDone(last_included_hit.map(cursor_from_tagged))
         } else {
             original_cursor.clone()
         }
@@ -342,8 +346,8 @@ pub struct SourcePages {
     pub crm_companies: SourcePage,
 }
 
-/// Merge each source's page into one page of `page_size` distinct entities,
-/// newest first, and the cursor the next page resumes from, `None` once every
+/// Merge each source's page into one page of `page_size` entities
+/// ([`merge_page`]), newest first, and the cursor the next page resumes from, `None` once every
 /// source is done. `document_term_matching`, and the moment relative dates
 /// were read against (`query_time_millis`), are pinned in that cursor.
 pub fn merge_unified_page(
@@ -360,56 +364,34 @@ pub fn merge_unified_page(
         crm_companies,
     } = pages;
 
+    // Each source's hit count before its hits join the page: the page is a
+    // prefix of the merged order, so a source kept every hit or was cut.
     let chat_name_count = chat_names.hits.len();
     let channel_name_count = channel_names.hits.len();
-    // Content hits are chunk-level (many per document), so the page budget counts
-    // distinct documents. Name/crm sub-searches return one row per entity, so
-    // their hit count already equals their entity count.
-    let content_count = distinct_entity_count(&content.hits);
+    let content_count = content.hits.len();
     let crm_count = crm_companies.hits.len();
 
-    let final_tagged = {
-        let mut combined: Vec<TaggedSearchHit> = Vec::new();
-        combined.extend(chat_names.hits.into_iter().map(|hit| TaggedSearchHit {
-            hit,
-            source: SearchSource::ChatName,
-        }));
-        combined.extend(channel_names.hits.into_iter().map(|hit| TaggedSearchHit {
-            hit,
-            source: SearchSource::ChannelName,
-        }));
-        combined.extend(content.hits.into_iter().map(|hit| TaggedSearchHit {
-            hit,
-            source: SearchSource::Content,
-        }));
-        combined.extend(crm_companies.hits.into_iter().map(|hit| TaggedSearchHit {
-            hit,
-            source: SearchSource::CrmCompany,
-        }));
-
-        // Sort: updated_at DESC (None to bottom), entity_id DESC as tiebreaker
-        combined.sort_by(|a, b| match (&b.hit.updated_at, &a.hit.updated_at) {
-            (Some(b_ts), Some(a_ts)) => b_ts
-                .cmp(a_ts)
-                .then_with(|| b.hit.entity_id.cmp(&a.hit.entity_id)),
-            (Some(_), None) => std::cmp::Ordering::Less,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => b.hit.entity_id.cmp(&a.hit.entity_id),
-        });
-
-        // Take the first page_size distinct entities (keeping all of each
-        // entity's hits), not the first page_size hits.
-        take_first_n_entities(combined, page_size as usize)
-    };
+    let mut combined: Vec<TaggedSearchHit> = Vec::new();
+    combined.extend(chat_names.hits.into_iter().map(|hit| TaggedSearchHit {
+        hit,
+        source: SearchSource::ChatName,
+    }));
+    combined.extend(channel_names.hits.into_iter().map(|hit| TaggedSearchHit {
+        hit,
+        source: SearchSource::ChannelName,
+    }));
+    combined.extend(content.hits.into_iter().map(|hit| TaggedSearchHit {
+        hit,
+        source: SearchSource::Content,
+    }));
+    combined.extend(crm_companies.hits.into_iter().map(|hit| TaggedSearchHit {
+        hit,
+        source: SearchSource::CrmCompany,
+    }));
+    let final_tagged = merge_page(combined, page_size as usize);
 
     let included =
         |source: SearchSource| final_tagged.iter().filter(|h| h.source == source).count();
-    let included_content = distinct_entity_count(
-        final_tagged
-            .iter()
-            .filter(|h| h.source == SearchSource::Content)
-            .map(|h| &h.hit),
-    );
 
     let new_chat_cursor = compute_next_cursor(
         &chat_names.next,
@@ -428,7 +410,7 @@ pub fn merge_unified_page(
     let new_content_cursor = next_content_cursor(
         content.email_states_checked,
         &content.cursor,
-        included_content,
+        included(SearchSource::Content),
         content_count,
         find_last_of_source(&final_tagged, SearchSource::Content),
         &read_from.content,

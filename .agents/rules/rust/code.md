@@ -36,7 +36,10 @@ Type design, idioms, errors and observability, performance, and tests.
 - **CS-21** Wire usage metering on every invocation path — MCP-triggered tool
   calls count too, not just the primary path.
 - **CS-22** When adding `#[tracing::instrument]`, include `err` on `Result`
-  functions and omit it on other return types. Never set `level = "info"` on the
+  functions and omit it on other return types, unless the error's message
+  or any of its causes can quote user content (names, addresses, URLs,
+  labels): then omit `err` and emit `tracing::error!` with a fixed
+  error-kind field instead. Never set `level = "info"` on the
   attribute. Log errors as structured fields (`tracing::error!(error=?e,
   "msg")`); prefer `.inspect_err` over `if let Err(e)` for logging.
 - **CS-40** Repeated literals become named consts.
@@ -72,7 +75,7 @@ Type design, idioms, errors and observability, performance, and tests.
   `crates/platform/genai_telemetry`). Agent sessions of every harness are traced in one
   place: the session actor projects each session's ACP frames onto
   `invoke_agent` / `execute_tool` spans
-  (`crates/agents/agent_session/src/domain/session/telemetry.rs`), so do not add GenAI
+  (`crates/agents/agent_session/core/src/session/telemetry.rs`), so do not add GenAI
   spans to a harness runtime — `agent_inmem` runs its agent loop with
   `with_genai_telemetry(false)` for that reason. Outside sessions (chat in
   `agent_harness_service::cognition`), the agent loop and

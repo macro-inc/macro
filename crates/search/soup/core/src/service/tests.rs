@@ -9,17 +9,17 @@ use channels_core::{
 use chrono::Days;
 use chrono::{DateTime, Utc};
 use cool_asserts::assert_matches;
-use email::domain::models::{EnrichedEmailThreadPreview, PreviewView};
+use email_core::models::{EnrichedEmailThreadPreview, PreviewView};
 use entity_kind::EntityType;
 use filter_ast::Expr;
 use foreign_entity_core::{
     models::{ForeignEntity, SourceId},
     ports::ForeignEntityListQuery,
 };
-use frecency::domain::models::{FrecencyPageRequest, FrecencyPageResponse};
-use frecency::domain::ports::MockFrecencyQueryService;
-use frecency::domain::services::FrecencyQueryServiceImpl;
 use frecency::{domain::models::AggregateFrecency, outbound::mock::MockFrecencyStorage};
+use frecency_core::models::{FrecencyPageRequest, FrecencyPageResponse};
+use frecency_core::ports::MockFrecencyQueryService;
+use frecency_core::services::FrecencyQueryServiceImpl;
 use github_pull_requests_core::models::{GithubPullRequestError, GithubPullRequestSortDirection};
 use grouping_types::{GroupByField, GroupingConfig};
 use item_filters::{
@@ -54,10 +54,10 @@ struct NoopEmailPreviewService;
 impl EmailPreviewServiceReadOnly for NoopEmailPreviewService {
     async fn get_email_thread_previews(
         &self,
-        req: email::domain::models::GetEmailsRequest,
+        req: email_core::models::GetEmailsRequest,
     ) -> Result<
         PaginatedCursor<EnrichedEmailThreadPreview, Uuid, SimpleSortMethod, ()>,
-        email::domain::models::EmailErr,
+        email_core::models::EmailErr,
     > {
         assert!(!req.include_frecency);
         Ok(Option::<EnrichedEmailThreadPreview>::None
@@ -574,7 +574,7 @@ async fn simple_soup_includes_channel_threads() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![],
             soup_type: SoupType::UnExpanded,
@@ -636,7 +636,7 @@ async fn simple_soup_includes_call_records() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![],
             soup_type: SoupType::UnExpanded,
@@ -690,7 +690,7 @@ async fn simple_soup_uses_channel_thread_filters_without_touching_channel_filter
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![],
             soup_type: SoupType::UnExpanded,
@@ -767,7 +767,7 @@ async fn simple_soup_includes_foreign_entities() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![],
             soup_type: SoupType::UnExpanded,
@@ -823,7 +823,7 @@ async fn simple_soup_passes_the_github_pull_request_filter_to_the_listing() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![],
             soup_type: SoupType::UnExpanded,
@@ -877,7 +877,7 @@ async fn ascending_simple_soup_lists_pull_requests_oldest_first() {
         SoupRequest {
             sort_direction: SoupSortDirection::Asc,
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![],
             soup_type: SoupType::UnExpanded,
@@ -948,7 +948,7 @@ async fn frecency_soup_does_not_query_foreign_entities() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![],
             soup_type: SoupType::UnExpanded,
@@ -995,7 +995,7 @@ async fn team_receipt_contributes_team_foreign_entity_source_id() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![],
             soup_type: SoupType::UnExpanded,
@@ -1056,7 +1056,7 @@ async fn crm_filters_without_team_receipt_are_rejected() {
             SoupRequest {
                 sort_direction: SoupSortDirection::default(),
                 email_preview_view: PreviewView::StandardLabel(
-                    email::domain::models::PreviewViewStandardLabel::Inbox,
+                    email_core::models::PreviewViewStandardLabel::Inbox,
                 ),
                 link_ids: vec![],
                 soup_type: SoupType::UnExpanded,
@@ -1102,7 +1102,7 @@ async fn foreign_entity_filter_suppresses_non_matching_foreign_entities() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![],
             soup_type: SoupType::UnExpanded,
@@ -1175,7 +1175,7 @@ async fn it_should_not_query_frecency() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -1237,7 +1237,7 @@ async fn properties_are_populated_once_after_pagination() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -1311,7 +1311,7 @@ async fn frecency_is_populated_once_after_pagination() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -1380,7 +1380,7 @@ async fn properties_and_frecency_are_composed_after_pagination() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -1665,7 +1665,7 @@ async fn it_should_query_frecency() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -1750,7 +1750,7 @@ async fn it_should_sort_frecency_descending() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -1849,7 +1849,7 @@ async fn frecency_should_fallback() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -1933,7 +1933,7 @@ async fn frecency_should_paginate() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -2019,7 +2019,7 @@ async fn frecency_should_resume_cursor() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -2121,7 +2121,7 @@ async fn frecency_fallback_cursor_should_resume() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -2196,7 +2196,7 @@ async fn cursor_should_return_simple_sort() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -2269,7 +2269,7 @@ async fn cursor_should_return_frecency() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -2329,7 +2329,7 @@ async fn it_should_return_is_completed_true_for_completed_tasks() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -2379,7 +2379,7 @@ async fn it_should_return_is_completed_false_for_incomplete_tasks() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -2429,7 +2429,7 @@ async fn it_should_return_is_completed_none_for_non_tasks() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -2491,7 +2491,7 @@ async fn it_should_preserve_is_completed_for_mixed_items() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -2575,7 +2575,7 @@ async fn it_should_preserve_is_completed_in_by_ids_queries() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![Uuid::new_v4()],
             soup_type: SoupType::UnExpanded,
@@ -2707,7 +2707,7 @@ async fn touched_soup_orders_by_touch_and_drops_unhydrated() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![],
             soup_type: SoupType::Expanded,
@@ -2819,7 +2819,7 @@ async fn touched_soup_projection_preserves_authoritative_attachment_facts() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![],
             soup_type: SoupType::Expanded,
@@ -2931,7 +2931,7 @@ async fn unexpanded_touched_hydrates_projects_in_the_main_query() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![],
             soup_type: SoupType::UnExpanded,
@@ -3001,7 +3001,7 @@ async fn touched_soup_full_page_builds_keyset_cursor() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![],
             soup_type: SoupType::Expanded,
@@ -3037,10 +3037,10 @@ struct RecordingEmailPreviewService {
 impl EmailPreviewServiceReadOnly for RecordingEmailPreviewService {
     async fn get_email_thread_previews(
         &self,
-        req: email::domain::models::GetEmailsRequest,
+        req: email_core::models::GetEmailsRequest,
     ) -> Result<
         PaginatedCursor<EnrichedEmailThreadPreview, Uuid, SimpleSortMethod, ()>,
-        email::domain::models::EmailErr,
+        email_core::models::EmailErr,
     > {
         self.requests
             .lock()
@@ -3099,7 +3099,7 @@ async fn touched_soup_hydrates_emails_with_the_unfiltered_view() {
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::Inbox,
+                email_core::models::PreviewViewStandardLabel::Inbox,
             ),
             link_ids: vec![link],
             soup_type: SoupType::Expanded,
@@ -3116,7 +3116,7 @@ async fn touched_soup_hydrates_emails_with_the_unfiltered_view() {
     let (view, link_ids, limit) = recorded.first().expect("email hydration ran");
     assert_eq!(
         view,
-        &PreviewView::StandardLabel(email::domain::models::PreviewViewStandardLabel::All)
+        &PreviewView::StandardLabel(email_core::models::PreviewViewStandardLabel::All)
     );
     assert_eq!(link_ids, &vec![link]);
     assert_eq!(limit, &Some(1));
@@ -3164,7 +3164,7 @@ async fn touched_soup_rejects_unfoldable_filters() {
             SoupRequest {
                 sort_direction: SoupSortDirection::default(),
                 email_preview_view: PreviewView::StandardLabel(
-                    email::domain::models::PreviewViewStandardLabel::Inbox,
+                    email_core::models::PreviewViewStandardLabel::Inbox,
                 ),
                 link_ids: vec![],
                 soup_type: SoupType::Expanded,
@@ -3191,7 +3191,7 @@ fn notified_request(
     SoupRequest {
         sort_direction: SoupSortDirection::default(),
         email_preview_view: PreviewView::StandardLabel(
-            email::domain::models::PreviewViewStandardLabel::Inbox,
+            email_core::models::PreviewViewStandardLabel::Inbox,
         ),
         link_ids,
         soup_type: SoupType::Expanded,
@@ -3512,7 +3512,7 @@ async fn notified_soup_hydrates_channels_and_emails_with_the_request_tree() {
     // The request's own view, not the touched feed's unfiltered `All`.
     assert_eq!(
         view,
-        &PreviewView::StandardLabel(email::domain::models::PreviewViewStandardLabel::Inbox)
+        &PreviewView::StandardLabel(email_core::models::PreviewViewStandardLabel::Inbox)
     );
     assert_eq!(link_ids, &vec![link]);
     assert_eq!(limit, &Some(1));
@@ -3560,10 +3560,10 @@ struct ContinuingEmailPreviewService {
 impl EmailPreviewServiceReadOnly for ContinuingEmailPreviewService {
     async fn get_email_thread_previews(
         &self,
-        _req: email::domain::models::GetEmailsRequest,
+        _req: email_core::models::GetEmailsRequest,
     ) -> Result<
         PaginatedCursor<EnrichedEmailThreadPreview, Uuid, SimpleSortMethod, ()>,
-        email::domain::models::EmailErr,
+        email_core::models::EmailErr,
     > {
         let (last_val, id) = self.walked_to;
         Ok(pagination_types::Paginated::from_parts(
@@ -3585,7 +3585,7 @@ fn email_list_request(user: MacroUserIdStr<'static>) -> SoupRequest<EntityFilter
     SoupRequest {
         sort_direction: SoupSortDirection::default(),
         email_preview_view: PreviewView::StandardLabel(
-            email::domain::models::PreviewViewStandardLabel::All,
+            email_core::models::PreviewViewStandardLabel::All,
         ),
         link_ids: vec![Uuid::from_u128(8)],
         soup_type: SoupType::UnExpanded,

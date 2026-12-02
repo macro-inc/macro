@@ -166,7 +166,7 @@ impl ai_billing_core::BillingService for UnavailableBilling {
 pub const TEST_MODELS: &[&str] = &[
     "anthropic/claude-sonnet-5-5",
     "other-model",
-    ai_chat::domain::models::FREE_MODEL,
+    ai_chat_core::models::FREE_MODEL,
 ];
 
 /// An engine that plays back a script of parts for every turn.

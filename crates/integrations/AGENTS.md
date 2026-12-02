@@ -32,6 +32,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`import/core`](import/core/AGENTS.md) (package `import_core`) | Part of `import`: the domain: models, ports and services. No I/O. |
 | [`import/inbound`](import/inbound/AGENTS.md) (package `import_inbound`) | Part of `import`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`import/outbound`](import/outbound/AGENTS.md) (package `import_outbound`) | Part of `import`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`import_attio`](import_attio/AGENTS.md) | Read-only Attio CRM inventory for the workspace importer, plus a labelled stand-in workspace for tests. |
 | [`import_hubspot`](import_hubspot/AGENTS.md) | HubSpot import source and connection handling. |
 | [`import_hubspot/core`](import_hubspot/core/AGENTS.md) (package `import_hubspot_core`) | Part of `import_hubspot`: the domain: models, ports and services. No I/O. |
 | [`import_hubspot/outbound`](import_hubspot/outbound/AGENTS.md) (package `import_hubspot_outbound`) | Part of `import_hubspot`: the outbound adapters behind the core's ports: storage, queues and external clients. |

@@ -102,7 +102,7 @@ Same steps as dev, with production approval for each:
 
 **Upgrading the host agent** (a NixOS rebuild of the host) restarts only the
 agent; VMs keep running and it adopts them. The first start of an agent whose
-goldens' snapshots lack an empty `/home` of a sold size (any agent upgraded
+goldens' snapshots lack an empty `/home` of a size in the host limits (any agent upgraded
 from one that cloned `/home` templates) adds them to every golden as a new
 snapshot and then destroys and rebuilds every spare disk set, since a spare
 names the snapshot it came from. Until the spares are back, creates
@@ -131,7 +131,7 @@ not shared across `zfs send`.
   to the host's CPU model, kernel and Firecracker version. Every build re-runs
   the secret scan and the golden checks. A warm-Chromium golden is refused on a
   non-Intel host, where Chromium starts after restore.
-- **Who moves**: new purchases always restore the newest golden for their size.
+- **Who moves**: new purchases always restore the newest golden.
   An existing computer keeps its image until an operator's rolling upgrade
   moves it: the **Firecracker image rollout** workflow (dev only for now;
   inputs: the immutable version, the `main` commit it is built from, the

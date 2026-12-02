@@ -48,8 +48,8 @@ async fn signed_in_computers_carry_their_signer_report_and_last_notice(pool: PgP
         sqlx::query!(
             r#"
             INSERT INTO hosted_runtime
-                (id, team_id, name, size, vcpus, memory_gib, disk_gib, catalog_entry, state, created_by, price_id, purchase_key, host_id)
-            VALUES ($1, $2, 'Build box', 'standard', 4, 8, 100, 'standard@2026-11', '{}', 'macro|owner@example.com', 'price_standard', $1::uuid::text, $3)
+                (id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry, state, created_by, price_id, purchase_key, host_id)
+            VALUES ($1, $2, 'Build box', 4, 8, 100, 'standard@2026-11', '{}', 'macro|owner@example.com', 'price_standard', $1::uuid::text, $3)
             "#,
             computer.as_uuid(),
             TEAM,

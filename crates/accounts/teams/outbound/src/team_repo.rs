@@ -159,6 +159,30 @@ impl TeamRepositoryImpl {
     }
 }
 
+/// A lock wait past the transaction's `lock_timeout` (55P03), or a deadlock
+/// (40P01), is [`TeamError::Busy`]: the same call succeeds later.
+fn busy_or(error: sqlx::Error) -> TeamError {
+    match &error {
+        sqlx::Error::Database(database)
+            if matches!(database.code().as_deref(), Some("55P03" | "40P01")) =>
+        {
+            TeamError::Busy
+        }
+        _ => team_error(error),
+    }
+}
+
+/// [`busy_or`] for the one statement run under a `statement_timeout`: its
+/// deadline (57014) is busy too. Elsewhere 57014 is a cancellation.
+fn busy_or_past_deadline(error: sqlx::Error) -> TeamError {
+    match &error {
+        sqlx::Error::Database(database) if database.code().as_deref() == Some("57014") => {
+            TeamError::Busy
+        }
+        _ => busy_or(error),
+    }
+}
+
 pub(crate) fn team_error(e: sqlx::Error) -> TeamError {
     match e {
         sqlx::Error::RowNotFound => TeamError::TeamDoesNotExist,
@@ -864,9 +888,17 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
     async fn delete_team(&self, cleared: &ClearedTeam) -> Result<(), TeamError> {
         let team_id = cleared.team_id();
         let mut transaction = self.pool.begin().await.map_err(team_error)?;
-        team_share::acquire_guard(&mut transaction)
+        // CRM import writes hold the team row (`FOR KEY SHARE`) for their
+        // transaction, and new ones can keep joining while the delete waits:
+        // give up after a bound and let the owner retry. Every step before
+        // the delete is idempotent, so a retry resumes here.
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *transaction)
             .await
             .map_err(team_error)?;
+        team_share::acquire_guard(&mut transaction)
+            .await
+            .map_err(busy_or)?;
 
         delete_source_grants(
             &mut *transaction,
@@ -874,7 +906,7 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
             &Owner::Team(team_id).principal_id(),
         )
         .await
-        .map_err(team_error)?;
+        .map_err(busy_or)?;
         for bot_id in cleared.bot_ids() {
             delete_source_grants(
                 &mut *transaction,
@@ -882,9 +914,24 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
                 &Owner::Bot(*bot_id).principal_id(),
             )
             .await
-            .map_err(team_error)?;
+            .map_err(busy_or)?;
         }
 
+        // The lock timeout bounds each wait, but the delete can wait on one
+        // import after another: bound the delete statement, its cascade
+        // included, and only it.
+        let previous = sqlx::query!(
+            r#"SELECT current_setting('statement_timeout') AS "statement!",
+                      current_setting('lock_timeout') AS "lock!""#
+        )
+        .fetch_one(&mut *transaction)
+        .await
+        .map_err(team_error)?
+        .statement;
+        sqlx::query!("SET LOCAL statement_timeout = '30s'")
+            .execute(&mut *transaction)
+            .await
+            .map_err(team_error)?;
         sqlx::query!(
             r#"
             DELETE FROM team
@@ -894,7 +941,12 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
         )
         .execute(&mut *transaction)
         .await
-        .map_err(team_error)?;
+        .map_err(busy_or_past_deadline)?;
+        // Back to the caller's own limit, session-level or not.
+        sqlx::query!("SELECT set_config('statement_timeout', $1, true)", previous)
+            .fetch_one(&mut *transaction)
+            .await
+            .map_err(team_error)?;
 
         sqlx::query!(
             r#"
@@ -906,7 +958,7 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
         )
         .execute(&mut *transaction)
         .await
-        .map_err(team_error)?;
+        .map_err(busy_or)?;
 
         transaction.commit().await.map_err(team_error)?;
 

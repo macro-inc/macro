@@ -10,6 +10,7 @@ ai_tool_annotations = { workspace = true }
 async-trait = { workspace = true }
 futures = { workspace = true }
 http = { workspace = true }
+httpdate = { workspace = true }
 macro_user_id = { workspace = true }
 rootcause = { workspace = true }
 schemars = { workspace = true }

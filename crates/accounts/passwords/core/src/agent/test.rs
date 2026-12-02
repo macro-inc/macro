@@ -6,6 +6,7 @@ use crate::{agent::ports::AgentRepository, models::*, ports::SecretProvider};
 use chrono::{DateTime, TimeDelta, Utc};
 use std::sync::{Arc, Mutex, atomic::Ordering};
 
+mod credential;
 mod totp_window;
 
 use crate::test_support::agent_vault::*;
@@ -15,6 +16,7 @@ fn call() -> AgentCall {
         key_user: user(AGENT),
         team: TEAM,
         wake: Some(Uuid::now_v7().to_string()),
+        run: None,
     }
 }
 
@@ -37,6 +39,7 @@ fn insert(
             deleting: false,
             revision: 1,
             totp_key_id: None,
+            credential_use: None,
             metadata: ItemMetadata {
                 id: item,
                 team_id: TEAM,

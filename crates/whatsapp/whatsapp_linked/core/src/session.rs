@@ -9,7 +9,7 @@ use super::{
     models::*,
     ports::*,
 };
-use external_chat::domain::{models::*, ports::ExternalChatResult, rich::RichContent};
+use external_chat_core::{models::*, ports::ExternalChatResult, rich::RichContent};
 use std::sync::Arc;
 use uuid::Uuid;
 

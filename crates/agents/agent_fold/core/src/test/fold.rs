@@ -1023,6 +1023,39 @@ fn a_prompt_error_with_unrelated_data_fails_its_turn_without_a_notice() {
     );
 }
 
+/// macrod's rewrite of Codex's host sandbox policy refusal fails the turn
+/// with its notice, so the reader sees what to ask for, not "Internal error".
+#[test]
+fn a_prompt_refused_by_the_host_sandbox_policy_fails_with_its_notice() {
+    let (prompt, _) = FAILED_PROMPT
+        .split_once('\n')
+        .expect("the fixture has two frames");
+    let error = concat!(
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"p","error":{"code":-32603,"#,
+        r#""message":"Codex's sandbox policy on this machine does not allow workspace-write","#,
+        r#""data":{"kind":"sandbox_mode_not_allowed","title":"Codex's policy on this machine blocked this session","#,
+        r#""body":"Ask whoever manages this machine's Codex policy to allow workspace-write.","link":null}}}}"#,
+    );
+
+    let messages = fold(parse_log(&format!("{prompt}\n{error}")));
+
+    let agent = messages.last().expect("an agent message");
+    assert_eq!(
+        agent.stop,
+        Some(StopReason::Failed {
+            message: "Codex's sandbox policy on this machine does not allow workspace-write"
+                .to_owned(),
+            notice: Some(FailureNotice {
+                kind: FailureNoticeKind::SandboxModeNotAllowed,
+                title: "Codex's policy on this machine blocked this session".to_owned(),
+                body: "Ask whoever manages this machine's Codex policy to allow workspace-write."
+                    .to_owned(),
+                link: None,
+            }),
+        })
+    );
+}
+
 /// The failure lands on whatever the agent had already said, rather than
 /// opening a second message beside it.
 #[test]

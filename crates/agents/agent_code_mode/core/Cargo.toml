@@ -16,14 +16,14 @@ calendar_events = { workspace = true, features = ["ai_tools"] }
 chrono = { workspace = true }
 code_execution_core = { workspace = true }
 code_mode_assets = { workspace = true }
-cognition = { workspace = true }
+cognition_core = { workspace = true }
 connectors_core = { workspace = true }
 dynamic_ui = { workspace = true }
 email = { workspace = true, features = ["ai_tools", "inbound"] }
 entity_access_core = { workspace = true, features = ["ports", "inbound"] }
 futures = { workspace = true }
 genai_telemetry = { workspace = true }
-import = { workspace = true }
+import_core = { workspace = true }
 lazy-regex = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }

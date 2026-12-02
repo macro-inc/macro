@@ -1,6 +1,6 @@
 use super::{AUTO_MODEL, ROUTED_MODELS, advertised_models, display_name, resolve};
 use agent_loop::{GEMINI_4_CARBON, GEMINI_4_NEON};
-use ai_chat::domain::models::CHAT_MODELS;
+use ai_chat_core::models::CHAT_MODELS;
 
 #[test]
 fn advertised_models_lead_with_auto_then_chat_then_routed() {

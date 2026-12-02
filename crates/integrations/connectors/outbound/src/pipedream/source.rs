@@ -211,7 +211,7 @@ impl Source<McpServer> for PipedreamSource {
     #[tracing::instrument(skip(self), fields(app = %app), err)]
     async fn supports(&self, app: &ConnectorId) -> Result<Option<Surfaces>, Report> {
         let listed = self.vendor.app(connect_slug(app)).await?;
-        Ok(listed.map(|_| Surfaces::new(true, true)))
+        Ok(listed.map(|_| Surfaces::new(true, true).naming_account(true)))
     }
 
     #[tracing::instrument(skip(self), fields(app = %app), err)]
@@ -399,7 +399,7 @@ impl PipedreamSource {
 
         for row in &held {
             let revoked = self.vendor.revoke(user, &row.account_id).await;
-            revocation.settle(revoked, "failed to delete the Pipedream account")?;
+            revocation.settle(revoked, "pipedream_account")?;
         }
 
         self.repo.delete(user, &slugs).await

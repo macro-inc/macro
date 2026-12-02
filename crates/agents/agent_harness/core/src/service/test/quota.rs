@@ -78,10 +78,7 @@ fn denied() -> AiAdmissionError {
 
 /// Session funding over `admission`, where no agent has a key.
 fn funded(admission: Arc<AdmissionMock>) -> agent_api_keys_core::SessionFunding {
-    agent_api_keys_core::SessionFunding::new(
-        Arc::new(agent_api_keys_core::NoAgentKeys),
-        admission,
-    )
+    agent_api_keys_core::SessionFunding::new(Arc::new(agent_api_keys_core::NoAgentKeys), admission)
 }
 
 fn bench(

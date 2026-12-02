@@ -6,7 +6,7 @@ use super::{
     models::{Identity, PairingState},
 };
 use chrono::{DateTime, Utc};
-use external_chat::domain::{
+use external_chat_core::{
     models::{
         AttachmentRef, BackfillState, ExternalChatKind, MediaKind, MediaPresentation, MediaShape,
     },

@@ -41,7 +41,7 @@ use agent_session_core::model::AgentSessionId;
 use agent_tools::user_tool_review::{
     ReviewError, ReviewFieldKind, ReviewForm, ReviewOutcome, ReviewRequest, UserToolReviewer,
 };
-use ai_chat::domain::models::current_model;
+use ai_chat_core::models::current_model;
 use async_trait::async_trait;
 use model_owner::Owner;
 use tokio_util::sync::CancellationToken;

@@ -74,6 +74,11 @@ long an update keeps the teammate unavailable (`crates/agents/hosted_runtimes`).
 written by its `release-channel` CLI; migrations never seed them. Deleting
 a channel returns its computers to the default channel.
 
+`teammate_repo_migration` belongs to `agent_git`: an index of each agent
+repo's `.migrations/<NN>/MIGRATION.md` frontmatter (its answers to brain
+migrations), rewritten from the repo after every push. No row means not
+answered. Rows cascade with their `agent_repos` row; nothing else writes them.
+
 ## Boundaries
 
 - `src/share_permission/sql_types.rs` owns the private access-level SQL

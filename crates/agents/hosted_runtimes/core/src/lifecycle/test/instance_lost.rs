@@ -17,6 +17,7 @@ fn state(phase: Phase, power: Power, billing: Billing) -> ComputerState {
         failure: None,
         awaiting_agent: false,
         first_start_failures: 0,
+        agent_handed_over: false,
         refund: None,
     }
 }

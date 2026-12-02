@@ -110,4 +110,6 @@ sqlx = { workspace = true }
 system_properties = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }
 tower = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
 uuid = { workspace = true }

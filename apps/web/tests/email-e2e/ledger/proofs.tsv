@@ -98,7 +98,7 @@ AC-098	a send time picked from a reply's clock does not schedule the reply
 AC-099	the Cancel and Restore draft of the bar under a scheduled reply do not take the schedule back
 AC-100	scrolling inside a long reply does not make its box taller
 AC-101	The forward notice's Open in Outlook link points at about:blank instead of the attachment's reference_url in reply-input.tsx.
-AC-102	Retry in "Unable to load local draft" does nothing
+AC-102	Retry in a reply's "Unable to load this draft" does nothing
 AC-103	a reply's Don't include signature keeps the signature
 AC-104	The Cancel button of a queued-sends row does nothing while the send is locked: its onClick in queued-send-status.tsx returns before cancel() (the same button as Restore draft on a cancelled send still works).
 AC-105	the Queued email sends panel's Restore draft does not bring back a send another device cancelled
@@ -643,9 +643,9 @@ F-190	the steps a program of the assistant took are not listed in the conversati
 F-191	a pasted thread link stays a plain link
 F-192	adding a domain to a CRM blacklist in Settings does nothing
 F-196	unblocking a sender does nothing
-STC-001	not shown as the row says (Loading draft…): its rendering is switched off or changed in src/features/email-compose/views/email-compose.tsx, src/features/email-compose/views/reply-input.tsx
-STC-002	not shown as the row says (Unable to load this draft. Retry): its rendering is switched off or changed in src/features/email-compose/views/email-compose.tsx
-STC-003	not shown as the row says (Unable to load local draft. Retry): its rendering is switched off or changed in src/features/email-compose/views/reply-input.tsx
+STC-001	not shown as the row says (Loading draft skeleton in the composer frame): its rendering is switched off or changed in src/features/email-compose/views/email-compose.tsx, src/features/email-compose/views/reply-input.tsx
+STC-002	not shown as the row says (Unable to load this draft, with Retry): its rendering is switched off or changed in src/features/email-compose/views/email-compose.tsx
+STC-003	not shown as the row says (a reply's Unable to load this draft, with Retry): its rendering is switched off or changed in src/features/email-compose/views/reply-input.tsx
 STC-005	not shown as the row says (Macro users or email addresses): its rendering is switched off or changed in src/features/email-compose/views/compose-recipients.tsx
 STC-006	not shown as the row says (From control reads Select sending inbox): its rendering is switched off or changed in src/features/email-compose/components/from-inbox-selector.tsx
 STC-007	not shown as the row says (Use `@` to reference files): its rendering is switched off or changed in src/features/email-compose/views/compose-body.tsx
@@ -911,7 +911,7 @@ STL-088	The read receipt label in the message header is emptied once the receipt
 STL-089	not shown as the row says (caret tooltip "Collapse Message Header" / "Expand Message Header"): its rendering is switched off or changed in src/features/email-message/components/email-message-top-bar.tsx
 STL-090	The "Show quoted text" toggle under a reply with a hidden quote and signature is not rendered, in email-message-body.tsx.
 STL-091	The "+N more" label on the collapsed participants list is emptied in email-participants.tsx.
-STL-092	not shown as the row says (toast "Download failed"): its rendering is switched off or changed in src/features/email-message/attachment-action-adapter.ts
+STL-092	A failed attachment download no longer raises its "Unable to download file" notice: the failure branch of createFileDownload.ts returns without it.
 STL-093	not shown as the row says (toast "Attachment unavailable"): its rendering is switched off or changed in src/features/email-message/attachment-action-adapter.ts
 STL-094	A failed .eml download in eml-download-adapter.ts no longer raises its "Failed to download email. Please try again." toast.
 STL-095	The invitation card's RSVP control never marks the saved response as selected, in calendar-invite-card.tsx.

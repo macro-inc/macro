@@ -2374,6 +2374,26 @@ export type MonthlyWeekday = {
 };
 
 /**
+ * Whether it was recorded.
+ */
+export type NextWakeRecorded = {
+    /**
+     * False when no Macro computer runs the caller as its agent.
+     */
+    recorded: boolean;
+};
+
+/**
+ * When the agent next has something scheduled.
+ */
+export type NextWakeRequest = {
+    /**
+     * The earliest scheduled firing, or null when nothing is scheduled.
+     */
+    at?: string | null;
+};
+
+/**
  * Editable fields for note inference, before submission and identity resolution.
  */
 export type NoteSuggestions = {
@@ -5082,6 +5102,30 @@ export type ListCodingAgentsResponses = {
 };
 
 export type ListCodingAgentsResponse = ListCodingAgentsResponses[keyof ListCodingAgentsResponses];
+
+export type SetAgentNextWakeData = {
+    body: NextWakeRequest;
+    path?: never;
+    query?: never;
+    url: '/computers/agents/me/next-wake';
+};
+
+export type SetAgentNextWakeErrors = {
+    /**
+     * Not signed in
+     */
+    401: unknown;
+    /**
+     * Storage unavailable
+     */
+    503: unknown;
+};
+
+export type SetAgentNextWakeResponses = {
+    200: NextWakeRecorded;
+};
+
+export type SetAgentNextWakeResponse = SetAgentNextWakeResponses[keyof SetAgentNextWakeResponses];
 
 export type CreateComputerScreenTicketData = {
     body: ScreenTicketRequest;

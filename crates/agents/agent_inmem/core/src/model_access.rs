@@ -1,7 +1,7 @@
 //! Plan-based model access for the in-memory runtime only.
 
 use agent_api_keys_core::ModelProvider;
-use ai_chat::domain::models::{FREE_MODEL, current_model};
+use ai_chat_core::models::{FREE_MODEL, current_model};
 use async_trait::async_trait;
 use model_owner::Owner;
 use roles_and_permissions_core::{model::PermissionId, port::UserRolesAndPermissionsService};

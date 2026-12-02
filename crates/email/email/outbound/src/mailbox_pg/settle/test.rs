@@ -1,7 +1,7 @@
 use super::*;
+use email_api_client_core::models::MailboxState;
 use email_core::mailbox::claim::StreamClaim;
 use email_core::mailbox::schedule::POLL_INTERVALS;
-use email_api_client_core::models::MailboxState;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 async fn queued_rechecks(db: &PgPool, link: Uuid) -> i64 {

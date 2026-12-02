@@ -202,6 +202,7 @@ impl CompaniesRepository for StubRepo {
         _name: &str,
         _now: DateTime<Utc>,
         _id: Option<uuid::Uuid>,
+        _import: Option<crate::import_requests::ImportMark>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!()
     }
@@ -215,12 +216,46 @@ impl CompaniesRepository for StubRepo {
         _now: DateTime<Utc>,
         _include_hidden: bool,
         _id: Option<uuid::Uuid>,
+        _import: Option<crate::import_requests::ImportMark>,
     ) -> Result<CrmContact, CrmError> {
         self.created_contact_emails
             .lock()
             .unwrap()
             .push(format!("{email:?}"));
         Err(CrmError::CompanyNotFoundForTeam)
+    }
+
+    async fn reserve_import_request(
+        &self,
+        _request: &crate::import_requests::ImportRequest,
+        _kind: crate::import_requests::ImportRecordKind,
+    ) -> Result<crate::import_requests::ImportReceipt, CrmError> {
+        unimplemented!()
+    }
+
+    async fn read_import_request(
+        &self,
+        _request: &crate::import_requests::ImportRequest,
+        _kind: crate::import_requests::ImportRecordKind,
+    ) -> Result<Option<crate::import_requests::ImportReceipt>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn complete_import_request(
+        &self,
+        _request: &crate::import_requests::ImportRequest,
+        _member: Option<&str>,
+    ) -> Result<(), CrmError> {
+        unimplemented!()
+    }
+
+    async fn import_record_now(
+        &self,
+        _team_id: &uuid::Uuid,
+        _kind: crate::import_requests::ImportRecordKind,
+        _record_id: &uuid::Uuid,
+    ) -> Result<Option<uuid::Uuid>, CrmError> {
+        unimplemented!()
     }
 
     async fn populate_unfiled_contact(
@@ -244,6 +279,7 @@ impl CompaniesRepository for StubRepo {
         _name: &str,
         _now: DateTime<Utc>,
         _id: Option<uuid::Uuid>,
+        _import: Option<crate::import_requests::ImportMark>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -255,6 +291,7 @@ impl CompaniesRepository for StubRepo {
         _name: &str,
         _now: DateTime<Utc>,
         _id: Option<uuid::Uuid>,
+        _import: Option<crate::import_requests::ImportMark>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }

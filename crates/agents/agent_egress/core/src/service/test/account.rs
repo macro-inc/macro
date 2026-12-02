@@ -83,10 +83,7 @@ async fn an_account_lists_a_connect_tool_and_is_refused_a_call_for_an_app_it_has
         .await
         .unwrap();
 
-    assert_eq!(
-        listing["tools"][0]["name"],
-        crate::model::CONNECT_TOOL_NAME
-    );
+    assert_eq!(listing["tools"][0]["name"], crate::model::CONNECT_TOOL_NAME);
     assert_eq!(refused["isError"], true);
     assert!(transport.0.lock().unwrap().is_empty());
 }

@@ -162,7 +162,7 @@ async fn persisted_projection_restores_invocation_when_publishing_later() {
     .unwrap();
     let persisted = serde_json::to_vec(&event).unwrap();
     let restored: ProjectionEvent = serde_json::from_slice(&persisted).unwrap();
-    let published = agent_correlation::context::scope(restored.agent_correlation_id(), async {
+    let published = agent_attribution::context::scope(restored.agent_correlation_id(), async {
         organization_event(
             &context.link,
             Uuid::now_v7(),

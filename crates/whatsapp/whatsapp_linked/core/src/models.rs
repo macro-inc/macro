@@ -3,7 +3,7 @@
 //! [`super::events`]; added chats and sends are `external_chat` models.
 
 use chrono::{DateTime, Utc};
-use external_chat::domain::models::{CannotAdd, CommunityReference, ExternalChatKind};
+use external_chat_core::models::{CannotAdd, CommunityReference, ExternalChatKind};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -192,7 +192,7 @@ pub struct Participant {
 
 /// One full metadata read of a group, never an incomplete membership delta.
 /// The session service reports it and it is stored as roster metadata
-/// (camelCase JSON); the API shows it as [`external_chat::domain::timeline::ExternalChatMembers`].
+/// (camelCase JSON); the API shows it as [`external_chat_core::timeline::ExternalChatMembers`].
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupInfo {

@@ -322,7 +322,7 @@ where
             .await?;
 
         let actor = Some(link.macro_id.clone());
-        let automated = agent_correlation::context::by_program();
+        let automated = agent_attribution::context::by_program();
         for thread_id in &thread_ids {
             let gained = gaining.iter().find(|gained| gained.thread_id == *thread_id);
             let event = EmailMacroEvent::thread_label_change(

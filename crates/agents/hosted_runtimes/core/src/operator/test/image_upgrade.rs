@@ -192,13 +192,12 @@ async fn running(operator: &Operator, n: u128) -> ComputerId {
                 team_id: TEAM,
                 purchase_key: crate::models::PurchaseKey::try_new(format!("buy-{n}")).unwrap(),
                 name: ComputerName::try_new("Ada").unwrap(),
-                size: ComputerSize::Standard,
-                resources: crate::size::ComputerResources {
-                    vcpus: crate::size::Vcpus::new(4),
-                    memory_gib: crate::size::MemoryGib::new(8),
-                    disk_gib: crate::size::DiskGib::new(100),
+                resources: crate::spec::ComputerResources {
+                    vcpus: crate::spec::Vcpus::new(4),
+                    memory_gib: crate::spec::MemoryGib::new(8),
+                    disk_gib: crate::spec::DiskGib::new(100),
                 },
-                catalog_entry: crate::size::CatalogEntryId::try_new("standard@2026-11".to_owned())
+                catalog_entry: crate::spec::CatalogEntryId::try_new("standard@2026-11".to_owned())
                     .unwrap(),
                 funding: crate::models::Funding::Stripe {
                     price_id: stripe::PriceId::from_str("price_standard").unwrap(),

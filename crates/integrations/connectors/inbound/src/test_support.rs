@@ -19,9 +19,19 @@ type Connectors =
 
 /// The user a token of `name` signs in as.
 pub(crate) fn user(name: &str) -> MacroUserIdStr<'static> {
-    MacroUserIdStr::parse_from_str(&format!("macro|{name}@example.com"))
+    MacroUserIdStr::parse_from_str(&user_id(name))
         .unwrap()
         .into_owned()
+}
+
+/// `name`'s user id: `macro|<name>` when `name` is an email, otherwise
+/// `macro|<name>@example.com`.
+fn user_id(name: &str) -> String {
+    if name.contains('@') {
+        format!("macro|{name}")
+    } else {
+        format!("macro|{name}@example.com")
+    }
 }
 
 /// The internal key [`NameIsToken`] admits, acting for no one.
@@ -45,7 +55,7 @@ impl MacroAuthorizationService for NameIsToken {
             return Err(Report::new(MacroAuthorizationError::InvalidCredentials));
         }
         Ok(UserContext {
-            user_id: format!("macro|{jwt}@example.com"),
+            user_id: user_id(jwt),
             fusion_user_id: Default::default(),
             permissions: None,
             organization_id: None,

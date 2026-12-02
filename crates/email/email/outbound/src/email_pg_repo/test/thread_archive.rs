@@ -1005,7 +1005,12 @@ async fn unarchive_gives_the_inbox_lists_the_thread_inbound_time(
     service
         .set_thread_archived_impl(owner.clone(), id, true)
         .await?;
-    let link_id = service.email_repo.thread_by_id(id).await?.unwrap().link_id;
+    let link_id = service
+        .email_repo()
+        .thread_by_id(id)
+        .await?
+        .unwrap()
+        .link_id;
     email_db_client::threads::update::recompute_thread_metadata(
         &mut *pool.acquire().await?,
         id,
@@ -1016,7 +1021,7 @@ async fn unarchive_gives_the_inbox_lists_the_thread_inbound_time(
 
     service.set_thread_archived_impl(owner, id, false).await?;
 
-    assert_inbox_state(&service.email_repo, id, true).await?;
+    assert_inbox_state(&service.email_repo(), id, true).await?;
     let received = sqlx::query_scalar!(
         "SELECT internal_date_ts FROM email_messages WHERE thread_id = $1",
         id

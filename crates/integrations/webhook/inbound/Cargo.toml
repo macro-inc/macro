@@ -99,6 +99,8 @@ bot_id = { workspace = true, features = ["test-utils"] }
 channel_sender = { workspace = true }
 messages = { workspace = true }
 model_user = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
 rate_limit = { workspace = true, features = ["axum", "testing"] }
 tokio = { workspace = true, features = ["test-util", "net", "io-util"] }
 tower = { workspace = true }

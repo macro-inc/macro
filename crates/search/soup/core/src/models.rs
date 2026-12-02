@@ -15,7 +15,7 @@ mod test;
 
 use crm_core::auth::CrmTeamReceipt;
 use crm_core::companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor};
-use email::domain::models::PreviewView;
+use email_core::models::PreviewView;
 use entity_access_core::models::MemberTeamRole;
 use entity_kind::{Entity, EntityType};
 use foreign_entity_core::models::SourceId;
@@ -42,7 +42,7 @@ use uuid::Uuid;
 use {
     call_core::models::GetCallRecordsRequest,
     channels_core::models::{GetChannelsRequest, GetThreadReplyRowsRequest},
-    email::domain::models::GetEmailsRequest,
+    email_core::models::GetEmailsRequest,
     entity_access_core::models::EntityAccessReceipt,
     filter_ast::Expr,
     foreign_entity_core::ports::ForeignEntityListQuery,
@@ -1487,7 +1487,7 @@ pub enum SoupErr {
     SoupDbErr(#[from] anyhow::Error),
     /// Email preview lookup failed.
     #[error(transparent)]
-    EmailErr(#[from] email::domain::models::EmailErr),
+    EmailErr(#[from] email_core::models::EmailErr),
     /// Channel or communication lookup failed.
     #[error("A comms error has occured, see logs for more details")]
     CommsErr,

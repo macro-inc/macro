@@ -57,6 +57,7 @@ test('search finds what the team could share, with whether it is usable, and nev
       canUpdate: false,
       version: 1,
       fields: ['username', 'password'],
+      credentialUse: null,
     },
   ]);
   expect(JSON.stringify(hits)).not.toContain(password);
@@ -321,7 +322,7 @@ test('input a type cannot rule out is refused with a clear error', async () => {
     expect(refused.kind).not.toBe('succeeded');
   }
   expect(await thrown(() => updateSecret(context, { item }))).toBe(
-    'nothing to change: give username, password, name or url'
+    'nothing to change: give username, password, name, url or use'
   );
   expect(await thrown(() => updateSecret(context, { item, secret: 'x' }))).toBe(
     'a login has no secret: its fields are username, password'

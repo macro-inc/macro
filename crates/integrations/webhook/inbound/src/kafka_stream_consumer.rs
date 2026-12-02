@@ -10,7 +10,9 @@
 use crate::topics::DeclaredMacroEvent;
 use kafka_util::progress::{Progress, ProgressSample, assess};
 use kafka_util::{ConsumerStatistics, InitialOffset, KafkaEventConsumer, Ungrouped};
-use macro_event_broker::{KafkaConsumerAdapter, MacroEvent as _, MacroEventConsumerService};
+use macro_event_broker::{
+    EventConsumer, KafkaConsumerAdapter, MacroEvent as _, MacroEventConsumerService,
+};
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -67,13 +69,23 @@ pub async fn run_webhook_stream_consumer<R: WebhookWorkspaceResolver>(
     }
 }
 
-async fn consume<R: WebhookWorkspaceResolver>(
-    consumer: &WebhookStreamKafkaConsumer,
+async fn consume<C, R>(
+    consumer: &MacroEventConsumerService<DeclaredMacroEvent, C>,
     feed: &StreamFeed,
     workspace_resolver: &R,
-) -> Result<(), rootcause::Report> {
+) -> Result<(), rootcause::Report>
+where
+    C: EventConsumer<DeclaredMacroEvent>,
+    for<'a> C::MessageType<'a>: std::ops::Deref,
+    for<'a> <C::MessageType<'a> as std::ops::Deref>::Target: rdkafka::Message + Sized,
+    R: WebhookWorkspaceResolver,
+{
     loop {
         let message = consumer.recv().await?;
+        // The producer's context, handed on rather than spanned here: every
+        // replica reads every record, and most reach no subscriber. A
+        // delivery to an agent teammate opens its own span under it.
+        let trace_context = kafka_util::record_trace_context(&**message.inner());
         let decoded = match message.decode_payload() {
             Ok(decoded) => decoded,
             // Poison records must not wedge the process-level stream consumer.
@@ -83,7 +95,10 @@ async fn consume<R: WebhookWorkspaceResolver>(
             }
         };
         match candidate_from(&decoded, workspace_resolver).await {
-            Ok(Some(candidate)) => feed.publish(candidate),
+            Ok(Some(candidate)) => feed.publish(StreamCandidateEvent {
+                trace_context,
+                ..candidate
+            }),
             Ok(None) => {}
             Err(error) => {
                 tracing::warn!(error = ?error, "skipping non-streamable broker event");

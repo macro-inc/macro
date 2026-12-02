@@ -84,6 +84,10 @@ pub fn router<A: MacroAuthorizationService, T: Send + Sync + 'static>(
         )
         .route("/teams/{team}/items/{item}/totp/code", post(totp::<A>))
         .route(
+            "/teams/{team}/items/{item}/credential-use",
+            delete(clear_credential_use::<A>),
+        )
+        .route(
             "/teams/{team}/folders",
             get(folders::<A>).post(create_folder::<A>),
         )
@@ -580,6 +584,20 @@ pub async fn remove_totp<A: MacroAuthorizationService>(
     state
         .service
         .configure_totp(&actor(user)?, TeamId(team), ItemId(item), None)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+#[utoipa::path(operation_id = "passwords_clear_credential_use",delete,path="/passwords/teams/{team}/items/{item}/credential-use",params(("team"=Uuid,Path),("item"=Uuid,Path),("X-Macro-Passwords"=String,Header,description="Required CSRF header; send 1")),responses((status=204),(status=403,body=Failure),(status=404,body=Failure),(status=409,body=Failure,description="`version_conflict`, `vault_busy`, or `vault_not_provisioned` when the team's vault is not set up")),tag="passwords")]
+/// Clear the hosts and scheme an agent pinned for using the item as a
+/// credential, with normal human-session edit access. Idempotent.
+pub async fn clear_credential_use<A: MacroAuthorizationService>(
+    State(state): State<PasswordRouterState<A>>,
+    user: MacroAuthorizationExtractor<A, UserOnly>,
+    Path((team, item)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, ApiError> {
+    state
+        .service
+        .clear_credential_use(&actor(user)?, TeamId(team), ItemId(item))
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

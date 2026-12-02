@@ -3,7 +3,7 @@
 use chrono::{DateTime, Utc};
 
 use super::{HostCapacity, MemoryReport};
-use crate::size::ComputerResources;
+use crate::spec::ComputerResources;
 
 /// What a host's awake, unhibernated computers hold: their recorded vCPUs
 /// and memory.

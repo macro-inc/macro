@@ -1,7 +1,7 @@
 use super::*;
 use crate::models::{Identity, Participant};
 use chrono::Utc;
-use external_chat::domain::timeline::{ExternalChatPersonRef, StoredPerson, view::UNKNOWN_PERSON};
+use external_chat_core::timeline::{ExternalChatPersonRef, StoredPerson, view::UNKNOWN_PERSON};
 
 const ANA_LID: &str = "900000000001@lid";
 const BEN_LID: &str = "900000000002@lid";

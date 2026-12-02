@@ -1,6 +1,6 @@
 //! Signals between DSS and the session service over Postgres `NOTIFY`. Each
-//! payload is an [`external_chat::signals::Signal`] with the sender's
-//! `traceparent`; the channels DSS listens on are in `external_chat::signals`.
+//! payload is an [`external_chat_core::signals::Signal`] with the sender's
+//! `traceparent`; the channels DSS listens on are in `external_chat_core::signals`.
 
 /// `<pairing_id>`: start, update or stop pairing.
 pub const PAIRING_REQUESTED: &str = "whatsapp_pairing_requested";

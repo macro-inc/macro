@@ -87,15 +87,13 @@ fn system_line(sender: &str) -> InboundEvent {
     let mut event = message(MessageKind::System, sender, None);
     if let InboundKind::Message(m) = &mut event.kind {
         m.sender.alternate_jid = None;
-        m.rich = Some(RichContent::System(
-            external_chat::domain::rich::SystemLine {
-                action: external_chat::domain::rich::SystemAction::SubjectChanged,
-                participants: vec![],
-                value: Some("Launch".into()),
-                call: None,
-                by_whatsapp: true,
-            },
-        ));
+        m.rich = Some(RichContent::System(external_chat_core::rich::SystemLine {
+            action: external_chat_core::rich::SystemAction::SubjectChanged,
+            participants: vec![],
+            value: Some("Launch".into()),
+            call: None,
+            by_whatsapp: true,
+        }));
     }
     event
 }

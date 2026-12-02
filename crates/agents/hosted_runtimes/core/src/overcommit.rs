@@ -19,7 +19,7 @@ use chrono::{DateTime, Duration, Utc};
 
 use crate::ids::HostId;
 use crate::models::HostName;
-use crate::size::{MEMORY_GIB_PER_UNIT, VCPUS_PER_UNIT};
+use crate::spec::{MEMORY_GIB_PER_UNIT, VCPUS_PER_UNIT};
 
 mod activity;
 mod admission;

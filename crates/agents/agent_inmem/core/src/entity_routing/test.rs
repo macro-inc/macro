@@ -1,5 +1,5 @@
 use super::*;
-use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+use feature_flags_core::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
 
 #[tokio::test]
 async fn only_flagged_owners_route_and_unavailable_flags_do_not() {

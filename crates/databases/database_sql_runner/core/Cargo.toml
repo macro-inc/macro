@@ -19,7 +19,7 @@ contacts_core = { workspace = true }
 database_sql_engine = { workspace = true, features = ["schema"] }
 databases_core = { workspace = true, features = ["ports", "view_rows"] }
 databases_types = { workspace = true }
-email = { workspace = true }
+email_core = { workspace = true }
 entity_kind = { workspace = true, optional = true }
 entity_access_core = { workspace = true, features = ["ports"] }
 filter_ast = { workspace = true }

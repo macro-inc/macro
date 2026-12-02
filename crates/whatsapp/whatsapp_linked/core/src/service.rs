@@ -2,7 +2,7 @@
 //! Added chats are `external_chat`'s; [`super::provider`] adds and sends.
 
 use super::{jid::PhoneNumber, models::*, ports::*};
-use external_chat::domain::{models::*, ports::ExternalChatResult};
+use external_chat_core::{models::*, ports::ExternalChatResult};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 use uuid::Uuid;

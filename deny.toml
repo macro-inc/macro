@@ -236,6 +236,7 @@ deny = [
     "channels",                  # Dev logging only
     "code_execution_outbound",   # Deno exit span field tests only (dev-dependency)
     "connectors_outbound",       # Pipedream proxy span redaction tests only (dev-dependency)
+    "crm",                       # Import telemetry no-source-text tests only (dev-dependency)
     "macrod",                    # Standalone daemon logging setup
     "contacts_inbound",          # Worker-round trace and no-email span tests only (dev-dependency)
     "contacts_outbound",         # Queue trace tests only (dev-dependency)
@@ -294,6 +295,7 @@ deny = [
     "tracing-tree",
     "tracing-web",               # External WASM tracing layer
     "turso_core",                # External Turso crate requires tracing-subscriber directly
+    "webhook",                   # Stream deliver-span parenting tests only (dev-dependency)
     "whatsapp_session_service",  # Notification span propagation test only
     "whatsmeow",                 # Span hierarchy and JID-redaction tests only
     "worker_rs_otel",             # Cloudflare/WASM OpenTelemetry integration

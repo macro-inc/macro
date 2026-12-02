@@ -33,6 +33,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 mod admission;
+mod attio_workspace;
 mod crm_workspace;
 mod hubspot_workspace;
 #[cfg(not(any(test, feature = "test-utils")))]
@@ -351,6 +352,7 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
         Arc<dyn import_tracker_core::model::TrackerConnections>,
     >,
     hubspot: Option<Arc<dyn import_hubspot_core::HubspotConnections>>,
+    attio: Option<Arc<dyn import_attio::domain::AttioConnections>>,
     crm_writer: Option<Arc<dyn crate::ports::CrmImportWriter>>,
     rollout: Arc<dyn crate::ports::ImportRollout>,
     slack_source: Arc<W>,
@@ -428,6 +430,7 @@ impl<R: Clone, S, C, W: SlackWorkspaceSource, N> Clone for ImportServiceImpl<R, 
             workspace_source: self.workspace_source,
             trackers: self.trackers.clone(),
             hubspot: self.hubspot.clone(),
+            attio: self.attio.clone(),
             crm_writer: self.crm_writer.clone(),
             rollout: self.rollout.clone(),
             slack_source: self.slack_source.clone(),
@@ -457,6 +460,7 @@ impl<R, S, C> ImportServiceImpl<R, S, C> {
             workspace_source: ImportSource::Notion,
             trackers: Default::default(),
             hubspot: None,
+            attio: None,
             crm_writer: None,
             rollout: Arc::new(crate::ports::ImportsOff),
             slack_source: Arc::new(NoSlackSource),
@@ -484,6 +488,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             workspace_source: self.workspace_source,
             trackers: self.trackers,
             hubspot: self.hubspot,
+            attio: self.attio,
             crm_writer: self.crm_writer,
             rollout: self.rollout,
             mcp_tools: self.mcp_tools,
@@ -532,6 +537,13 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
         self
     }
 
+    /// Read Attio workspaces through `reader`. Hosts without it report
+    /// Attio as unavailable; its rollout is the host's `ImportRollout`.
+    pub fn with_attio(mut self, reader: Arc<dyn import_attio::domain::AttioConnections>) -> Self {
+        self.attio = Some(reader);
+        self
+    }
+
     /// Decide which users may plan an import still being rolled out
     /// through `rollout`. Hosts without it leave every flagged import off.
     pub fn with_import_rollout(mut self, rollout: Arc<dyn crate::ports::ImportRollout>) -> Self {
@@ -539,9 +551,8 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
         self
     }
 
-    /// Write every CRM import (HubSpot and later sources) into the team's
-    /// CRM through `writer`. Hosts without it report CRM imports as
-    /// unavailable.
+    /// Write every CRM import (HubSpot, Attio) into the team's CRM through
+    /// `writer`. Hosts without it report CRM imports as unavailable.
     pub fn with_crm_writer(mut self, writer: Arc<dyn crate::ports::CrmImportWriter>) -> Self {
         self.crm_writer = Some(writer);
         self
@@ -579,6 +590,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             workspace_source: self.workspace_source,
             trackers: self.trackers,
             hubspot: self.hubspot,
+            attio: self.attio,
             crm_writer: self.crm_writer,
             rollout: self.rollout,
             mcp_tools: self.mcp_tools,
@@ -847,12 +859,13 @@ where
                 .await
             }
             // Notion rows go through the agent session, never here; Jira,
-            // Asana and HubSpot rows only through their reviewed workspace
-            // writes.
+            // HubSpot, Attio, Asana and ClickUp rows only through their
+            // reviewed workspace writes.
             ImportSource::Notion
             | ImportSource::Jira
             | ImportSource::Asana
             | ImportSource::Hubspot
+            | ImportSource::Attio
             | ImportSource::Clickup => return,
         };
 
@@ -1509,6 +1522,11 @@ where
             ImportSource::Hubspot => {
                 return Err(ImportError::NotReady(
                     "HubSpot imports require an approved workspace review.",
+                ));
+            }
+            ImportSource::Attio => {
+                return Err(ImportError::NotReady(
+                    "Attio imports require an approved workspace review.",
                 ));
             }
             ImportSource::Clickup => {

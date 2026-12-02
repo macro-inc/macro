@@ -4,7 +4,22 @@ name = "agent_git"
 publish = false
 version = "0.1.0"
 
+[[bin]]
+name = "brain-migrations"
+path = "src/bin/brain_migrations.rs"
+required-features = ["cli"]
+
 [features]
+# The `brain-migrations` binary operators use to ask teammates to migrate.
+cli = [
+  "client",
+  "dep:agent_git_service_url",
+  "dep:clap",
+  "dep:macro_user_id",
+  "dep:rootcause",
+  "dep:serde_json",
+  "dep:tokio",
+]
 client = ["agent_git_core/client", "dep:agent_git_outbound", "agent_git_outbound/client"]
 default = [
   "client",
@@ -22,10 +37,17 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 agent_git_core = { workspace = true, default-features = false }
 agent_git_inbound = { workspace = true, default-features = false, optional = true }
 agent_git_outbound = { workspace = true, default-features = false, optional = true }
+agent_git_service_url = { workspace = true, optional = true }
+clap = { workspace = true, optional = true }
+macro_user_id = { workspace = true, optional = true }
+rootcause = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true, features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]
 agent_credentials = { workspace = true }
 axum = { workspace = true }
+chrono = { workspace = true }
 feature_flags = { workspace = true }
 flate2 = { workspace = true }
 macro_authorization = { workspace = true, default-features = true, features = ["postgres"] }

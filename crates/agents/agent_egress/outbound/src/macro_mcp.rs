@@ -26,7 +26,9 @@ use std::sync::Mutex;
 use url::Url;
 
 use agent_egress_core::error::EgressError;
-use agent_egress_core::model::{BearerToken, McpCaller, McpDestination, McpResolution, UpstreamCall};
+use agent_egress_core::model::{
+    BearerToken, McpCaller, McpDestination, McpResolution, UpstreamCall,
+};
 use agent_egress_core::ports::McpCredentials;
 
 #[cfg(test)]

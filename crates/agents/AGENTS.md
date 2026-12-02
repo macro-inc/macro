@@ -125,6 +125,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`team_agents/core`](team_agents/core/AGENTS.md) (package `team_agents_core`) | Part of `team_agents`: the domain: models, ports and services. No I/O. |
 | [`team_agents/inbound`](team_agents/inbound/AGENTS.md) (package `team_agents_inbound`) | Part of `team_agents`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`team_agents/outbound`](team_agents/outbound/AGENTS.md) (package `team_agents_outbound`) | Part of `team_agents`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`teammate_work_log`](teammate_work_log/AGENTS.md) | Part of agent teammates: what a teammate did, for the Activity tab of its DM. |
 
 ## Recipes
 

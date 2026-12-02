@@ -1,6 +1,6 @@
 //! Durable mailbox enumeration independent from provider-specific notifications.
 
-use crate::domain::backfill_jobs::worker::is_unstorable_sqlstate;
+use crate::backfill_jobs::worker::is_unstorable_sqlstate;
 use claim::{ClaimTurns, MessageClaim, StreamClaim};
 use email_api_client_core::models::{
     EmailApiError, FolderRole, MailFolder, MailFolderCatalog, MailboxChangePage, MailboxMessage,

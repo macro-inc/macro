@@ -494,7 +494,7 @@ pub fn harness_with_journal_and_policy(
     journal: Option<Arc<dyn crate::conversation_turns::ConversationTurnStore>>,
     policy: Option<Arc<dyn crate::conversations::ConversationPolicy>>,
     notifications: Option<Arc<dyn agent_session_core::notifications::NotificationStore>>,
-    idle_release_flags: Option<feature_flags::outbound::fake::FakeFeatureFlags>,
+    idle_release_flags: Option<feature_flags_core::FlagSnapshot>,
 ) -> (TestBench, TurnSignals) {
     let repo = InMemoryAgentSessionRepo::new();
     let containers = MockContainerManager::new();
@@ -555,7 +555,7 @@ pub fn harness_with_journal_and_policy(
         Some(store) => service.with_notifications(store),
         None => service,
     };
-    let service = service.with_idle_release_flags(idle_release_flags);
+    let service = service.with_idle_release_flags(idle_release_flags.map(SnapshotFlags));
     let (ended, ended_rx) = mpsc::unbounded_channel();
     turn_observer.bind(SignallingTurnObserver {
         harness: service.clone(),
@@ -918,5 +918,17 @@ impl ExternalReplyStore for ReplyStore {
             .take(limit.into())
             .cloned()
             .collect())
+    }
+}
+
+/// Flags that answer every user with one snapshot.
+pub struct SnapshotFlags(pub feature_flags_core::FlagSnapshot);
+
+impl feature_flags_core::FeatureFlags for SnapshotFlags {
+    async fn load(
+        &self,
+        _user_id: &MacroUserIdStr<'_>,
+    ) -> Result<feature_flags_core::FlagSnapshot, rootcause::Report> {
+        Ok(self.0.clone())
     }
 }

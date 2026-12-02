@@ -33,7 +33,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use team_agents_core::models::{
-    ComputerId, ComputerSize, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents,
+    ComputerId, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents,
 };
 use team_agents_core::ports::TeamAgentService;
 use team_agents_core::voice::AgentVoice;
@@ -99,7 +99,7 @@ impl IntoResponse for TeamAgentApiError {
             TeamAgentError::NotFound | TeamAgentError::NoVoice => StatusCode::NOT_FOUND,
             TeamAgentError::NotEnabled | TeamAgentError::Forbidden(_) => StatusCode::FORBIDDEN,
             TeamAgentError::ComputerUnavailable(_)
-            | TeamAgentError::NoRoom(_)
+            | TeamAgentError::NoRoom
             | TeamAgentError::PurchaseConfirming
             | TeamAgentError::InviteInProgress => StatusCode::CONFLICT,
             TeamAgentError::PaymentDeclined => StatusCode::PAYMENT_REQUIRED,
@@ -124,24 +124,12 @@ impl IntoResponse for TeamAgentApiError {
             other => other.to_string(),
         };
         let code = match &team_error {
-            TeamAgentError::NoRoom(_) => Some(PurchaseRefusalCode::NoRoom),
+            TeamAgentError::NoRoom => Some(PurchaseRefusalCode::NoRoom),
             TeamAgentError::PaymentDeclined => Some(PurchaseRefusalCode::PaymentDeclined),
             TeamAgentError::InviteInProgress => Some(PurchaseRefusalCode::InviteInProgress),
             _ => None,
         };
-        let size = match &team_error {
-            TeamAgentError::NoRoom(size) => Some(*size),
-            _ => None,
-        };
-        (
-            status,
-            Json(TeamAgentErrorBody {
-                message,
-                code,
-                size,
-            }),
-        )
-            .into_response()
+        (status, Json(TeamAgentErrorBody { message, code })).into_response()
     }
 }
 
@@ -154,9 +142,6 @@ pub struct TeamAgentErrorBody {
     /// Set for refusals the client handles by kind.
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<PurchaseRefusalCode>,
-    /// The size there was no room for, with [`PurchaseRefusalCode::NoRoom`].
-    #[serde(skip_serializing_if = "Option::is_none")]
-    size: Option<ComputerSize>,
 }
 
 /// The team agents router:
@@ -207,7 +192,7 @@ where
         (status = 401, body = ErrorResponse),
         (status = 402, body = TeamAgentErrorBody, description = "The card was declined (`payment_declined`); nothing was created"),
         (status = 403, body = ErrorResponse),
-        (status = 409, body = TeamAgentErrorBody, description = "No room for the size (`no_room`, with `size`), or the invite is in flight (`invite_in_progress`); nothing was created"),
+        (status = 409, body = TeamAgentErrorBody, description = "No room for a computer (`no_room`), or the invite is in flight (`invite_in_progress`); nothing was created"),
         (status = 500, body = ErrorResponse),
         (status = 502, body = ErrorResponse),
     )
@@ -312,8 +297,9 @@ pub struct AgentPath {
     pub agent_user_id: String,
 }
 
-/// Remove an agent teammate: release its computer, take it off the team and
-/// delete its repository and account. Requires a team admin or owner.
+/// Remove an agent teammate: release its computer, revoke its connections,
+/// delete its mailbox and repository, take it off the team and deactivate its
+/// account, so what it shared stays. Requires a team admin or owner.
 #[utoipa::path(
     delete,
     tag = "team-agents",

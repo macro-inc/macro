@@ -24,7 +24,7 @@ use crate::models::{
 };
 use crate::ports::{Applied, ComputerRepo, DueTimer, GuestProcess, PendingEffect, ReserveError};
 use crate::service::Clock;
-use crate::size::ComputerResources;
+use crate::spec::ComputerResources;
 
 mod image_upgrades;
 pub use image_upgrades::StoredUpgrade;
@@ -185,6 +185,20 @@ impl crate::agent::ComputerAgents for FakeRepo {
     ) -> Result<bool, Self::Error> {
         Ok(self.computer_for_agent(team_id, agent).await?.is_some())
     }
+
+    async fn live_computer_of_agent(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ComputerId>, Self::Error> {
+        let computers = self.computers.lock().unwrap();
+        Ok(self
+            .agents
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(id, linked)| linked.as_ref() == agent.as_ref() && computers.contains_key(id))
+            .map(|(id, _)| *id))
+    }
 }
 
 impl FakeRepo {
@@ -310,7 +324,6 @@ impl ComputerRepo for FakeRepo {
             host: HOST,
             purchase_key: reservation.purchase_key,
             name: reservation.name,
-            size: reservation.size,
             resources: reservation.resources,
             catalog_entry: reservation.catalog_entry,
             funding: reservation.funding,
@@ -366,7 +379,6 @@ impl ComputerRepo for FakeRepo {
             id: reservation.id,
             team_id: reservation.team_id,
             name: reservation.name,
-            size: reservation.size,
             resources: reservation.resources,
             catalog_entry: reservation.catalog_entry,
             funding: reservation.funding,
@@ -913,6 +925,7 @@ pub fn state(phase: crate::lifecycle::Phase) -> crate::lifecycle::ComputerState 
         failure: None,
         awaiting_agent: false,
         first_start_failures: 0,
+        agent_handed_over: false,
         refund: None,
     }
 }

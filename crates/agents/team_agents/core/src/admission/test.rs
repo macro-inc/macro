@@ -84,6 +84,13 @@ impl ComputerAgents for FakeComputers {
         }
         Ok(self.live)
     }
+
+    async fn live_computer_of_agent(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ComputerId>, Down> {
+        unreachable!("admission asks only whether one is live")
+    }
 }
 
 fn admission(

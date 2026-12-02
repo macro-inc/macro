@@ -65,6 +65,7 @@ pub(crate) fn vault() -> Vault {
         publishers: Mutex::new(HashMap::new()),
         retired: Mutex::new(vec![]),
         deferred: Mutex::new(vec![]),
+        credential_events: Mutex::new(vec![]),
     });
     let directory = Arc::new(FakeDirectory {
         agent: Mutex::new(Some(DirectoryAgent {
@@ -85,6 +86,7 @@ pub(crate) fn vault() -> Vault {
     });
     let sink = Arc::new(FakeSink {
         delivered: Mutex::new(vec![]),
+        credential_hints: Mutex::new(vec![]),
         failing: Mutex::new(vec![]),
     });
     let service = AgentVaultService {

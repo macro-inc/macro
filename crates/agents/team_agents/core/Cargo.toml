@@ -10,15 +10,16 @@ inbound = [
   "hosted_runtimes_core/schema",
   "entity_access_core/inbound",
 ]
-outbound = ["agent_git/client"]
+outbound = ["agent_git_core/client"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_credentials = { workspace = true }
-agent_git = { workspace = true }
+agent_git_core = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 entity_access_core = { workspace = true, features = ["ports"] }
 feature_flags_core = { workspace = true }
+futures = { workspace = true }
 harness_id = { workspace = true }
 hosted_runtimes_core = { workspace = true, features = ["ports"] }
 macro_user_id = { workspace = true }
@@ -26,10 +27,12 @@ rootcause = { workspace = true }
 serde = { workspace = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true, features = ["chrono", "uuid"] }
 uuid = { workspace = true, features = ["serde", "v7"] }
 
 [dev-dependencies]
 harness_id = { workspace = true, features = ["test-utils"] }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

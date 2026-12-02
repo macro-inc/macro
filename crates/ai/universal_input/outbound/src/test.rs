@@ -20,15 +20,18 @@ fn live_extractor() -> impl FieldExtractor {
 #[tokio::test]
 #[ignore = "requires configured model provider credentials"]
 async fn document_search_reads_its_author() {
-    use universal_input_core::search::{SearchExtractor, SearchType};
+    use universal_input_core::search::{SearchSuggestions, SearchType, WithSearchExtraction};
     let recorder: Arc<dyn UsageRecorder> = Arc::new(NoOpUsageRecorder);
+    // What users get, and each adapter as it answers when it is the one used.
+    let composed = live_extractor();
     let primary = ClairicFieldExtractor::from_config(
         &CloudflareAccountId::new().unwrap_or(CloudflareAccountId::Unset),
         &CloudflareApiToken::new().unwrap_or(CloudflareApiToken::Unset),
         recorder.clone(),
     )
-    .unwrap();
-    let fallback = AgentFieldExtractor::new(recorder);
+    .unwrap()
+    .map(WithSearchExtraction::new);
+    let fallback = WithSearchExtraction::new(AgentFieldExtractor::new(recorder));
     for text in [
         "search documents from julia",
         "search documents from Person A",
@@ -39,52 +42,35 @@ async fn document_search_reads_its_author() {
             revision: 1,
             reference_time: "2026-10-27T12:00:00Z".parse().unwrap(),
             time_zone: "UTC".into(),
-            search_type: None,
+            search_type: Some(SearchType::DocumentOrFile),
             property_definitions: vec![],
         };
+        let usage = || UsageContext::system(AiFeature::DynamicCompletionsApi);
+        let mut answers = vec![("composed", composed.extract(&input, usage()).await)];
         if let Some(primary) = &primary {
-            let fields = primary
-                .extract_search(
-                    &input,
-                    SearchType::DocumentOrFile,
-                    UsageContext::system(AiFeature::DynamicCompletionsApi),
-                )
-                .await
-                .unwrap();
-            let universal_input_core::search::SearchSuggestions::DocumentOrFile(fields) = fields
+            match primary.extract(&input, usage()).await {
+                // Clairic declined or timed out: the fallback answers, checked below.
+                Err(InputError::Extraction) => {}
+                answer => answers.push(("primary", answer)),
+            }
+        }
+        answers.push(("fallback", fallback.extract(&input, usage()).await));
+        for (source, answer) in answers {
+            let InputSuggestions::Search(SearchSuggestions::DocumentOrFile(fields)) =
+                answer.unwrap()
             else {
-                panic!("expected document search");
+                panic!("{source}: expected document search");
             };
-            assert_eq!(fields.query, None, "{text}");
+            assert_eq!(fields.query, None, "{source} {text}: {fields:?}");
             assert_eq!(
                 fields.author,
                 text.strip_prefix("search documents from ")
                     .into_iter()
                     .map(str::to_owned)
                     .collect::<Vec<_>>(),
-                "{text}"
+                "{source} {text}"
             );
         }
-        let fields = fallback
-            .extract_search(
-                &input,
-                SearchType::DocumentOrFile,
-                UsageContext::system(AiFeature::DynamicCompletionsApi),
-            )
-            .await
-            .unwrap();
-        let universal_input_core::search::SearchSuggestions::DocumentOrFile(fields) = fields else {
-            panic!("expected document search");
-        };
-        assert_eq!(fields.query, None, "{text}");
-        assert_eq!(
-            fields.author,
-            text.strip_prefix("search documents from ")
-                .into_iter()
-                .map(str::to_owned)
-                .collect::<Vec<_>>(),
-            "{text}"
-        );
     }
 }
 
@@ -150,7 +136,8 @@ async fn search_query_excludes_consumed_filters_without_losing_the_topic() {
             "search channels for messages from user@example.com in #team",
             None,
             "user@example.com",
-            Some("#team"),
+            // The channel's name: `#` only marks it, and clients strip it.
+            Some("team"),
         ),
         (
             "search channels for messages from user@example.com about budget",

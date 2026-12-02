@@ -163,6 +163,7 @@ members = [
   "crates/agents/team_agents/core",
   "crates/agents/team_agents/inbound",
   "crates/agents/team_agents/outbound",
+  "crates/agents/teammate_work_log",
   "crates/ai/agent_loop",
   "crates/ai/cognition",
   "crates/ai/cognition/core",
@@ -211,6 +212,7 @@ members = [
   "crates/billing/stripe_inbox/core",
   "crates/billing/stripe_inbox/inbound",
   "crates/billing/stripe_inbox/outbound",
+  "crates/billing/teammate_billing",
   "crates/calendar/calcom_webhooks",
   "crates/calendar/calcom_webhooks/core",
   "crates/calendar/calcom_webhooks/inbound",
@@ -230,6 +232,7 @@ members = [
   "crates/client/cache-turso",
   "crates/client/cache-wasm",
   "crates/client/turso-opfs",
+  "crates/clients/computer_wake_client",
   "crates/clients/connect_client",
   "crates/clients/firecracker_host_api",
   "crates/clients/gmail_client",
@@ -425,6 +428,7 @@ members = [
   "crates/integrations/import/inbound",
   "crates/integrations/import/outbound",
   "crates/integrations/import_asana",
+  "crates/integrations/import_attio",
   "crates/integrations/import_clickup",
   "crates/integrations/import_hubspot",
   "crates/integrations/import_hubspot/core",
@@ -589,6 +593,7 @@ members = [
   "crates/testing/outlook_emulator",
   "crates/types/agent_attribution",
   "crates/types/agent_session_id",
+  "crates/types/agent_wake",
   "crates/types/ai_tool_annotations",
   "crates/types/bearer_token",
   "crates/types/bot_id",
@@ -1134,6 +1139,7 @@ agent_tools = { path = "crates/ai/agent_tools" }
 agent_trigger = { path = "crates/agents/agent_trigger" }
 agent_trigger_core = { path = "crates/agents/agent_trigger/core", default-features = false }
 agent_trigger_outbound = { path = "crates/agents/agent_trigger/outbound", default-features = false }
+agent_wake = { path = "crates/types/agent_wake" }
 ai_admission = { path = "crates/billing/ai_admission", default-features = false }
 ai_billing = { path = "crates/billing/ai_billing" }
 ai_billing_core = { path = "crates/billing/ai_billing/core", default-features = false }
@@ -1237,6 +1243,7 @@ computer_screen = { path = "crates/agents/computer_screen" }
 computer_screen_core = { path = "crates/agents/computer_screen/core", default-features = false }
 computer_screen_outbound = { path = "crates/agents/computer_screen/outbound", default-features = false }
 computer_types = { path = "crates/types/computer_types" }
+computer_wake_client = { path = "crates/clients/computer_wake_client" }
 connect_api_url = { path = "crates/platform/service_urls/connect_api_url" }
 connect_client = { path = "crates/clients/connect_client" }
 connection = { path = "crates/comms/connection", default-features = false }
@@ -1451,6 +1458,7 @@ image_generation_outbound = { path = "crates/ai/image_generation/outbound", defa
 image_proxy_service_url = { path = "crates/platform/service_urls/image_proxy_service_url" }
 import = { path = "crates/integrations/import" }
 import_asana = { path = "crates/integrations/import_asana" }
+import_attio = { path = "crates/integrations/import_attio" }
 import_clickup = { path = "crates/integrations/import_clickup" }
 import_core = { path = "crates/integrations/import/core", default-features = false }
 import_hubspot = { path = "crates/integrations/import_hubspot" }
@@ -1715,6 +1723,8 @@ team_agents_inbound = { path = "crates/agents/team_agents/inbound", default-feat
 team_agents_outbound = { path = "crates/agents/team_agents/outbound", default-features = false }
 team_id = { path = "crates/types/team_id" }
 team_types = { path = "crates/types/team_types" }
+teammate_billing = { path = "crates/billing/teammate_billing" }
+teammate_work_log = { path = "crates/agents/teammate_work_log" }
 teams = { path = "crates/accounts/teams", default-features = false }
 teams_core = { path = "crates/accounts/teams/core", default-features = false }
 teams_inbound = { path = "crates/accounts/teams/inbound", default-features = false }

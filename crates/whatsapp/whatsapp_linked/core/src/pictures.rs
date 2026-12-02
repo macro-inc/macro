@@ -3,7 +3,7 @@
 //! deleted with released attachments.
 
 use super::{models::StagedPicture, ports::PictureRepository};
-use external_chat::domain::ports::{ExternalChatResult, FileStore};
+use external_chat_core::ports::{ExternalChatResult, FileStore};
 use std::sync::Arc;
 
 #[cfg(test)]

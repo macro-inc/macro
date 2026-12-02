@@ -1,7 +1,7 @@
 //! Models the in-memory Macro agent advertises over ACP.
 
 use agent_loop::{GEMINI_4_CARBON, GEMINI_4_NEON};
-use ai_chat::domain::models::CHAT_MODELS;
+use ai_chat_core::models::CHAT_MODELS;
 
 /// Picker entry that lets Macro choose the model. Turns run on
 /// [`AUTO_TARGET`]; [`resolve`] maps it before routing.

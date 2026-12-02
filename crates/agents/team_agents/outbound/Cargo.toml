@@ -26,15 +26,19 @@ macro_user_id = { workspace = true }
 model_notifications = { workspace = true }
 notification = { workspace = true }
 rootcause = { workspace = true }
+serde_json = { workspace = true }
 sqlx = { workspace = true }
 team_agents_core = { workspace = true, default-features = false, features = ["outbound"] }
 teams = { workspace = true, features = ["ports"] }
 thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 user_api_key = { workspace = true, features = ["ports"] }
 uuid = { workspace = true, features = ["serde", "v7"] }
 
 [dev-dependencies]
+axum = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }
 macro_db_migrator = { workspace = true }
 serde = { workspace = true }

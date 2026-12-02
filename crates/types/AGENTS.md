@@ -11,6 +11,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 
 | Crate | What it is |
 | --- | --- |
+| [`agent_wake`](agent_wake/AGENTS.md) | An agent teammate's wake id: one run of its brain, shared by the vault and teammate billing. |
 | [`ai_tool_annotations`](ai_tool_annotations/AGENTS.md) | Pure tool annotation declarations shared by domain tools and the toolset framework. |
 | [`agent_attribution`](agent_attribution/AGENTS.md) | The task-local attribution of the current work: the code-mode invocation (agent session) and routine run that caused it, the session's scope and the SDK display verb. |
 | [`agent_session_id`](agent_session_id/AGENTS.md) | Part of agent sessions: `AgentSessionId`, the identity of an agent session, and `ReplicaId`/`ManagerFence`, the harness replica that manages a live session and the … |

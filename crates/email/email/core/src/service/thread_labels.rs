@@ -941,7 +941,7 @@ where
         );
         let gained_ids = if gained { vec![label.id] } else { Vec::new() };
         let event =
-            event.with_labels_gained(None, gained_ids, agent_correlation::context::by_program());
+            event.with_labels_gained(None, gained_ids, agent_attribution::context::by_program());
 
         self.publish_email_event(&event);
 

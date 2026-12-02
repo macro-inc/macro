@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_runtime_protocol = { workspace = true }
+agent_runtime_protocol_core = { workspace = true }
 agent_session_core = { workspace = true, features = ["admission"] }
 async-trait = { workspace = true }
 bot_id = { workspace = true }

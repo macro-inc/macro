@@ -10,7 +10,7 @@
 use super::{events::*, jid::PhoneNumber, models::*};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use external_chat::domain::{
+use external_chat_core::{
     models::*,
     ports::{ExternalChatResult, MutationTarget, SendIntent, StoredSend},
     timeline::view::People,

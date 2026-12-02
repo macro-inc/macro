@@ -26,7 +26,7 @@ use crm_core::{
     service::{CrmService, MAX_CONTACT_SEARCH_LIMIT},
 };
 use either::Either;
-use email::domain::{
+use email_core::{
     models::{EmailErr, GetEmailsRequest, MAX_PREVIEW_PAGE, PreviewView, PreviewViewStandardLabel},
     ports::EmailPreviewServiceReadOnly,
 };

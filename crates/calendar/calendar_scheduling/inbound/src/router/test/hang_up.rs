@@ -46,11 +46,13 @@ impl BookingAccounts for Held {
         _: &str,
     ) -> Result<Vec<calendar_scheduling_core::booking_link_models::BookingAccount>, Error> {
         // The host's connected calendar: a personal page starts only with one.
-        Ok(vec![calendar_scheduling_core::booking_link_models::BookingAccount {
-            email_link_id: Uuid::from_u128(1),
-            email_address: "host@example.test".into(),
-            video_meetings: false,
-        }])
+        Ok(vec![
+            calendar_scheduling_core::booking_link_models::BookingAccount {
+                email_link_id: Uuid::from_u128(1),
+                email_address: "host@example.test".into(),
+                video_meetings: false,
+            },
+        ])
     }
 }
 

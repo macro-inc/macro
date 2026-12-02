@@ -39,7 +39,10 @@ flowchart LR
   route, the mailbox is created, named after the agent. Nothing provisions
   ahead of time, and only a seated agent teammate (`"User"."isAgent"` with a
   `team_agents` row) gets one (`403 not_an_agent`), so a removed agent, whose
-  account stays, can't get a new one.
+  account stays, can't get a new one. An agent whose creator has
+  `enable-agent-teammates` off gets the same `403 not_an_agent`: the mailbox
+  follows the agent teammates rollout, which fails closed (and so is off
+  without `POSTHOG_API_KEY`). Release is never gated.
 - **One row, one create key.** The agent's row is reserved first with a
   UUIDv7 create key, and every attempt creates under that key as the
   provider's idempotency key, so concurrent first calls make one mailbox. The

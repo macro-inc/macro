@@ -10,6 +10,7 @@ test-support = []
 [dependencies]
 connectors = { workspace = true }
 feature_flags = { workspace = true }
+import_attio = { workspace = true }
 import_hubspot = { workspace = true }
 import_linear = { workspace = true }
 import_jira = { workspace = true }

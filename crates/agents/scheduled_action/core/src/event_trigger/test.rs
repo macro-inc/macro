@@ -736,7 +736,7 @@ fn ended_calls_keep_only_ids_and_belong_to_the_people_who_joined() {
 
 #[test]
 fn email_receipts_keep_only_ids_and_exclude_spam_and_backfills() {
-    use email::domain::events::ThreadBackfilledMetadata;
+    use email_core::events::ThreadBackfilledMetadata;
     let owner = MacroUserIdStr::parse_from_str(HUMAN).unwrap();
     let mut event = IncomingEvent {
         event_id: Uuid::parse_str(EVENT_ID).unwrap(),

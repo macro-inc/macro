@@ -18,7 +18,7 @@ use chrono::Utc;
 use entity_access_core::models::{ParticipantRole as AccessRole, TeamRole};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex},
 };
 use thread_id::ThreadId;
@@ -234,11 +234,16 @@ impl ChannelRepo for FakeMutationRepo {
 
     async fn get_user_team_id(
         &self,
-        _user_id: &MacroUserIdStr<'_>,
+        user_id: &MacroUserIdStr<'_>,
     ) -> Result<Option<Uuid>, Self::Err> {
         let mut state = self.state.lock().unwrap();
         state.user_team_id_lookups += 1;
-        Ok(state.user_team_id)
+        Ok(state
+            .team_roles
+            .keys()
+            .find(|(user, _)| user == user_id.as_ref())
+            .map(|(_, team_id)| *team_id)
+            .or(state.user_team_id))
     }
 
     async fn create_channel(

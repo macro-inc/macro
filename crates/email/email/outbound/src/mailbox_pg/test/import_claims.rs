@@ -2,9 +2,9 @@
 //! messages, then the rest of the imports in the order they came due, never
 //! a mailbox whose import reads hold both of its import slots.
 
+use crate::mailbox_pg::PgMailboxSync;
 use email_core::mailbox::claim::MessageClaim;
 use email_core::mailbox::{MailboxSyncRepository, MessageLease};
-use crate::mailbox_pg::PgMailboxSync;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;

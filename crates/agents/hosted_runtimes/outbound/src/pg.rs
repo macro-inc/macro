@@ -20,7 +20,7 @@ use hosted_runtimes_core::models::{
     Reservation, Reserved, SanitizedReason,
 };
 use hosted_runtimes_core::ports::{Applied, ComputerRepo, DueTimer, PendingEffect, ReserveError};
-use hosted_runtimes_core::size::ComputerResources;
+use hosted_runtimes_core::spec::ComputerResources;
 use hosted_runtimes_core::telemetry::invite_purchase_phase;
 
 mod agents;
@@ -41,7 +41,7 @@ mod runtime_updates;
 mod sql_types;
 mod usage;
 use row::{ComputerRow, ReservationRow};
-use sql_types::{ComputerSize, TimerKind};
+use sql_types::TimerKind;
 
 #[cfg(test)]
 mod test;
@@ -261,7 +261,7 @@ impl ComputerRepo for PgComputerRepo {
             ReservationRow,
             r#"
             DELETE FROM computer_reservation WHERE id = $1
-            RETURNING id, team_id, host_id, size AS "size: ComputerSize", vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, name,
+            RETURNING id, team_id, host_id, vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, name,
                       purchase_key, created_by, extra_items, provision_traceparent, expires_at, created_at, agent_user_id
             "#,
             reservation_id.as_uuid(),
@@ -315,15 +315,14 @@ impl ComputerRepo for PgComputerRepo {
         sqlx::query!(
             r#"
             INSERT INTO hosted_runtime
-                (id, team_id, name, size, vcpus, memory_gib, disk_gib, catalog_entry, price_id,
+                (id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry, price_id,
                  comp_reason, purchase_key, host_id, awake, state, enrollment_generation,
                  created_by, created_at, updated_at, agent_user_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
             "#,
             reservation.id.as_uuid(),
             reservation.team_id,
             reservation.name.as_str(),
-            ComputerSize::from(reservation.size) as ComputerSize,
             i32::try_from(reservation.resources.vcpus.get())?,
             i32::try_from(reservation.resources.memory_gib.get())?,
             i32::try_from(reservation.resources.disk_gib.get())?,
@@ -350,7 +349,6 @@ impl ComputerRepo for PgComputerRepo {
             id: reservation.id,
             team_id: reservation.team_id,
             name: reservation.name,
-            size: reservation.size,
             resources: reservation.resources,
             catalog_entry: reservation.catalog_entry,
             funding: reservation.funding,
@@ -391,7 +389,7 @@ impl ComputerRepo for PgComputerRepo {
         sqlx::query_as!(
             ReservationRow,
             r#"
-            SELECT id, team_id, host_id, size AS "size: ComputerSize", vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, name,
+            SELECT id, team_id, host_id, vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, name,
                    purchase_key, created_by, extra_items, provision_traceparent, expires_at, created_at, agent_user_id
             FROM computer_reservation WHERE id = $1
             "#,
@@ -407,7 +405,7 @@ impl ComputerRepo for PgComputerRepo {
         let rows = sqlx::query_as!(
             ReservationRow,
             r#"
-            SELECT id, team_id, host_id, size AS "size: ComputerSize", vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, name,
+            SELECT id, team_id, host_id, vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, name,
                    purchase_key, created_by, extra_items, provision_traceparent, expires_at, created_at, agent_user_id
             FROM computer_reservation WHERE team_id = $1 ORDER BY created_at
             "#,
@@ -426,7 +424,7 @@ impl ComputerRepo for PgComputerRepo {
         let rows = sqlx::query_as!(
             ReservationRow,
             r#"
-            SELECT id, team_id, host_id, size AS "size: ComputerSize", vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, name,
+            SELECT id, team_id, host_id, vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, name,
                    purchase_key, created_by, extra_items, provision_traceparent, expires_at, created_at, agent_user_id
             FROM computer_reservation WHERE created_at <= $1 ORDER BY created_at LIMIT $2
             "#,
@@ -458,7 +456,7 @@ impl ComputerRepo for PgComputerRepo {
         Ok(sqlx::query_as!(
             ComputerRow,
             r#"
-            SELECT id, team_id, host_id, name, size AS "size: ComputerSize", vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, state, harness_id, created_by,
+            SELECT id, team_id, host_id, name, vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, state, harness_id, created_by,
                    created_at, enrolled_at, enrollment_generation, setup_completed_at, default_agent_id, image, hibernated_at
             FROM hosted_runtime
             WHERE id = $1
@@ -474,7 +472,7 @@ impl ComputerRepo for PgComputerRepo {
         let rows = sqlx::query_as!(
             ComputerRow,
             r#"
-            SELECT id, team_id, host_id, name, size AS "size: ComputerSize", vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, state, harness_id, created_by,
+            SELECT id, team_id, host_id, name, vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, state, harness_id, created_by,
                    created_at, enrolled_at, enrollment_generation, setup_completed_at, default_agent_id, image, hibernated_at
             FROM hosted_runtime
             WHERE team_id = $1
@@ -503,7 +501,7 @@ impl ComputerRepo for PgComputerRepo {
         sqlx::query_as!(
             ComputerRow,
             r#"
-            SELECT id, team_id, host_id, name, size AS "size: ComputerSize", vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, state, harness_id, created_by,
+            SELECT id, team_id, host_id, name, vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, state, harness_id, created_by,
                    created_at, enrolled_at, enrollment_generation, setup_completed_at, default_agent_id, image, hibernated_at
             FROM hosted_runtime
             WHERE harness_id = $1
@@ -640,7 +638,7 @@ impl ComputerRepo for PgComputerRepo {
             UPDATE hosted_runtime
             SET setup_completed_at = COALESCE(setup_completed_at, $2)
             WHERE id = $1
-            RETURNING id, team_id, host_id, name, size AS "size: ComputerSize", vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, state, harness_id, created_by,
+            RETURNING id, team_id, host_id, name, vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, state, harness_id, created_by,
                       created_at, enrolled_at, enrollment_generation, setup_completed_at, default_agent_id, image, hibernated_at
             "#,
             computer_id.as_uuid(),

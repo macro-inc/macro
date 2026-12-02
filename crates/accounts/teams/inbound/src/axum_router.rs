@@ -292,7 +292,7 @@ impl IntoResponse for TeamHttpError<TeamError> {
                     message: error.to_string().into(),
                 }),
             ),
-            TeamError::CrmAccessChangesUnavailable => (
+            TeamError::CrmAccessChangesUnavailable | TeamError::Busy => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 Json(ErrorResponse {
                     message: error.to_string().into(),
@@ -356,6 +356,12 @@ impl IntoResponse for TeamHttpError<DeleteTeamError> {
     fn into_response(self) -> Response {
         let error = self.0;
         match error {
+            DeleteTeamError::TeamError(error @ TeamError::Busy) => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(ErrorResponse {
+                    message: error.to_string().into(),
+                }),
+            ),
             DeleteTeamError::TeamError(_) | DeleteTeamError::StorageLayerError(_) => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(ErrorResponse {

@@ -38,13 +38,12 @@ fn computer(phase: hosted_runtimes_core::lifecycle::Phase) -> Computer {
         id: COMPUTER_ID,
         team_id: Uuid::nil(),
         name: hosted_runtimes_core::models::ComputerName::try_new("Fixture computer").unwrap(),
-        size: hosted_runtimes_core::size::ComputerSize::Standard,
         resources: ComputerResources {
-            vcpus: hosted_runtimes_core::size::Vcpus::new(4),
-            memory_gib: hosted_runtimes_core::size::MemoryGib::new(8),
-            disk_gib: hosted_runtimes_core::size::DiskGib::new(100),
+            vcpus: hosted_runtimes_core::spec::Vcpus::new(4),
+            memory_gib: hosted_runtimes_core::spec::MemoryGib::new(8),
+            disk_gib: hosted_runtimes_core::spec::DiskGib::new(100),
         },
-        catalog_entry: hosted_runtimes_core::size::CatalogEntryId::try_new(
+        catalog_entry: hosted_runtimes_core::spec::CatalogEntryId::try_new(
             "standard@2026-10".to_owned(),
         )
         .unwrap(),
@@ -461,7 +460,7 @@ async fn resources_match_compares_the_sold_shape() {
         .await;
     let fleet = fleet(&server);
     let mut bigger = provisioning();
-    bigger.resources.memory_gib = hosted_runtimes_core::size::MemoryGib::new(16);
+    bigger.resources.memory_gib = hosted_runtimes_core::spec::MemoryGib::new(16);
 
     assert!(fleet.resources_match(&provisioning()).await.unwrap());
     assert!(!fleet.resources_match(&bigger).await.unwrap());

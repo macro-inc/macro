@@ -215,6 +215,13 @@ where
         self.inner.publish_updated(session)
     }
 
+    fn publish_turn_updated(
+        &self,
+        session: AgentSessionId,
+    ) -> impl Future<Output = Result<(), Report>> + Send {
+        self.inner.publish_turn_updated(session)
+    }
+
     fn publish_renamed(
         &self,
         event: AgentSessionRenamed,

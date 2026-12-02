@@ -11,14 +11,14 @@ test-utils = ["dep:opentelemetry_sdk", "dep:tracing-subscriber"]
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 activity_core = { workspace = true, features = ["outbound"] }
-agent_runtime_protocol = { workspace = true }
+agent_runtime_protocol_core = { workspace = true }
 agent_session_core = { workspace = true, features = ["admission"] }
 ai_billing_core = { workspace = true }
 ai_usage_core = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 bot_id = { workspace = true }
-bots = { workspace = true, default-features = true, features = ["outbound"] }
+bots_core = { workspace = true, default-features = true, features = ["outbound"] }
 call_core = { workspace = true, features = ["outbound"] }
 channels_core = { workspace = true }
 chrono = { workspace = true }
@@ -26,7 +26,7 @@ chrono-tz = { workspace = true }
 cron = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 documents_core = { workspace = true, features = ["outbound", "ports"] }
-email = { workspace = true, features = ["outbound"] }
+email_core = { workspace = true, features = ["outbound"] }
 entity_access_core = { workspace = true, features = ["inbound", "ports"] }
 entity_kind = { workspace = true }
 shared_entity_registry = { workspace = true }

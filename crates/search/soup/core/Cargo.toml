@@ -6,9 +6,9 @@ version = "0.1.0"
 
 [features]
 ai_tools = [
-  "email/ai_tools",
-  "email/inbound",
-  "email/outbound",
+  "email_core/ai_tools",
+  "email_core/inbound",
+  "email_core/outbound",
   "soup_types/schema",
   "outbound",
   "ports",
@@ -22,13 +22,13 @@ all = [
 ]
 axum = [
   "dep:utoipa",
-  "email/axum",
-  "email/inbound",
+  "email_core/axum",
+  "email_core/inbound",
   "item_filters/schema",
   "pagination_types/axum",
   "soup_types/schema",
 ]
-inbound = ["email/inbound", "entity_access_core/inbound", "entity_access_core/ports", "ports"]
+inbound = ["email_core/inbound", "entity_access_core/inbound", "entity_access_core/ports", "ports"]
 outbound = ["crm_core/outbound", "crm_core/ports", "ports"]
 ports = ["crm_core/ports", "dep:tokio", "frecency_core/ports"]
 
@@ -41,7 +41,7 @@ chrono = { workspace = true }
 cowlike = { workspace = true }
 crm_core = { workspace = true }
 either = { workspace = true }
-email = { workspace = true, features = ["ports"] }
+email_core = { workspace = true, features = ["ports"] }
 entity_access_core = { workspace = true }
 entity_kind = { workspace = true }
 favorites_core = { workspace = true, features = ["ports"] }

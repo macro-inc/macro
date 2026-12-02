@@ -99,13 +99,12 @@ async fn docker_create_replays_refresh_unclaimed_enrollment_without_rebooting() 
             id: COMPUTER_ID,
             team_id: Uuid::nil(),
             name: ComputerName::try_new("Fixture computer").unwrap(),
-            size: hosted_runtimes_core::size::ComputerSize::Standard,
-            resources: hosted_runtimes_core::size::ComputerResources {
-                vcpus: hosted_runtimes_core::size::Vcpus::new(6),
-                memory_gib: hosted_runtimes_core::size::MemoryGib::new(12),
-                disk_gib: hosted_runtimes_core::size::DiskGib::new(100),
+            resources: hosted_runtimes_core::spec::ComputerResources {
+                vcpus: hosted_runtimes_core::spec::Vcpus::new(6),
+                memory_gib: hosted_runtimes_core::spec::MemoryGib::new(12),
+                disk_gib: hosted_runtimes_core::spec::DiskGib::new(100),
             },
-            catalog_entry: hosted_runtimes_core::size::CatalogEntryId::try_new(
+            catalog_entry: hosted_runtimes_core::spec::CatalogEntryId::try_new(
                 "standard@2026-11".to_owned(),
             )
             .unwrap(),
@@ -269,13 +268,12 @@ async fn an_agent_computer_is_created_and_recreated_from_the_agent_image() {
             id: COMPUTER_ID,
             team_id: Uuid::nil(),
             name: ComputerName::try_new("Fixture computer").unwrap(),
-            size: hosted_runtimes_core::size::ComputerSize::Standard,
-            resources: hosted_runtimes_core::size::ComputerResources {
-                vcpus: hosted_runtimes_core::size::Vcpus::new(4),
-                memory_gib: hosted_runtimes_core::size::MemoryGib::new(8),
-                disk_gib: hosted_runtimes_core::size::DiskGib::new(100),
+            resources: hosted_runtimes_core::spec::ComputerResources {
+                vcpus: hosted_runtimes_core::spec::Vcpus::new(4),
+                memory_gib: hosted_runtimes_core::spec::MemoryGib::new(8),
+                disk_gib: hosted_runtimes_core::spec::DiskGib::new(100),
             },
-            catalog_entry: hosted_runtimes_core::size::CatalogEntryId::try_new(
+            catalog_entry: hosted_runtimes_core::spec::CatalogEntryId::try_new(
                 "standard@2026-11".to_owned(),
             )
             .unwrap(),

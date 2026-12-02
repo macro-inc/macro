@@ -13,7 +13,7 @@ use chrono::{DateTime, SubsecRound, Utc};
 use chrono_tz::Tz;
 use document_sub_type::DocumentSubType;
 use documents_core::events::DocumentTopicEvent;
-use email::domain::events::EmailTopicEvent;
+use email_core::events::EmailTopicEvent;
 use github_core::broker::GithubWebhookTopicEvent;
 use github_core::models::GithubWebhookReceived;
 use jev_classifier_core::YesNoQuestion;

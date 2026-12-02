@@ -1,7 +1,7 @@
 use super::*;
 use crate::models::StagedPicture;
 use async_trait::async_trait;
-use external_chat::domain::{
+use external_chat_core::{
     models::ExternalChatError,
     ports::{ExternalChatResult, FileImport},
 };

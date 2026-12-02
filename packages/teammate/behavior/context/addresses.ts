@@ -119,7 +119,7 @@ const swapped = (url: string, from: string, to: string): string =>
 
 /**
  * Where the agent reaches Macro, from its credentials (enrollment's
- * `agent.env`, or a self-hosted agent's secrets). It needs `MACRO_GATEWAY`;
+ * `agent.env`). It needs `MACRO_GATEWAY`;
  * nothing falls back to Macro's production hosts. A message names a key,
  * never its value.
  */

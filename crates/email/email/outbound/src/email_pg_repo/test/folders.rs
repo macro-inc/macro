@@ -561,7 +561,7 @@ async fn gmail_restore_from_trash_keeps_own_sent_mail_out_of_the_inbox(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     use super::thread_archive::{RecordingEnqueuer, service_with_enqueuer};
-    use crate::domain::models::mailbox_action::MailboxAction;
+    use email_core::models::mailbox_action::MailboxAction;
 
     let enqueuer = RecordingEnqueuer::default();
     let service = service_with_enqueuer(pool.clone(), enqueuer.clone());
@@ -582,7 +582,7 @@ async fn gmail_restore_from_trash_keeps_own_sent_mail_out_of_the_inbox(
             .change_thread_mailbox_state_impl(owner.clone(), thread, MailboxAction::Trashed(true))
             .await?;
         service
-            .email_repo
+            .email_repo()
             .delete_message_labels_batch(&[message], "INBOX", link)
             .await?;
         recompute().await?;
@@ -591,7 +591,7 @@ async fn gmail_restore_from_trash_keeps_own_sent_mail_out_of_the_inbox(
     };
     let inbox_visible = async || -> anyhow::Result<bool> {
         Ok(service
-            .email_repo
+            .email_repo()
             .thread_by_id(thread)
             .await?
             .unwrap()
@@ -605,7 +605,7 @@ async fn gmail_restore_from_trash_keeps_own_sent_mail_out_of_the_inbox(
     .execute(&pool)
     .await?;
     service
-        .email_repo
+        .email_repo()
         .insert_message_labels_batch(&[message], "INBOX", link)
         .await?;
     recompute().await?;
@@ -645,7 +645,7 @@ async fn gmail_trash_and_an_early_undo_move_the_thread_out_of_and_back_to_the_in
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     use super::thread_archive::{RecordingEnqueuer, service_with_enqueuer};
-    use crate::domain::models::mailbox_action::MailboxAction;
+    use email_core::models::mailbox_action::MailboxAction;
 
     let enqueuer = RecordingEnqueuer::default();
     let service = service_with_enqueuer(pool.clone(), enqueuer.clone());
@@ -663,13 +663,13 @@ async fn gmail_trash_and_an_early_undo_move_the_thread_out_of_and_back_to_the_in
     };
     let state = async || -> anyhow::Result<(bool, Vec<String>)> {
         let visible = service
-            .email_repo
+            .email_repo()
             .thread_by_id(thread)
             .await?
             .unwrap()
             .inbox_visible;
         let labels = service
-            .email_repo
+            .email_repo()
             .labels_by_message_ids(&[message], Some(&owner))
             .await?;
         let mut labels: Vec<_> = labels[&message]
@@ -680,7 +680,7 @@ async fn gmail_trash_and_an_early_undo_move_the_thread_out_of_and_back_to_the_in
         Ok((visible, labels))
     };
     service
-        .email_repo
+        .email_repo()
         .insert_message_labels_batch(&[message], "INBOX", link)
         .await?;
     let mut tx = pool.begin().await?;

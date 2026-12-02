@@ -335,7 +335,7 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
             otel.status_description = tracing::field::Empty,
         );
         crate::trace_context::adopt(&span, lease.event.traceparent());
-        let attribution = agent_correlation::context::Attribution {
+        let attribution = agent_attribution::context::Attribution {
             correlation_id: lease.event.agent_correlation_id(),
             routine_id: lease.event.routine_id(),
             ..Default::default()
@@ -343,7 +343,7 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
         if lease.unfinished_claims >= UNFINISHED_CLAIM_LIMIT {
             return self.abandon_unfinished(&lease).instrument(span).await;
         }
-        agent_correlation::context::scope_attribution(
+        agent_attribution::context::scope_attribution(
             attribution,
             self.project_leased(&lease).instrument(span),
         )

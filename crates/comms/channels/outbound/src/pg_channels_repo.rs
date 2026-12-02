@@ -8,6 +8,7 @@ mod tests;
 mod access_requests;
 mod agent_dm;
 mod channel_agents;
+mod one_to_one_dms;
 
 use anyhow::Context;
 use channel_sender::ChannelSender;

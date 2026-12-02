@@ -19,7 +19,7 @@ struct FailingEmailPreviewService {
 impl EmailPreviewServiceReadOnly for FailingEmailPreviewService {
     async fn get_email_thread_previews(
         &self,
-        req: email::domain::models::GetEmailsRequest,
+        req: email_core::models::GetEmailsRequest,
     ) -> Result<PaginatedCursor<EnrichedEmailThreadPreview, Uuid, SimpleSortMethod, ()>, EmailErr>
     {
         assert!(req.crm_scope.is_some(), "the request carries the CRM scope");
@@ -64,7 +64,7 @@ async fn crm_domain_soup(make: MakeEmailErr) -> (Result<Vec<String>, SoupErr>, u
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
-                email::domain::models::PreviewViewStandardLabel::All,
+                email_core::models::PreviewViewStandardLabel::All,
             ),
             link_ids: vec![Uuid::from_u128(0x11)],
             soup_type: SoupType::UnExpanded,

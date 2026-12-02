@@ -18,6 +18,7 @@ use hosted_runtimes_core::ports::{
     Billing as _, BillingError, ChargeStatus, ItemCharge, StaticFleetAttachment,
 };
 use hosted_runtimes_core::service::{Clock, ComputerError, ComputerService, TeamComputerRelease};
+use hosted_runtimes_core::size::ComputerSize;
 
 /// How the next add goes wrong.
 #[derive(Debug, Clone, Copy)]
@@ -328,7 +329,6 @@ fn purchase_request(key: &str) -> PurchaseRequest {
         purchase_key: PurchaseKey::try_new(key.to_owned()).unwrap(),
         team_id: TEAM,
         created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
-        size: ComputerSize::Standard,
         name: None,
         extra_items: vec![],
     }

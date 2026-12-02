@@ -48,9 +48,19 @@ macro_rules! delegate_methods {
 }
 
 /// Creates sort vec to sort by sent_at (preferred) or updated_at (fallback)
-/// with entity_id as a tiebreaker. Items without a timestamp are pushed to the
-/// end. Sorts on the millisecond-resolution `*_millis` fields.
-/// `.toEpochMilli()` normalizes to milliseconds.
+/// with entity_id, then message_id, as tiebreakers. Items without a timestamp
+/// are pushed to the end. Sorts on the millisecond-resolution `*_millis`
+/// fields. `.toEpochMilli()` normalizes to milliseconds.
+///
+/// Several hits share one entity_id where an index holds one document per
+/// message (a channel's messages, an email thread's), so message_id keeps two
+/// of them in one millisecond apart: without it, a page that ends between
+/// them resumes after both. A hit without one is the only hit of its entity
+/// and sorts first, before the [`MISSING_HIT_ID`](search_cursor_types::MISSING_HIT_ID) a cursor sends for it, so
+/// the next page starts after it; `_last` would put it after that value and
+/// return it again. `_first` also keeps the term ordinal comparison: any
+/// other missing value compares every candidate's bytes, which cost mail
+/// searches on dev about 5 ms a page.
 pub(crate) fn updated_at_sort<'a>() -> Vec<SortType<'a>> {
     vec![
         SortType::ScriptSort(ScriptSort::new(
@@ -67,6 +77,11 @@ pub(crate) fn updated_at_sort<'a>() -> Vec<SortType<'a>> {
             SortOrder::Desc,
         )),
         SortType::Field(FieldSort::new("entity_id", SortOrder::Asc)),
+        SortType::Field(
+            FieldSort::new("message_id", SortOrder::Asc)
+                .unmapped_type("keyword")
+                .missing("_first"),
+        ),
     ]
 }
 

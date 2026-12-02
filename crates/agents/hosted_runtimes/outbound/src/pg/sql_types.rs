@@ -6,36 +6,6 @@ use hosted_runtimes_core::image_upgrade::ComputerUpgradeState as DomainComputerU
 use hosted_runtimes_core::image_upgrade::UpgradeState as DomainUpgradeState;
 use hosted_runtimes_core::lifecycle::TimerKind as DomainTimerKind;
 use hosted_runtimes_core::moves::MoveStage as DomainMoveStage;
-use hosted_runtimes_core::size::ComputerSize as DomainComputerSize;
-
-/// The `computer_size` Postgres enum, as [`DomainComputerSize`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
-#[sqlx(type_name = "computer_size", rename_all = "snake_case")]
-pub(crate) enum ComputerSize {
-    Standard,
-    Large,
-    Xl,
-}
-
-impl From<ComputerSize> for DomainComputerSize {
-    fn from(value: ComputerSize) -> Self {
-        match value {
-            ComputerSize::Standard => Self::Standard,
-            ComputerSize::Large => Self::Large,
-            ComputerSize::Xl => Self::Xl,
-        }
-    }
-}
-
-impl From<DomainComputerSize> for ComputerSize {
-    fn from(value: DomainComputerSize) -> Self {
-        match value {
-            DomainComputerSize::Standard => Self::Standard,
-            DomainComputerSize::Large => Self::Large,
-            DomainComputerSize::Xl => Self::Xl,
-        }
-    }
-}
 
 /// The `computer_timer_kind` Postgres enum, as [`DomainTimerKind`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]

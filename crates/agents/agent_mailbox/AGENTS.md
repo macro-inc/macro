@@ -13,7 +13,9 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `src/domain/service.rs`: creating the mailbox on first use, the agent's reads
   and sends, and release.
 - `src/domain/ports.rs`: `MailProvider` (one server-side key),
-  `AgentMailboxRepository`, `AgentDirectory`.
+  `AgentMailboxRepository`, `AgentDirectory`, `TeammatesRollout` (the
+  agent's creator's `enable-agent-teammates`, `outbound/rollout.rs`; off
+  answers `not_an_agent`, release is never gated).
 - `src/inbound/axum_router.rs`: agent routes (`/email/agent-mailbox`) and the
   internal release route (`DELETE /internal/agent-mailboxes/user/{agent}`).
 - `src/wire.rs`: route bodies and error codes.
@@ -21,9 +23,9 @@ port. Design: `docs/design/agent-mailboxes.md`.
 ## Scope
 
 - Owns: `agent_mailboxes`, `agent_mailbox_sends`, the provider adapter.
-- Not here: when an agent is removed → `crates/team_agents` (calls release
+- Not here: when an agent is removed → `crates/agents/team_agents` (calls release
   through authentication_service's `outbound/agent_mailboxes.rs`); the fake
-  provider → `crates/agent_mailbox_fake_vendor`.
+  provider → `crates/testing/agent_mailbox_fake_vendor`.
 
 ## Boundaries
 

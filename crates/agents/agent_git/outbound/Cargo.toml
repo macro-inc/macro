@@ -24,6 +24,7 @@ inbound = ["dep:macro_authorization", "dep:urlencoding", "agent_git_core/inbound
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_credentials = { workspace = true }
 agent_git_core = { workspace = true, default-features = false, features = ["outbound"] }
+chrono = { workspace = true }
 futures = { workspace = true }
 hex = { workspace = true }
 httparse = { workspace = true }
@@ -32,6 +33,7 @@ macro_tower_layers = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
 reqwest = { workspace = true, optional = true }
 rustix = { workspace = true }
+serde = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
 teams = { workspace = true, features = ["ports"] }
