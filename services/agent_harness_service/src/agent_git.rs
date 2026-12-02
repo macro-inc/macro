@@ -13,7 +13,7 @@ use std::sync::Arc;
 use agent_git::domain::models::{GitProcessLimits, RepoLimits};
 use agent_git::domain::service::{AgentGitAdapters, AgentGitServiceImpl};
 use agent_git::domain::template::WORKSPACE_TEMPLATE;
-use agent_git::inbound::http::{AgentGitRouterState, agent_git_router};
+use agent_git::inbound::http::{AgentGitRouterState, agent_git_router, clone_token_router};
 use agent_git::outbound::bare_repo_store::BareRepoStore;
 use agent_git::outbound::git_http_backend::{GIT_REQUEST_DEADLINE, GitHttpBackend};
 use agent_git::outbound::pg_repo_repository::PgRepoRepository;
@@ -88,11 +88,14 @@ where
         WORKSPACE_TEMPLATE,
     );
     let public_base_url = AgentGitServiceUrl::new()?.to_string();
-    let routes = agent_git_router(AgentGitRouterState::new(
+    let state = AgentGitRouterState::new(
         Arc::new(service),
         authorization,
         public_base_url.trim_end_matches('/').to_owned(),
-    ));
+    );
+    // The web app mints clone tokens; git's endpoints get no CORS.
+    let routes = agent_git_router(state.clone())
+        .merge(clone_token_router(state).layer(macro_cors::cors_layer()));
     // No compression layer: pack streams are already compressed.
     Ok(Router::new().nest(GATEWAY_PATH_PREFIX, routes).layer(
         TraceLayer::new_for_http()

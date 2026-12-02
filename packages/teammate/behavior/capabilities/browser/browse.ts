@@ -8,6 +8,7 @@
  * (`redaction`), wrapped as untrusted data.
  */
 import type { Page } from 'playwright-core';
+import { match, P } from 'ts-pattern';
 import type { Trace } from '../../agent/claude.ts';
 import {
   type ComputerOutcome,
@@ -15,6 +16,7 @@ import {
 } from '../../agent/computer.ts';
 import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
 import { type Driver, refusal } from './driver.ts';
+import { type BrowserEvent, eventLine } from './events.ts';
 
 /**
  * An element: by its `ref` from the latest snapshot (best), or by its role and
@@ -126,7 +128,7 @@ export type Seen = {
   readonly url: string;
   readonly title: string;
   /** Tabs opened or closed, downloads saved, dialogs shown, since the last step. */
-  readonly events: readonly string[];
+  readonly events: readonly BrowserEvent[];
   readonly dialog?: OpenDialog;
   /** The accessibility snapshot, cut at `mostSnapshot`. */
   readonly snapshot?: string;
@@ -247,12 +249,36 @@ export const maskSeen = (seen: Seen): Masked<Seen> => {
     count += masked.count;
     return masked.value;
   };
+  // Each event counts once, by the words its line shows (`eventLine`).
+  const maskEvent = (event: BrowserEvent): BrowserEvent =>
+    match(event)
+      // The browser names the dialog's type; the page can't put words in it.
+      .with({ name: 'computer.browser.dialog' }, (dialog) => dialog)
+      .with({ name: 'computer.browser.tab' }, (tab) => ({
+        ...tab,
+        url: mask(tab.url),
+      }))
+      .with(
+        { name: 'computer.browser.download', change: 'saved', path: P.string },
+        // The line shows the path, which holds the file's name: the name is
+        // masked too, but counted once.
+        (saved) => ({
+          ...saved,
+          path: mask(saved.path),
+          file: maskSecrets(saved.file).value,
+        })
+      )
+      .with({ name: 'computer.browser.download' }, (download) => ({
+        ...download,
+        file: mask(download.file),
+      }))
+      .exhaustive();
 
   const value: Seen = {
     ...seen,
     url: mask(seen.url),
     title: mask(seen.title),
-    events: seen.events.map(mask),
+    events: seen.events.map(maskEvent),
     ...(seen.snapshot === undefined ? {} : { snapshot: mask(seen.snapshot) }),
     ...(seen.text === undefined ? {} : { text: mask(seen.text) }),
     ...(seen.dialog === undefined
@@ -306,7 +332,9 @@ export const wrapped = ({
     : {
         tabs: seen.tabs.map((tab) => ({ ...tab, title: pageSays(tab.title) })),
       }),
-  ...(events.length === 0 ? {} : { events: untrusted(events.join('\n')) }),
+  ...(events.length === 0
+    ? {}
+    : { events: untrusted(events.map(eventLine).join('\n')) }),
 });
 
 /**

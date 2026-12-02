@@ -878,6 +878,21 @@ async fn an_agent_whose_computer_waits_on_nothing_runs_once_the_computer_is_up()
 }
 
 #[tokio::test]
+async fn an_agent_whose_creator_lost_the_rollout_is_not_reported_online() {
+    let (service, journal, flags) = service_with_flags(true, FakeComputers::default());
+    let created = service.create(receipt(), request()).await.unwrap();
+    flags.set(false);
+
+    let reported = service.agent_online(agent_receipt(&created.user_id)).await;
+
+    assert!(matches!(reported, Err(TeamAgentError::NotEnabled)));
+    assert!(service.notices.0.lock().unwrap().is_empty());
+    let entries = journal.entries();
+    assert!(!entries.contains(&"computer.agent_online".to_owned()));
+    assert!(!entries.contains(&"agent.mark_online".to_owned()));
+}
+
+#[tokio::test]
 async fn only_the_first_online_report_tells_the_inviter() {
     let (service, journal) = service(true, FakeComputers::default());
     let created = service.create(receipt(), request()).await.unwrap();

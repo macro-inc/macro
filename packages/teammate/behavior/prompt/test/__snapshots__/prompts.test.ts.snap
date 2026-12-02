@@ -102,6 +102,18 @@ This run is for deciding and short actions. Anything longer, hand to yourself wi
 Before finishing, update \`state/memory/shared/notes.md\`: what you did, what you're waiting on. Don't commit by hand: what you changed is committed when this run ends."
 `;
 
+exports[`wake requests: late scheduled wake 1`] = `
+"This schedule fired late. It was due at 2026-11-09T11:40:00Z, and it is 2026-11-09T15:00:00Z now: 3h20m late, most likely because your computer was asleep. Whatever it was for may have passed. Say plainly that it is late and by how much to whoever it concerns, and don't act as if it were on time.
+
+Call the dentist back."
+`;
+
+exports[`wake requests: late line to the owner 1`] = `
+"(Late: this was due at 2026-11-09T11:40:00Z, 3h20m ago.)
+
+The twilio thing."
+`;
+
 exports[`wake requests: task, no report 1`] = `
 "You handed yourself this task earlier, to do in a run of its own. Do it now.
 

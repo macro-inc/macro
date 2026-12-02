@@ -548,14 +548,21 @@ describe('a field that searches channel messages only', () => {
     ]);
   });
 
-  it('searches only channels, and nothing once an operator leaves them out', () => {
-    const indexes = (text: string) =>
-      searchOperatorIndexes(searchQueryParts(text, [], CHANNELS).read);
-    expect(indexes('launch')).toEqual(['channels']);
-    expect(indexes('type:channel from:me')).toEqual(['channels']);
-    expect(indexes('status:completed launch')).toEqual([]);
-    expect(indexes('type:doc')).toEqual([]);
-    expect(indexes('tag:finance')).toEqual([]);
+  it('searches only channels, reading an operator it can’t apply as a word', () => {
+    const parts = (text: string) => searchQueryParts(text, [], CHANNELS).read;
+    expect(searchOperatorIndexes(parts('launch'))).toEqual(['channels']);
+    expect(searchOperatorIndexes(parts('type:channel from:me'))).toEqual([
+      'channels',
+    ]);
+    for (const text of ['status:completed launch', 'type:doc', 'tag:finance']) {
+      expect(searchOperatorIndexes(parts(text))).toEqual(['channels']);
+      expect(parts(text).groups).toEqual([]);
+      expect(drawn(text, CHANNELS)).toEqual([]);
+    }
+    expect(drawn('type:channel from:me status:done', CHANNELS)).toEqual([
+      'type:channel',
+      'from:me',
+    ]);
   });
 
   it('draws a person by address and a bare name as the Search view does', () => {
