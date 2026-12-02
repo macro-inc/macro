@@ -9,7 +9,7 @@
  */
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { type Tab, withTab } from '@macro-inc/muppet/utilities/browser';
-import { type Page, chromium as playwright } from 'playwright-core';
+import type { Page } from 'playwright-core';
 import { waitForBrowser } from '../../context/desktop-ready.ts';
 import type { Base } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
@@ -84,7 +84,10 @@ export const connectTo = async ({
   readonly endpoint: string;
   readonly targetId: string;
 }): Promise<Attached> => {
-  const browser = await playwright.connectOverCDP(endpoint);
+  // Loaded on first use: Playwright takes a quarter second to import, and
+  // the agent's process and every script process load this module.
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.connectOverCDP(endpoint);
   const close = () => browser.close();
   let dialog = false;
   const leave = () => {

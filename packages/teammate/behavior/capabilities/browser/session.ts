@@ -8,14 +8,12 @@
  * and takes its snapshot. Only `context.ts` uses it.
  */
 import { mkdir, rename, writeFile } from 'node:fs/promises';
-import {
-  type Browser,
-  type BrowserContext,
-  type Dialog,
-  errors,
-  type Locator,
-  type Page,
-  chromium as playwright,
+import type {
+  Browser,
+  BrowserContext,
+  Dialog,
+  Locator,
+  Page,
 } from 'playwright-core';
 import { z } from 'zod';
 import { maskSecrets } from '../../redaction/index.ts';
@@ -114,7 +112,8 @@ const fastWaitMs = 500;
 const scrollShare = 0.8;
 
 /** A wait that may run out: the loop goes on with the page as it is. Anything else is an error. */
-const unlessTimedOut = (error: unknown): void => {
+const unlessTimedOut = async (error: unknown): Promise<void> => {
+  const { errors } = await import('playwright-core');
   if (!(error instanceof errors.TimeoutError)) throw error;
 };
 
@@ -205,7 +204,10 @@ export const browserSession = ({
   };
 
   const connect = async (): Promise<Live> => {
-    const browser = await playwright
+    // Loaded on first use: Playwright takes a quarter second to import, and
+    // the agent's process and every script process load this module.
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium
       .connectOverCDP(endpoint)
       .catch((error: unknown) => {
         throw unreachable(error);

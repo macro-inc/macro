@@ -4,7 +4,7 @@
  * the page's callback, and see what the page did after. Reads no page text
  * beyond the title, and never clicks or types into the widget.
  */
-import { chromium } from 'playwright-core';
+import type { chromium } from 'playwright-core';
 import { waitForBrowser } from '../../context/desktop-ready.ts';
 import type { Challenge, PageFacts, Widget } from './detect.ts';
 import {
@@ -42,13 +42,19 @@ export type Page = Awaited<
   ReturnType<Awaited<ReturnType<typeof chromium.connectOverCDP>>['newPage']>
 >;
 
+/** Playwright, loaded on first use: it takes a quarter second to import, on every process that loads this module. */
+const connect = async (endpoint: string) => {
+  const playwright = await import('playwright-core');
+  return playwright.chromium.connectOverCDP(endpoint);
+};
+
 /** Runs `use` on the newest tab of the browser at `endpoint`, then disconnects. */
 export const withCurrentPage = async <Value>(
   endpoint: string,
   use: (page: Page) => Promise<Value>
 ): Promise<Value> => {
   await waitForBrowser(endpoint);
-  const browser = await chromium.connectOverCDP(endpoint);
+  const browser = await connect(endpoint);
   try {
     const [context] = browser.contexts();
     if (context === undefined) throw new Error('the browser has no window');
@@ -82,7 +88,7 @@ export const withTargetPage = async <Value>(
   use: (page: Page) => Promise<Value>
 ): Promise<Value | undefined> => {
   await waitForBrowser(endpoint);
-  const browser = await chromium.connectOverCDP(endpoint);
+  const browser = await connect(endpoint);
   try {
     for (const context of browser.contexts())
       for (const page of context.pages())
