@@ -348,6 +348,15 @@ export type SplitManager = {
   readonly contentNavigationVersion: Accessor<number>;
   /** Find the view owning this content without activating it. */
   findOpenView: (content: SplitContent) => OpenView | undefined;
+  /**
+   * The split that already shows this content, by its claim, outside
+   * `exclude`: a hosted detail too, which `findOpenView` can't tell from its
+   * host view, or a preview inside a split.
+   */
+  paneShowing: (
+    content: SplitContent,
+    exclude?: SplitId
+  ) => SplitHandle | undefined;
   /** Register live inline views; call the returned function when the host is disposed. */
   registerOpenViews: (source: () => readonly ContentInstance[]) => () => void;
   readonly splits: Accessor<ReadonlyArray<SplitState>>;
@@ -697,6 +706,19 @@ export function createSplitLayout(
     if (!view.activate) return;
     view.activate();
     if (!isTouchDevice()) returnFocusAfterOpen();
+  }
+
+  function paneShowing(
+    content: SplitContent,
+    exclude?: SplitId
+  ): SplitHandle | undefined {
+    const claim = claimOf(router.routes, toLocation(content).route);
+    if (!claim) return;
+    const holder = router.claims.holderOf(
+      claim,
+      exclude ? paneOf(exclude) : undefined
+    );
+    return holder?.pane ? getSplit(splitOf(holder.pane)) : undefined;
   }
 
   /** Resolve an entity to its owning view, regardless of how that view renders it. */
@@ -1743,6 +1765,14 @@ export function createSplitLayout(
     afterNavigation(result, (outcome) => {
       const applied = outcome.status !== 'cancelled';
       if (applied) options.onApplied?.();
+      // The router brought up a pane already showing the destination, which
+      // takes the keyboard as `bringForward` gives it.
+      if (
+        outcome.status === 'activated' &&
+        options.activate !== false &&
+        !isTouchDevice()
+      )
+        returnFocusAfterOpen();
     });
   }
 
@@ -2009,6 +2039,7 @@ export function createSplitLayout(
     /** A split's state, whether open or parked. */
     splitState: findSplitById,
     findOpenView,
+    paneShowing,
     registerOpenViews: contentInstances.register,
     activeSplitId: () => state.activeSplitId,
     activeSplit,
