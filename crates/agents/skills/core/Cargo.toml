@@ -27,7 +27,6 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
-ai_toolset = { workspace = true }
 async-trait = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }

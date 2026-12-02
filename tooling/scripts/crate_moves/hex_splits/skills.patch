@@ -1,5 +1,5 @@
 diff --git a/crates/agents/skills/core/Cargo.toml b/crates/agents/skills/core/Cargo.toml
-index 8d31206168e..2488a8eabde 100644
+index 8d31206168e..cd90ede1721 100644
 --- a/crates/agents/skills/core/Cargo.toml
 +++ b/crates/agents/skills/core/Cargo.toml
 @@ -7,6 +7,8 @@ version = "0.1.0"
@@ -20,6 +20,14 @@ index 8d31206168e..2488a8eabde 100644
  futures = { workspace = true }
  macro_user_id = { workspace = true }
  system_skills = { workspace = true }
+@@ -25,7 +27,6 @@ tracing = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+-ai_toolset = { workspace = true }
+ async-trait = { workspace = true }
+ rootcause = { workspace = true }
+ serde_json = { workspace = true }
 diff --git a/crates/agents/skills/core/src/model.rs b/crates/agents/skills/core/src/model.rs
 index 571520ea869..dda3ff64d10 100644
 --- a/crates/agents/skills/core/src/model.rs
