@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO comms_channel_participants (channel_id, role, user_id)\n            SELECT $1, 'member'::comms_participant_role, user_id\n            FROM team_user\n            WHERE team_id = ANY($2)\n            ON CONFLICT (channel_id, user_id) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2f1805cd5eee0d0161e829802a867c8ddf5bda553ae180f49a2acf885e658445"
+}

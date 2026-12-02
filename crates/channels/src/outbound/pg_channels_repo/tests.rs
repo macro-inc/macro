@@ -1,7 +1,7 @@
 use crate::domain::models::{
     AttachmentEntityReference, BotId, BotSenderProfile, ChannelType, ChannelWithParticipants,
     CreateChannelRequest, CreateEntityMentionOptions, GetChannelsParams, GetChannelsRequest,
-    GetThreadReplyRowsRequest, ParticipantRole, PatchChannelRequest,
+    GetThreadReplyRowsRequest, ParticipantRole, PatchChannelRequest, TeamChannelJoins,
 };
 use crate::domain::ports::{ChannelListRepo, ChannelRepo};
 use crate::outbound::pg_channels_repo::PgChannelsRepo;
@@ -1380,12 +1380,16 @@ async fn auto_join_is_enabled_team_scoped_and_idempotent(pool: Pool<Postgres>) {
     let repo = repo(pool.clone());
     let user_id = macro_user_id(NON_MEMBER);
 
-    let mut joined = repo.auto_join_by_team_id(&TEAM_A, &user_id).await.unwrap();
+    let mut joined = repo
+        .auto_join_by_team_id(&TEAM_A, &user_id)
+        .await
+        .unwrap()
+        .team_channel_ids;
     joined.sort();
     let joined_again = repo.auto_join_by_team_id(&TEAM_A, &user_id).await.unwrap();
 
     assert_eq!(joined, vec![TEAM_A_AUTO_ACTIVE, TEAM_A_AUTO_LEFT]);
-    assert!(joined_again.is_empty());
+    assert_eq!(joined_again, TeamChannelJoins::default());
 
     let channel_ids = sqlx::query_scalar!(
         r#"
@@ -1440,7 +1444,7 @@ async fn auto_join_reactivates_left_members_without_changing_active_memberships(
     .unwrap();
 
     let changed = repo.auto_join_by_team_id(&TEAM_A, &user_id).await.unwrap();
-    assert_eq!(changed, vec![TEAM_A_AUTO_LEFT]);
+    assert_eq!(changed.team_channel_ids, vec![TEAM_A_AUTO_LEFT]);
 
     let active_after = sqlx::query!(
         r#"

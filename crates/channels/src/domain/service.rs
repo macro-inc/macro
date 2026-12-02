@@ -27,6 +27,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 mod access_requests;
+mod connected_teams;
 mod import;
 
 #[cfg(test)]
@@ -1302,18 +1303,37 @@ where
         ChannelServiceImpl::create_channel_on_behalf(self, owner, actor, req).await
     }
 
-    #[tracing::instrument(err, skip(self, user_id))]
+    async fn create_connected_teams_channel(
+        &self,
+        owner: MacroUserIdStr<'static>,
+        req: crate::domain::models::CreateConnectedTeamsChannelRequest,
+    ) -> Result<crate::domain::models::CreateChannelResponse, ChannelMutationErr> {
+        self.create_connected_teams_channel_record(owner, req).await
+    }
+
+    #[tracing::instrument(
+        err,
+        skip(self, user_id),
+        fields(team_channels = tracing::field::Empty, connected_channels = tracing::field::Empty)
+    )]
     async fn auto_join_by_team_id(
         &self,
         team_id: &Uuid,
         user_id: &MacroUserIdStr<'_>,
     ) -> Result<(), ChannelMutationErr> {
-        let channel_ids = self
+        let joins = self
             .repo
             .auto_join_by_team_id(team_id, user_id)
             .await
             .map_err(|e| ChannelMutationErr::Repo(e.into()))?;
-        for channel_id in channel_ids {
+        let span = tracing::Span::current();
+        span.record("team_channels", joins.team_channel_ids.len());
+        span.record("connected_channels", joins.connected_channel_ids.len());
+
+        // Only the team's own channels tell contacts who the joiner now
+        // shares a channel with; a connected channel's other teams are not
+        // people the joiner chose to talk to.
+        for channel_id in joins.team_channel_ids {
             self.dispatch_members_auto_joined(channel_id, vec![user_id.clone().into_owned()])
                 .await;
         }
