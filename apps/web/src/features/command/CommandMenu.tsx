@@ -446,6 +446,8 @@ function CommandSearchMenu(
 ) {
   const [commandMenuRef, setCommandMenuRef] = createSignal<HTMLDivElement>();
   let searchInput: HTMLTextAreaElement | undefined;
+  /** The last category interaction began with a pointer, not a key. */
+  let categoryPointer = false;
 
   const analytics = useAnalytics();
   const categories = () => CATEGORIES;
@@ -965,13 +967,30 @@ function CommandSearchMenu(
           <Show
             when={isEntityActionMode()}
             fallback={
-              <Tabs
-                aria-label="Result categories"
-                size="sm"
-                options={categoryTabs()}
-                value={categoryFilter()}
-                onChange={CommandState.setCategoryFilter}
-              />
+              // The categories are radios: a click focuses the one clicked,
+              // picked already or not, so a pointer's clicks hand focus back
+              // to the field and typing goes on there. Arrow keys on a focused
+              // category keep moving between categories.
+              <div
+                class="contents"
+                onPointerDown={() => {
+                  categoryPointer = true;
+                }}
+                onKeyDown={() => {
+                  categoryPointer = false;
+                }}
+                onClick={() => {
+                  if (categoryPointer) searchInput?.focus();
+                }}
+              >
+                <Tabs
+                  aria-label="Result categories"
+                  size="sm"
+                  options={categoryTabs()}
+                  value={categoryFilter()}
+                  onChange={CommandState.setCategoryFilter}
+                />
+              </div>
             }
           >
             <EntityActionPreview

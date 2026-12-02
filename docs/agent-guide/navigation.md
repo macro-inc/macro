@@ -1837,7 +1837,9 @@ the top hit. The top hit is selected only when its names hold every typed word
 any text with a search operator (`type:task`, `from:me`, `type:doc frogs`), leave
 **Search for** selected, so Enter searches. `#launch` lists channels named like
 `launch`, from All or Channels. Also exposes commands: `Create`, `Change theme`,
-`MCP setup`. Keys: Tab cycles category, Esc closes; the menu opens on All again,
+`MCP setup`. Keys: Tab cycles category, Esc closes; clicking a category, the
+selected one too, leaves focus in the field, so typing goes on there (arrow
+keys on a focused category still move between categories); the menu opens on All again,
 except that a category shortcut opens it on its category. Enter and Shift+Enter
 never add a line break to the field, rows or not. The category strip and
 footer have transparent backgrounds.
