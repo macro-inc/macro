@@ -49,6 +49,38 @@ const mountedCards = (page: Page) =>
       cards.map((element) => element.getAttribute('data-feed-card'))
     );
 const seen = (page: Page) => page.evaluate(() => window.__inboxSeen);
+function rail(page: Page, rowId: string) {
+  return page.locator(`[data-feed-rail="${rowId}"]`);
+}
+/** Each notification a mounted message marked read. */
+const notificationsRead = (page: Page) =>
+  page.evaluate(() => window.__notificationsRead);
+/**
+ * What the page asked a service to change. Lookups that are sent as a POST (a
+ * GraphQL query, people's names and pictures) change nothing and are left out.
+ */
+const writes = async (page: Page) => {
+  const all = await page.evaluate(() => window.__fixtureWrites);
+  return all.filter(
+    (write) =>
+      !write.includes('"query":"query ') &&
+      !/\/auth\/user\/(profile_pictures|get_names_with_email) /.test(write)
+  );
+};
+/** Scroll the feed until a row's card is mounted, then bring it into view. */
+async function reach(page: Page, rowId: string) {
+  const target = card(page, rowId);
+  await expect(async () => {
+    if ((await target.count()) === 0) {
+      await feed(page).evaluate((element) => {
+        element.scrollTop += 300;
+      });
+    }
+    await expect(target).toHaveCount(1, { timeout: 250 });
+  }).toPass();
+  await target.scrollIntoViewIfNeeded();
+  return target;
+}
 
 test.describe('desktop', () => {
   // Wider than the feed's column, so its margins show.
@@ -82,10 +114,12 @@ test.describe('desktop', () => {
     await expect
       .poll(async () => (await mountedCards(page)).slice(0, 3))
       .toEqual(['dm-stack', 'dm-ana', 'dm-leo']);
-    // A stack is one card with both of its messages, oldest first.
+    // A stack is one card with both of its messages as the channel shows
+    // them, oldest first, and no text copy of them.
     await expect(
-      card(page, 'dm-stack').locator('[data-feed-message]')
+      card(page, 'dm-stack').locator('[data-feed-thread]')
     ).toHaveText([/Second of two/, /First of two/]);
+    await expect(page.locator('[data-feed-message]')).toHaveCount(0);
     await expect(card(page, 'dm-stack')).toContainText(
       'Message · 2 notifications'
     );
@@ -97,6 +131,19 @@ test.describe('desktop', () => {
     expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(2);
     // 76.8rem at most, less its gutters.
     expect(box.width).toBeLessThanOrEqual(1229 - 48);
+    // The row's actions are on a rail outside the card, on its right.
+    const railBox = await rail(page, 'dm-stack').boundingBox();
+    if (!railBox) throw new Error('The first card has no rail');
+    expect(railBox.x).toBeGreaterThanOrEqual(box.x + box.width);
+    expect(railBox.x + railBox.width).toBeLessThanOrEqual(width);
+    await expect(rail(page, 'dm-stack').getByRole('button')).toHaveCount(3);
+    // The card has no X and no row of buttons under its content.
+    await expect(
+      card(page, 'dm-stack').getByRole('button', { name: 'Mark done' })
+    ).toHaveCount(0);
+    await expect(
+      card(page, 'dm-stack').locator('[data-slot="card-footer"]')
+    ).toHaveCount(0);
 
     // Twelve rows are listed; the cards far below aren't mounted, so neither
     // are their reply boxes.
@@ -107,6 +154,8 @@ test.describe('desktop', () => {
 
     // Mounting a card reads nothing.
     expect(await seen(page)).toEqual([]);
+    expect(await notificationsRead(page)).toEqual([]);
+    expect(await writes(page)).toEqual([]);
     await screenshot(page, 'feed-desktop');
   });
 
@@ -153,14 +202,13 @@ test.describe('desktop', () => {
     await expect(page.getByRole('radio', { name: 'Unread' })).toBeChecked();
   });
 
-  test('a card’s X marks its row done, and the card leaves with the row', async ({
+  test('a rail’s Mark done marks its row done, and the card leaves with the row', async ({
     page,
   }) => {
     await openFeed(page);
 
-    await card(page, 'dm-ana')
+    await rail(page, 'dm-ana')
       .getByRole('button', { name: 'Mark done' })
-      .first()
       .click();
 
     await expect(card(page, 'dm-ana')).toHaveCount(0);
@@ -181,7 +229,7 @@ test.describe('desktop', () => {
     await page.keyboard.press('ArrowDown');
     await expect.poll(() => focusedCard(page)).toEqual(['dm-stack']);
 
-    await card(page, 'dm-leo').locator('[data-feed-message]').click();
+    await card(page, 'dm-leo').getByText('Hello from Leo').click();
     await expect(card(page, 'dm-leo')).toHaveAttribute('aria-current', 'true');
     expect(await seen(page)).toEqual(['dm-leo']);
 
@@ -196,23 +244,20 @@ test.describe('desktop', () => {
     page,
   }) => {
     await openFeed(page);
-    await feed(page).evaluate((element) => {
-      element.scrollTop = element.scrollHeight;
-    });
 
-    const request = card(page, 'access-request');
+    const request = await reach(page, 'access-request');
     await expect(request).toBeVisible();
     await expect(
       request.getByRole('button', { name: 'Approve' })
     ).toBeVisible();
     await expect(request.getByRole('button', { name: 'Deny' })).toBeVisible();
+    // Its answers are the card's footer; what it says stays text.
+    await expect(
+      request.locator('[data-slot="card-footer"]').getByRole('button')
+    ).toHaveText(['Approve', 'Deny']);
+    await expect(request.locator('[data-feed-message]')).toHaveCount(1);
     // Nothing to reply to.
     await expect(request.locator('[data-feed-reply]')).toHaveCount(0);
-
-    // A thread's replies are answered in the thread.
-    await expect(
-      card(page, 'thread-support').getByText('Reply in thread')
-    ).toBeVisible();
     await screenshot(page, 'feed-kinds');
   });
 
@@ -220,11 +265,8 @@ test.describe('desktop', () => {
     page,
   }) => {
     await openFeed(page, '&project');
-    await feed(page).evaluate((element) => {
-      element.scrollTop = element.scrollHeight;
-    });
 
-    const project = card(page, 'project-comment');
+    const project = await reach(page, 'project-comment');
     await project.locator('[data-feed-message]').first().click();
     await expect(project).toHaveAttribute('aria-current', 'true');
     await expect(project.locator('[data-feed-embed]')).toBeVisible();
@@ -232,6 +274,303 @@ test.describe('desktop', () => {
     await expect(page.locator('[data-feed-embed]')).toHaveCount(1);
     expect(await seen(page)).toEqual(['project-comment']);
     await screenshot(page, 'feed-embed');
+  });
+
+  test('the rail’s More menu copies the link, opens a new split, mutes, and marks a read email unread', async ({
+    page,
+  }) => {
+    await openFeed(page);
+    const launch = await reach(page, 'channel-launch');
+
+    await rail(page, 'channel-launch')
+      .getByRole('button', { name: 'More actions' })
+      .click();
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitem')).toHaveText([
+      'Copy Link',
+      'Open in new split',
+      'Mute notifications',
+    ]);
+    await screenshot(page, 'feed-more-menu');
+
+    // Copy Link stays open and says so with its check.
+    await menu.getByRole('menuitem', { name: 'Copy Link' }).click();
+    await expect(menu.locator('[data-copy-feedback]')).toBeVisible();
+    expect(await page.evaluate(() => window.__inboxCopied)).toEqual([
+      'channel:launch',
+    ]);
+
+    // The app's shared mute menu, as a submenu.
+    await menu.getByRole('menuitem', { name: 'Mute notifications' }).hover();
+    await expect(page.locator('[data-mute-option="mute"]')).toBeVisible();
+    await expect(page.locator('[data-mute-option="custom"]')).toBeVisible();
+
+    await menu.getByRole('menuitem', { name: 'Open in new split' }).click();
+    await expect(menu).toHaveCount(0);
+    expect(await page.evaluate(() => window.__inboxOpened)).toEqual([
+      'channel-launch',
+    ]);
+    // Opening a row marks it seen, as its rail's Open does; the menu's other
+    // items read nothing.
+    expect(await seen(page)).toEqual(['channel-launch']);
+    await expect(launch).toHaveAttribute('aria-current', 'false');
+
+    // Mark Unread shows only where the app's action applies: a read email.
+    await reach(page, 'email-visit');
+    await rail(page, 'email-visit')
+      .getByRole('button', { name: 'More actions' })
+      .click();
+    await page.getByRole('menuitem', { name: 'Mark Unread' }).click();
+    expect(await page.evaluate(() => window.__inboxMarkedUnread)).toEqual([
+      'office-visit',
+    ]);
+  });
+
+  test('a conversation’s card shows its messages as the channel does, and answers a thread in place', async ({
+    page,
+  }) => {
+    await openFeed(page);
+    const launch = await reach(page, 'channel-launch');
+
+    // One message per top-level message, oldest first, each with what the
+    // channel shows on it: reactions and its thread's replies.
+    await expect(launch.locator('[data-feed-thread]')).toHaveText([
+      /The vault covers billing too/,
+      /This is the plan, yes/,
+    ]);
+    const mara = launch.locator('[data-feed-thread="channel-launch-2"]');
+    await expect(mara).toContainText('Does that include the invoice export?');
+    await expect(mara).toContainText('Yes, exports sit behind the same vault');
+    await expect(mara.getByRole('button', { name: /👍/ })).toContainText('2');
+    // The channel input for a new message stays under the messages.
+    await expect(launch.locator('[data-feed-reply]')).toContainText(
+      'Reply to #launch'
+    );
+    expect(await seen(page)).toEqual([]);
+
+    // Hovering a message brings up the channel's own action menu. A message
+    // answers the pointer only once the feed has stopped scrolling under it,
+    // so the pointer leaves and comes back until it does.
+    await expect(async () => {
+      await page.mouse.move(5, 300);
+      await mara.getByText('The vault covers billing too').hover();
+      await expect(mara.getByRole('button', { name: 'React 👍' })).toBeVisible({
+        timeout: 1_000,
+      });
+    }).toPass();
+    await expect(mara.getByRole('button', { name: 'Copy Link' })).toBeVisible();
+    await screenshot(page, 'feed-conversation');
+
+    // Reply from that menu answers in the thread, in the thread's own input.
+    await mara.getByRole('button', { name: 'Reply' }).first().click();
+    const reply = mara.locator('[data-reply-input] [contenteditable="true"]');
+    await expect(reply).toBeFocused();
+    // The reader is at work in the card: its row is shown, and so seen.
+    await expect(launch).toHaveAttribute('aria-current', 'true');
+    expect(await seen(page)).toEqual(['channel-launch']);
+    await page.keyboard.type('Thursday works');
+    await expect(reply).toHaveText('Thursday works');
+    await screenshot(page, 'feed-thread-reply');
+
+    // Esc closes the thread's input, and the feed takes the keyboard back.
+    await page.keyboard.press('Escape');
+    await expect(mara.locator('[data-reply-input]')).toHaveCount(0);
+    await expect(feed(page)).toBeFocused();
+
+    // A thread's row shows the thread from its first message.
+    const support = await reach(page, 'thread-support');
+    await expect(support.locator('[data-feed-thread]')).toHaveText([
+      /Questions about the team plan.*Can I keep the same workspace/s,
+    ]);
+    await expect(support.locator('[data-feed-reply]')).toContainText(
+      'Reply to #support'
+    );
+  });
+
+  test('an email’s card shows its thread, unread until the reader works in it', async ({
+    page,
+  }) => {
+    await openFeed(page);
+    const email = await reach(page, 'email-visit');
+    const thread = email.locator('[data-feed-email]');
+
+    // The thread view's own list: the first message and the one before the
+    // last collapsed around the hidden ones, the latest open.
+    await expect(thread.getByText('Show 2 hidden messages')).toBeVisible();
+    await expect(
+      thread.getByText('I am in town the week of the 16th')
+    ).toBeVisible();
+    await expect(
+      thread.getByText('Circling back one more time.')
+    ).toBeVisible();
+    await expect(
+      thread.getByRole('button', { name: /^Reply all/ }).first()
+    ).toBeVisible();
+    // The reply being written is in the thread's own composer.
+    const draft = thread.locator('[contenteditable="true"]').first();
+    await expect(draft).toContainText('Happy to hop on a quick call');
+    // The card's header names the thread: the view's subject is left out.
+    await expect(email.getByText('Office visit')).toHaveCount(1);
+    await expect(email.locator('[data-feed-reply]')).toHaveCount(0);
+    await expect(email.locator('[data-feed-message]')).toHaveCount(0);
+
+    // In view, nothing is read: not the row, not the mailbox.
+    expect(await seen(page)).toEqual([]);
+    expect(await writes(page)).toEqual([]);
+    await screenshot(page, 'feed-email');
+
+    // Opening the hidden messages is the reader at work in the card.
+    await thread.getByText('Show 2 hidden messages').click();
+    await expect(thread.getByText('Following up on my note')).toBeVisible();
+    await expect(email).toHaveAttribute('aria-current', 'true');
+    expect(await seen(page)).toEqual(['email-visit']);
+    // The thread is read as opening it reads it, and no preview is mounted.
+    await expect
+      .poll(async () => (await writes(page)).join('\n'))
+      .toContain('MarkEmailThreadSeen');
+    await expect(page.locator('[data-feed-embed]')).toHaveCount(0);
+
+    // Esc from the reply returns the keyboard to the feed.
+    await draft.click();
+    await expect(draft).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(feed(page)).toBeFocused();
+  });
+
+  test('a comment’s card shows its thread to answer, and its document once the row is shown', async ({
+    page,
+  }) => {
+    await openFeed(page);
+    const comment = await reach(page, 'doc-comment');
+    const thread = comment.locator('[data-feed-comment-thread]');
+
+    // The document's own comment thread, with its reply input open.
+    await expect(thread).toHaveCount(1);
+    await expect(thread).toContainText('Do we want a day between the two');
+    const reply = thread.locator('[contenteditable="true"]');
+    await expect(reply).toBeVisible();
+    await expect(thread).toContainText('Send a reply');
+    await expect(comment.locator('[data-feed-message]')).toHaveCount(0);
+    // The document itself is not mounted, and the visible comment is unread.
+    await expect(page.locator('[data-feed-embed]')).toHaveCount(0);
+    expect(await seen(page)).toEqual([]);
+    expect(await notificationsRead(page)).toEqual([]);
+    expect(await writes(page)).toEqual([]);
+
+    // Answering marks the row seen without showing it: no document mounts
+    // under the reply being written.
+    await reply.click();
+    await expect(reply).toBeFocused();
+    await page.keyboard.type('A day sounds right');
+    expect(await seen(page)).toEqual(['doc-comment']);
+    await expect(comment).toHaveAttribute('aria-current', 'false');
+    await expect(page.locator('[data-feed-embed]')).toHaveCount(0);
+    expect(await notificationsRead(page)).toEqual([]);
+    await screenshot(page, 'feed-comment');
+
+    // Pressing the card shows the row: the document, at its comment, embeds
+    // under the thread, and reads as the opened document does.
+    await comment.getByText('Launch plan').first().click();
+    await expect(comment).toHaveAttribute('aria-current', 'true');
+    const embed = comment.locator('[data-feed-embed]');
+    await expect(embed.getByText('Rollout')).toBeVisible();
+    await expect(embed.locator('[data-comment-thread]')).toContainText(
+      'Do we want a day between the two'
+    );
+    await expect(page.locator('[data-feed-embed]')).toHaveCount(1);
+    await expect.poll(() => notificationsRead(page)).toContain('doc-comment-1');
+    await expect
+      .poll(async () => (await writes(page)).join('\n'))
+      .toContain('MARK_SEEN');
+    await screenshot(page, 'feed-comment-shown');
+  });
+
+  test('mounting every card and scrolling through the feed marks nothing seen or read', async ({
+    page,
+  }) => {
+    await openFeed(page);
+    const mounted = new Set(await mountedCards(page));
+
+    // Down through every card, then back up: each is mounted and in view.
+    const scrollBy = async (step: number) => {
+      const moved = await feed(page).evaluate((element, by) => {
+        const before = element.scrollTop;
+        element.scrollTop += by;
+        return element.scrollTop !== before;
+      }, step);
+      // What a card embeds mounts and settles before the next step.
+      await expect(page.locator('[data-feed-card]').first()).toBeVisible();
+      for (const id of await mountedCards(page)) {
+        if (id) mounted.add(id);
+      }
+      return moved;
+    };
+    while (await scrollBy(350)) {
+      // Each step keeps the cards it reaches in view for a moment.
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+          )
+      );
+    }
+    await expect(card(page, 'access-request')).toBeVisible();
+    await expect(card(page, 'doc-comment')).toContainText(
+      'Do we want a day between the two'
+    );
+    while (await scrollBy(-350)) {
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+          )
+      );
+    }
+    await expect(card(page, 'dm-stack')).toBeVisible();
+
+    // Every kind of card was mounted on the way: conversations, a thread,
+    // an email, a comment and a request.
+    for (const id of [
+      'dm-stack',
+      'dm-vic',
+      'channel-launch',
+      'thread-support',
+      'email-visit',
+      'doc-comment',
+      'access-request',
+    ]) {
+      expect(mounted).toContain(id);
+    }
+
+    // No row was marked seen, no message marked its notifications read, and
+    // no service was asked to change anything: no channel, email thread or
+    // document read.
+    expect(await seen(page)).toEqual([]);
+    expect(await notificationsRead(page)).toEqual([]);
+    expect(await writes(page)).toEqual([]);
+    await expect(
+      page.locator('[data-feed-card][aria-current="true"]')
+    ).toHaveCount(0);
+  });
+
+  test('the feed in the dark theme', async ({ page }) => {
+    await openFeed(page, '&dark');
+
+    await expect(card(page, 'dm-stack')).toBeVisible();
+    await screenshot(page, 'feed-dark');
+    const launch = await reach(page, 'channel-launch');
+    await expect(async () => {
+      await page.mouse.move(5, 300);
+      await launch.getByText('The vault covers billing too').hover();
+      await expect(
+        launch.getByRole('button', { name: 'React 👍' })
+      ).toBeVisible({ timeout: 1_000 });
+    }).toPass();
+    await screenshot(page, 'feed-dark-conversation');
+    await reach(page, 'email-visit');
+    await screenshot(page, 'feed-dark-email');
+    await reach(page, 'doc-comment');
+    await screenshot(page, 'feed-dark-comment');
   });
 });
 

@@ -1060,12 +1060,20 @@ notification), hovering a row swaps its time for Mark done without moving
 anything, and an open stack leaves the other rows undimmed, on phones too.
 
 Its `feed.browser.e2e.ts` opens the fixture's `?feed` page, the view with
-`enable-notifications-feed` on: one centered column of cards with no list
-beside it, only the cards near view mounted, nothing read by mounting, the
-arrows moving from card to card and Enter showing one with the keyboard in its
-reply box, a card's X marking its row done, `e` after pressing a card marking
-that card's row done, a project embedded in its card, the same feed in a
-narrow split, and no feed on a phone or with the flag off
+`enable-notifications-feed` on, whose cards embed the app's own components
+over synthetic data (`browser-test/feed-fixture.tsx`): one centered column of
+cards with no list beside it and each row's rail (Mark done, Open, More)
+outside its card, only the cards near view mounted, the arrows moving from
+card to card and Enter showing one with the keyboard in its channel input, a
+rail's Mark done and `e` after pressing a card marking the row done, the More
+menu (Copy Link, Open in new split, the mute submenu, Mark Unread on a read
+email), a conversation's card with the channel's hover menu and a thread
+answered in place, an email's card with its collapsed and open messages and
+its draft, a comment's card with its thread and, once shown, its document, a
+project embedded in its card, the same feed in a narrow split and in the dark
+theme, and no feed on a phone or with the flag off. One test scrolls through
+every card and checks that nothing was marked seen or read: no row, no
+message's notifications, and no write to any service
 (`NOTIFICATIONS_FEED_SCREENSHOT_DIR` saves its screenshots).
 
 Notification preview text is a picture of the message: every `StaticMarkdown`
