@@ -44,7 +44,9 @@ function Fixture() {
               : undefined,
           effortValue:
             model() === 'anthropic/claude-sonnet-5-5' ? 'default' : undefined,
-          onModel: setModel,
+          onModel: (id) => {
+            setModel(id);
+          },
           onEffort: () => {},
           onSpeed: () => {},
         }}
