@@ -98,6 +98,72 @@ const pinned = (tree: unknown, negated = false): boolean => {
   return Object.values(node).some((child) => pinned(child, negated));
 };
 
+it('keeps semantic status aliases category-aware while canonical tokens stay exact', () => {
+  const id = '00000000-0000-0000-0000-000000000081';
+  const categories = new Map([[id, 'completed' as const]]);
+  const filters = searchOperatorFilters(
+    readSearchOperators(splitSearchTerms('status:done'), true),
+    {
+      ...LOOKUP,
+      taskStatusCategories: categories,
+    }
+  );
+  expect(filters.state.task.status).toContain(id);
+  const query = searchOperatorQuery(filters);
+  expect(query.taskStatusCategories).toBeUndefined();
+  const exact = searchOperatorFilters(
+    readSearchOperators(splitSearchTerms('status:completed'), true),
+    { ...LOOKUP, taskStatusCategories: categories }
+  );
+  expect(exact.state.task.status).toEqual([
+    PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+  ]);
+  const mixed = searchOperatorFilters(
+    readSearchOperators(
+      splitSearchTerms('status:in_progress OR status:done'),
+      true
+    ),
+    { ...LOOKUP, taskStatusCategories: categories }
+  );
+  expect(mixed.state.task.status).toEqual(
+    expect.arrayContaining([PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS, id])
+  );
+  const repeated = searchOperatorFilters(
+    readSearchOperators(splitSearchTerms('status:done status:completed'), true),
+    { ...LOOKUP, taskStatusCategories: categories }
+  );
+  expect(repeated.state.task.status).toEqual([
+    PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+    id,
+  ]);
+  expect(
+    JSON.stringify(compileGraphqlFilterTrees(queryStateFrom(query), categories))
+  ).toContain(id);
+});
+
+it('lets a symbolic status operator replace a stored exact-status view condition', () => {
+  const state = queryStateFrom({
+    include: {
+      properties: [
+        {
+          propertyId: '00000001-0000-0000-0000-000000000002',
+          type: 'select',
+          value: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+        },
+      ],
+    },
+    taskStatusCategories: { include: ['completed'] },
+  });
+  const combined = withSearchOperatorQuery(
+    state,
+    searchOperatorQuery(compile('status:in-progress'))
+  );
+  expect(
+    combined.include.properties?.map((property) => property.value)
+  ).toEqual([PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]);
+  expect(combined.taskStatusCategories?.include).toBeUndefined();
+});
+
 describe('searchOperatorQuery', () => {
   afterEach(() => {
     flags.calendarSearch = true;

@@ -142,6 +142,12 @@ export const queryStateFrom = (query: Query): QueryState => ({
   exclude: { ...(query.exclude ?? {}) },
   documentWhere: normalizeDocumentWhere(query.documentWhere),
   emailView: query.emailView,
+  ...(query.taskStatusCategories && {
+    taskStatusCategories: {
+      include: query.taskStatusCategories.include?.slice(),
+      exclude: query.taskStatusCategories.exclude?.slice(),
+    },
+  }),
 });
 
 const ID_FIELD_NAMES: Partial<Record<QueryTarget, FieldName>> = {
@@ -166,6 +172,13 @@ const extractQueryTargets = (query: Query): QueryTarget[] => {
   const targets = new Set<QueryTarget>();
 
   if (query.documentWhere) {
+    targets.add('df');
+  }
+
+  if (
+    query.taskStatusCategories?.include?.length ||
+    query.taskStatusCategories?.exclude?.length
+  ) {
     targets.add('df');
   }
 

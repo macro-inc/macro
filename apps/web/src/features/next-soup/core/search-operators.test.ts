@@ -419,7 +419,6 @@ describe('status names in the field', () => {
     ['status:in progress budget', 'in_progress'],
     ['status:In Review budget', 'in_review'],
     ['status:not started budget', 'not_started'],
-    ['status:to do budget', 'not_started'],
   ])('reads %s across its words', (text, id) => {
     expect(status(text)).toEqual([{ kind: 'task-status', status: id }]);
     expect(searchQueryParts(text).read.terms).toEqual(['budget']);
@@ -428,6 +427,17 @@ describe('status names in the field', () => {
         text.slice(start, end)
       )
     ).toEqual([text.slice(0, text.lastIndexOf(' '))]);
+  });
+
+  it.each([
+    ['status:to do budget', ['unstarted']],
+    ['status:done budget', ['completed']],
+    ['status:open budget', ['backlog', 'unstarted', 'started', 'in_review']],
+  ] as const)('retains semantic category intent for %s', (text, categories) => {
+    expect(status(text)).toEqual(
+      categories.map((category) => ({ kind: 'task-status-category', category }))
+    );
+    expect(searchQueryParts(text).read.terms).toEqual(['budget']);
   });
 
   it('leaves out a status still being typed', () => {

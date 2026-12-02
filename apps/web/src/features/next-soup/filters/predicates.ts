@@ -1,16 +1,21 @@
 import {
   type EntityData,
-  getTaskAssigneeIds,
-  getTaskStatusOptionId,
   isGithubPrEntity,
   isTaskEntity,
   type TaskEntityWithProperties,
-  toNotificationEntity,
-  type WithNotification,
-} from '@entity';
-import { getTaskPriorityOptionId } from '@entity/utils/task-properties';
-import { compositeEntity, type NotificationSource } from '@notifications';
-import { PROPERTY_OPTION_IDS } from '@property/constants';
+} from '@entity/types/entity';
+import type { WithNotification } from '@entity/types/notification';
+import { toNotificationEntity } from '@entity/utils/notification';
+import {
+  getTaskAssigneeIds,
+  getTaskPriorityOptionId,
+  getTaskStatusCategory,
+  isTaskCompleted,
+} from '@entity/utils/task-properties';
+import type { NotificationSource } from '@notifications/notification-source';
+import { compositeEntity } from '@notifications/types';
+import { PROPERTY_OPTION_IDS } from '@property/identifiers';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 
 function getPredicateNotifications(
   entity: EntityData,
@@ -305,41 +310,62 @@ function _isUnassigned(entity: EntityData): boolean {
   return getTaskAssigneeIds(entity).length === 0;
 }
 
-function hasStatus(entity: EntityData, statusOptionId: string): boolean {
-  if (!isTaskEntity(entity)) return false;
-  return getTaskStatusOptionId(entity) === statusOptionId;
+export function isNotStarted(
+  entity: EntityData,
+  categories?: TaskStatusCategories
+): boolean {
+  return (
+    isTaskEntity(entity) &&
+    getTaskStatusCategory(entity, categories) === 'unstarted'
+  );
 }
 
-export function isNotStarted(entity: EntityData): boolean {
-  return hasStatus(entity, PROPERTY_OPTION_IDS.STATUS.NOT_STARTED);
+export function isInProgress(
+  entity: EntityData,
+  categories?: TaskStatusCategories
+): boolean {
+  return (
+    isTaskEntity(entity) &&
+    getTaskStatusCategory(entity, categories) === 'started'
+  );
 }
 
-export function isInProgress(entity: EntityData): boolean {
-  return hasStatus(entity, PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS);
+export function isInReview(
+  entity: EntityData,
+  categories?: TaskStatusCategories
+): boolean {
+  return (
+    isTaskEntity(entity) &&
+    getTaskStatusCategory(entity, categories) === 'in_review'
+  );
 }
 
-export function isInReview(entity: EntityData): boolean {
-  return hasStatus(entity, PROPERTY_OPTION_IDS.STATUS.IN_REVIEW);
+export function isCompleted(
+  entity: EntityData,
+  categories?: TaskStatusCategories
+): boolean {
+  return isTaskEntity(entity) && isTaskCompleted(entity, categories);
 }
 
-export function isCompleted(entity: EntityData): boolean {
-  if (!isTaskEntity(entity)) return false;
-  // Check both the subType flag and status property
-  if (entity.subType?.is_completed) return true;
-  return hasStatus(entity, PROPERTY_OPTION_IDS.STATUS.COMPLETED);
+export function isCanceled(
+  entity: EntityData,
+  categories?: TaskStatusCategories
+): boolean {
+  return (
+    isTaskEntity(entity) &&
+    getTaskStatusCategory(entity, categories) === 'canceled'
+  );
 }
 
-export function isCanceled(entity: EntityData): boolean {
-  return hasStatus(entity, PROPERTY_OPTION_IDS.STATUS.CANCELED);
-}
-
-function isClosed(entity: EntityData): boolean {
-  return isCompleted(entity) || isCanceled(entity);
-}
-
-export function isOpen(entity: EntityData): boolean {
-  if (!isTaskEntity(entity)) return false;
-  return !isClosed(entity);
+export function isOpen(
+  entity: EntityData,
+  categories?: TaskStatusCategories
+): boolean {
+  return (
+    isTaskEntity(entity) &&
+    !isCompleted(entity, categories) &&
+    !isCanceled(entity, categories)
+  );
 }
 
 function hasPriority(entity: EntityData, priorityOptionId: string): boolean {

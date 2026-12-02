@@ -42,6 +42,7 @@ export function searchAwaitsInput(args: {
     deepEqual(args.state.include, preset.include) &&
     deepEqual(args.state.exclude, preset.exclude) &&
     deepEqual(args.state.documentWhere, preset.documentWhere) &&
+    deepEqual(args.state.taskStatusCategories, preset.taskStatusCategories) &&
     args.state.emailView === preset.emailView
   );
 }

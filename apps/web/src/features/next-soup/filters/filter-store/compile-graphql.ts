@@ -1,4 +1,9 @@
 import { notificationStatesForFilter } from '@notifications/notification-state';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import {
+  type TaskStatusCategories,
+  taskStatusIdsForCategory,
+} from '@property/utils/task-status';
 import {
   chainTrees,
   type FilterTree,
@@ -19,6 +24,7 @@ import {
 } from '@queries/soup/graphql/filter-ast';
 import { graphqlGroupByInput } from '@queries/soup/grouped/group-by-input';
 import type { GroupByField } from '@queries/soup/grouped/types';
+import { TaskStatusCategory } from '@service-properties/generated/schemas/taskStatusCategory';
 import type {
   GraphqlDateLiteral,
   GraphqlDocumentLiteral,
@@ -473,6 +479,56 @@ function pushGraphqlPropertyFilters(
   }
 }
 
+function pushTaskStatusCategoryFilters(
+  lists: GraphqlTreeLists,
+  state: QueryState,
+  categories?: TaskStatusCategories
+) {
+  const intent = state.taskStatusCategories;
+  if (!intent?.include?.length && !intent?.exclude?.length) return;
+  const idsFor = (values: TaskStatusCategory[] = []) => {
+    for (const value of values) {
+      if (!Object.hasOwn(TaskStatusCategory, value))
+        unsupported('unknown task status category');
+    }
+    return [
+      ...new Set(
+        values.flatMap((value) => taskStatusIdsForCategory(value, categories))
+      ),
+    ].sort();
+  };
+  const selected = idsFor(intent.include);
+  const exact = (state.include.properties ?? [])
+    .filter(
+      (property) =>
+        property.propertyId === SYSTEM_PROPERTY_IDS.STATUS &&
+        property.type === 'select'
+    )
+    .map((property) => property.value);
+  const excluded = idsFor(intent.exclude).filter(
+    (id) => !selected.includes(id) && !exact.includes(id)
+  );
+  const tree = (id: string) =>
+    propertyTree({
+      propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+      type: 'select',
+      value: id,
+    });
+  if (intent.include?.length) {
+    lists.propf.push(
+      chainTrees('or', (selected.length ? selected : [NIL_UUID]).map(tree))
+    );
+  }
+  if (excluded.length)
+    lists.propf.push(notTree(chainTrees('or', excluded.map(tree))));
+  if (
+    state.include.subType?.length !== 1 ||
+    state.include.subType[0] !== 'task'
+  ) {
+    lists.df.push(literalTree({ subType: mapDocumentSubType('task') }));
+  }
+}
+
 function compileGraphqlDocumentTree(
   expression: DocumentFilterExpression
 ): FilterTree<GraphqlDocumentLiteral> | undefined {
@@ -506,12 +562,14 @@ function compileGraphqlDocumentTree(
  * checked against what its target can hold.
  */
 export function compileGraphqlFilterTrees(
-  state: QueryState
+  state: QueryState,
+  categories?: TaskStatusCategories
 ): GraphqlFilterTrees {
   const lists = emptyGraphqlTreeLists();
 
   pushGraphqlFieldFilters(lists, state.include, state.exclude);
   pushGraphqlPropertyFilters(lists, state);
+  pushTaskStatusCategoryFilters(lists, state, categories);
   pushGraphqlDateRangeFilters(lists, state.include, state.exclude);
 
   for (const expression of state.documentWhere ?? []) {
@@ -594,13 +652,15 @@ export function graphqlFiltersFromTrees(
 
 /** A query state as the GraphQL Soup `filters` input. */
 export function compileGraphqlFilters(
-  state: QueryState
+  state: QueryState,
+  categories?: TaskStatusCategories
 ): GraphqlEntityFilterAst {
-  return graphqlFiltersFromTrees(compileGraphqlFilterTrees(state));
+  return graphqlFiltersFromTrees(compileGraphqlFilterTrees(state, categories));
 }
 
 export type SoupInputOptions = {
   limit?: number;
+  taskStatusCategories?: TaskStatusCategories;
   sort?: {
     method?: GraphqlSimpleSortMethod;
     direction?: GraphqlSortDirection;
@@ -646,7 +706,10 @@ export function soupInputFromQuery(
   options: SoupInputOptions
 ): SoupFirstPageInput {
   return soupInputFromTrees(
-    compileGraphqlFilterTrees(queryStateFrom(query)),
+    compileGraphqlFilterTrees(
+      queryStateFrom(query),
+      options.taskStatusCategories
+    ),
     options
   );
 }

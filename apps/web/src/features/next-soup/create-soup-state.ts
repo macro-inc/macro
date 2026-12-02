@@ -10,11 +10,15 @@ import {
 } from '@app/features/next-soup/filters/filter-store/predicates-store';
 import { createPositionHolds } from '@app/features/next-soup/position-holds';
 import { createSelectionState } from '@app/features/next-soup/selection-state';
-import { SORT_CONFIGS } from '@app/features/next-soup/soup-view/sort-options';
+import {
+  SORT_CONFIGS,
+  sortByStatus,
+} from '@app/features/next-soup/soup-view/sort-options';
 import { isModality } from '@core/mobile/inputModality';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { EntityData, WithNotification, WithSearch } from '@entity';
 import type { SoupRowFamily } from '@entity/composed/list-entity/row-geometry';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import {
   type Accessor,
   batch,
@@ -121,7 +125,19 @@ export const createSoupState = (options: SoupContextOptions = {}) => {
     initial: initialPredicates,
   });
 
-  const sort = createSortState(SORT_CONFIGS, ['updated_at']);
+  const [statusCategories, setStatusCategories] =
+    createSignal<TaskStatusCategories>();
+  const sort = createSortState(
+    {
+      ...SORT_CONFIGS,
+      status: {
+        ...SORT_CONFIGS.status,
+        fn: (a: SoupEntity, b: SoupEntity) =>
+          sortByStatus(a, b, statusCategories()),
+      },
+    },
+    ['updated_at']
+  );
 
   // The view adds what the client can't see, such as its server filters.
   const [viewScope, setViewScope] = createSignal<Accessor<unknown>>(() => null);
@@ -381,6 +397,14 @@ export const createSoupState = (options: SoupContextOptions = {}) => {
     predicates,
     selection,
     sort,
+    bindTaskStatusCategories: (categories: TaskStatusCategories) => {
+      setStatusCategories(categories);
+      onCleanup(() =>
+        setStatusCategories((current) =>
+          current === categories ? undefined : current
+        )
+      );
+    },
     grouping: {
       activeGroupId,
       setActiveGroupId,

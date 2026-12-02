@@ -1,5 +1,9 @@
 import { nameAsTyped } from '@app/components/view-shell/search-terms';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import {
+  type TaskStatusCategories,
+  taskStatusIdsForCategory,
+} from '@property/utils/task-status';
 import { PROPERTY_OPTION_IDS } from '../../property/identifiers';
 import {
   buildDocumentTypeQuery,
@@ -80,6 +84,7 @@ const CALL_STATUSES: Record<
 export type SearchOperatorLookup = {
   /** Who `me` is. */
   userId: string;
+  taskStatusCategories?: TaskStatusCategories;
   /** The caller's tag options with this label, ignoring case. */
   tags: (name: string) => SearchOperatorTag[];
   /** The caller's inboxes with this address, ignoring case. */
@@ -193,7 +198,7 @@ function documentTypes(groups: SearchOperatorGroup[]): DocumentTypeFilterId[] {
 const unique = <T>(values: T[]) => [...new Set(values)];
 
 /** The values every group shares, or undefined when no group gave any. */
-function shared(groups: string[][]): string[] | undefined {
+function shared<T extends string>(groups: T[][]): T[] | undefined {
   const [first, ...rest] = groups;
   if (!first) return undefined;
   return unique(first).filter((value) =>
@@ -308,7 +313,7 @@ export function searchOperatorFilters(
     if (pending) namesPending = true;
     return pending;
   };
-  const narrowed = (groups: string[][]) => {
+  const narrowed = <T extends string>(groups: T[][]): T[] => {
     const values = shared(groups) ?? [];
     if (groups.length > 0 && values.length === 0) matchesNothing = true;
     return values;
@@ -318,9 +323,16 @@ export function searchOperatorFilters(
   const taskStatus = narrowed(
     status
       .map((group) =>
-        group.values.flatMap((value) =>
-          value.kind === 'task-status' ? [TASK_STATUS_IDS[value.status]] : []
-        )
+        group.values.flatMap((value) => {
+          if (value.kind === 'task-status')
+            return [TASK_STATUS_IDS[value.status]];
+          if (value.kind === 'task-status-category')
+            return taskStatusIdsForCategory(
+              value.category,
+              lookup.taskStatusCategories
+            );
+          return [];
+        })
       )
       .filter((ids) => ids.length > 0)
   );
@@ -594,11 +606,37 @@ export function withSearchOperatorQuery(
     ...(state.documentWhere ?? []),
     ...(normalizeDocumentWhere(operators.documentWhere) ?? []),
   ];
+  const include = { ...state.include, ...operators.include };
+  if (operators.taskStatusCategories?.include?.length) {
+    const properties = include.properties?.filter(
+      (property) => property.propertyId !== SYSTEM_PROPERTY_IDS.STATUS
+    );
+    if (properties?.length) include.properties = properties;
+    else delete include.properties;
+  }
+  const exactStatusOperator = operators.include?.properties?.some(
+    (property) => property.propertyId === SYSTEM_PROPERTY_IDS.STATUS
+  );
+  const categories =
+    state.taskStatusCategories || operators.taskStatusCategories
+      ? {
+          include:
+            operators.taskStatusCategories?.include ??
+            (exactStatusOperator
+              ? undefined
+              : state.taskStatusCategories?.include),
+          exclude: unique([
+            ...(state.taskStatusCategories?.exclude ?? []),
+            ...(operators.taskStatusCategories?.exclude ?? []),
+          ]),
+        }
+      : undefined;
   return {
     ...state,
-    include: { ...state.include, ...operators.include },
+    include,
     exclude,
     documentWhere: documentWhere.length > 0 ? documentWhere : undefined,
+    ...(categories ? { taskStatusCategories: categories } : {}),
   };
 }
 

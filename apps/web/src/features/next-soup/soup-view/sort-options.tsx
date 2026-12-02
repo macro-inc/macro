@@ -4,9 +4,10 @@ import { compareSoupNames } from '@app/features/soup/collection/transforms';
 import { t } from '@app/lib/i18n';
 import { compareDateDesc } from '@core/util/date';
 import type { EntityData, TaskEntityWithProperties } from '@entity';
+import { isTaskEntity } from '@entity/types/entity';
 import {
   getTaskPriorityOptionId,
-  getTaskStatusOptionId,
+  getTaskStatusCategory,
 } from '@entity/utils/task-properties';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
@@ -17,6 +18,8 @@ import EditIcon from '@icon/system/regular/pencil-simple.svg';
 import SortAscendingIcon from '@icon/system/regular/sort-ascending.svg';
 import SortDescendingIcon from '@icon/system/regular/sort-descending.svg';
 import { PROPERTY_OPTION_IDS } from '@property/constants';
+import type { TaskStatusCategories } from '@property/utils/task-status';
+import { TaskStatusCategory } from '@service-properties/generated/schemas/taskStatusCategory';
 import type { JSX } from 'solid-js';
 
 export type SystemSortOption =
@@ -111,23 +114,12 @@ const getPriorityOrder = (priority: string | undefined) => {
   return PRIORITY_ORDER[priority] ?? NO_PRIORITY_ORDER;
 };
 
-/**
- * Status sort order: Not Started -> In Progress -> In Review -> Completed -> Canceled
- */
-const STATUS_ORDER: Record<string, number> = {
-  [PROPERTY_OPTION_IDS.STATUS.NOT_STARTED]: 0,
-  [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]: 1,
-  [PROPERTY_OPTION_IDS.STATUS.IN_REVIEW]: 2,
-  [PROPERTY_OPTION_IDS.STATUS.COMPLETED]: 3,
-  [PROPERTY_OPTION_IDS.STATUS.CANCELED]: 4,
-};
+/** The generated backend category order keeps Backlog first and terminal states last. */
+const STATUS_ORDER = Object.values(TaskStatusCategory);
 
-const NO_STATUS_ORDER = 5;
-
-const getStatusOrder = (status: string | undefined) => {
-  if (!status) return NO_STATUS_ORDER;
-
-  return STATUS_ORDER[status] ?? NO_STATUS_ORDER;
+const getStatusOrder = (status: TaskStatusCategory | undefined) => {
+  const index = status === undefined ? -1 : STATUS_ORDER.indexOf(status);
+  return index < 0 ? STATUS_ORDER.length : index;
 };
 
 /**
@@ -154,10 +146,17 @@ function sortByPriority<T extends EntityData>(a: T, b: T): number {
  * Sort tasks by status (Not Started first, Canceled last).
  * Non-task entities are sorted to the end.
  */
-function sortByStatus<T extends EntityData>(a: T, b: T): number {
-  // Cast to TaskEntityWithProperties - the getter safely handles missing properties
-  const aStatus = getTaskStatusOptionId(a as TaskEntityWithProperties);
-  const bStatus = getTaskStatusOptionId(b as TaskEntityWithProperties);
+export function sortByStatus<T extends EntityData>(
+  a: T,
+  b: T,
+  categories?: TaskStatusCategories
+): number {
+  const aStatus = isTaskEntity(a)
+    ? getTaskStatusCategory(a, categories)
+    : undefined;
+  const bStatus = isTaskEntity(b)
+    ? getTaskStatusCategory(b, categories)
+    : undefined;
 
   const aOrder = getStatusOrder(aStatus);
   const bOrder = getStatusOrder(bStatus);

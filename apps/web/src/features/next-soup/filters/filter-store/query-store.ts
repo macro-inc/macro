@@ -8,6 +8,7 @@ import type {
   FieldFilters,
   Query,
   QueryState,
+  TaskStatusCategoryFilter,
 } from './types';
 
 export type { Query } from './types';
@@ -57,6 +58,28 @@ const partialFieldUpdate = (updates: FieldFilters): Record<string, unknown> => {
   return out;
 };
 
+function updateTaskStatusCategories(
+  previous: TaskStatusCategoryFilter | undefined,
+  change: TaskStatusCategoryFilter | undefined,
+  operation: 'merge' | 'remove' | 'set'
+): TaskStatusCategoryFilter | undefined {
+  if (!change) return previous;
+  const next: TaskStatusCategoryFilter = {};
+  for (const side of ['include', 'exclude'] as const) {
+    const before = previous?.[side] ?? [];
+    const incoming = change[side];
+    let values = before;
+    if (incoming !== undefined) {
+      if (operation === 'merge') values = [...before, ...incoming];
+      else if (operation === 'remove')
+        values = before.filter((value) => !incoming.includes(value));
+      else values = incoming;
+    }
+    if (values.length) next[side] = [...new Set(values)].sort();
+  }
+  return next.include || next.exclude ? next : undefined;
+}
+
 export const mergeQuery = (base: QueryState, query: Query): QueryState => ({
   include: addFieldValues(base.include, query.include),
   exclude: addFieldValues(base.exclude, query.exclude),
@@ -66,6 +89,15 @@ export const mergeQuery = (base: QueryState, query: Query): QueryState => ({
         ...normalizeDocumentWhere(query.documentWhere)!,
       ]
     : base.documentWhere,
+  ...(base.taskStatusCategories || query.taskStatusCategories
+    ? {
+        taskStatusCategories: updateTaskStatusCategories(
+          base.taskStatusCategories,
+          query.taskStatusCategories,
+          'merge'
+        ),
+      }
+    : {}),
   emailView: query.emailView ?? base.emailView,
 });
 
@@ -109,6 +141,11 @@ export function createQueryStore(options: QueryStoreOptions = {}) {
         query.emailView && prev.emailView === query.emailView
           ? undefined
           : prev.emailView,
+      taskStatusCategories: updateTaskStatusCategories(
+        prev.taskStatusCategories,
+        query.taskStatusCategories,
+        'remove'
+      ),
     }));
   };
 
@@ -123,6 +160,13 @@ export function createQueryStore(options: QueryStoreOptions = {}) {
         exclude: compactedFields({}, query.exclude),
         documentWhere: normalizeDocumentWhere(query.documentWhere),
         emailView: query.emailView,
+        ...(query.taskStatusCategories && {
+          taskStatusCategories: updateTaskStatusCategories(
+            undefined,
+            query.taskStatusCategories,
+            'set'
+          ),
+        }),
       })
     );
   };
@@ -143,6 +187,15 @@ export function createQueryStore(options: QueryStoreOptions = {}) {
       }
       if (query.emailView !== undefined) {
         setState('emailView', query.emailView);
+      }
+      if (query.taskStatusCategories !== undefined) {
+        const categories = updateTaskStatusCategories(
+          state.taskStatusCategories,
+          query.taskStatusCategories,
+          'set'
+        );
+        if (categories) setState('taskStatusCategories', reconcile(categories));
+        else setState('taskStatusCategories', undefined);
       }
     });
   };

@@ -34,6 +34,7 @@ import type { FilterContext } from '@app/features/next-soup/filters/configs/';
 import {
   NIL_UUID,
   type QueryState,
+  queryStateFrom,
 } from '@app/features/next-soup/filters/filter-store';
 import type { SetPredicatesInput } from '@app/features/next-soup/filters/filter-store/predicates-store';
 import {
@@ -96,6 +97,7 @@ import {
   isWithNotification,
   unreadFilterFn,
 } from '@entity';
+import { useSystemTaskStatusCategories } from '@property/hooks/useSystemTaskStatusCategories';
 import { useQueryClient } from '@queries/client';
 import {
   createLocalDraftSource,
@@ -128,6 +130,7 @@ import {
   useContext,
 } from 'solid-js';
 import { unwrap } from 'solid-js/store';
+import { taskStatusMatchesQuery } from '../filters/filter-store/task-status-query';
 import { applyDocumentTabScope } from './document-tab-scope';
 import { resolveInitialViewFilters } from './initial-view-filters';
 import { searchAwaitsInput } from './search-awaits-input';
@@ -719,6 +722,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
 
   const notificationSource = useGlobalNotificationSource();
   const userId = useUserId();
+  const statusCategories = useSystemTaskStatusCategories(enabled);
+  createRenderEffect(() => soup.bindTaskStatusCategories(statusCategories()));
   const isTeamAdmin = useIsTeamAdmin();
   const notifiedSortFF = useFeatureFlag(enableInboxNotifiedSort);
 
@@ -908,7 +913,10 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   });
   const operatorNames = () => {
     const lookup = operatorLookup();
-    return lookup ? lookup() : NO_SEARCH_OPERATOR_NAMES;
+    return {
+      ...(lookup ? lookup() : NO_SEARCH_OPERATOR_NAMES),
+      taskStatusCategories: statusCategories(),
+    };
   };
   // Words a minus leaves out need a word beside them, so until one is typed
   // nothing goes to the service.
@@ -928,7 +936,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     const parts = searchParts();
     const lookup = operatorLookup();
     if (!parts || parts.read.operators === 0 || !lookup) return undefined;
-    return searchOperatorFilters(parts.read, lookup());
+    return searchOperatorFilters(parts.read, operatorNames());
   });
   // The feed can't check channel senders or call speakers, the only senders
   // `from:` names here, so a sender alone waits for a word rather than
@@ -952,11 +960,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     const parts = searchParts();
     if (!parts || parts.bound.groups.length === 0) return undefined;
     // Bound values are ids; only names typed beside them need the lookup.
-    const lookup = operatorLookup();
-    return searchOperatorFilters(
-      parts.bound,
-      lookup ? lookup() : NO_SEARCH_OPERATOR_NAMES
-    );
+    return searchOperatorFilters(parts.bound, operatorNames());
   });
 
   const soupFilters = createMemo(() => {
@@ -1105,6 +1109,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     userId: userId(),
     notificationSource,
     assignees: assigneeFilter(),
+    taskStatusCategories: statusCategories(),
+    taskStatusQuery: queryStateFrom(unwrap(store.state)),
     ...props.extensions?.filterContext?.(),
   });
 
@@ -1156,6 +1162,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         ...soupFilters(),
         ...soupSort(),
         groupBy: serverGroupByField(),
+        taskStatusCategories: statusCategories(),
       }),
     () => {
       const view = activeListView();
@@ -1366,6 +1373,14 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
 
     const next = [];
     for (const entity of transformed) {
+      if (
+        taskStatusMatchesQuery(
+          entity,
+          ctx.taskStatusQuery,
+          ctx.taskStatusCategories
+        ) === false
+      )
+        continue;
       if (!soup.predicates.test(entity, ctx)) {
         continue;
       }

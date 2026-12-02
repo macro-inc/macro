@@ -9,6 +9,7 @@ import { emailEntityMatchesImportance } from '@app/features/next-soup/filters/em
 import type { TagFilterMode } from '@app/features/next-soup/filters/filter-store/types';
 import { type EntityData, unreadFilterFn } from '@entity';
 import type { SoupEntityFilter } from '@queries/soup/items';
+import { taskStatusMatchesQuery } from '../filters/filter-store/task-status-query';
 import { withDocumentTabEntityScope } from './document-tab-scope';
 
 // The functions built here land in cached query `meta`, which TanStack keeps
@@ -74,6 +75,11 @@ export function createSoupViewEntityFilter(
       snapshot.tagFilterMode
     ) &&
     (!snapshot.membership || snapshot.membership(entity)) &&
+    taskStatusMatchesQuery(
+      entity,
+      snapshot.filterContext.taskStatusQuery,
+      snapshot.filterContext.taskStatusCategories
+    ) !== false &&
     snapshot.testPredicates(entity as SoupEntity, snapshot.filterContext) &&
     entityMatchesReadFilter(
       entity,

@@ -1,9 +1,14 @@
 import {
-  getTaskAssigneeIds,
   isTaskEntity,
   type TaskEntityWithProperties,
-} from '@entity';
-import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+} from '@entity/types/entity';
+import { getTaskAssigneeIds } from '@entity/utils/task-properties';
+import {
+  PROPERTY_OPTION_IDS,
+  SYSTEM_PROPERTY_IDS,
+} from '@property/identifiers';
+import type { TaskStatusCategory } from '@service-properties/generated/schemas/taskStatusCategory';
+import { taskStatusMatchesQuery } from '../filter-store/task-status-query';
 import {
   hasNoPriority,
   isCanceled,
@@ -30,17 +35,18 @@ import { getMyTasksQuery, isMyTask } from './my-tasks';
 
 const statusFilter = <TId extends string>(
   id: TId,
-  status: string,
-  predicate: Predicate
+  category: TaskStatusCategory,
+  predicate: typeof isCompleted
 ) =>
   config({
     id,
-    predicate,
-    query: {
-      include: {
-        properties: [propFilter(SYSTEM_PROPERTY_IDS.STATUS, 'select', status)],
-      },
-    },
+    predicate: (entity, ctx) =>
+      taskStatusMatchesQuery(
+        entity,
+        ctx.taskStatusQuery,
+        ctx.taskStatusCategories
+      ) ?? predicate(entity, ctx.taskStatusCategories),
+    query: { taskStatusCategories: { include: [category] } },
   });
 
 const priorityFilter = <TId extends string>(
@@ -62,53 +68,43 @@ const priorityFilter = <TId extends string>(
 
 const taskNotStartedFilter = statusFilter(
   'task-not-started',
-  PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
+  'unstarted',
   isNotStarted
 );
 
 const taskInProgressFilter = statusFilter(
   'task-in-progress',
-  PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+  'started',
   isInProgress
 );
 
 const taskInReviewFilter = statusFilter(
   'task-in-review',
-  PROPERTY_OPTION_IDS.STATUS.IN_REVIEW,
+  'in_review',
   isInReview
 );
 
 const taskCompletedFilter = statusFilter(
   'task-completed',
-  PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+  'completed',
   isCompleted
 );
 
 const taskCanceledFilter = statusFilter(
   'task-canceled',
-  PROPERTY_OPTION_IDS.STATUS.CANCELED,
+  'canceled',
   isCanceled
 );
 
 export const activeTaskFilter = config({
   id: 'active-task',
-  predicate: (e) => taskPredicate(e) && isOpen(e),
+  predicate: (e, ctx) =>
+    taskPredicate(e) &&
+    (taskStatusMatchesQuery(e, ctx.taskStatusQuery, ctx.taskStatusCategories) ??
+      isOpen(e, ctx.taskStatusCategories)),
   query: {
     include: { subType: ['task'] },
-    exclude: {
-      properties: [
-        propFilter(
-          SYSTEM_PROPERTY_IDS.STATUS,
-          'select',
-          PROPERTY_OPTION_IDS.STATUS.COMPLETED
-        ),
-        propFilter(
-          SYSTEM_PROPERTY_IDS.STATUS,
-          'select',
-          PROPERTY_OPTION_IDS.STATUS.CANCELED
-        ),
-      ],
-    },
+    taskStatusCategories: { exclude: ['completed', 'canceled'] },
   },
 });
 

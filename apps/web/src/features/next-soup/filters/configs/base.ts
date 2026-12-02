@@ -1,5 +1,6 @@
 import type { EntityData } from '@entity';
 import type { NotificationSource } from '@notifications';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import type { PropertyFilter, Query } from '../filter-store';
 
 export const NO_ASSIGNEE = 'NO_ASSIGNEE';
@@ -45,6 +46,10 @@ const _isFolder = { exclude: { folderId: [NIL_UUID] } };
 
 export type FilterContext = {
   userId?: string;
+  /** Authorized catalog snapshot; never resolved through a global cache in predicates. */
+  taskStatusCategories?: TaskStatusCategories;
+  /** Persisted status conditions stay exact when their category intent is absent. */
+  taskStatusQuery?: Query;
   /** Explicit, authorized removed-People scope; absent outside that view. */
   crmRemovedPeopleTeamId?: string;
   notificationSource?: NotificationSource;

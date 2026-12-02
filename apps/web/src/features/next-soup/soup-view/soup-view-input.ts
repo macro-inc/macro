@@ -1,3 +1,4 @@
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import type { GroupByField } from '@queries/soup/grouped/types';
 import type { SoupItemsInput } from '@queries/soup/items';
 import type { GraphqlSimpleSortMethod } from '@service-storage/graphql/generated/graphql';
@@ -33,6 +34,7 @@ const DIRECTIONS = { asc: 'ASC', desc: 'DESC' } as const;
 export type SoupViewInputOptions = {
   /** The view's filters, scoped to the view and its tab. */
   state: QueryState;
+  taskStatusCategories?: TaskStatusCategories;
   /** Operators the Search view lists by themselves, whose tag groups join. */
   operators?: SearchOperatorFilters;
   limit: number;
@@ -47,7 +49,10 @@ export type SoupViewInputOptions = {
 export function soupViewSoupInput(
   options: SoupViewInputOptions
 ): SoupItemsInput {
-  const compiled = compileGraphqlFilterTrees(options.state);
+  const compiled = compileGraphqlFilterTrees(
+    options.state,
+    options.taskStatusCategories
+  );
   const trees = options.operators
     ? bothGraphqlFilterTrees(
         compiled,

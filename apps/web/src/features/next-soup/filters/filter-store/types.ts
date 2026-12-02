@@ -1,3 +1,4 @@
+import type { TaskStatusCategory } from '@service-properties/generated/schemas/taskStatusCategory';
 export type EmailView = 'inbox' | 'drafts' | 'sent' | 'all';
 
 export type CallStatus = 'ATTENDED' | 'MISSED' | 'UNATTENDED';
@@ -153,10 +154,17 @@ export type DocumentFilterExpression =
   | { op: 'or'; clauses: DocumentFilterExpression[] }
   | { op: 'not'; clause: DocumentFilterExpression };
 
+/** Semantic intent; exact property selections remain separate and keep their UUIDs. */
+export type TaskStatusCategoryFilter = {
+  include?: TaskStatusCategory[];
+  exclude?: TaskStatusCategory[];
+};
+
 export type QueryState = {
   include: FieldFilters;
   exclude: FieldFilters;
   documentWhere?: DocumentFilterExpression[];
+  taskStatusCategories?: TaskStatusCategoryFilter;
   emailView?: EmailView;
 };
 
@@ -164,5 +172,6 @@ export type Query = {
   include?: FieldFilters;
   exclude?: FieldFilters;
   documentWhere?: DocumentFilterExpression | DocumentFilterExpression[];
+  taskStatusCategories?: TaskStatusCategoryFilter;
   emailView?: EmailView;
 };
