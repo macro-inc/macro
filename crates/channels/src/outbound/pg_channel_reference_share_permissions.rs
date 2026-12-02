@@ -126,9 +126,9 @@ async fn is_direct_conversation_session(db: &PgPool, session_id: &str) -> anyhow
     .context("failed to read whether a session belongs to a direct agent conversation")
 }
 
-/// Whether artifact `document_id` shares data: it has a shared read its
-/// owner approved and has not revoked (`artifact_grants` rows with
-/// `revoked_at IS NULL`).
+/// Whether artifact `document_id` shares data: it has a shared read, or a
+/// routine its pages may run, that its owner approved and has not revoked
+/// (`artifact_grants` rows of any kind with `revoked_at IS NULL`).
 async fn has_live_shared_read(db: &PgPool, document_id: &str) -> anyhow::Result<bool> {
     sqlx::query_scalar!(
         r#"SELECT EXISTS (

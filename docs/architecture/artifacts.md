@@ -521,8 +521,9 @@ The document permission model, with three differences:
 Posting an artifact in a channel grants the channel the poster's own level,
 capped at Comment, as a PDF does (`grant_level` in
 `crates/channels/src/domain/reference_sharing.rs`); nobody passes on Edit by
-posting. An artifact that shares data, one with a live shared read, is
-passed on only by its owner's post (`has_live_shared_read` in the channel
+posting. An artifact that shares data, one with a live shared read or an
+approved routine its pages may run (which runs as the owner, on their
+bill), is passed on only by its owner's post (`has_live_shared_read` in the channel
 adapter reads `artifact_grants` rows with `revoked_at IS NULL`).
 
 Mentioning someone in a link-shared document's comments normally writes them
