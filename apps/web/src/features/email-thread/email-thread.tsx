@@ -154,7 +154,7 @@ export function EmailThread(props: EmailThreadProps) {
         meta.tag === 'new_email' &&
         meta.content.threadId === source.thread()?.db_id
       )
-        void source.refresh().catch(compose.notices.reportError);
+        fireAndForget(source.refresh(), 'email-thread');
     }
   );
   return (
