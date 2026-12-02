@@ -80,7 +80,7 @@ migrations), rewritten from the repo after every push. No row means not
 answered. Rows cascade with their `agent_repos` row; nothing else writes them.
 
 `contract_packet_entities`, `contract_databases`, `contract_documents`,
-`contract_signing_tokens`, and `contract_outbox` (migration `20261130211340`)
+`contract_signing_tokens`, and `contract_outbox` (migration `20261202161549`)
 belong to `crates/contracts`. A packet is one JSON aggregate in `state`;
 `due_at` only schedules the worker. Deleting a packet cascades its signing
 tokens and unsent mail and detaches its documents, whose rows and files the
