@@ -3,6 +3,7 @@
  * seeds, so a fixture keeps describing its data the way callers see it.
  * Requests a seed does not cover pass through, so seeds can be layered.
  */
+import type { EffectiveTaskStatus } from '@service-properties/generated/schemas/effectiveTaskStatus';
 import type { PropertyDefinition } from '@service-properties/generated/schemas/propertyDefinition';
 import type { PropertyDefinitionWithOptions } from '@service-properties/generated/schemas/propertyDefinitionWithOptions';
 import type { PropertyOption } from '@service-properties/generated/schemas/propertyOption';
@@ -44,6 +45,29 @@ function valueRecord(
       };
 }
 
+const STATUS_CATEGORIES = {
+  backlog: 'BACKLOG',
+  unstarted: 'UNSTARTED',
+  started: 'STARTED',
+  in_review: 'IN_REVIEW',
+  completed: 'COMPLETED',
+  canceled: 'CANCELED',
+} as const;
+
+function statusRecord(
+  status: EffectiveTaskStatus | null | undefined
+): PropertyCatalogOptionFieldsFragment['statusMetadata'] {
+  if (!status) return null;
+  return {
+    category: STATUS_CATEGORIES[status.category],
+    lifecycle: status.lifecycle === 'active' ? 'ACTIVE' : 'RETIRED',
+    statusVisible: status.statusVisible,
+    categoryVisible: status.categoryVisible,
+    isSelectable: status.isSelectable,
+    isBuiltin: status.isBuiltin,
+  };
+}
+
 export function optionRecord(
   option: PropertyOption | PropertyOptionResponse
 ): PropertyCatalogOptionFieldsFragment {
@@ -57,6 +81,9 @@ export function optionRecord(
     displayOrder: rest ? option.display_order : option.displayOrder,
     value: valueRecord(option.value),
     color: option.color ?? null,
+    statusMetadata: statusRecord(
+      rest ? option.status_metadata : option.statusMetadata
+    ),
     createdAt: (rest && option.created_at) || new Date(0).toISOString(),
     updatedAt: (rest && option.updated_at) || new Date(0).toISOString(),
   };

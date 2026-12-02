@@ -34,6 +34,14 @@ fragment PropertyCatalogOptionFields on GraphqlPropertyOption {
 		}
 	}
 	color
+	statusMetadata {
+		category
+		lifecycle
+		statusVisible
+		categoryVisible
+		isSelectable
+		isBuiltin
+	}
 	createdAt
 	updatedAt
 }

@@ -7,6 +7,7 @@
 
 import type { AddPropertyOptionRequest } from '@service-properties/generated/schemas/addPropertyOptionRequest';
 import type { CreatePropertyDefinitionRequest } from '@service-properties/generated/schemas/createPropertyDefinitionRequest';
+import type { EffectiveTaskStatus } from '@service-properties/generated/schemas/effectiveTaskStatus';
 import type { PropertyDefinition } from '@service-properties/generated/schemas/propertyDefinition';
 import type { PropertyDefinitionDetailResponse } from '@service-properties/generated/schemas/propertyDefinitionDetailResponse';
 import type { PropertyDefinitionResponse } from '@service-properties/generated/schemas/propertyDefinitionResponse';
@@ -129,6 +130,35 @@ export function toPropertyDefinition(
   };
 }
 
+function taskStatusMetadata(
+  option: PropertyCatalogOptionFieldsFragment
+): EffectiveTaskStatus | undefined {
+  const status = option.statusMetadata;
+  if (!status) return undefined;
+  const category = match(status.category)
+    .with('BACKLOG', () => 'backlog' as const)
+    .with('UNSTARTED', () => 'unstarted' as const)
+    .with('STARTED', () => 'started' as const)
+    .with('IN_REVIEW', () => 'in_review' as const)
+    .with('COMPLETED', () => 'completed' as const)
+    .with('CANCELED', () => 'canceled' as const)
+    .exhaustive(() => undefined);
+  const lifecycle = match(status.lifecycle)
+    .with('ACTIVE', () => 'active' as const)
+    .with('RETIRED', () => 'retired' as const)
+    .exhaustive(() => undefined);
+  if (!category || !lifecycle) return undefined;
+  return {
+    id: option.id,
+    category,
+    lifecycle,
+    statusVisible: status.statusVisible,
+    categoryVisible: status.categoryVisible,
+    isSelectable: status.isSelectable,
+    isBuiltin: status.isBuiltin,
+  };
+}
+
 export function toPropertyOption(
   option: PropertyCatalogOptionFieldsFragment
 ): PropertyOption | undefined {
@@ -140,6 +170,7 @@ export function toPropertyOption(
     display_order: option.displayOrder,
     value,
     color: option.color ?? null,
+    status_metadata: taskStatusMetadata(option),
     created_at: option.createdAt,
     updated_at: option.updatedAt,
   };

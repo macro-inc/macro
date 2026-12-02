@@ -229,6 +229,51 @@ export const listPropertiesResponseItem = zod
               display_order: zod.number(),
               id: zod.uuid(),
               property_definition_id: zod.uuid(),
+              status_metadata: zod
+                .union([
+                  zod.null(),
+                  zod
+                    .object({
+                      category: zod
+                        .enum([
+                          'backlog',
+                          'unstarted',
+                          'started',
+                          'in_review',
+                          'completed',
+                          'canceled',
+                        ])
+                        .describe(
+                          'The stable semantic group of a task status, independent of its label or option ID.'
+                        ),
+                      categoryVisible: zod
+                        .boolean()
+                        .describe(
+                          'Whether its entire category is enabled for new selections.'
+                        ),
+                      id: zod.uuid().describe('The exact selected option ID.'),
+                      isBuiltin: zod
+                        .boolean()
+                        .describe('Whether the status has a system option ID.'),
+                      isSelectable: zod
+                        .boolean()
+                        .describe('Whether the status accepts new selections.'),
+                      lifecycle: zod
+                        .enum(['active', 'retired'])
+                        .describe(
+                          'Whether a status remains available for new selections.'
+                        ),
+                      statusVisible: zod
+                        .boolean()
+                        .describe(
+                          'Whether this status is shown for new selections.'
+                        ),
+                    })
+                    .describe(
+                      'Effective metadata for an identified status in an authorized catalog.\nAn unknown ID has no metadata; callers retain its original ID instead.'
+                    ),
+                ])
+                .optional(),
               updated_at: zod.iso.datetime({}),
               value: zod
                 .union([
@@ -493,6 +538,49 @@ export const getPropertyOptionsResponseItem = zod
     display_order: zod.number(),
     id: zod.uuid(),
     property_definition_id: zod.uuid(),
+    status_metadata: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            category: zod
+              .enum([
+                'backlog',
+                'unstarted',
+                'started',
+                'in_review',
+                'completed',
+                'canceled',
+              ])
+              .describe(
+                'The stable semantic group of a task status, independent of its label or option ID.'
+              ),
+            categoryVisible: zod
+              .boolean()
+              .describe(
+                'Whether its entire category is enabled for new selections.'
+              ),
+            id: zod.uuid().describe('The exact selected option ID.'),
+            isBuiltin: zod
+              .boolean()
+              .describe('Whether the status has a system option ID.'),
+            isSelectable: zod
+              .boolean()
+              .describe('Whether the status accepts new selections.'),
+            lifecycle: zod
+              .enum(['active', 'retired'])
+              .describe(
+                'Whether a status remains available for new selections.'
+              ),
+            statusVisible: zod
+              .boolean()
+              .describe('Whether this status is shown for new selections.'),
+          })
+          .describe(
+            'Effective metadata for an identified status in an authorized catalog.\nAn unknown ID has no metadata; callers retain its original ID instead.'
+          ),
+      ])
+      .optional(),
     updated_at: zod.iso.datetime({}),
     value: zod
       .union([
@@ -605,6 +693,49 @@ export const updatePropertyOptionResponse = zod
     display_order: zod.number(),
     id: zod.uuid(),
     property_definition_id: zod.uuid(),
+    status_metadata: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            category: zod
+              .enum([
+                'backlog',
+                'unstarted',
+                'started',
+                'in_review',
+                'completed',
+                'canceled',
+              ])
+              .describe(
+                'The stable semantic group of a task status, independent of its label or option ID.'
+              ),
+            categoryVisible: zod
+              .boolean()
+              .describe(
+                'Whether its entire category is enabled for new selections.'
+              ),
+            id: zod.uuid().describe('The exact selected option ID.'),
+            isBuiltin: zod
+              .boolean()
+              .describe('Whether the status has a system option ID.'),
+            isSelectable: zod
+              .boolean()
+              .describe('Whether the status accepts new selections.'),
+            lifecycle: zod
+              .enum(['active', 'retired'])
+              .describe(
+                'Whether a status remains available for new selections.'
+              ),
+            statusVisible: zod
+              .boolean()
+              .describe('Whether this status is shown for new selections.'),
+          })
+          .describe(
+            'Effective metadata for an identified status in an authorized catalog.\nAn unknown ID has no metadata; callers retain its original ID instead.'
+          ),
+      ])
+      .optional(),
     updated_at: zod.iso.datetime({}),
     value: zod
       .union([
@@ -782,6 +913,57 @@ export const getBulkEntityPropertiesResponse = zod.record(
                     display_order: zod.number(),
                     id: zod.uuid(),
                     property_definition_id: zod.uuid(),
+                    status_metadata: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            category: zod
+                              .enum([
+                                'backlog',
+                                'unstarted',
+                                'started',
+                                'in_review',
+                                'completed',
+                                'canceled',
+                              ])
+                              .describe(
+                                'The stable semantic group of a task status, independent of its label or option ID.'
+                              ),
+                            categoryVisible: zod
+                              .boolean()
+                              .describe(
+                                'Whether its entire category is enabled for new selections.'
+                              ),
+                            id: zod
+                              .uuid()
+                              .describe('The exact selected option ID.'),
+                            isBuiltin: zod
+                              .boolean()
+                              .describe(
+                                'Whether the status has a system option ID.'
+                              ),
+                            isSelectable: zod
+                              .boolean()
+                              .describe(
+                                'Whether the status accepts new selections.'
+                              ),
+                            lifecycle: zod
+                              .enum(['active', 'retired'])
+                              .describe(
+                                'Whether a status remains available for new selections.'
+                              ),
+                            statusVisible: zod
+                              .boolean()
+                              .describe(
+                                'Whether this status is shown for new selections.'
+                              ),
+                          })
+                          .describe(
+                            'Effective metadata for an identified status in an authorized catalog.\nAn unknown ID has no metadata; callers retain its original ID instead.'
+                          ),
+                      ])
+                      .optional(),
                     updated_at: zod.iso.datetime({}),
                     value: zod
                       .union([
@@ -1137,6 +1319,57 @@ export const getEntityPropertiesResponse = zod
                   display_order: zod.number(),
                   id: zod.uuid(),
                   property_definition_id: zod.uuid(),
+                  status_metadata: zod
+                    .union([
+                      zod.null(),
+                      zod
+                        .object({
+                          category: zod
+                            .enum([
+                              'backlog',
+                              'unstarted',
+                              'started',
+                              'in_review',
+                              'completed',
+                              'canceled',
+                            ])
+                            .describe(
+                              'The stable semantic group of a task status, independent of its label or option ID.'
+                            ),
+                          categoryVisible: zod
+                            .boolean()
+                            .describe(
+                              'Whether its entire category is enabled for new selections.'
+                            ),
+                          id: zod
+                            .uuid()
+                            .describe('The exact selected option ID.'),
+                          isBuiltin: zod
+                            .boolean()
+                            .describe(
+                              'Whether the status has a system option ID.'
+                            ),
+                          isSelectable: zod
+                            .boolean()
+                            .describe(
+                              'Whether the status accepts new selections.'
+                            ),
+                          lifecycle: zod
+                            .enum(['active', 'retired'])
+                            .describe(
+                              'Whether a status remains available for new selections.'
+                            ),
+                          statusVisible: zod
+                            .boolean()
+                            .describe(
+                              'Whether this status is shown for new selections.'
+                            ),
+                        })
+                        .describe(
+                          'Effective metadata for an identified status in an authorized catalog.\nAn unknown ID has no metadata; callers retain its original ID instead.'
+                        ),
+                    ])
+                    .optional(),
                   updated_at: zod.iso.datetime({}),
                   value: zod
                     .union([
@@ -1909,6 +2142,51 @@ export const listTagsResponseItem = zod
           displayOrder: zod.number(),
           id: zod.uuid(),
           propertyDefinitionId: zod.uuid(),
+          statusMetadata: zod
+            .union([
+              zod.null(),
+              zod
+                .object({
+                  category: zod
+                    .enum([
+                      'backlog',
+                      'unstarted',
+                      'started',
+                      'in_review',
+                      'completed',
+                      'canceled',
+                    ])
+                    .describe(
+                      'The stable semantic group of a task status, independent of its label or option ID.'
+                    ),
+                  categoryVisible: zod
+                    .boolean()
+                    .describe(
+                      'Whether its entire category is enabled for new selections.'
+                    ),
+                  id: zod.uuid().describe('The exact selected option ID.'),
+                  isBuiltin: zod
+                    .boolean()
+                    .describe('Whether the status has a system option ID.'),
+                  isSelectable: zod
+                    .boolean()
+                    .describe('Whether the status accepts new selections.'),
+                  lifecycle: zod
+                    .enum(['active', 'retired'])
+                    .describe(
+                      'Whether a status remains available for new selections.'
+                    ),
+                  statusVisible: zod
+                    .boolean()
+                    .describe(
+                      'Whether this status is shown for new selections.'
+                    ),
+                })
+                .describe(
+                  'Effective metadata for an identified status in an authorized catalog.\nAn unknown ID has no metadata; callers retain its original ID instead.'
+                ),
+            ])
+            .optional(),
           value: zod
             .union([
               zod
@@ -2064,6 +2342,51 @@ export const ensureTagSetResponse = zod
           displayOrder: zod.number(),
           id: zod.uuid(),
           propertyDefinitionId: zod.uuid(),
+          statusMetadata: zod
+            .union([
+              zod.null(),
+              zod
+                .object({
+                  category: zod
+                    .enum([
+                      'backlog',
+                      'unstarted',
+                      'started',
+                      'in_review',
+                      'completed',
+                      'canceled',
+                    ])
+                    .describe(
+                      'The stable semantic group of a task status, independent of its label or option ID.'
+                    ),
+                  categoryVisible: zod
+                    .boolean()
+                    .describe(
+                      'Whether its entire category is enabled for new selections.'
+                    ),
+                  id: zod.uuid().describe('The exact selected option ID.'),
+                  isBuiltin: zod
+                    .boolean()
+                    .describe('Whether the status has a system option ID.'),
+                  isSelectable: zod
+                    .boolean()
+                    .describe('Whether the status accepts new selections.'),
+                  lifecycle: zod
+                    .enum(['active', 'retired'])
+                    .describe(
+                      'Whether a status remains available for new selections.'
+                    ),
+                  statusVisible: zod
+                    .boolean()
+                    .describe(
+                      'Whether this status is shown for new selections.'
+                    ),
+                })
+                .describe(
+                  'Effective metadata for an identified status in an authorized catalog.\nAn unknown ID has no metadata; callers retain its original ID instead.'
+                ),
+            ])
+            .optional(),
           value: zod
             .union([
               zod
@@ -2121,6 +2444,49 @@ export const mergeTagResponse = zod
     displayOrder: zod.number(),
     id: zod.uuid(),
     propertyDefinitionId: zod.uuid(),
+    statusMetadata: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            category: zod
+              .enum([
+                'backlog',
+                'unstarted',
+                'started',
+                'in_review',
+                'completed',
+                'canceled',
+              ])
+              .describe(
+                'The stable semantic group of a task status, independent of its label or option ID.'
+              ),
+            categoryVisible: zod
+              .boolean()
+              .describe(
+                'Whether its entire category is enabled for new selections.'
+              ),
+            id: zod.uuid().describe('The exact selected option ID.'),
+            isBuiltin: zod
+              .boolean()
+              .describe('Whether the status has a system option ID.'),
+            isSelectable: zod
+              .boolean()
+              .describe('Whether the status accepts new selections.'),
+            lifecycle: zod
+              .enum(['active', 'retired'])
+              .describe(
+                'Whether a status remains available for new selections.'
+              ),
+            statusVisible: zod
+              .boolean()
+              .describe('Whether this status is shown for new selections.'),
+          })
+          .describe(
+            'Effective metadata for an identified status in an authorized catalog.\nAn unknown ID has no metadata; callers retain its original ID instead.'
+          ),
+      ])
+      .optional(),
     value: zod
       .union([
         zod
@@ -2170,6 +2536,49 @@ export const promoteTagResponse = zod
     displayOrder: zod.number(),
     id: zod.uuid(),
     propertyDefinitionId: zod.uuid(),
+    statusMetadata: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            category: zod
+              .enum([
+                'backlog',
+                'unstarted',
+                'started',
+                'in_review',
+                'completed',
+                'canceled',
+              ])
+              .describe(
+                'The stable semantic group of a task status, independent of its label or option ID.'
+              ),
+            categoryVisible: zod
+              .boolean()
+              .describe(
+                'Whether its entire category is enabled for new selections.'
+              ),
+            id: zod.uuid().describe('The exact selected option ID.'),
+            isBuiltin: zod
+              .boolean()
+              .describe('Whether the status has a system option ID.'),
+            isSelectable: zod
+              .boolean()
+              .describe('Whether the status accepts new selections.'),
+            lifecycle: zod
+              .enum(['active', 'retired'])
+              .describe(
+                'Whether a status remains available for new selections.'
+              ),
+            statusVisible: zod
+              .boolean()
+              .describe('Whether this status is shown for new selections.'),
+          })
+          .describe(
+            'Effective metadata for an identified status in an authorized catalog.\nAn unknown ID has no metadata; callers retain its original ID instead.'
+          ),
+      ])
+      .optional(),
     value: zod
       .union([
         zod

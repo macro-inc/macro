@@ -412,6 +412,7 @@ export async function addPropertyOption(
       displayOrder: input.displayOrder,
       value: optionValueRecord(input.value),
       color: input.color ?? null,
+      statusMetadata: null,
       createdAt: now,
       updatedAt: now,
     };

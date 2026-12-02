@@ -8406,6 +8406,10 @@ type GraphqlPropertyOption {
 	"""
 	color: String
 	"""
+	Known task status metadata, absent when the option has no known category.
+	"""
+	statusMetadata: GraphqlTaskStatusMetadata
+	"""
 	Creation time as RFC 3339.
 	"""
 	createdAt: String!
@@ -12030,6 +12034,80 @@ type GraphqlTaskAssignedMetadata {
 	Sender profile-picture URL.
 	"""
 	senderProfilePictureUrl: String
+}
+
+"""
+The stable semantic category of a task status.
+"""
+enum GraphqlTaskStatusCategory {
+	"""
+	Work not yet scheduled.
+	"""
+	BACKLOG
+	"""
+	Work not yet begun.
+	"""
+	UNSTARTED
+	"""
+	Work in progress.
+	"""
+	STARTED
+	"""
+	Work awaiting review.
+	"""
+	IN_REVIEW
+	"""
+	Successfully finished work.
+	"""
+	COMPLETED
+	"""
+	Canceled work.
+	"""
+	CANCELED
+}
+
+"""
+Lifecycle of a task status.
+"""
+enum GraphqlTaskStatusLifecycle {
+	"""
+	Available for new selections when visible.
+	"""
+	ACTIVE
+	"""
+	Retained only for existing selections.
+	"""
+	RETIRED
+}
+
+"""
+Effective task status metadata for a known option.
+"""
+type GraphqlTaskStatusMetadata {
+	"""
+	Semantic category, not derived from the label.
+	"""
+	category: GraphqlTaskStatusCategory!
+	"""
+	Active or retired lifecycle.
+	"""
+	lifecycle: GraphqlTaskStatusLifecycle!
+	"""
+	Whether this status is visible for new selections.
+	"""
+	statusVisible: Boolean!
+	"""
+	Whether the category is enabled for new selections.
+	"""
+	categoryVisible: Boolean!
+	"""
+	Whether new selections accept this status.
+	"""
+	isSelectable: Boolean!
+	"""
+	Whether this is a system status.
+	"""
+	isBuiltin: Boolean!
 }
 
 """

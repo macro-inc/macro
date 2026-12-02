@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PropertyOptionResponseColor } from './propertyOptionResponseColor';
+import type { PropertyOptionResponseStatusMetadata } from './propertyOptionResponseStatusMetadata';
 import type { PropertyOptionValue } from './propertyOptionValue';
 
 /**
@@ -15,5 +16,6 @@ export interface PropertyOptionResponse {
   displayOrder: number;
   id: string;
   propertyDefinitionId: string;
+  statusMetadata?: PropertyOptionResponseStatusMetadata;
   value: PropertyOptionValue;
 }
