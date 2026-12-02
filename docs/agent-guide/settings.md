@@ -384,8 +384,8 @@ a powered-off computer, or one that is **Not responding**: "<name> isn't
 running: its computer is offline."; a released one: "<name> isn't running
 right now."; a removed one (its account deactivated: the name data's
 `status` is `deactivated`): a **Removed** chip and "This agent was removed
-from the team. It won't answer messages here." The other states come from the team's agents, the same source as the
-Members row, so every member sees the same banner.
+from the team. It won't answer messages here." The other states come from
+the team's agents, the same source as the Members row, so every member sees the same banner.
 
 Owners and admins remove an agent with its trash button and a destructive
 confirmation, **Remove <name>?** ("Its computer, mailbox and workspace are

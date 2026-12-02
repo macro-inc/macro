@@ -5927,7 +5927,7 @@
     "/team_agents/{agent_user_id}": {
       "delete": {
         "tags": ["team-agents"],
-        "summary": "Remove an agent teammate: release its computer, take it off the team and\ndelete its repository and account. Requires a team admin or owner.",
+        "summary": "Remove an agent teammate: release its computer, revoke its connections,\ndelete its mailbox and repository, take it off the team and deactivate its\naccount, so what it shared stays. Requires a team admin or owner.",
         "operationId": "delete_team_agent",
         "parameters": [
           {
