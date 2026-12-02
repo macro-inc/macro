@@ -67,4 +67,4 @@ uses the wasm build directly).
 
 ## Related
 
-- Skill: `database-pattern` · Rules: `.agents/rules/rust/architecture.md`
+- Skill: `pattern-database` · Rules: `.agents/rules/rust/architecture.md`

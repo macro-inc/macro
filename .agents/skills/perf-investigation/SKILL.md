@@ -234,7 +234,7 @@ Typing latency: `resource_name:input.typing_burst`, measure
 apps/web/src` finds the `usePending`/`TraceFlow`/`beginInteraction` owner;
 `view.<route id>` comes from `lib/split-router/solid/outlet.tsx` with the
 route defined in the router; `http <METHOD> <path>` is the request path. The
-`observability-pattern` skill explains each primitive.
+`pattern-observability` skill explains each primitive.
 
 ## Verify locally first
 

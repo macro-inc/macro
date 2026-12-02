@@ -1,6 +1,6 @@
 # feature_flags
 
-Role model for `feature-flags-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-feature-flags`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 

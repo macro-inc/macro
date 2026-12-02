@@ -13,17 +13,17 @@ touches, in order, with the existing code to copy.
 | A GraphQL field, query, mutation, or subscription | [add-graphql-field.md](add-graphql-field.md) |
 | A notification kind | [add-notification-kind.md](add-notification-kind.md) |
 | A Kafka topic, event, or consumer | [add-kafka-event.md](add-kafka-event.md) |
-| An SQS queue, worker, or scheduled job | [`queues-pattern`](../../.agents/skills/queues-pattern/SKILL.md) and [`background-jobs-pattern`](../../.agents/skills/background-jobs-pattern/SKILL.md) skills |
+| An SQS queue, worker, or scheduled job | [`pattern-queues`](../../.agents/skills/pattern-queues/SKILL.md) and [`pattern-background-jobs`](../../.agents/skills/pattern-background-jobs/SKILL.md) skills |
 | GitHub App webhook subscriptions and permissions | [GitHub registration guide](../../crates/github/README.md) |
 | A bot that searches and posts to channels through the SDK | [bots.md](bots.md) |
-| A MacroDB table, column, or query | [database guide](../development/database.md), [`sqlx-pattern` skill](../../.agents/skills/sqlx-pattern/SKILL.md) |
-| An AI tool | [`ai-tool-pattern` skill](../../.agents/skills/ai-tool-pattern/SKILL.md) |
+| A MacroDB table, column, or query | [database guide](../development/database.md), [`pattern-sqlx` skill](../../.agents/skills/pattern-sqlx/SKILL.md) |
+| An AI tool | [`pattern-ai-tool` skill](../../.agents/skills/pattern-ai-tool/SKILL.md) |
 | A backend endpoint to the TypeScript SDK | [`add-sdk-endpoint` skill](../../.agents/skills/add-sdk-endpoint/SKILL.md) |
-| A feature flag (web or backend) | [`feature-flags-pattern` skill](../../.agents/skills/feature-flags-pattern/SKILL.md) |
+| A feature flag (web or backend) | [`pattern-feature-flags` skill](../../.agents/skills/pattern-feature-flags/SKILL.md) |
 | A view's feature tour | [`add-tour` skill](../../.agents/skills/add-tour/SKILL.md) |
 | Interface translations of new menu text | [`update-translations` skill](../../.agents/skills/update-translations/SKILL.md) |
-| Collaborative markdown on a feature | [`collab-surface-pattern` skill](../../.agents/skills/collab-surface-pattern/SKILL.md) |
-| A feature on shared database storage | [`database-pattern` skill](../../.agents/skills/database-pattern/SKILL.md) |
+| Collaborative markdown on a feature | [`pattern-collab-surface` skill](../../.agents/skills/pattern-collab-surface/SKILL.md) |
+| A feature on shared database storage | [`pattern-database` skill](../../.agents/skills/pattern-database/SKILL.md) |
 | Reusable task/project blueprints and date defaults | [task-templates.md](task-templates.md), [project-templates.md](project-templates.md) |
 
 For the single agent backend and retirement of its former ECS services, see

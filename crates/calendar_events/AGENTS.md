@@ -1,6 +1,6 @@
 # calendar_events
 
-Role model for `queues-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-queues`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 

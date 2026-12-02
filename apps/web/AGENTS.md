@@ -2514,7 +2514,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   language (`ownInterfaceLanguage` keeps it; `interfaceLanguage` is what
   shows); only the public booking pages use it, through
   `createBookingLanguage` in their shell, which turns it off on leaving.
-- When adding or changing a feature flag, follow the `feature-flags-pattern` skill.
+- When adding or changing a feature flag, follow the `pattern-feature-flags` skill.
 - Gate routine template actions, pages, dialogs, and message cards on `enable-routine-sharing`; keep ordinary routines usable while it is off. The server reads a routine (`GET /scheduled-actions/{id}`) only to its owner and refuses everyone else (401/404): a routine page opens the template as a new routine to review and create (`RoutineFromTemplate`) on that refusal (`readRefused`), and routine mention previews fall back to the template's read.
 - Gate the Agent pings notification setting and its settings-search entry on `enable-agent-notifications`; the notification service refuses `notifications.send` for a sender under the same key.
 - When adding or changing a view's feature tour, follow the `add-tour` skill.
@@ -3226,7 +3226,7 @@ of posting, multi-paragraph anchors, saved ranges, and cancellation during posti
 
 ### Tracing
 
-- Instrument loading with the flow API in the `observability-pattern` skill; read the
+- Instrument loading with the flow API in the `pattern-observability` skill; read the
   traces with the [observability guide](../../docs/agent-guide/observability.md#web-performance-traces).
   Tracing observes readiness; never drive app behavior from trace callbacks.
 - Keep document load, snapshot and editor phases under the routed view flow and

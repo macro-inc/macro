@@ -1,6 +1,6 @@
 # mcp-chatgpt-worker
 
-Role model for `cloudflare-worker-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-cloudflare-worker`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 

@@ -60,4 +60,4 @@ with an `UpstreamErrorResponse { message, code }` body.
 
 ## Related
 
-- Skills: `hex-pattern` · Docs: `docs/development/rust.md`
+- Skills: `pattern-hex` · Docs: `docs/development/rust.md`

@@ -56,4 +56,4 @@ composed onto CRM Soup entities.
 
 ## Related
 
-- Skill: `database-pattern` · Rules: `.agents/rules/rust/architecture.md`
+- Skill: `pattern-database` · Rules: `.agents/rules/rust/architecture.md`

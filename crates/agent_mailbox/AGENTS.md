@@ -1,6 +1,6 @@
 # agent_mailbox
 
-Role model for `external-provider-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-external-provider`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 

@@ -300,4 +300,4 @@ read it before changing behaviour.
 - Docs: [Macro computers](../../docs/architecture/macro-computers.md) ·
   [setup trace runbook](../../docs/runbooks/computer-setup-traces.md) ·
   [overcommit runbook](../../docs/runbooks/computer-overcommit.md) ·
-  Skill: `hex-pattern`
+  Skill: `pattern-hex`

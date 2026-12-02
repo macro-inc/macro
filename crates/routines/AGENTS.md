@@ -62,4 +62,4 @@ the routine's task, or `macro.routines.create`) or agent session; see
 
 ## Related
 
-- Skill: `ai-tool-pattern` · Rules: `.agents/rules/rust/architecture.md`
+- Skill: `pattern-ai-tool` · Rules: `.agents/rules/rust/architecture.md`

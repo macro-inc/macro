@@ -12,7 +12,7 @@ Unless the user says otherwise, before writing any code:
 2. Find the affected app, service, or crate in the map below and read its
    `AGENTS.md`.
 3. Read the task-relevant guides below, not every linked document.
-4. Find the `*-pattern` skills that fit the change and follow their role model.
+4. Find the `pattern-*` skills that fit the change and follow their role model.
    If the change starts a new repeating shape, see the `pattern-pattern` skill.
 5. Explore the code you will change and its callers until you know how it works.
 
@@ -41,7 +41,7 @@ patterns in older code.
 | --- | --- |
 | `CODING.md` | Coding rules for every language; read before writing code. |
 | `AGENTS.md` in a directory | Scope, map, checks, and gotchas for that subtree; a sibling `CLAUDE.md` symlinks to it. |
-| `.agents/skills/` | Task workflows, and `<topic>-pattern` skills that say how a shared pattern is done here. Cursor loads this directory. `.claude/skills` and `.pi/skills` symlink here. |
+| `.agents/skills/` | Task workflows, and `pattern-<topic>` skills that say how a shared pattern is done here. Cursor loads this directory. `.claude/skills` and `.pi/skills` symlink here. |
 | `.agents/rules/` | Path-scoped conventions, loaded when you touch matching files. `.claude/rules` and `.cursor/rules` symlink here. |
 | `.agents/agents/` | Subagents (`auditor`, `browser-verifier`, `db-reviewer`, `prior-art`). `.claude/agents` symlinks here. |
 | `.agents/templates/` | Templates for new rules and `AGENTS.md` files. |
@@ -53,13 +53,13 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 
 | Task | Guide |
 | --- | --- |
-| Building or changing a repeated code shape (endpoint, repo, queue, tool, …) | `pattern-pattern` skill: the index of `*-pattern` skills |
-| Reusing database storage or separating it from an app entity | `database-pattern` skill |
-| Adding collaborative markdown to a feature | `collab-surface-pattern` skill |
-| Editing frontend or backend code that adds a flow, view, or hot path, or tracing one | `observability-pattern` skill |
+| Building or changing a repeated code shape (endpoint, repo, queue, tool, …) | `pattern-pattern` skill: the index of `pattern-*` skills |
+| Reusing database storage or separating it from an app entity | `pattern-database` skill |
+| Adding collaborative markdown to a feature | `pattern-collab-surface` skill |
+| Editing frontend or backend code that adds a flow, view, or hot path, or tracing one | `pattern-observability` skill |
 | Finding slow web or desktop app flows in Datadog | `perf-investigation` skill |
 | Finding why agent sessions are slow, costly, or wrong | `agent-session-analysis` skill |
-| Adding, reading or removing a feature flag (web or backend) | `feature-flags-pattern` skill |
+| Adding, reading or removing a feature flag (web or backend) | `pattern-feature-flags` skill |
 | Rust code, builds, or tests | [Rust development](docs/development/rust.md) |
 | SQLx queries, migrations, DB tests, or cache errors | [Database development](docs/development/database.md) |
 | Reviewing a diff before a push: query cost, migration locks | `review` skill |
@@ -173,7 +173,7 @@ Put it in exactly one place, the narrowest that fits:
 | A convention for certain paths (Rust, web, DB, infra) | `.agents/rules/<area>/`, from the [rule template](.agents/templates/rule.md) |
 | Something checkable by a tool | An ast-grep rule in `rules/ast-grep/`, a script in `checks/`, or a lint, instead of prose |
 | Navigation, recipes, or gotchas for one directory | That directory's `AGENTS.md`, from the [template](.agents/templates/AGENTS.md) |
-| How a repeated code shape is done here, and the crate to copy | A `<topic>-pattern` skill in `.agents/skills/` (see `pattern-pattern`) |
+| How a repeated code shape is done here, and the crate to copy | A `pattern-<topic>` skill in `.agents/skills/` (see `pattern-pattern`) |
 | A repeatable multi-step task | A skill in `.agents/skills/` |
 | An end-to-end walkthrough of a change | `docs/guides/` |
 | How a system works | `docs/architecture/` |

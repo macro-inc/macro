@@ -130,4 +130,4 @@ Pipedream, Macro Connect) or tell which one holds a connection.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/security.md`
-- Skills: `hex-pattern`
+- Skills: `pattern-hex`

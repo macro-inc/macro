@@ -1,6 +1,6 @@
 # channel_labels
 
-Role model for `http-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-http`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 

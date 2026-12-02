@@ -5,9 +5,9 @@ the area you're changing:
 
 | Writing | Also read |
 | --- | --- |
-| Rust | [Hexagonal pattern skill](.agents/skills/hex-pattern/SKILL.md), [Rust guide](docs/development/rust.md), and the `-pattern` skill for what you touch (`sqlx-pattern`, `queues-pattern`, `http-pattern`, ...) |
-| SQL, migrations, SQLx | [Postgres pattern skill](.agents/skills/sqlx-pattern/SKILL.md), [Database guide](docs/development/database.md) |
-| Web frontend | [Web agent guide](apps/web/AGENTS.md), [frontend feature architecture](docs/architecture/frontend-features.md), [web data pattern skill](.agents/skills/web-data-pattern/SKILL.md) |
+| Rust | [Hexagonal pattern skill](.agents/skills/pattern-hex/SKILL.md), [Rust guide](docs/development/rust.md), and the `-pattern` skill for what you touch (`pattern-sqlx`, `pattern-queues`, `pattern-http`, ...) |
+| SQL, migrations, SQLx | [Postgres pattern skill](.agents/skills/pattern-sqlx/SKILL.md), [Database guide](docs/development/database.md) |
+| Web frontend | [Web agent guide](apps/web/AGENTS.md), [frontend feature architecture](docs/architecture/frontend-features.md), [web data pattern skill](.agents/skills/pattern-web-data/SKILL.md) |
 | Infrastructure | [Infrastructure guide](docs/development/infrastructure.md) |
 | A new service, entity, block, or other multi-place change | The matching [guide](docs/guides/README.md) |
 

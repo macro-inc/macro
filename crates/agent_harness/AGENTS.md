@@ -1,6 +1,6 @@
 # agent_harness
 
-Role model for `notifications-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-notifications`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 

@@ -1,19 +1,19 @@
 ---
 name: pattern-pattern
-description: How shared patterns are kept here — what a `*-pattern` skill is, when a shape stays a convention, gets a canonical crate, or is extracted and then linted, how role models work, the skill template, when to add or retire a pattern, and the index of every pattern skill. Load before adding, renaming, splitting or retiring a pattern skill, choosing or changing a role model, or when a change starts a shape the codebase will repeat.
+description: How shared patterns are kept here — what a `pattern-*` skill is, when a shape stays a convention, gets a canonical crate, or is extracted and then linted, how role models work, the skill template, when to add or retire a pattern, and the index of every pattern skill. Load before adding, renaming, splitting or retiring a pattern skill, choosing or changing a role model, or when a change starts a shape the codebase will repeat.
 ---
 
 # Pattern pattern
 
 A pattern is a shape the codebase repeats on purpose: an HTTP endpoint, a queue
-worker, a Postgres repository, an AI tool. Each one has a `<topic>-pattern`
+worker, a Postgres repository, an AI tool. Each one has a `pattern-<topic>`
 skill in `.agents/skills/` that says how it is done here and names one role
 model to copy. Rules say what must hold; a pattern skill is the map to the code
 that already holds it.
 
 ## Role model
 
-`queues-pattern`: it names one crate on `main` to copy (`crates/calendar_events`),
+`pattern-queues`: it names one crate on `main` to copy (`crates/calendar_events`),
 says why it is the model, and names what not to copy; the crate's `AGENTS.md`
 carries the role-model line.
 
@@ -32,7 +32,7 @@ carries the role-model line.
      fail at once.
 - **Role model.** Exactly one crate or file that is the best current example,
   named by crate (crate paths move; see PR #10111). Its `AGENTS.md` gets one
-  line: "Role model for `<name>-pattern`; keep it exemplary, change the skill
+  line: "Role model for `pattern-<name>`; keep it exemplary, change the skill
   when you change the shape." If no existing crate is good enough, build or
   fix one first. A skill that only lists counter-examples isn't done.
 - **Template.** Frontmatter `name` (the directory name) and `description`
@@ -70,36 +70,36 @@ carries the role-model line.
 
 | Skill | Covers |
 | --- | --- |
-| [ai-tool-pattern](../ai-tool-pattern/SKILL.md) | AI tools in a domain's inbound toolset |
-| [attachment-pattern](../attachment-pattern/SKILL.md) | Entities as AI attachments |
-| [background-jobs-pattern](../background-jobs-pattern/SKILL.md) | Workers, schedules, leases, outboxes |
-| [cloudflare-worker-pattern](../cloudflare-worker-pattern/SKILL.md) | Cloudflare Workers |
-| [collab-surface-pattern](../collab-surface-pattern/SKILL.md) | Collaborative markdown inside a feature |
-| [config-pattern](../config-pattern/SKILL.md) | Config values, secrets, service URLs, queue names |
-| [connected-accounts-pattern](../connected-accounts-pattern/SKILL.md) | User OAuth connections and token stores |
-| [database-pattern](../database-pattern/SKILL.md) | Features on the reusable database engine |
-| [encrypted-db-pattern](../encrypted-db-pattern/SKILL.md) | Secrets stored encrypted in Postgres with KMS |
-| [entity-pattern](../entity-pattern/SKILL.md) | A new entity kind end to end |
-| [external-provider-pattern](../external-provider-pattern/SKILL.md) | Calling a third-party API through a port |
-| [feature-flags-pattern](../feature-flags-pattern/SKILL.md) | Feature flags, web and backend |
-| [graphql-pattern](../graphql-pattern/SKILL.md) | GraphQL types, fields, loaders |
-| [hex-pattern](../hex-pattern/SKILL.md) | Rust crate layout: domain, inbound, outbound |
-| [http-pattern](../http-pattern/SKILL.md) | HTTP endpoints and clients |
-| [importer-pattern](../importer-pattern/SKILL.md) | Importing data from another product |
-| [lambda-pattern](../lambda-pattern/SKILL.md) | AWS Lambda handlers |
-| [metered-gateway-pattern](../metered-gateway-pattern/SKILL.md) | Paid upstream calls: admit, meter, bill |
-| [notifications-pattern](../notifications-pattern/SKILL.md) | Notifications to users |
-| [observability-pattern](../observability-pattern/SKILL.md) | Traces and spans |
-| [permissions-pattern](../permissions-pattern/SKILL.md) | Authentication, entity access, receipts |
-| [queues-pattern](../queues-pattern/SKILL.md) | SQS jobs and Kafka events |
-| [realtime-pattern](../realtime-pattern/SKILL.md) | Live updates to open clients |
-| [redis-pattern](../redis-pattern/SKILL.md) | Rate limits, caches, streams |
-| [rpc-pattern](../rpc-pattern/SKILL.md) | Service-to-service calls |
-| [sqlx-pattern](../sqlx-pattern/SKILL.md) | Postgres tables, queries, migrations |
-| [testing-pattern](../testing-pattern/SKILL.md) | Writing and running tests |
-| [typed-urls-pattern](../typed-urls-pattern/SKILL.md) | URLs as types |
-| [web-data-pattern](../web-data-pattern/SKILL.md) | Web queries, mutations, the normalized cache |
-| [webhooks-pattern](../webhooks-pattern/SKILL.md) | Inbound webhooks from providers |
+| [pattern-ai-tool](../pattern-ai-tool/SKILL.md) | AI tools in a domain's inbound toolset |
+| [pattern-attachment](../pattern-attachment/SKILL.md) | Entities as AI attachments |
+| [pattern-background-jobs](../pattern-background-jobs/SKILL.md) | Workers, schedules, leases, outboxes |
+| [pattern-cloudflare-worker](../pattern-cloudflare-worker/SKILL.md) | Cloudflare Workers |
+| [pattern-collab-surface](../pattern-collab-surface/SKILL.md) | Collaborative markdown inside a feature |
+| [pattern-config](../pattern-config/SKILL.md) | Config values, secrets, service URLs, queue names |
+| [pattern-connected-accounts](../pattern-connected-accounts/SKILL.md) | User OAuth connections and token stores |
+| [pattern-database](../pattern-database/SKILL.md) | Features on the reusable database engine |
+| [pattern-encrypted-db](../pattern-encrypted-db/SKILL.md) | Secrets stored encrypted in Postgres with KMS |
+| [pattern-entity](../pattern-entity/SKILL.md) | A new entity kind end to end |
+| [pattern-external-provider](../pattern-external-provider/SKILL.md) | Calling a third-party API through a port |
+| [pattern-feature-flags](../pattern-feature-flags/SKILL.md) | Feature flags, web and backend |
+| [pattern-graphql](../pattern-graphql/SKILL.md) | GraphQL types, fields, loaders |
+| [pattern-hex](../pattern-hex/SKILL.md) | Rust crate layout: domain, inbound, outbound |
+| [pattern-http](../pattern-http/SKILL.md) | HTTP endpoints and clients |
+| [pattern-importer](../pattern-importer/SKILL.md) | Importing data from another product |
+| [pattern-lambda](../pattern-lambda/SKILL.md) | AWS Lambda handlers |
+| [pattern-metered-gateway](../pattern-metered-gateway/SKILL.md) | Paid upstream calls: admit, meter, bill |
+| [pattern-notifications](../pattern-notifications/SKILL.md) | Notifications to users |
+| [pattern-observability](../pattern-observability/SKILL.md) | Traces and spans |
+| [pattern-permissions](../pattern-permissions/SKILL.md) | Authentication, entity access, receipts |
+| [pattern-queues](../pattern-queues/SKILL.md) | SQS jobs and Kafka events |
+| [pattern-realtime](../pattern-realtime/SKILL.md) | Live updates to open clients |
+| [pattern-redis](../pattern-redis/SKILL.md) | Rate limits, caches, streams |
+| [pattern-rpc](../pattern-rpc/SKILL.md) | Service-to-service calls |
+| [pattern-sqlx](../pattern-sqlx/SKILL.md) | Postgres tables, queries, migrations |
+| [pattern-testing](../pattern-testing/SKILL.md) | Writing and running tests |
+| [pattern-typed-urls](../pattern-typed-urls/SKILL.md) | URLs as types |
+| [pattern-web-data](../pattern-web-data/SKILL.md) | Web queries, mutations, the normalized cache |
+| [pattern-webhooks](../pattern-webhooks/SKILL.md) | Inbound webhooks from providers |
 
 ## Rules
 

@@ -1,6 +1,6 @@
 # macro_service_urls
 
-Role model for `typed-urls-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-typed-urls`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 

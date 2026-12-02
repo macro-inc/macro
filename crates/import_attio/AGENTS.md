@@ -1,6 +1,6 @@
 # import_attio
 
-Role model for `importer-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-importer`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 

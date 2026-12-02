@@ -332,7 +332,7 @@ from this import's other databases into it are not linked.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`
-- Skill: `hex-pattern`
+- Skill: `pattern-hex`
 
 Keep structural folder roles separate in `import_entity_written`: the ordinary
 `folder` marker is personal/mixed, and `folder` with object `shared` is the

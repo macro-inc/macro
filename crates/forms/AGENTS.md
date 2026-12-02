@@ -1,6 +1,6 @@
 # forms
 
-Role model for `entity-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-entity`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 
@@ -73,4 +73,4 @@ service.
 
 ## Related
 
-- Skills: `collab-surface-pattern`, `database-pattern` · Rules: `.agents/rules/rust/architecture.md`
+- Skills: `pattern-collab-surface`, `pattern-database` · Rules: `.agents/rules/rust/architecture.md`

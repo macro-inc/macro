@@ -1,6 +1,6 @@
 # notification_retention_handler
 
-Role model for `lambda-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-lambda`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 

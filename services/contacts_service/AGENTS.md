@@ -1,6 +1,6 @@
 # contacts_service
 
-Role model for `config-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-config`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 

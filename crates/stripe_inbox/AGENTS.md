@@ -1,6 +1,6 @@
 # stripe_inbox
 
-Role model for `webhooks-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-webhooks`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 

@@ -1,8 +1,8 @@
 # user_api_key
 
-Role model for `hex-pattern`; keep it exemplary, change the skill when you change the shape.
-Role model for `sqlx-pattern`; keep it exemplary, change the skill when you change the shape.
-Role model for `testing-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-hex`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-sqlx`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-testing`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 

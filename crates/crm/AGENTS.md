@@ -1,6 +1,6 @@
 # crm
 
-Role model for `database-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-database`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 
@@ -688,4 +688,4 @@ tools/HTTP/GraphQL surfaces over them.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/db.md` ·
-  Skill: `database-pattern`
+  Skill: `pattern-database`

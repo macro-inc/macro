@@ -43,4 +43,4 @@ follow-up reminders.
 
 ## Related
 
-- Skill: `hex-pattern` · Rules: `.agents/rules/rust/architecture.md`
+- Skill: `pattern-hex` · Rules: `.agents/rules/rust/architecture.md`

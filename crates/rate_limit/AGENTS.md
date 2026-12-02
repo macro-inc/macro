@@ -1,6 +1,6 @@
 # rate_limit
 
-Role model for `redis-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-redis`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 

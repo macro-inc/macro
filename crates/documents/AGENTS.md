@@ -1,7 +1,7 @@
 # documents
 
-Role model for `ai-tool-pattern`; keep it exemplary, change the skill when you change the shape.
-Role model for `attachment-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-ai-tool`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-attachment`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 
@@ -312,7 +312,7 @@ one as they do a document released today.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/rust/db.md` ·
-  Skill: `collab-surface-pattern`
+  Skill: `pattern-collab-surface`
 
 - Signed document grants carry agent correlation into Sync; editor deduplication and activity debounce include the invocation ID.
 

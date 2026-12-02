@@ -1,6 +1,6 @@
 # github_pull_requests
 
-Role model for `permissions-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-permissions`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 

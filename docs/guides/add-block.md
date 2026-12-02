@@ -78,7 +78,7 @@ and none of the file-type steps. Sections 4 and 5 are one or the other.
   (whether opens send `open_entity`; defaults to `openTrackingEnabled`, and
   `block-database` turns it back on), `defaultFilename`, `aliases`.
 - Gate the block with a flag in `apps/web/src/lib/core/constant/featureFlags.ts`
-  via the [feature-flags-pattern skill](../../.agents/skills/feature-flags-pattern/SKILL.md).
+  via the [pattern-feature-flags skill](../../.agents/skills/pattern-feature-flags/SKILL.md).
   `isFeatureEnabled` answers `false` until PostHog has loaded, so on a cold deep
   link a PostHog-gated block reads as off. Wait for the decision in both
   `component` and `load`, as `block-database/queries/database-rollout.ts` does.
@@ -201,7 +201,7 @@ you are only giving it an editor (as `pptx` and `docx` did).
   `inbound/toolset/photoshop.rs`), route it in
   `inbound/toolset/read_content.rs`, and give attachments context in
   `inbound/attachment/service.rs`. Follow the
-  [ai-tool-pattern skill](../../.agents/skills/ai-tool-pattern/SKILL.md) for
+  [pattern-ai-tool skill](../../.agents/skills/pattern-ai-tool/SKILL.md) for
   wiring, `bun run gen-tools`, the tool-call UI
   (`apps/web/src/lib/core/component/AI/component/tool/handler.tsx`,
   `apps/web/src/features/block-agent/component/parts/MacroToolCall.tsx`,
@@ -220,8 +220,8 @@ you are only giving it an editor (as `pptx` and `docx` did).
 The backend entity comes first: `EntityType` in `crates/model-entity/src/lib.rs`,
 `crates/graphql_common/src/entity_type.rs`, access checks in
 `crates/entity_access`, and a domain crate. Use the
-[database-pattern](../../.agents/skills/database-pattern/SKILL.md) and
-[collab-surface-pattern](../../.agents/skills/collab-surface-pattern/SKILL.md) skills
+[pattern-database](../../.agents/skills/pattern-database/SKILL.md) and
+[pattern-collab-surface](../../.agents/skills/pattern-collab-surface/SKILL.md) skills
 when they apply. Then, on the web:
 
 - `apps/web/src/lib/service-clients/service-storage/itemType.ts`: `ItemType`,

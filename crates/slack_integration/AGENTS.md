@@ -1,6 +1,6 @@
 # slack_integration
 
-Role model for `background-jobs-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for `pattern-background-jobs`; keep it exemplary, change the skill when you change the shape.
 
 ## What it is
 
@@ -57,4 +57,4 @@ export, map it onto Macro channels/messages/users, and import it as a job.
 
 ## Related
 
-- Skill: `hex-pattern` · Rules: `.agents/rules/rust/architecture.md`
+- Skill: `pattern-hex` · Rules: `.agents/rules/rust/architecture.md`

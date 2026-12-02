@@ -51,5 +51,5 @@ dependency on any domain crate.
 
 ## Related
 
-- Rules: `.agents/rules/rust/architecture.md` · Skill: `attachment-pattern`
+- Rules: `.agents/rules/rust/architecture.md` · Skill: `pattern-attachment`
   (`.claude/skills/` here) for implementing a new domain's `AttachmentService`.

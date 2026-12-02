@@ -133,7 +133,7 @@ edit capability but calls no nested model and emits no additional model charge; 
 
 ## Related
 
-- Rules: `.agents/rules/rust/architecture.md` · Skill: `ai-tool-pattern`
+- Rules: `.agents/rules/rust/architecture.md` · Skill: `pattern-ai-tool`
 
 Reviewed Linear/Jira/Asana imports also register read-only tracker connections in every
 host. `src/import_trackers.rs` creates stable-id tasks via ordinary markdown and

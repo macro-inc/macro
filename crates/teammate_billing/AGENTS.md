@@ -79,4 +79,4 @@ priced at API prices in `ai_usage` and charged by `ai_billing` to its creator.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`, `.agents/rules/observability.md`
-  · Skill: `hex-pattern`
+  · Skill: `pattern-hex`

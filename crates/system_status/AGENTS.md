@@ -48,4 +48,4 @@ remembers a dismissal by that id.
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md` · Skill:
-  `hex-pattern`
+  `pattern-hex`
