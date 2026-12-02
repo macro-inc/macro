@@ -607,8 +607,9 @@ Its entries copy existing links, and Manage opens Scheduling. Phone booking link
 stay in the navigation drawer. The first header, drawer, or Scheduling mount after a
 primary writable calendar connects sets up the default personal booking link
 (`usePersonalBookingProfile`). Until then the dropdown and drawer offer
-`Connect calendar` instead of links, the workspace's personal Booking links tab
-shows `Connect your calendar` with no New or Create with agent, and the scheduling
+`Connect calendar` instead of links, the workspace's personal Booking links,
+Availability and Booking page tabs show `Connect your calendar`
+(`ConnectCalendarPrompt`) with no New or Create with agent, and the scheduling
 service refuses to save a first personal profile. A profile saved earlier keeps
 its links and keeps saving. Public
 `/app/book/:profile/:slug?` pages accept bookings without Macro sign-in. Guests
