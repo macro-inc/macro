@@ -30,7 +30,10 @@
                 "take_over",
                 "hand_back",
                 "captcha",
-                "sign_in"
+                "sign_in",
+                "self_change",
+                "revert_requested",
+                "tests"
               ]
             }
           }

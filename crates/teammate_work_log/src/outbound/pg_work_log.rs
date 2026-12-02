@@ -180,4 +180,71 @@ impl WorkLogRepo for PgWorkLog {
             })
             .collect()
     }
+
+    #[tracing::instrument(name = "teammate.work_log.revert_requests_read", skip_all, err)]
+    async fn revert_requests(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        before: Option<WorkLogCursor>,
+        limit: u8,
+    ) -> Result<Vec<WorkLogEntry>, Self::Err> {
+        let (before_at, before_id) = before.map(|cursor| (cursor.occurred_at, cursor.id)).unzip();
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        // teammate_work_log_revert_requests holds exactly these rows.
+        let rows = sqlx::query_as!(
+            Row,
+            r#"
+            SELECT id, wake_id, task_id, kind AS "kind: WorkLogKind", summary, detail, occurred_at
+            FROM teammate_work_log
+            WHERE agent_user_id = $1
+              AND kind = 'revert_requested'
+              AND (occurred_at, id) < (COALESCE($2::timestamptz, 'infinity'), COALESCE($3::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'))
+            ORDER BY occurred_at DESC, id DESC
+            LIMIT $4
+            "#,
+            agent.as_ref(),
+            before_at,
+            before_id,
+            i64::from(limit),
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        // A revert request links nothing.
+        rows.into_iter()
+            .map(|row| {
+                Ok(WorkLogEntry {
+                    links: Vec::new(),
+                    id: row.id,
+                    wake_id: row.wake_id,
+                    task_id: row.task_id,
+                    event: WorkLogEvent::from_parts(row.kind, row.detail)
+                        .map_err(|error| sqlx::Error::Decode(Box::new(error)))?,
+                    summary: row.summary,
+                    occurred_at: row.occurred_at,
+                })
+            })
+            .collect()
+    }
+
+    async fn kind_of(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        id: Uuid,
+    ) -> Result<Option<WorkLogKind>, Self::Err> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT kind AS "kind: WorkLogKind"
+            FROM teammate_work_log
+            WHERE id = $1 AND agent_user_id = $2
+            "#,
+            id,
+            agent.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await
+    }
 }

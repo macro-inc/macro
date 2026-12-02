@@ -8,7 +8,7 @@ use axum::{
     extract::{FromRef, Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use chrono::{DateTime, Utc};
 use entity_access::domain::{
@@ -19,7 +19,7 @@ use macro_authorization::{
     AccountHolderOrInternal, MacroAuthorizationExtractor, MacroAuthorizationService,
     MacroAuthorizationState,
 };
-use macro_user_id::user_id::MacroUserIdStr;
+use macro_user_id::{cowlike::CowLike as _, user_id::MacroUserIdStr};
 use teammate_work_log::{
     domain::{
         models::{
@@ -185,8 +185,78 @@ pub(super) async fn write_work_log(
                 "conflict",
                 "that id belongs to another row",
             ),
+            Err(WorkLogError::Forbidden(message)) => {
+                refusal(&span, StatusCode::FORBIDDEN, "forbidden", message)
+            }
             Err(error @ WorkLogError::Internal(_)) => {
                 tracing::error!(parent: &span, error = ?error, "could not write a work log row");
+                refusal(
+                    &span,
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "unavailable",
+                    "try again",
+                )
+            }
+        }
+    }
+    .instrument(span.clone())
+    .await
+}
+
+/// Where a page of revert requests continues (`beforeAt` with `beforeId`).
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RevertRequestsQuery {
+    before_at: Option<DateTime<Utc>>,
+    before_id: Option<Uuid>,
+}
+
+/// `GET /brain/teammate/work-log/revert-requests`: a page of the requests to
+/// revert one of its self changes, newest first, with `nextCursor` until the
+/// last, for its runtime to act on. The runtime keeps which it acted on in
+/// its own changes log.
+pub(super) async fn revert_requests(
+    State(state): State<Arc<TeammateRoutes>>,
+    headers: HeaderMap,
+    Query(query): Query<RevertRequestsQuery>,
+) -> Response {
+    let span = tracing::info_span!(
+        "teammate.work_log.revert_requests_request",
+        agent.user.id = Empty,
+        agent.team.id = Empty,
+        outcome = Empty,
+        http.response.status_code = Empty,
+        otel.status_code = Empty,
+    );
+    async {
+        let brain = match caller(&state, &headers, &span).await {
+            Ok(brain) => brain,
+            Err(response) => return response,
+        };
+        let before = match (query.before_at, query.before_id) {
+            (Some(occurred_at), Some(id)) => Some(WorkLogCursor { occurred_at, id }),
+            (None, None) => None,
+            _ => {
+                return refusal(
+                    &span,
+                    StatusCode::BAD_REQUEST,
+                    "invalid_input",
+                    "beforeAt and beforeId go together",
+                );
+            }
+        };
+        match state.work_log.revert_requests(&brain.user_id, before).await {
+            Ok(page) => {
+                span.record("outcome", "read");
+                span.record("http.response.status_code", 200);
+                Json(serde_json::json!({
+                    "requests": page.entries,
+                    "nextCursor": page.next_cursor,
+                }))
+                .into_response()
+            }
+            Err(error) => {
+                tracing::error!(parent: &span, error = ?error, "could not read revert requests");
                 refusal(
                     &span,
                     StatusCode::SERVICE_UNAVAILABLE,
@@ -222,7 +292,8 @@ impl<Auth> FromRef<WorkLogReads<Auth>> for MacroAuthorizationState<Auth> {
 }
 
 /// `GET /teammates/{agent_user_id}/work-log`, for people on the teammate's
-/// team: the DM Activity tab's data.
+/// team: the DM Activity tab's data; and its revert button, `POST
+/// /teammates/{agent_user_id}/work-log/{log_id}/revert`.
 pub(crate) fn work_log_reads_router<Auth>(state: WorkLogReads<Auth>) -> Router
 where
     Auth: MacroAuthorizationService,
@@ -231,6 +302,10 @@ where
         .route(
             "/teammates/{agent_user_id}/work-log",
             get(read_work_log::<Auth>),
+        )
+        .route(
+            "/teammates/{agent_user_id}/work-log/{log_id}/revert",
+            post(request_revert::<Auth>),
         )
         .with_state(state)
 }
@@ -300,7 +375,9 @@ where
                 "invalid_input",
                 &message,
             )),
-            Err(WorkLogError::NotFound(_) | WorkLogError::Conflict) => Err(refusal(
+            Err(
+                WorkLogError::NotFound(_) | WorkLogError::Conflict | WorkLogError::Forbidden(_),
+            ) => Err(refusal(
                 &span,
                 StatusCode::NOT_FOUND,
                 "not_found",
@@ -314,6 +391,76 @@ where
                     "unavailable",
                     "try again",
                 ))
+            }
+        }
+    }
+    .instrument(span.clone())
+    .await
+}
+
+/// `POST /teammates/{agent_user_id}/work-log/{log_id}/revert`, for people on
+/// the teammate's team (never a teammate): ask it to revert the self change
+/// that row records. 404 when the row isn't one of its self changes; asking
+/// twice stores one request. 202: the teammate acts on its next poll.
+async fn request_revert<Auth>(
+    State(state): State<WorkLogReads<Auth>>,
+    caller: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    Path((agent_user_id, log_id)): Path<(String, Uuid)>,
+) -> Response
+where
+    Auth: MacroAuthorizationService,
+{
+    let span = tracing::info_span!(
+        "teammate.work_log.revert_request",
+        agent.user.id = %agent_credentials::telemetry_id(&agent_user_id),
+        work_log.id = %log_id,
+        http.response.status_code = Empty,
+        outcome = Empty,
+        otel.status_code = Empty,
+    );
+    async {
+        let Ok(agent) = MacroUserIdStr::parse_from_str(&agent_user_id) else {
+            return refusal(
+                &span,
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "no such teammate",
+            );
+        };
+        let agent = agent.into_owned();
+        let reader = &caller.authorization.user.macro_user_id;
+        match state.work_log.request_revert(reader, &agent, log_id).await {
+            Ok(_) => {
+                span.record("http.response.status_code", 202);
+                span.record("outcome", "requested");
+                StatusCode::ACCEPTED.into_response()
+            }
+            Err(WorkLogError::NotFound(what)) => refusal(
+                &span,
+                StatusCode::NOT_FOUND,
+                "not_found",
+                &format!("no such {what}"),
+            ),
+            Err(WorkLogError::Forbidden(message)) => {
+                refusal(&span, StatusCode::FORBIDDEN, "forbidden", message)
+            }
+            Err(WorkLogError::InvalidInput(message)) => {
+                refusal(&span, StatusCode::BAD_REQUEST, "invalid_input", &message)
+            }
+            Err(WorkLogError::Conflict) => refusal(
+                &span,
+                StatusCode::CONFLICT,
+                "conflict",
+                "that request id belongs to another row",
+            ),
+            Err(error @ WorkLogError::Internal(_)) => {
+                tracing::error!(parent: &span, error = ?error, "could not request a revert");
+                refusal(
+                    &span,
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "unavailable",
+                    "try again",
+                )
             }
         }
     }

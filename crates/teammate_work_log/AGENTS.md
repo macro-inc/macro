@@ -22,8 +22,10 @@ other is refused), a sign-in's vault item.
 
 - Owns: `teammate_work_log`, `teammate_work_log_entity`.
 - Not here: the routes → `services/agent_harness_service/src/teammates/`
-  (`POST /brain/teammate/work-log` with the teammate's key,
-  `GET /teammates/{agent}/work-log` for people); wakes →
+  (`POST /brain/teammate/work-log` and `GET
+  /brain/teammate/work-log/revert-requests` with the teammate's key, `GET
+  /teammates/{agent}/work-log` and `POST
+  /teammates/{agent}/work-log/{log_id}/revert` for people); wakes →
   `crates/teammate_billing`.
 
 ## Checks
@@ -32,10 +34,17 @@ other is refused), a sign-in's vault item.
 
 ## Gotchas
 
-- The runtime may write `note`, `captcha` and `sign_in`; every link and the
-  task must be visible to the teammate. `take_over` and `hand_back` come only
-  from the harness (`write_system`). `captcha` and `sign_in` come from the
-  guest and are informational: billing never reads the work log.
+- The runtime may write `note`, `captcha`, `sign_in`, `self_change` (a change
+  to its own layer) and `tests` (a landing's results); every link and the
+  task must be visible to the teammate. `take_over`, `hand_back` and
+  `revert_requested` come only from the harness (`write_system`).
+- `captcha` and `sign_in` come from the guest and are informational: billing
+  never reads the work log.
+- A revert request comes only from a person on the teammate's team, never a
+  teammate (`TeamMembership::is_teammate`), and names one of its own
+  `self_change` rows; its id is derived from the teammate and the change, so
+  asking twice stores one. The teammate pages through its requests (an index
+  holds only them) and keeps which it acted on in its own changes log.
 - Readers must share the teammate's team (`TeamMembership`, which the
   harness answers from `crates/team_agents` and entity access); links and the
   task they cannot view are left out, never the row.
