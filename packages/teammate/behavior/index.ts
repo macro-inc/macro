@@ -61,6 +61,7 @@ import {
   secretsCapabilities,
   storeSecret,
 } from './capabilities/secrets/index.ts';
+import { selfContext } from './capabilities/self/context.ts';
 import { selfCapabilities } from './capabilities/self/index.ts';
 import { skillsContext } from './capabilities/skills/context.ts';
 import {
@@ -97,6 +98,7 @@ import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { screenHandlers } from './events/handlers/screen.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
+import { selfHandlers } from './events/handlers/self.ts';
 import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
@@ -272,7 +274,9 @@ export const assistant = (
     .use(heartbeat)
     .use(heartbeatCapabilities)
     .use(gitCapabilities)
+    .use(selfContext(base))
     .use(selfCapabilities)
+    .use(selfHandlers(scheduled))
     .use(heartbeatHandlers(scheduled, heartbeat))
     .use(tools)
     .use(toolsCapabilities)

@@ -1569,7 +1569,8 @@ notice into a persistent **Email failed to send**, and **Delivery unconfirmed**
 reports a send the provider did not confirm. An offline send shows **Email
 queued to send**, which expires as usual, and returns to the email list; once
 the send goes out a **Sending…** notice follows it the same way. The status panel shows a send only while it waits on this
-device (**Queued on this device**), needs attention, or is scheduled
+device (**Queued on this device**, or **Waiting for a connection.** once an
+attempt could not reach the server), needs attention, or is scheduled
 (**Scheduled**). On phones the panel sits below the safe area and the floating
 header. Only one active send can own a draft across tabs; queued composers
 remain read-only.

@@ -53,6 +53,10 @@ paths:
       - 'SC2016:'
       # The shared Android helper prelude defines functions this step does not call.
       - 'SC2329:'
+  .github/workflows/cloud_storage_tests.yml:
+    ignore:
+      # The loop over `find` counts the crates it dates in the shell itself; workspace `.env` paths have no spaces.
+      - 'SC2044:'
   .github/workflows/code_check_cloud_storage.yml:
     ignore:
       # The loop over `find` counts the crates it dates in the shell itself; workspace `.env` paths have no spaces.
