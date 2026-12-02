@@ -223,6 +223,33 @@ pub struct Session<S> {
 }
 
 impl<S: ApiConnectionsService> Session<S> {
+    /// Whether `other` (a later resolution of the same user's app) still
+    /// reads through this session's vendor credential: a client checks it
+    /// after a long read before handing what it read on.
+    pub fn uses_same_credential(&self, other: &Session<S>) -> bool {
+        self.handle.uses_same_credential(&other.handle)
+    }
+
+    /// Whether the source names this session's vendor credential, so
+    /// [`Self::still_current`] can tell an unchanged connection from another
+    /// account. Macro Connect names none.
+    pub fn can_revalidate(&self) -> bool {
+        self.handle.has_credential_identity()
+    }
+
+    /// Resolve the user's connection to the app again and say whether it
+    /// still reads through this session's credential: `NotConnected` when it
+    /// is gone or turned off, `Ok(false)` when it is another account.
+    pub async fn still_current(&self) -> Result<bool, TrackerError> {
+        let current = self
+            .service
+            .connection(self.handle.user(), self.handle.app())
+            .await
+            .map_err(|error| TrackerError::Transport(rootcause::Report::new(error).into_dynamic()))?
+            .ok_or(TrackerError::NotConnected)?;
+        Ok(self.handle.uses_same_credential(&current))
+    }
+
     /// Send a fixed provider read, retrying transient and rate-limit failures.
     #[tracing::instrument(skip_all, fields(attempts, status), err)]
     pub async fn read(

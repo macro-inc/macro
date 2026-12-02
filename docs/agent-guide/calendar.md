@@ -1430,6 +1430,13 @@ booking link** in the dialog footer or Edit in either row menu. Closing details
 restores focus to the row; editing opens the unchanged five-step flow, including
 Review. Viewing details does not save changes or fetch another copy of the profile.
 Narrow panes wrap properties below the link text.
+An open Bookings list reads its bookings again whenever the host's calendar
+refreshes (`refresh_calendar` `synced`, which a guest's booking, move or cancel
+sends, since each writes the host's event) and when the connection websocket
+reconnects. While a booking is still `processing` it reads them every 2 seconds
+for half a minute, then once a minute: the calendar hears of the change before
+the booking's status is saved. A failed refresh keeps the bookings on screen
+without an error; the error shows only when there are none to show.
 Booking date filters remain below the topbar. Tab content aligns with the left
 content gutter instead of using automatic horizontal margins. The selected tab and
 owner survive reload through route search state (`tab` and `owner` in the

@@ -1,5 +1,11 @@
+import { enableAttioImport } from '@core/constant/featureFlags';
 import { describe, expect, it } from 'vitest';
-import { type FlagOn, IMPORT_CATEGORIES, offeredCategory } from './catalog';
+import {
+  type FlagOn,
+  IMPORT_CATEGORIES,
+  importSourceFor,
+  offeredCategory,
+} from './catalog';
 
 const crm = IMPORT_CATEGORIES.crm;
 const flagged = {
@@ -53,5 +59,19 @@ describe('offered import providers', () => {
     expect(clickup?.flag?.key).toBe('enable-clickup-import');
     expect(slugs(IMPORT_CATEGORIES.tasks, off)).not.toContain('clickup');
     expect(slugs(IMPORT_CATEGORIES.tasks, () => true)).toContain('clickup');
+  });
+
+  it('hides Attio while its rollout flag is off', () => {
+    const attio = crm.providers.find(
+      (provider) => provider.appSlug === 'attio'
+    );
+    expect(attio?.flag?.key).toBe('enable-attio-import');
+    expect(enableAttioImport.override).toBeUndefined();
+
+    expect(slugs(crm, off)).not.toContain('attio');
+    expect(slugs(crm, () => true)).toContain('attio');
+    expect(importSourceFor('attio', off)).toBeUndefined();
+    expect(importSourceFor('attio', () => true)?.provider.name).toBe('Attio');
+    expect(importSourceFor('hubspot', off)?.provider.name).toBe('HubSpot');
   });
 });
