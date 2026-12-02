@@ -4,18 +4,12 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
-import type { PurchaseOffersCard } from './purchaseOffersCard';
-import type { PurchaseSizeOffer } from './purchaseSizeOffer';
+import type { SizeOffer } from './sizeOffer';
 
 /**
- * What the buy dialog shows before a purchase: each size with what buying
-it charges today, when the full price bills from, and the card charged.
+ * What the buy dialog shows before a purchase: each size it can buy.
  */
 export interface PurchaseOffers {
-  card?: PurchaseOffersCard;
-  /** When the current billing period ends: each computer bills its full
-`quote.amount` every `quote.interval` from then. */
-  renewsAt: string;
   /** Every size some host can run awake. */
-  sizes: PurchaseSizeOffer[];
+  sizes: SizeOffer[];
 }

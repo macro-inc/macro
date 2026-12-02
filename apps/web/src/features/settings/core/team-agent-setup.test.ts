@@ -16,12 +16,9 @@ const computer: ComputerStatus = {
   diskGib: 100,
   catalogEntry: 'standard@2026-11',
   status: 'setting_up',
-  billing: 'active',
   setup: { step: 'booting', position: 2, total: 4 },
   poweredOn: false,
   agentCount: 0,
-  canUndoCancel: false,
-  canRestore: false,
   purchasedBy: 'macro|maya@example.com',
   createdAt: '2026-11-13T09:00:00Z',
 };
@@ -58,10 +55,9 @@ describe('teamAgentSetupStep', () => {
       teamAgentSetupStep({
         ...computer,
         status: 'purchasing',
-        billing: 'purchasing',
-        setup: { step: 'billing', position: 0, total: 4 },
+        setup: { step: 'creating', position: 1, total: 4 },
       })
-    ).toBe('Updating billing…');
+    ).toBe('Creating the computer');
   });
 
   it('has no step once the computer is up or setup has failed', () => {

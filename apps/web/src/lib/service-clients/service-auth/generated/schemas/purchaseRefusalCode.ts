@@ -16,7 +16,6 @@ export type PurchaseRefusalCode =
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const PurchaseRefusalCode = {
   team_on_trial: 'team_on_trial',
-  payment_declined: 'payment_declined',
   no_room: 'no_room',
   invite_in_progress: 'invite_in_progress',
 } as const;

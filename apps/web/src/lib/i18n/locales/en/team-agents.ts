@@ -29,31 +29,25 @@ export default {
   voiceSaveFailed:
     "Couldn't save the voice. Your choice is still selected; try again.",
   giveItAComputer: 'Give it a computer',
-  chargeAdded:
-    "Its own computer, always on. {{price}} is added to your team subscription, prorated for the rest of this billing period. The agent's seat costs nothing extra.",
-  chargeIncluded:
-    "Its own computer, always on. Nothing is added to your team subscription, and the agent's seat costs nothing extra.",
   sizesFailed: "Couldn't load computer sizes.",
   tryAgain: 'Try again',
   nameRequired: 'Give your agent a name to continue.',
   add: 'Add agent',
-  addPriced: 'Add agent · {{price}}',
-  declined:
-    'Your card was declined. Nothing was charged and nothing was set up. Update the card, or try again if your bank has cleared it.',
-  updateCard: 'Update card',
   noSizeForSale: 'Every computer size is sold out right now. Try again later.',
   noRoom:
-    'No room for a {{size}} computer right now. Nothing was charged. Pick another size.',
+    'No room for a {{size}} computer right now. Nothing was set up. Pick another size.',
+  computerIncluded:
+    "Its own computer, always on, included with your plan. The agent's seat costs nothing extra.",
+  released:
+    "{{name}} didn't start again, so its computer was released. Use Add agent to start a fresh one.",
   notStarted:
-    "{{name}} didn't start on its computer. Use Add agent to start it on the same computer at no extra charge.",
-  refunded:
-    "{{name}} didn't start again. The charge was undone and the computer released. Use Add agent to start a fresh one. You aren't charged twice.",
+    "{{name}} didn't start on its computer. Use Add agent to start it on the same computer.",
   inviteInProgress: 'This agent is still being added. Wait a moment.',
   invalid: 'Check the name, job description, and personality.',
   notEnabled: "Agent teammates aren't available for this team yet.",
-  computerUnavailable: "Couldn't buy a computer for this agent.",
+  computerUnavailable: "Couldn't get a computer for this agent.",
   repositoryFailed:
-    "Couldn't set up the agent's workspace. Nothing was charged. Try again.",
+    "Couldn't set up the agent's workspace. Nothing was set up. Try again.",
   failed: "Couldn't invite the agent. Try again.",
   statusProvisioning: 'Setting up',
   statusStarting: 'Starting',

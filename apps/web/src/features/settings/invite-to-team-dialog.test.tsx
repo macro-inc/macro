@@ -52,13 +52,6 @@ vi.mock('@queries/computers/computers', () => ({
         diskGb: 100,
         soldOut: false,
         notifyRequested: false,
-        quote: {
-          size: 'standard',
-          amount: 4000,
-          currency: 'usd',
-          interval: 'month',
-          priceId: 'price_standard',
-        },
       },
       {
         size: 'large',
@@ -67,13 +60,6 @@ vi.mock('@queries/computers/computers', () => ({
         diskGb: 200,
         soldOut: false,
         notifyRequested: false,
-        quote: {
-          size: 'large',
-          amount: 8000,
-          currency: 'usd',
-          interval: 'month',
-          priceId: 'price_large',
-        },
       },
     ],
   }),
@@ -129,7 +115,6 @@ vi.mock('./primitives/team-agent-status', () => ({
 }));
 vi.mock('../notifications/computer-setup-toast', () => ({
   openAgentDirectMessage: mocks.openDm,
-  openBilling: vi.fn(),
 }));
 vi.mock('./TeamInviteLinkSection', () => ({
   TeamInviteLinkSection: () => null,
@@ -300,7 +285,7 @@ describe('InviteToTeamDialog agent teammates', () => {
   }
   const addButton = () =>
     screen.getByRole('button', {
-      name: /^Add agent(?: ·|$)/,
+      name: 'Add agent',
     }) as HTMLButtonElement;
 
   it('adds an agent by name and size, waits until it is online, and lands in its DM', async () => {
@@ -327,7 +312,6 @@ describe('InviteToTeamDialog agent teammates', () => {
     fireEvent.input(field, { target: { value: 'Ada' } });
     expect(field.getAttribute('aria-invalid')).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: 'Large' }));
-    expect(addButton().textContent).toBe('Add agent · $80.00/month');
 
     fireEvent.click(addButton());
     expect(addButton().textContent).toBe('Add agent');
@@ -368,41 +352,6 @@ describe('InviteToTeamDialog agent teammates', () => {
     expect(mocks.openDm).toHaveBeenCalledWith(ada.userId);
   });
 
-  it('keeps the dialog on a declined card, and tries again with a new purchase', async () => {
-    setFlag({ enabled: true, loading: false });
-    setComputersFlag({ enabled: true, loading: false });
-    mocks.createAgent.mockRejectedValueOnce(refusal('PAYMENT_DECLINED'));
-    openAsAdmin();
-    startAdding();
-    fireEvent.click(addButton());
-
-    await vi.waitFor(() =>
-      expect(screen.getByRole('alert').textContent).toContain(
-        'Nothing was charged'
-      )
-    );
-    expect(screen.getByRole('button', { name: 'Update card' })).toBeTruthy();
-    expect(
-      (
-        screen.getByRole('textbox', {
-          name: 'Name it',
-        }) as HTMLInputElement
-      ).value
-    ).toBe('Ada');
-
-    mocks.createAgent.mockResolvedValue(ada);
-    mocks.fetchAgents.mockResolvedValue({
-      agents: [{ ...ada, status: 'running' }],
-    });
-    expect(addButton().textContent).toBe('Add agent · $40.00/month');
-    fireEvent.click(addButton());
-    await vi.waitFor(() => expect(mocks.openDm).toHaveBeenCalled());
-    const [declined, again] = mocks.createAgent.mock.calls.map(
-      (call) => call[0].request.purchaseKey
-    );
-    expect(again).not.toBe(declined);
-  });
-
   it('marks a size with no room and lets another size be picked', async () => {
     setFlag({ enabled: true, loading: false });
     setComputersFlag({ enabled: true, loading: false });
@@ -421,10 +370,12 @@ describe('InviteToTeamDialog agent teammates', () => {
         .disabled
     ).toBe(true);
     // The next size on sale is picked.
-    expect(addButton().textContent).toContain('$80');
+    expect(
+      (screen.getByRole('radio', { name: /Large/ }) as HTMLInputElement).checked
+    ).toBe(true);
   });
 
-  it('retries a computer that did not start on the same computer, then shows the refund', async () => {
+  it('retries a computer that did not start on the same computer, then says it was released', async () => {
     setFlag({ enabled: true, loading: false });
     setComputersFlag({ enabled: true, loading: false });
     mocks.createAgent.mockResolvedValue(ada);
@@ -445,10 +396,10 @@ describe('InviteToTeamDialog agent teammates', () => {
     fireEvent.click(addButton());
     await vi.waitFor(() =>
       expect(screen.getByRole('alert').textContent).toContain(
-        'The charge was undone'
+        'its computer was released'
       )
     );
-    expect(addButton().textContent).toBe('Add agent · $40.00/month');
+    expect(addButton().textContent).toBe('Add agent');
     expect(mocks.retryComputer).toHaveBeenCalledWith('computer-1');
     expect(mocks.createAgent).toHaveBeenCalledTimes(1);
   });

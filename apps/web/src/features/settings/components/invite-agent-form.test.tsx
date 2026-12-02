@@ -1,5 +1,4 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { InviteAgentForm } from './invite-agent-form';
 
@@ -32,13 +31,6 @@ it('shows the first letter of the name as the picture, and adds the agent with t
           memoryGb: 8,
           diskGb: 100,
           soldOut: false,
-          quote: {
-            size: 'standard',
-            amount: 4000,
-            currency: 'usd',
-            interval: 'month',
-            priceId: 'price_standard',
-          },
         },
       ]}
       offersFailed={false}
@@ -49,7 +41,6 @@ it('shows the first letter of the name as the picture, and adds the agent with t
       onSubmit={onSubmit}
       onRetryStart={noop}
       onEdit={noop}
-      onBilling={noop}
     />
   ));
   const name = screen.getByRole('textbox', { name: 'Name it' });
@@ -58,10 +49,10 @@ it('shows the first letter of the name as the picture, and adds the agent with t
   // A new invite starts named Macronaught, which the admin can keep or change.
   expect((name as HTMLInputElement).value).toBe('Macronaught');
   expect(picture()).toBe('M');
-  // What Add charges for is said before anything is bought, in one line.
+  // What Add gets the agent is said before anything is set up, in one line.
   expect(
     screen.getByText(
-      "Its own computer, always on. $40.00/month is added to your team subscription, prorated for the rest of this billing period. The agent's seat costs nothing extra."
+      "Its own computer, always on, included with your plan. The agent's seat costs nothing extra."
     )
   ).toBeTruthy();
 
@@ -81,9 +72,7 @@ it('shows the first letter of the name as the picture, and adds the agent with t
   fireEvent.input(name, { target: { value: '小明' } });
   expect(picture()).toBe('小');
 
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Add agent · $40.00/month' })
-  );
+  fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
   expect(onSubmit).toHaveBeenCalledWith(
     {
       name: '小明',
@@ -109,13 +98,6 @@ it('adds Macronaught when the name is left as it starts', () => {
           memoryGb: 8,
           diskGb: 100,
           soldOut: false,
-          quote: {
-            size: 'standard',
-            amount: 4000,
-            currency: 'usd',
-            interval: 'month',
-            priceId: 'price_standard',
-          },
         },
       ]}
       offersFailed={false}
@@ -126,12 +108,9 @@ it('adds Macronaught when the name is left as it starts', () => {
       onSubmit={onSubmit}
       onRetryStart={noop}
       onEdit={noop}
-      onBilling={noop}
     />
   ));
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Add agent · $40.00/month' })
-  );
+  fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
   expect(onSubmit).toHaveBeenCalledWith(
     {
       name: 'Macronaught',
@@ -143,46 +122,6 @@ it('adds Macronaught when the name is left as it starts', () => {
     },
     'standard'
   );
-});
-
-it('starts from the name a retry passes in, such as after Update card', () => {
-  const noop = () => {};
-  const view = render(() => (
-    <InviteAgentForm
-      offers={[
-        {
-          size: 'standard',
-          vcpus: 4,
-          memoryGb: 8,
-          diskGb: 100,
-          soldOut: false,
-          quote: {
-            size: 'standard',
-            amount: 4000,
-            currency: 'usd',
-            interval: 'month',
-            priceId: 'price_standard',
-          },
-        },
-      ]}
-      offersFailed={false}
-      onRetryOffers={noop}
-      state={{ kind: 'editing' }}
-      purchaseKey="example"
-      initialName="Émile Zola"
-      onCancel={noop}
-      onSubmit={noop}
-      onRetryStart={noop}
-      onEdit={noop}
-      onBilling={noop}
-    />
-  ));
-  expect(
-    (screen.getByRole('textbox', { name: 'Name it' }) as HTMLInputElement).value
-  ).toBe('Émile Zola');
-  expect(
-    view.container.querySelector('[data-slot="avatar"]')?.textContent
-  ).toBe('É');
 });
 
 it('marks the name instead of adding when it is cleared', () => {
@@ -197,13 +136,6 @@ it('marks the name instead of adding when it is cleared', () => {
           memoryGb: 8,
           diskGb: 100,
           soldOut: false,
-          quote: {
-            size: 'standard',
-            amount: 4000,
-            currency: 'usd',
-            interval: 'month',
-            priceId: 'price_standard',
-          },
         },
       ]}
       offersFailed={false}
@@ -214,14 +146,11 @@ it('marks the name instead of adding when it is cleared', () => {
       onSubmit={onSubmit}
       onRetryStart={noop}
       onEdit={noop}
-      onBilling={noop}
     />
   ));
   const name = screen.getByRole('textbox', { name: 'Name it' });
   fireEvent.input(name, { target: { value: '' } });
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Add agent · $40.00/month' })
-  );
+  fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
   expect(onSubmit).not.toHaveBeenCalled();
   expect(name.getAttribute('aria-invalid')).toBe('true');
   expect(screen.getByText('Give your agent a name to continue.')).toBeTruthy();
@@ -242,13 +171,6 @@ it('says every size is sold out when Add is pressed with none for sale', () => {
           memoryGb: 8,
           diskGb: 100,
           soldOut: true,
-          quote: {
-            size: 'standard',
-            amount: 4000,
-            currency: 'usd',
-            interval: 'month',
-            priceId: 'price_standard',
-          },
         },
       ]}
       offersFailed={false}
@@ -259,7 +181,6 @@ it('says every size is sold out when Add is pressed with none for sale', () => {
       onSubmit={onSubmit}
       onRetryStart={noop}
       onEdit={noop}
-      onBilling={noop}
     />
   ));
   fireEvent.input(screen.getByRole('textbox', { name: 'Name it' }), {
@@ -278,57 +199,4 @@ it('says every size is sold out when Add is pressed with none for sale', () => {
   ).toBeTruthy();
   expect(scrolled).toHaveBeenCalled();
   expect(onSubmit).not.toHaveBeenCalled();
-});
-
-it('shows the live price alongside the fixed label when a quote is paid', () => {
-  const noop = () => {};
-  const [amount, setAmount] = createSignal<number>();
-  render(() => (
-    <InviteAgentForm
-      offers={
-        amount() === undefined
-          ? undefined
-          : [
-              {
-                size: 'standard',
-                vcpus: 4,
-                memoryGb: 8,
-                diskGb: 100,
-                soldOut: false,
-                quote: {
-                  size: 'standard',
-                  amount: amount() ?? 0,
-                  currency: 'usd',
-                  interval: 'month',
-                  priceId: 'price_standard',
-                },
-              },
-            ]
-      }
-      offersFailed={false}
-      onRetryOffers={noop}
-      state={{ kind: 'editing' }}
-      purchaseKey="example"
-      onCancel={noop}
-      onSubmit={noop}
-      onRetryStart={noop}
-      onEdit={noop}
-      onBilling={noop}
-    />
-  ));
-  const add = screen.getByRole('button', { name: 'Add agent' });
-  const longName = 'Research and knowledge management assistant';
-  const name = screen.getByRole('textbox', { name: 'Name it' });
-  fireEvent.input(name, { target: { value: longName } });
-  expect(add.textContent).toBe('Add agent');
-
-  setAmount(2000);
-  expect(add.textContent).toBe('Add agent · $20.00/month');
-
-  setAmount(3250);
-  expect(add.textContent).toBe('Add agent · $32.50/month');
-
-  setAmount(0);
-  expect(add.textContent).toBe('Add agent');
-  expect(name).toHaveProperty('value', longName);
 });

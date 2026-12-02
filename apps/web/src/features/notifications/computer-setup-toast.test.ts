@@ -39,7 +39,6 @@ vi.mock('@core/component/Toast/Toast', () => ({
 }));
 vi.mock('@queries/harnesses/harnesses', () => ({ fetchHarnesses: vi.fn() }));
 vi.mock('./notification-navigation', () => ({
-  openBillingSettings: vi.fn(),
   openRuntimesSettings: vi.fn(),
   openTeamMembersSettings: vi.fn(),
 }));

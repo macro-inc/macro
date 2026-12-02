@@ -12,13 +12,6 @@ const standard: SizeOffer = {
   vcpus: 2,
   memoryGb: 8,
   diskGb: 64,
-  quote: {
-    size: 'standard',
-    priceId: 'price_standard',
-    amount: 4000,
-    currency: 'usd',
-    interval: 'month',
-  },
   soldOut: false,
 };
 

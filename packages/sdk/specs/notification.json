@@ -2388,7 +2388,7 @@
               },
               "released": {
                 "type": "boolean",
-                "description": "Setup gave up a second time, so the computer was released and its\npurchase refunded (and an agent teammate taken back): there is\nnothing to retry."
+                "description": "Setup gave up a second time, so the computer was released (and an\nagent teammate taken back): there is nothing to retry."
               }
             }
           }

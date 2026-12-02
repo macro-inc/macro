@@ -38,7 +38,6 @@ const mocks = vi.hoisted(() => ({
   openSettings: vi.fn(),
   computers: [] as ComputerStatus[],
   release: vi.fn(),
-  restore: vi.fn(),
   retry: vi.fn(),
   confirm: vi.fn(),
   toastFailure: vi.fn(),
@@ -81,13 +80,7 @@ vi.mock('@queries/computers/computers', () => ({
     isPending: false,
   }),
   useSetComputerPowerMutation: () => ({ isPending: false }),
-  useCancelComputerMutation: () => ({ isPending: false }),
   useComputerUsageQuery: () => ({ isPending: true }),
-  useUndoCancelComputerMutation: () => ({ isPending: false }),
-  useRestoreComputerMutation: () => ({
-    isPending: false,
-    mutateAsync: mocks.restore,
-  }),
   useReleaseComputerMutation: () => ({
     isPending: false,
     mutateAsync: mocks.release,
@@ -198,13 +191,6 @@ beforeEach(() => {
       vcpus: 2,
       memoryGb: 8,
       diskGb: 64,
-      quote: {
-        size: 'standard',
-        priceId: 'price_standard',
-        amount: 4000,
-        currency: 'usd',
-        interval: 'month',
-      },
       soldOut: false,
     },
     {
@@ -212,13 +198,6 @@ beforeEach(() => {
       vcpus: 4,
       memoryGb: 16,
       diskGb: 128,
-      quote: {
-        size: 'large',
-        priceId: 'price_large',
-        amount: 8000,
-        currency: 'usd',
-        interval: 'month',
-      },
       soldOut: false,
     },
     {
@@ -226,19 +205,12 @@ beforeEach(() => {
       vcpus: 8,
       memoryGb: 32,
       diskGb: 256,
-      quote: {
-        size: 'xl',
-        priceId: 'price_xl',
-        amount: 16000,
-        currency: 'usd',
-        interval: 'month',
-      },
       soldOut: true,
     },
   ];
 });
 
-it('buys the chosen size after confirming its price, and keeps sold-out sizes out of reach', async () => {
+it('gets the chosen size, and keeps sold-out sizes out of reach', async () => {
   mocks.purchase
     .mockRejectedValueOnce(
       new ThrownResultError([
@@ -262,7 +234,7 @@ it('buys the chosen size after confirming its price, and keeps sold-out sizes ou
   expect(screen.getByText('Sold out')).toBeTruthy();
 
   fireEvent.click(screen.getByRole('radio', { name: 'Large' }));
-  const buyButton = screen.getByRole('button', { name: 'Buy · $80.00/month' });
+  const buyButton = screen.getByRole('button', { name: 'Buy' });
 
   fireEvent.click(buyButton);
   // The translated message, not the server's wording.
@@ -293,31 +265,13 @@ it('buys the chosen size after confirming its price, and keeps sold-out sizes ou
   await screen.findByRole('heading', { name: "Setting up Maya's Agent" });
   expect(screen.queryByRole('list', { name: 'Setup steps' })).toBeNull();
   expect(mocks.toastSuccess).not.toHaveBeenCalled();
-  // The retry reuses the dialog's key, so it can never charge twice.
+  // The retry reuses the dialog's key, so it can never get a second computer.
   expect(mocks.purchase).toHaveBeenNthCalledWith(2, {
     purchaseKey: mocks.purchase.mock.calls[0][0].purchaseKey,
     size: 'large',
     name: 'Build machine',
     parentSpan: expect.anything(),
   });
-});
-
-it('keeps Buy open on a declined card, with Update card', async () => {
-  mocks.purchase.mockRejectedValueOnce(
-    new ThrownResultError([
-      { code: 'PAYMENT_DECLINED', message: 'payment_declined' },
-    ])
-  );
-  render(() => <Machines />);
-  fireEvent.click(screen.getByRole('button', { name: 'Get a computer' }));
-  await screen.findByRole('dialog');
-  fireEvent.click(screen.getByRole('button', { name: 'Buy · $40.00/month' }));
-
-  expect((await screen.findByRole('alert')).textContent).toContain(
-    'Nothing was charged'
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Update card' }));
-  expect(mocks.openSettings).toHaveBeenCalledWith('Billing');
 });
 
 it('marks a size with no room and buys the next one on sale', async () => {
@@ -327,7 +281,7 @@ it('marks a size with no room and buys the next one on sale', async () => {
   render(() => <Machines />);
   fireEvent.click(screen.getByRole('button', { name: 'Get a computer' }));
   await screen.findByRole('dialog');
-  fireEvent.click(screen.getByRole('button', { name: 'Buy · $40.00/month' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Buy' }));
 
   expect((await screen.findByRole('alert')).textContent).toContain(
     'No room for a Standard computer'
@@ -336,48 +290,10 @@ it('marks a size with no room and buys the next one on sale', async () => {
     'disabled',
     true
   );
-  expect(
-    screen.getByRole('button', { name: 'Buy · $80.00/month' })
-  ).toBeTruthy();
-});
-
-it('offers Restore instead of Turn on for a released computer still kept, and confirms before billing again', async () => {
-  const kept: ComputerStatus = {
-    id: 'computer-1',
-    name: 'Build machine',
-    size: 'standard',
-    vcpus: 4,
-    memoryGib: 8,
-    diskGib: 100,
-    catalogEntry: 'standard@2026-11',
-    status: 'stopped',
-    billing: 'ended',
-    poweredOn: false,
-    agentCount: 0,
-    canUndoCancel: false,
-    canRestore: true,
-    retainedUntil: '2026-12-01T00:00:00Z',
-    purchasedBy: 'viewer',
-    createdAt: '2026-01-01T00:00:00Z',
-  };
-  mocks.computers = [kept];
-  mocks.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  mocks.restore.mockResolvedValueOnce({ ...kept, billing: 'active' });
-
-  render(() => <Machines />);
-
-  expect(
-    screen.queryByRole('menuitem', { name: 'Cancel at period end' })
-  ).toBeNull();
-  expect(screen.queryByRole('menuitem', { name: 'Turn on' })).toBeNull();
-  const restore = screen.getByRole('menuitem', { name: 'Restore' });
-  fireEvent.click(restore);
-  await waitFor(() => expect(mocks.confirm).toHaveBeenCalledOnce());
-  expect(mocks.restore).not.toHaveBeenCalled();
-
-  fireEvent.click(restore);
-  await waitFor(() => expect(mocks.restore).toHaveBeenCalledWith('computer-1'));
-  expect(screen.getByRole('menuitem', { name: 'Release now' })).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Large' })).toHaveProperty(
+    'checked',
+    true
+  );
 });
 
 it('says why a computer failed and offers Retry setup on its row, and only there', async () => {
@@ -390,11 +306,8 @@ it('says why a computer failed and offers Retry setup on its row, and only there
     diskGib: 100,
     catalogEntry: 'standard@2026-11',
     status: 'failed',
-    billing: 'active',
     poweredOn: true,
     agentCount: 0,
-    canUndoCancel: false,
-    canRestore: false,
     purchasedBy: 'viewer',
     createdAt: '2026-01-01T00:00:00Z',
   };
@@ -421,7 +334,7 @@ it('says why a computer failed and offers Retry setup on its row, and only there
   expect(mocks.toastFailure).not.toHaveBeenCalled();
 });
 
-it('offers no power, cancel or release while a purchase is being confirmed', () => {
+it('offers no power or release while a purchase is being converted', () => {
   mocks.computers = [
     {
       id: 'computer-1',
@@ -432,12 +345,9 @@ it('offers no power, cancel or release while a purchase is being confirmed', () 
       diskGib: 100,
       catalogEntry: 'standard@2026-11',
       status: 'purchasing',
-      billing: 'purchasing',
       setup: { step: 'creating', position: 1, total: 4 },
       poweredOn: false,
       agentCount: 0,
-      canUndoCancel: false,
-      canRestore: false,
       purchasedBy: 'viewer',
       createdAt: '2026-01-01T00:00:00Z',
     },
@@ -460,11 +370,8 @@ it('keeps existing computers and release available with rollout off while hiding
       diskGib: 100,
       catalogEntry: 'standard@2026-11',
       status: 'ready',
-      billing: 'active',
       poweredOn: true,
       agentCount: 0,
-      canUndoCancel: false,
-      canRestore: false,
       purchasedBy: 'viewer',
       createdAt: '2026-01-01T00:00:00Z',
     },
@@ -472,29 +379,8 @@ it('keeps existing computers and release available with rollout off while hiding
   render(() => <Machines />);
   expect(screen.getByText('Build machine')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Get a computer' })).toBeNull();
-  expect(
-    screen.getByRole('menuitem', { name: 'Cancel at period end' })
-  ).toBeTruthy();
   fireEvent.click(screen.getByRole('menuitem', { name: 'Release now' }));
   expect(await screen.findByLabelText(/Type/)).toBeTruthy();
-});
-
-it('keeps a zero-price offer included through review and purchase', async () => {
-  mocks.offers[0].quote.amount = 0;
-  render(() => <Machines />);
-  fireEvent.click(screen.getByRole('button', { name: 'Get a computer' }));
-  await screen.findByRole('radio', { name: 'Standard' });
-  expect(screen.getAllByText('Included').length).toBeGreaterThan(0);
-  expect(screen.queryByText(/\$0\.00/)).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Buy' }));
-  await waitFor(() =>
-    expect(mocks.purchase).toHaveBeenCalledWith({
-      purchaseKey: expect.any(String),
-      size: 'standard',
-      name: "Maya's Agent Box",
-      parentSpan: expect.anything(),
-    })
-  );
 });
 
 it('offers Finish setup until setup is done, and nothing once Claude is signed in', () => {
@@ -523,11 +409,8 @@ it('offers Finish setup until setup is done, and nothing once Claude is signed i
     diskGib: 100,
     catalogEntry: 'standard@2026-11',
     status: 'ready',
-    billing: 'active',
     poweredOn: true,
     agentCount: 0,
-    canUndoCancel: false,
-    canRestore: false,
     purchasedBy: 'viewer',
     createdAt: '2026-01-01T00:00:00Z',
     harnessId: 'harness-build',
@@ -597,7 +480,7 @@ it('tells a trialing team computers are for paid plans and links to Billing', as
 });
 
 it('tells a team with no paid plan to subscribe, on the row and in the dialog', async () => {
-  // What the client makes of a 422 from /team/computers/offers.
+  // What the client makes of a 422 from /team/computers/purchase-offers.
   mocks.offersError = new ThrownResultError([
     { code: 'NO_PAID_PLAN', message: 'the team has no active subscription' },
   ]);
@@ -629,7 +512,7 @@ it('shows the sizes loading as a skeleton, never a bare spinner', async () => {
 });
 
 it('says computers are unavailable when sizes fail with a 503, and retries on Retry', async () => {
-  // What the client makes of a 503 from /team/computers/offers.
+  // What the client makes of a 503 from /team/computers/purchase-offers.
   mocks.offersError = new ThrownResultError([
     {
       code: 'COMPUTERS_UNAVAILABLE',
@@ -675,11 +558,8 @@ it("reopens a computer's setup at Bring your AI when a notification asks", async
       diskGib: 100,
       catalogEntry: 'standard@2026-11',
       status: 'ready',
-      billing: 'active',
       poweredOn: true,
       agentCount: 1,
-      canUndoCancel: false,
-      canRestore: false,
       purchasedBy: 'viewer',
       createdAt: '2026-01-01T00:00:00Z',
       harnessId: 'harness-build',
@@ -710,7 +590,7 @@ it('puts Get a Macro computer on top with its facts, or as one row when compact'
   ).toEqual([
     'Always on, never sleeps',
     'Runs on your Claude plan or Macro credits',
-    'From $40.00/month',
+    'Included with your plan',
   ]);
   first.unmount();
 
@@ -718,8 +598,6 @@ it('puts Get a Macro computer on top with its facts, or as one row when compact'
   expect(
     screen.queryByText('Get a Macro computer', { selector: 'h2' })
   ).toBeNull();
-  expect(
-    screen.getByText('Hosted, always on · from $40.00/month')
-  ).toBeTruthy();
+  expect(screen.getByText('Hosted, always on')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Get a computer' })).toBeTruthy();
 });

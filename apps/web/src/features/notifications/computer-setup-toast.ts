@@ -21,7 +21,6 @@ import {
 } from '@queries/auth/account-scope';
 import { fetchHarnesses } from '@queries/harnesses/harnesses';
 import {
-  openBillingSettings,
   openRuntimesSettings,
   openTeamMembersSettings,
 } from './notification-navigation';
@@ -53,12 +52,6 @@ export async function openAgentDirectMessage(
     },
     account
   );
-}
-
-/** Settings → Billing, from wherever the app is: to update a declined card. */
-export function openBilling() {
-  const layout = globalSplitManager();
-  if (layout) openBillingSettings(layout, {});
 }
 
 /** Connect Claude plan for an agent teammate, on its row in Settings → Members. */

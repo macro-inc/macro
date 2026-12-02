@@ -10,11 +10,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
-import {
-  formatQuote,
-  type OffersFailure,
-  sizeLabel,
-} from '../core/computer-display';
+import { type OffersFailure, sizeLabel } from '../core/computer-display';
 import {
   ComputerSizePicker,
   ComputerSizeSkeleton,
@@ -30,8 +26,8 @@ function OffersFailureNotice(props: { failure: OffersFailure }) {
 }
 
 /**
- * Guided setup's first step: pick a size and name, and see the exact price,
- * before a computer is added to the subscription. Without `offers` it shows
+ * Guided setup's first step: pick a size and name, then get the computer;
+ * it's included with the team's plan. Without `offers` it shows
  * the sizes loading, or `failure` and its remedy.
  */
 export function ComputerPurchaseStep(props: {
@@ -46,8 +42,6 @@ export function ComputerPurchaseStep(props: {
   defaultName: string;
   pending: boolean;
   error?: string;
-  /** The card was declined: Update card beside the notice, Try again on Buy. */
-  declined?: boolean;
   /** No host has room for this size right now; it reads as sold out. */
   noRoomSize?: SizeOffer['size'];
   /** Under Buy: what happens after it. */
@@ -82,17 +76,8 @@ export function ComputerPurchaseStep(props: {
     onSale(chosenSize()) ?? offers()?.find((item) => !item.soldOut);
   const size = () => offer()?.size;
   // Sizes no host can run are left out, so the list can be empty: then there
-  // is nothing to name, price or buy.
+  // is nothing to name or get.
   const noSizes = () => props.offers?.length === 0;
-
-  const buyLabel = () => {
-    const chosen = offer();
-    if (!chosen) return t('computers.buy');
-    if (chosen.quote.amount === 0) return t('settingsBilling.buyIncluded');
-    const price = formatQuote(chosen.quote);
-    if (props.declined) return t('computers.tryAgainPriced', { price });
-    return t('settingsBilling.buyPriced', { price });
-  };
 
   const confirm = () => {
     const chosen = offer();
@@ -155,28 +140,11 @@ export function ComputerPurchaseStep(props: {
                   />
                 </div>
 
-                {/* The price is on each size and on Buy; one line says how it bills. */}
                 <p class="text-xs text-ink-muted">
-                  {t('settingsBilling.proration')}
+                  {t('computers.includedWithPlan')}
                 </p>
 
                 <Switch>
-                  <Match when={props.declined}>
-                    <FailureNotice
-                      actions={
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={props.onBilling}
-                        >
-                          {t('computers.updateCard')}
-                        </Button>
-                      }
-                    >
-                      {t('computers.declined')}
-                    </FailureNotice>
-                  </Match>
                   <Match when={props.noRoomSize}>
                     {(full) => (
                       <FailureNotice>
@@ -215,7 +183,7 @@ export function ComputerPurchaseStep(props: {
               disabled={props.pending || !offer()}
               onClick={confirm}
             >
-              <Show when={props.pending} fallback={buyLabel()}>
+              <Show when={props.pending} fallback={t('computers.buy')}>
                 <SpinnerIcon class="size-4 animate-spin" />
                 {t('computers.gettingIt')}
               </Show>
@@ -251,9 +219,6 @@ export function ComputerPurchaseStep(props: {
               </Match>
               {/* The button says it is getting the computer. */}
               <Match when={props.pending}>{null}</Match>
-              <Match when={props.declined}>
-                {t('computers.declinedCaption')}
-              </Match>
             </Switch>
           </p>
         </Show>

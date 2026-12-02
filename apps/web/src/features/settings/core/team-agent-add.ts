@@ -61,25 +61,23 @@ export type AddAgentEnding = Exclude<AddedAgentProgress, 'waiting'> | 'slow';
 
 /**
  * Where the Add dialog is. Every failure keeps the dialog open with the name
- * and size, and says what happened to the money:
- * - `declined`: the card was refused; nothing was bought or kept.
- * - `no_room`: no host has room for `size`; nothing was charged.
+ * and size:
+ * - `no_room`: no host has room for `size`; nothing was set up.
  * - `not_started`: the computer or agent failed to start; Add agent starts it
- *   again on the same computer, without a new charge.
- * - `refunded`: it failed again; the charge was undone and the computer
- *   released, so Add agent buys afresh.
+ *   again on the same computer.
+ * - `released`: it failed again; the computer was released, so Add agent
+ *   gets a fresh one.
  * - `refused`: any other refusal, in the server's words.
  */
 export type AddAgentState =
   | { kind: 'editing' }
   | { kind: 'adding' }
-  | { kind: 'declined' }
   | { kind: 'no_room'; size: ComputerSize }
   | { kind: 'not_started'; agent: TeamAgent }
-  | { kind: 'refunded' }
+  | { kind: 'released' }
   | { kind: 'refused'; reason: AddRefusal };
 
-/** Refusals that are neither a decline nor a full host. */
+/** Refusals other than a full host. */
 export type AddRefusal =
   | 'invalid'
   | 'not_enabled'
@@ -91,7 +89,6 @@ export type AddRefusal =
 
 /** How a refused invite reads in the dialog. */
 export type Refusal =
-  | { kind: 'declined' }
   | { kind: 'no_room' }
   | { kind: 'refused'; reason: AddRefusal };
 
@@ -104,7 +101,6 @@ export function addRefusal(error: unknown): Refusal {
   if (shared)
     return match(shared)
       .returnType<Refusal>()
-      .with('PAYMENT_DECLINED', () => ({ kind: 'declined' }))
       .with('NO_ROOM', () => ({ kind: 'no_room' }))
       .with('TEAM_ON_TRIAL', () => ({ kind: 'refused', reason: 'on_trial' }))
       .with('INVITE_IN_PROGRESS', () => ({

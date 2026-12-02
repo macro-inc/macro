@@ -46,9 +46,8 @@ export type AddedAgent = { agent: TeamAgent; online: boolean };
 
 /**
  * Add an agent teammate and wait in the dialog until it is online. One
- * purchase key per dialog, replaced only once a purchase is undone (a
- * decline, or a refund after a second failed start), so a retry never pays
- * twice.
+ * purchase key per dialog, replaced only once a computer is released (after
+ * a second failed start), so a retry never gets a second computer.
  */
 export function useAddTeamAgent(options: {
   teamId: () => string;
@@ -89,16 +88,16 @@ export function useAddTeamAgent(options: {
       .with('online', 'slow', () =>
         options.onAdded({ agent, online: ending === 'online' })
       )
-      // Taken back with its charge undone, e.g. after a second failed start.
+      // Taken back, e.g. after a second failed start.
       .with('gone', () => {
         setPurchaseKey(crypto.randomUUID());
-        setState({ kind: 'refunded' });
+        setState({ kind: 'released' });
       })
       .with('failed', () => {
-        // The second failure is undone on the server: charge and computer.
+        // The second failure is undone on the server: the computer is released.
         if (attempt > 1 || !agent.computerId) {
           setPurchaseKey(crypto.randomUUID());
-          setState({ kind: 'refunded' });
+          setState({ kind: 'released' });
           return;
         }
         setState({ kind: 'not_started', agent });
@@ -127,7 +126,6 @@ export function useAddTeamAgent(options: {
         if (disposedDuring) span.setAttr('add.disposed_during', disposedDuring);
         phase = 'idle';
         if (disposed) return;
-        if (refused.kind === 'declined') setPurchaseKey(crypto.randomUUID());
         setState(
           match(refused)
             .returnType<AddAgentState>()
@@ -155,7 +153,7 @@ export function useAddTeamAgent(options: {
     });
   };
 
-  /** Starts the agent's computer again, on the same computer, no new charge. */
+  /** Starts the agent's computer again, on the same computer. */
   const retry = async (agent: TeamAgent) => {
     const computerId = agent.computerId;
     if (!computerId || state().kind === 'adding') return;

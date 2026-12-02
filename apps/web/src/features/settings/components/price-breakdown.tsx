@@ -1,6 +1,6 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import type { BillingInterval } from '@service-auth/generated/schemas';
-import { For, type JSX, Show } from 'solid-js';
+import { For, type JSX } from 'solid-js';
 import { formatBillingAmount } from '../core/format-billing-amount';
 import { SettingsRow } from '../primitives';
 
@@ -8,18 +8,16 @@ export type PriceBreakdownItem = {
   name: JSX.Element;
   description?: JSX.Element;
   amount: number;
-  included?: boolean;
 };
 
-/** The same recurring-price layout for purchase reviews and actual subscriptions. */
+/** A subscription's recurring prices, one row each, and their total. */
 export function PriceBreakdown(props: {
   items: readonly PriceBreakdownItem[];
   currency: string;
   interval: BillingInterval;
   total: number;
-  included?: boolean;
-  /** Billing uses invoice-specific copy instead of purchase proration. */
-  note?: JSX.Element;
+  /** Under the total: how the next invoice may differ. */
+  note: JSX.Element;
 }) {
   const amount = (value: number) =>
     formatBillingAmount(value, props.currency, formatLocale());
@@ -39,7 +37,7 @@ export function PriceBreakdown(props: {
             description={item.description}
           >
             <span class="whitespace-nowrap text-sm tabular-nums">
-              {item.included ? t('computers.included') : amount(item.amount)}
+              {amount(item.amount)}
             </span>
           </SettingsRow>
         )}
@@ -54,21 +52,11 @@ export function PriceBreakdown(props: {
           }
         >
           <strong class="whitespace-nowrap text-sm tabular-nums">
-            {props.included ? t('computers.included') : amount(props.total)}
+            {amount(props.total)}
           </strong>
         </SettingsRow>
       </div>
-      <Show when={props.included || props.items.some((item) => item.included)}>
-        <p class="mt-2 text-sm text-ink-muted">
-          {t('settingsBilling.included')}
-        </p>
-      </Show>
-      <p class="mt-2 text-sm leading-relaxed text-ink-muted">
-        {props.note ??
-          (props.included
-            ? t('settingsBilling.noCharge')
-            : t('settingsBilling.proration'))}
-      </p>
+      <p class="mt-2 text-sm leading-relaxed text-ink-muted">{props.note}</p>
     </div>
   );
 }

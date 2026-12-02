@@ -3,15 +3,8 @@ import type { ComputerStatus, SetupStep } from '@service-auth/computers';
 import { match } from 'ts-pattern';
 import { SETUP_PHASES, setupPhaseIndex } from './computer-display';
 
-/**
- * The setup step the API reports while a purchase waits on billing. The
- * backend is adding it (name to be confirmed); until the generated
- * `SetupStep` carries it, `status: purchasing` means the same thing.
- */
-export const BILLING_STEP = 'billing';
-
-/** A stage of getting a bought computer to a working agent. */
-export type SetupStageId = typeof BILLING_STEP | SetupStep | 'sign_in';
+/** A stage of getting a new computer to a working agent. */
+export type SetupStageId = SetupStep | 'sign_in';
 
 export type SetupStageState =
   | 'done'
@@ -66,17 +59,11 @@ export function setupStepStartedAt(computer: ComputerStatus): number {
   const known = stepStarts.get(computer.id);
   if (known && known.step === step) return known.at;
   const at =
-    step === BILLING_STEP && !known
+    step === SETUP_PHASES[0] && !known
       ? new Date(computer.createdAt).getTime()
       : Date.now();
   stepStarts.set(computer.id, { step, at });
   return at;
-}
-
-/** The purchase is still waiting on billing: the first live stage. */
-export function billingPending(computer: ComputerStatus): boolean {
-  const step: string | undefined = computer.setup?.step;
-  return computer.status === 'purchasing' || step === BILLING_STEP;
 }
 
 /** Forget a computer's timing, once setup is over or in tests. */
@@ -109,13 +96,11 @@ export function setupSettled(computer: ComputerStatus): boolean {
 
 function currentStageId(computer: ComputerStatus): SetupStageId {
   if (setupSettled(computer)) return 'ready';
-  if (billingPending(computer)) return BILLING_STEP;
   return SETUP_PHASES[setupPhaseIndex(computer)] ?? 'creating';
 }
 
 export function setupStageLabel(stage: SetupStageId): string {
   return match(stage)
-    .with(BILLING_STEP, () => t('computers.stageBilling'))
     .with('creating', () => t('computers.stepCreating'))
     .with('booting', () => t('computers.stepBooting'))
     .with('connecting', () => t('computers.stepConnecting'))
@@ -127,7 +112,6 @@ export function setupStageLabel(stage: SetupStageId): string {
 /** A stage that is behind the computer, in words that say it is done. */
 export function setupStageDoneLabel(stage: SetupStageId): string {
   return match(stage)
-    .with(BILLING_STEP, () => t('computers.stageBillingDone'))
     .with('creating', () => t('computers.stepCreatingDone'))
     .with('booting', () => t('computers.stepBootingDone'))
     .with('connecting', () => t('computers.stepConnectingDone'))
@@ -165,7 +149,7 @@ export type SignInPlan = 'needed' | 'skipped' | 'undecided';
 
 /**
  * The stages from purchase to a working agent, the same list on every
- * step: the billing wait, the three provisioning phases the API reports,
+ * step: the three provisioning phases the API reports,
  * then the Claude sign-in, struck through when the agent runs on Macro's
  * Claude.
  */
@@ -179,7 +163,7 @@ export function setupStages(
     signedIn: boolean;
   }
 ): SetupStage[] {
-  const ids: SetupStageId[] = [BILLING_STEP, ...SETUP_PHASES, 'sign_in'];
+  const ids: SetupStageId[] = [...SETUP_PHASES, 'sign_in'];
   const settled = setupSettled(computer);
   const failed =
     computer.status === 'failed' || computer.status === 'needs_attention';
@@ -187,9 +171,7 @@ export function setupStages(
     ? options.signIn === 'needed' && !options.signedIn
       ? ids.indexOf('sign_in')
       : ids.length
-    : billingPending(computer)
-      ? 0
-      : 1 + setupPhaseIndex(computer);
+    : setupPhaseIndex(computer);
   const problem = setupProblem(computer);
 
   return ids.map((id, index) => {
@@ -267,7 +249,6 @@ function plainReason(reason: string): string {
 
 function stageFailedHeadline(stage: SetupStageId | undefined): string {
   return match(stage)
-    .with(BILLING_STEP, () => t('computers.failedBilling'))
     .with('creating', () => t('computers.failedCreating'))
     .with('booting', () => t('computers.failedBooting'))
     .with('connecting', () => t('computers.failedConnecting'))

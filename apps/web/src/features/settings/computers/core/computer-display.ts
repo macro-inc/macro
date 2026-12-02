@@ -3,12 +3,10 @@ import { ThrownResultError } from '@core/util/result';
 import type {
   ComputerSize,
   ComputerStatus,
-  Quote,
   SetupStep,
   SizeOffer,
 } from '@service-auth/computers';
 import { match } from 'ts-pattern';
-import { formatBillingAmount } from '../../core/format-billing-amount';
 
 export function sizeLabel(size: ComputerSize): string {
   return match(size)
@@ -37,22 +35,6 @@ export function computerSpecs(computer: ComputerStatus): string {
   });
 }
 
-/** "$40/month" from a quote in the currency's smallest unit. */
-export function formatQuote(quote: Quote): string {
-  const amount = formatBillingAmount(
-    quote.amount,
-    quote.currency,
-    formatLocale()
-  );
-  const interval = match(quote.interval)
-    .with('month', () => t('computers.priceMonthly', { amount }))
-    .with('year', () => t('computers.priceYearly', { amount }))
-    .exhaustive((interval) =>
-      t('computers.priceInterval', { amount, interval: String(interval) })
-    );
-  return interval;
-}
-
 export function formatComputerDate(value: string): string {
   return new Date(value).toLocaleDateString(formatLocale(), {
     month: 'short',
@@ -78,7 +60,6 @@ export function setupPhaseIndex(computer: ComputerStatus): number {
 
 export function setupStepLabel(step: SetupStep): string | undefined {
   return match(step)
-    .with('billing', () => t('computers.stageBilling'))
     .with('creating', () => t('computers.stepCreating'))
     .with('booting', () => t('computers.stepBooting'))
     .with('connecting', () => t('computers.stepConnecting'))
@@ -88,8 +69,7 @@ export function setupStepLabel(step: SetupStep): string | undefined {
 
 export type StatusTone = 'success' | 'progress' | 'muted' | 'failure';
 
-/** The status a row shows; a purchase still being confirmed shows as setup's
- *  first step. */
+/** The status a row shows; a purchase still converting shows as setting up. */
 export function computerStatusLabel(computer: ComputerStatus): {
   label: string;
   detail?: string;
@@ -99,16 +79,6 @@ export function computerStatusLabel(computer: ComputerStatus): {
     .returnType<{ label: string; detail?: string; tone: StatusTone }>()
     .with('setting_up', 'purchasing', () => {
       const setup = computer.setup;
-      // Billing comes first; the API's step is a string it may widen before
-      // this client's generated type does.
-      const reportedStep: string | undefined = setup?.step;
-      if (computer.status === 'purchasing' || reportedStep === 'billing') {
-        return {
-          label: t('computers.settingUp'),
-          detail: t('computers.stageBilling'),
-          tone: 'progress',
-        };
-      }
       const step = setup && setupStepLabel(setup.step);
       // The same three phases guided setup shows; the server's final "ready"
       // step is the Ready status itself.
@@ -212,13 +182,10 @@ export function computerFailureMessage(
     match(error.errors[0]?.code)
       .with('TEAM_ON_TRIAL', () => t('computers.trialBlocked'))
       .with('PURCHASE_CONFLICT', () => t('computers.errorPurchaseConflict'))
-      .with('PAYMENT_FAILED', () => t('computers.errorPaymentFailed'))
-      .with('NOT_PURCHASABLE', () => t('computers.errorNotPurchasable'))
       .with('SALES_UNAVAILABLE', () => t('computers.errorSalesUnavailable'))
       .with('COMPUTERS_UNAVAILABLE', () =>
         t('computers.errorComputersUnavailable')
       )
-      .with('NOT_RESTORABLE', () => t('computers.errorNotRestorable'))
       .with('NAME_MISMATCH', () => t('computers.errorNameMismatch'))
       .with('NO_PAID_PLAN', () => t('computers.noPaidPlan'))
       .with('ROLLOUT_DISABLED', () => t('computers.rolloutDisabled'))

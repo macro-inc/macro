@@ -13,13 +13,27 @@ afterEach(() => {
 
 /** The offers request's error handler, as the client hands it to fetch. */
 async function offersHandler() {
-  fetchWithToken.mockResolvedValue(ok([]));
+  fetchWithToken.mockResolvedValue(ok({ sizes: [] }));
   await computersClient.offers();
   return fetchWithToken.mock.calls[0][1].errorResponseHandler;
 }
 
 const response = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status });
+
+describe('offers', () => {
+  it('reads the sizes from the purchase offers', async () => {
+    const sizes = [
+      { size: 'standard', vcpus: 4, memoryGb: 8, diskGb: 100, soldOut: false },
+    ];
+    fetchWithToken.mockResolvedValue(ok({ sizes }));
+    const offers = await computersClient.offers();
+    expect(fetchWithToken.mock.calls[0][0]).toMatch(
+      /\/team\/computers\/purchase-offers$/
+    );
+    expect(offers._unsafeUnwrap()).toEqual(sizes);
+  });
+});
 
 describe('offers errors', () => {
   it('reads a 503 as computers being unavailable', async () => {
@@ -71,12 +85,12 @@ describe('offers errors', () => {
 });
 
 describe('purchase errors', () => {
-  it('keeps its own 422 wording and shares the trial, rollout and provider refusals', async () => {
+  it('shares the plan, trial, rollout and provider refusals', async () => {
     fetchWithToken.mockResolvedValue(ok({}));
     await computersClient.purchase({ purchaseKey: 'key', size: 'standard' });
     const handler = fetchWithToken.mock.calls[0][1].errorResponseHandler;
 
-    expect((await handler(response(422, {}))).code).toBe('NOT_PURCHASABLE');
+    expect((await handler(response(422, {}))).code).toBe('NO_PAID_PLAN');
     expect((await handler(response(502, {}))).code).toBe(
       'BILLING_PROVIDER_FAILED'
     );

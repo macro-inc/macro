@@ -24,7 +24,7 @@ type Agent = {
   createdAt: string;
 };
 
-type SetupStep = 'billing' | 'creating' | 'booting' | 'connecting';
+type SetupStep = 'creating' | 'booting' | 'connecting';
 
 const OWNER = 'macro|maya@example.com';
 const MEMBER = 'macro|sam@example.com';
@@ -46,13 +46,6 @@ const OFFERS = [
     memoryGb: 8,
     diskGb: 100,
     soldOut: false,
-    quote: {
-      size: 'standard',
-      amount: 4000,
-      currency: 'usd',
-      interval: 'month',
-      priceId: 'price_standard',
-    },
   },
   {
     size: 'large',
@@ -60,13 +53,6 @@ const OFFERS = [
     memoryGb: 16,
     diskGb: 200,
     soldOut: false,
-    quote: {
-      size: 'large',
-      amount: 8000,
-      currency: 'usd',
-      interval: 'month',
-      priceId: 'price_large',
-    },
   },
   {
     size: 'xl',
@@ -74,13 +60,6 @@ const OFFERS = [
     memoryGb: 32,
     diskGb: 400,
     soldOut: true,
-    quote: {
-      size: 'xl',
-      amount: 16000,
-      currency: 'usd',
-      interval: 'month',
-      priceId: 'price_xl',
-    },
   },
 ];
 
@@ -137,7 +116,7 @@ async function scriptAuthService(
     failedVoiceSaves?: number;
     /** Invites the server refuses before one goes through, and how. */
     failedCreates?: number;
-    refusal?: 'payment_declined' | 'no_room';
+    refusal?: 'no_room';
     /** Whether macrod on an agent's computer has connected. */
     computerConnected?: boolean;
     /** Owners and admins own an agent computer's runtime; others don't see it. */
@@ -232,7 +211,6 @@ async function scriptAuthService(
       failed: 'failed',
       released: 'released',
     }[agent.status],
-    billing: 'active',
     setup:
       agent.status === 'provisioning'
         ? { step: backend.step, position: 1, total: 4 }
@@ -243,8 +221,6 @@ async function scriptAuthService(
         : undefined,
     poweredOn: agent.status === 'running' || agent.status === 'starting',
     agentCount: 0,
-    canUndoCancel: false,
-    canRestore: false,
     purchasedBy: OWNER,
     createdAt: agent.createdAt,
     harnessId: null,
@@ -309,9 +285,11 @@ async function scriptAuthService(
       backend.created.push(body);
       if (backend.failedCreates > 0) {
         backend.failedCreates -= 1;
-        return options.refusal === 'no_room'
-          ? json(409, { message: 'No room', code: 'no_room', size: body.size })
-          : json(402, { message: 'Declined', code: 'payment_declined' });
+        return json(409, {
+          message: 'No room',
+          code: 'no_room',
+          size: body.size,
+        });
       }
       backend.reads = 0;
       const agent: Agent = {
@@ -370,7 +348,8 @@ async function scriptAuthService(
 
     if (path.endsWith('/team/computers/rollout'))
       return json(200, { enabled: true });
-    if (path.endsWith('/team/computers/offers')) return json(200, OFFERS);
+    if (path.endsWith('/team/computers/purchase-offers'))
+      return json(200, { sizes: OFFERS });
 
     if (path.endsWith('/team/computers') && request.method() === 'GET')
       return json(
@@ -602,7 +581,7 @@ test('adding an agent waits in the dialog until it is online, then closes into i
   // A new invite starts named Macronaught, the avatar its M.
   await expect(nameField).toHaveValue('Macronaught');
   await expect(dialog.locator('[data-slot="avatar"]')).toHaveText('M');
-  await expect(add).toHaveText('Add agent · $40.00/month');
+  await expect(add).toHaveText('Add agent');
   await screenshot(page, testInfo, 'add-agent-empty');
   // Cleared, it still needs a name.
   await nameField.fill('');
@@ -627,11 +606,11 @@ test('adding an agent waits in the dialog until it is online, then closes into i
   await expect(picture).toHaveText('A');
   await expect(nameField).not.toHaveAttribute('aria-invalid', 'true');
 
-  // Standard is preselected; XL is sold out. The price is the computer's.
+  // Standard is preselected; XL is sold out.
   await expect(dialog.getByRole('radio', { name: 'Standard' })).toBeChecked();
   await expect(dialog.getByRole('radio', { name: 'XL' })).toBeDisabled();
   await dialog.getByText('Large', { exact: true }).click();
-  await expect(add).toHaveText('Add agent · $80.00/month');
+  await expect(dialog.getByRole('radio', { name: 'Large' })).toBeChecked();
   await screenshot(page, testInfo, 'add-agent-named');
 
   await add.click();
@@ -713,7 +692,7 @@ test('an agent still starting after five seconds closes the dialog, and its row 
   await page.goto('/');
   const dialog = await openInviteAgent(page);
   await fillAda(page);
-  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
+  await dialog.getByRole('button', { name: 'Add agent' }).click();
   await expect(
     dialog.getByRole('button', { name: 'Add agent', exact: true })
   ).toHaveAttribute('aria-busy', 'true');
@@ -726,35 +705,6 @@ test('an agent still starting after five seconds closes the dialog, and its row 
     'Creating the computer'
   );
   await screenshot(page, testInfo, 'members-slow-path');
-});
-
-test('a declined card keeps the dialog, nothing behind, and Add agent buys anew', async ({
-  page,
-}, testInfo) => {
-  const backend = await scriptAuthService(page, 0, {
-    failedCreates: 1,
-    refusal: 'payment_declined',
-  });
-  await page.goto('/');
-  const dialog = await openInviteAgent(page);
-  await fillAda(page);
-  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
-
-  const notice = dialog.locator('[data-add-agent-state="declined"]');
-  await expect(notice).toContainText('Nothing was charged');
-  await expect(notice).toBeInViewport();
-  await expect(
-    dialog.getByRole('button', { name: 'Update card' })
-  ).toBeVisible();
-  await expect(page.locator('[data-member-kind="agent"]')).toHaveCount(0);
-  await screenshot(page, testInfo, 'add-agent-declined');
-
-  await dialog
-    .getByRole('button', { name: 'Add agent · $40.00/month' })
-    .click();
-  await expect(dialog).toBeHidden({ timeout: 10_000 });
-  const [declined, again] = backend.created as { purchaseKey: string }[];
-  expect(again?.purchaseKey).not.toBe(declined?.purchaseKey);
 });
 
 test('each new invite starts from Macronaught, whatever the last one was renamed to', async ({
@@ -774,44 +724,7 @@ test('each new invite starts from Macronaught, whatever the last one was renamed
   await expect(dialog.locator('[data-slot="avatar"]')).toHaveText('M');
 });
 
-test('Update card after a decline opens Billing, and the next invite keeps the name and size', async ({
-  page,
-}) => {
-  await scriptAuthService(page, 0, {
-    failedCreates: 1,
-    refusal: 'payment_declined',
-  });
-  await page.goto('/');
-  let dialog = await openInviteAgent(page);
-  await fillAda(page);
-  await dialog.getByText('Large', { exact: true }).click();
-  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
-  await dialog.getByRole('button', { name: 'Update card' }).click();
-  await expect(dialog).toBeHidden();
-  expect(
-    await page.evaluate(() => JSON.stringify(window.teamAgentsFixture.opened))
-  ).toContain('billing');
-
-  // Back from Billing, the invite starts where it was left.
-  dialog = await openInviteAgent(page);
-  await expect(dialog.getByRole('textbox', { name: 'Name it' })).toHaveValue(
-    'Ada'
-  );
-  await expect(dialog.getByRole('radio', { name: 'Large' })).toBeChecked();
-  await expect(
-    dialog.getByRole('button', { name: 'Add agent · $80.00/month' })
-  ).toBeVisible();
-
-  // Cancel forgets it: a fresh invite starts from Macronaught again.
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  dialog = await openInviteAgent(page);
-  await expect(dialog.getByRole('textbox', { name: 'Name it' })).toHaveValue(
-    'Macronaught'
-  );
-});
-
-test('a long name keeps the Add agent label and live price on one row', async ({
+test('a long name keeps the Add agent label on one row', async ({
   page,
 }, testInfo) => {
   await scriptAuthService(page, 2);
@@ -821,12 +734,10 @@ test('a long name keeps the Add agent label and live price on one row', async ({
   const name = dialog.getByRole('textbox', { name: 'Name it' });
   await name.fill(longName);
   await expect(name).toHaveValue(longName);
-  const add = dialog.getByRole('button', { name: /^Add agent ·/ });
-  await expect(add).toHaveAccessibleName('Add agent · $40.00/month');
+  const add = dialog.getByRole('button', { name: 'Add agent' });
   await dialog.getByText('Large', { exact: true }).click();
-  await expect(add).toHaveAccessibleName('Add agent · $80.00/month');
 
-  const label = add.getByText('Add agent · $80.00/month', { exact: true });
+  const label = add.getByText('Add agent', { exact: true });
   const addBox = await add.boundingBox();
   const labelBox = await label.boundingBox();
   const dialogBox = await dialog.boundingBox();
@@ -863,13 +774,13 @@ test('a size with no room is marked and another size can be added', async ({
   await page.goto('/');
   const dialog = await openInviteAgent(page);
   await fillAda(page);
-  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
+  await dialog.getByRole('button', { name: 'Add agent' }).click();
 
   await expect(dialog).toContainText('No room for a Standard computer');
   await expect(dialog.getByRole('radio', { name: 'Standard' })).toBeDisabled();
   await expect(dialog.getByRole('radio', { name: 'Large' })).toBeChecked();
   await screenshot(page, testInfo, 'add-agent-no-room');
-  await dialog.getByRole('button', { name: /^Add agent ·/ }).click();
+  await dialog.getByRole('button', { name: 'Add agent' }).click();
   await expect(dialog).toBeHidden({ timeout: 10_000 });
 });
 

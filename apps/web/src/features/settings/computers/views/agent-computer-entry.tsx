@@ -9,29 +9,22 @@ import { SettingsSelect } from '../../components/settings-select';
 import { WhereItRunsOption } from '../../components/where-it-runs-option';
 import { useTeamComputers } from '../primitives/team-computers';
 import { ComputerBuyFlow } from './computer-buy-flow';
-import {
-  fromPriceText,
-  GetComputerRow,
-  offersBlockedByPlan,
-} from './MacroComputers';
+import { GetComputerRow, offersBlockedByPlan } from './MacroComputers';
 
 /**
- * Whether the viewer can buy the team a computer from Settings → Agents, and
- * the line that sells it: "From $20/month · ready in minutes", priced from
- * the cheapest size on sale.
+ * Whether the viewer can get the team a computer from Settings → Agents, and
+ * the line that offers it: "Included with your plan · ready in minutes", once
+ * a size is on sale.
  */
 export function useComputerOffer() {
   const isAdmin = useIsTeamAdmin();
   const { canPurchase, computers } = useTeamComputers();
   const canBuy = () => canPurchase() && isAdmin();
   const offers = useComputerOffersQuery(canBuy);
-  const fromLine = () => {
-    const price = fromPriceText(
-      offers.isSuccess ? offers.data : undefined,
-      'leading'
-    );
-    return price && `${price} · ${t('computers.readyInMinutes')}`;
-  };
+  const fromLine = () =>
+    offers.isSuccess && offers.data.some((offer) => !offer.soldOut)
+      ? t('computers.includedReadyInMinutes')
+      : undefined;
   return {
     // A trialing team, or one with no paid plan, can't buy; Settings →
     // Machines says why.

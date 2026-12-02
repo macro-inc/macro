@@ -11,7 +11,7 @@ import {
   ComputerSizeSkeleton,
 } from '../computers/components/computer-size-picker';
 import { FailureNotice } from '../computers/components/failure-notice';
-import { formatQuote, sizeLabel } from '../computers/core/computer-display';
+import { sizeLabel } from '../computers/core/computer-display';
 import type { AddAgentState, AddRefusal } from '../core/team-agent-add';
 import {
   addBlocker,
@@ -33,13 +33,13 @@ function refusalText(reason: AddRefusal): string {
 
 /**
  * Add an agent teammate: a name, shown as its initial, and the computer it
- * runs on, priced the way Buy a computer prices it. The dialog stays open
+ * runs on, included with the team's plan. The dialog stays open
  * while the agent is added and started, and every failure is shown here, with
  * the name and size kept. Add is always enabled: with no name it marks the
  * field and moves the caret there. Renders the dialog's body and footer.
  */
 export function InviteAgentForm(props: {
-  /** Sizes with their price; `undefined` while loading. */
+  /** Sizes with their specs; `undefined` while loading. */
   offers: readonly SizeOffer[] | undefined;
   offersFailed: boolean;
   onRetryOffers: () => void;
@@ -47,24 +47,14 @@ export function InviteAgentForm(props: {
   purchaseKey: string;
   onCancel: () => void;
   onSubmit: (request: CreateTeamAgent, size: ComputerSize) => void;
-  /** Start a computer that didn't start again, with no new charge. */
+  /** Start a computer that didn't start again. */
   onRetryStart: (agent: TeamAgent) => void;
   /** The name or size changed after a refusal. */
   onEdit: () => void;
-  /** Update card after a decline, with what was typed so it can come back. */
-  onBilling: (draft: { name: string; size: ComputerSize | undefined }) => void;
-  /** Where the form starts, e.g. the draft put aside to update the card. */
-  initialName?: string;
-  initialSize?: ComputerSize;
 }) {
-  // A new invite starts named Macronaught, which the admin keeps or changes;
-  // one put aside for Update card starts from what was typed.
-  const [name, setName] = createSignal(
-    props.initialName ?? t('teamAgents.defaultName')
-  );
-  const [chosenSize, setChosenSize] = createSignal<ComputerSize | undefined>(
-    props.initialSize
-  );
+  // A new invite starts named Macronaught, which the admin keeps or changes.
+  const [name, setName] = createSignal(t('teamAgents.defaultName'));
+  const [chosenSize, setChosenSize] = createSignal<ComputerSize | undefined>();
   // Add was pressed with no name: the field says it needs one.
   const [asked, setAsked] = createSignal(false);
   // Add was pressed with every size sold out.
@@ -110,19 +100,7 @@ export function InviteAgentForm(props: {
       props.onEdit();
     };
 
-  const price = () => {
-    if (props.state.kind === 'not_started') return undefined;
-    const chosen = offer();
-    if (!chosen || chosen.quote.amount === 0) return undefined;
-    return formatQuote(chosen.quote);
-  };
-
-  const submitLabel = () => {
-    const amount = price();
-    return amount
-      ? t('teamAgents.addPriced', { price: amount })
-      : t('teamAgents.add');
-  };
+  const submitLabel = () => t('teamAgents.add');
 
   const submit = () => {
     if (adding()) return;
@@ -235,17 +213,9 @@ export function InviteAgentForm(props: {
           />
         )}
       </Show>
-      {/* What Add charges for, before anything is bought. */}
+      {/* What Add gets the agent, before anything is set up. */}
       <Show when={offer()}>
-        {(chosen) => (
-          <p class="text-xs text-ink-muted">
-            {chosen().quote.amount === 0
-              ? t('teamAgents.chargeIncluded')
-              : t('teamAgents.chargeAdded', {
-                  price: formatQuote(chosen().quote),
-                })}
-          </p>
-        )}
+        <p class="text-xs text-ink-muted">{t('teamAgents.computerIncluded')}</p>
       </Show>
     </div>
   );
@@ -258,24 +228,6 @@ export function InviteAgentForm(props: {
       class="flex flex-col gap-3 empty:hidden"
     >
       <Switch>
-        <Match when={props.state.kind === 'declined'}>
-          <FailureNotice
-            actions={
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() =>
-                  props.onBilling({ name: name(), size: offer()?.size })
-                }
-              >
-                {t('teamAgents.updateCard')}
-              </Button>
-            }
-          >
-            {t('teamAgents.declined')}
-          </FailureNotice>
-        </Match>
         <Match when={noRoomSize()}>
           {(full) => (
             <FailureNotice>
@@ -288,9 +240,9 @@ export function InviteAgentForm(props: {
             {t('teamAgents.notStarted', { name: trimmedName() })}
           </FailureNotice>
         </Match>
-        <Match when={props.state.kind === 'refunded'}>
+        <Match when={props.state.kind === 'released'}>
           <FailureNotice>
-            {t('teamAgents.refunded', { name: trimmedName() })}
+            {t('teamAgents.released', { name: trimmedName() })}
           </FailureNotice>
         </Match>
         <Match when={sizeAsked() && offers() && !offer()}>

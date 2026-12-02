@@ -17,13 +17,6 @@ const offers: SizeOffer[] = [
     vcpus: 2,
     memoryGb: 8,
     diskGb: 64,
-    quote: {
-      size: 'standard',
-      priceId: 'price_standard',
-      amount: 4000,
-      currency: 'usd',
-      interval: 'month',
-    },
     soldOut: false,
   },
   {
@@ -31,13 +24,6 @@ const offers: SizeOffer[] = [
     vcpus: 4,
     memoryGb: 16,
     diskGb: 128,
-    quote: {
-      size: 'large',
-      priceId: 'price_large',
-      amount: 8000,
-      currency: 'usd',
-      interval: 'month',
-    },
     soldOut: false,
   },
   {
@@ -45,13 +31,6 @@ const offers: SizeOffer[] = [
     vcpus: 8,
     memoryGb: 32,
     diskGb: 256,
-    quote: {
-      size: 'xl',
-      priceId: 'price_xl',
-      amount: 16000,
-      currency: 'usd',
-      interval: 'month',
-    },
     soldOut: true,
   },
 ];
@@ -65,12 +44,9 @@ const computer: ComputerStatus = {
   diskGib: 128,
   catalogEntry: 'large@2026-11',
   status: 'setting_up',
-  billing: 'active',
   setup: { step: 'creating', position: 1, total: 4 },
   poweredOn: false,
   agentCount: 0,
-  canUndoCancel: false,
-  canRestore: false,
   purchasedBy: 'maya@example.com',
   // The first setup stage counts from the purchase.
   createdAt: new Date().toISOString(),
@@ -143,7 +119,7 @@ async function openBuyFlow(
     if (route.request().method() === 'GET') return json(route, 200, []);
     return route.fallback();
   });
-  await page.route('**/auth/team/computers/offers', async (route) => {
+  await page.route('**/auth/team/computers/purchase-offers', async (route) => {
     await dialogOpened;
     return answer(route);
   });
@@ -164,30 +140,19 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
       releaseOffers = resolve;
     });
     let computers: ComputerStatus[] = [];
-    let chargeConfirmedAt = Number.POSITIVE_INFINITY;
     await page.route('**/auth/team/computers', async (route) => {
-      if (route.request().method() === 'GET') {
-        // The charge is confirmed a few seconds after the purchase.
-        if (
-          computers[0]?.status === 'purchasing' &&
-          Date.now() >= chargeConfirmedAt
-        )
-          computers = [computer];
+      if (route.request().method() === 'GET')
         return json(route, 200, computers);
+      computers = [computer];
+      return json(route, 200, { computerId: 'computer-1', state: 'ready' });
+    });
+    await page.route(
+      '**/auth/team/computers/purchase-offers',
+      async (route) => {
+        await offersReady;
+        return json(route, 200, { sizes: offers });
       }
-      computers = [
-        { ...computer, status: 'purchasing', billing: 'purchasing' },
-      ];
-      chargeConfirmedAt = Date.now() + 4_000;
-      return json(route, 202, {
-        computerId: 'computer-1',
-        state: 'confirming',
-      });
-    });
-    await page.route('**/auth/team/computers/offers', async (route) => {
-      await offersReady;
-      return json(route, 200, offers);
-    });
+    );
     await page.route('**/auth/team/computers/*/setup-complete', (route) => {
       computers = computers.map((current) => ({
         ...current,
@@ -197,7 +162,7 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
     });
 
     await page.goto('/?after=guided');
-    // Get a Macro computer leads Machines, with its facts and price.
+    // Get a Macro computer leads Machines, with its facts.
     const entry = page.locator('[data-settings-target="get-macro-computer"]');
     await expect(
       entry.getByRole('heading', { name: 'Get a Macro computer' })
@@ -233,9 +198,7 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
     await shoot(page, 'buy-sizes');
 
     await dialog(page).getByRole('radio', { name: 'Large' }).check();
-    await dialog(page)
-      .getByRole('button', { name: 'Buy · $80.00/month' })
-      .click();
+    await dialog(page).getByRole('button', { name: 'Buy' }).click();
     // Buy waits up to five seconds for the computer before setup goes on.
     await expect(
       dialog(page).getByRole('heading', { name: "Let's set up an agent on it" })
@@ -246,12 +209,11 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
     );
     await shoot(page, 'buy-agent');
 
-    // Billing comes first, then setup carries on behind the step: one line
-    // under the step bar names the stage and its elapsed time.
+    // Setup carries on behind the step: one line under the step bar names
+    // the stage and its elapsed time.
     const progressLine = dialog(page).getByRole('button', {
-      name: /^(Updating billing…|Creating the computer) · \d+:\d\d$/,
+      name: /^Creating the computer · \d+:\d\d$/,
     });
-    // The charge is confirmed within Buy's wait, so setup has moved on.
     await expect(progressLine).toHaveText(/^Creating the computer · \d+:\d\d$/);
     await expect(progressLine).toHaveAttribute('aria-expanded', 'false');
     await expect(
@@ -259,7 +221,7 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
     ).toContainText(
       /Setting up · Creating the computer (\(1 of 3\) )?· \d+:\d\d/
     );
-    await shoot(page, 'buy-billing');
+    await shoot(page, 'buy-creating');
     // The whole step fits a desktop dialog without scrolling.
     if (!phone) {
       const overflow = await dialog(page)
@@ -276,7 +238,6 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
     await expect(progressLine).toHaveAttribute('aria-expanded', 'true');
     await expect(progress.getByRole('listitem')).toHaveText(
       [
-        'Billing updated',
         /Creating the computer\s*\d+:\d\d/,
         'Starting up',
         'Connecting to Macro',
@@ -489,15 +450,13 @@ test('keeps both Claude options reachable above the footer at short heights, wit
     computers = [computer];
     return json(route, 200, { computerId: 'computer-1', state: 'ready' });
   });
-  await page.route('**/auth/team/computers/offers', (route) =>
-    json(route, 200, offers)
+  await page.route('**/auth/team/computers/purchase-offers', (route) =>
+    json(route, 200, { sizes: offers })
   );
 
   await page.goto('/?after=guided');
   await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page)
-    .getByRole('button', { name: 'Buy · $40.00/month' })
-    .click();
+  await dialog(page).getByRole('button', { name: 'Buy' }).click();
   // Buy waits up to five seconds for the computer before setup goes on.
   await expect(
     dialog(page).getByRole('heading', { name: "Let's set up an agent on it" })
@@ -558,8 +517,8 @@ test('a failed setup says why, offers Retry, and carries on after it', async ({
     computers = [failedWithReason];
     return json(route, 200, { computerId: 'computer-1', state: 'ready' });
   });
-  await page.route('**/auth/team/computers/offers', (route) =>
-    json(route, 200, offers)
+  await page.route('**/auth/team/computers/purchase-offers', (route) =>
+    json(route, 200, { sizes: offers })
   );
   await page.route('**/auth/team/computers/*/retry', (route) => {
     computers = [computer];
@@ -568,9 +527,7 @@ test('a failed setup says why, offers Retry, and carries on after it', async ({
 
   await page.goto('/?after=guided');
   await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page)
-    .getByRole('button', { name: 'Buy · $40.00/month' })
-    .click();
+  await dialog(page).getByRole('button', { name: 'Buy' }).click();
 
   // One banner at the top says what failed and why, in place of the line.
   const banner = dialog(page).getByRole('alert');
@@ -581,7 +538,7 @@ test('a failed setup says why, offers Retry, and carries on after it', async ({
   await expect(
     dialog(page).getByRole('list', { name: 'Setup progress' })
   ).toHaveCount(0);
-  await expect(dialog(page)).not.toContainText('no extra charge');
+  await expect(dialog(page)).not.toContainText('Retry sets it up again');
   const row = page.locator('[data-runtime-row="Maya\'s Agent Box"]');
   await expect(row).toContainText('Setup failed: The host ran out of disk.');
   // The modal hides the page from assistive tech, so match the label as text.
@@ -590,7 +547,7 @@ test('a failed setup says why, offers Retry, and carries on after it', async ({
 
   await dialog(page).getByRole('button', { name: 'Details' }).click();
   await expect(dialog(page)).toContainText(
-    'Retry sets it up again at no extra charge. Contact support if it fails again.'
+    'Retry sets it up again. Contact support if it fails again.'
   );
   await shoot(page, 'setup-failed-details');
 
@@ -662,7 +619,7 @@ test('an account outside the rollout is told computers are not available to it',
   );
 });
 
-test('computers being unavailable, and a billing provider failure, each read as what they are', async ({
+test('computers being unavailable, and a failed plan check, each read as what they are', async ({
   page,
 }) => {
   let status = 503;
@@ -682,7 +639,7 @@ test('computers being unavailable, and a billing provider failure, each read as 
   status = 502;
   await dialog(page).getByRole('button', { name: 'Retry' }).click();
   await expect(alert).toHaveText(
-    "Macro's billing provider didn't answer. Try again in a moment."
+    "Couldn't check your team's plan. Try again in a moment."
   );
   await shoot(page, 'error-provider');
 });
@@ -692,7 +649,7 @@ test('a dropped connection says so and Retry loads the sizes', async ({
 }) => {
   let failing = true;
   await openBuyFlow(page, (route) =>
-    failing ? route.abort('failed') : json(route, 200, offers)
+    failing ? route.abort('failed') : json(route, 200, { sizes: offers })
   );
   const alert = dialog(page).getByRole('alert');
   await expect(alert).toHaveText(
@@ -713,7 +670,7 @@ test('a request that never answers times out instead of spinning forever', async
   test.setTimeout(90_000);
   let hanging = true;
   await openBuyFlow(page, async (route) => {
-    if (!hanging) return json(route, 200, offers);
+    if (!hanging) return json(route, 200, { sizes: offers });
     // Never answered; the client gives up first.
     await new Promise<void>((resolve) => setTimeout(resolve, 40_000));
     return route.abort('timedout');
@@ -772,8 +729,8 @@ test('Buy is one dialog with no steps: it gets the computer, sets up its agent, 
     computers = [{ ...computer, status: 'setting_up' }];
     return json(route, 200, { computerId: 'computer-1', state: 'ready' });
   });
-  await page.route('**/auth/team/computers/offers', (route) =>
-    json(route, 200, offers)
+  await page.route('**/auth/team/computers/purchase-offers', (route) =>
+    json(route, 200, { sizes: offers })
   );
   await page.route('**/auth/team/computers/*/setup-complete', (route) => {
     computers = computers.map((current) => ({
@@ -788,9 +745,7 @@ test('Buy is one dialog with no steps: it gets the computer, sets up its agent, 
   const steps = dialog(page).getByRole('list', { name: 'Setup steps' });
   await expect(dialog(page)).toContainText("It's ready in a couple of seconds");
   await expect(steps).toHaveCount(0);
-  await dialog(page)
-    .getByRole('button', { name: 'Buy · $40.00/month' })
-    .click();
+  await dialog(page).getByRole('button', { name: 'Buy' }).click();
   await expect(
     dialog(page).getByRole('button', { name: 'Getting your computer…' })
   ).toBeVisible();
@@ -845,8 +800,8 @@ test('a runtime outside the rollout says so, and Retry visibly tries again', asy
     computers = [up];
     return json(route, 200, { computerId: 'computer-1', state: 'ready' });
   });
-  await page.route('**/auth/team/computers/offers', (route) =>
-    json(route, 200, offers)
+  await page.route('**/auth/team/computers/purchase-offers', (route) =>
+    json(route, 200, { sizes: offers })
   );
   await page.route('**/auth/team/computers/*/setup-complete', (route) => {
     computers = computers.map((current) => ({
@@ -862,9 +817,7 @@ test('a runtime outside the rollout says so, and Retry visibly tries again', asy
     window.computerFixture.claude.signOut = 'rollout_disabled';
   });
   await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page)
-    .getByRole('button', { name: 'Buy · $40.00/month' })
-    .click();
+  await dialog(page).getByRole('button', { name: 'Buy' }).click();
   await page.evaluate(
     ([registered]) => {
       window.computerFixture.setHarnesses([registered]);
@@ -923,8 +876,8 @@ test('a caller without rights to the computer is told so, with no Retry', async 
     computers = [up];
     return json(route, 200, { computerId: 'computer-1', state: 'ready' });
   });
-  await page.route('**/auth/team/computers/offers', (route) =>
-    json(route, 200, offers)
+  await page.route('**/auth/team/computers/purchase-offers', (route) =>
+    json(route, 200, { sizes: offers })
   );
   await page.route('**/auth/team/computers/*/setup-complete', (route) => {
     computers = computers.map((current) => ({
@@ -940,9 +893,7 @@ test('a caller without rights to the computer is told so, with no Retry', async 
     window.computerFixture.claude.signOut = 'forbidden';
   });
   await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page)
-    .getByRole('button', { name: 'Buy · $40.00/month' })
-    .click();
+  await dialog(page).getByRole('button', { name: 'Buy' }).click();
   await page.evaluate(
     ([registered]) => {
       window.computerFixture.setHarnesses([registered]);
@@ -964,40 +915,22 @@ test('a caller without rights to the computer is told so, with no Retry', async 
   );
 });
 
-test('a declined card keeps Buy open with Update card, and no room marks the size', async ({
-  page,
-}) => {
-  const refusals = [
-    { status: 402, body: { message: 'Declined', code: 'payment_declined' } },
-    {
-      status: 409,
-      body: { message: 'No room', code: 'no_room', size: 'standard' },
-    },
-  ];
+test('no room marks the size and leaves Buy open', async ({ page }) => {
   await page.route('**/auth/team/computers', (route) => {
     if (route.request().method() === 'GET') return json(route, 200, []);
-    const refusal = refusals.shift();
-    return refusal
-      ? json(route, refusal.status, refusal.body)
-      : json(route, 500, { message: 'unexpected' });
+    return json(route, 409, {
+      message: 'No room',
+      code: 'no_room',
+      size: 'standard',
+    });
   });
-  await page.route('**/auth/team/computers/offers', (route) =>
-    json(route, 200, offers)
+  await page.route('**/auth/team/computers/purchase-offers', (route) =>
+    json(route, 200, { sizes: offers })
   );
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page)
-    .getByRole('button', { name: 'Buy · $40.00/month' })
-    .click();
-  await expect(dialog(page)).toContainText('Your card was declined');
-  await expect(
-    dialog(page).getByRole('button', { name: 'Update card' })
-  ).toBeVisible();
-
-  await dialog(page)
-    .getByRole('button', { name: 'Try again · $40.00/month' })
-    .click();
+  await dialog(page).getByRole('button', { name: 'Buy' }).click();
   await expect(dialog(page)).toContainText('No room for a Standard computer');
   await expect(
     dialog(page).getByRole('radio', { name: 'Standard' })
