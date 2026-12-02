@@ -37,6 +37,7 @@ contacts_core = { workspace = true }
 email_types = { workspace = true }
 entity_access = { workspace = true }
 entity_access_db_utils = { workspace = true }
+macro_event_broker_core = { workspace = true, default-features = false }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 model_owner = { workspace = true }

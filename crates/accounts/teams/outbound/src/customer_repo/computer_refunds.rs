@@ -3,7 +3,7 @@
 //! card is refunded; a part paid from its credit balance goes back there.
 
 use super::*;
-use crate::sdk_domain::model::ComputerPurchaseCredit;
+use crate::sdk::ComputerPurchaseCredit;
 
 #[cfg(test)]
 mod test;

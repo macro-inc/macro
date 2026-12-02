@@ -1,7 +1,7 @@
 use uuid::Uuid;
 
 use super::*;
-use crate::sdk_domain::model::{TeamInviteLinkTeam, TeamInviteLinkToken};
+use teams_core::model::{TeamInviteLinkTeam, TeamInviteLinkToken};
 
 const TEAM_1: Uuid = Uuid::from_u128(0x11111111_1111_1111_1111_111111111111);
 const TEAM_2: Uuid = Uuid::from_u128(0x22222222_2222_2222_2222_222222222222);

@@ -15,11 +15,12 @@ use hosted_runtimes::domain::{
 };
 use teams::domain::{
     model::{
-        BillingCadence, CustomerError, ItemChangeStatus, ItemProration, ItemQuantityChange,
-        ItemRemoval, SubscriptionTerms,
+        BillingCadence, CustomerError, ItemChangeStatus, ItemProration, ItemRemoval,
+        SubscriptionTerms,
     },
     subscription_items::{TeamSubscriptionItems, TeamSubscriptionItemsError},
 };
+use teams::outbound::sdk::ItemQuantityChange;
 use uuid::Uuid;
 
 use crate::domain::computer_billing::{ComputerBillingObserver, ComputerPrices};

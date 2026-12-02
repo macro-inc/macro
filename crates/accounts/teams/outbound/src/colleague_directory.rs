@@ -4,7 +4,7 @@ use contacts_core::ports::CorrespondentsService;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 
-use crate::sdk_domain::domain_notice::ColleagueDirectory;
+use teams_core::domain_notice::ColleagueDirectory;
 
 /// Reads a user's email correspondents from the contacts crate.
 pub struct ContactsColleagueDirectory<S> {

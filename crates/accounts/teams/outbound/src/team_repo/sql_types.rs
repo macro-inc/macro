@@ -83,19 +83,19 @@ pub(super) enum TeamPlan {
     Growth,
 }
 
-impl From<crate::sdk_domain::model::TeamPlan> for TeamPlan {
-    fn from(value: crate::sdk_domain::model::TeamPlan) -> Self {
+impl From<teams_core::model::TeamPlan> for TeamPlan {
+    fn from(value: teams_core::model::TeamPlan) -> Self {
         match value {
-            crate::sdk_domain::model::TeamPlan::Idea => Self::Idea,
-            crate::sdk_domain::model::TeamPlan::PreSeed => Self::PreSeed,
-            crate::sdk_domain::model::TeamPlan::Seed => Self::Seed,
-            crate::sdk_domain::model::TeamPlan::SeriesA => Self::SeriesA,
-            crate::sdk_domain::model::TeamPlan::Growth => Self::Growth,
+            teams_core::model::TeamPlan::Idea => Self::Idea,
+            teams_core::model::TeamPlan::PreSeed => Self::PreSeed,
+            teams_core::model::TeamPlan::Seed => Self::Seed,
+            teams_core::model::TeamPlan::SeriesA => Self::SeriesA,
+            teams_core::model::TeamPlan::Growth => Self::Growth,
         }
     }
 }
 
-impl From<TeamPlan> for crate::sdk_domain::model::TeamPlan {
+impl From<TeamPlan> for teams_core::model::TeamPlan {
     fn from(value: TeamPlan) -> Self {
         match value {
             TeamPlan::Idea => Self::Idea,
@@ -115,17 +115,17 @@ pub(super) enum TeamRole {
     Owner,
 }
 
-impl From<crate::sdk_domain::model::TeamRole> for TeamRole {
-    fn from(value: crate::sdk_domain::model::TeamRole) -> Self {
+impl From<teams_core::model::TeamRole> for TeamRole {
+    fn from(value: teams_core::model::TeamRole) -> Self {
         match value {
-            crate::sdk_domain::model::TeamRole::Member => Self::Member,
-            crate::sdk_domain::model::TeamRole::Admin => Self::Admin,
-            crate::sdk_domain::model::TeamRole::Owner => Self::Owner,
+            teams_core::model::TeamRole::Member => Self::Member,
+            teams_core::model::TeamRole::Admin => Self::Admin,
+            teams_core::model::TeamRole::Owner => Self::Owner,
         }
     }
 }
 
-impl From<TeamRole> for crate::sdk_domain::model::TeamRole {
+impl From<TeamRole> for teams_core::model::TeamRole {
     fn from(value: TeamRole) -> Self {
         match value {
             TeamRole::Member => Self::Member,
@@ -143,17 +143,17 @@ pub(super) enum SeatPlan {
     Max,
 }
 
-impl From<crate::sdk_domain::model::SeatPlan> for SeatPlan {
-    fn from(value: crate::sdk_domain::model::SeatPlan) -> Self {
+impl From<teams_core::model::SeatPlan> for SeatPlan {
+    fn from(value: teams_core::model::SeatPlan) -> Self {
         match value {
-            crate::sdk_domain::model::SeatPlan::Premium => Self::Premium,
-            crate::sdk_domain::model::SeatPlan::Business => Self::Business,
-            crate::sdk_domain::model::SeatPlan::Max => Self::Max,
+            teams_core::model::SeatPlan::Premium => Self::Premium,
+            teams_core::model::SeatPlan::Business => Self::Business,
+            teams_core::model::SeatPlan::Max => Self::Max,
         }
     }
 }
 
-impl From<SeatPlan> for crate::sdk_domain::model::SeatPlan {
+impl From<SeatPlan> for teams_core::model::SeatPlan {
     fn from(value: SeatPlan) -> Self {
         match value {
             SeatPlan::Premium => Self::Premium,

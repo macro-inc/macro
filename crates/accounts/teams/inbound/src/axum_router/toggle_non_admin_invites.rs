@@ -6,7 +6,7 @@ use entity_access::{
 use macro_authorization::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 
-use crate::sdk_domain::team_repo::TeamService;
+use teams_core::team_repo::TeamService;
 
 use super::TeamRouterState;
 
@@ -44,7 +44,7 @@ pub async fn handler<
     State(state): State<TeamRouterState<T, Eas, Auth>>,
 ) -> Result<
     Json<ToggleNonAdminInvitesResponse>,
-    crate::axum_router::TeamHttpError<crate::sdk_domain::model::TeamError>,
+    crate::axum_router::TeamHttpError<teams_core::model::TeamError>,
 > {
     let allow_non_admin_invites = state
         .service

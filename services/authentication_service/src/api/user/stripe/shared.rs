@@ -11,7 +11,8 @@ use roles_and_permissions::domain::model::UserRolesAndPermissionsError;
 use serde::Serialize;
 use shared_types::response::ErrorResponse;
 use stripe::{ParseIdError, StripeError};
-use teams::domain::model::{CustomerError, PlanPrices, SeatPrices, SetTeamMemberPlanError};
+use teams::domain::model::{CustomerError, SetTeamMemberPlanError};
+use teams::outbound::sdk::{PlanPrices, SeatPrices};
 use thiserror::Error;
 use utoipa::ToSchema;
 

@@ -169,13 +169,12 @@ async fn the_catalog_price_is_read_once_per_process(pool: sqlx::PgPool) {
         .await
         .unwrap();
     }
-    let info =
-        crate::sdk_domain::customer_repo::CustomerRepository::<stripe_sdk_types::StripeSdk>::price(
-            &repo,
-            &stripe::PriceId::from_str("price_standard").unwrap(),
-        )
-        .await
-        .unwrap();
+    let info = teams_core::customer_repo::CustomerRepository::<stripe_sdk_types::StripeSdk>::price(
+        &repo,
+        &stripe::PriceId::from_str("price_standard").unwrap(),
+    )
+    .await
+    .unwrap();
 
     assert_eq!(info.amount, 4900);
     let requests = server.received_requests().await.unwrap();

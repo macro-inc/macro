@@ -1,11 +1,11 @@
 //! MacroDB-backed adapter for
-//! [`crate::sdk_domain::team_crm_settings_repo::TeamCrmSettingsRepository`].
+//! [`teams_core::team_crm_settings_repo::TeamCrmSettingsRepository`].
 //!
 //! Owns the `team_crm_settings` row for each team and the bulk
 //! teardown of `crm_companies` (with FK cascade) when CRM is disabled.
 
-use crate::sdk_domain::{model::TeamError, team_crm_settings_repo::TeamCrmSettingsRepository};
 use sqlx::PgPool;
+use teams_core::{model::TeamError, team_crm_settings_repo::TeamCrmSettingsRepository};
 
 #[cfg(test)]
 mod test;

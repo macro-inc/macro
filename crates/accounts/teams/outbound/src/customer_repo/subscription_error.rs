@@ -1,5 +1,5 @@
 //! Typed failures for subscription item and pricing data.
-use crate::sdk_domain::model::CustomerError;
+use teams_core::model::CustomerError;
 
 #[derive(Debug, thiserror::Error)]
 pub(super) enum SubscriptionDataError {

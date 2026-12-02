@@ -27,8 +27,9 @@ use stripe_inbox::domain::model::{
 };
 use stripe_inbox::domain::ports::{EventConsumers, InboxRepo, StripeReader};
 use team_id::TeamId;
-use teams::domain::model::{SeatPrices, TeamError};
+use teams::domain::model::TeamError;
 use teams::domain::team_repo::TeamService;
+use teams::outbound::sdk::SeatPrices;
 
 use crate::domain::computer_billing::ComputerBillingObserver;
 use crate::domain::stripe_consumers::{

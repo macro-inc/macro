@@ -34,5 +34,4 @@ extern crate self as teams_core;
 pub(crate) mod sdk_domain;
 
 #[cfg(all(test, feature = "ports"))]
-#[path = "../../src/sdk_service.rs"]
 pub(crate) mod sdk_service;

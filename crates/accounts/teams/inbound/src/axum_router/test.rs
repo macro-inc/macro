@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 use shared_entity_registry::RegisteredEntityType;
 use tower::ServiceExt;
 
-use crate::sdk_domain::{
+use teams_core::{
     model::{
         CreateTeamError, CustomerError, DeleteTeamError, InviteUsersToTeamError,
         JoinTeamByInviteLinkError, JoinTeamByInviteLinkOutcome, JoinTeamDirectlyError,
@@ -490,7 +490,7 @@ impl TeamService<stripe_sdk_types::StripeSdk> for FakeTeamService {
     async fn restore_permissions_for_team_members(
         &self,
         _team_id: &team_id::TeamId,
-        _started: Option<crate::sdk_domain::open_seat_release::SubscriptionStart>,
+        _started: Option<teams_core::open_seat_release::SubscriptionStart>,
     ) -> Result<(), RestorePermissionsForTeamMembersError> {
         panic!("unexpected restore_permissions_for_team_members call")
     }
@@ -616,7 +616,7 @@ impl TeamService<stripe_sdk_types::StripeSdk> for FakeTeamService {
     async fn remove_user_from_all_teams(
         &self,
         _user_id: &MacroUserIdStr<'_>,
-    ) -> Result<(), crate::sdk_domain::model::RemoveUserFromAllTeamsError> {
+    ) -> Result<(), teams_core::model::RemoveUserFromAllTeamsError> {
         panic!("unexpected remove_user_from_all_teams call")
     }
 

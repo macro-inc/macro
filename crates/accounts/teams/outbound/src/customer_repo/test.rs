@@ -1,5 +1,5 @@
 use super::*;
-use crate::sdk_domain::model::PlanPrices;
+use crate::sdk::PlanPrices;
 
 mod payment_terms;
 mod plans;

@@ -2,7 +2,7 @@ use axum::{Json, extract::State};
 use entity_access::domain::ports::EntityAccessService;
 use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
 
-use crate::sdk_domain::{
+use teams_core::{
     model::{CreateTeamError, Team},
     team_repo::TeamService,
 };

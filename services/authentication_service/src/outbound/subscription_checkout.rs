@@ -6,7 +6,8 @@ use gtm_invite::domain::{models::GtmInviteError, ports::GtmInviteService};
 use macro_user_id::user_id::MacroUserIdStr;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
-use teams::domain::model::{CustomerError, SeatPlan, SeatPrices};
+use teams::domain::model::{CustomerError, SeatPlan};
+use teams::outbound::sdk::SeatPrices;
 use thiserror::Error;
 use tracing::Instrument;
 

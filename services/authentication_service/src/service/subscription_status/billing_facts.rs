@@ -8,7 +8,8 @@ use hosted_runtimes::domain::{
     models::{BillingInterval, ComputerName, ComputerStatusKind},
     size::CatalogEntry,
 };
-use teams::domain::model::{SeatPlan, SeatPrices, TeamRole};
+use teams::domain::model::{SeatPlan, TeamRole};
+use teams::outbound::sdk::SeatPrices;
 
 #[derive(Clone)]
 pub enum BillingAccess {

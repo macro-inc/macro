@@ -3,7 +3,7 @@ use entity_access::domain::ports::EntityAccessService;
 use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
 use model_error_response::ErrorResponse;
 
-use crate::sdk_domain::{model::JoinTeamError, team_repo::TeamService};
+use teams_core::{model::JoinTeamError, team_repo::TeamService};
 
 use super::TeamRouterState;
 

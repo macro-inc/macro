@@ -12,8 +12,9 @@ use stripe::{EventId, SubscriptionStatus};
 use stripe_inbox::domain::model::{
     InvoiceFacts, ItemFacts, PeriodProof, SubscriptionChange, SubscriptionFacts,
 };
-use teams::domain::model::{SeatPlan, SeatPrices};
+use teams::domain::model::SeatPlan;
 use teams::domain::open_seat_release::SubscriptionStart;
+use teams::outbound::sdk::SeatPrices;
 
 #[cfg(test)]
 mod test;

@@ -10,7 +10,7 @@ use macro_authorization::MacroAuthorizationService;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 
-use crate::sdk_domain::{
+use teams_core::{
     model::{PatchTeamMemberPlanRequest, SetTeamMemberPlanError, TeamMember},
     team_repo::TeamService,
 };

@@ -10,8 +10,9 @@ use sqlx::PgPool;
 use std::sync::Arc;
 use teams::domain::{
     customer_repo::CustomerRepository,
-    model::{SeatDowngrade, SeatPlan, SeatPrices},
+    model::{SeatDowngrade, SeatPlan},
 };
+use teams::outbound::sdk::SeatPrices;
 /// Composed with the owning billing adapter through its domain port.
 #[derive(Clone)]
 pub struct StripePlanGateway<Customers, Teams, Computers> {

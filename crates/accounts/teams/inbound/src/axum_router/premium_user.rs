@@ -17,7 +17,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use teams_core::model::TeamError;
 
-use crate::sdk_domain::team_repo::TeamService;
+use teams_core::team_repo::TeamService;
 
 use super::TeamRouterState;
 

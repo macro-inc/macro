@@ -7,7 +7,7 @@ use macro_authorization::MacroAuthorizationService;
 use macro_user_id::{email::Email, lowercased::Lowercase};
 use model_error_response::ErrorResponse;
 
-use crate::sdk_domain::{model::InviteUsersToTeamError, team_repo::TeamService};
+use teams_core::{model::InviteUsersToTeamError, team_repo::TeamService};
 
 use super::TeamRouterState;
 

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use analytics_client::AnalyticsClient;
 use serde::Serialize;
 
-use crate::sdk_domain::team_analytics::{TeamAnalytics, TeamAnalyticsEvent};
+use teams_core::team_analytics::{TeamAnalytics, TeamAnalyticsEvent};
 
 /// Team analytics adapter that records events through the shared analytics client.
 #[derive(Clone)]

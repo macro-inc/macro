@@ -4,7 +4,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
 
 use super::*;
-use crate::sdk_domain::model::TeamRole;
+use teams_core::model::TeamRole;
 
 fn macro_user_id(value: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from(value.to_string()).expect("valid macro user id")

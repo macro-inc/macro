@@ -1,5 +1,5 @@
 use super::*;
-use crate::sdk_domain::model::{CardBrand, PaymentCard};
+use teams_core::model::{CardBrand, PaymentCard};
 
 fn card(id: &str, brand: &str, last4: &str) -> stripe::PaymentMethod {
     stripe::PaymentMethod {

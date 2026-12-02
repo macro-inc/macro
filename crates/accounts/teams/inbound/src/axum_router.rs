@@ -59,7 +59,7 @@ use entity_access::domain::{
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 
-use crate::sdk_domain::{
+use teams_core::{
     model::{
         CreateTeamError, CustomerError, DeleteTeamError, InviteUsersToTeamError, JoinTeamError,
         RemoveTeamInviteError, RemoveUserFromTeamError, SetTeamMemberPlanError, TeamError,

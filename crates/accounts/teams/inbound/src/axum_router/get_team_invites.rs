@@ -10,7 +10,7 @@ use entity_access::{
 use macro_authorization::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 
-use crate::sdk_domain::{
+use teams_core::{
     model::{TeamError, TeamInviteDetails},
     team_repo::TeamService,
 };

@@ -161,11 +161,11 @@ async fn stub_gateway(
         Arc::new(stripe::Client::from_url(url.as_str(), "sk_test_fixture")),
         Arc::new(()),
         SeatPrices {
-            premium: teams::domain::model::PlanPrices {
+            premium: teams::outbound::sdk::PlanPrices {
                 monthly: Some(stripe::PriceId::from_str("price_test").unwrap()),
                 ..Default::default()
             },
-            business: teams::domain::model::PlanPrices {
+            business: teams::outbound::sdk::PlanPrices {
                 monthly: Some(stripe::PriceId::from_str("price_business").unwrap()),
                 yearly: Some(stripe::PriceId::from_str("price_business_year").unwrap()),
                 legacy: Vec::new(),
