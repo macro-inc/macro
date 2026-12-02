@@ -1,3 +1,4 @@
+import { queryReadyGate } from '@queries/gate';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import type { Accessor } from 'solid-js';
@@ -12,7 +13,7 @@ export function useCustomersEntry(): Accessor<boolean> {
   const denied = () => !crmAccessAllowed();
   const team = useCurrentTeamQuery(denied);
   const hasPipelines = useHasPipelines(() =>
-    denied() && team.isSuccess ? team.data?.team.id : undefined
+    denied() && queryReadyGate(team) ? team.data?.team.id : undefined
   );
   return () => crmAccessAllowed() || hasPipelines();
 }

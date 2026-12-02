@@ -4,9 +4,25 @@ import { useMobileDockViews } from '../mobile/mobile-dock-views';
 import { customizableNavItems } from './nav-items';
 import { useNavItemGates } from './use-nav-item-gates';
 
+type TeamRead = {
+  isSuccess: boolean;
+  isPending: boolean;
+  data: { team: { id: string } } | undefined;
+};
+const TEAM_READ: TeamRead = {
+  isSuccess: true,
+  isPending: false,
+  data: { team: { id: 'team' } },
+};
+
 const state = vi.hoisted(() => ({
   allowed: (): boolean => true,
   shared: (): boolean => false,
+  team: (): TeamRead => ({
+    isSuccess: true,
+    isPending: false,
+    data: { team: { id: 'team' } },
+  }),
   readFor: [] as (string | undefined)[],
 }));
 vi.mock('@service-storage/crm-access-authority', () => ({
@@ -34,8 +50,15 @@ vi.mock('@app/lib/analytics/posthog', () => ({
 }));
 vi.mock('@queries/team/teams', () => ({
   useCurrentTeamQuery: () => ({
-    isSuccess: true,
-    data: { team: { id: 'team' } },
+    get isSuccess() {
+      return state.team().isSuccess;
+    },
+    get isPending() {
+      return state.team().isPending;
+    },
+    get data() {
+      return state.team().data;
+    },
   }),
 }));
 vi.mock('./use-sidebar-prefs', () => ({
@@ -45,6 +68,7 @@ vi.mock('./use-sidebar-prefs', () => ({
 beforeEach(() => {
   state.allowed = () => true;
   state.shared = () => false;
+  state.team = () => TEAM_READ;
   state.readFor = [];
 });
 
@@ -110,6 +134,24 @@ it('keeps Customers for a denied member while a pipeline is shared with them', (
     setShared(false);
     expect(customers.desktop()).toBe(true);
     expect(customers.phone()).toBe(true);
+    dispose();
+  });
+});
+
+it('keeps Customers for a denied member when a later read of their team fails', () => {
+  createRoot((dispose) => {
+    const [team, setTeam] = createSignal(TEAM_READ);
+    state.allowed = () => false;
+    state.shared = () => true;
+    state.team = team;
+    const customers = offersCustomers();
+    expect(customers.desktop()).toBe(true);
+    expect(customers.phone()).toBe(true);
+
+    setTeam({ ...TEAM_READ, isSuccess: false });
+    expect(customers.desktop()).toBe(true);
+    expect(customers.phone()).toBe(true);
+    expect(state.readFor.at(-1)).toBe('team');
     dispose();
   });
 });
