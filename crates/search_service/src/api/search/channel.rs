@@ -4,7 +4,7 @@ use crate::api::search::terms::{
 };
 use chrono::{DateTime, Utc};
 use indexmap::IndexMap;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::api::context::{SearchAuthorizationService, SearchHandlerState};
 use crate::api::search::SearchPaginationParams;
@@ -15,8 +15,9 @@ use axum::{
     routing::post,
 };
 use channels::domain::models::ChannelHistoryInfo;
+use channels::outbound::channel_name::batch_resolve_channel_names;
 use macro_authorization::{InternalOnly, MacroAuthorizationExtractor, UserOrInternal};
-use macro_user_id::user_id::MacroUserId;
+use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
 use models_search::MatchType;
 use models_search::channel::{
     ChannelMessageSearchResponseItem, ChannelNameSearchRequest, ChannelNameSearchResponse,
@@ -76,7 +77,7 @@ async fn fetch_channel_enrichment(
 }
 
 /// Enriches channel message search results with metadata
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_channels(
     ctx: &SearchHandlerState,
     user_id: &str,
@@ -105,7 +106,7 @@ pub(in crate::api::search) async fn enrich_channels(
 
 /// Enriches channel message hits into one unified response item per message,
 /// keeping the per-message hit order OpenSearch returned.
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_channel_messages(
     ctx: &SearchHandlerState,
     user_id: &str,
@@ -120,18 +121,34 @@ pub(in crate::api::search) async fn enrich_channel_messages(
         return Ok(vec![]);
     }
 
-    let (channel_histories, message_states) =
-        fetch_channel_enrichment(ctx, user_id, &results).await?;
+    let viewer_user_id =
+        MacroUserIdStr::parse_from_str(user_id).map_err(|_| SearchError::InvalidUserId)?;
+    let channel_ids: Vec<Uuid> = {
+        let mut seen = HashSet::new();
+        results
+            .iter()
+            .map(|hit| hit.entity_id)
+            .filter(|id| seen.insert(*id))
+            .collect()
+    };
+
+    let ((channel_histories, message_states), channel_names) =
+        tokio::try_join!(fetch_channel_enrichment(ctx, user_id, &results), async {
+            batch_resolve_channel_names(&ctx.db, &channel_ids, viewer_user_id)
+                .await
+                .map_err(|e| SearchError::InternalError(e.into()))
+        },)?;
 
     Ok(construct_channel_message_items(
         results,
         channel_histories,
         message_states,
+        channel_names,
     ))
 }
 
 /// Enriches channel name hits with channel metadata.
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_channel_names(
     ctx: &SearchHandlerState,
     user_id: &str,
@@ -183,7 +200,8 @@ pub(in crate::api::search) fn split_channel_hits(
     hits.into_iter().partition(|hit| hit.goto.is_some())
 }
 
-/// Builds one per-message item per content hit. Drops hits whose channel has
+/// Builds one per-message item per content hit, named by `channel_names` (the
+/// viewer's names for the channels). Drops hits whose channel has
 /// no history info for the caller (no access / channel gone) and hits whose
 /// message no longer exists in the DB (stale OpenSearch entries); soft-deleted
 /// messages are kept with `deleted_at` set. Name hits from the Postgres channel
@@ -193,6 +211,7 @@ pub fn construct_channel_message_items(
     search_results: Vec<opensearch_client::search::model::SearchHit>,
     channel_histories: HashMap<Uuid, ChannelHistoryInfo>,
     message_states: HashMap<Uuid, Option<DateTime<Utc>>>,
+    channel_names: HashMap<Uuid, String>,
 ) -> Vec<ChannelMessageSearchResponseItem> {
     search_results
         .into_iter()
@@ -207,6 +226,7 @@ pub fn construct_channel_message_items(
                 owner_id: Some(info.user_id.clone()),
                 channel_type: info.channel_type.clone(),
                 channel_id: hit.entity_id,
+                channel_name: channel_names.get(&hit.entity_id).cloned(),
                 message_id: goto.channel_message_id,
                 thread_id: goto.thread_id,
                 sender_id: goto.sender_id,
@@ -335,7 +355,7 @@ pub async fn name_handler(
     }
 
     let user_id = MacroUserId::parse_from_str(&user_context.user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_context.user_id.clone()))?
+        .map_err(|_| SearchError::InvalidUserId)?
         .lowercase();
     let filters = item_filters::ChannelFilters::default();
     let cursor = query_params
@@ -445,7 +465,7 @@ pub async fn handler(
         return Err(SearchError::NoUserId);
     }
     let user_id = MacroUserId::parse_from_str(&user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_id.to_string()))?
+        .map_err(|_| SearchError::InvalidUserId)?
         .lowercase();
 
     let page_size = query_params.page_size.unwrap_or(10);

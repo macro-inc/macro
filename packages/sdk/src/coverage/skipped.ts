@@ -228,8 +228,14 @@ export const cognitionExcluded = [
   'updateToolResponse',
 ] as const satisfies readonly (keyof CognitionSdk)[];
 
-export const cognitionBacklog =
-  [] as const satisfies readonly (keyof CognitionSdk)[];
+export const cognitionBacklog = [
+  // Database syncs; the SDK wrappers come in the follow-up pull request.
+  'createDatabaseSync',
+  'deleteDatabaseSync',
+  'listDatabaseSyncSources',
+  'listDatabaseSyncs',
+  'runDatabaseSync',
+] as const satisfies readonly (keyof CognitionSdk)[];
 
 export const connectionExcluded = [
   'batchSendMessageHandler',
@@ -447,6 +453,7 @@ export const storageExcluded = [
   'passwordsAgentAccessRequests',
   'passwordsAgentResolveRequest',
   'passwordsAgentRevoke',
+  'passwordsClearCredentialUse',
   'passwordsCopy',
   'passwordsCopyUsername',
   'passwordsCreate',
@@ -476,6 +483,9 @@ export const storageExcluded = [
   'patchViewHandler',
   'postItemsSoup',
   'postItemsSoupAstGrouped',
+  // Names for a pipeline board's chips, a web-app batch preview; SDK pipeline
+  // entries already carry each record's name and detail.
+  'previewCrmPipelineRecords',
   // Chip titles for a page of CRM records, a web-app batch preview; the SDK
   // reads companies and contacts by handle.
   'previewCrmRecords',

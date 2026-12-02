@@ -9,8 +9,12 @@ the due date read from an email thread for Focus.
   domain validation must not re-parse it with regexes. `domain/fallback.rs` owns provider failover policy.
   `domain/search.rs` selects search type before extracting its supported facets.
   Extraction schemas and field names derive from the typed search response models;
-  every model field requires guidance, enforced by tests. Providers share
-  `prompts/extract_search_query_prompt.txt` so filter-only searches have no query.
+  every model field requires guidance, enforced by tests. Providers share the
+  per-type query prompts (`prompts/extract_search_query_prompt.txt`, the
+  unfiltered one, and the document one) so filter-only searches have no query.
+  Person fields return first-person words as the draft writes them (me, my, I),
+  because the Clairic extractor only returns words the draft contains; the web
+  reads them as the viewer.
 - `prompts/` holds classification questions and all extraction instructions, including typed field guidance
   and temporal task/output instructions; see `prompts/README.md` for the file map.
 - `src/outbound.rs` implements the field-extraction port through the shared
@@ -80,8 +84,10 @@ See `eval/README.md` for read-only local quality and latency evaluation.
 - `cargo test -p universal_input` from the repository root with `SQLX_OFFLINE`
   unset.
 - `just check`.
-- With model credentials configured, run the opt-in prompt regression with
-  `cargo test -p universal_input search_query_excludes_consumed_filters -- --ignored`.
+- With model credentials configured, run the opt-in prompt regressions with
+  `cargo test -p universal_input search_query_excludes_consumed_filters -- --ignored`
+  and `cargo test -p universal_input document_search_reads_its_author -- --ignored`
+  (the second checks the composed extractor and each adapter on its own).
 - `python3 -m unittest discover -s crates/universal_input/eval -p 'test_*.py'`
   checks the baseline comparison logic without calling providers.
 - With model credentials configured, measure the thread due date's quality with

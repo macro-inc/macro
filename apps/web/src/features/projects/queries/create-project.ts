@@ -1,6 +1,7 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import type { CacheHost } from '@graphql-cache/host/types';
+import { Telemetry } from '@macro-inc/observability';
 import { propertyValueToApi } from '@property/api/converters';
 import { toGraphqlSetPropertyValue } from '@queries/properties/graphql/entity';
 import { refetchSoupEntity } from '@queries/soup/cache';
@@ -51,33 +52,37 @@ export function createProjectMutation(
 ) {
   return useMutation(
     () => ({
-      mutationFn: async (input: ProjectCreationInput) => {
-        const scope = captureProjectCacheScope(userId, cacheHost);
-        try {
-          const project = await throwOnErr(() =>
-            client.create(createInitiativeInput(input))
-          );
-          if (scope.isCurrent()) {
-            await seedProjectDetail(
-              scope.viewer,
-              project,
-              scope.generation,
-              scope.host
+      mutationFn: (input: ProjectCreationInput) =>
+        Telemetry.span('project.create', async (span) => {
+          span.setAttr('project.property_count', input.properties.length);
+          span.setAttr('project.share_with_team', input.shareWithTeam);
+          const scope = captureProjectCacheScope(userId, cacheHost);
+          try {
+            const project = await throwOnErr(() =>
+              client.create(createInitiativeInput(input))
             );
-            if (scope.isCurrent())
-              fireAndForget(
-                refetchSoupEntity(project.id, 'initiative', {
-                  ownTouch: true,
-                  refreshGraphql: true,
-                }),
-                'projects'
+            span.setAttr('project.id', project.id);
+            if (scope.isCurrent()) {
+              await seedProjectDetail(
+                scope.viewer,
+                project,
+                scope.generation,
+                scope.host
               );
+              if (scope.isCurrent())
+                fireAndForget(
+                  refetchSoupEntity(project.id, 'initiative', {
+                    ownTouch: true,
+                    refreshGraphql: true,
+                  }),
+                  'projects'
+                );
+            }
+            return toProjectDetail(project);
+          } finally {
+            scope.dispose();
           }
-          return toProjectDetail(project);
-        } finally {
-          scope.dispose();
-        }
-      },
+        }),
     }),
     () => cache
   );

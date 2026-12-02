@@ -93,7 +93,33 @@ function CalendarPages() {
   );
   const useNarrowDayHeaders = () =>
     viewportSize.width !== null && !breakpoints.fullDayHeaders();
+  const pageIsInert = (id: CalendarPageId) => {
+    if (!calendarPager.isActive(id)) return true;
+    if (isMobile() && calendarPager.periodView() === 'dayGridMonth')
+      return false;
+    return calendarPager.pager.phase() !== 'idle';
+  };
   let resizeFrame: number | undefined;
+  let previousPosition = calendarPager.pager.position();
+  let animation: Animation | undefined;
+  createEffect(() => {
+    const position = calendarPager.pager.position();
+    const nativeScrolling = calendarPager.pager.nativeScrolling();
+    const direction = Math.sign(position - previousPosition);
+    previousPosition = position;
+    animation?.cancel();
+    animation = undefined;
+    const element = viewport();
+    if (!direction || nativeScrolling || !element?.animate) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    animation = element.animate(
+      [
+        { transform: `translateX(${direction * 2}%)`, opacity: 0.75 },
+        { transform: 'translateX(0)', opacity: 1 },
+      ],
+      { duration: 140, easing: 'ease-out' }
+    );
+  });
 
   createEffect(
     on(
@@ -110,6 +136,7 @@ function CalendarPages() {
   );
 
   onCleanup(() => {
+    animation?.cancel();
     if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame);
   });
 
@@ -148,7 +175,7 @@ function CalendarPages() {
         >
           <For each={calendarPager.pager.pages()}>
             {(page) => (
-              <SnapPager.Page page={page}>
+              <SnapPager.Page page={page} inert={pageIsInert(page.key)}>
                 <CalendarPeriodPage
                   id={page.key}
                   useNarrowDayHeaders={useNarrowDayHeaders()}

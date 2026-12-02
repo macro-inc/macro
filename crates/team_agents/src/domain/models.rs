@@ -5,6 +5,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::activity::Activity;
+
 pub use agent_credentials::{AgentApiKey, RepoToken};
 pub use agent_git::domain::voice::VoiceModel;
 pub use harness_id::HarnessId;
@@ -70,6 +72,8 @@ pub struct TeamAgent {
     pub computer_id: Option<ComputerId>,
     /// Where the agent is.
     pub status: TeamAgentStatus,
+    /// The agent's last status line, if it ever wrote one.
+    pub activity: Option<Activity>,
     /// When the agent was invited.
     pub created_at: DateTime<Utc>,
 }
@@ -220,6 +224,8 @@ pub struct TeamAgentRecord {
     pub created_at: DateTime<Utc>,
     /// When the agent first reported itself online, if it has.
     pub first_online_at: Option<DateTime<Utc>>,
+    /// The agent's last status line, if it ever wrote one.
+    pub activity: Option<Activity>,
 }
 
 /// What the agent's inviter is told when it first comes online.
@@ -331,8 +337,10 @@ impl TeamAgentStatus {
 /// minutes); this leaves ample room past that.
 pub const ORPHANED_INVITE_AFTER: chrono::Duration = chrono::Duration::minutes(10);
 
-/// Why an invite was refused or failed.
-#[derive(Debug, thiserror::Error)]
+/// Why an invite was refused or failed. Its snake_case variant name is the
+/// `outcome` traces record for a refused invite.
+#[derive(Debug, thiserror::Error, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum TeamAgentError {
     /// The name is empty or too long.
     #[error("the name must be 1 to {MAX_NAME_CHARS} characters")]

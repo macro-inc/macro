@@ -7,6 +7,11 @@ export type ClientOptions = {
 export type AbGroup = 'A' | 'B';
 
 /**
+ * Whether an account is active or deactivated.
+ */
+export type AccountStatus = 'active' | 'deactivated';
+
+/**
  * An agent's API key, and whether its turns can run on it.
  */
 export type AgentApiKey = {
@@ -2449,6 +2454,7 @@ export type Team = {
  * its own Macro computer.
  */
 export type TeamAgent = {
+    activity?: null | TeamAgentActivity;
     /**
      * The agent's Macro computer, once bought.
      */
@@ -2486,6 +2492,29 @@ export type TeamAgent = {
      */
     userId: string;
 };
+
+/**
+ * The agent's last status line.
+ */
+export type TeamAgentActivity = {
+    /**
+     * When the line was written.
+     */
+    at: string;
+    /**
+     * Whether a wake is running.
+     */
+    kind: TeamAgentActivityKind;
+    /**
+     * What the agent is doing, in at most eight words.
+     */
+    line: string;
+};
+
+/**
+ * Whether the agent is at work or waiting.
+ */
+export type TeamAgentActivityKind = 'working' | 'idle';
 
 /**
  * [`ErrorResponse`] plus a stable code for refusals the invite dialog shows
@@ -2684,6 +2713,18 @@ export type ToggleNonAdminInvitesResponse = {
      * toggle.
      */
     allow_non_admin_invites: boolean;
+};
+
+/**
+ * A Gmail or Outlook connect refused because the user already has as many
+ * connect attempts pending as they may.
+ */
+export type TooManyPendingLinksResponse = {
+    message: string;
+    /**
+     * When enough pending attempts lapse for a new connect to start.
+     */
+    retry_at: string;
 };
 
 /**
@@ -2888,6 +2929,11 @@ export type UserName = {
      */
     is_agent?: boolean;
     last_name?: string | null;
+    /**
+     * Whether the account can still act. A removed agent teammate's account
+     * is deactivated: it stays, with what it shared, but answers nothing.
+     */
+    status?: AccountStatus;
 };
 
 export type UserNames = {
@@ -4030,7 +4076,7 @@ export type InitGmailLinkErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
     402: ErrorResponse;
-    429: ErrorResponse;
+    429: TooManyPendingLinksResponse;
     500: ErrorResponse;
 };
 
@@ -4089,7 +4135,7 @@ export type InitOutlookLinkErrors = {
     401: ErrorResponse;
     402: ErrorResponse;
     404: ErrorResponse;
-    429: ErrorResponse;
+    429: TooManyPendingLinksResponse;
     500: ErrorResponse;
 };
 

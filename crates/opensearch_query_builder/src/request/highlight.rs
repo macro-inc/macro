@@ -92,6 +92,10 @@ pub struct HighlightField<'a> {
     /// Number of fragments
     #[serde(skip_serializing_if = "Option::is_none")]
     pub number_of_fragments: Option<u32>,
+    /// Characters from the field's start to return when nothing in it
+    /// matched, so a hit found without words still shows its text
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_match_size: Option<u32>,
     /// Pre-tags
     #[serde(skip_serializing_if = "is_empty_slice", default, borrow)]
     pub pre_tags: Cow<'a, [Cow<'a, str>]>,
@@ -112,6 +116,7 @@ impl<'a> HighlightField<'a> {
         Self {
             highlight_type: None,
             number_of_fragments: None,
+            no_match_size: None,
             pre_tags: Cow::Borrowed(&[]),
             post_tags: Cow::Borrowed(&[]),
         }
@@ -126,6 +131,13 @@ impl<'a> HighlightField<'a> {
     /// Set the number of fragments
     pub fn number_of_fragments(mut self, number_of_fragments: u32) -> Self {
         self.number_of_fragments = Some(number_of_fragments);
+        self
+    }
+
+    /// Return this many characters from the field's start when nothing in it
+    /// matched
+    pub fn no_match_size(mut self, no_match_size: u32) -> Self {
+        self.no_match_size = Some(no_match_size);
         self
     }
 
@@ -165,6 +177,13 @@ impl<'a> ToOpenSearchJson for HighlightField<'a> {
             result.insert(
                 "number_of_fragments".to_string(),
                 Value::Number(number_of_fragments.into()),
+            );
+        }
+
+        if let Some(no_match_size) = self.no_match_size {
+            result.insert(
+                "no_match_size".to_string(),
+                Value::Number(no_match_size.into()),
             );
         }
 

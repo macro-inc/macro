@@ -239,6 +239,8 @@ pub(crate) type TeamAgentsServiceType = team_agents::domain::service::TeamAgentS
         NotificationIngressType,
         team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
     >,
+    crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
+    crate::outbound::agent_connections::CognitionAgentConnections,
 >;
 
 pub(crate) type FavoritesServiceType = favorites::domain::service::FavoritesServiceImpl<

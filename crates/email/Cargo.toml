@@ -124,7 +124,9 @@ uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["test-util"] }
+tokio = { workspace = true, features = ["test-util", "net", "io-util"] }
+rustls = { workspace = true }
+tokio-rustls = { workspace = true }
 email_api_client = { path = "../email_api_client", features = ["outbound-outlook"] }
 macro_service_urls = { path = "../macro_service_urls" }
 outlook_emulator = { path = "../outlook_emulator" }

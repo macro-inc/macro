@@ -28,7 +28,8 @@ key issuance, and account merge/link flows.
   eligibility and subscription checkout, and Macro computer purchase and
   billing (the `hosted_runtimes` team and internal routers, mounted with a
   `ComputerService` built here), and agent teammates (`crates/team_agents`
-  at `/team_agents`, plus its internal enrollment route; computer-facing
+  at `/team_agents`, plus its internal enrollment and finish-removal
+  routes; computer-facing
   addresses come from `outbound/agent_addresses.rs`).
 - Not here: authorization/permission decisions on other entities →
   `crates/macro_authorization`; metered AI credits → `crates/ai_billing`;
@@ -308,7 +309,27 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   admin-consent returns, which do not. A consent screen that ends without a
   code redirects a link flow to its `original_url` with `email_link_error`
   (`admin_consent_required`, `cancelled`, `failed`); only the `AADSTS` code
-  from `error_description` is logged, never the description.
+  from `error_description` is logged, never the description. A Gmail or
+  Outlook link that fails after the consent returns the same way
+  (`LinkFailure` in `src/api/oauth2.rs`): an attempt gone before or while the
+  callback ran is `expired`, Outlook's `MissingPermissions` is
+  `admin_consent_required`, `OwnershipConflict` is `identity_conflict`, and
+  anything else (a failed code exchange, a database error reading the attempt)
+  is `failed`. Only a link without a usable return URL, a state naming another
+  user's attempt (403), and GitHub keep the error body.
+- Gmail and Outlook connects share one cap on pending attempts:
+  `PENDING_INBOX_LINK_CAP` (5 in 24 h, every provider's rows, refused ones
+  not counted), checked by `macro_db_client::in_progress_user_link::begin_inbox_link`
+  under the user's advisory lock. Starting a connect first releases the
+  user's earlier attempts for that provider that never came back (Google: no
+  `linked_email` yet; Outlook: not claimed), skipping one its callback has
+  locked; attempts that came back stay. GitHub rows share the
+  `email_provider` default `GMAIL`, so a Google attempt is told apart by its
+  non-empty `requested_google_scopes`. The 429 body
+  (`TooManyPendingLinksResponse`) carries `retry_at`, when enough attempts
+  lapse. A Gmail or Outlook consent finished after its attempt expired or was
+  released returns to its `original_url` with `email_link_error=expired`;
+  GitHub keeps its error body.
 - A Google consent that asked for the mailbox but came back without
   `gmail.modify` (the user left the Gmail boxes unchecked) is refused in the
   Google callback before any identity-provider link is written or replaced:
@@ -372,6 +393,14 @@ subscription reconciliation still use them. Prices have no fallback. See [requir
   namespace purge before `clear_team` lists or purges ordinary entities. Recheck
   emptiness under the existing team lease and retain its guard in `ClearedTeam`
   through team deletion; drop it before DSS RPC if data appeared.
+- Account deletion and agent removal (team_agents) delete an agent's email
+  mailbox through email_service (`outbound/agent_mailboxes.rs`): deletion
+  fails and is retried if that fails; removal goes on and logs it.
+- Agent removal (team_agents) removes and revokes the agent's connections
+  through document cognition's internal connectors route
+  (`outbound/agent_connections.rs`, `DELETE /internal/connectors/user/{id}`);
+  a failure fails the removal, which the admin retries. Account deletion
+  does not call it yet: there the rows go by FK cascade, unrevoked upstream.
 - Keep account deletion and membership compensation independent of vault items;
   team items retain their immutable creator after a person leaves.
 - Account deletion queues contacts `user_deleted` just before deleting each

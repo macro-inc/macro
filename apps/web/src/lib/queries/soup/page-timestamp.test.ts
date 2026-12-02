@@ -14,13 +14,13 @@ const entity: EntityData = {
 
 describe('fetched Soup page coverage', () => {
   it('uses the requested source timestamp rather than content freshness', () => {
-    expect(soupPageTimestamp([entity], 'touched_by_me')).toBe(
+    expect(soupPageTimestamp([entity], 'TOUCHED_BY_ME')).toBe(
       Date.parse(entity.touchedAt as string)
     );
-    expect(soupPageTimestamp([entity], 'notified_at')).toBe(
+    expect(soupPageTimestamp([entity], 'NOTIFIED_AT')).toBe(
       Date.parse(entity.notifiedAt as string)
     );
-    expect(soupPageTimestamp([entity], 'updated_at')).toBe(
+    expect(soupPageTimestamp([entity], 'UPDATED_AT')).toBe(
       Date.parse(entity.updatedAt as string)
     );
   });
@@ -33,16 +33,16 @@ describe('fetched Soup page coverage', () => {
           { ...entity, id: 'older', touchedAt: '2026-09-01T00:00:00Z' },
           { ...entity, id: 'unstamped', touchedAt: undefined },
         ],
-        'touched_by_me'
+        'TOUCHED_BY_ME'
       )
     ).toBe(Date.parse('2026-09-01T00:00:00Z'));
   });
 
   it('keeps unknown and nonchronological coverage undefined', () => {
-    expect(soupPageTimestamp([], 'notified_at')).toBeUndefined();
+    expect(soupPageTimestamp([], 'NOTIFIED_AT')).toBeUndefined();
     expect(
-      soupPageTimestamp([{ ...entity, notifiedAt: undefined }], 'notified_at')
+      soupPageTimestamp([{ ...entity, notifiedAt: undefined }], 'NOTIFIED_AT')
     ).toBeUndefined();
-    expect(soupPageTimestamp([entity], 'frecency')).toBeUndefined();
+    expect(soupPageTimestamp([entity], 'NAME')).toBeUndefined();
   });
 });

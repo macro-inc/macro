@@ -240,6 +240,13 @@ impl GithubPullRequestService for StubPullRequests {
         unreachable!("changes never write pull requests")
     }
 
+    async fn stored_sources(
+        &self,
+        _github_key: &str,
+    ) -> Result<Vec<foreign_entity::domain::models::SourceId>, GithubPullRequestError> {
+        unreachable!("changes never look for stored records")
+    }
+
     async fn get_pull_request(
         &self,
         _receipt: EntityAccessReceipt<ViewAccessLevel>,

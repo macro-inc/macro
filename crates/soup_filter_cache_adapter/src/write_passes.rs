@@ -5,6 +5,7 @@ use crate::{SoupFilterCacheAdapterError, WriteResponse, mail, notifications, pro
 use cache_core::engine::{Engine, PassReadSet, PassReads};
 use cache_core::predicate::{PredicateIndexStorage, ProjectionMutation};
 use cache_core::store::{DurableRead, WritePosition};
+use predicate_index::Token;
 
 /// Why the projection passes of a write failed.
 #[derive(Debug, thiserror::Error)]
@@ -137,6 +138,7 @@ impl WritePasses {
             return Ok(WritePassStep::Done(std::mem::take(&mut self.projections)));
         }
         if self.position.is_none() {
+            write_awaited_facts(engine, response, self.reuse_stored_identity).await?;
             self.position = engine.storage().write_position();
         }
         let stepping = self.position.is_some();
@@ -216,4 +218,57 @@ impl WritePasses {
         }
         Ok(())
     }
+}
+
+/// Writes the Mail attachment facts storage still writes into what it stored
+/// before it had them, when `response` is a canonical Mail first page whose
+/// filter reads them: reconciliation reads that page as evidence of what
+/// every thread in its window holds, so each must hold its facts first. It
+/// runs before the passes read anything, and costs nothing once the facts
+/// are written.
+async fn write_awaited_facts<S>(
+    engine: &Engine<S>,
+    response: &WriteResponse<'_>,
+    reuse_stored_identity: bool,
+) -> Result<(), WritePassError<S::Error>>
+where
+    S: PredicateIndexStorage,
+    for<'a> PassReads<'a, S>: DurableRead<Error = S::Error>,
+{
+    if !reuse_stored_identity || response.operation() != Some("Soup") {
+        return Ok(());
+    }
+    let attribute = Token::new(item_filter_index::mail::ATTACHMENT_ATTRIBUTE).map_err(|error| {
+        WritePassError::Projection(SoupFilterCacheAdapterError(error.to_string()).into())
+    })?;
+    if !engine.storage().backfilling(&attribute)
+        || !mail::reconciliation::first_page_awaits_backfill(
+            &engine.pass_reads(),
+            response.variables(),
+            response.data(),
+        )
+        .await
+        .map_err(WritePassError::Projection)?
+    {
+        return Ok(());
+    }
+    finish_backfill(engine.storage(), &attribute)
+        .map_err(|error| WritePassError::Projection(ProjectionError::Storage(error)))
+}
+
+/// Writes every batch of `attribute` left, in a span that records how many
+/// there were, or the error.
+#[tracing::instrument(
+    name = "graphql_cache.attachment_facts.finish",
+    skip_all,
+    fields(graphql_cache.attachment_facts.batches = tracing::field::Empty),
+    err
+)]
+fn finish_backfill<S: PredicateIndexStorage>(
+    storage: &S,
+    attribute: &Token,
+) -> Result<(), S::Error> {
+    let batches = storage.finish_backfill(attribute)?;
+    tracing::Span::current().record("graphql_cache.attachment_facts.batches", batches);
+    Ok(())
 }

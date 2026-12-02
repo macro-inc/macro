@@ -7,9 +7,15 @@ import type { Page } from '@playwright/test';
 import { loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
 import { emulatorUrl, trashFolder } from './harness/journeys';
-import { focusRow, openThreadId, rowIds } from './harness/list';
+import {
+  catchUpFinished,
+  focusRow,
+  openThreadId,
+  rowIds,
+} from './harness/list';
 import { notice } from './harness/send';
 import type { Provider } from './harness/stack';
+import { holdOperation, refuseOperation } from './harness/states-list';
 import { confirmed, did, saw } from './ledger/record';
 
 const from = 'Grace <grace@example.com>';
@@ -185,6 +191,50 @@ for (const provider of PROVIDERS) {
         .not.toContain(trashFolder(provider));
       expect((await held(mailbox, 'Agenda'))?.inInbox).toBe(true);
       confirmed('F-083');
+    });
+
+    // When this fails, Undo in the "Moved to Trash" notice leaves the thread
+    // out of the list until the Trash and its restore are answered, or a
+    // restore the service refuses leaves it in the list without saying so.
+    test('Undo in the Trash notice shows the thread before the Trash is answered', async ({
+      page,
+      mailbox,
+    }) => {
+      const TRASH = (body: string) => body.includes('"value":true');
+      const RESTORE = (body: string) => body.includes('"value":false');
+      await mailbox.deliver({ from, subject: 'Agenda', text: 'About Agenda.' });
+      const agenda = await mailbox.synced('Agenda');
+      await refuseOperation(page, 'SetEmailThreadFolderStates', RESTORE);
+
+      await mailbox.open();
+      // Undo puts back what the cache held before the Trash, and the first
+      // page shows before the cache has written it.
+      await expect
+        .poll(() => catchUpFinished(page), { timeout: 60_000 })
+        .toBe(true);
+      const trash = await holdOperation(
+        page,
+        'SetEmailThreadFolderStates',
+        TRASH
+      );
+      await focusRow(page, agenda.id);
+      await page.keyboard.press('Shift+Digit3');
+      await expect(row(page, agenda.id)).toHaveCount(0);
+      const moved = notice(page, 'Moved to Trash');
+      await moved.hover();
+      await expect.poll(() => trash.count()).toBe(1);
+
+      await moved.getByRole('button', { name: 'Undo' }).click();
+      did('AL-414');
+      await expect.poll(() => rowIds(page)).toContain(agenda.id);
+      await expect(notice(page, 'Restored from Trash')).toBeVisible();
+      saw('STL-408');
+      expect(trash.count()).toBe(1);
+
+      // The restore goes out after the Trash, and the service refuses it.
+      await trash.release();
+      await expect(notice(page, 'Failed to restore from Trash')).toBeVisible();
+      await expect.poll(() => rowIds(page)).not.toContain(agenda.id);
     });
 
     // When this fails, a block the mailbox has not confirmed yet looks

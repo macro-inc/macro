@@ -1,15 +1,28 @@
-import type { SplitReference } from '@app/lib/split-router';
+import {
+  createSearchParamsCodec,
+  type SplitReference,
+} from '@app/lib/split-router';
 import { z } from 'zod';
 
-/** The table and view a database link opens on. */
+/** The table and view a database link opens on, and the row it shows there. */
 export const databaseDetailSearch = {
   namespace: 'database-detail',
-  schema: z.object({ tableId: z.string(), viewId: z.string() }),
-  defaults: { tableId: '', viewId: '' },
+  schema: z.object({
+    tableId: z.string(),
+    viewId: z.string(),
+    rowId: z.string(),
+  }),
+  defaults: { tableId: '', viewId: '', rowId: '' },
 };
 
-/** The plain query keys a database link carries (`webUrl()` on a table or view). */
-export const DATABASE_LINK_PARAMS = ['tableId', 'viewId'];
+export const databaseDetailSearchCodec =
+  createSearchParamsCodec(databaseDetailSearch);
+
+/**
+ * The plain query keys a database link carries: `webUrl()` on a table or
+ * view, plus `rowId` for a link to one of the table's rows.
+ */
+export const DATABASE_LINK_PARAMS = ['tableId', 'viewId', 'rowId'];
 
 /**
  * A database link opened inside the app (an agent reply, a mention) carries

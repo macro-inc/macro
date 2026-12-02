@@ -551,7 +551,10 @@ the shimmer.
   **Waiting on you** appears above the desktop conversation list only while
   sessions await input. Its amber ring identifies the section; its rows use
   blue unread dots and regular-weight titles. Waiting sessions do not repeat in
-  **Open PRs** or **Conversations**. Search, filters, and Show hidden routine runs
+  **Favorites**, **Open PRs** or **Conversations**. **Favorites** follows Waiting
+  on you while any non-waiting favorited conversation is loaded; favoriting or
+  unfavoriting a row from its context menu moves it at once, as on the phone
+  list. A waiting favorite stays under Waiting on you. Search, filters, and Show hidden routine runs
   apply to every active section.
   **Sort conversations** offers **Last updated** (default) and **Date created**,
   newest first. The server query follows the selected sort. **Filter conversations**
@@ -561,11 +564,13 @@ the shimmer.
   The phone list's **Group conversations** offers Status (default) and None:
   Needs you and Working show counts above an uncounted Recent, a list that is
   all Recent has no heading, and Archived shows no count.
-  With `enable-agent-updates`, **Open PRs** remains between Waiting on you and
-  Conversations, showing non-waiting active coding sessions with open or draft
-  PRs. Each session appears in only one section; disabling Open PRs returns its
-  rows to Conversations. All sections follow the selected sort. Pinned rows do
-  not stop pagination from filling Conversations, even when Open PRs is collapsed.
+  With `enable-agent-updates`, **Open PRs** sits between Favorites and
+  Conversations, showing non-waiting, non-favorite active coding sessions with
+  open or draft PRs; a favorite with an open PR stays in Favorites. Each session
+  appears in only one section; disabling Open PRs returns its rows to
+  Conversations. All sections follow the selected sort. Pinned rows (Waiting on
+  you, Favorites, Open PRs) do not stop pagination from filling Conversations,
+  even when their sections are collapsed.
   The section stays hidden when empty.
   Desktop rows are one line: a status glyph, the title, and a PR or branch icon.
   The working glyph is the transcript's rotating five-dot plus; idle is an outline
@@ -587,6 +592,14 @@ the shimmer.
   conversation has loaded. Verify by tagging the workspace and row nodes and
   checking they survive the click. Selecting the open conversation again does
   not remount it.
+  Switching to **Agents**, **Routines**, or **Archived** changes only the destination,
+  never opens a conversation, and retains the shared conversation source. Return to
+  Conversations without a list reload or scroll reset. On phones, Conversations
+  and Archived retain independent scroll positions through the drawer and Back/Forward.
+  Verify each destination after opening a session and after scrolling the list;
+  only an explicit conversation selection opens a session.
+  Closing a create-agent editor consumes its launch request; returning to the
+  roster through history does not reopen the closed editor.
   Right-click (or long-press on mobile) opens the same entity menu as Home:
   Rename, Favorite, Copy link, Share, Archive, Delete, and the other session
   actions. On desktop, **Archived** in the footer opens `/app/agents/archive`, a searchable main-pane
@@ -838,17 +851,9 @@ the shimmer.
   ones first, each with
   **Connected** or **Offline**, **Share**, **Options** and **Remove**),
   **Teammates' machines**, **Built-in machines**, and **New machine**.
-  On the desktop app, **Machines** opens with a **This computer** card that sets
-  up the bundled macrod daemon in one click: **Set up** detects installed agents,
-  then **Start running agents here** configures, pairs (auto-approved, no code),
-  and starts it. Before this computer is paired, a dismissible **Run agents on
-  this computer** invitation appears above the Home input and the Agents
-  new-conversation and active-session inputs. Clicking it opens Machines;
-  dismissing it affects only this desktop installation and signed-in user.
   Machines is available on desktop even when the newer Agents view is still
   rolling out. Each paired computer keeps its own machine identity and appears
-  separately under Your machines. The manual flow below remains for pairing
-  other machines. In the agent form, a machine that is away is labelled
+  separately under Your machines. In the agent form, a machine that is away is labelled
   **· Offline** but stays selectable: binding an agent to a sleeping computer is
   normal.
   **New machine** shows three steps: install macrod with the shown `curl … |
@@ -2655,6 +2660,12 @@ A direct request to select a paid model is rejected, and each prompt rechecks
 permissions before inference, including after a plan downgrade. Permission
 lookup failures prevent inference. Paid users retain the full supported catalog.
 Cursor and paired external runtimes keep their own model rules.
+
+The gated dev catalog can add **Gemini 4 Neon** and **Gemini 4 Carbon** under
+Google for paid Macro users. Carbon becomes eligible on December 1, 2026 UTC.
+Any conversation can switch to Neon or Carbon, including one another model
+replied in or one that was compacted. If a saved Neon or Carbon selection
+becomes unavailable, choose another model before sending.
 
 To verify, start a Macro conversation as a free user with a previously saved
 paid-model preference: the composer should show Gemini and send that model.

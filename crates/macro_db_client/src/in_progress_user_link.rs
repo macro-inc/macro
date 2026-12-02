@@ -56,31 +56,179 @@ pub async fn create_in_progress_user_link(
     Ok(link_id)
 }
 
-/// Create an in-progress Google link and record the exact scopes requested.
-pub async fn create_in_progress_google_link(
-    db: &sqlx::Pool<sqlx::Postgres>,
-    macro_user_id: &str,
-    requested_google_scopes: &[String],
-) -> anyhow::Result<Uuid> {
-    let macro_user_id = macro_uuid::string_to_uuid(macro_user_id)?;
-    let link_id = macro_uuid::generate_uuid_v7();
+/// Most Gmail and Outlook connect attempts a user may have pending within
+/// [`IN_PROGRESS_USER_LINK_MAX_AGE`], counting every provider's attempts.
+pub const PENDING_INBOX_LINK_CAP: i64 = 5;
 
+/// The consent an inbox connect attempt sends the user to.
+#[derive(Clone, Copy)]
+pub enum InboxLinkAttempt<'a> {
+    /// Google's, asking for these scopes.
+    Google { requested_scopes: &'a [String] },
+    /// Microsoft's; the caller records its `microsoft_link_attempts` row in
+    /// the same transaction.
+    Outlook,
+}
+
+/// Why an inbox connect attempt was not started.
+#[derive(Debug, thiserror::Error)]
+pub enum BeginInboxLinkError {
+    /// The user already has [`PENDING_INBOX_LINK_CAP`] attempts pending.
+    #[error("too many pending connect attempts")]
+    TooManyPending {
+        /// When enough of them lapse for a new attempt to start.
+        retry_at: chrono::DateTime<chrono::Utc>,
+    },
+    #[error(transparent)]
+    Database(#[from] sqlx::Error),
+}
+
+/// Starts inbox connect attempt `link_id` for `owner` in `tx`.
+///
+/// The owner's earlier attempts for the same provider that never came back
+/// from the provider are released first, so a consent page that was closed
+/// or abandoned does not hold its place for [`IN_PROGRESS_USER_LINK_MAX_AGE`].
+/// One whose callback has it locked at that moment is kept, and so is every
+/// attempt that came back: it is being finished, or waits for its Google
+/// identity link to be released. Then the attempt starts unless the owner
+/// already has [`PENDING_INBOX_LINK_CAP`] attempts pending.
+pub async fn begin_inbox_link(
+    tx: &mut sqlx::PgConnection,
+    owner: Uuid,
+    link_id: Uuid,
+    attempt: InboxLinkAttempt<'_>,
+) -> Result<(), BeginInboxLinkError> {
+    // Serializes the owner's concurrent starts, whichever the provider, so
+    // the cap holds.
     sqlx::query!(
-        r#"
-            INSERT INTO in_progress_user_link (
-                id,
-                macro_user_id,
-                requested_google_scopes
-            )
-            VALUES ($1, $2, $3)
-        "#,
-        &link_id,
-        &macro_user_id,
-        requested_google_scopes
+        "SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended($1, 0))",
+        owner.to_string()
     )
-    .execute(db)
+    .fetch_one(&mut *tx)
     .await?;
 
+    let released = match attempt {
+        // GitHub attempts share the column's GMAIL default; only a Google
+        // attempt records the scopes it asked for. Its callback records the
+        // linked address before anything else can depend on the attempt.
+        InboxLinkAttempt::Google { .. } => {
+            sqlx::query!(
+                r#"
+                    DELETE FROM in_progress_user_link WHERE id IN (
+                        SELECT id FROM in_progress_user_link
+                        WHERE macro_user_id = $1
+                            AND email_provider = 'GMAIL'
+                            AND cardinality(requested_google_scopes) > 0
+                            AND linked_email IS NULL
+                        FOR UPDATE SKIP LOCKED
+                    )
+                "#,
+                owner
+            )
+            .execute(&mut *tx)
+            .await?
+        }
+        // The callback claims an attempt before it exchanges the code. Both
+        // rows are locked without waiting: the day-old cleanups lock the
+        // pending row before its attempt, the opposite order.
+        InboxLinkAttempt::Outlook => {
+            sqlx::query!(
+                r#"
+                    DELETE FROM in_progress_user_link WHERE id IN (
+                        SELECT a.id FROM microsoft_link_attempts a
+                        JOIN in_progress_user_link p ON p.id = a.id
+                        WHERE p.macro_user_id = $1
+                            AND p.email_provider = 'OUTLOOK'
+                            AND a.claimed_at IS NULL
+                        FOR UPDATE OF a, p SKIP LOCKED
+                    )
+                "#,
+                owner
+            )
+            .execute(&mut *tx)
+            .await?
+        }
+    }
+    .rows_affected();
+    if released > 0 {
+        tracing::info!(
+            released,
+            %link_id,
+            "released unfinished connect attempts for the same provider"
+        );
+    }
+
+    // The attempt whose lapse frees a place: the cap-th newest that counts.
+    let cutoff = (chrono::Utc::now() - IN_PROGRESS_USER_LINK_MAX_AGE).naive_utc();
+    let filling = sqlx::query_scalar!(
+        r#"
+            SELECT created_at FROM in_progress_user_link
+            WHERE macro_user_id = $1 AND created_at > $2 AND refused_at IS NULL
+            ORDER BY created_at DESC
+            OFFSET $3 LIMIT 1
+        "#,
+        owner,
+        cutoff,
+        PENDING_INBOX_LINK_CAP - 1
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(created_at) = filling {
+        return Err(BeginInboxLinkError::TooManyPending {
+            retry_at: created_at.and_utc() + IN_PROGRESS_USER_LINK_MAX_AGE,
+        });
+    }
+
+    match attempt {
+        InboxLinkAttempt::Google { requested_scopes } => {
+            sqlx::query!(
+                r#"
+                    INSERT INTO in_progress_user_link (id, macro_user_id, requested_google_scopes)
+                    VALUES ($1, $2, $3)
+                "#,
+                link_id,
+                owner,
+                requested_scopes
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        InboxLinkAttempt::Outlook => {
+            sqlx::query!(
+                r#"
+                    INSERT INTO in_progress_user_link (id, macro_user_id, email_provider)
+                    VALUES ($1, $2, 'OUTLOOK')
+                "#,
+                link_id,
+                owner
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+
+    Ok(())
+}
+
+/// Starts a Google connect attempt that records the exact scopes requested;
+/// see [`begin_inbox_link`].
+pub async fn begin_google_link(
+    db: &sqlx::PgPool,
+    owner: Uuid,
+    requested_google_scopes: &[String],
+) -> Result<Uuid, BeginInboxLinkError> {
+    let link_id = macro_uuid::generate_uuid_v7();
+    let mut tx = db.begin().await?;
+    begin_inbox_link(
+        &mut tx,
+        owner,
+        link_id,
+        InboxLinkAttempt::Google {
+            requested_scopes: requested_google_scopes,
+        },
+    )
+    .await?;
+    tx.commit().await?;
     Ok(link_id)
 }
 
@@ -304,8 +452,10 @@ pub async fn set_linked_google_grant(
     .execute(db)
     .await?;
 
+    // The error a read of a missing row gives, so the callback can tell an
+    // attempt released under it from a failure.
     if result.rows_affected() == 0 {
-        anyhow::bail!("in_progress_user_link not found for link_id={link_id}");
+        return Err(sqlx::Error::RowNotFound.into());
     }
 
     Ok(())

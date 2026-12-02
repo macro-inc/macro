@@ -10679,6 +10679,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -10750,6 +10760,16 @@
             }
           },
           "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
             "description": "",
             "content": {
               "application/json": {
@@ -11532,6 +11552,50 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/crm/pipelines/{id}/previews": {
+      "post": {
+        "tags": ["crm::inbound::pipelines"],
+        "summary": "Name the companies or contacts a pipeline's rows reference.",
+        "description": "For anyone who can view the pipeline: a team member without CRM access\nsees which record each row is, though the records still don't open for\nthem. A record the pipeline doesn't reference, or that the viewer's team\nmembership wouldn't show, is left out.",
+        "operationId": "preview_crm_pipeline_records",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipelineRecordPreviewsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipelineRecordPreviews"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "More than 100 ids"
           }
         }
       }
@@ -25133,6 +25197,161 @@
         }
       }
     },
+    "/passwords/agent/teams/{team}/items/{item}/credential": {
+      "post": {
+        "tags": ["passwords"],
+        "summary": "The agent runtime's fetch of an approved credential's value, for\ninjection into requests to the bound hosts. Never for scripts or models.",
+        "operationId": "passwords_agent_fetch_credential",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Macro-Credential-Delivery",
+            "in": "header",
+            "description": "Required; send 1. Without it the route answers 404 `not_found`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Macro-Agent-Session-Id",
+            "in": "header",
+            "description": "Wake UUIDv7; send exactly one of this and X-Macro-Agent-Run-Id",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "X-Macro-Agent-Run-Id",
+            "in": "header",
+            "description": "UUIDv7 the agent process minted at start, for fetches between wakes; accepted up to 30 days old",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
+            "name": "X-Macro-Passwords",
+            "in": "header",
+            "description": "Required CSRF header; send 1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordAgentCredentialFetch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`not_granted` or `pending` as for disclosure; `forbidden` when `use` differs from the item's pinned use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`credential_use_required` when neither the item nor the fetch pins a use; a conflict code, `field_not_set`, or `vault_not_provisioned`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordAgentFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/passwords/agent/teams/{team}/items/{item}/disclose": {
       "post": {
         "tags": ["passwords"],
@@ -26965,6 +27184,77 @@
           },
           "409": {
             "description": "`version_conflict`, `vault_busy`, `folder_missing`, or `vault_not_provisioned` when the team's vault is not set up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordFailure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/passwords/teams/{team}/items/{item}/credential-use": {
+      "delete": {
+        "tags": ["passwords"],
+        "summary": "Clear the hosts and scheme an agent pinned for using the item as a\ncredential, with normal human-session edit access. Idempotent.",
+        "operationId": "passwords_clear_credential_use",
+        "parameters": [
+          {
+            "name": "team",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Macro-Passwords",
+            "in": "header",
+            "description": "Required CSRF header; send 1",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordFailure"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version_conflict`, `vault_busy`, or `vault_not_provisioned` when the team's vault is not set up",
             "content": {
               "application/json": {
                 "schema": {
@@ -31340,7 +31630,7 @@
     "/time/timer/start": {
       "post": {
         "tags": ["time_tracking"],
-        "summary": "Start timing a task. A timer running on another task stops and is saved in\nthe same call, unless it ran past the limit (`timer_over_limit`).",
+        "summary": "Start timing a task. A timer running on another task stops and is saved in\nthe same call, or is dropped when it ran under half a minute, unless it ran\npast the limit (`timer_over_limit`).",
         "operationId": "start_timer",
         "requestBody": {
           "content": {
@@ -31439,7 +31729,7 @@
     "/time/timer/stop": {
       "post": {
         "tags": ["time_tracking"],
-        "summary": "Stop the caller's timer and save its entry. A timer past the limit needs\n`endedAt` or `logAll`. Stopping a timer that already stopped returns its\nentry; one that was discarded returns `logged: null`.",
+        "summary": "Stop the caller's timer and save its entry; one that ran under half a minute\nsaves none. A timer past the limit needs `endedAt` or `logAll`. Stopping a\ntimer that already stopped returns its entry; one that was discarded returns\n`logged: null`.",
         "operationId": "stop_timer",
         "requestBody": {
           "content": {
@@ -40007,6 +40297,10 @@
             "format": "uuid",
             "description": "Authorized target only; absent for inaccessible reused targets."
           },
+          "channelUpdatesQueued": {
+            "type": ["boolean", "null"],
+            "description": "Whether this worker records committed channel changes for Soup delivery.\nOlder progress responses omit it."
+          },
           "counters": {
             "$ref": "#/components/schemas/ImportCounters",
             "description": "Durably committed record counts."
@@ -41591,6 +41885,23 @@
           "name": {
             "type": "string",
             "description": "User-facing name."
+          }
+        }
+      },
+      "CredentialChangedMetadata": {
+        "type": "object",
+        "description": "Metadata for [`PasswordTopicEvent::CredentialChanged`].",
+        "required": ["teamId", "itemId"],
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Changed item."
+          },
+          "teamId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Team owning the item."
           }
         }
       },
@@ -55786,7 +56097,7 @@
           },
           "code": {
             "type": "string",
-            "description": "A stable code: `merge_permission_required`, `merge_unavailable`,\n`record_unavailable`, `record_hidden`, `record_already_merged`,\n`merge_preview_stale`, `merge_request_reused`, `merge_conflict`,\n`merge_sharing_rules_too_large`, `invalid_request`."
+            "description": "A stable code: `merge_permission_required`, `merge_unavailable`,\n`merge_availability_unknown` (try again), `record_unavailable`,\n`record_hidden`, `record_already_merged`,\n`merge_preview_stale`, `merge_request_reused`, `merge_conflict`,\n`merge_sharing_rules_too_large`, `invalid_request`."
           },
           "currentId": {
             "type": ["string", "null"],
@@ -57820,6 +58131,34 @@
                 "description": "Vertical offset, measured like `x`."
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "A moment in a video, and optionally a region of the frame shown then.",
+            "required": ["timeMs", "type"],
+            "properties": {
+              "region": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VideoRegion",
+                    "description": "The part of the frame the thread is about; absent or null for a\nthread on the whole frame."
+                  }
+                ]
+              },
+              "timeMs": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Playback position, in milliseconds from the start.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": ["video"]
+              }
+            }
           }
         ],
         "description": "Location supplied when creating a document discussion."
@@ -58492,6 +58831,17 @@
                 "description": "Optional website URL."
               }
             ]
+          },
+          "use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordCredentialUse",
+                "description": "Pins where and how the value may be sent as a credential. Optional: the\nfirst credential fetch can pin it instead."
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -58552,6 +58902,49 @@
           }
         ],
         "description": "New item values; the item kind is this tag."
+      },
+      "PasswordAgentCredential": {
+        "type": "object",
+        "description": "A fetched credential value, for the runtime's in-memory cache only.",
+        "required": ["value", "version", "use"],
+        "properties": {
+          "use": {
+            "$ref": "#/components/schemas/PasswordCredentialUse",
+            "description": "The item's pinned use: send the value only this way, to these hosts."
+          },
+          "value": {
+            "$ref": "#/components/schemas/PasswordSecretString",
+            "description": "The field's value."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Committed item version it was read from; a cache is valid only for it."
+          }
+        }
+      },
+      "PasswordAgentCredentialFetch": {
+        "type": "object",
+        "description": "The runtime's fetch of one field for use as a credential.",
+        "required": ["field"],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/PasswordAgentSecretSelector",
+            "description": "The field to send."
+          },
+          "use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordCredentialUse",
+                "description": "Pins the item's use when it has none yet (first bind). When the item\nalready has one, it must be equal or the fetch is `forbidden`."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "PasswordAgentDiscloseRequest": {
         "type": "object",
@@ -58627,7 +59020,8 @@
           "vault_busy",
           "rate_limited",
           "vault_unavailable",
-          "vault_not_provisioned"
+          "vault_not_provisioned",
+          "credential_use_required"
         ]
       },
       "PasswordAgentFailure": {
@@ -58739,6 +59133,17 @@
                 "description": "Slots to replace."
               }
             ]
+          },
+          "use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordCredentialUse",
+                "description": "Pins the credential use when the item has none; an item's pinned use is\nfixed for agents, so a different one is `forbidden` and an equal one\nchanges nothing."
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -58824,6 +59229,17 @@
           "access": {
             "$ref": "#/components/schemas/PasswordAgentItemAccess",
             "description": "Current access."
+          },
+          "credentialUse": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PasswordCredentialUse",
+                "description": "Pinned credential use; null until an agent pins it."
+              }
+            ]
           },
           "id": {
             "$ref": "#/components/schemas/PasswordItemId",
@@ -59068,6 +59484,46 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "Containing folder; absent or null for a top-level folder."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasswordCredentialScheme": {
+        "oneOf": [
+          {
+            "type": "string",
+            "description": "`Authorization: Bearer <value>`.",
+            "enum": ["bearer"]
+          },
+          {
+            "type": "object",
+            "description": "The value as the whole value of this header, for example `X-Api-Key`.",
+            "required": ["header"],
+            "properties": {
+              "header": {
+                "type": "string",
+                "description": "The value as the whole value of this header, for example `X-Api-Key`."
+              }
+            }
+          }
+        ],
+        "description": "How the runtime injects the value into an outbound request."
+      },
+      "PasswordCredentialUse": {
+        "type": "object",
+        "description": "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it.",
+        "required": ["hosts", "scheme"],
+        "properties": {
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`*.slack.com`). Lower-cased; no scheme, port,\npath or IP address."
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/PasswordCredentialScheme",
+            "description": "How the value is sent."
           }
         },
         "additionalProperties": false
@@ -59564,6 +60020,17 @@
                 "type": "boolean",
                 "description": "Whether this caller may change grants or delete the team item now."
               },
+              "credentialUse": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PasswordCredentialUse",
+                    "description": "Where and how agents may send the value as a credential, pinned by an\nagent; read-only here, cleared through `DELETE items/{item}/credential-use`."
+                  }
+                ]
+              },
               "sharedWithTeam": {
                 "type": "boolean",
                 "description": "Whether the team has an explicit grant, independent of direct recipients."
@@ -59757,6 +60224,21 @@
               "metadata": {
                 "$ref": "#/components/schemas/AccessRequestResolvedMetadata",
                 "description": "An authorized human resolved, or revoked, an agent's access request."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An item the agent may use as a credential changed, or the agent's\naccess to it ended: drop any cached value and fetch again when needed.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["passwords.credential.changed"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/CredentialChangedMetadata",
+                "description": "An item the agent may use as a credential changed, or the agent's\naccess to it ended: drop any cached value and fetch again when needed."
               }
             }
           }
@@ -60998,6 +61480,56 @@
             "description": "Records that could not be found or created."
           }
         }
+      },
+      "PipelineRecord": {
+        "type": "object",
+        "description": "The company or contact an entry tracks.",
+        "required": ["id"],
+        "properties": {
+          "detail": {
+            "type": ["string", "null"],
+            "description": "A company's primary domain, or a contact's email address."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The CRM company or contact id."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "Its display name; `None` when the viewer cannot see the record."
+          }
+        }
+      },
+      "PipelineRecordPreviews": {
+        "type": "object",
+        "description": "The requested records this pipeline's rows reference that its viewer may see.",
+        "required": ["records"],
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineRecord"
+            },
+            "description": "Named records, in no particular order; any other requested id is left out."
+          }
+        }
+      },
+      "PipelineRecordPreviewsRequest": {
+        "type": "object",
+        "description": "The companies or contacts whose names a pipeline's rows need.",
+        "required": ["recordIds"],
+        "properties": {
+          "recordIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Record ids, at most 100."
+          }
+        },
+        "additionalProperties": false
       },
       "PipelineRecordType": {
         "type": "string",
@@ -68388,7 +68920,7 @@
               },
               {
                 "$ref": "#/components/schemas/LoggedTime",
-                "description": "The previous timer's saved entry, when starting stopped one."
+                "description": "The previous timer's saved entry, when starting stopped one that ran half a minute or more."
               }
             ]
           },
@@ -68460,7 +68992,7 @@
       },
       "StoppedTimer": {
         "type": "object",
-        "description": "The entry a stop saved, or none when the timer was discarded.",
+        "description": "The entry a stop saved; none when the timer was discarded or ran under half a minute.",
         "properties": {
           "logged": {
             "oneOf": [
@@ -69917,6 +70449,34 @@
                 "type": "number",
                 "format": "double",
                 "description": "Vertical offset, measured like `x`."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A moment in a video, and optionally a region of the frame shown then.",
+            "required": ["timeMs", "type"],
+            "properties": {
+              "region": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/VideoRegion",
+                    "description": "The part of the frame the thread is about; absent for a thread on\nthe whole frame."
+                  }
+                ]
+              },
+              "timeMs": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Playback position, in milliseconds from the start.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": ["video"]
               }
             }
           }
@@ -71792,6 +72352,34 @@
             "description": "Its version."
           }
         }
+      },
+      "VideoRegion": {
+        "type": "object",
+        "description": "A rectangle on a video frame, in fractions of the frame's width and height\nmeasured from its top-left corner, so it holds at any playback size.",
+        "required": ["x", "y", "width", "height"],
+        "properties": {
+          "height": {
+            "type": "number",
+            "format": "double",
+            "description": "Height, as a fraction of the frame height."
+          },
+          "width": {
+            "type": "number",
+            "format": "double",
+            "description": "Width, as a fraction of the frame width."
+          },
+          "x": {
+            "type": "number",
+            "format": "double",
+            "description": "Left edge, as a fraction of the frame width."
+          },
+          "y": {
+            "type": "number",
+            "format": "double",
+            "description": "Top edge, as a fraction of the frame height."
+          }
+        },
+        "additionalProperties": false
       },
       "View": {
         "type": "object",

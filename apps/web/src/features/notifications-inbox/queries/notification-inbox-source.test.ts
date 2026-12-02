@@ -827,6 +827,30 @@ describe('createNotificationInboxSource', () => {
     expect(row('document:doc-a#top_level').unseen).toBe(false);
   });
 
+  it('marks a row seen without reading it as seen when asked not to show it', async () => {
+    vi.useFakeTimers();
+    const { fake, feed, row } = await loaded({
+      MarkNotificationInboxRowsSeen: {
+        markNotificationInboxRowsSeen: { patches: [] },
+      },
+    });
+
+    const seen = feed.markSeen([row('document:doc-a#top_level')], {
+      showSeen: false,
+    });
+    expect(row('document:doc-a#top_level').unseen).toBe(true);
+    await seen;
+    await flush();
+
+    expect(fake.mutations[0]).toEqual({
+      name: 'MarkNotificationInboxRowsSeen',
+      variables: {
+        input: { rowIds: ['document:doc-a#top_level'], scope: WIRE_SCOPE },
+      },
+    });
+    expect(row('document:doc-a#top_level').unseen).toBe(true);
+  });
+
   it('reads unread rows from the server under Unread, live changes too', async () => {
     vi.useFakeTimers();
     const { fake } = setup({}, () => ({
@@ -896,10 +920,12 @@ describe('createNotificationInboxSource', () => {
     const input = fake.mutations[0].variables.input as {
       scope: { rowTypes: string[]; unreadOnly: boolean };
     };
-    expect(input.scope.rowTypes).toHaveLength(ALL_INBOX_ROW_TYPES.length + 1);
+    // Passwords requests add a kind; CRM email sharing is cleared as email.
+    expect(input.scope.rowTypes).toHaveLength(ALL_INBOX_ROW_TYPES.length);
     expect(input.scope.rowTypes).toEqual(
       expect.arrayContaining(['ACCESS_REQUESTED', 'PASSWORD_ACCESS_REQUESTED'])
     );
+    expect(input.scope.rowTypes).not.toContain('CRM_EMAIL_SHARING_CHANGED');
     expect(input.scope.unreadOnly).toBe(true);
   });
 

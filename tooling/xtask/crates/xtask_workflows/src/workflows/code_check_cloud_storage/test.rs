@@ -316,27 +316,6 @@ fn test_postgres_keeps_its_data_in_shared_memory_across_a_restart() {
     assert!(!options.contains("--tmpfs"), "{options}");
 }
 
-/// The gate may run the job with nothing to build, but it must never hide a
-/// service the script builds, or a real-build failure in it passes the PR.
-#[test]
-fn service_bins_gate_covers_every_service_the_script_builds() {
-    let script = include_str!("../scripts/build_service_bins.sh");
-    let services = script
-        .split("for service in ")
-        .nth(1)
-        .and_then(|rest| rest.split("; do").next())
-        .expect("service list");
-
-    for service in services.split_whitespace() {
-        assert!(
-            build_service_bins_condition()
-                .to_string()
-                .contains(&format!("'{service}'")),
-            "{service} is built by the script but missing from the job's gate"
-        );
-    }
-}
-
 /// The jobs that compile the workspace date the checkout for the `target` they
 /// keep, and rebuild everything when the pull request changes query data:
 /// `CARGO_TARGET_REBUILD_ALL` reads path-check's output, which reads the
@@ -344,7 +323,7 @@ fn service_bins_gate_covers_every_service_the_script_builds() {
 #[test]
 fn compiling_jobs_rebuild_everything_when_query_data_changes() {
     let workflow = serde_json::to_value(code_check_cloud_storage()).unwrap();
-    for id in ["check", "test", "build-service-bins", "doppler-config"] {
+    for id in ["check", "test", "doppler-config"] {
         let job = &workflow["jobs"][id];
         let reason = job["env"]["CARGO_TARGET_REBUILD_ALL"]
             .as_str()

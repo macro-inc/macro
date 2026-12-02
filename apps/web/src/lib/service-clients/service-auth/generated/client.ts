@@ -130,6 +130,7 @@ import type {
   TeamWithMembers,
   ToggleAutoJoinDomainResponse,
   ToggleNonAdminInvitesResponse,
+  TooManyPendingLinksResponse,
   TrialEligibility,
   UpdateAutoReloadRequest,
   UpdateOverageRequest,
@@ -3010,7 +3011,7 @@ export type initGmailLinkResponse402 = {
 };
 
 export type initGmailLinkResponse429 = {
-  data: ErrorResponse;
+  data: TooManyPendingLinksResponse;
   status: 429;
 };
 
@@ -3169,7 +3170,7 @@ export type initOutlookLinkResponse404 = {
 };
 
 export type initOutlookLinkResponse429 = {
-  data: ErrorResponse;
+  data: TooManyPendingLinksResponse;
   status: 429;
 };
 
@@ -6900,8 +6901,9 @@ export const reportTeamAgentOnline = async (
 };
 
 /**
- * @summary Remove an agent teammate: release its computer, take it off the team and
-delete its repository and account. Requires a team admin or owner.
+ * @summary Remove an agent teammate: release its computer, revoke its connections,
+delete its mailbox and repository, take it off the team and deactivate its
+account, so what it shared stays. Requires a team admin or owner.
  */
 export type deleteTeamAgentResponse204 = {
   data: void;
