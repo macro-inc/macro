@@ -279,6 +279,7 @@ impl ScheduledActionRepo for FakeRepo {
         &self,
         action: ScheduledAction,
         activation: Option<RoutineLimit>,
+        spawned_by: Option<Uuid>,
     ) -> Result<ScheduledAction> {
         let mut actions = self.actions.lock().unwrap();
         check_active_limit(&actions, &action, activation)?;
@@ -286,9 +287,20 @@ impl ScheduledActionRepo for FakeRepo {
         if stored.configuration_revision.next()? != action.configuration_revision {
             return Err(ActionPolicyError::UpdateConflict.into());
         }
-        // As the row's `updated_at = now()`.
+        // As the row's `updated_at = now()`, and its link as stored but for
+        // the run that spawned it again.
         let mut action = action;
         action.updated_at = chrono::Utc::now();
+        action.sub_routine = stored.sub_routine.clone().map(|mut link| {
+            link.paused_by_parent = action
+                .sub_routine
+                .as_ref()
+                .is_some_and(|link| link.paused_by_parent);
+            if let Some(run) = spawned_by {
+                link.created_by_run_id = run;
+            }
+            link
+        });
         *stored = action.clone();
         Ok(action)
     }

@@ -134,10 +134,15 @@ pub trait ScheduledActionRepo: Send + Sync + 'static {
     /// `UpdateConflict` on a stale revision or a concurrent claim; never
     /// overwrite execution state. `activation` is set when the update makes
     /// an inactive routine active, and is checked as in `create_action`.
+    /// `spawned_by` is the run that spawned a sub-routine again, recorded in
+    /// the same write as its new configuration so a retry of that run never
+    /// sees one without the other; a routine with no parent keeps none.
+    /// `None` leaves the stored run as it is.
     fn update_action(
         &self,
         action: ScheduledAction,
         activation: Option<RoutineLimit>,
+        spawned_by: Option<Uuid>,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
 
     /// Atomically replace presentation and record the actual change in entity

@@ -253,15 +253,26 @@ where
         {
             input.trigger = trigger;
         }
-        let mut updated = self.replace_one(existing, input, paused_by_parent).await?;
-        // A spawn records its run, so that run's retry is known as one. Its
-        // own write: a spawn that changes nothing else writes no revision.
-        let spawned_before = updated
-            .sub_routine
-            .as_ref()
-            .is_some_and(|link| link.created_by_run_id != run.run_id);
-        if respawn.is_some()
-            && spawned_before
+        // A spawn records its run, so that run's retry is known as one: with
+        // the configuration it wrote, in the same write, so a retry never
+        // reads the new firing under the old run. A spawn that changes
+        // nothing else records it alone, writing no revision.
+        let spawned_before = respawn.is_some()
+            && existing
+                .sub_routine
+                .as_ref()
+                .is_some_and(|link| link.created_by_run_id != run.run_id);
+        let revision = existing.configuration_revision;
+        let mut updated = self
+            .replace_one(
+                existing,
+                input,
+                paused_by_parent,
+                spawned_before.then_some(run.run_id),
+            )
+            .await?;
+        if spawned_before
+            && updated.configuration_revision == revision
             && let Some(id) = updated.id
         {
             if self.repo.record_spawning_run(&updated, &run.run_id).await? {
@@ -332,7 +343,7 @@ where
                     appearance: None,
                 };
                 let child_id = child.id;
-                match self.replace_one(child, input, true).await {
+                match self.replace_one(child, input, true, None).await {
                     Ok(_) => changed += 1,
                     Err(error) => {
                         failed += 1;

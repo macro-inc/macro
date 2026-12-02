@@ -910,6 +910,63 @@ async fn a_respawn_answers_with_the_child_as_another_request_left_it() {
     );
 }
 
+/// A respawn that changes its child records its run in the same write, so
+/// a retry of that run never reads the new firing under the old run.
+#[tokio::test]
+async fn a_respawn_records_its_run_in_the_write_that_changes_the_child() {
+    let checker = Arc::new(crate::domain::code_check::test::Checker::default());
+    let (service, repo) = checking_service(checker);
+    let parent = service
+        .create_action(&user_principal(), defining(json!([check_replies()])))
+        .await
+        .unwrap();
+    let spawn = |at: &str| {
+        spawn_request(
+            json!({ "subRoutine": "check_replies", "inputs": { "threadId": "t1" }, "key": "t1", "at": at }),
+        )
+    };
+    start_run_in(&repo, &parent, PARENT_RUN);
+    let SavedAction::Created(child) = service
+        .spawn_sub_routine(
+            &user_principal(),
+            spawn("2026-12-03T09:00:00Z"),
+            from_code(&parent),
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("the first spawn creates");
+    };
+    repo.running.lock().unwrap().clear();
+    start_run_in(&repo, &parent, LATER_RUN);
+    *repo.before_spawning_run.lock().unwrap() = Some(Box::new(|_| {
+        panic!("a respawn that changes its child records its run with the change")
+    }));
+    let SavedAction::Updated(answer) = service
+        .spawn_sub_routine(
+            &user_principal(),
+            spawn("2026-12-04T09:00:00Z"),
+            from_code(&parent),
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("a repeated key updates");
+    };
+    assert_eq!(
+        answer.configuration_revision,
+        child.configuration_revision.next().unwrap()
+    );
+    let spawned_by =
+        |action: &ScheduledAction| action.sub_routine.as_ref().unwrap().created_by_run_id;
+    assert_eq!(spawned_by(&answer), id(LATER_RUN));
+    assert_eq!(
+        spawned_by(&stored_in(&repo, child.id.unwrap())),
+        id(LATER_RUN)
+    );
+    assert!(repo.before_spawning_run.lock().unwrap().is_some());
+}
+
 /// Until the owner has the sub-routines rollout, nothing writes a task
 /// that replicas older than sub-routines would refuse; a routine that
 /// already holds them is still edited, and one without them saves as before.

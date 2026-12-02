@@ -101,6 +101,7 @@ impl ScheduledActionRepo for FakeRepository {
         &self,
         action: ScheduledAction,
         _activation: Option<crate::domain::routine_limit::RoutineLimit>,
+        _spawned_by: Option<Uuid>,
     ) -> Result<ScheduledAction> {
         Ok(action)
     }

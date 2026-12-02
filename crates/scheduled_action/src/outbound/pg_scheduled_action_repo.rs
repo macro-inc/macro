@@ -265,6 +265,7 @@ async fn update_row(
     conn: &mut PgConnection,
     action: &ScheduledAction,
     id: Uuid,
+    spawned_by: Option<Uuid>,
 ) -> Result<ActionRow> {
     let trigger = TriggerColumns::try_from(&action.trigger)?;
     let kind = kind_to_str(&action.kind);
@@ -287,6 +288,10 @@ async fn update_row(
             run_visibility = $15,
             description = $16,
             paused_by_parent = $17,
+            created_by_run_id = CASE
+                WHEN parent_id IS NULL THEN created_by_run_id
+                ELSE COALESCE($18, created_by_run_id)
+            END,
             updated_at = now()
         WHERE id = $12
           AND configuration_revision = $10::bigint - 1
@@ -328,6 +333,7 @@ async fn update_row(
             .sub_routine
             .as_ref()
             .is_some_and(|link| link.paused_by_parent),
+        spawned_by,
     )
     .fetch_optional(conn)
     .await?
@@ -522,6 +528,7 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
         &self,
         action: ScheduledAction,
         activation: Option<RoutineLimit>,
+        spawned_by: Option<Uuid>,
     ) -> Result<ScheduledAction> {
         let Some(id) = action.id else {
             bail!("cannot update action without id");
@@ -532,11 +539,11 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             Some(limit) => {
                 let mut tx = self.pool.begin().await?;
                 check_active_limit(&mut tx, &action.owner.principal_id(), id, limit).await?;
-                let row = update_row(&mut tx, &action, id).await?;
+                let row = update_row(&mut tx, &action, id, spawned_by).await?;
                 tx.commit().await?;
                 row
             }
-            None => update_row(&mut *self.pool.acquire().await?, &action, id).await?,
+            None => update_row(&mut *self.pool.acquire().await?, &action, id, spawned_by).await?,
         };
         ScheduledAction::try_from(row)
     }

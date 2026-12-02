@@ -801,7 +801,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         // replaces the task whole, so it never inherits them.
         let mut input = input;
         input.task = keep_inputs(&action.task, std::mem::take(&mut input.task));
-        let updated = self.replace_one(action, input, false).await?;
+        let updated = self.replace_one(action, input, false, None).await?;
         if updated.sub_routine.is_none() && updated.enabled != was_enabled {
             self.follow_parent(&updated, requester).await;
         }
@@ -894,6 +894,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         mut action: ScheduledAction,
         mut input: ActionConfiguration,
         with_parent: bool,
+        spawned_by: Option<Uuid>,
     ) -> Result<ScheduledAction>
     where
         Targets: TaskTargetValidator,
@@ -991,7 +992,10 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         }
 
         let activation = self.activation_limit(was_active, &action).await?;
-        let updated = self.repo.update_action(action, activation).await?;
+        let updated = self
+            .repo
+            .update_action(action, activation, spawned_by)
+            .await?;
         self.dispatcher_tx
             .send(DispatchEvent::Update(updated.clone()))
             .await

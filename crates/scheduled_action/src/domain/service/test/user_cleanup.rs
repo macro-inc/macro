@@ -106,6 +106,7 @@ impl ScheduledActionRepo for FakeRepo {
         &self,
         _: ScheduledAction,
         _: Option<RoutineLimit>,
+        _: Option<Uuid>,
     ) -> Result<ScheduledAction> {
         unreachable!()
     }

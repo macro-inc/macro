@@ -354,3 +354,61 @@ async fn recording_a_spawning_run_moves_only_a_sub_routines_run(pool: PgPool) {
     repo.detach(&child.id.unwrap()).await.unwrap();
     assert!(!repo.record_spawning_run(&stored, &delayed).await.unwrap());
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_update_records_the_run_that_spawned_a_sub_routine_again(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    let repo = test_repo(pool.clone());
+    let parent = repo
+        .create_action(sample_action(user_owner(USER_A), "parent"), None)
+        .await
+        .unwrap();
+    let child = repo
+        .create_action(child_of(&parent, "child", Some("thread")), None)
+        .await
+        .unwrap();
+    let first = child.sub_routine.as_ref().unwrap().created_by_run_id;
+    let later: Uuid = "0199a000-0000-7000-8000-000000000002".parse().unwrap();
+    let next = |mut action: ScheduledAction, name: &str| {
+        action.name = name.into();
+        action.configuration_revision = action.configuration_revision.next().unwrap();
+        action
+    };
+    let spawned_by = |action: &ScheduledAction| {
+        action
+            .sub_routine
+            .as_ref()
+            .map(|link| link.created_by_run_id)
+    };
+
+    // An edit that isn't a spawn leaves the run as stored.
+    let edited = repo
+        .update_action(next(child, "renamed"), None, None)
+        .await
+        .unwrap();
+    assert_eq!(spawned_by(&edited), Some(first));
+    // A respawn writes its run with its configuration.
+    let respawned = repo
+        .update_action(next(edited, "spawned again"), None, Some(later))
+        .await
+        .unwrap();
+    assert_eq!(respawned.name, "spawned again");
+    assert_eq!(spawned_by(&respawned), Some(later));
+    // A routine with no parent keeps none.
+    repo.detach(&respawned.id.unwrap()).await.unwrap();
+    let detached = repo
+        .get_action(&respawned.id.unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    let kept = repo
+        .update_action(next(detached, "kept"), None, Some(later))
+        .await
+        .unwrap();
+    assert_eq!(kept.sub_routine, None);
+    let top = repo
+        .update_action(next(parent, "parent renamed"), None, Some(later))
+        .await
+        .unwrap();
+    assert_eq!(top.sub_routine, None);
+}
