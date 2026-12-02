@@ -50,6 +50,25 @@ test('an answer landing while the line fades in fades it back out instead of hol
   expect(errors).toEqual([]);
 });
 
+test('an answer landing as the line appears never shows it', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(PAGE);
+  await expect(page.getByRole('option')).toHaveCount(3);
+
+  const shownAt = await searchAnsweringAfterTheLine(page, 0);
+  await expect(page.getByText('Searching…')).toHaveCount(0);
+
+  // Its fade had not started: reversed, it would have played back from fully
+  // shown.
+  const frames = await page.evaluate(() => window.lineFrames);
+  expect(frames.every((frame) => frame.opacity < 0.1)).toBe(true);
+  expect(frames.every((frame) => frame.at - shownAt < 100)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('a slow search fades the line in fully and keeps it at least half a second', async ({
   page,
 }) => {

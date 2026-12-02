@@ -38,7 +38,10 @@ export function createSearchingLine(
       setPresent(true);
       return;
     }
-    if (!running) setPresent(false);
+    // A fade still waiting for its first frame has not shown the line yet;
+    // reversed, it would play back from fully shown.
+    if (running?.pending) running.cancel();
+    if (running?.playState !== 'running') setPresent(false);
     else if (running.playbackRate > 0) running.reverse();
   });
   const fadeIn = (element: HTMLElement) => {
