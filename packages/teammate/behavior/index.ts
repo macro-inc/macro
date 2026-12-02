@@ -148,7 +148,9 @@ export const assistant = (
     restart,
   });
   // The one committer of what the library writes to the repository (jobs,
-  // sessions): batched and paced, under the same git lock as every commit.
+  // digests, each area's records; never the agent's own changes, which it
+  // commits with git's commit): batched and paced, under the same git lock
+  // as every commit.
   // Only the agent's own process asks it: a script's process ends too soon.
   const commits = committer({
     commit: (message) =>

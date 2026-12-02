@@ -117,6 +117,7 @@ export const repositoryOf = (context: RepositoryNeeds): Repository => {
     hold: (waitMs) => heartbeat.lock(heartbeat.paths.gitLock, waitMs),
     clock,
     log: (line) => log.event(logs.heartbeat, { line }),
+    trace: context.trace,
   };
 };
 

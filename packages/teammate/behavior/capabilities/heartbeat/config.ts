@@ -10,6 +10,19 @@ export const owner = 'heartbeat';
 /** The streams the heartbeat logs to, read back with `clockReport`. */
 export const logs = { heartbeat: 'heartbeat', schedules: 'schedules' } as const;
 
+/**
+ * What the library commits by itself: only the paths it writes. Everything
+ * else in the repository (the agent's notes and shared memory, `AGENT.md`,
+ * its code and skills) is the agent's, committed only by the agent with
+ * git's `commit`.
+ */
+export const libraryPaths = {
+  /** The library's own: jobs, the job digests and wakes, each area's own memory and private records. */
+  owned: ['.jobs/', 'state/jobs/', 'state/memory/', 'state/private/'],
+  /** Inside those, the agent's own: its notes and shared memory. */
+  agents: ['state/memory/shared/'],
+} as const;
+
 export const settings = {
   /** Where the agent's own repository is pulled from and pushed to, and the only branch that is. */
   remote: 'origin',

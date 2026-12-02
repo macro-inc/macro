@@ -665,10 +665,12 @@ Event details placement has a backend-free browser regression: the desktop
 popover stays beside its event when join requests arrive after it opens, and
 slides into a short window; the phone drawer shows late requests. The same
 suite covers the Add guests and Forward invitation editors (the real
-`EventGuests` over a stand-in contact picker) on desktop and phone, and long
-guest addresses wrapping in both, and the phone hour gutter (`axis.html`, the
-real `MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed
-clock) hiding an hour label the current time would overlap:
+`EventGuests` over a stand-in contact picker) on desktop and phone, long
+guest addresses wrapping in both, over a selectable week (`?grid`) a click on
+empty time closing an open editor, then the details, before the next click
+creates an event, and the phone hour gutter (`axis.html`, the real
+`MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed clock)
+hiding an hour label the current time would overlap:
 `just test-calendar-details-browser`. CI runs
 it when calendar details or `src/lib/queries/calendar` change. Its fixture
 aliases those query modules to `preview-adapters.tsx`, so a module export or
@@ -699,6 +701,10 @@ with the real New menu (its trigger stubbed) and color picker, which are
 non-modal and fail without their guard, plus the month picker and a modal
 menu like Booking links:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts menus.browser.e2e.ts`.
+The composer suite (`composer.browser.e2e.ts`, `?grid` puts the week beside
+the composer) checks the same for its date picker, start time list, time zone
+list and guest picker: the click closes the picker and leaves the draft's
+title, dates and times alone.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a

@@ -29,7 +29,7 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { toast } from '@core/component/Toast/Toast';
-import type { QuickAccessItem } from '@core/context/quickAccess';
+import type { Bucket, QuickAccessItem } from '@core/context/quickAccess';
 import { useIsAuthenticated, useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useOpenDirectMessage } from '@core/util/open-direct-message';
@@ -61,7 +61,10 @@ import {
 import { type VirtualizerHandle, VList } from 'virtua/solid';
 import { useUniversalInputEnabled } from '../../universal-input/use-universal-input';
 import { ItemDisplay } from '../CommandItem';
-import { searchIndexCategory } from '../category-search-filters';
+import {
+  searchIndexCategory,
+  searchIndexLeavesOut,
+} from '../category-search-filters';
 import { commandSearchResultKey } from '../contact-items';
 import { channelNameQuery } from '../core/channel-name-query';
 import {
@@ -85,8 +88,13 @@ import {
 import type { MobileSearchSession } from './mobileSearchState';
 import { useTypedSearch } from './use-typed-search';
 
-/** What the name results search for: the words and the category. */
-type NameSearch = { query: string; category: EntitySearchCategory };
+/** What the name results search for: the words and the category, and what of
+ * the category the typed `type:` leaves out. */
+type NameSearch = {
+  query: string;
+  category: EntitySearchCategory;
+  leaveOut?: readonly Bucket[];
+};
 
 /**
  * The name results a query's operators leave: `type:` alone narrows them to
@@ -109,7 +117,10 @@ export function nameSearch(parts: SearchQueryParts): NameSearch | undefined {
   if (!category) return undefined;
   // Typed words keep their quotes, which rank exact names first.
   const query = parts.read.operators === 0 ? parts.serviceText : parts.nameText;
-  return channelNameSearch({ query, category });
+  const leaveOut = only && searchIndexLeavesOut(only);
+  return channelNameSearch(
+    leaveOut ? { query, category, leaveOut } : { query, category }
+  );
 }
 
 /** `#name` searches Channels for the name from All or Channels, as Command-K
@@ -126,6 +137,7 @@ function MobileNameResults(props: {
   accountId: string;
   query: Accessor<string>;
   category: Accessor<EntitySearchCategory>;
+  leaveOut: Accessor<readonly Bucket[] | undefined>;
 }) {
   const state = props.session;
   const [virtualizer, setVirtualizer] = createSignal<VirtualizerHandle>();
@@ -157,9 +169,13 @@ function MobileNameResults(props: {
     )
   );
   useDatabaseDiscoverySync(() => true);
-  const incoming = createMemo(() =>
-    source.rankItems(source.items(), props.query())
-  );
+  const incoming = createMemo(() => {
+    const leaveOut = props.leaveOut();
+    const items = leaveOut
+      ? source.items().filter((item) => !leaveOut.includes(item.bucket))
+      : source.items();
+    return source.rankItems(items, props.query());
+  });
   const itemKey = (item: QuickAccessItem) =>
     commandSearchResultKey(item, props.accountId);
   const results = createSearchResultWindow({
@@ -172,6 +188,9 @@ function MobileNameResults(props: {
     discard: source.hasAuthoritativeError,
   });
   const items = results.items;
+  // The rows loaded so far can all be ones the typed `type:` leaves out while
+  // the search still answers.
+  const stillLoading = () => source.isLoadingEntities() || source.isSettling();
   const restoration = createSearchScrollRestoration({
     key: 'mobileSearch.nameScroll',
     accountId: () => props.accountId,
@@ -311,12 +330,12 @@ function MobileNameResults(props: {
           {t('commandMenu.searching')}
         </p>
       </Show>
-      <Show when={source.isLoadingEntities() && items().length === 0}>
+      <Show when={stillLoading() && items().length === 0}>
         <p role="status" class="p-3 text-ink-muted">
           {t('commandMenu.loading')}
         </p>
       </Show>
-      <Show when={!source.isLoadingEntities() && items().length === 0}>
+      <Show when={!stillLoading() && items().length === 0}>
         <p class="p-3 text-ink-muted">{t('commandMenu.noResults')}</p>
       </Show>
     </div>
@@ -656,6 +675,7 @@ export function MobileSearchResults() {
                           accountId={id}
                           query={() => current().query}
                           category={() => current().category}
+                          leaveOut={() => current().leaveOut}
                         />
                       );
                     }}

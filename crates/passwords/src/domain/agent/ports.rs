@@ -1,5 +1,7 @@
 //! Capabilities the agent vault requires. Policy stays in the agent service.
-use super::{AgentAccessRow, AgentAction, DirectoryAgent, RunId, StoredRequestStatus, WakeId};
+use agent_wake::WakeId;
+
+use super::{AgentAccessRow, AgentAction, DirectoryAgent, RunId, StoredRequestStatus};
 use crate::domain::models::{Error, ItemId, Permission, Record, TeamId, TotpKeyId};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
