@@ -83,7 +83,13 @@ tools/HTTP/GraphQL surfaces over them.
   refusal, which stands) rereads it again: a writer whose
   record another write made meanwhile resolves the replay (never a refusal
   or another record holding the domain). A deal entry is authorized on its
-  pipeline and its record before it is reserved. A contact is
+  pipeline and its record before it is reserved, and again at its write; a
+  contact on its explicit company. Each of those checks reads the caller's
+  membership in the same statement as the grant or record (`entity_access`'s
+  import checks) and classifies it first with `auth::import_access`: a team
+  change or lost CRM access stands as that, even beside a direct or channel
+  pipeline grant that outlived the team; an authorized caller who cannot see
+  the entity gets the entity refusal (and its receipt-only replay). A contact is
   completed separately (checked: made, unfinished, its reserved id).
   Receipts never expire; they go with the team. Per kind, a replay returns:
   - company or contact (`CrmService::import_company` / `import_contact`,

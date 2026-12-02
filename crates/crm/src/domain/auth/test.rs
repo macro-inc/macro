@@ -198,3 +198,38 @@ async fn acting_user_bots_follow_current_member_access_without_changing_team_bot
     }
     assert_eq!(membership.reads.load(Ordering::Relaxed), 4);
 }
+
+#[test]
+fn an_import_check_is_classified_by_its_membership_before_its_entity() {
+    use entity_access::domain::models::{ImportAccess, ImportMembership};
+    let team = team_uuid();
+    let member = |team_id, crm_allowed| {
+        Some(ImportMembership {
+            team_id,
+            team_role: TeamRole::Member,
+            crm_allowed,
+        })
+    };
+    let found = |membership, access: Option<u8>| ImportAccess { membership, access };
+
+    // A grant that outlived the team does not hide the team change.
+    for membership in [None, member(company_uuid(), true)] {
+        assert!(matches!(
+            import_access(found(membership, Some(1)), team),
+            Err(CrmError::ImportTeamChanged)
+        ));
+    }
+    assert!(matches!(
+        import_access(found(member(team, false), Some(1)), team),
+        Err(CrmError::AccessDenied)
+    ));
+    // An authorized member gets the entity's own decision, a miss included.
+    assert_eq!(
+        import_access(found(member(team, true), Some(1)), team).unwrap(),
+        Some(1)
+    );
+    assert_eq!(
+        import_access(found(member(team, true), None), team).unwrap(),
+        None
+    );
+}

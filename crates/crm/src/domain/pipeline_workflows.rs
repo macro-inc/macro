@@ -33,7 +33,7 @@ use models_databases::{
 use uuid::Uuid;
 
 use super::{
-    auth::CrmTeamReceipt,
+    auth::{CrmTeamReceipt, import_access},
     import_requests::ImportRequest,
     model::CrmError,
     pipelines::{
@@ -255,7 +255,9 @@ where
         team: &CrmTeamReceipt<MemberTeamRole>,
         request: ImportRequest,
     ) -> Result<ImportedEntry, WorkflowError> {
-        let edit = self.receipt::<EditAccessLevel>(viewer, pipeline).await?;
+        let edit = self
+            .import_receipt::<EditAccessLevel>(viewer, pipeline, request.team_id)
+            .await?;
         let view = edit.try_into_requirement::<ViewAccessLevel>()?;
         let found = self.pipelines.get(view).await?.pipeline;
         if found.team_id != request.team_id {
@@ -276,17 +278,8 @@ where
                 .await?
                 .pop()
                 .unwrap_or(record);
-            self.access
-                .generate_entity_access_receipt::<ViewAccessLevel>(
-                    &viewer.user_id,
-                    None,
-                    &current.to_string(),
-                    match record_type {
-                        PipelineRecordType::Company => EntityType::CrmCompany,
-                        PipelineRecordType::Contact => EntityType::CrmContact,
-                    },
-                )
-                .await?;
+            self.import_record_access(viewer, current, record_type, request.team_id)
+                .await??;
             addition.record = Some(RecordTarget::Id(current));
         }
         let receipt = self.pipelines.reserve_import_entry(team, request).await?;
@@ -476,7 +469,14 @@ where
                 "Name at least one entry to add.".into(),
             ));
         }
-        let receipt = self.receipt::<EditAccessLevel>(viewer, pipeline).await?;
+        let import_team = import.map(|(request, _)| request.team_id);
+        let receipt = match import_team {
+            Some(team) => {
+                self.import_receipt::<EditAccessLevel>(viewer, pipeline, team)
+                    .await?
+            }
+            None => self.receipt::<EditAccessLevel>(viewer, pipeline).await?,
+        };
         let view = receipt.clone().try_into_requirement::<ViewAccessLevel>()?;
         let overview = self.overview(&view).await?;
         let team = self.team(viewer).await?;
@@ -488,6 +488,7 @@ where
                     &overview,
                     record_type,
                     team.as_ref(),
+                    import_team,
                     additions,
                     allow_duplicates,
                 )
@@ -569,6 +570,55 @@ where
                 EntityType::CrmPipeline,
             )
             .await?)
+    }
+
+    /// An import's receipt on `pipeline`, refused first by the caller's
+    /// membership read with the grant: one who left `request_team` or lost
+    /// CRM access in it is refused as that, even beside a direct or channel
+    /// grant that outlived the team.
+    async fn import_receipt<T: RequiredPermission>(
+        &self,
+        viewer: &Viewer,
+        pipeline: Uuid,
+        request_team: Uuid,
+    ) -> Result<EntityAccessReceipt<T>, WorkflowError> {
+        let found = self
+            .access
+            .generate_import_pipeline_receipt::<T>(&viewer.user_id, pipeline)
+            .await?;
+        Ok(import_access(found, request_team)??)
+    }
+
+    /// Whether an import's caller may see `record`, classified as
+    /// [`Self::import_receipt`] classifies the pipeline: a membership
+    /// refusal is the error, the record's own refusal the inner one.
+    async fn import_record_access(
+        &self,
+        viewer: &Viewer,
+        record: Uuid,
+        record_type: PipelineRecordType,
+        request_team: Uuid,
+    ) -> Result<Result<(), AccessError>, WorkflowError> {
+        let found = self
+            .access
+            .get_import_crm_entity_permission_with_team(
+                &viewer.user_id,
+                record,
+                match record_type {
+                    PipelineRecordType::Company => EntityType::CrmCompany,
+                    PipelineRecordType::Contact => EntityType::CrmContact,
+                },
+            )
+            .await?;
+        Ok(
+            import_access(found, request_team)?.and_then(|(permission, ..)| {
+                if permission.satisfies::<ViewAccessLevel>() {
+                    Ok(())
+                } else {
+                    Err(AccessError::Unauthorized)
+                }
+            }),
+        )
     }
 
     /// The viewer's team CRM, `None` for a user in no team.
@@ -724,6 +774,7 @@ where
         overview: &PipelineOverview,
         record_type: PipelineRecordType,
         team: Option<&CrmTeamReceipt<MemberTeamRole>>,
+        import_team: Option<Uuid>,
         additions: Vec<EntryAddition>,
         allow_duplicates: bool,
     ) -> Result<(Vec<Vec<CellWrite>>, Vec<RowId>), WorkflowError> {
@@ -778,33 +829,43 @@ where
                     }
                 }
             };
-            self.access
-                .generate_entity_access_receipt::<ViewAccessLevel>(
-                    &viewer.user_id,
-                    None,
-                    &id.to_string(),
-                    match record_type {
-                        PipelineRecordType::Company => EntityType::CrmCompany,
-                        PipelineRecordType::Contact => EntityType::CrmContact,
-                    },
-                )
-                .await
-                .map_err(|error| match error {
-                    AccessError::NotFound(_)
-                    | AccessError::Unauthorized
-                    | AccessError::UnauthorizedWithMessage(_)
-                    | AccessError::BadRequest(_) => WorkflowError::Invalid(match record_type {
-                        PipelineRecordType::Company => format!(
-                            "{id} is not a CRM company the user can see. Find company ids with \
+            // An import's check is classified by the caller's membership read
+            // with the record; only the record's own refusal is reworded.
+            let checked = match import_team {
+                Some(import_team) => {
+                    self.import_record_access(viewer, id, record_type, import_team)
+                        .await?
+                }
+                None => self
+                    .access
+                    .generate_entity_access_receipt::<ViewAccessLevel>(
+                        &viewer.user_id,
+                        None,
+                        &id.to_string(),
+                        match record_type {
+                            PipelineRecordType::Company => EntityType::CrmCompany,
+                            PipelineRecordType::Contact => EntityType::CrmContact,
+                        },
+                    )
+                    .await
+                    .map(drop),
+            };
+            checked.map_err(|error| match error {
+                AccessError::NotFound(_)
+                | AccessError::Unauthorized
+                | AccessError::UnauthorizedWithMessage(_)
+                | AccessError::BadRequest(_) => WorkflowError::Invalid(match record_type {
+                    PipelineRecordType::Company => format!(
+                        "{id} is not a CRM company the user can see. Find company ids with \
                              ListCompanies, or add a company by one of its contacts' email."
-                        ),
-                        PipelineRecordType::Contact => format!(
-                            "{id} is not a CRM contact the user can see. Add a contact by its \
+                    ),
+                    PipelineRecordType::Contact => format!(
+                        "{id} is not a CRM contact the user can see. Add a contact by its \
                              email address."
-                        ),
-                    }),
-                    other => other.into(),
-                })?;
+                    ),
+                }),
+                other => other.into(),
+            })?;
             let cells = cells(overview, &addition.set, viewer)?;
             resolved.push((id, cells));
         }

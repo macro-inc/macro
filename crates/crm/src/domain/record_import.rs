@@ -11,7 +11,7 @@ use databases::domain::models::Viewer;
 use entity_access::domain::{
     models::{
         AccessError, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
-        MemberTeamRole, ViewAccessLevel,
+        MemberTeamRole, TeamRole, ViewAccessLevel,
     },
     ports::EntityAccessService,
 };
@@ -60,6 +60,41 @@ fn team_receipt(
         EntityPermission::TeamRole { role: team.role },
     )?;
     Ok(CrmTeamReceipt::from_team_receipt(receipt)?)
+}
+
+/// A view receipt on a CRM record, with the team and role it was minted
+/// against.
+type ViewedRecord = (EntityAccessReceipt<ViewAccessLevel>, Uuid, TeamRole);
+
+/// A view receipt on a CRM record from its permission check; `None` when the
+/// viewer cannot see it.
+fn view_receipt(
+    viewer: &Viewer,
+    id: Uuid,
+    entity_type: EntityType,
+    found: Result<(EntityPermission, Uuid, TeamRole), AccessError>,
+) -> Result<Option<ViewedRecord>, TransferError> {
+    let (permission, team_id, team_role) = match found {
+        Ok(found) => found,
+        Err(
+            AccessError::NotFound(_)
+            | AccessError::Unauthorized
+            | AccessError::UnauthorizedWithMessage(_),
+        ) => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    if !permission.satisfies::<ViewAccessLevel>() {
+        return Ok(None);
+    }
+    let receipt = EntityAccessReceipt::try_new_authenticated_user(
+        viewer.user_id.clone(),
+        Entity {
+            entity_id: id.to_string(),
+            entity_type,
+        },
+        permission,
+    )?;
+    Ok(Some((receipt, team_id, team_role)))
 }
 
 /// What an import request made before, read ahead of any natural key.
@@ -585,48 +620,42 @@ where
             .map(|contact| contact.id))
     }
 
+    /// The viewer's permission on an import's explicit company, refused
+    /// first by their membership read with it (left `request_team`, or lost
+    /// CRM access in it); `None` when an authorized member cannot see it.
+    async fn import_company_permission(
+        &self,
+        viewer: &Viewer,
+        company: Uuid,
+        request_team: Uuid,
+    ) -> Result<Option<ViewedRecord>, TransferError> {
+        let found = self
+            .access
+            .get_import_crm_entity_permission_with_team(
+                &viewer.user_id,
+                company,
+                EntityType::CrmCompany,
+            )
+            .await?;
+        let found = super::auth::import_access(found, request_team)?;
+        view_receipt(viewer, company, EntityType::CrmCompany, found)
+    }
+
     async fn permission(
         &self,
         viewer: &Viewer,
         id: Uuid,
         entity_type: EntityType,
-    ) -> Result<
-        Option<(
-            EntityAccessReceipt<ViewAccessLevel>,
-            Uuid,
-            entity_access::domain::models::TeamRole,
-        )>,
-        TransferError,
-    > {
-        let (permission, team_id, team_role) = match self
+    ) -> Result<Option<ViewedRecord>, TransferError> {
+        let found = self
             .access
             .get_crm_entity_permission_with_team(
                 Some(&viewer.user_id),
                 &id.to_string(),
                 entity_type,
             )
-            .await
-        {
-            Ok(found) => found,
-            Err(
-                AccessError::NotFound(_)
-                | AccessError::Unauthorized
-                | AccessError::UnauthorizedWithMessage(_),
-            ) => return Ok(None),
-            Err(error) => return Err(error.into()),
-        };
-        if !permission.satisfies::<ViewAccessLevel>() {
-            return Ok(None);
-        }
-        let receipt = EntityAccessReceipt::try_new_authenticated_user(
-            viewer.user_id.clone(),
-            Entity {
-                entity_id: id.to_string(),
-                entity_type,
-            },
-            permission,
-        )?;
-        Ok(Some((receipt, team_id, team_role)))
+            .await;
+        view_receipt(viewer, id, entity_type, found)
     }
 
     /// Create a contact named `name` with `emails`, primary first, under
@@ -665,7 +694,7 @@ where
                 // meanwhile, under the company as it was then.
                 let company = match company {
                     Some(company) => match self
-                        .permission(viewer, company, EntityType::CrmCompany)
+                        .import_company_permission(viewer, company, request.team_id)
                         .await?
                     {
                         Some(permission) => Some(permission),
