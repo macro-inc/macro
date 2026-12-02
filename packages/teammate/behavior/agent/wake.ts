@@ -200,10 +200,11 @@ export const spannedWakes = ({
   wake: (wake) =>
     trace(wakeSpan, async (span) => {
       const id = wakeId();
-      await started?.(wake.event, id);
       span.set('agent.event', wake.event.name);
       span.set('agent.wake_id', id);
       try {
+        // Inside the try: a `started` that throws still ends the wake.
+        await started?.(wake.event, id);
         const woke = await run(wake, id, span);
         span.set('agent.outcome', woke.kind);
         return woke;
