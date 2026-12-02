@@ -2,7 +2,7 @@
   <a target="_blank" href="https://macro.com">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset=".github/readme/header.png" />
-      <img width="2400" height="900" alt="Macro, the unified workspace for your team: Home's one list of agent sessions, channels and email" src=".github/readme/header-light.png" />
+      <img width="100%" alt="Macro, the unified workspace for your team: Home's one list of agent sessions, channels and email" src=".github/readme/header-light.png" />
     </picture>
   </a>
 
