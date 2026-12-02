@@ -120,6 +120,7 @@ const postReads = new Set([
   'storage.previewCrmRecords',
   'storage.previewSmartTag',
   'storage.queryCrmPipelineRows',
+  'storage.readDatabases',
   'storage.taskSimilaritySearchHandler',
   'storage.validateCrmEmailRules',
   'unfurl.getUnfurlBulk',

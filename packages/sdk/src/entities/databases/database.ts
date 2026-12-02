@@ -37,6 +37,7 @@ import {
   type DatabaseQueryOptions,
   type DatabaseQueryResult,
   queryDatabases,
+  readDatabases,
 } from './query';
 import type { DatabaseRow } from './row';
 import { SavedQuery, type SaveQueryOptions } from './saved-query';
@@ -367,6 +368,17 @@ export class Database extends MacroEntity<DatabaseDetail> {
       ...options,
       database: this,
     });
+  }
+
+  /**
+   * Run one `SELECT` with this database as the default name scope through
+   * the read-only route: the server refuses any write or schema change before
+   * it runs.
+   *
+   * @readonly
+   */
+  read(sql: string): Promise<DatabaseQueryResult> {
+    return readDatabases(this.client, Database.byId, sql, { database: this });
   }
 
   /**
