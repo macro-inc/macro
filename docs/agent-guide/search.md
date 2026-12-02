@@ -57,7 +57,10 @@ address or `me` only; a name there finds nothing yet. A
 tag or channel name is typed with its own double quotes left out. Pasted
 or dropped text goes in as plain words on one line, its formatting dropped and
 its line breaks as spaces, and formatting shortcuts such as Cmd/Ctrl+B do
-nothing there, so the query searched is the text the field shows; find in a channel and Command K's
+nothing there, so the query searched is the text the field shows. A field that
+reads operators checks no spelling (`spellcheck="false"`), so `type:task` or an
+address isn't underlined as misspelled; phone Search checks spelling again
+while it holds a draft. Find in a channel and Command K's
 **Search for** share the field. The field draws every whole operator in the accent colour and offers operator
 names, then their values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
