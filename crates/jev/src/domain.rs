@@ -9,8 +9,12 @@ pub mod models;
 pub mod ports;
 pub mod service;
 
+#[cfg(all(feature = "batches", feature = "decisions"))]
+pub mod batch_decisions;
+
 pub use models::{
-    DecisionRequest, DecisionResponse, DecisionValidationError, Evaluation, JevError,
+    BatchDecisionRequest, BatchDecisionResponse, DecisionRequest, DecisionResponse,
+    DecisionValidationError, Evaluation, JevError, MAX_BATCH_QUESTIONS, MAX_BATCH_REQUEST_BYTES,
     MAX_DECISION_KEY_BYTES, MAX_DECISION_REQUEST_BYTES, MAX_QUESTION_CHARS, MAX_QUESTIONS,
     Probability, QuestionError, YesNoQuestion,
 };

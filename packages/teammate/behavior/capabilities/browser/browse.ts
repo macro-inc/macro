@@ -16,6 +16,8 @@ import {
 import type { Trace } from '../../agent/trace.ts';
 import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
 import { type Driver, refusal } from './driver.ts';
+import type { Executed } from './fast/candidates.ts';
+import type { Observed } from './fast/observe.ts';
 import { type BrowserEvent, eventLine } from './events.ts';
 
 /**
@@ -81,7 +83,32 @@ export type Step =
       readonly fullPage?: boolean;
     }
   | { readonly kind: 'fullscreen' }
-  | { readonly kind: 'page' };
+  | { readonly kind: 'page' }
+  /** The fast loop's view: the visible controls of one snapshot with boxes. */
+  | { readonly kind: 'observe' }
+  /** One fast-loop operation on an observed node, then the next observation. */
+  | { readonly kind: 'act'; readonly act: FastAct };
+
+/** How a fast-loop step decided on a page that has since changed starts its error: the loop observes and decides again. */
+export const staleMark = 'stale:';
+
+/** A fast-loop operation, checked against the page it was decided on before it runs. */
+export type FastAct = {
+  readonly operation: Executed;
+  /** The observed node, for CLICK, TYPE_TEXT and SELECT. */
+  readonly ref?: string;
+  readonly text?: string;
+  /** Type `text` key by key from a click on the element (a code split over several boxes), rather than set it. */
+  readonly keys?: boolean;
+  /** SELECT's option, by label. */
+  readonly option?: string;
+  /** What the node was when the decision was made: a step on a changed page refuses. */
+  readonly expect?: {
+    readonly url: string;
+    readonly role: string;
+    readonly name: string;
+  };
+};
 
 export type StepKind = Step['kind'];
 
@@ -107,6 +134,8 @@ export const stepKinds: readonly StepKind[] = [
   'screenshot',
   'fullscreen',
   'page',
+  'observe',
+  'act',
 ];
 
 /** A dialog the page is waiting on: nothing else on it runs until it is answered. */
@@ -142,6 +171,8 @@ export type Seen = {
   readonly path?: string;
   /** For `page`: where a script's own connection attaches, and to which tab. */
   readonly attach?: { readonly endpoint: string; readonly targetId: string };
+  /** For `observe` and `act`: the fast loop's view of the page, its title and text wrapped as untrusted. */
+  readonly observed?: Observed;
 };
 
 /** What a step returns to the agent: `Seen`, with what pages say wrapped as untrusted data. */
@@ -335,6 +366,15 @@ export const wrapped = ({
   ...(events.length === 0
     ? {}
     : { events: untrusted(events.map(eventLine).join('\n')) }),
+  ...(seen.observed === undefined
+    ? {}
+    : {
+        observed: {
+          ...seen.observed,
+          title: pageSays(seen.observed.title),
+          text: pageSays(seen.observed.text),
+        },
+      }),
 });
 
 /**
