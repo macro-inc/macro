@@ -2,6 +2,7 @@ import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Property } from '@property';
 import { createTaskDependencyQuery } from '@queries/properties/graphql/task-dependency-source';
+import { isOpenStatus } from '../../core/task-dependencies';
 import { SYSTEM_PROPERTY_IDS } from '../../identifiers';
 import type { PropertyApiValues, Property as PropertyValue } from '../../types';
 import { getSelectValues } from '../../utils';
@@ -13,20 +14,22 @@ export function TaskSidePanelStatusIcon(props: {
   taskId: string;
 }) {
   const query = createTaskDependencyQuery(() => props.taskId);
+  const statusId = () => getSelectValues(props.property)[0];
+  const blocked = () => query.data?.taskDependencies?.isBlocked;
   return (
-    <TaskStatusIcon
-      statusId={getSelectValues(props.property)[0]}
-      blocked={query.data?.taskDependencies?.isBlocked}
-      badgeHover={(hover) => (
-        <TaskDependencyHoverCard taskId={props.taskId}>
-          {hover.children}
-        </TaskDependencyHoverCard>
-      )}
-      size="xs"
-      badgeSize={isTouchDevice() ? 'md' : 'sm'}
-      decorative
+    <TaskDependencyHoverCard
+      taskId={props.taskId}
+      disabled={!blocked() || !isOpenStatus(statusId())}
       class="size-3 shrink-0 touch:size-4"
-    />
+    >
+      <TaskStatusIcon
+        statusId={statusId()}
+        blocked={blocked()}
+        size="fill"
+        badgeSize={isTouchDevice() ? 'md' : 'sm'}
+        decorative
+      />
+    </TaskDependencyHoverCard>
   );
 }
 

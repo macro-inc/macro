@@ -1,5 +1,6 @@
 import { usePending } from '@app/observability/flow';
 import BlockedByIcon from '@icon/system/regular/task-blocked-by.svg';
+import { cn } from '@ui/utils/classname';
 import { createSignal, type ParentProps } from 'solid-js';
 import { PropertyTooltip } from '../extractors/PropertyTooltip';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
@@ -8,12 +9,12 @@ import { withApiValues } from '../utils/transforms';
 
 /** Badge hovers reuse the property card; list rows start no reads before hover intent. */
 export function TaskDependencyHoverCard(
-  props: ParentProps<{ taskId: string }>
+  props: ParentProps<{ taskId: string; class?: string; disabled?: boolean }>
 ) {
   const [activated, setActivated] = createSignal(false);
   const [requested, setRequested] = createSignal(false);
   const model = createTaskDependencyModel(
-    () => (activated() ? props.taskId : ''),
+    () => (activated() && !props.disabled ? props.taskId : ''),
     'blockers'
   );
   usePending('tasks.dependencies.hover', () => activated() && model.pending());
@@ -35,7 +36,10 @@ export function TaskDependencyHoverCard(
   };
   return (
     <span
-      class="inline-flex size-full shrink-0 items-center overflow-visible"
+      class={cn(
+        'inline-flex size-full shrink-0 items-center overflow-visible',
+        props.class
+      )}
       onPointerLeave={() => {
         if (model.blockers().length === 0) setRequested(false);
       }}
@@ -56,13 +60,15 @@ export function TaskDependencyHoverCard(
           />
         }
         taskMembers={model.blockers()}
-        open={requested() && model.blockers().length > 0}
+        open={!props.disabled && requested() && model.blockers().length > 0}
         onOpenChange={(open) => {
-          if (open) setActivated(true);
+          if (open && !props.disabled) setActivated(true);
           setRequested(open);
         }}
         disabled={
-          !!model.error() || (!!model.state() && model.blockers().length === 0)
+          props.disabled ||
+          !!model.error() ||
+          (!!model.state() && model.blockers().length === 0)
         }
       >
         {props.children}

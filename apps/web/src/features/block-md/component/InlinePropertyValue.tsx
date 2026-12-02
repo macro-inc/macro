@@ -6,6 +6,7 @@ import PushPinSlashIcon from '@icon/system/regular/push-pin-slash.svg';
 import { PropertyValuePill } from '@property/component/PropertyValuePill';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { usePropertiesContext } from '@property/context/PropertiesContext';
+import { isOpenStatus } from '@property/core/task-dependencies';
 import { openPropertyEditor } from '@property/editor/state/propertyEditor';
 import type { Property as PropertyT } from '@property/types';
 import { getSelectValues, hasValue, toPropertyApiValue } from '@property/utils';
@@ -53,20 +54,22 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
   const dependency = createTaskDependencyQuery(() =>
     isTaskStatus() ? (props.entityId ?? '') : ''
   );
+  const statusId = () => getSelectValues(props.property)[0];
+  const blocked = () => dependency.data?.taskDependencies?.isBlocked;
   const statusIcon = () => (
-    <TaskStatusIcon
-      statusId={getSelectValues(props.property)[0]}
-      blocked={dependency.data?.taskDependencies?.isBlocked}
-      badgeSize={isTouchDevice() ? 'md' : 'sm'}
-      badgeHover={(hover) => (
-        <TaskDependencyHoverCard taskId={props.entityId ?? ''}>
-          {hover.children}
-        </TaskDependencyHoverCard>
-      )}
-      size="xs"
-      decorative
+    <TaskDependencyHoverCard
+      taskId={props.entityId ?? ''}
+      disabled={!blocked() || !isOpenStatus(statusId())}
       class="size-3 shrink-0 touch:size-4"
-    />
+    >
+      <TaskStatusIcon
+        statusId={statusId()}
+        blocked={blocked()}
+        badgeSize={isTouchDevice() ? 'md' : 'sm'}
+        size="fill"
+        decorative
+      />
+    </TaskDependencyHoverCard>
   );
   const usesInlineEditor = () =>
     ['STRING', 'NUMBER', 'BOOLEAN', 'LINK'].includes(props.property.valueType);

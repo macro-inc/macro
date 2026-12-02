@@ -2,6 +2,7 @@
  * @vitest-environment jsdom
  */
 
+import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
 import { createSignal } from 'solid-js';
@@ -11,7 +12,8 @@ import {
   type PropertyRootContextValue,
   useProperty,
 } from '../core/context';
-import { SYSTEM_PROPERTY_IDS } from '../identifiers';
+import { isOpenStatus } from '../core/task-dependencies';
+import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { EntityProperty, Property } from '../types';
 import { TaskDependencyHoverCard } from '../views/task-dependency-hover-card';
 import { TaskDependencyPills } from '../views/task-dependency-pills';
@@ -252,6 +254,49 @@ it('defers badge dependency reads until hover and never opens an empty property 
   expect(screen.queryByText('No Blocked by set')).toBeNull();
 });
 
+it('composes status hover content without reading dependencies for unblocked or terminal statuses', async () => {
+  dependencies.empty = false;
+  vi.useFakeTimers();
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  const [blocked, setBlocked] = createSignal(false);
+  const [statusId, setStatusId] = createSignal<string>(
+    PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS
+  );
+  render(() => (
+    <TaskDependencyHoverCard
+      taskId="current-task"
+      disabled={!blocked() || !isOpenStatus(statusId())}
+      class="size-3"
+    >
+      <TaskStatusIcon
+        statusId={statusId()}
+        blocked={blocked()}
+        size="fill"
+        badgeSize="sm"
+      />
+    </TaskDependencyHoverCard>
+  ));
+  const icon = screen.getByRole('img');
+  await user.hover(icon);
+  await vi.advanceTimersByTimeAsync(300);
+  expect(dependencies.taskId?.()).toBe('');
+  await user.unhover(icon);
+  setBlocked(true);
+  expect(dependencies.taskId?.()).toBe('');
+  await user.hover(icon);
+  await vi.advanceTimersByTimeAsync(300);
+  expect(dependencies.taskId?.()).toBe('current-task');
+
+  setStatusId(PROPERTY_OPTION_IDS.STATUS.COMPLETED);
+  await user.unhover(icon);
+  await user.hover(icon);
+  await vi.advanceTimersByTimeAsync(300);
+  expect(dependencies.taskId?.()).toBe('');
+  expect(screen.queryByText('Prerequisite')).toBeNull();
+  setStatusId(PROPERTY_OPTION_IDS.STATUS.CANCELED);
+  await vi.advanceTimersByTimeAsync(300);
+  expect(dependencies.taskId?.()).toBe('');
+});
 it('does not start badge reads when the pointer leaves before shared hover intent', async () => {
   vi.useFakeTimers();
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });

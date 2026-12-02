@@ -6,6 +6,7 @@ import { Property } from '@property';
 import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
 import { UserFilterActions } from '@property/component/UserFilterActions';
 import type { PropertySaveFn } from '@property/core/context';
+import { isOpenStatus } from '@property/core/task-dependencies';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property as PropertyValue } from '@property/types';
@@ -172,18 +173,22 @@ export function TaskBoardProperty(props: {
                         SYSTEM_PROPERTY_IDS.STATUS && hasSelectIcon()
                     }
                   >
-                    <TaskStatusIcon
-                      statusId={getSelectValues(shown())[0]}
-                      blocked={props.blocked}
-                      badgeHover={(hover) => (
-                        <TaskDependencyHoverCard taskId={props.taskId}>
-                          {hover.children}
-                        </TaskDependencyHoverCard>
-                      )}
-                      badgeSize="sm"
-                      decorative
+                    <TaskDependencyHoverCard
+                      taskId={props.taskId}
+                      disabled={
+                        !props.blocked ||
+                        !isOpenStatus(getSelectValues(shown())[0])
+                      }
                       class="size-3 shrink-0"
-                    />
+                    >
+                      <TaskStatusIcon
+                        statusId={getSelectValues(shown())[0]}
+                        blocked={props.blocked}
+                        size="fill"
+                        badgeSize="sm"
+                        decorative
+                      />
+                    </TaskDependencyHoverCard>
                   </Match>
                   <Match when={hasSelectIcon()}>
                     <Property.Icon

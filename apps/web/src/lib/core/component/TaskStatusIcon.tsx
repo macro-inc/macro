@@ -55,8 +55,6 @@ export function TaskStatusIcon(
     blocked?: boolean;
     /** The status slot size when rendering a badge. */
     badgeSize?: 'xs' | 'sm' | 'md';
-    /** Supplied preview content, mounted only while hovering a blocked status. */
-    badgeHover?: Component<{ children: JSX.Element }>;
     /** Hide the glyph from assistive technology when its caller supplies the label. */
     decorative?: boolean;
   }
@@ -124,8 +122,6 @@ export function TaskStatusIcon(
       </Switch>
     </span>
   );
-  // Keep the caller's sized root outside hover wrappers so percentage sizes
-  // retain their original parent and the badge can paint beyond the glyph.
   return (
     <span
       class={cn(
@@ -136,12 +132,7 @@ export function TaskStatusIcon(
         showBadge() && 'overflow-visible'
       )}
     >
-      <Switch>
-        <Match when={showBadge() && !!props.badgeHover}>
-          <Dynamic component={props.badgeHover}>{icon()}</Dynamic>
-        </Match>
-        <Match when={true}>{icon()}</Match>
-      </Switch>
+      {icon()}
     </span>
   );
 }

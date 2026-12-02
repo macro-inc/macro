@@ -2,6 +2,7 @@ import { t } from '@app/lib/i18n';
 import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import { Match, Switch } from 'solid-js';
 import type { PropertySaveFn } from '../core/context';
+import { isOpenStatus } from '../core/task-dependencies';
 import { PropertyEmptyIcon } from '../extractors/PropertyEmpty';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import { Property } from '../property';
@@ -50,20 +51,24 @@ export function PropertyIconControl(props: {
               >
                 <Switch>
                   <Match when={isStatus()}>
-                    <TaskStatusIcon
-                      statusId={statusId()}
-                      completed={props.completed ?? false}
-                      blocked={props.blocked}
-                      badgeHover={(hover) => (
-                        <TaskDependencyHoverCard taskId={props.taskId ?? ''}>
-                          {hover.children}
-                        </TaskDependencyHoverCard>
-                      )}
-                      size="xs"
-                      badgeSize="md"
-                      decorative
+                    <TaskDependencyHoverCard
+                      taskId={props.taskId ?? ''}
+                      disabled={
+                        !props.blocked ||
+                        !isOpenStatus(statusId()) ||
+                        (!statusId() && props.completed)
+                      }
                       class="size-4"
-                    />
+                    >
+                      <TaskStatusIcon
+                        statusId={statusId()}
+                        completed={props.completed ?? false}
+                        blocked={props.blocked}
+                        size="fill"
+                        badgeSize="md"
+                        decorative
+                      />
+                    </TaskDependencyHoverCard>
                   </Match>
                   <Match when={hasValue(shown())}>
                     <Property.Icon

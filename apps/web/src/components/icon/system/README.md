@@ -113,6 +113,9 @@ surface-independent ring beneath the mark. Use `badgeSize="md"` / `"sm"` / `"xs"
 for its 16/12/10 px status slots; `md` is the default. Preserve the corresponding
 8/7/6 px marks, 11/9/8 px badge boxes, and 2 px right/bottom overhang. Fix clipping
 ancestors instead of scaling glyphs or deriving layout dimensions from badge size.
+Compose `TaskDependencyHoverCard` around `TaskStatusIcon` in the caller; the glyph
+owns no hover prop or mode. Size the composed root and keep hover reads disabled
+for unblocked and terminal statuses.
 
 Prefer one recognizable silhouette and only the detail needed to identify its
 action. Chat variants share one bubble, task variants one checked square,

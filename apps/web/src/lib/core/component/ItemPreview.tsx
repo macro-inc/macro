@@ -11,6 +11,7 @@ import type { NamedSubType } from '@entity';
 import EyeSlash from '@icon/system/regular/eye-slash.svg';
 import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import TrashSimple from '@icon/system/regular/trash-simple.svg';
+import { isOpenStatus } from '@property/core/task-dependencies';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { TaskDependencyHoverCard } from '@property/views/task-dependency-hover-card';
 import {
@@ -31,6 +32,7 @@ import {
   Show,
   Suspense,
   Switch,
+  splitProps,
 } from 'solid-js';
 import { PopupPreview } from './DocumentPreview';
 import {
@@ -38,6 +40,7 @@ import {
   type EntityIconProps,
   getPreviewItemIconType,
 } from './EntityIcon';
+import { ICON_SIZE_CLASSES } from './entity-icon-sizes';
 import { HoverCard } from './HoverCard';
 import { TaskStatusIcon } from './TaskStatusIcon';
 
@@ -110,6 +113,7 @@ export function useItemPreviewData(
   const ItemEntityIcon = (
     localProps?: Partial<Omit<ComponentProps<typeof EntityIcon>, 'targetType'>>
   ) => {
+    const [layout, iconProps] = splitProps(localProps ?? {}, ['size', 'class']);
     const statusId = () => {
       const preview = item();
       if (!isAccessiblePreviewItem(preview) || preview.type !== 'document')
@@ -151,17 +155,27 @@ export function useItemPreviewData(
           />
         }
       >
-        <TaskStatusIcon
-          {...localProps}
-          statusId={statusId()}
-          completed={completed()}
-          blocked={blocked()}
-          badgeHover={(hover) => (
-            <TaskDependencyHoverCard taskId={entity().id}>
-              {hover.children}
-            </TaskDependencyHoverCard>
+        <TaskDependencyHoverCard
+          taskId={entity().id}
+          disabled={
+            !blocked() ||
+            !isOpenStatus(statusId()) ||
+            (!statusId() && completed())
+          }
+          class={cn(
+            ICON_SIZE_CLASSES[layout.size ?? 'xs'],
+            layout.class,
+            'overflow-visible'
           )}
-        />
+        >
+          <TaskStatusIcon
+            {...iconProps}
+            size="fill"
+            statusId={statusId()}
+            completed={completed()}
+            blocked={blocked()}
+          />
+        </TaskDependencyHoverCard>
       </Show>
     );
   };
