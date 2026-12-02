@@ -75,9 +75,10 @@ in-call chat.
 - Publish viewer-scoped attendance after a successful participant write. Share
   edits and deletions capture the list audience before altering the grants
   and publish it in batches of at most 500 viewers.
-- Publish gateway call-record invalidations after attendance changes. The
-  call's current record grants determine the recipients and the payload carries
-  only the call ID.
+- Publish gateway call-record invalidations after attendance changes, including
+  committed departures from a partially failed reconciliation. The current
+  record grants determine the recipients. The payload carries only the call ID.
+  Mounted live records also refresh on gateway open and window focus.
 - Declining a call on one device must stop ringing on every other device — this
   regressed once (#7092); route the decline through the shared call state, not
   a per-device signal.

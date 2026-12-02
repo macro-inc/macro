@@ -1157,6 +1157,36 @@ async fn reconcile_marks_disconnected_people_left_and_archives_the_empty_call() 
 }
 
 #[tokio::test]
+async fn reconcile_publishes_a_committed_departure_when_a_later_write_fails() {
+    let mut repo = reconcile_repo(minutes_ago(10));
+    repo.expect_remove_participant()
+        .once()
+        .returning(|_, _| Box::pin(async { Ok(()) }));
+    repo.expect_reconcile_guest().once().returning(|_, _, _| {
+        Box::pin(async { Err(CallError::Internal(anyhow::anyhow!("guest write failed"))) })
+    });
+    let gateway = RecordingConnectionService::default();
+    let service = CallServiceImpl::<_, _, _, _, _, _, NoopCallSummarizer>::new(
+        repo,
+        MockRtcClient::new(),
+        gateway.clone(),
+        access::TeamAccessService {
+            channel_users: vec![user("viewer@example.com")],
+            ..Default::default()
+        },
+        StubNotificationIngress,
+        StubRecordingStorage,
+        "wss://livekit.example.com",
+    );
+
+    service.reconcile_stale_calls().await.unwrap();
+
+    let events = gateway.wait_for_messages(1).await;
+    assert_eq!(events[0].message_type, "call_participant_left");
+    assert_eq!(events[0].message, json!({ "call_id": RECONCILED_CALL_ID }));
+}
+
+#[tokio::test]
 async fn reconcile_keeps_people_still_connected_to_the_room() {
     let mut repo = reconcile_repo(minutes_ago(10));
     repo.expect_get_participant_count()

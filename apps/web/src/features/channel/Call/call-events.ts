@@ -1,7 +1,12 @@
 import { ENABLE_CALLS } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
-import { createConnectionWebsocketEffect } from '@service-connection/websocket';
+import { WebsocketEvent } from '@macro-inc/collaboration/websocket';
+import {
+  createConnectionWebsocketEffect,
+  ws,
+} from '@service-connection/websocket';
 import { parseWebsocketPayload } from '@service-connection/websocket-payload';
+import { onCleanup } from 'solid-js';
 import { match } from 'ts-pattern';
 
 /**
@@ -210,7 +215,8 @@ type CallEventHandlers = {
    */
   onCallStarted?: (event: CallStartedEvent & { isFromSelf: boolean }) => void;
   onCallEnded?: (event: CallEndedEvent) => void;
-  onParticipantsChanged?: (callId: string) => void;
+  onParticipantsChanged?: (callId: string, traceparent?: string) => void;
+  onGatewayOpen?: () => void;
   onCallAnswered?: (event: CallAnsweredEvent) => void;
   onCallDeclined?: (event: CallDeclinedEvent) => void;
   onShareWithTeamToggled?: (event: CallShareWithTeamToggledEvent) => void;
@@ -225,6 +231,11 @@ type CallEventHandlers = {
  */
 export function createCallEventsEffect(handlers: CallEventHandlers) {
   const userId = useUserId();
+  const { onGatewayOpen } = handlers;
+  if (ENABLE_CALLS && onGatewayOpen) {
+    ws.addEventListener(WebsocketEvent.Open, onGatewayOpen);
+    onCleanup(() => ws.removeEventListener(WebsocketEvent.Open, onGatewayOpen));
+  }
 
   createConnectionWebsocketEffect((data) => {
     // Check the type before parsing so we don't JSON.parse every frame the app
@@ -253,7 +264,8 @@ export function createCallEventsEffect(handlers: CallEventHandlers) {
       .with(
         { type: 'call_participant_joined' },
         { type: 'call_participant_left' },
-        ({ callId }) => handlers.onParticipantsChanged?.(callId)
+        ({ callId }) =>
+          handlers.onParticipantsChanged?.(callId, data.trace?.traceparent)
       )
       .with({ type: 'call_answered' }, (event) => {
         // Sent only to the answering user's connections, but guard anyway.

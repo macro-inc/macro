@@ -41,6 +41,10 @@ users, independent of the HTTP client.
 
 - `cargo test -p connection` (`SQLX_OFFLINE` unset).
 
+## Gotchas
+
+- Record the recipient count in channel-message spans. Recipient IDs can contain email addresses.
+
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`

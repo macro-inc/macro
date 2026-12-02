@@ -23,3 +23,7 @@ tracing = { workspace = true }
 connection_gateway_client = { path = "../connection_gateway_client", optional = true }
 model-entity = { path = "../model-entity", optional = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
+
+[dev-dependencies]
+tokio = { workspace = true }
+tracing-subscriber = { workspace = true }
