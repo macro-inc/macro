@@ -12,7 +12,7 @@ index b7e58e8e024..111a355d9ab 100644
  [dependencies]
  workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 diff --git a/crates/agents/scheduled_action/core/Cargo.toml b/crates/agents/scheduled_action/core/Cargo.toml
-index 48efa7d0734..d9458e9de6f 100644
+index 48efa7d0734..d4946f55f20 100644
 --- a/crates/agents/scheduled_action/core/Cargo.toml
 +++ b/crates/agents/scheduled_action/core/Cargo.toml
 @@ -5,45 +5,46 @@ edition = "2024"
@@ -77,7 +77,7 @@ index 48efa7d0734..d9458e9de6f 100644
  properties_types = { workspace = true }
  rootcause = { workspace = true }
  routine_program = { workspace = true, features = ["schema"] }
-@@ -51,18 +52,20 @@ serde = { workspace = true }
+@@ -51,20 +52,20 @@ serde = { workspace = true }
  serde_json = { workspace = true }
  shown_text = { workspace = true }
  strum = { workspace = true }
@@ -99,8 +99,10 @@ index 48efa7d0734..d9458e9de6f 100644
  [dev-dependencies]
 +messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
  bot_id = { workspace = true, features = ["test-utils"] }
- macro_db_migrator = { workspace = true }
+-macro_db_migrator = { workspace = true }
  opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
+-sqlx = { workspace = true }
+ tracing-subscriber = { workspace = true }
 diff --git a/crates/agents/scheduled_action/core/src/appearance.rs b/crates/agents/scheduled_action/core/src/appearance.rs
 index 3344bca0620..a54595ed386 100644
 --- a/crates/agents/scheduled_action/core/src/appearance.rs

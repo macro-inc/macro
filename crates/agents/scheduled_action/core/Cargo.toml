@@ -67,7 +67,5 @@ utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 [dev-dependencies]
 messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
 bot_id = { workspace = true, features = ["test-utils"] }
-macro_db_migrator = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
-sqlx = { workspace = true }
 tracing-subscriber = { workspace = true }
