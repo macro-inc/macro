@@ -12,6 +12,7 @@ import { type Tab, withTab } from '@macro-inc/muppet/utilities/browser';
 import { type Page, chromium as playwright } from 'playwright-core';
 import type { Base } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
+import { screenPorts } from '../screen/context.ts';
 import { bridgeClient, bridgeHandler, routeName } from './bridge.ts';
 import { type Step, type Stepped, step } from './browse.ts';
 import { type BrowserConfig, browserConfig } from './config.ts';
@@ -96,11 +97,24 @@ export const connectTo = async ({
 
 const makePorts = (base: Base): BrowserPorts => {
   const config = browserConfig(base);
-  const driving = driverPorts({
+  const read = driverPorts({
     advisory: config.screenDriver,
     lease: config.solverLease,
     now: () => base.clock.now().epochMilliseconds,
   });
+  // Every reader refuses its step when the owner drives (a step, attach,
+  // withPage's watch, a call's show): each is recorded, so the hand-back
+  // wakes the agent to carry on.
+  const screen = screenPorts(base);
+  const driving = {
+    ...read,
+    driver: async () => {
+      const current = await read.driver();
+      if (current.kind === 'owner' && current.driveId !== undefined)
+        await screen.interrupt(current.driveId);
+      return current;
+    },
+  };
   const serve = base.serve;
   // Checked here too, so attaching is refused however a script reaches it.
   const attach: BrowserPorts['attach'] = async (to) => {
