@@ -23,7 +23,10 @@ export function RecordVisibilityFilter(props: {
         variant="secondary"
         size={props.iconOnly ? iconSize() : size()}
         aria-label={t('viewMenus.crmVisibility')}
-        tooltip={props.iconOnly ? label() : undefined}
+        // Always a tooltip, disabled while the label shows: a Button that
+        // gains or loses one is a new element, which the header's collapse
+        // would remount on every measure.
+        tooltip={{ content: label(), disabled: !props.iconOnly }}
       >
         <FunnelIcon class="size-4" />
         <Show when={!props.iconOnly}>{label()}</Show>
