@@ -10,6 +10,7 @@ mod effect_signals;
 mod host_scope;
 mod overcommit;
 mod overcommit_scenario;
+mod release_channels;
 mod usage;
 
 use chrono::{Duration, TimeZone};

@@ -1102,6 +1102,8 @@ export type CacheRequest = {
    */
   | { kind: 'sync-stop'; run?: number }
   | { kind: 'sync-fence'; keys: string[] }
+  /** Every lane's saved state (`SyncLaneState[]`), for the sync debug view. */
+  | { kind: 'sync-lanes' }
 );
 
 /** Stable machine-readable cache RPC rejection codes. */

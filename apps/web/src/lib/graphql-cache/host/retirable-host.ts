@@ -74,7 +74,8 @@ export function createRetirableCacheHost(inner: CacheHost): CacheHost {
       }
     : undefined;
   // The same for the streamed sync: after retirement a start reports
-  // `unsupported` and a stop or fence has no run to reach.
+  // `unsupported`, a stop or fence has no run to reach, and no lane state is
+  // left to read.
   const sync: SyncHost | undefined = inner.sync
     ? {
         platform: inner.sync.platform,
@@ -88,6 +89,7 @@ export function createRetirableCacheHost(inner: CacheHost): CacheHost {
         },
         stop: () => current.sync?.stop() ?? Promise.resolve(),
         fence: (keys) => current.sync?.fence(keys) ?? Promise.resolve(),
+        lanes: () => current.sync?.lanes() ?? Promise.resolve([]),
       }
     : undefined;
   const claimedHeads = new Map<string, () => void>();

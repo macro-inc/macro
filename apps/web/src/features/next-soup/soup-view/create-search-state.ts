@@ -140,6 +140,9 @@ export const createSearchState = ({
     disableLocalSearch,
     hideLocalResults,
     searchPaused,
+    // The Search view shows its last results, under a loading row, until the
+    // next search's arrive.
+    keepRowsWhileSearching: () => surface() === 'search',
   });
 
   return {
@@ -154,5 +157,6 @@ export const createSearchState = ({
     searchQuery: search.searchQuery,
     isSearchServiceLoading: search.isSearchServiceLoading,
     isLocalSearchSettling: search.isLocalSearchSettling,
+    isServiceDebounceSettled: search.isServiceDebounceSettled,
   };
 };

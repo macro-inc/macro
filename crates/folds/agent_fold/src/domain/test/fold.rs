@@ -930,6 +930,36 @@ fn a_prompt_error_carrying_a_notice_fails_its_turn_with_the_notice() {
     );
 }
 
+/// Runtimes on the Rust and Python ACP SDKs (codex-acp behind macrod among
+/// them) answer with the generic `-32603 "Internal error"` and put the reason
+/// in `data`; the failed turn says that reason, not just "Internal error".
+#[test]
+fn a_generic_prompt_error_carries_the_detail_in_its_data() {
+    let (prompt, _) = FAILED_PROMPT
+        .split_once('\n')
+        .expect("the fixture has two frames");
+    for data in [
+        r#""stream disconnected before completion""#,
+        r#"{"details":"stream disconnected before completion"}"#,
+    ] {
+        let error = format!(
+            r#"{{"direction":"to_server","content":{{"type":"acp","jsonrpc":"2.0","id":"p","error":{{"code":-32603,"message":"Internal error","data":{data}}}}}}}"#
+        );
+
+        let messages = fold(parse_log(&format!("{prompt}\n{error}")));
+
+        let agent = messages.last().expect("an agent message");
+        assert_eq!(
+            agent.stop,
+            Some(StopReason::Failed {
+                message: "Internal error: stream disconnected before completion".to_owned(),
+                notice: None,
+            }),
+            "data {data}"
+        );
+    }
+}
+
 /// A native Herdr turn stopped while a Macro prompt waited behind it: the
 /// native turn's own `cancelled` end arrives first and must not close the
 /// prompt's turn, so the prompt's not-delivered error is what the reader sees.
@@ -970,7 +1000,7 @@ fn a_prompt_stopped_before_delivery_fails_with_its_notice_after_the_native_turn_
 }
 
 /// Error `data` that is not a notice - another runtime's debugging payload -
-/// leaves the failure opaque rather than half-parsed.
+/// never becomes a notice; its text is only the failure's detail.
 #[test]
 fn a_prompt_error_with_unrelated_data_fails_its_turn_without_a_notice() {
     let (prompt, _) = FAILED_PROMPT
@@ -987,7 +1017,7 @@ fn a_prompt_error_with_unrelated_data_fails_its_turn_without_a_notice() {
     assert_eq!(
         agent.stop,
         Some(StopReason::Failed {
-            message: "boom".to_owned(),
+            message: "boom: stack trace here".to_owned(),
             notice: None,
         })
     );

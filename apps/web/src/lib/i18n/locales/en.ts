@@ -27,8 +27,8 @@ import entityActions from './en/entity-actions';
 import entityIcons from './en/entity-icons';
 import githubConnect from './en/github-connect';
 import importJobs from './en/import-jobs';
-import localRuntime from './en/local-runtime';
 import markdownEditor from './en/markdown-editor';
+import messageActions from './en/message-actions';
 import mobile from './en/mobile';
 import nav from './en/nav';
 import notificationsInbox from './en/notifications-inbox';
@@ -57,6 +57,7 @@ import teamAgents from './en/team-agents';
 import teamMembers from './en/team-members';
 import timeTracking from './en/time-tracking';
 import tutorials from './en/tutorials';
+import video from './en/video';
 import viewMenus from './en/view-menus';
 
 /**
@@ -94,8 +95,8 @@ export default {
   entityIcons,
   importJobs,
   suggestions,
-  localRuntime,
   markdownEditor,
+  messageActions,
   mobile,
   nav,
   notificationsInbox,
@@ -123,5 +124,6 @@ export default {
   teamMembers,
   timeTracking,
   tutorials,
+  video,
   viewMenus,
 };

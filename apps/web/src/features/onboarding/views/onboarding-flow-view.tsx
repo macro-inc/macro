@@ -17,7 +17,7 @@ import { OnboardingShell } from '../components/onboarding-shell';
 import { StepFallback } from '../components/step-fallback';
 import { OnboardingTrustDetails } from '../components/trust-details';
 import { useOnboardingContext } from '../context/onboarding-context';
-import type { CheckoutReturn } from '../core/checkout';
+import type { CheckoutHandoff, CheckoutReturn } from '../core/checkout';
 import { canBypassOnboarding } from '../core/staff';
 import {
   isStoryStep,
@@ -49,8 +49,8 @@ export function OnboardingFlowView(props: {
    * app would go; the host shows something first. Defaults to `onNavigate`.
    */
   onFinished?: (target: string) => void;
-  /** Leaves the app for hosted checkout. */
-  onRedirect: (url: string) => void;
+  /** Hands hosted checkout to the browser and says whether the page stays. */
+  onRedirect: (url: string) => CheckoutHandoff;
   onSignedOut: () => void;
   /** Shown instead of the trial to an account holding an invite promotion. */
   renderInviteOffer: InviteOfferSlot;

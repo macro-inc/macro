@@ -136,6 +136,10 @@ describe('team agent mutations', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: ['team', 'detail', 'team-1'],
     });
+    // The new agent's computer is a harness a screen may open.
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['harnesses', 'list'],
+    });
   });
 
   it('drops a removed agent from the roster', async () => {
@@ -144,6 +148,7 @@ describe('team agent mutations', () => {
       { agents: [grace, ada] }
     );
     vi.mocked(teamAgentsClient.remove).mockResolvedValue(ok({}));
+    const invalidateQueries = vi.spyOn(testQueryClient, 'invalidateQueries');
     const mutation = renderHook(() => useRemoveTeamAgentMutation());
 
     await mutation.mutateAsync({ teamId: 'team-1', userId: ada.userId });
@@ -154,5 +159,9 @@ describe('team agent mutations', () => {
         teamAgentKeys.list('team-1').queryKey
       )
     ).toEqual({ agents: [grace] });
+    // Its computer is gone: a screen still open on it says so.
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['harnesses', 'list'],
+    });
   });
 });

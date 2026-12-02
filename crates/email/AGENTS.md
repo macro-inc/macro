@@ -523,12 +523,21 @@ tools — hexagonal, heavily feature-gated.
   link, settlement, provider, and retry-queue ports. Provider admission remains
   inside the host's existing Gmail adapter.
 - Recompute thread metadata inside staged Gmail SPAM/TRASH writes so restored All Mail previews, ordering, and signal state do not wait for the provider worker.
+  A staged INBOX write that moves a thread into the inbox recomputes it too,
+  then sets `inbox_visible` itself: Gmail's sync clears
+  `latest_inbound_message_ts`, which every inbox list sorts by, when it drops
+  INBOX from mail archived or trashed elsewhere, and Gmail's echo of the write
+  changes no label to set it again.
 - Gmail Report spam and Not spam move the thread between the inbox and Spam
   (`set_gmail_thread_junk`): a SPAM write and an INBOX write, each its own
   thread label write, and the agent tool `UpdateThreadLabels` routes `SPAM`
   there too. Never send the SPAM label alone for them; only the REST and
   GraphQL label routes (`update_thread_labels_for_user`) write exactly the
-  label they are given.
+  label they are given. Trash and Restore (`set_gmail_thread_trash`) move a
+  thread the same way: Gmail takes INBOX off mail that gains TRASH, so Trash
+  takes INBOX off after TRASH goes on, keeping Macro's copy in step before
+  Gmail's sync arrives, and Restore writes INBOX for received mail before
+  TRASH comes off; TRASH alone would bring the thread back archived.
 - `domain/recent_inbox.rs` merges a user's newest messages read live from
   each of their own inboxes (50 by default, at most 100); an inbox whose read
   fails is skipped. Subjects are cut to 200 characters and snippets to the
@@ -746,6 +755,16 @@ tools — hexagonal, heavily feature-gated.
   (link deletion) retries in the same delivery, each a bounded number of times
   inside its lease or visibility timeout. The purge's batches run in
   `email_db_client` without the timeout.
+- `maintain_lease` (`domain/mailbox.rs`) renews a unit's lease every 30 s
+  beside the unit, never instead of it: a renewal can wait on a row the
+  unit's open transaction holds (a message's ingest locks its queue row), and
+  a unit left unpolled while it waits never commits, so its transaction held
+  the mailbox's link row until the database's 5-minute
+  idle-in-transaction timeout. The unit wins when both are ready, a renewal
+  still running when the unit ends is awaited (never dropped mid-query), and
+  a renewal's lock timeout waits for the next tick; any other renewal error
+  cancels the unit. A message's `complete_message` runs after its renewals
+  stop, since it deletes the leased row.
 - The user writes in `email_pg_repo` that lock an inbox's link row (draft
   save and send admission, attachments, discard, resolution, transfer,
   scheduling, Undo send, mailbox actions, sender policy) open with
@@ -781,6 +800,22 @@ tools — hexagonal, heavily feature-gated.
   included. email-service
   gives them the Microsoft gate's `Import` and `Live` budgets, so an import
   cannot take the slot live mail and calendar need.
+- A message claim (`claim_message`) takes live rows first in arrival order,
+  then the longest-due import row of a mailbox whose import run started within
+  `NEW_IMPORT_FIRST_SECONDS` (its folder catalog's `import_started_at`, which
+  a resync and a re-import reset), then import rows in the order they came
+  due. Both import lines pass over a mailbox whose import reads already hold
+  `IMPORT_CONCURRENT_REQUESTS` leases: a page queues its rows together, so the
+  head of the line was one mailbox, every sync loop queued on that mailbox's
+  request gate, and all import reads ran at one mailbox's allowance. Without
+  the new-import line, a new inbox's first page waited behind every page
+  queued before it. `busy` and `new_imports` read the partial indexes
+  `email_message_reconciliation_import_leased` and
+  `email_sync_streams_running_imports`; keep their predicates the query's.
+  The line checks each candidate's link in a per-row subquery, which keeps
+  the claim index read in order even when statistics are stale; as a join,
+  stale statistics made it read every queued row. Reconcile spans record the
+  line in `outlook.claim` (`live`, `new_import`, `import`).
 - An import round's folder stream reads its next page only while its mailbox
   has fewer than 200 import rows due (`IMPORT_QUEUED_AHEAD`, checked by
   `pace_import` with a count capped there); otherwise it is put back for 10 s
@@ -788,9 +823,10 @@ tools — hexagonal, heavily feature-gated.
   after their own failures don't count, so they never hold the walk. The count
   reads the partial index `email_message_reconciliation_import_queued`; keep
   its predicate and the query's identical, or a mailbox with fewer due rows
-  than the cap reads the whole table. Message claims are first in, first out
-  across mailboxes, so a walk that ran ahead would put every other mailbox's
-  import, and any message that waited for room, behind its whole backlog.
+  than the cap reads the whole table. Import claims past a new import's window
+  are first in, first out across mailboxes, so a walk that ran ahead would put
+  every other mailbox's import, and any message that waited for room, behind
+  its whole backlog.
   Gmail's backfill lists its next page behind the threads it queued for the
   same reason. Live folder streams are never paced.
   Every other mail folder claim of a sync loop takes the longest-due import
@@ -814,7 +850,10 @@ tools — hexagonal, heavily feature-gated.
   import slots, which waits the 10 s pace too. `enumerate_once` then goes on
   to the next due stream of the same claim (up to `PACED_CLAIMS_PER_TURN`);
   otherwise a large import's waiting rounds, due again within seconds, would
-  take the polls' turns.
+  take the polls' turns. An import-first turn whose claims all wait goes on as
+  a longest-due turn with as many claims again: while every importing mailbox
+  has its import queued, an import-first turn that gave up read nothing, and
+  the polls got only half the turns.
   The discovery that creates a folder's stream makes its first round due a
   little early by role (`import_round_lead_seconds`: Inbox, then Sent, then
   the rest): the rounds that read an import's first pages stay ahead of those
@@ -853,12 +892,20 @@ tools — hexagonal, heavily feature-gated.
   never requeues the folder. Off, live passes are not claimed and rounds read
   as before. Health, progress, import completion and the folder counts read
   `kind = 'mail_folder'` only: keep live passes out of them.
-- "outlook import completed" fires from `settle_import` (`mailbox_pg.rs`)
-  under the link lock, once per import run: the folder-catalog stream's
-  `import_completed_at` is stamped when every folder is enumerated and no
-  import row is left. A resync must reset `import_started_at` and
-  `import_completed_at` and log "outlook import started", as
-  `outbound/mailbox_pg/lifecycle.rs` does.
+- "outlook import completed" fires once per import run, decided by
+  `settle_import` (`outbound/mailbox_pg/settle.rs`) under the link lock: the
+  folder-catalog stream's `import_completed_at` is stamped when every folder
+  is enumerated and no import row is left. A resync must reset
+  `import_started_at` and `import_completed_at` and log "outlook import
+  started", as `outbound/mailbox_pg/lifecycle.rs` does. Under the lock
+  `settle_import` only decides: the completion's message count and the
+  attachment recheck it calls for read the whole mailbox, a minute or more on
+  a large one, so `finish_settle` runs them after the commit. The recheck
+  (`outlook.import.attachment_recheck`) runs on one worker at a time under a
+  transaction-scoped advisory lock, checks again that it is still due, and
+  stays due when it fails, for the next settle. Never put work that grows
+  with the mailbox inside a link-locked transaction: every webhook and sync
+  write for the mailbox waits on it.
 - A message reconciliation that keeps failing is abandoned
   (`message_retry` in `domain/mailbox.rs`), one the database refuses
   (`Unstorable`) after 3 tries, 10 minutes apart, as a Graph permanent
@@ -883,6 +930,22 @@ tools — hexagonal, heavily feature-gated.
   does a transient provider failure (Graph 5xx or 408, a request Graph never
   answered) or a lock timeout once its backoff is at 30 minutes, so a provider
   outage or a busy mailbox never abandons a message.
+- `claim_projection` takes every event that is not an import's message (new
+  mail, removals, organization and link changes) before import messages, each
+  in the order they came due, so new mail's projection (its list refresh and
+  notification) never waits behind an import's backlog. Whether an event is an
+  import message is read from its payload (`is_import`) through the
+  expression index `email_projection_outbox_claim`; keep the claim's
+  expression and the index's identical. The link is checked per row, which
+  keeps the index read in order even when statistics are stale.
+- A projection pass claims all of a message's attachment uploads before it
+  downloads any, and one that stops at a failure releases the claims of the
+  attachments it never reached (`release_unprocessed` in email-service's
+  `outbound/mailbox_projection.rs`). Left claimed, every later try found them
+  pending as if another worker held them (`attachment_upload_pending`) and
+  waited out the three-minute claim: a download the request gate refused
+  while the mailbox imported delayed the message about three and a half
+  minutes.
 - A projection event that keeps failing is given up as a message read is:
   `MailboxProjectionService::project_leased` decides with `message_retry`
   (backoff included), and `finish_projection` gives an uncounted claim back to
@@ -963,6 +1026,14 @@ tools — hexagonal, heavily feature-gated.
   counts what the folder holds at the provider, imported or not, so an import
   is checked against it. Deleted Items' count also covers any entries Graph
   lists but answers 404 for, so its stored messages can stay below it.
+- Discovery commits the catalog under the link lock that every webhook and
+  sync write of the mailbox waits on, so `commit_catalog_lease` writes it in a
+  fixed number of statements whatever the folder count: the folders and their
+  streams from arrays, rewriting only folders that changed, and the folders it
+  did not list retired by key after comparing the stored ones with the
+  listing in Rust. A statement per folder held the lock for seconds on
+  mailboxes with thousands of folders. `catalog_generation` is only written
+  with a folder's other changes; nothing reads it.
 - `email_sync_streams.reader_revision` is the folder reader revision a mail
   folder stream's current delta round started at, and `round_started_at` when
   it started (the claim of its first page); `commit_page` writes both on the

@@ -45,7 +45,12 @@ impl BookingAccounts for Held {
         &self,
         _: &str,
     ) -> Result<Vec<crate::domain::booking_link_models::BookingAccount>, Error> {
-        Ok(vec![])
+        // The host's connected calendar: a personal page starts only with one.
+        Ok(vec![crate::domain::booking_link_models::BookingAccount {
+            email_link_id: Uuid::from_u128(1),
+            email_address: "host@example.test".into(),
+            video_meetings: false,
+        }])
     }
 }
 

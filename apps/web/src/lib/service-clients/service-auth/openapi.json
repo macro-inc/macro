@@ -5927,7 +5927,7 @@
     "/team_agents/{agent_user_id}": {
       "delete": {
         "tags": ["team-agents"],
-        "summary": "Remove an agent teammate: release its computer, take it off the team and\ndelete its repository and account. Requires a team admin or owner.",
+        "summary": "Remove an agent teammate: release its computer, revoke its connections,\ndelete its mailbox and repository, take it off the team and deactivate its\naccount, so what it shared stays. Requires a team admin or owner.",
         "operationId": "delete_team_agent",
         "parameters": [
           {
@@ -7587,6 +7587,11 @@
       "ABGroup": {
         "type": "string",
         "enum": ["A", "B"]
+      },
+      "AccountStatus": {
+        "type": "string",
+        "description": "Whether an account is active or deactivated.",
+        "enum": ["active", "deactivated"]
       },
       "AgentApiKey": {
         "type": "object",
@@ -10941,6 +10946,17 @@
           "createdAt"
         ],
         "properties": {
+          "activity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TeamAgentActivity",
+                "description": "The agent's last status line, if it ever wrote one."
+              }
+            ]
+          },
           "computerId": {
             "type": ["string", "null"],
             "format": "uuid",
@@ -10981,6 +10997,31 @@
             "description": "The agent's Macro user id (`macro|<email>`)."
           }
         }
+      },
+      "TeamAgentActivity": {
+        "type": "object",
+        "description": "The agent's last status line.",
+        "required": ["line", "kind", "at"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the line was written."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TeamAgentActivityKind",
+            "description": "Whether a wake is running."
+          },
+          "line": {
+            "type": "string",
+            "description": "What the agent is doing, in at most eight words."
+          }
+        }
+      },
+      "TeamAgentActivityKind": {
+        "type": "string",
+        "description": "Whether the agent is at work or waiting.",
+        "enum": ["working", "idle"]
       },
       "TeamAgentErrorBody": {
         "type": "object",
@@ -11543,6 +11584,10 @@
           },
           "last_name": {
             "type": ["string", "null"]
+          },
+          "status": {
+            "$ref": "#/components/schemas/AccountStatus",
+            "description": "Whether the account can still act. A removed agent teammate's account\nis deactivated: it stays, with what it shared, but answers nothing."
           }
         }
       },

@@ -31,7 +31,7 @@ pub fn deploy_analytics_proxy_dev() -> Workflow {
 
 fn deploy() -> Job {
     Job::default()
-        .runs_on(runners::Runner::Small.to_string())
+        .runs_on(runners::Runner::Small.with_priority(runners::JobPriority::Dev))
         .defaults(
             Defaults::default()
                 .run(RunDefaults::default().working_directory("services/analytics-proxy")),

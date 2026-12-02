@@ -18,7 +18,7 @@ export type Driver =
   | { readonly kind: 'owner' }
   | { readonly kind: 'solver'; readonly solveId: string };
 
-/** A solver lease older than this is from a solve that died: longer than a solve's whole run (`captcha/config.ts`) with a margin. */
+/** A solver lease older than this is from a solve that died: longer than a solve's deadline (`captcha/config.ts`, 5 minutes) with a margin. */
 export const staleLeaseMs = 7 * 60_000;
 
 type Lease = { readonly solveId: string; readonly since: number };

@@ -9,6 +9,7 @@ mod voice_gateway;
 mod computers {
     pub(crate) mod claude;
     pub(crate) mod harnessd;
+    pub(crate) mod next_wake;
     pub(crate) mod screen;
 }
 
