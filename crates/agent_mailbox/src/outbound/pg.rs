@@ -12,8 +12,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    AgentMailbox, IndexCursor, IndexedMessage, MessageDirection, ProviderMailboxId,
-    ProviderMessageId, ProvisionedMailbox, SendReservation, WakeArrival,
+    AgentMailbox, IndexCursor, IndexRefreshClaim, IndexRefreshDepth, IndexedMessage,
+    MessageDirection, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox, SendReservation,
+    WakeArrival,
 };
 use crate::domain::ports::{AgentDirectory, AgentMailboxRepository};
 
@@ -365,6 +366,53 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
         .fetch_optional(&self.pool)
         .await?;
         row.map(IndexedMessage::try_from).transpose()
+    }
+
+    /// A conditional update: a second replica's update waits on the row lock,
+    /// then sees the new time and matches nothing.
+    #[tracing::instrument(skip_all, fields(claimed = tracing::field::Empty), err)]
+    async fn claim_index_refresh(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        now: DateTime<Utc>,
+        every: Duration,
+    ) -> Result<Option<IndexRefreshClaim>, Self::Err> {
+        let row = sqlx::query!(
+            r#"
+            UPDATE agent_mailboxes
+            SET index_refreshed_at = $2
+            WHERE user_id = $1
+              AND ready
+              AND provider_mailbox_id IS NOT NULL
+              AND (index_refreshed_at IS NULL OR index_refreshed_at <= $3)
+            RETURNING provider_mailbox_id AS "provider_mailbox_id!", index_walked
+            "#,
+            agent.as_ref(),
+            now,
+            now - every,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        tracing::Span::current().record("claimed", row.is_some());
+        Ok(row.map(|row| IndexRefreshClaim {
+            mailbox: ProviderMailboxId(row.provider_mailbox_id),
+            depth: if row.index_walked {
+                IndexRefreshDepth::Latest
+            } else {
+                IndexRefreshDepth::Walk
+            },
+        }))
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn record_index_walked(&self, agent: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
+        sqlx::query!(
+            "UPDATE agent_mailboxes SET index_walked = TRUE WHERE user_id = $1",
+            agent.as_ref(),
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     /// Counts under the mailbox row's lock, so concurrent sends never pass

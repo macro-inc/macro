@@ -5,9 +5,9 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    AgentMailbox, CreateMailbox, IndexCursor, IndexedMessage, MailMessage, MessageList,
-    MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox,
-    ReceivedMail, ReplyMessage, SendReservation, SentMessage, WakeArrival,
+    AgentMailbox, CreateMailbox, IndexCursor, IndexRefreshClaim, IndexedMessage, MailMessage,
+    MessageList, MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId,
+    ProvisionedMailbox, ReceivedMail, ReplyMessage, SendReservation, SentMessage, WakeArrival,
 };
 
 /// How a provider call failed, in the terms the service decides on.
@@ -171,6 +171,23 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
     ) -> impl Future<Output = Result<Option<IndexedMessage>, Self::Err>> + Send;
+
+    /// Claim the agent's next index refresh from the provider at `now`:
+    /// `None` when one was claimed within `every` before it, or the agent has
+    /// no ready mailbox. One conditional write, so replicas never both win.
+    fn claim_index_refresh(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        now: DateTime<Utc>,
+        every: chrono::Duration,
+    ) -> impl Future<Output = Result<Option<IndexRefreshClaim>, Self::Err>> + Send;
+
+    /// Record that a refresh read every page the provider lists, so later
+    /// ones read only the newest.
+    fn record_index_walked(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// The agent's received mail that the screen let wake it, recorded after
     /// the event `after` (from the start when `None`), oldest first.

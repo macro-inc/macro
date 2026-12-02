@@ -461,6 +461,44 @@ pub struct IndexPage {
     pub next: Option<IndexCursor>,
 }
 
+/// How much of the provider's listing an index refresh reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum IndexRefreshDepth {
+    /// Every page, for mail from before the index: until a refresh first
+    /// reads them all.
+    Walk,
+    /// The newest page only: the webhook and sends index the rest.
+    Latest,
+}
+
+/// A refresh of the agent's index that this caller won: no other refresh of
+/// it runs within the interval.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IndexRefreshClaim {
+    /// The provider mailbox to list.
+    pub mailbox: ProviderMailboxId,
+    /// How much to read.
+    pub depth: IndexRefreshDepth,
+}
+
+/// What an index refresh did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IndexRefresh {
+    /// Another refresh ran within the interval, or the agent has no ready
+    /// mailbox: nothing was read.
+    NotDue,
+    /// The provider's listing was read into the index.
+    Refreshed {
+        /// How much was read.
+        depth: IndexRefreshDepth,
+        /// Provider pages read.
+        pages: u16,
+        /// Messages the provider listed.
+        message_count: usize,
+    },
+}
+
 /// Mail that woke, or will wake, the agent, as the agent reads them back to
 /// catch up after its event stream was down.
 #[derive(Clone, Debug, PartialEq, Eq)]

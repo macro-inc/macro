@@ -14,6 +14,7 @@ inbound = [
   "dep:macro_authorization",
   "dep:serde_json",
   "dep:sha2",
+  "dep:tokio",
   "dep:utoipa",
   "macro_user_id/schema",
   "wire",

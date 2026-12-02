@@ -575,3 +575,62 @@ async fn an_agent_catches_up_on_only_the_mail_that_woke_it_from_its_cursor(pool:
         crate::domain::models::InjectionRisk::Medium
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_index_refresh_is_claimed_once_a_minute_and_walks_until_recorded(pool: PgPool) {
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool);
+    let every = Duration::minutes(1);
+    let now: DateTime<Utc> = "2026-12-02T10:00:00Z".parse().unwrap();
+
+    let without_mailbox = repository
+        .claim_index_refresh(&ada(), now, every)
+        .await
+        .unwrap();
+    repository
+        .reserve(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+    let not_ready = repository
+        .claim_index_refresh(&ada(), now, every)
+        .await
+        .unwrap();
+    ready_mailbox(&repository).await;
+    let agent = ada();
+    let (first, racing) = tokio::join!(
+        repository.claim_index_refresh(&agent, now, every),
+        repository.claim_index_refresh(&agent, now, every),
+    );
+    let within = repository
+        .claim_index_refresh(&ada(), now + Duration::seconds(59), every)
+        .await
+        .unwrap();
+    let unwalked = repository
+        .claim_index_refresh(&ada(), now + every, every)
+        .await
+        .unwrap();
+    repository.record_index_walked(&ada()).await.unwrap();
+    let walked = repository
+        .claim_index_refresh(&ada(), now + every * 2, every)
+        .await
+        .unwrap();
+
+    assert_eq!(without_mailbox, None);
+    assert_eq!(not_ready, None);
+    let walk = IndexRefreshClaim {
+        mailbox: ProviderMailboxId("inbox-1".to_owned()),
+        depth: IndexRefreshDepth::Walk,
+    };
+    let mut claims = [first.unwrap(), racing.unwrap()];
+    claims.sort_by_key(Option::is_none);
+    assert_eq!(claims, [Some(walk.clone()), None], "both replicas won");
+    assert_eq!(within, None);
+    assert_eq!(unwalked, Some(walk));
+    assert_eq!(
+        walked,
+        Some(IndexRefreshClaim {
+            mailbox: ProviderMailboxId("inbox-1".to_owned()),
+            depth: IndexRefreshDepth::Latest,
+        })
+    );
+}

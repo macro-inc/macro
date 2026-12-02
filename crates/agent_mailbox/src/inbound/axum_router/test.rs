@@ -8,9 +8,11 @@ use rootcause::Report;
 use tower::ServiceExt;
 
 use super::*;
-use crate::domain::models::VendorMode;
+use crate::domain::models::{
+    IndexCursor, IndexPage, IndexRefresh, InjectionRisk, MessageDirection, VendorMode,
+};
 use crate::domain::service::MailboxAddress;
-use crate::wire::FAKE_VENDOR_NOTICE;
+use crate::wire::{FAKE_VENDOR_NOTICE, index_cursor_token};
 use uuid::Uuid;
 
 const AGENT: &str = "macro|ada-1@agents.macro.invalid";
@@ -21,6 +23,10 @@ const INTERNAL_KEY: &str = "internal-key";
 struct Recording {
     calls: Mutex<Vec<String>>,
     send_limit: bool,
+    /// The index can't be read.
+    index_down: bool,
+    /// Told once a background refresh ran.
+    refreshed: tokio::sync::Notify,
 }
 
 impl Recording {
@@ -37,6 +43,22 @@ fn address() -> MailboxAddress {
     MailboxAddress {
         address: "ada@example.net".to_owned(),
         vendor_mode: VendorMode::Fake,
+    }
+}
+
+fn indexed() -> IndexedMessage {
+    IndexedMessage {
+        message_id: ProviderMessageId("m-1".to_owned()),
+        thread_id: None,
+        direction: MessageDirection::Inbound,
+        from: "grace@example.com".to_owned(),
+        to: vec!["ada@example.net".to_owned()],
+        cc: vec![],
+        subject: "Lunch?".to_owned(),
+        preview: "Hello Ada".to_owned(),
+        text_body: None,
+        at: "2026-12-02T09:30:00.123456Z".parse().unwrap(),
+        injection_risk: InjectionRisk::None,
     }
 }
 
@@ -67,24 +89,55 @@ impl AgentMailboxUseCases for Recording {
         self.record(format!("arrivals {agent} {after:?}"));
         Ok(crate::domain::models::WakeArrivals { arrivals: vec![] })
     }
+    /// Empty without a cursor; after one, a page of `indexed()` with the
+    /// cursor of its message.
     async fn indexed_messages(
         &self,
         agent: &MacroUserIdStr<'_>,
-        _: Option<&crate::domain::models::IndexCursor>,
-    ) -> Result<crate::domain::models::IndexPage, AgentMailboxError> {
-        self.record(format!("indexed {agent}"));
-        Ok(crate::domain::models::IndexPage {
-            messages: vec![],
-            next: None,
+        after: Option<&IndexCursor>,
+    ) -> Result<IndexPage, AgentMailboxError> {
+        let after = after.map(index_cursor_token);
+        self.record(format!("indexed list {agent} {after:?}"));
+        if self.index_down {
+            return Err(AgentMailboxError::Internal(rootcause::report!(
+                "index down"
+            )));
+        }
+        Ok(match after {
+            None => IndexPage {
+                messages: vec![],
+                next: None,
+            },
+            Some(_) => IndexPage {
+                messages: vec![indexed()],
+                next: Some(IndexCursor {
+                    at: indexed().at,
+                    message_id: indexed().message_id,
+                }),
+            },
         })
     }
     async fn indexed_message(
         &self,
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
-    ) -> Result<crate::domain::models::IndexedMessage, AgentMailboxError> {
-        self.record(format!("indexed {agent} {}", message.0));
+    ) -> Result<IndexedMessage, AgentMailboxError> {
+        self.record(format!("indexed read {agent} {}", message.0));
+        if message.0 == "m-1" {
+            return Ok(IndexedMessage {
+                text_body: Some("Hello Ada".to_owned()),
+                ..indexed()
+            });
+        }
         Err(AgentMailboxError::NotFound)
+    }
+    async fn refresh_index(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<IndexRefresh, AgentMailboxError> {
+        self.record(format!("refresh {agent}"));
+        self.refreshed.notify_one();
+        Err(AgentMailboxError::Unavailable)
     }
     async fn backfill(
         &self,
@@ -119,25 +172,6 @@ impl AgentMailboxUseCases for Recording {
     ) -> Result<Option<MailboxAddress>, AgentMailboxError> {
         self.record(format!("existing address {agent}"));
         Ok(None)
-    }
-    async fn existing_messages(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-        _: MessagePage,
-    ) -> Result<MessageList, AgentMailboxError> {
-        self.record(format!("existing list {agent}"));
-        Ok(MessageList {
-            messages: vec![],
-            next_cursor: None,
-        })
-    }
-    async fn existing_message(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-        message: &ProviderMessageId,
-    ) -> Result<MailMessage, AgentMailboxError> {
-        self.record(format!("existing read {agent} {}", message.0));
-        Err(AgentMailboxError::NotFound)
     }
     async fn send(
         &self,
@@ -389,27 +423,31 @@ async fn the_read_only_views_admit_only_internal_callers() {
     }
 }
 
+fn internal_get(path: String) -> Request<Body> {
+    Request::get(path)
+        .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+        .body(Body::empty())
+        .unwrap()
+}
+
+/// An empty index is an empty page, not an error, and listing it starts a
+/// refresh in the background, whose failure never reaches the read.
 #[tokio::test]
-async fn an_agent_without_a_mailbox_reads_as_a_null_address_and_an_empty_page() {
+async fn an_agent_without_mail_reads_as_a_null_address_and_an_empty_page_and_a_refresh_starts() {
     let service = Arc::new(Recording::default());
     let agent = urlencoding::encode(AGENT).into_owned();
-    let get = |path: String| {
-        Request::get(path)
-            .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
-            .body(Body::empty())
-            .unwrap()
-    };
 
     let mailbox = internal_router_for(service.clone())
-        .oneshot(get(format!("/user/{agent}")))
+        .oneshot(internal_get(format!("/user/{agent}")))
         .await
         .unwrap();
     let messages = internal_router_for(service.clone())
-        .oneshot(get(format!("/user/{agent}/messages?limit=5")))
+        .oneshot(internal_get(format!("/user/{agent}/messages?limit=5")))
         .await
         .unwrap();
+    service.refreshed.notified().await;
     let message = internal_router_for(service.clone())
-        .oneshot(get(format!("/user/{agent}/messages/m-1")))
+        .oneshot(internal_get(format!("/user/{agent}/messages/m-2")))
         .await
         .unwrap();
 
@@ -417,15 +455,84 @@ async fn an_agent_without_a_mailbox_reads_as_a_null_address_and_an_empty_page() 
     assert_eq!(mailbox.status(), StatusCode::OK);
     assert_eq!(json_body(mailbox).await["address"], serde_json::Value::Null);
     assert_eq!(messages.status(), StatusCode::OK);
-    assert_eq!(json_body(messages).await["messages"], serde_json::json!([]));
+    assert_eq!(
+        json_body(messages).await,
+        serde_json::json!({"messages": [], "nextCursor": null})
+    );
     assert_eq!(message.status(), StatusCode::NOT_FOUND);
     assert_eq!(json_body(message).await["code"], "not_found");
     assert_eq!(
         service.calls(),
         vec![
             format!("existing address {AGENT}"),
-            format!("existing list {AGENT}"),
-            format!("existing read {AGENT} m-1"),
+            format!("indexed list {AGENT} None"),
+            format!("refresh {AGENT}"),
+            format!("indexed read {AGENT} m-2"),
         ]
     );
+}
+
+/// The cursor goes out opaque and comes back as the same keyset position.
+#[tokio::test]
+async fn a_page_of_the_index_hands_back_its_cursor_and_a_message_its_body() {
+    let service = Arc::new(Recording::default());
+    let agent = urlencoding::encode(AGENT).into_owned();
+    let cursor = index_cursor_token(&IndexCursor {
+        at: indexed().at,
+        message_id: indexed().message_id,
+    });
+
+    let page = internal_router_for(service.clone())
+        .oneshot(internal_get(format!(
+            "/user/{agent}/messages?cursor={}",
+            urlencoding::encode(&cursor)
+        )))
+        .await
+        .unwrap();
+    let message = internal_router_for(service.clone())
+        .oneshot(internal_get(format!("/user/{agent}/messages/m-1")))
+        .await
+        .unwrap();
+
+    assert_eq!(page.status(), StatusCode::OK);
+    let page = json_body(page).await;
+    assert_eq!(page["nextCursor"], cursor);
+    assert_eq!(page["messages"][0]["messageId"], "m-1");
+    assert_eq!(page["messages"][0]["preview"], "Hello Ada");
+    assert_eq!(page["messages"][0]["textBody"], serde_json::Value::Null);
+    assert_eq!(message.status(), StatusCode::OK);
+    let message = json_body(message).await;
+    assert_eq!(message["textBody"], "Hello Ada");
+    assert_eq!(message["direction"], "inbound");
+    assert!(
+        service
+            .calls()
+            .contains(&format!("indexed list {AGENT} Some({cursor:?})"))
+    );
+}
+
+/// A cursor the index never made is refused before the index is read; an
+/// index that can't be read fails the request and starts no refresh.
+#[tokio::test]
+async fn a_bad_cursor_is_refused_and_an_unreadable_index_fails_the_read() {
+    let agent = urlencoding::encode(AGENT).into_owned();
+    let service = Arc::new(Recording::default());
+    let bad_cursor = internal_router_for(service.clone())
+        .oneshot(internal_get(format!("/user/{agent}/messages?cursor=next")))
+        .await
+        .unwrap();
+    assert_eq!(bad_cursor.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(json_body(bad_cursor).await["code"], "invalid");
+    assert!(service.calls().is_empty());
+
+    let down = Arc::new(Recording {
+        index_down: true,
+        ..Recording::default()
+    });
+    let failed = internal_router_for(down.clone())
+        .oneshot(internal_get(format!("/user/{agent}/messages")))
+        .await
+        .unwrap();
+    assert_eq!(failed.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(down.calls(), vec![format!("indexed list {AGENT} None")]);
 }

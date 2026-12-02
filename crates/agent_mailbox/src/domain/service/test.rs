@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Mutex;
 
 use chrono::{DateTime, Utc};
@@ -7,7 +7,9 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::models::{InjectionRisk, MessageDirection, ProviderMailboxId};
+use crate::domain::models::{
+    IndexRefreshClaim, InjectionRisk, MessageDirection, ProviderMailboxId,
+};
 
 /// A provider in memory: mailboxes by create key, addresses taken, and every
 /// call it got.
@@ -23,9 +25,12 @@ struct ProviderState {
     deleted: Vec<ProviderMailboxId>,
     sends: Vec<Uuid>,
     messages: Vec<MailMessage>,
+    /// Every page of messages asked for.
+    lists: usize,
     fail_delete: bool,
     fail_guardrail: bool,
-    fail_reads: bool,
+    /// The provider is down: lists and reads answer `Unavailable`.
+    unavailable: bool,
 }
 
 impl FakeProvider {
@@ -78,14 +83,25 @@ impl MailProvider for FakeProvider {
         Ok(())
     }
 
+    /// Pages by position; the cursor is where the next page starts.
     async fn list_messages(
         &self,
         _: &ProviderMailboxId,
-        _: &MessagePage,
+        page: &MessagePage,
     ) -> Result<MessageList, ProviderError> {
+        let mut state = self.lock();
+        state.lists += 1;
+        if state.unavailable {
+            return Err(ProviderError::Unavailable);
+        }
+        let start: usize = page
+            .cursor
+            .as_deref()
+            .map_or(0, |cursor| cursor.parse().unwrap());
+        let end = (start + usize::from(page.limit.unwrap_or(20))).min(state.messages.len());
         Ok(MessageList {
-            messages: self.lock().messages.clone(),
-            next_cursor: None,
+            messages: state.messages[start..end].to_vec(),
+            next_cursor: (end < state.messages.len()).then(|| end.to_string()),
         })
     }
 
@@ -94,7 +110,7 @@ impl MailProvider for FakeProvider {
         _: &ProviderMailboxId,
         message: &ProviderMessageId,
     ) -> Result<MailMessage, ProviderError> {
-        if self.lock().fail_reads {
+        if self.lock().unavailable {
             return Err(ProviderError::Unavailable);
         }
         self.lock()
@@ -144,10 +160,19 @@ struct RepositoryState {
     mailboxes: HashMap<String, AgentMailbox>,
     sends: HashMap<String, Vec<Uuid>>,
     indexed: Vec<(String, IndexedMessage)>,
+    /// When each agent's index refresh was last claimed.
+    refreshed_at: HashMap<String, DateTime<Utc>>,
+    walked: HashSet<String>,
+    fail_index_reads: bool,
 }
 
+/// The store is down.
+#[derive(Debug, thiserror::Error)]
+#[error("store down")]
+struct StoreDown;
+
 impl AgentMailboxRepository for FakeRepository {
-    type Err = std::convert::Infallible;
+    type Err = StoreDown;
 
     async fn reserve(
         &self,
@@ -258,6 +283,9 @@ impl AgentMailboxRepository for FakeRepository {
         limit: u8,
     ) -> Result<Vec<IndexedMessage>, Self::Err> {
         let state = self.state.lock().unwrap();
+        if state.fail_index_reads {
+            return Err(StoreDown);
+        }
         let mut messages: Vec<IndexedMessage> = state
             .indexed
             .iter()
@@ -277,14 +305,58 @@ impl AgentMailboxRepository for FakeRepository {
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
     ) -> Result<Option<IndexedMessage>, Self::Err> {
-        Ok(self
-            .state
-            .lock()
-            .unwrap()
+        let state = self.state.lock().unwrap();
+        if state.fail_index_reads {
+            return Err(StoreDown);
+        }
+        Ok(state
             .indexed
             .iter()
             .find(|(owner, indexed)| owner == agent.as_ref() && &indexed.message_id == message)
             .map(|(_, indexed)| indexed.clone()))
+    }
+
+    async fn claim_index_refresh(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        now: DateTime<Utc>,
+        every: chrono::Duration,
+    ) -> Result<Option<IndexRefreshClaim>, Self::Err> {
+        let mut state = self.state.lock().unwrap();
+        let provisioned = state
+            .mailboxes
+            .get(agent.as_ref())
+            .filter(|mailbox| mailbox.ready)
+            .and_then(|mailbox| mailbox.provider.clone());
+        let Some(provisioned) = provisioned else {
+            return Ok(None);
+        };
+        let due = state
+            .refreshed_at
+            .get(agent.as_ref())
+            .is_none_or(|last| *last <= now - every);
+        if !due {
+            return Ok(None);
+        }
+        state.refreshed_at.insert(agent.as_ref().to_owned(), now);
+        let depth = if state.walked.contains(agent.as_ref()) {
+            IndexRefreshDepth::Latest
+        } else {
+            IndexRefreshDepth::Walk
+        };
+        Ok(Some(IndexRefreshClaim {
+            mailbox: provisioned.id,
+            depth,
+        }))
+    }
+
+    async fn record_index_walked(&self, agent: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
+        self.state
+            .lock()
+            .unwrap()
+            .walked
+            .insert(agent.as_ref().to_owned());
+        Ok(())
     }
 
     async fn reserve_send(
@@ -527,25 +599,33 @@ async fn a_reply_to_a_message_from_another_mailbox_is_not_found() {
     assert!(service.provider.lock().sends.is_empty());
 }
 
-/// The team admins' read-only views never make a mailbox, and once the agent
-/// has one they see only what is in it.
+/// The team admins' read-only views never make a mailbox or ask the
+/// provider: an agent without one has no address, no mail, and nothing to
+/// refresh.
 #[tokio::test]
 async fn the_read_only_views_never_make_a_mailbox() {
     let service = service();
     let ada = user("macro|ada@agents.macro.invalid");
-    let message_id = ProviderMessageId("msg-1".to_owned());
 
     let address = service.existing_address(&ada).await.unwrap();
-    let page = service
-        .existing_messages(&ada, MessagePage::default())
-        .await
-        .unwrap();
-    let message = service.existing_message(&ada, &message_id).await;
+    let page = service.indexed_messages(&ada, None).await.unwrap();
+    let message = service
+        .indexed_message(&ada, &ProviderMessageId("msg-1".to_owned()))
+        .await;
+    let refresh = service.refresh_index(&ada).await.unwrap();
 
     assert_eq!(address, None);
-    assert!(page.messages.is_empty());
+    assert_eq!(
+        page,
+        IndexPage {
+            messages: vec![],
+            next: None
+        }
+    );
     assert!(matches!(message, Err(AgentMailboxError::NotFound)));
+    assert_eq!(refresh, IndexRefresh::NotDue);
     assert!(service.provider.lock().created.is_empty());
+    assert_eq!(service.provider.lock().lists, 0);
     assert!(
         service
             .repository
@@ -557,46 +637,136 @@ async fn the_read_only_views_never_make_a_mailbox() {
     );
 
     let made = service.address(&ada).await.unwrap();
-    service.provider.lock().messages.extend([
-        MailMessage {
-            id: message_id.clone(),
+    assert_eq!(service.existing_address(&ada).await.unwrap(), Some(made));
+}
+
+/// Mail in Ada's provider mailbox, newest first, `count` of it, received a
+/// minute apart.
+fn provider_mail(count: usize) -> Vec<MailMessage> {
+    let newest: DateTime<Utc> = "2026-12-01T12:00:00Z".parse().unwrap();
+    (0..count)
+        .map(|position| MailMessage {
+            id: ProviderMessageId(format!("old-{position:03}")),
             mailbox: ProviderMailboxId("inbox-ada-lovelace".to_owned()),
             thread_id: None,
             direction: MessageDirection::Inbound,
-            from: "x@example.com".to_owned(),
-            to: vec![],
+            from: "grace@example.com".to_owned(),
+            to: vec!["ada-lovelace@example.net".to_owned()],
             cc: vec![],
-            subject: "Hi".to_owned(),
-            text_body: Some("Hi".to_owned()),
-            created_at: None,
-        },
-        MailMessage {
-            id: ProviderMessageId("msg-2".to_owned()),
-            mailbox: ProviderMailboxId("inbox-someone-else".to_owned()),
-            thread_id: None,
-            direction: MessageDirection::Inbound,
-            from: "x@example.com".to_owned(),
-            to: vec![],
-            cc: vec![],
-            subject: "Not Ada's".to_owned(),
-            text_body: None,
-            created_at: None,
-        },
-    ]);
+            subject: format!("Note {position}"),
+            text_body: Some(format!("Body {position}")),
+            created_at: Some(newest - chrono::Duration::minutes(i64::try_from(position).unwrap())),
+            injection_risk: InjectionRisk::None,
+            headers: BTreeMap::new(),
+        })
+        .collect()
+}
 
-    assert_eq!(service.existing_address(&ada).await.unwrap(), Some(made));
-    let page = service
-        .existing_messages(&ada, MessagePage::default())
-        .await
-        .unwrap();
-    assert_eq!(page.messages.len(), 1);
-    assert_eq!(page.messages[0].id, message_id);
-    assert!(matches!(
-        service
-            .existing_message(&ada, &ProviderMessageId("msg-2".to_owned()))
-            .await,
-        Err(AgentMailboxError::NotFound)
-    ));
+/// Move the last refresh claim back by `by`, as if that much time passed.
+fn age_refresh(service: &Service, agent: &MacroUserIdStr<'_>, by: chrono::Duration) {
+    let mut state = service.repository.state.lock().unwrap();
+    let last = state.refreshed_at.get_mut(agent.as_ref()).unwrap();
+    *last -= by;
+}
+
+/// An empty index is an empty list, and the first refresh walks every page
+/// the provider lists into it; later ones read only the newest page, and
+/// none runs twice within the interval.
+#[tokio::test]
+async fn an_index_refresh_walks_the_mailbox_once_then_reads_the_newest_page_at_most_once_a_minute()
+{
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    service.provider.lock().messages = provider_mail(120);
+
+    let before = service.indexed_messages(&ada, None).await.unwrap();
+    let walk = service.refresh_index(&ada).await.unwrap();
+    let again = service.refresh_index(&ada).await.unwrap();
+    let after_walk = service.indexed_messages(&ada, None).await.unwrap();
+    age_refresh(&service, &ada, INDEX_REFRESH_EVERY);
+    let latest = service.refresh_index(&ada).await.unwrap();
+
+    assert!(before.messages.is_empty());
+    assert_eq!(
+        walk,
+        IndexRefresh::Refreshed {
+            depth: IndexRefreshDepth::Walk,
+            pages: 3,
+            message_count: 120,
+        }
+    );
+    assert_eq!(again, IndexRefresh::NotDue);
+    assert_eq!(after_walk.messages.len(), usize::from(MAX_PAGE_SIZE));
+    assert_eq!(after_walk.messages[0].message_id.0, "old-000");
+    assert_eq!(after_walk.messages[0].preview, "Body 0");
+    assert_eq!(
+        after_walk.next,
+        Some(IndexCursor {
+            at: after_walk.messages[49].at,
+            message_id: ProviderMessageId("old-049".to_owned()),
+        })
+    );
+    assert_eq!(
+        latest,
+        IndexRefresh::Refreshed {
+            depth: IndexRefreshDepth::Latest,
+            pages: 1,
+            message_count: 50,
+        }
+    );
+    // Three walk pages and one latest page; the refresh within the interval
+    // asked nothing.
+    assert_eq!(service.provider.lock().lists, 4);
+    assert_eq!(service.repository.state.lock().unwrap().indexed.len(), 120);
+}
+
+/// A failed refresh fails without retrying before the interval is up, so a
+/// provider outage is asked once a minute, and the walk runs again next time.
+#[tokio::test]
+async fn a_failed_refresh_waits_out_the_interval_and_walks_again() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    service.provider.lock().messages = provider_mail(3);
+    service.provider.lock().unavailable = true;
+
+    let failed = service.refresh_index(&ada).await;
+    let soon_after = service.refresh_index(&ada).await.unwrap();
+    service.provider.lock().unavailable = false;
+    age_refresh(&service, &ada, INDEX_REFRESH_EVERY);
+    let retried = service.refresh_index(&ada).await.unwrap();
+
+    assert!(matches!(failed, Err(AgentMailboxError::Unavailable)));
+    assert_eq!(soon_after, IndexRefresh::NotDue);
+    assert_eq!(
+        retried,
+        IndexRefresh::Refreshed {
+            depth: IndexRefreshDepth::Walk,
+            pages: 1,
+            message_count: 3,
+        }
+    );
+}
+
+/// The index is the only source of the team admins' mail: when it can't be
+/// read, the read fails, never falling back to the provider.
+#[tokio::test]
+async fn an_index_read_failure_fails_the_read() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    service.provider.lock().messages = provider_mail(1);
+    service.repository.state.lock().unwrap().fail_index_reads = true;
+
+    let page = service.indexed_messages(&ada, None).await;
+    let message = service
+        .indexed_message(&ada, &ProviderMessageId("old-000".to_owned()))
+        .await;
+
+    assert!(matches!(page, Err(AgentMailboxError::Internal(_))));
+    assert!(matches!(message, Err(AgentMailboxError::Internal(_))));
+    assert_eq!(service.provider.lock().lists, 0);
 }
 
 #[tokio::test]
@@ -819,7 +989,7 @@ async fn opening_a_body_less_message_while_the_provider_is_down_is_unavailable()
         )
         .await
         .unwrap();
-    service.provider.lock().fail_reads = true;
+    service.provider.lock().unavailable = true;
 
     let opened = service
         .indexed_message(&ada, &ProviderMessageId("old-1".to_owned()))

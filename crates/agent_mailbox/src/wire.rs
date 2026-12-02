@@ -1,10 +1,15 @@
 //! Request and response bodies of the agent mailbox routes.
 
+#[cfg(test)]
+mod test;
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::domain::models::{AgentMailboxError, VendorMode};
+use crate::domain::models::{
+    AgentMailboxError, IndexCursor, IndexPage, IndexedMessage, ProviderMessageId, VendorMode,
+};
 use crate::domain::service::MailboxAddress;
 
 /// Shown with every mailbox a fake provider serves, so nobody mistakes it for real mail.
@@ -146,4 +151,49 @@ pub struct ReplyAgentMessageRequest {
     pub idempotency_key: Uuid,
     /// Plain-text body.
     pub text_body: String,
+}
+
+/// A page of the agent's mail from the index, for team_agents' read-only
+/// view: newest first, without bodies.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct IndexedMessageList {
+    /// Newest first.
+    pub messages: Vec<IndexedMessage>,
+    /// Pass as `cursor` for the next page; null on the last.
+    pub next_cursor: Option<String>,
+}
+
+impl From<IndexPage> for IndexedMessageList {
+    fn from(page: IndexPage) -> Self {
+        Self {
+            messages: page.messages,
+            next_cursor: page.next.as_ref().map(index_cursor_token),
+        }
+    }
+}
+
+/// A cursor that is not one [`index_cursor_token`] made.
+#[derive(Debug, thiserror::Error)]
+#[error("invalid cursor")]
+pub struct InvalidIndexCursor;
+
+/// An index cursor as an opaque string: the last message's time in
+/// microseconds (what Postgres keeps), a dot, and its id.
+#[must_use]
+pub fn index_cursor_token(cursor: &IndexCursor) -> String {
+    format!("{}.{}", cursor.at.timestamp_micros(), cursor.message_id.0)
+}
+
+/// The cursor an [`index_cursor_token`] names.
+pub fn parse_index_cursor(token: &str) -> Result<IndexCursor, InvalidIndexCursor> {
+    let (micros, message_id) = token.split_once('.').ok_or(InvalidIndexCursor)?;
+    let at = micros
+        .parse::<i64>()
+        .ok()
+        .and_then(DateTime::from_timestamp_micros)
+        .ok_or(InvalidIndexCursor)?;
+    let message_id = ProviderMessageId::parse(message_id).map_err(|_| InvalidIndexCursor)?;
+    Ok(IndexCursor { at, message_id })
 }

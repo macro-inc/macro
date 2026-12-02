@@ -56,10 +56,16 @@ port. Design: `docs/design/agent-mailboxes.md`.
   team admins' read-only view through team_agents: the internal `GET` routes
   keyed by user id (`/internal/agent-mailboxes/user/{user_id}`, `/messages`,
   `/messages/{id}`) serve only that, after team_agents checks the caller is
-  an admin of the agent's team, and they never make a mailbox
-  (`existing_*` reads). The service checks the mailbox the provider reports
-  for every message it returns, since the one server key could read any
-  mailbox.
+  an admin of the agent's team, and they never make a mailbox. Their mail
+  comes from the index only (`indexed_messages`, `indexed_message`; a failed
+  index read fails the request, never falls back to the provider). Listing
+  spawns `refresh_index` in a trace linked to the request: it claims the
+  agent's refresh in `agent_mailboxes.index_refreshed_at` (one conditional
+  update, so at most once a minute across replicas, failures included),
+  walks every provider page until `index_walked` is set, then reads only
+  the newest page, and backfills what it lists. The service checks the
+  mailbox the provider reports for every message it returns, since the one
+  server key could read any mailbox.
 - Every create attempt uses the row's `create_key` as the provider idempotency
   key and records the provider mailbox as soon as it exists. A release deletes
   the row only as it read it (`delete_unchanged`) and goes round again if a
