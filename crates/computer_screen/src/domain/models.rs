@@ -376,7 +376,7 @@ pub enum Release {
 }
 
 /// How a drive ended, as its audit row says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::AsRefStr)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::AsRefStr, strum::EnumString)]
 #[strum(serialize_all = "camelCase")]
 pub enum DriveEnd {
     /// The driver handed back.
@@ -385,6 +385,10 @@ pub enum DriveEnd {
     Lapsed,
     /// The agent couldn't be told, so the take-over was refused.
     Refused,
+    /// The agent couldn't be kept frozen mid-drive. Only drives from before
+    /// a take-over stopped freezing the agent end so; nothing writes it now,
+    /// and it goes with the `thaw_*` columns in a later cleanup migration.
+    Unpaused,
 }
 
 impl From<&Release> for DriveEnd {
