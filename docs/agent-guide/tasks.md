@@ -1375,10 +1375,9 @@ the toast says the task was not created, and the universal input sends its next
 attempt under a new id. A send that reaches the server while an earlier send of
 the same create is still running is answered `CREATE_IN_PROGRESS`; the queue
 sends it again under the same id for about 15 s, keeping the task on screen, and
-only then reports the failure. Offline, a create waits in the mutation queue and finishes when the
-queue sends it. A
-submission still in flight cannot be recovered or submitted again. Recovered
-drafts create one task at a time.
+only then reports the failure. Offline, a create waits in the mutation queue and
+finishes when the queue sends it. A submission still in flight cannot be recovered
+or submitted again. Recovered drafts create one task at a time.
 
 **Create More** keeps newer input separate from its pending submission. A late
 success removes only the confirmed submission; failure leaves it recoverable
