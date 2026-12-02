@@ -367,9 +367,7 @@ async fn an_invalid_purchase_key_is_a_bad_request_with_a_message() {
     let request = Request::post("/")
         .header(header::AUTHORIZATION, "Bearer valid")
         .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            r#"{"purchaseKey": "has space", "name": "Ada", "size": "standard"}"#,
-        ))
+        .body(Body::from(r#"{"purchaseKey": "has space", "name": "Ada"}"#))
         .unwrap();
 
     let response = router(service.clone()).oneshot(request).await.unwrap();

@@ -151,10 +151,8 @@ attempt, so a busy database never fails a computer or abandons a removal.
   and a data disk of the rest (`image::data_disk_gib`; see the table above);
   drift checks compare the root disk only.
   Subscription reconcile matches computer ids, never prices.
-  `ComputerStatus` exposes `vcpus`, `memoryGib`, `diskGib`, `catalogEntry`,
-  and, for clients built before there was one computer, a deprecated `size`
-  (the catalog entry's label). Read the offer without billing through
-  `ComputerService::offer()`.
+  `ComputerStatus` exposes `vcpus`, `memoryGib`, `diskGib`, `catalogEntry`.
+  Read the offer without billing through `ComputerService::offer()`.
   The schema is one migration (`*_macro_computers.sql`, plus the concurrent
   harness index); a row with both or neither of a price and a comp reason is
   quarantined.
@@ -200,9 +198,7 @@ attempt, so a busy database never fails a computer or abandons a removal.
   `GET /team/computers/offer`, computed from `ComputerRepo::allocation`,
   reports `soldOut` while no host can sell one; a purchase no host can fit
   returns `ComputerError::SoldOut` (409, "No capacity for a computer right
-  now") before billing. The deprecated `GET /team/computers/offers` answers
-  the same offer as a one-element list with `size: "standard"`, for clients
-  built before there was one computer. `GET /team/computers/purchase-offer`
+  now") before billing. `GET /team/computers/purchase-offer`
   is the offer for the buy dialog (admins only: it names the card), with
   `dueToday` (the prorated rest of the period a purchase invoices, less the
   customer's credit balance; 0 when comped), plus `renewsAt` and the `card`
@@ -369,8 +365,7 @@ attempt, so a busy database never fails a computer or abandons a removal.
   returns `Result<Option<String>, Self::Err>`; inject it with `with_comp_policy`.
   authentication_service wires `MacroStaffCompPolicy`. Team purchase calls
   `purchase_for_team(PurchaseRequest)` and overwrites billing from policy; its
-  JSON body only accepts `purchaseKey` and `name`, and a deprecated `size`
-  that is ignored (clients built before there was one computer send it). Offers also use
+  JSON body only accepts `purchaseKey` and `name`. Offers also use
   policy. Computers are for paying teams:
   `Billing::require_paid_plan` refuses a trialing subscription with
   `BillingError::TeamOnTrial` (403, body `code: "team_on_trial"`) before a

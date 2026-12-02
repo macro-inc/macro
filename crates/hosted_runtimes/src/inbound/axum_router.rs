@@ -79,8 +79,6 @@ impl<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>
 }
 
 /// Team routes, to merge at the service root.
-// Serves the deprecated `/team/computers/offers` until old clients are gone.
-#[allow(deprecated)]
 pub fn team_router<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy, S>(
     state: ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
 ) -> Router<S>
@@ -103,10 +101,6 @@ where
         .route(
             "/team/computers/offer",
             get(offer::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
-        )
-        .route(
-            "/team/computers/offers",
-            get(legacy_offers::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
         )
         .route(
             "/team/computers/usage",
@@ -258,54 +252,6 @@ pub async fn offer<
     ))
 }
 
-/// [`ComputerOffer`] as a list of sizes, for clients built before there was
-/// one computer: they pick the `standard` size, which is ignored.
-#[derive(Debug, Serialize, utoipa::ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct LegacySizeOffer {
-    /// Always `standard`.
-    #[schema(value_type = String)]
-    pub size: &'static str,
-    /// The computer, its price and availability.
-    #[serde(flatten)]
-    pub offer: ComputerOffer,
-}
-
-/// Deprecated: `/team/computers/offer` as a one-size list, for clients built
-/// before there was one computer. Removed once none call it.
-#[utoipa::path(
-    get,
-    path = "/team/computers/offers",
-    operation_id = "list_team_computer_offers",
-    responses((status = 200, body = Vec<LegacySizeOffer>), (status = 503, body = ErrorResponse)),
-)]
-#[deprecated(note = "use /team/computers/offer")]
-#[tracing::instrument(skip_all, err)]
-pub async fn legacy_offers<
-    Repo: ComputerRepo,
-    Bill: Billing,
-    Time: Clock,
-    EntityAccess: EntityAccessService,
-    Auth: MacroAuthorizationService,
-    Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
->(
-    access: MacroUserTeamExtractorV2<MemberTeamRole, EntityAccess, Auth>,
-    State(state): State<
-        ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
-    >,
-) -> Result<Json<Vec<LegacySizeOffer>>, ComputersHttpError> {
-    let receipt = &access.entity_access_receipt;
-    let offer = state
-        .service
-        .offer_for(team_id(receipt)?, user_id(receipt)?)
-        .await?;
-    Ok(Json(vec![LegacySizeOffer {
-        size: "standard",
-        offer,
-    }]))
-}
-
 /// The computer with its price and availability, what buying it charges
 /// today, the renewal date and the card charged: what the buy dialog shows.
 /// For the team's owner and admins, who may buy: it names the team's card.
@@ -391,11 +337,6 @@ pub struct PurchaseBody {
     /// when the purchase is retried, so a retry never charges twice.
     #[schema(value_type = String)]
     pub purchase_key: PurchaseKey,
-    /// Deprecated and ignored: every computer is the same. Accepted so
-    /// clients built before there was one computer can still buy one.
-    #[serde(default)]
-    #[schema(value_type = Option<String>, deprecated)]
-    pub size: Option<serde::de::IgnoredAny>,
     /// Display name.
     pub name: Option<String>,
 }

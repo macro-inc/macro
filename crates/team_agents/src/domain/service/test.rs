@@ -34,7 +34,6 @@ fn request() -> CreateTeamAgent {
         name: "  Sam Rivera ".to_owned(),
         job_description: "Runs vendor relations.".to_owned(),
         personality: "Dry, direct, kind.".to_owned(),
-        size: None,
         avatar_url: None,
         voice: None,
     }
