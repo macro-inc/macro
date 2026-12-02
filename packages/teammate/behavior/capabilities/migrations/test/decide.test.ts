@@ -7,9 +7,9 @@ import { readFile } from 'node:fs/promises';
 import { join as joinPath } from 'node:path';
 import { passthrough } from '../../../agent/claude.ts';
 import { disk, shell } from '../../../context/index.ts';
-import { runnerFlags } from '../context.ts';
 import { join } from '../../../context/test/fakes.ts';
 import { type Sandbox, sandbox } from '../../heartbeat/test/sandbox.ts';
+import { runnerFlags } from '../context.ts';
 import {
   applyMigration,
   declineMigration,

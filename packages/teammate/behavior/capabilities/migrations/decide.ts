@@ -11,8 +11,9 @@
  * is written into the manifest and committed after it; then main is pulled
  * and pushed.
  */
-import { isoText } from '@macro-inc/muppet/utilities/time';
+
 import type { Clock } from '@macro-inc/muppet/utilities/time';
+import { isoText } from '@macro-inc/muppet/utilities/time';
 import type { Disk } from '../../context/disk.ts';
 import type { Ran } from '../../context/shell.ts';
 import {
