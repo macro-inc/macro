@@ -15,6 +15,7 @@ use crate::domain::{
     },
     models::{Actor, ItemId, TeamId},
 };
+use agent_wake::WAKE_HEADER;
 use axum::{
     Json, Router,
     body::Bytes,
@@ -33,8 +34,6 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::sync::Arc;
 use uuid::Uuid;
 
-/// Untrusted wake correlation header.
-pub const WAKE_HEADER: &str = "x-macro-agent-session-id";
 /// Untrusted run correlation header, read only by the credential fetch.
 pub const RUN_HEADER: &str = "x-macro-agent-run-id";
 /// Marks a credential fetch as the runtime's own. The runtime's script relay

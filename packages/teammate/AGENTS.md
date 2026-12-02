@@ -29,8 +29,13 @@ version it was made for. The repository's `cli.ts` imports this package's.
 
 Prompt prose is a `.md` file beside the code that fills it in (`fill` from
 `behavior/prompt/fill.ts`: `{{name}}` placeholders; a missing or unused value
-throws). The charter is `behavior/prompt/charter.ts`: product sections around
-the repository's `AGENT.md`. Change wording in the file, never in a TypeScript
+throws). The charter is `behavior/prompt/charter.ts`, in layers:
+`charter({ principles, standing })` gives the packaged base under "From Macro,
+who made you" (ending with `charter/base-wins.md`), then the repository's
+`PRINCIPLES.md`, then its `AGENT.md` under "From your owner".
+`charter/mention-tags.md` is a copy of `crates/prompt/src/mention_tags.md`,
+since the runtime ships this package alone; `prompt/test/mention-tags.test.ts`
+holds them equal, so change both together. Change wording in the file, never in a TypeScript
 string; `behavior/prompt/test/prompts.test.ts` snapshots every prompt, so a
 wording change is reviewed as its snapshot diff (`bun test --update-snapshots`).
 

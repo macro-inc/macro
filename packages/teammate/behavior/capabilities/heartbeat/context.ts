@@ -43,9 +43,9 @@ const libc = 'libc.so.6';
 const scratchPrefix = 'agent-heartbeat-';
 
 /**
- * flock(2): commits come from the running agent, from `bin/agent commit`,
- * and from a Claude Code hook, so the lock has to hold across processes, and
- * a holder that crashes must not leave it taken.
+ * flock(2): commits come from the library's committer in the running
+ * agent and from the agent's own git calls and landings in its scripts, so
+ * the lock has to hold across processes, and a holder that crashes must not leave it taken.
  */
 const flockLock = (sleep: (milliseconds: number) => Promise<void>): Lock => {
   let flock: ((descriptor: number, operation: number) => number) | undefined;

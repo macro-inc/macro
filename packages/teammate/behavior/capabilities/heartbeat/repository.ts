@@ -9,6 +9,7 @@
  * the owner pushes takes effect at the next restart, like a landing's.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
+import type { Trace } from '../../agent/trace.ts';
 import type { Ran } from '../../context/shell.ts';
 
 /** Runs git in the repository, as the agent. */
@@ -43,6 +44,8 @@ export type Repository = {
   readonly hold: (waitMs: number) => Promise<Held | undefined>;
   readonly clock: Pick<Clock, 'now' | 'sleep'>;
   readonly log: (line: string) => Promise<void>;
+  /** The agent's spans: each library commit and each sync is one. */
+  readonly trace: Trace;
 };
 
 /** The remote's main as the last pull or push saw it. */

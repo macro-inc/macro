@@ -60,6 +60,8 @@ const mocks = vi.hoisted(() => ({
   fetchNextPage: vi.fn(),
   items: (() => []) as Accessor<QuickAccessItem[]>,
   loadingEntities: (() => false) as Accessor<boolean>,
+  // The cache still answering after some rows listed; follows loading unless set.
+  settling: undefined as Accessor<boolean> | undefined,
   refreshError: (() => false) as Accessor<boolean>,
   fullTextError: (() => undefined) as Accessor<Error | undefined>,
   // The name results' query, as their own computations read it.
@@ -225,7 +227,7 @@ vi.mock('../queries/entity-search', () => ({
       rankItems: (items: QuickAccessItem[]) => items,
       isLoadingEntities: () => mocks.loadingEntities(),
       isSearchingEntities: () => false,
-      isSettling: () => mocks.loadingEntities(),
+      isSettling: () => mocks.settling?.() ?? mocks.loadingEntities(),
       hasError: () => mocks.refreshError(),
       hasAuthoritativeError: () => false,
       pagination: {
@@ -331,6 +333,7 @@ beforeEach(() => {
   mocks.loadingMore = false;
   mocks.items = () => [];
   mocks.loadingEntities = () => false;
+  mocks.settling = undefined;
   mocks.refreshError = () => false;
   mocks.fullTextError = () => undefined;
   mocks.fullTextWaits = () => undefined;
@@ -1481,6 +1484,73 @@ it('restores its own session over what the opener picked', () => {
   ));
   expect(SearchState.query()).toBe('teo');
   expect(SearchState.session().bindings()).toEqual([]);
+});
+
+it('lists only documents among the names for type:doc, as the Search view does', () => {
+  const [items, setItems] = createSignal<QuickAccessItem[]>([]);
+  mocks.items = items;
+  render(() => <MobileSearchResults />);
+  SearchState.setQuery('type:doc birds');
+  const row = (
+    id: string,
+    bucket: QuickAccessItem['bucket'],
+    type: string,
+    name: string
+  ) =>
+    ({
+      id,
+      kind: 'entity',
+      bucket,
+      data: { id, type, name, ownerId: 'owner' },
+      searchText: name,
+      sortTimestamp: 0,
+      timestamps: {},
+    }) as QuickAccessItem;
+  setItems([
+    row('doc-1', 'document', 'document', 'Birds notes'),
+    row('folder-1', 'project', 'project', 'Birds folder'),
+    row('database-1', 'database', 'database', 'Birds table'),
+    row('form-1', 'form', 'form', 'Birds survey'),
+  ]);
+  expect(mocks.entitySearch.at(-1)).toEqual({
+    query: 'birds',
+    category: 'documents',
+  });
+  expect(screen.getByRole('button', { name: 'Birds notes' })).toBeTruthy();
+  // The Documents category lists folders, databases and forms; `type:doc`
+  // leaves them out.
+  for (const name of ['Birds folder', 'Birds table', 'Birds survey']) {
+    expect(screen.queryByRole('button', { name }), name).toBeNull();
+  }
+});
+
+it('says Loading, not No results, while only rows type:doc leaves out have loaded', () => {
+  const [items, setItems] = createSignal<QuickAccessItem[]>([]);
+  const [settling, setSettling] = createSignal(true);
+  mocks.items = items;
+  mocks.settling = settling;
+  render(() => <MobileSearchResults />);
+  SearchState.setQuery('type:doc birds');
+  setItems([
+    {
+      id: 'folder-1',
+      kind: 'entity',
+      bucket: 'project',
+      data: {
+        id: 'folder-1',
+        type: 'project',
+        name: 'Birds folder',
+        ownerId: 'owner',
+      },
+      searchText: 'Birds folder',
+      sortTimestamp: 0,
+      timestamps: {},
+    } as QuickAccessItem,
+  ]);
+  expect(screen.getByText('Loading…')).toBeTruthy();
+  expect(screen.queryByText('No results')).toBeNull();
+  setSettling(false);
+  expect(screen.getByText('No results')).toBeTruthy();
 });
 
 it('searches Channels for a name written as #name', () => {
