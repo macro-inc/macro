@@ -23,6 +23,8 @@ fn ada() -> MacroUserIdStr<'static> {
 struct FakeProvider {
     messages: Mutex<HashMap<String, MailMessage>>,
     unavailable: Mutex<bool>,
+    /// Every mailbox a read went to.
+    reads: Mutex<Vec<ProviderMailboxId>>,
 }
 
 impl MailProvider for FakeProvider {
@@ -52,9 +54,10 @@ impl MailProvider for FakeProvider {
 
     async fn read_message(
         &self,
-        _: &ProviderMailboxId,
+        mailbox: &ProviderMailboxId,
         message: &ProviderMessageId,
     ) -> Result<MailMessage, ProviderError> {
+        self.reads.lock().unwrap().push(mailbox.clone());
         if *self.unavailable.lock().unwrap() {
             return Err(ProviderError::Unavailable);
         }
@@ -364,6 +367,15 @@ async fn a_delivery_for_nothing_real_wakes_nobody() {
     );
     assert!(arrivals.outbox.recorded.lock().unwrap().is_empty());
     assert!(calls.log.lock().unwrap().is_empty());
+    assert!(
+        !arrivals
+            .provider
+            .reads
+            .lock()
+            .unwrap()
+            .contains(&ProviderMailboxId("inbox-nobody".to_owned())),
+        "a mailbox this environment does not have is never read"
+    );
 }
 
 #[tokio::test]

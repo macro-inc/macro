@@ -975,6 +975,7 @@ dependencies = [
  "macro_user_id",
  "model_user",
  "opentelemetry",
+ "opentelemetry_sdk",
  "reqwest 0.13.4",
  "rootcause",
  "serde",

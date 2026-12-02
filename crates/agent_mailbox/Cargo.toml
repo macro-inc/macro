@@ -54,7 +54,7 @@ macro_event_broker = { path = "../macro_event_broker", optional = true }
 macro_service_urls = { path = "../macro_service_urls", optional = true }
 macro_tower_layers = { path = "../macro_tower_layers", optional = true }
 macro_user_id = { path = "../macro_user_id" }
-opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry = { workspace = true, features = ["metrics", "trace"] }
 reqwest = { workspace = true, optional = true }
 rootcause = { workspace = true }
 serde = { workspace = true, optional = true }
@@ -80,6 +80,7 @@ macro_authorization = { path = "../macro_authorization", default-features = fals
 reqwest = { workspace = true, features = ["json"] }
 macro_db_migrator = { path = "../macro_db_migrator" }
 model_user = { path = "../model_user" }
+opentelemetry_sdk = { workspace = true, features = ["metrics", "testing"] }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

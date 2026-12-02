@@ -18,10 +18,14 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use hmac::{Hmac, Mac};
+use opentelemetry::KeyValue;
+use opentelemetry::metrics::{Counter, Meter};
 use sha2::Sha256;
 
 use crate::domain::arrivals::MailArrivalUseCases;
-use crate::domain::models::{AgentMailboxError, MailNotice, ProviderMailboxId, ProviderMessageId};
+use crate::domain::models::{
+    AgentMailboxError, Arrival, MailNotice, ProviderMailboxId, ProviderMessageId,
+};
 
 /// Where email_service serves the webhook, below its `/email` routes; the
 /// public URL is `EmailServiceUrl` followed by this path.
@@ -36,6 +40,46 @@ pub const REPLAY_WINDOW_SECONDS: i64 = 300;
 
 /// The event this route acts on; every other one is acknowledged and dropped.
 const MESSAGE_RECEIVED: &str = "message.received";
+
+/// The meter the webhook counts on.
+const METER_NAME: &str = "agent_mailbox";
+
+/// Counter of webhook deliveries, by `outcome` ([`Delivery`]).
+pub const DELIVERIES: &str = "agent_mailbox.webhook.deliveries";
+
+/// How one delivery ended, as [`DELIVERIES`] counts it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    /// Refused: unsigned, badly signed or stale (`401`).
+    Refused,
+    /// Signed, but not JSON (`400`).
+    Malformed,
+    /// Another event than `message.received`, acknowledged (`204`).
+    OtherEvent,
+    /// Handled by the arrivals use case (`204`), by how it ended.
+    Arrived(Arrival),
+    /// The provider could not be read; it redelivers (`503`).
+    Unavailable,
+    /// Macro failed (`500`).
+    Failed,
+}
+
+impl Delivery {
+    /// The counted outcome: an arrival by its own name.
+    fn outcome(self) -> &'static str {
+        match self {
+            Self::Arrived(Arrival::Recorded(_)) => "recorded",
+            Self::Arrived(Arrival::Duplicate) => "duplicate",
+            Self::Arrived(Arrival::UnknownMailbox) => "unknown_mailbox",
+            Self::Arrived(Arrival::Ignored) => "ignored",
+            Self::Refused => "refused",
+            Self::Malformed => "malformed",
+            Self::OtherEvent => "other_event",
+            Self::Unavailable => "unavailable",
+            Self::Failed => "failed",
+        }
+    }
+}
 
 /// The webhook's signing secret. Redacts `Debug`.
 #[derive(Clone)]
@@ -57,10 +101,29 @@ impl std::fmt::Debug for WebhookSecret {
 
 /// Router state.
 pub struct WebhookState<Arrivals> {
-    /// The arrivals use cases.
-    pub arrivals: Arc<Arrivals>,
-    /// The signing secret.
-    pub secret: WebhookSecret,
+    arrivals: Arc<Arrivals>,
+    secret: WebhookSecret,
+    deliveries: Counter<u64>,
+}
+
+impl<Arrivals> WebhookState<Arrivals> {
+    /// The arrivals use cases and the signing secret, counting deliveries
+    /// ([`DELIVERIES`]) on the global meter provider.
+    pub fn new(arrivals: Arc<Arrivals>, secret: WebhookSecret) -> Self {
+        Self::with_meter(arrivals, secret, &opentelemetry::global::meter(METER_NAME))
+    }
+
+    /// Like [`Self::new`], counting deliveries on `meter`.
+    pub fn with_meter(arrivals: Arc<Arrivals>, secret: WebhookSecret, meter: &Meter) -> Self {
+        Self {
+            arrivals,
+            secret,
+            deliveries: meter
+                .u64_counter(DELIVERIES)
+                .with_description("Mail provider webhook deliveries, by outcome")
+                .build(),
+        }
+    }
 }
 
 impl<Arrivals> Clone for WebhookState<Arrivals> {
@@ -68,6 +131,7 @@ impl<Arrivals> Clone for WebhookState<Arrivals> {
         Self {
             arrivals: self.arrivals.clone(),
             secret: self.secret.clone(),
+            deliveries: self.deliveries.clone(),
         }
     }
 }
@@ -150,35 +214,67 @@ where
 /// One delivery. `204` once handled (recorded, a duplicate, an unknown
 /// mailbox, another event), `401` when refused, `503` when the provider
 /// can't be read so it redelivers later, `500` when Macro failed.
-#[tracing::instrument(name = "agent_mailbox.webhook", skip_all, fields(refusal))]
+///
+/// The provider account and its account-wide webhook are shared by every
+/// environment, so each one is told of every environment's mail. A mailbox
+/// this environment does not have is acknowledged (`204`, so it never counts
+/// toward the provider turning the webhook off) and dropped before anything
+/// reads it, with a debug log and the `unknown_mailbox` count.
+#[tracing::instrument(name = "agent_mailbox.webhook", skip_all, fields(outcome))]
 async fn receive<Arrivals: MailArrivalUseCases>(
     State(state): State<WebhookState<Arrivals>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> StatusCode {
-    if let Err(refusal) = verify(&state.secret, &headers, &body, Utc::now()) {
-        tracing::Span::current().record("refusal", tracing::field::debug(&refusal));
-        tracing::warn!(refusal = ?refusal, "refused a mail provider webhook delivery");
-        return StatusCode::UNAUTHORIZED;
+    let delivery = deliver(&state, &headers, &body).await;
+    tracing::Span::current().record("outcome", delivery.outcome());
+    state
+        .deliveries
+        .add(1, &[KeyValue::new("outcome", delivery.outcome())]);
+    match delivery {
+        Delivery::Refused => StatusCode::UNAUTHORIZED,
+        Delivery::Malformed => StatusCode::BAD_REQUEST,
+        Delivery::OtherEvent | Delivery::Arrived(_) => StatusCode::NO_CONTENT,
+        Delivery::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+        Delivery::Failed => StatusCode::INTERNAL_SERVER_ERROR,
     }
-    let Ok(body) = serde_json::from_slice::<serde_json::Value>(&body) else {
-        return StatusCode::BAD_REQUEST;
+}
+
+async fn deliver<Arrivals: MailArrivalUseCases>(
+    state: &WebhookState<Arrivals>,
+    headers: &HeaderMap,
+    body: &[u8],
+) -> Delivery {
+    if let Err(refusal) = verify(&state.secret, headers, body, Utc::now()) {
+        tracing::warn!(refusal = ?refusal, "refused a mail provider webhook delivery");
+        return Delivery::Refused;
+    }
+    let Ok(body) = serde_json::from_slice::<serde_json::Value>(body) else {
+        return Delivery::Malformed;
     };
     let Some(notice) = notice(&body) else {
-        return StatusCode::NO_CONTENT;
+        return Delivery::OtherEvent;
     };
+    let mailbox = notice.mailbox.clone();
 
     match state
         .arrivals
         .mail_arrived(notice, crate::trace_context::current())
         .await
     {
-        Ok(_) => StatusCode::NO_CONTENT,
-        Err(AgentMailboxError::Unavailable) => StatusCode::SERVICE_UNAVAILABLE,
+        Ok(Arrival::UnknownMailbox) => {
+            tracing::debug!(
+                provider.mailbox_id = %mailbox.0,
+                "ignored mail for a mailbox this environment does not have"
+            );
+            Delivery::Arrived(Arrival::UnknownMailbox)
+        }
+        Ok(arrival) => Delivery::Arrived(arrival),
+        Err(AgentMailboxError::Unavailable) => Delivery::Unavailable,
         Err(error) => {
             // Display only: a database error's detail can name the agent.
             tracing::error!(error = %error, "could not record received mail");
-            StatusCode::INTERNAL_SERVER_ERROR
+            Delivery::Failed
         }
     }
 }

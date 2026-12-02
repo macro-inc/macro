@@ -275,9 +275,9 @@ impl ApiContext {
     ) -> agent_mailbox::inbound::webhook::WebhookState<
         crate::composition::agent_mailboxes::MailArrivalsSvc,
     > {
-        agent_mailbox::inbound::webhook::WebhookState {
-            arrivals: self.agent_mail_arrivals.clone(),
-            secret: self.deadsimple_webhook_secret.clone(),
-        }
+        agent_mailbox::inbound::webhook::WebhookState::new(
+            self.agent_mail_arrivals.clone(),
+            self.deadsimple_webhook_secret.clone(),
+        )
     }
 }

@@ -2,6 +2,9 @@ use std::sync::Mutex;
 
 use axum::body::Body;
 use axum::http::{HeaderValue, Request};
+use opentelemetry::metrics::MeterProvider as _;
+use opentelemetry_sdk::metrics::data::{AggregatedMetrics, MetricData};
+use opentelemetry_sdk::metrics::{InMemoryMetricExporter, SdkMeterProvider};
 use tower::ServiceExt;
 
 use super::*;
@@ -150,9 +153,20 @@ fn a_notice_is_read_from_either_documented_shape_and_only_for_received_mail() {
     assert_eq!(notice(&path_like), None);
 }
 
-/// Records each notice it is handed.
-#[derive(Default)]
-struct Recording(Mutex<Vec<MailNotice>>);
+/// Records each notice it is handed and answers with `answer`.
+struct Recording {
+    notices: Mutex<Vec<MailNotice>>,
+    answer: Arrival,
+}
+
+impl Recording {
+    fn answering(answer: Arrival) -> Self {
+        Self {
+            notices: Mutex::new(Vec::new()),
+            answer,
+        }
+    }
+}
 
 impl MailArrivalUseCases for Recording {
     async fn mail_arrived(
@@ -160,9 +174,53 @@ impl MailArrivalUseCases for Recording {
         notice: MailNotice,
         _: Option<String>,
     ) -> Result<Arrival, AgentMailboxError> {
-        self.0.lock().unwrap().push(notice);
-        Ok(Arrival::Recorded(Disposition::Wake))
+        self.notices.lock().unwrap().push(notice);
+        Ok(self.answer)
     }
+}
+
+/// A meter provider whose exports `delivery_counts` reads back.
+fn recording_meter() -> (SdkMeterProvider, InMemoryMetricExporter) {
+    let exporter = InMemoryMetricExporter::default();
+    let provider = SdkMeterProvider::builder()
+        .with_periodic_exporter(exporter.clone())
+        .build();
+    (provider, exporter)
+}
+
+/// The [`DELIVERIES`] points last exported, as sorted `(outcome, count)`.
+fn delivery_counts(
+    provider: &SdkMeterProvider,
+    exporter: &InMemoryMetricExporter,
+) -> Vec<(String, u64)> {
+    provider.force_flush().unwrap();
+    let exported = exporter.get_finished_metrics().unwrap();
+    let Some(metric) = exported
+        .iter()
+        .rev()
+        .flat_map(|resource| resource.scope_metrics())
+        .flat_map(|scope| scope.metrics())
+        .find(|metric| metric.name() == DELIVERIES)
+    else {
+        return Vec::new();
+    };
+    let AggregatedMetrics::U64(MetricData::Sum(sum)) = metric.data() else {
+        panic!("a u64 counter; got {:?}", metric.data());
+    };
+    let mut rows: Vec<_> = sum
+        .data_points()
+        .map(|point| {
+            let outcome = point
+                .attributes()
+                .find(|attribute| attribute.key.as_str() == "outcome")
+                .unwrap()
+                .value
+                .to_string();
+            (outcome, point.value())
+        })
+        .collect();
+    rows.sort();
+    rows
 }
 
 fn delivery(signature: &str) -> Request<Body> {
@@ -182,11 +240,13 @@ fn delivery(signature: &str) -> Request<Body> {
 
 #[tokio::test]
 async fn the_route_hands_on_only_signed_deliveries() {
-    let arrivals = Arc::new(Recording::default());
-    let router: Router = webhook_router(WebhookState {
-        arrivals: arrivals.clone(),
-        secret: WebhookSecret::new(SECRET.to_owned()),
-    });
+    let arrivals = Arc::new(Recording::answering(Arrival::Recorded(Disposition::Wake)));
+    let (provider, exporter) = recording_meter();
+    let router: Router = webhook_router(WebhookState::with_meter(
+        arrivals.clone(),
+        WebhookSecret::new(SECRET.to_owned()),
+        &provider.meter("test"),
+    ));
 
     let signed = router.clone().oneshot(delivery("")).await.unwrap();
     let forged = router.oneshot(delivery("sha256=00ff")).await.unwrap();
@@ -194,10 +254,38 @@ async fn the_route_hands_on_only_signed_deliveries() {
     assert_eq!(signed.status(), StatusCode::NO_CONTENT);
     assert_eq!(forged.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(
-        *arrivals.0.lock().unwrap(),
+        *arrivals.notices.lock().unwrap(),
         vec![MailNotice {
             mailbox: ProviderMailboxId("inbox-ada".to_owned()),
             message: ProviderMessageId("msg-1".to_owned()),
         }]
+    );
+    assert_eq!(
+        delivery_counts(&provider, &exporter),
+        vec![("recorded".to_owned(), 1), ("refused".to_owned(), 1)]
+    );
+}
+
+#[tokio::test]
+async fn mail_for_another_environments_mailbox_is_acknowledged_and_counted() {
+    let arrivals = Arc::new(Recording::answering(Arrival::UnknownMailbox));
+    let (provider, exporter) = recording_meter();
+    let router: Router = webhook_router(WebhookState::with_meter(
+        arrivals,
+        WebhookSecret::new(SECRET.to_owned()),
+        &provider.meter("test"),
+    ));
+
+    let first = router.clone().oneshot(delivery("")).await.unwrap();
+    let second = router.oneshot(delivery("")).await.unwrap();
+
+    assert_eq!(
+        (first.status(), second.status()),
+        (StatusCode::NO_CONTENT, StatusCode::NO_CONTENT),
+        "a 2xx, so the provider never counts it toward turning the webhook off"
+    );
+    assert_eq!(
+        delivery_counts(&provider, &exporter),
+        vec![("unknown_mailbox".to_owned(), 2)]
     );
 }
