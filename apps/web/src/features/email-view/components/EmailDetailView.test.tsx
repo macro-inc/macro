@@ -25,6 +25,8 @@ vi.mock('../email-view-context', () => ({
   useEmailView: () => ({
     closeThread: state.closeThread,
     selectedThread: () => undefined,
+    threadFocusRequest: () => undefined,
+    requestThreadFocus: () => {},
   }),
 }));
 vi.mock('../reader-pane', () => ({ useEmailReaderPane: () => undefined }));
