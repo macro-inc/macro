@@ -551,11 +551,8 @@ the shimmer.
   **Waiting on you** appears above the desktop conversation list only while
   sessions await input. Its amber ring identifies the section; its rows use
   blue unread dots and regular-weight titles. Waiting sessions do not repeat in
-  **Favorites**, **Open PRs** or **Conversations**. **Favorites** follows Waiting
-  on you while any non-waiting favorited conversation is loaded; favoriting or
-  unfavoriting a row from its context menu moves it at once, as on the phone
-  list. A waiting favorite stays under Waiting on you. Search, filters, and Show hidden routine runs
-  apply to every active section.
+  **Open PRs** or **Conversations**. Search and filters apply to every active
+  section; Show hidden routine runs controls ordinary history, not explicit favorites.
   **Sort conversations** offers **Last updated** (default) and **Date created**,
   newest first. The server query follows the selected sort. **Filter conversations**
   combines Type, Status, and Pull request filters; choices within a category are
@@ -564,14 +561,29 @@ the shimmer.
   The phone list's **Group conversations** offers Status (default) and None:
   Needs you and Working show counts above an uncounted Recent, a list that is
   all Recent has no heading, and Archived shows no count.
-  With `enable-agent-updates`, **Open PRs** sits between Favorites and
-  Conversations, showing non-waiting, non-favorite active coding sessions with
-  open or draft PRs; a favorite with an open PR stays in Favorites. Each session
-  appears in only one section; disabling Open PRs returns its rows to
-  Conversations. All sections follow the selected sort. Pinned rows (Waiting on
-  you, Favorites, Open PRs) do not stop pagination from filling Conversations,
-  even when their sections are collapsed.
-  The section stays hidden when empty.
+  With `enable-agent-updates`, **Open PRs** remains below Waiting on you,
+  showing non-waiting active coding sessions with open or draft PRs. A session
+  appears in either Waiting on you, Open PRs, or Conversations; disabling Open
+  PRs returns its rows to Conversations. Those sections follow the selected sort.
+  Pinned rows do not stop pagination from filling Conversations, even when Open
+  PRs is collapsed. Open PRs stays hidden when empty.
+  **Favorites** appears directly above **Conversations**, in saved favorite order,
+  and hides when empty. Favoriting or unfavoriting through the existing row menu
+  updates it immediately. Favorites also remain in their ordinary section, as in
+  Chat and Tasks; archived sessions never appear in Favorites. Search and filters
+  apply to Favorites too, but changing conversation sort does not reorder favorites.
+  Favorites also load conversations outside the recent pages, without paging
+  through history, including authorized shared or hidden sessions explicitly saved
+  as favorites. Pending favorites use the shared skeleton; a failed metadata
+  read offers Retry loading without taking down the ordinary conversation list.
+  Favorite rows retain the same open, Shift-click, context menu, unread, and running
+  behavior. Use j/k or the arrows to walk expanded sections in displayed order;
+  collapsed sections contribute no rows. Closing a row-action dialog restores the
+  same visible occurrence; if it disappeared, focus returns to a remaining row
+  or the empty list. The existing phone Favorites card is unchanged.
+  Desktop Agents sections do not support row drag-to-reorder.
+  Open pinned sections share at most 75% of the list height, with each capped
+  at 40% and scrolling internally, so Conversations keeps its header and rows.
   Desktop rows are one line: a status glyph, the title, and a PR or branch icon.
   The working glyph is the transcript's rotating five-dot plus; idle is an outline
   ring, unread is blue, and failed is a red five-dot ×. Session titles keep normal

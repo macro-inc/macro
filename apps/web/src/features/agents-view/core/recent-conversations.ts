@@ -42,6 +42,20 @@ export function conversationTimestamp(
   return sortConversationTimestamp(entity, 'updated');
 }
 
+/** Explicit favorites share name matching without inheriting recent-history ownership. */
+export function conversationMatchesSearch(
+  entity: AgentConversationEntity,
+  search: string
+): boolean {
+  const query = search.trim().toLocaleLowerCase();
+  const name =
+    entity.name ||
+    (entity.type === 'agent_session'
+      ? 'Untitled conversation'
+      : 'Untitled chat');
+  return !query || name.toLocaleLowerCase().includes(query);
+}
+
 /** Select the current user's agent conversations, newest first. */
 export function selectRecentAgentConversations(
   entities: EntityData[],
@@ -51,24 +65,11 @@ export function selectRecentAgentConversations(
 ): AgentConversationEntity[] {
   if (!ownerId) return [];
 
-  const query = search.trim().toLocaleLowerCase();
-
   return sortConversations(
     entities
       .filter(isAgentConversation)
       .filter((entity) => entity.ownerId === ownerId)
-      .filter(
-        (entity) =>
-          !query ||
-          (
-            entity.name ||
-            (entity.type === 'agent_session'
-              ? 'Untitled conversation'
-              : 'Untitled chat')
-          )
-            .toLocaleLowerCase()
-            .includes(query)
-      ),
+      .filter((entity) => conversationMatchesSearch(entity, search)),
     sort
   );
 }

@@ -5,6 +5,7 @@ import {
   useHotkeyDOMScope,
 } from '@core/hotkey/hotkeys';
 import { setActiveScope } from '@core/hotkey/state';
+import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import {
   cleanup,
   fireEvent,
@@ -13,6 +14,7 @@ import {
   waitFor,
   within,
 } from '@solidjs/testing-library';
+import userEvent from '@testing-library/user-event';
 import { createSignal, type JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -24,12 +26,32 @@ import {
   conversationMode,
   partitionArchived,
 } from '../core/recent-conversations';
+import { DesktopAgentsSidebar } from '../views/agents-sidebar/agents-sidebar';
 import { AgentsSidebar } from './AgentsSidebar';
 
 const openWithSplit = vi.fn();
 const openExternalUrl = vi.hoisted(() => vi.fn());
 const unreadFilter = vi.hoisted(() => vi.fn(() => false));
-const sidebarState = vi.hoisted(() => ({ agentUpdates: false, touch: false }));
+const sidebarState = vi.hoisted(() => ({
+  agentUpdates: false,
+  touch: false,
+  hydrated: (): AgentConversationEntity[] => [],
+  hydrating: (): boolean => false,
+  hydrationError: (): boolean => false,
+  retryHydration: vi.fn(async () => []),
+  favorites: (): Favorite[] => [],
+}));
+vi.mock('@queries/favorites/favorites', () => ({
+  useFavoritesData: () => () => ({ favorites: sidebarState.favorites() }),
+}));
+vi.mock('../queries/favorite-conversations', () => ({
+  createFavoriteConversationsSource: () => ({
+    entities: () => sidebarState.hydrated(),
+    loading: () => sidebarState.hydrating(),
+    error: () => sidebarState.hydrationError(),
+    retry: () => sidebarState.retryHydration(),
+  }),
+}));
 const actionLists = vi.hoisted(
   () => [] as { restoreFocus?: (entityId?: string) => unknown }[]
 );
@@ -99,6 +121,12 @@ afterEach(() => {
   unreadFilter.mockReturnValue(false);
   sidebarState.agentUpdates = false;
   sidebarState.touch = false;
+  sidebarState.favorites = () => [];
+  sidebarState.hydrated = () => [];
+  sidebarState.hydrating = () => false;
+  sidebarState.hydrationError = () => false;
+  sidebarState.retryHydration.mockClear();
+  actionLists.length = 0;
 });
 
 vi.mock('@solid-primitives/resize-observer', () => ({
@@ -116,6 +144,7 @@ vi.mock('@app/features/next-soup/actions', () => ({
   toEntityActionListState: (options: {
     controller: {
       items: { all: () => unknown[]; keyOf: (item: unknown) => string };
+      focus: { set: (key: string) => unknown };
     };
     restoreFocus?: (entityId?: string) => unknown;
   }) => {
@@ -126,6 +155,7 @@ vi.mock('@app/features/next-soup/actions', () => ({
           if (!items.all().some((item) => items.keyOf(item) === key)) {
             throw new Error(`Missing action row: ${key}`);
           }
+          return options.controller.focus.set(key);
         },
       },
       restoreFocus: options.restoreFocus,
@@ -1241,6 +1271,473 @@ describe('Agents sidebar keyboard list', () => {
     press(detail(), 'Enter');
     expect(focusedRow()).toBe('Fix build');
     expect(open).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(detail());
+  });
+});
+
+describe('desktop Agents favorites', () => {
+  const conversations: AgentConversationEntity[] = [
+    {
+      type: 'agent_session',
+      id: 'working',
+      name: 'Fix build',
+      ownerId: 'me',
+      archivedBy: null,
+      botId: 'cursor',
+      harness: 'cursor',
+      status: 'acp_ready',
+      turnState: 'running',
+    },
+    { type: 'chat', id: 'chat', name: 'Plan launch', ownerId: 'me' },
+    {
+      type: 'agent_session',
+      id: 'waiting',
+      name: 'Review plan',
+      ownerId: 'me',
+      archivedBy: null,
+      botId: 'macro',
+      status: 'acp_ready',
+      turnState: 'blocked',
+    },
+  ];
+  const favorites: Favorite[] = [
+    {
+      entityType: 'agent_session',
+      entityId: 'working',
+      sortOrder: 20,
+      createdAt: '2026-11-01T00:00:00Z',
+    },
+    {
+      entityType: 'chat',
+      entityId: 'chat',
+      sortOrder: 10,
+      createdAt: '2026-11-01T00:00:00Z',
+    },
+  ];
+
+  function setup(options: { hasNextPage?: boolean } = {}) {
+    const [saved, setSaved] = createSignal<Favorite[]>([]);
+    const [rows, setRows] = createSignal(conversations);
+    const [filters, setFilters] = createSignal(EMPTY_CONVERSATION_FILTERS);
+    const [search, setSearch] = createSignal('');
+    sidebarState.favorites = saved;
+    const [hydrated, setHydrated] = createSignal<AgentConversationEntity[]>([]);
+    const [hydrating, setHydrating] = createSignal(false);
+    const [hydrationError, setHydrationError] = createSignal(false);
+    sidebarState.hydrated = hydrated;
+    sidebarState.hydrating = hydrating;
+    sidebarState.hydrationError = hydrationError;
+    const open = vi.fn();
+    const loadMore = vi.fn();
+    let detail!: HTMLDivElement;
+    function Harness() {
+      useHotKeyRoot();
+      const [attachSplit, scopeId] = useHotkeyDOMScope('desktop-agents');
+      splitPanel.splitHotkeyScope = scopeId;
+      return (
+        <div ref={(element) => attachGlobalDOMScope(element)}>
+          <div ref={attachSplit}>
+            <div data-view-shell-aside="">
+              <DesktopAgentsSidebar
+                ownerId="me"
+                sort="updated"
+                onSortChange={vi.fn()}
+                filters={filters()}
+                onFilterChange={vi.fn()}
+                onClearFilters={() => setFilters(EMPTY_CONVERSATION_FILTERS)}
+                activePage="new"
+                onOpenPage={vi.fn()}
+                onCreateAgent={vi.fn()}
+                onCreateRoutine={vi.fn()}
+                modeForConversation={(row) =>
+                  conversationMode(row, () => 'agent')
+                }
+                activeConversationId="working"
+                search={search()}
+                conversations={rows().filter((row) =>
+                  (row.name ?? '')
+                    .toLowerCase()
+                    .includes(search().toLowerCase())
+                )}
+                archived={[]}
+                loading={false}
+                error={false}
+                hasNextPage={options.hasNextPage ?? false}
+                loadingNextPage={false}
+                showOpenPullRequests={false}
+                onSearchChange={setSearch}
+                onOpenConversation={open}
+                onRetry={vi.fn()}
+                onLoadMore={loadMore}
+                showUnlistedRuns={false}
+                onShowUnlistedRunsChange={vi.fn()}
+                actions={{
+                  openPullRequest: vi.fn(),
+                  openBranch: vi.fn(),
+                  copyBranch: vi.fn(async () => true),
+                  unarchive: vi.fn(async () => true),
+                }}
+              />
+            </div>
+            <div ref={detail} tabIndex={0} />
+          </div>
+        </div>
+      );
+    }
+    render(() => <Harness />);
+    return {
+      setSaved,
+      setRows,
+      setFilters,
+      setSearch,
+      open,
+      loadMore,
+      setHydrated,
+      setHydrating,
+      setHydrationError,
+      detail: () => detail,
+    };
+  }
+
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+  afterEach(() => {
+    setActiveScope('global');
+    splitPanel.splitHotkeyScope = 'test';
+  });
+
+  it.each(['Favorites', 'Conversations'])(
+    'restores the same %s occurrence after a row action dialog closes',
+    async (section) => {
+      const { setSaved } = setup();
+      setSaved(favorites);
+      const row = within(
+        screen.getByRole('navigation', { name: section })
+      ).getByRole('button', { name: 'Fix build' });
+      fireEvent.contextMenu(row);
+      row.focus();
+      row.blur();
+      setActiveScope('global');
+      await actionLists.at(-1)?.restoreFocus?.('working');
+      expect(document.activeElement).toBe(row);
+
+      fireEvent.keyDown(row, { key: 'j' });
+      fireEvent.keyUp(document.activeElement ?? document, { key: 'j' });
+      const nextSection = section === 'Favorites' ? 'Conversations' : section;
+      const nextName = section === 'Favorites' ? 'Fix build' : 'Plan launch';
+      expect(document.activeElement).toBe(
+        within(screen.getByRole('navigation', { name: nextSection })).getByRole(
+          'button',
+          { name: nextName }
+        )
+      );
+    }
+  );
+
+  it('restores list focus when an action removes the row or leaves no rows', async () => {
+    const { setSaved, setRows } = setup();
+    setSaved(favorites);
+    const row = within(
+      screen.getByRole('navigation', { name: 'Favorites' })
+    ).getByRole('button', { name: 'Fix build' });
+    fireEvent.contextMenu(row);
+    row.focus();
+    setRows([conversations[1]]);
+    setSaved([]);
+    setActiveScope('global');
+    await actionLists.at(-1)?.restoreFocus?.('working');
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Plan launch' })
+    );
+
+    setRows([]);
+    setActiveScope('global');
+    await actionLists.at(-1)?.restoreFocus?.('chat');
+    expect(
+      document.activeElement?.getAttribute('data-view-sidebar-content')
+    ).toBe('');
+  });
+
+  it('restores the next occurrence selected by an action after deletion', async () => {
+    const { setSaved, setRows } = setup();
+    setSaved(favorites);
+    const row = within(
+      screen.getByRole('navigation', { name: 'Favorites' })
+    ).getByRole('button', { name: 'Fix build' });
+    fireEvent.contextMenu(row);
+    row.focus();
+    setRows(
+      conversations.filter((conversation) => conversation.id !== 'working')
+    );
+    setSaved([favorites[1]]);
+    setActiveScope('global');
+    await actionLists.at(-1)?.restoreFocus?.('conversation:chat:chat');
+    expect(document.activeElement).toBe(
+      within(
+        screen.getByRole('navigation', { name: 'Conversations' })
+      ).getByRole('button', { name: 'Plan launch' })
+    );
+  });
+  it('loads history only when navigating near the end of expanded Conversations', async () => {
+    const { setSaved, loadMore } = setup({ hasNextPage: true });
+    setSaved(favorites);
+    const favoriteRows = screen.getByRole('navigation', { name: 'Favorites' });
+    const pressDown = () => {
+      fireEvent.keyDown(document.activeElement ?? document, { key: 'j' });
+      fireEvent.keyUp(document.activeElement ?? document, { key: 'j' });
+    };
+    loadMore.mockClear();
+    within(favoriteRows).getByRole('button', { name: 'Plan launch' }).focus();
+    pressDown();
+    expect(loadMore).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('navigation', { name: 'Conversations' })
+      ).toBeNull()
+    );
+    loadMore.mockClear();
+    within(favoriteRows).getByRole('button', { name: 'Plan launch' }).focus();
+    pressDown();
+    expect(loadMore).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
+    const ordinary = await screen.findByRole('navigation', {
+      name: 'Conversations',
+    });
+    within(ordinary).getByRole('button', { name: 'Fix build' }).focus();
+    pressDown();
+    expect(loadMore).toHaveBeenCalledOnce();
+  });
+
+  it('loads off-page favorites without adding them to recent rows and discards removed identities', () => {
+    const { setSaved, setHydrated, setHydrating } = setup();
+    setHydrating(true);
+    setSaved([{ ...favorites[0], entityId: 'old-session' }]);
+    expect(screen.getByRole('navigation', { name: 'Favorites' })).toBeTruthy();
+    setHydrated([
+      { ...conversations[0], id: 'old-session', name: 'Older work' },
+    ]);
+    setHydrating(false);
+    const section = screen.getByRole('navigation', { name: 'Favorites' });
+    expect(
+      within(section).getByRole('button', { name: 'Older work' })
+    ).toBeTruthy();
+    expect(
+      within(
+        screen.getByRole('navigation', { name: 'Conversations' })
+      ).queryByRole('button', { name: 'Older work' })
+    ).toBeNull();
+    setSaved([]);
+    expect(screen.queryByRole('navigation', { name: 'Favorites' })).toBeNull();
+  });
+
+  it('offers hydration retry without losing ordinary rows and hides confirmed archived favorites', () => {
+    const { setSaved, setHydrationError, setHydrated } = setup();
+    setSaved([{ ...favorites[0], entityId: 'old-session' }]);
+    setHydrationError(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }));
+    expect(sidebarState.retryHydration).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Plan launch' })).toBeTruthy();
+    setHydrated([
+      {
+        type: 'agent_session',
+        id: 'old-session',
+        name: 'Archived work',
+        ownerId: 'me',
+        archivedBy: 'user',
+        botId: 'macro',
+        status: 'disconnected',
+      },
+    ]);
+    setHydrationError(false);
+    expect(screen.queryByRole('navigation', { name: 'Favorites' })).toBeNull();
+  });
+
+  it('reacts to cached favorites in saved order without removing ordinary rows', async () => {
+    unreadFilter.mockReturnValue(true);
+    const { setSaved, open } = setup();
+    expect(screen.queryByRole('navigation', { name: 'Favorites' })).toBeNull();
+    setSaved(favorites);
+    const section = screen.getByRole('navigation', { name: 'Favorites' });
+    expect(
+      within(section)
+        .getAllByRole('button')
+        .map((row) => row.getAttribute('aria-label'))
+    ).toEqual(['Plan launch', 'Fix build']);
+    const ordinary = screen.getByRole('navigation', { name: 'Conversations' });
+    const favoriteRow = within(section).getByRole('button', {
+      name: 'Fix build',
+    });
+    expect(
+      within(ordinary).getByRole('button', { name: 'Fix build' })
+    ).toBeTruthy();
+    expect(favoriteRow.getAttribute('aria-current')).toBe('page');
+    expect(favoriteRow.getAttribute('aria-description')).toContain('Working');
+    expect(favoriteRow.getAttribute('aria-description')).toContain('Unread');
+    fireEvent.click(favoriteRow, { shiftKey: true });
+    expect(open).toHaveBeenLastCalledWith(
+      expect.objectContaining(conversations[0]),
+      expect.objectContaining({ shiftKey: true })
+    );
+    const user = userEvent.setup();
+    favoriteRow.focus();
+    await user.keyboard('{Enter}');
+    expect(open).toHaveBeenLastCalledWith(
+      expect.objectContaining(conversations[0]),
+      expect.objectContaining({ shiftKey: false })
+    );
+    await user.keyboard('{Shift>}{Enter}{/Shift}');
+    expect(open).toHaveBeenLastCalledWith(
+      expect.objectContaining(conversations[0]),
+      expect.objectContaining({ shiftKey: true })
+    );
+    expect(open).toHaveBeenCalledTimes(3);
+    fireEvent.contextMenu(favoriteRow);
+    expect(screen.getByRole('menuitem', { name: 'Favorite' })).toBeTruthy();
+    setSaved([favorites[0]]);
+    expect(
+      within(section).queryByRole('button', { name: 'Plan launch' })
+    ).toBeNull();
+    setSaved([]);
+    expect(screen.queryByRole('navigation', { name: 'Favorites' })).toBeNull();
+  });
+
+  it('keeps waiting favorites in Waiting on you and removes archived favorites', () => {
+    const { setSaved, setRows, setHydrated } = setup();
+    setHydrated([conversations[2]]);
+    setSaved([{ ...favorites[0], entityId: 'waiting' }]);
+    const section = screen.getByRole('navigation', { name: 'Favorites' });
+    const waiting = within(section).getByRole('button', {
+      name: 'Review plan',
+    });
+    expect(waiting.getAttribute('aria-description')).toContain(
+      'Waiting for input'
+    );
+    expect(screen.getAllByRole('button', { name: 'Review plan' })).toHaveLength(
+      2
+    );
+    setRows(
+      conversations.map((row) =>
+        row.type === 'agent_session' && row.id === 'waiting'
+          ? { ...row, archivedBy: 'user' }
+          : row
+      )
+    );
+    expect(screen.queryByRole('navigation', { name: 'Favorites' })).toBeNull();
+  });
+
+  it('keeps authorized shared and hidden favorites outside ordinary history', () => {
+    const { setSaved, setHydrated } = setup();
+    setSaved([
+      { ...favorites[0], entityId: 'shared' },
+      { ...favorites[0], entityId: 'hidden' },
+      { ...favorites[0], entityId: 'unlisted' },
+    ]);
+    const session = conversations[0];
+    if (session.type !== 'agent_session') throw new Error('Expected session');
+    setHydrated([
+      {
+        ...session,
+        id: 'shared',
+        name: 'Shared work',
+        ownerId: 'another-owner',
+      },
+      { ...session, id: 'hidden', name: 'Thread work', visibility: 'hidden' },
+      {
+        ...session,
+        id: 'unlisted',
+        name: 'Routine work',
+        visibility: 'unlisted',
+      },
+    ]);
+    const section = screen.getByRole('navigation', { name: 'Favorites' });
+    for (const name of ['Shared work', 'Thread work', 'Routine work']) {
+      expect(within(section).getByRole('button', { name })).toBeTruthy();
+      expect(
+        within(
+          screen.getByRole('navigation', { name: 'Conversations' })
+        ).queryByRole('button', { name })
+      ).toBeNull();
+    }
+  });
+
+  it('applies filters and search while retaining typed favorite identities', () => {
+    const { setSaved, setFilters, setSearch } = setup();
+    setSaved([{ ...favorites[0], entityType: 'chat' }, ...favorites]);
+    setFilters({ ...EMPTY_CONVERSATION_FILTERS, type: ['chat'] });
+    let section = screen.getByRole('navigation', { name: 'Favorites' });
+    expect(
+      within(section)
+        .getAllByRole('button')
+        .map((row) => row.getAttribute('aria-label'))
+    ).toEqual(['Plan launch']);
+    setFilters(EMPTY_CONVERSATION_FILTERS);
+    setSearch('build');
+    section = screen.getByRole('navigation', { name: 'Favorites' });
+    expect(
+      within(section)
+        .getAllByRole('button')
+        .map((row) => row.getAttribute('aria-label'))
+    ).toEqual(['Fix build']);
+    setSearch('missing');
+    expect(screen.queryByRole('navigation', { name: 'Favorites' })).toBeNull();
+  });
+
+  it('walks favorite and ordinary occurrences independently and skips collapsed favorites', async () => {
+    const { setSaved, detail } = setup();
+    setSaved(favorites);
+    const press = (key: string) => {
+      const target = document.activeElement ?? document;
+      fireEvent.keyDown(target, { key });
+      fireEvent.keyUp(document.activeElement ?? document, { key });
+    };
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Search conversations' })
+    );
+    const field = await screen.findByRole('searchbox', {
+      name: 'Search conversations',
+    });
+    field.focus();
+    press('ArrowDown');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Review plan'
+    );
+    press('j');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Plan launch'
+    );
+    const favoriteId = document.activeElement?.id;
+    press('j');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Fix build'
+    );
+    press('j');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Fix build'
+    );
+    press('j');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Plan launch'
+    );
+    expect(document.activeElement?.id).not.toBe(favoriteId);
+    press('k');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Fix build'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Favorites' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('navigation', { name: 'Favorites' })).toBeNull()
+    );
+    screen.getByRole('button', { name: 'Review plan' }).focus();
+    press('j');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(
+      'Fix build'
+    );
+    detail().focus();
+    press('j');
     expect(document.activeElement).toBe(detail());
   });
 });

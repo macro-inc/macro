@@ -4,6 +4,7 @@ import type { AgentsMode } from '../../core/mode';
 
 export type ConversationRowProps = {
   id: string;
+  domId?: string;
   title: string;
   kind: AgentsMode;
   state: ConversationState;

@@ -1,4 +1,7 @@
-import { createListController } from '@app/components/list';
+import {
+  createListController,
+  useListInteractions,
+} from '@app/components/list';
 import {
   CollapsibleSection,
   useViewControlHotkeys,
@@ -6,12 +9,17 @@ import {
 } from '@app/components/view-shell';
 import { toEntityActionListState } from '@app/features/next-soup/actions';
 import { MaybeSoupEntityActionDrawerManager } from '@app/features/soup';
+import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { t } from '@app/lib/i18n';
+import { usePending } from '@app/observability/flow';
+import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { unreadFilterFn } from '@entity/utils/filter';
+import { useFavoritesData } from '@queries/favorites/favorites';
 import { Key } from '@solid-primitives/keyed';
 import { Button, cn } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { createMemo, createSignal, createUniqueId, Show } from 'solid-js';
 import { AgentCreateMenu } from '../../components/AgentsSidebar';
 import { AgentsSidebarFooter } from '../../components/agents-sidebar/footer';
 import { AgentsSidebarHeader } from '../../components/agents-sidebar/header';
@@ -29,13 +37,21 @@ import type { AgentKind } from '../../core/agent-kind';
 import {
   activeFilterCount,
   conversationFacts,
+  conversationMatchesFilters,
 } from '../../core/conversation-filters';
-import type { ConversationSort } from '../../core/conversation-list';
+import {
+  type ConversationSort,
+  favoriteConversationIdentity,
+} from '../../core/conversation-list';
 import type { AgentsMode } from '../../core/mode';
 import type { AgentsPage } from '../../core/pages';
-import type { AgentConversationEntity } from '../../core/recent-conversations';
+import {
+  type AgentConversationEntity,
+  conversationMatchesSearch,
+  partitionArchived,
+} from '../../core/recent-conversations';
 import { createConversationList } from '../../primitives/conversation-list';
-import { useFavoriteConversationIdentities } from '../../primitives/favorite-conversations';
+import { createFavoriteConversationsSource } from '../../queries/favorite-conversations';
 import { ConversationContextMenu } from '../shared/conversation-context-menu/conversation-context-menu';
 import { ConversationRow } from '../shared/conversation-row/conversation-row';
 import { focusConversationRow } from '../shared/conversation-row/focus-conversation-row';
@@ -74,10 +90,56 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
   const [conversationsOpen, setConversationsOpen] = createSignal(true);
   const [favoritesOpen, setFavoritesOpen] = createSignal(true);
   const [openPullRequestsOpen, setOpenPullRequestsOpen] = createSignal(true);
-  const favoriteIdentities = useFavoriteConversationIdentities();
-  let searchInput: HTMLInputElement | undefined;
+  const favoritesData = useFavoritesData({
+    entityType: ['chat', 'agent_session'],
+  });
+  const notifications = useGlobalNotificationSource();
+  const favoriteSource = createFavoriteConversationsSource(
+    () => favoritesData()?.favorites ?? [],
+    () => props.ownerId
+  );
+  usePending('agents.favorites', favoriteSource.loading);
   const factsOf = (row: AgentConversationEntity) =>
     conversationFacts(row, props.modeForConversation(row), unreadFilterFn(row));
+  const favorites = createMemo(() => {
+    // Recent rows take precedence, including sessions just archived locally.
+    const merged = new Map(
+      [
+        ...favoriteSource.entities(),
+        ...props.conversations,
+        ...props.archived,
+      ].map((row) => [favoriteConversationIdentity(row), row])
+    );
+    const active = partitionArchived(
+      [...merged.values()]
+        .filter((row) => row.type === 'agent_session' || row.type === 'chat')
+        .filter((row) => conversationMatchesSearch(row, props.search))
+    ).conversations;
+    const rows = new Map(
+      active.map((row) => [
+        favoriteConversationIdentity(row),
+        withEntityNotifications(row, notifications),
+      ])
+    );
+    return (favoritesData()?.favorites ?? [])
+      .toSorted((left, right) => left.sortOrder - right.sortOrder)
+      .flatMap((favorite) => {
+        const row = rows.get(
+          favoriteConversationIdentity({
+            type: favorite.entityType,
+            id: favorite.entityId,
+          })
+        );
+        if (!row || !conversationMatchesFilters(factsOf(row), props.filters))
+          return [];
+        return [row];
+      });
+  });
+  const showFavorites = () =>
+    favorites().length > 0 ||
+    favoriteSource.loading() ||
+    favoriteSource.error();
+  let searchInput: HTMLInputElement | undefined;
   const listState = createConversationList({
     conversations: () => props.conversations,
     archived: () => props.archived,
@@ -90,13 +152,12 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
     error: () => props.error,
     onLoadMore: props.onLoadMore,
     fill: () => 'conversations',
-    favorites: favoriteIdentities,
     openPullRequestOwnerId: () =>
       props.showOpenPullRequests ? props.ownerId : undefined,
   });
   const visibleCount = () =>
     listState.waiting().length +
-    listState.favorites().length +
+    favorites().length +
     listState.openPullRequests().length +
     listState.conversations().length;
   const openPullRequests = listState.openPullRequests;
@@ -105,30 +166,98 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
   const pinnedSectionCap = () => {
     const open = [
       listState.waiting().length > 0,
-      favoritesOpen() && listState.favorites().length > 0,
+      favoritesOpen() && showFavorites(),
       openPullRequestsOpen() && openPullRequests().length > 0,
     ].filter(Boolean).length;
     return `${Math.min(40, 75 / Math.max(open, 1))}%`;
   };
+  // Favorites also stay in their ordinary sections, like Chat and Tasks.
+  // Each occurrence needs its own focus key, including collapsed-section state.
+  const rowsOf = (section: string, rows: AgentConversationEntity[]) =>
+    rows.map((conversation) => ({
+      key: `${section}:${favoriteConversationIdentity(conversation)}`,
+      conversation,
+    }));
   const controller = createListController({
     items: () => [
-      ...new Map(
-        [
-          ...listState.waiting(),
-          ...listState.favorites(),
-          ...openPullRequests(),
-          ...listState.conversations(),
-        ].map((row) => [row.id, row])
-      ).values(),
+      ...rowsOf('waiting', listState.waiting()),
+      ...(openPullRequestsOpen()
+        ? rowsOf('pull-request', openPullRequests())
+        : []),
+      ...(favoritesOpen() ? rowsOf('favorite', favorites()) : []),
+      ...(conversationsOpen()
+        ? rowsOf('conversation', listState.conversations())
+        : []),
     ],
-    getKey: (row) => row.id,
+    getKey: (row) => row.key,
     isSelectable: () => false,
   });
-  let rowsRoot: HTMLDivElement | undefined;
+  const listId = createUniqueId();
+  const rowDomId = (key: string) => `${listId}-${key}`;
+  let listRoot: HTMLDivElement | undefined;
   const list = toEntityActionListState({
     controller,
-    getEntity: (row) => row,
-    restoreFocus: (id) => focusConversationRow(rowsRoot, id),
+    getEntity: (row) => row.conversation,
+    restoreFocus: (id) => {
+      // Restore the same occurrence when a favorite also has an ordinary row.
+      const row = controller.items.get(id ?? '') ?? controller.focus.item();
+      if (row && (!id || row.key === id || row.conversation.id === id)) {
+        const button = document.getElementById(rowDomId(row.key));
+        if (button) {
+          button.focus({ preventScroll: true });
+          return;
+        }
+      }
+      focusConversationRow(listRoot, id);
+    },
+  });
+  useListInteractions({
+    controller,
+    scopeId: panel.splitHotkeyScope,
+    enabled: () =>
+      panel.isPanelActive() &&
+      Boolean(
+        listRoot
+          ?.closest('[data-view-sidebar]')
+          ?.contains(document.activeElement)
+      ),
+    scrollHandle: () => ({
+      scrollToIndex: (index) => {
+        const row = controller.items.at(index);
+        if (!row) return;
+        const button = document.getElementById(rowDomId(row.key));
+        button?.focus({ preventScroll: true });
+        button?.scrollIntoView({ block: 'nearest' });
+      },
+    }),
+    navigation: {
+      onBeforeMove: () => {
+        const id = document.activeElement?.id;
+        const prefix = `${listId}-`;
+        if (id?.startsWith(prefix)) {
+          controller.focus.set(id.slice(prefix.length), { reason: 'keyboard' });
+        }
+        return true;
+      },
+      onNavigate: (event) => {
+        if (event.kind !== 'move' || event.direction !== 1 || !event.result)
+          return;
+        if (
+          conversationsOpen() &&
+          event.result.item.key.startsWith('conversation:') &&
+          controller.items.count() - event.result.index - 1 <= 3 &&
+          props.hasNextPage &&
+          !props.loading &&
+          !props.loadingNextPage &&
+          !props.error
+        )
+          props.onLoadMore();
+      },
+    },
+    activation: {
+      // Navigation focuses the real row button; let its native Enter open it.
+      shouldHandleKeyEvent: () => false,
+    },
   });
   const changeSearchOpen = (open: boolean) => {
     setSearchOpen(open);
@@ -153,18 +282,29 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
   const onScroll = (event: Event & { currentTarget: HTMLElement }) => {
     listState.loadMoreNearEnd(event.currentTarget);
   };
-  const renderRows = (rows: AgentConversationEntity[], waiting = false) => (
-    <Key each={rows} by="id">
+  const renderRows = (
+    section: string,
+    rows: AgentConversationEntity[],
+    waiting = false
+  ) => (
+    <Key each={rowsOf(section, rows)} by="key">
       {(row) => (
-        <ConversationContextMenu conversation={row()} list={list}>
+        <ConversationContextMenu
+          conversation={row().conversation}
+          focusKey={row().key}
+          list={list}
+        >
           <ConversationRow
-            conversation={row()}
-            mode={props.modeForConversation(row())}
+            domId={rowDomId(row().key)}
+            conversation={row().conversation}
+            mode={props.modeForConversation(row().conversation)}
             sort={props.sort}
             waiting={waiting}
-            active={props.activeConversationId === row().id}
+            active={props.activeConversationId === row().conversation.id}
             actions={props.actions}
-            onOpen={(event) => props.onOpenConversation(row(), event)}
+            onOpen={(event) =>
+              props.onOpenConversation(row().conversation, event)
+            }
           />
         </ConversationContextMenu>
       )}
@@ -188,6 +328,13 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
           searchOpen={searchOpen() || !!props.search}
           onSearchChange={props.onSearchChange}
           onSearchOpenChange={changeSearchOpen}
+          focusResults={() => {
+            const row = controller.items.at(0);
+            if (!row) return;
+            controller.focus.set(row.key, { reason: 'keyboard' });
+            document.getElementById(rowDomId(row.key))?.focus();
+          }}
+          hasResults={() => controller.items.count() > 0}
           inputRef={(input) => {
             searchInput = input;
           }}
@@ -200,9 +347,7 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
           />
         </ViewSidebar.Primary>
         <ViewSidebar.Content
-          ref={(element) => {
-            rowsRoot = element;
-          }}
+          ref={listRoot}
           tabIndex={-1}
           class="gap-2 overflow-hidden pt-2 outline-none"
           style={{ '--pinned-section-cap': pinnedSectionCap() }}
@@ -221,38 +366,9 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
                 class="min-h-0 shrink overflow-auto"
                 onScroll={onScroll}
               >
-                {renderRows(listState.waiting(), true)}
+                {renderRows('waiting', listState.waiting(), true)}
               </ViewSidebar.Nav>
             </section>
-          </Show>
-          <Show when={listState.favorites().length > 0}>
-            <CollapsibleSection.Root
-              open={favoritesOpen()}
-              onOpenChange={setFavoritesOpen}
-              class={cn(
-                'flex min-h-0 flex-col',
-                favoritesOpen() ? 'max-h-(--pinned-section-cap)' : 'shrink-0'
-              )}
-            >
-              <CollapsibleSection.Header>
-                <CollapsibleSection.Trigger>
-                  <span>{t('agentWork.favorites')}</span>
-                  <span class="text-ink-extra-muted tabular-nums">
-                    {listState.favorites().length}
-                  </span>
-                  <CollapsibleSection.Indicator />
-                </CollapsibleSection.Trigger>
-              </CollapsibleSection.Header>
-              <CollapsibleSection.Content class="flex min-h-0 flex-col">
-                <ViewSidebar.Nav
-                  class="min-h-0 shrink overflow-auto"
-                  aria-label={t('agentWork.favorites')}
-                  onScroll={onScroll}
-                >
-                  {renderRows(listState.favorites())}
-                </ViewSidebar.Nav>
-              </CollapsibleSection.Content>
-            </CollapsibleSection.Root>
           </Show>
           <Show when={openPullRequests().length > 0}>
             <CollapsibleSection.Root
@@ -280,7 +396,51 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
                   aria-label={t('agentWork.openPullRequestsLabel')}
                   onScroll={onScroll}
                 >
-                  {renderRows(openPullRequests())}
+                  {renderRows('pull-request', openPullRequests())}
+                </ViewSidebar.Nav>
+              </CollapsibleSection.Content>
+            </CollapsibleSection.Root>
+          </Show>
+          <Show when={showFavorites()}>
+            <CollapsibleSection.Root
+              open={favoritesOpen()}
+              onOpenChange={setFavoritesOpen}
+              class={cn(
+                'flex min-h-0 flex-col',
+                favoritesOpen() ? 'max-h-(--pinned-section-cap)' : 'shrink-0'
+              )}
+            >
+              <CollapsibleSection.Header>
+                <CollapsibleSection.Trigger>
+                  <span>{t('agentWork.favorites')}</span>
+                  <CollapsibleSection.Indicator />
+                </CollapsibleSection.Trigger>
+              </CollapsibleSection.Header>
+              <CollapsibleSection.Content class="flex min-h-0 flex-col">
+                <ViewSidebar.Nav
+                  class="min-h-0 overflow-auto"
+                  aria-label={t('agentWork.favorites')}
+                >
+                  {renderRows('favorite', favorites())}
+                  <Show
+                    when={favoriteSource.loading() && favorites().length === 0}
+                  >
+                    <ConversationSkeleton rows={3} />
+                  </Show>
+                  <Show when={favoriteSource.error()}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        fireAndForget(
+                          favoriteSource.retry(),
+                          'agents-favorites'
+                        )
+                      }
+                    >
+                      {t('agentWork.retryLoading')}
+                    </Button>
+                  </Show>
                 </ViewSidebar.Nav>
               </CollapsibleSection.Content>
             </CollapsibleSection.Root>
@@ -319,7 +479,7 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
                 aria-busy={props.loading || props.loadingNextPage}
                 onScroll={onScroll}
               >
-                {renderRows(listState.conversations())}
+                {renderRows('conversation', listState.conversations())}
                 <Show when={props.loading && visibleCount() === 0}>
                   <ConversationSkeleton />
                 </Show>

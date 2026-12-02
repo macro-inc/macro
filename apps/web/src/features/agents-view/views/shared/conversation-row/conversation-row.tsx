@@ -20,6 +20,7 @@ import { ConversationCodeLink } from '../conversation-code-link/conversation-cod
 
 export function ConversationRow(props: {
   conversation: AgentConversationEntity;
+  domId?: string;
   mode: AgentsMode;
   sort: ConversationSort;
   waiting?: boolean;
@@ -50,6 +51,7 @@ export function ConversationRow(props: {
   return (
     <ConversationRowRoot
       id={props.conversation.id}
+      domId={props.domId}
       title={title()}
       kind={props.mode}
       state={state()}

@@ -176,8 +176,13 @@ export function toEntityActionListState<TItem, TMetadata>(
 
   const getRow = (id: string) => {
     const allRows = rows();
+    const focusedKey = controller.focus.key();
     return (
       allRows.find(({ row }) => row.id === id) ??
+      // Restoring by entity ID keeps its current occurrence, not its first copy.
+      allRows.find(
+        ({ row, entity }) => row.id === focusedKey && entity.id === id
+      ) ??
       allRows.find(({ entity }) => entity.id === id)
     );
   };

@@ -111,6 +111,33 @@ fn names_only_the_nil_id(expr: &Expr<AgentSessionLiteral>) -> bool {
     })
 }
 
+/// At most how many sessions the filter admits when it names their ids.
+fn named_session_bound(expr: &Expr<AgentSessionLiteral>) -> Option<usize> {
+    expr.collapse_frames(
+        |frame: filter_ast::ExprFrame<Option<usize>, _>| match frame {
+            filter_ast::ExprFrame::And(a, b) => match (a, b) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            },
+            filter_ast::ExprFrame::Or(a, b) => a.zip(b).map(|(a, b)| a.saturating_add(b)),
+            filter_ast::ExprFrame::Not(_) => None,
+            filter_ast::ExprFrame::Literal(AgentSessionLiteral::Id(_)) => Some(1),
+            filter_ast::ExprFrame::Literal(_) => None,
+        },
+    )
+}
+
+const MAX_NAMED_SESSIONS: usize = 4_000;
+
+/// Preserve each grant's predicates while forcing an index lookup per named session.
+fn session_grant_sql(grant: &str, bounded: bool) -> String {
+    if bounded {
+        grant.replace("\n    )", "\n        OFFSET 0\n    )")
+    } else {
+        grant.to_owned()
+    }
+}
+
 #[tracing::instrument(err, skip_all, fields(limit = req.limit))]
 pub(super) async fn cursor_soup(
     db: &PgPool,
@@ -137,6 +164,7 @@ pub(super) async fn cursor_soup(
     }
 
     let sort = sort_sql(parts.sort);
+    let bounded = named_session_bound(filter).is_some_and(|n| n <= MAX_NAMED_SESSIONS);
     let mut query = QueryBuilder::<Postgres>::new(SELECT_SQL);
     // `$1` is the requesting user for every clause in this query: the source
     // id CTE, the history join, and any `Owner` literal that binds it again.
@@ -149,19 +177,19 @@ pub(super) async fn cursor_soup(
     // session grants so every document thread's sessions do not flood Home
     // and Recent.
     query.push("(");
-    query.push(SESSION_GRANT_SQL);
+    query.push(session_grant_sql(SESSION_GRANT_SQL, bounded));
     query.push(" OR ((s.id = ANY(");
     query.push_bind(named_ids.clone());
     query.push(") OR ");
     query.push(FOLLOWED_SQL);
     query.push(") AND ");
-    query.push(PARENT_THREAD_GRANT_SQL);
+    query.push(session_grant_sql(PARENT_THREAD_GRANT_SQL, bounded));
     // A link share admits a session only when it is asked for by id, so
     // public links never list in anyone's Home, Recent, or search.
     query.push(") OR (s.id = ANY(");
     query.push_bind(named_ids.clone());
     query.push(") AND ");
-    query.push(LINK_SHARE_GRANT_SQL);
+    query.push(session_grant_sql(LINK_SHARE_GRANT_SQL, bounded));
     query.push(")) AND (");
     push_filter(&mut query, filter);
     query.push(")");
