@@ -2225,7 +2225,11 @@ from the email itself (falling back to the view's tab); when neither says, as
 for some Search rows or an email opened directly, both are offered, with
 **Block Sender**. **Mark Done** (and `e`) works in Home, the triaged
 Email tabs, and Search, where a marked row stays listed as done. On Home,
-right-click **Mark Done** moves the preview to the next item, like the `e` key.
+right-click **Mark Done** on the open item moves the preview to the next item,
+like the `e` key. On any other row, a swipe of another row, or `e` on a
+selection without the open item, it leaves the preview where it is, returns the
+highlight to the open item's row, keeps any selection it didn't mark, and its
+Undo doesn't move the preview. **Remind me** on another row does the same.
 List and detail menus share **Mute notifications**, with permanent mute,
 timed presets, and **Custom…** for the existing snooze picker. Preset deadlines
 align at the right edge. Muted items offer **Unmute notifications** instead;
