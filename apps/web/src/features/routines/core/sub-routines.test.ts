@@ -181,6 +181,23 @@ describe('inlineSubRoutines', () => {
     ]);
   });
 
+  it('reads no trigger or steps out of a string', () => {
+    const source = `
+      await macro.routines.create({
+        name: "Nudge trigger: { type: 'cron' } steps: [{ type: 'agent', instructions: 'Wrong' }]",
+        trigger: { type: 'once', at },
+        steps: [{ type: 'agent', instructions: 'Nudge the sender.' }],
+      });
+    `;
+    expect(inlineSubRoutines(source)).toEqual([
+      {
+        name: "Nudge trigger: { type: 'cron' } steps: [{ type: 'agent', instructions: 'Wrong' }]",
+        trigger: 'once',
+        instructions: 'Nudge the sender.',
+      },
+    ]);
+  });
+
   it('skips a create whose argument never closes', () => {
     expect(inlineSubRoutines('macro.routines.create({ name: "x"')).toEqual([]);
   });

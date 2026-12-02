@@ -238,10 +238,11 @@ function stringField(literal: string, key: string): string | undefined {
 
 /**
  * The instructions of the Ask AI step in a create's own `steps: [...]`, read
- * at that step's own level. `own` is `literal` with its nested parts blanked.
+ * at that step's own level. `own` is `literal` with its nested parts blanked;
+ * `steps` is found outside strings, like every field here.
  */
 function agentInstructions(literal: string, own: string): string | undefined {
-  const stepsAt = /\bsteps\s*:\s*\[/.exec(own);
+  const stepsAt = /\bsteps\s*:\s*\[/.exec(withoutStrings(own));
   if (!stepsAt) return undefined;
   const start = stepsAt.index + stepsAt[0].length;
   let depth = 0;
@@ -280,7 +281,7 @@ export function inlineSubRoutines(code: string): InlineSubRoutine[] {
     // Only the create's own fields: a step or knob inside it has a `name`
     // of its own.
     const own = ownFields(literal);
-    const triggerAt = /\btrigger\s*:\s*\{/.exec(own);
+    const triggerAt = /\btrigger\s*:\s*\{/.exec(withoutStrings(own));
     const triggerLiteral =
       triggerAt &&
       objectLiteral(literal, triggerAt.index + triggerAt[0].length - 1);
