@@ -1,69 +1,80 @@
 /**
- * What both gallery views show around the entries: loading, failure with
- * Retry, no team, and an empty or unmatched gallery.
+ * What both Artifacts views show around the entries: loading, failure with
+ * Retry, no artifacts at all (ask an agent to make one), an empty tab, and a
+ * search that matches nothing.
  */
 
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import { Button } from '@ui';
 import { type JSX, Match, Switch } from 'solid-js';
-import type { ArtifactGalleryModel } from '../../core/gallery';
+import { match } from 'ts-pattern';
+import { ArtifactsEmpty } from '../../components/gallery-entry';
+import type { ArtifactsPageModel, ArtifactsTab } from '../../core/gallery';
 
-function Notice(props: { title: string; body?: string; action?: JSX.Element }) {
-  return (
-    <div class="flex flex-col items-center gap-2 px-6 py-16 text-center text-sm">
-      <p class="font-medium text-ink">{props.title}</p>
-      {props.body ? <p class="max-w-sm text-ink-muted">{props.body}</p> : null}
-      {props.action}
-    </div>
-  );
+function emptyTab(tab: ArtifactsTab) {
+  return match(tab)
+    .with('all', 'yours', () => ({
+      title: t('artifacts.yoursEmpty'),
+      body: t('artifacts.emptyBody'),
+      ask: true,
+    }))
+    .with('shared', () => ({
+      title: t('artifacts.sharedEmpty'),
+      body: t('artifacts.sharedEmptyBody'),
+      ask: false,
+    }))
+    .with('team', () => ({
+      title: t('artifacts.galleryEmpty'),
+      body: t('artifacts.galleryEmptyBody'),
+      ask: false,
+    }))
+    .exhaustive();
 }
 
-/** The gallery's state, or `children` once it has entries to show. */
+/** The page's state, or `children` once the tab has entries to show. */
 export function GalleryBody(props: {
-  model: ArtifactGalleryModel;
+  model: ArtifactsPageModel;
+  /** Placeholders shaped like the view's entries. */
+  skeleton: JSX.Element;
   children: JSX.Element;
 }) {
+  const empty = () => emptyTab(props.model.tab());
   return (
     <Switch fallback={props.children}>
-      <Match when={props.model.status() === 'loading'}>
-        <ListSkeleton.Root label={t('artifacts.gallery')} class="px-4 pt-2">
-          <ListSkeleton.Row>
-            <ListSkeleton.Bar class="h-4 w-48" />
-          </ListSkeleton.Row>
-          <ListSkeleton.Row>
-            <ListSkeleton.Bar class="h-4 w-40" />
-          </ListSkeleton.Row>
-          <ListSkeleton.Row>
-            <ListSkeleton.Bar class="h-4 w-56" />
-          </ListSkeleton.Row>
-        </ListSkeleton.Root>
-      </Match>
+      <Match when={props.model.status() === 'loading'}>{props.skeleton}</Match>
       <Match when={props.model.status() === 'error'}>
-        <Notice
-          title={t('artifacts.galleryLoadFailed')}
-          action={
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => props.model.retry()}
-            >
-              {t('artifacts.galleryRetry')}
-            </Button>
-          }
-        />
-      </Match>
-      <Match when={props.model.status() === 'no-team'}>
-        <Notice title={t('artifacts.galleryNoTeam')} />
+        <div
+          role="alert"
+          class="flex flex-col items-center gap-3 px-4 pt-18 text-center text-sm"
+        >
+          <p class="text-ink-muted">{t('artifacts.galleryLoadFailed')}</p>
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => props.model.retry()}
+          >
+            {t('artifacts.galleryRetry')}
+          </Button>
+        </div>
       </Match>
       <Match when={props.model.total() === 0}>
-        <Notice
-          title={t('artifacts.galleryEmpty')}
-          body={t('artifacts.galleryEmptyBody')}
+        <ArtifactsEmpty
+          title={t('artifacts.empty')}
+          body={t('artifacts.emptyBody')}
+          onAskAgent={props.model.askAgent}
+        />
+      </Match>
+      <Match when={props.model.tabTotal() === 0}>
+        <ArtifactsEmpty
+          title={empty().title}
+          body={empty().body}
+          onAskAgent={empty().ask ? props.model.askAgent : undefined}
         />
       </Match>
       <Match when={props.model.items().length === 0}>
-        <Notice title={t('artifacts.gallerySearchEmpty')} />
+        <p class="px-4 pt-18 text-center text-sm text-ink-muted">
+          {t('artifacts.gallerySearchEmpty')}
+        </p>
       </Match>
     </Switch>
   );

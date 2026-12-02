@@ -1,13 +1,16 @@
 /**
- * One artifact in the team gallery: its name, who listed it, when its
- * version was saved and how often it was remixed. Desktop shows a card,
- * touch a row; both open it and remix it.
+ * One artifact on the Artifacts page: its name, its owner, when it was last
+ * saved and, for one in the team's gallery, how often it was remixed.
+ * Desktop shows a card, touch a row; both open it and remix it. Also the
+ * page's empty state.
  */
 
 import { formatLocale, t } from '@app/lib/i18n';
 import GitFork from '@icon/system/regular/git-fork.svg';
+import SquaresFour from '@icon/system/regular/squares-four.svg';
 import { Button, Card } from '@ui';
-import type { GalleryItem } from '../core/gallery';
+import { Show } from 'solid-js';
+import type { ArtifactItem } from '../core/gallery';
 
 function updatedLabel(updatedAt: string): string {
   const date = new Intl.DateTimeFormat(formatLocale(), {
@@ -16,23 +19,29 @@ function updatedLabel(updatedAt: string): string {
   return t('artifacts.galleryUpdated', { date });
 }
 
-/** Who listed it, when it was saved, and how often it was remixed. */
-function GalleryMeta(props: { item: GalleryItem }) {
+/** Whose it is, when it was saved, and how often it was remixed. */
+function GalleryMeta(props: { item: ArtifactItem }) {
   return (
     <>
       <span>{props.item.ownerName}</span>
       <span aria-hidden="true">·</span>
       <span>{updatedLabel(props.item.updatedAt)}</span>
-      <span aria-hidden="true">·</span>
-      <span>
-        {t('artifacts.galleryRemixes', { count: props.item.remixCount })}
-      </span>
+      <Show when={props.item.gallery}>
+        {(gallery) => (
+          <>
+            <span aria-hidden="true">·</span>
+            <span>
+              {t('artifacts.galleryRemixes', { count: gallery().remixCount })}
+            </span>
+          </>
+        )}
+      </Show>
     </>
   );
 }
 
 function RemixButton(props: {
-  item: GalleryItem;
+  item: ArtifactItem;
   remixing: boolean;
   onRemix(): void;
 }) {
@@ -49,9 +58,9 @@ function RemixButton(props: {
   );
 }
 
-/** A gallery entry as a card, for desktop. */
+/** An artifact as a card, for desktop. */
 export function GalleryCard(props: {
-  item: GalleryItem;
+  item: ArtifactItem;
   remixing: boolean;
   onOpen(shiftKey: boolean): void;
   onRemix(): void;
@@ -66,9 +75,13 @@ export function GalleryCard(props: {
       </Card.Header>
       <Card.Footer>
         <Card.Metadata>
-          {t('artifacts.galleryVersion', {
-            version: props.item.currentVersion,
-          })}
+          <Show when={props.item.gallery}>
+            {(gallery) =>
+              t('artifacts.galleryVersion', {
+                version: gallery().currentVersion,
+              })
+            }
+          </Show>
         </Card.Metadata>
         <Card.Actions>
           <RemixButton
@@ -89,9 +102,9 @@ export function GalleryCard(props: {
   );
 }
 
-/** A gallery entry as a row, for touch: a tap opens it. */
+/** An artifact as a row, for touch: a tap opens it. */
 export function GalleryRow(props: {
-  item: GalleryItem;
+  item: ArtifactItem;
   remixing: boolean;
   onOpen(): void;
   onRemix(): void;
@@ -117,5 +130,39 @@ export function GalleryRow(props: {
         onRemix={props.onRemix}
       />
     </li>
+  );
+}
+
+/**
+ * The page with nothing to show: what is missing and, where it helps, how to
+ * make an artifact (ask an agent).
+ */
+export function ArtifactsEmpty(props: {
+  title: string;
+  body: string;
+  onAskAgent?: () => void;
+}) {
+  return (
+    <div class="flex flex-col items-center gap-4 px-4 pt-18 text-center">
+      <span
+        aria-hidden="true"
+        class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-active"
+      >
+        <SquaresFour class="size-5 text-ink-muted" />
+      </span>
+      <div class="flex flex-col items-center gap-1">
+        <h2 class="text-[17px] font-semibold leading-6 text-ink">
+          {props.title}
+        </h2>
+        <p class="max-w-100 text-sm leading-5 text-ink-muted">{props.body}</p>
+      </div>
+      <Show when={props.onAskAgent}>
+        {(ask) => (
+          <Button variant="primary" size="md" onClick={() => ask()()}>
+            {t('artifacts.askAgent')}
+          </Button>
+        )}
+      </Show>
+    </div>
   );
 }

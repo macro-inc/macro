@@ -1,45 +1,130 @@
 /**
- * The team gallery's state, as its desktop and touch views read it, and the
- * search that narrows it.
+ * The Artifacts page's state, as its desktop and touch views read it: the
+ * person's own artifacts, the ones shared with them and their team's gallery,
+ * merged into one list, split into tabs and narrowed by search.
  */
 
-/** What a gallery entry shows. */
-export type GalleryItem = {
+/** What one artifact on the page shows. */
+export type ArtifactItem = {
   documentId: string;
   name: string;
+  ownerId: string;
+  /** "You" for the person's own, otherwise the owner's name. */
   ownerName: string;
-  currentVersion: number;
+  /** When it was last saved, as an ISO date. */
   updatedAt: string;
-  remixCount: number;
+  /** Whether the person owns it. */
+  mine: boolean;
+  /** Set when it is listed in the person's team's gallery. */
+  gallery?: { currentVersion: number; remixCount: number };
 };
 
-/** Where the gallery stands. */
-export type GalleryStatus = 'loading' | 'error' | 'no-team' | 'ready';
+/** The page's tabs; `team` exists only for someone on a team. */
+export type ArtifactsTab = 'all' | 'yours' | 'shared' | 'team';
 
-/** What both gallery views read and do. */
-export type ArtifactGalleryModel = {
-  status: () => GalleryStatus;
-  /** The entries the search keeps, in the gallery's order. */
-  items: () => GalleryItem[];
-  /** How many entries the gallery has, searched or not. */
+/** Where the page stands. */
+export type ArtifactsStatus = 'loading' | 'error' | 'ready';
+
+/** What both views read and do. */
+export type ArtifactsPageModel = {
+  status: () => ArtifactsStatus;
+  /** The tabs shown, in order, with how many artifacts each holds. */
+  tabs: () => { id: ArtifactsTab; count: number }[];
+  tab: () => ArtifactsTab;
+  setTab: (tab: ArtifactsTab) => void;
+  /** The current tab's artifacts the search keeps, newest saved first. */
+  items: () => ArtifactItem[];
+  /** How many artifacts the current tab holds, searched or not. */
+  tabTotal: () => number;
+  /** How many artifacts the person can find on the page at all. */
   total: () => number;
   search: () => string;
   setSearch: (search: string) => void;
   retry: () => void;
-  /** The entry being remixed, while one is. */
+  /** The artifact being remixed, while one is. */
   remixingId: () => string | undefined;
   open: (documentId: string, shiftKey?: boolean) => void;
   remix: (documentId: string) => void;
+  /** Start an agent conversation, which is how an artifact is made. */
+  askAgent: () => void;
+};
+
+/** A document of file type `artifact` the person can open. */
+export type ArtifactDocument = {
+  documentId: string;
+  name: string;
+  ownerId: string;
+  updatedAt: string;
+};
+
+/** An artifact listed in the person's team's gallery. */
+export type GalleryListing = ArtifactDocument & {
+  currentVersion: number;
+  remixCount: number;
 };
 
 /**
- * The entries whose name or owner holds every word of `search`, ignoring
+ * One list from the documents the person can open and their team's gallery,
+ * each artifact once and newest saved first. A gallery listing adds its
+ * version and remix count to the same document.
+ */
+export function mergeArtifacts(args: {
+  documents: readonly ArtifactDocument[];
+  gallery: readonly GalleryListing[];
+  userId: string | undefined;
+  ownerName: (ownerId: string) => string;
+}): ArtifactItem[] {
+  const byId = new Map<string, ArtifactItem>();
+  const item = (document: ArtifactDocument): ArtifactItem => {
+    const mine = !!args.userId && document.ownerId === args.userId;
+    return {
+      documentId: document.documentId,
+      name: document.name,
+      ownerId: document.ownerId,
+      ownerName: args.ownerName(document.ownerId),
+      updatedAt: document.updatedAt,
+      mine,
+    };
+  };
+  for (const document of args.documents) {
+    byId.set(document.documentId, item(document));
+  }
+  for (const listing of args.gallery) {
+    const known = byId.get(listing.documentId) ?? item(listing);
+    byId.set(listing.documentId, {
+      ...known,
+      // The gallery reads the version just saved; the document list can lag.
+      updatedAt:
+        listing.updatedAt > known.updatedAt
+          ? listing.updatedAt
+          : known.updatedAt,
+      gallery: {
+        currentVersion: listing.currentVersion,
+        remixCount: listing.remixCount,
+      },
+    });
+  }
+  return [...byId.values()].sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt)
+  );
+}
+
+/** Whether `item` belongs on `tab`. */
+export function inTab(item: ArtifactItem, tab: ArtifactsTab): boolean {
+  if (tab === 'yours') return item.mine;
+  if (tab === 'shared') return !item.mine;
+  if (tab === 'team') return !!item.gallery;
+  return true;
+}
+
+/**
+ * The artifacts whose name or owner holds every word of `search`, ignoring
  * case; all of them for an empty search.
  */
-export function searchGallery(
-  items: readonly GalleryItem[],
+export function searchArtifacts(
+  items: readonly ArtifactItem[],
   search: string
-): GalleryItem[] {
+): ArtifactItem[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [...items];
   return items.filter((item) => {
