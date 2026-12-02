@@ -467,7 +467,7 @@ test("a job's wake is known by its request while it runs, so a message for the j
     root: 'm1',
     ack: 'On it.',
   });
-  await runNext(context);
+  await runAll(context);
   // Each run found its own job: the first, then the one answering for it.
   expect(seen).toEqual(['j1', 'j2']);
   // Its wake is over: nothing is filed under its request any more.
