@@ -666,7 +666,9 @@ the shimmer.
   **Auto-detect** for the repository, not the saved default; Chat sends to Macro on the
   Auto model. If no coding agent can start, the prompt goes to Chat
   without asking; any failure or a 3s timeout also falls back to Chat. An agent, model,
-  or mode picked while the choice is pending wins over it. The session opens
+  or mode picked while the choice is pending wins over it; when that pick cannot take the
+  send yet (an unavailable agent, repositories still loading), the prompt returns to the
+  input, ahead of anything typed since. The session opens
   under Chat or Code like one started from that mode.
   Without the flag, **Chat / Code** Tabs sit in the row below the composer (the shared
   Tabs component owns selection, focus, and touch treatment) and limit the offered

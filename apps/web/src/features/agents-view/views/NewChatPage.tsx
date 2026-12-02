@@ -499,7 +499,14 @@ export function NewChatPage(props: {
     setChoosingMode(false);
     // A different account signed in meanwhile; this prompt was not theirs.
     if (userId() !== submittedUserId) return;
-    // An agent, model, or mode picked while the choice was pending wins over it.
+    // An agent, model, or mode picked while the choice was pending wins over
+    // it, and gets the checks a send to it would. When one fails (its
+    // repositories are still loading, say), the prompt returns to the input,
+    // ahead of anything typed since.
+    if (blocked()) {
+      setDraft(draft().trim() ? `${prompt}\n\n${draft()}` : prompt);
+      return;
+    }
     const startCoder = chosen === 'code' && auto();
     start(prompt, attachments, startCoder ? coder : undefined);
   };

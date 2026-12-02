@@ -945,6 +945,36 @@ describe('agent-led new conversation', () => {
       );
     });
 
+    it('returns the prompt to the input when a pick made while Auto is choosing cannot start', async () => {
+      let route!: (mode: 'chat' | 'code') => void;
+      mocks.chooseAgentMode.mockReturnValueOnce(
+        new Promise((resolve) => {
+          route = resolve;
+        })
+      );
+      const send = page(true, [
+        {
+          bot: { id: 'paired-agent', name: 'Laptop agent', handle: 'laptop' },
+          harness: 'macrod',
+          harness_id: 'offline-machine',
+          default_model: 'saved-default',
+        },
+      ]);
+      const draft = screen.getByRole('textbox', {
+        name: 'Draft',
+      }) as HTMLInputElement;
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(mocks.chooseAgentMode).toHaveBeenCalledWith('Prompt');
+      fireEvent.change(screen.getByRole('textbox', { name: 'Mention' }), {
+        target: { value: 'bot|paired-agent' },
+      });
+      fireEvent.input(draft, { target: { value: 'Next' } });
+      route('chat');
+      // The fixture's one-line input drops the blank line between the two.
+      await waitFor(() => expect(draft.value).toMatch(/^Prompt\s*Next$/));
+      expect(send).not.toHaveBeenCalled();
+    });
+
     it('starts a coding agent on a repository while its toggle is on', () => {
       const send = page();
       const toggle = screen.getByRole('button', {
