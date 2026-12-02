@@ -75,7 +75,7 @@ Extractors whose job is minting the receipt are the exception.
 - [CODING.md](../../../CODING.md): a new gate applies at every entry point and
   sibling handler; new routes copy their sibling's access check.
 - A feature flag is never an authorization check
-  ([`feature-flags-pattern`](../feature-flags/SKILL.md)).
+  ([`feature-flags-pattern`](../feature-flags-pattern/SKILL.md)).
 
 ## Gotchas
 
