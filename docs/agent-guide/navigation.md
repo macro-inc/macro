@@ -1355,7 +1355,8 @@ menu has **Keep as my routine**, which moves it to the main list and stops it
 pausing or being deleted with its creator. Switching a creator off pauses its
 sub-routines and switching it on resumes only those; deleting it deletes them,
 and the delete dialog says **The N routines it created will be deleted too.**
-In a run's details, **Created** lists the sub-routines that run created.
+In a run's details, **Created or spawned again** lists the sub-routines that
+run created or replaced by key.
 
 A routine with steps can define the sub-routines its runs start (its task's
 `sub_routines`; code starts one with `subRoutines.<id>.spawn(...)`). Its
@@ -1377,6 +1378,10 @@ is drafted again. A step whose code still creates a routine inline with
 `macro.routines.create({...})` shows that routine read-only under it (name,
 **Once** / **Repeats**, its prompt) with a note to ask AI to define it as a
 sub-routine.
+Saving a routine that defines sub-routines needs the owner's
+`enable-routine-sub-routines` flag (on in development); without it the save
+is refused with a note to start follow-up routines with
+`macro.routines.create` instead.
 
 The list's top bar has **Routines** with **All** / **On** tabs (each with a
 count) on the left and **Create routine** and search on the right;
