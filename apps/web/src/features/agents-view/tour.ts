@@ -94,7 +94,7 @@ export const unifiedAgentsTour = defineViewTour({
       ...openComposer,
       title: 'Choose your agent and model',
       description:
-        'Auto picks a chat or coding agent, and a model, for each prompt. Open this picker to choose an agent or one of Macro’s models yourself; each agent’s submenu lets you choose a model for that conversation.',
+        'Open this picker to choose an agent or one of Macro’s models; each agent’s submenu lets you choose a model for that conversation. On Auto, Macro picks the model for each prompt and starts your coding agent when a prompt needs one.',
     },
     {
       target: AGENTS_TOUR.repositoryToggle,
