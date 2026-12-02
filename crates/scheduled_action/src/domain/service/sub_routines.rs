@@ -90,11 +90,18 @@ where
             .await?
             .ok_or(ActionPolicyError::NotFound)?;
         let program = RoutineProgram::from_task(&parent.task)?;
-        let definition = program.sub_routine(&request.sub_routine)?;
-        let mut spawned = definition.spawn(&request.inputs)?;
+        let definition = program
+            .sub_routine(&request.sub_routine)
+            .map_err(ActionPolicyError::Spawn)?;
+        let mut spawned = definition
+            .spawn(&request.inputs)
+            .map_err(ActionPolicyError::Spawn)?;
+        // Timed from the run's start, so a step that spawns again under the
+        // same key (a retry) asks for the same firing, which a sub-routine
+        // that already ran has used up.
         let trigger = match request.trigger {
             Some(trigger) => trigger,
-            None => definition_trigger(definition, request.at, Utc::now())?,
+            None => definition_trigger(definition, request.at, run_started(&run))?,
         };
         // Its files are checked as they were inside the parent: the parent's
         // recorded check stands for them, and checked_task trusts it only
@@ -382,6 +389,17 @@ where
     }
 }
 
+/// When `run` started: its id is a UUIDv7 made as it was claimed.
+fn run_started(run: &RunningRun) -> DateTime<Utc> {
+    run.run_id
+        .get_timestamp()
+        .and_then(|stamp| {
+            let (seconds, nanos) = stamp.to_unix();
+            DateTime::from_timestamp(i64::try_from(seconds).ok()?, nanos)
+        })
+        .unwrap_or_else(Utc::now)
+}
+
 /// The trigger a routine spawned from `definition` runs on: once at `at`,
 /// else `after_minutes` after `now`, else at `now`; or its schedule.
 pub(super) fn definition_trigger(
@@ -419,8 +437,12 @@ pub(super) fn check_definitions(task: &Value) -> Result<(), ActionPolicyError> {
             reason,
         };
         if matches!(definition.trigger, SubRoutineTrigger::Cron { .. }) {
-            definition_trigger(definition, None, Utc::now())
+            let now = Utc::now();
+            let trigger = definition_trigger(definition, None, now)
                 .map_err(|error| invalid(error.to_string()))?;
+            if trigger.first_run_at(now, |_| false).is_none() {
+                return Err(invalid("its schedule never runs again".to_owned()));
+            }
         }
         if let Some(appearance) = &definition.appearance {
             appearance.validate().map_err(invalid)?;

@@ -597,7 +597,6 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
     assert_eq!(checker.checked.lock().unwrap().len(), 1);
     start_run_in(&repo, &parent, PARENT_RUN);
 
-    let before = Utc::now();
     let spawned = service
         .spawn_sub_routine(
             &user_principal(),
@@ -618,10 +617,14 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
         serde_json::to_value(&child.appearance).unwrap(),
         check_replies()["appearance"]
     );
-    let ActionTrigger::Once { at } = child.trigger else {
-        panic!("a once trigger: {:?}", child.trigger);
+    // An hour after the run started: the run's id is a UUIDv7 made as it
+    // was claimed.
+    let (seconds, _) = id(PARENT_RUN).get_timestamp().unwrap().to_unix();
+    let started = chrono::DateTime::from_timestamp(i64::try_from(seconds).unwrap(), 0).unwrap();
+    let in_an_hour = ActionTrigger::Once {
+        at: started + chrono::Duration::minutes(60),
     };
-    assert!(at >= chrono::SubsecRound::trunc_subsecs(before, 0) + chrono::Duration::minutes(60));
+    assert_eq!(child.trigger, in_an_hour);
     let task = &child.task;
     assert_eq!(
         task["inputs"],
@@ -630,6 +633,21 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
     assert_eq!(task["steps"][0]["id"], "look_for_replies");
     assert_eq!(task["sdk"], parent.task["sdk"]);
     assert!(task.get("sub_routines").is_none());
+
+    // The step spawning again in the same run (a retry) asks for the same
+    // firing, which a sub-routine that already ran has used up.
+    let retried = service
+        .spawn_sub_routine(
+            &user_principal(),
+            spawn_request(json!({ "subRoutine": "check_replies", "inputs": { "threadId": "t1" }, "key": "t1" })),
+            from_code(&parent),
+        )
+        .await
+        .unwrap();
+    let SavedAction::Updated(retried) = retried else {
+        panic!("the same key updates");
+    };
+    assert_eq!(retried.trigger, in_an_hour);
 
     // Spawning for the same thread again updates it, at the time given.
     let at = "2026-12-03T09:00:00Z";
@@ -664,7 +682,6 @@ async fn a_spawn_names_what_it_got_wrong_and_only_a_run_may_spawn() {
         .await
         .unwrap();
 
-    let refused = |result: Result<SavedAction>| result.unwrap_err().to_string();
     assert_policy(
         service
             .spawn_sub_routine(
@@ -679,30 +696,34 @@ async fn a_spawn_names_what_it_got_wrong_and_only_a_run_may_spawn() {
     );
 
     start_run_in(&repo, &parent, PARENT_RUN);
-    assert_eq!(
-        refused(
-            service
-                .spawn_sub_routine(
-                    &user_principal(),
-                    spawn_request(json!({ "subRoutine": "check_replies" })),
-                    from_code(&parent),
-                )
-                .await
+    // Both are the caller's mistakes, which the API answers 400 with.
+    for (request, message) in [
+        (
+            json!({ "subRoutine": "check_replies" }),
+            "sub-routine `check_replies` needs input `threadId`",
         ),
-        "sub-routine `check_replies` needs input `threadId`"
-    );
-    assert_eq!(
-        refused(
-            service
-                .spawn_sub_routine(
-                    &user_principal(),
-                    spawn_request(json!({ "subRoutine": "nope" })),
-                    from_code(&parent),
-                )
-                .await
+        (
+            json!({ "subRoutine": "nope" }),
+            "this routine defines no sub-routine `nope`; it defines: `check_replies`",
         ),
-        "this routine defines no sub-routine `nope`; it defines: `check_replies`"
-    );
+    ] {
+        let error = service
+            .spawn_sub_routine(
+                &user_principal(),
+                spawn_request(request),
+                from_code(&parent),
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                error.downcast_ref::<ActionPolicyError>(),
+                Some(ActionPolicyError::Spawn(_))
+            ),
+            "{error:?}"
+        );
+        assert_eq!(error.to_string(), message);
+    }
     let children = service
         .get_actions(user(), true, ListScope::ChildrenOf(parent.id.unwrap()))
         .await
@@ -724,6 +745,18 @@ async fn saving_refuses_a_sub_routine_whose_schedule_or_look_a_routine_cant_have
         ActionPolicyError::InvalidSubRoutine {
             id: "check_replies".into(),
             reason: "unknown time zone `Mars/Base`".into(),
+        },
+    );
+
+    let mut past = check_replies();
+    past["trigger"] = json!({ "type": "cron", "schedule": "0 0 9 1 1 * 2020", "timezone": "UTC" });
+    assert_policy(
+        service
+            .create_action(&user_principal(), defining(json!([past])))
+            .await,
+        ActionPolicyError::InvalidSubRoutine {
+            id: "check_replies".into(),
+            reason: "its schedule never runs again".into(),
         },
     );
 
