@@ -1,0 +1,554 @@
+use chrono::Utc;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use super::helpers::{insert_company, insert_company_alias};
+use crate::domain::mailbox_removal::{
+    RemovalCommand, RemovalError, RemovalScope, RemovedRecord, SharedMailbox,
+    service::MailboxRemovalRepository,
+};
+use crate::outbound::companies_repo::CompaniesRepositoryImpl;
+use crate::outbound::crm_trash::purge_expired_removals;
+
+const TEAM: Uuid = Uuid::from_u128(0x7e000000_0000_0000_0000_000000000001);
+const SAM_MAILBOX: Uuid = Uuid::from_u128(0x11000000_0000_0000_0000_000000000001);
+const KIM_MAILBOX: Uuid = Uuid::from_u128(0x11000000_0000_0000_0000_000000000002);
+const ADMIN: &str = "macro|admin@removal.example";
+const SAM: &str = "macro|sam@removal.example";
+const KIM: &str = "macro|kim@removal.example";
+
+fn company(n: u128) -> Uuid {
+    Uuid::from_u128(0xc0000000_0000_0000_0000_000000000000 | n)
+}
+
+fn person(company: u128, m: u128) -> Uuid {
+    Uuid::from_u128(((0xa0000000 | company) << 96) | m)
+}
+
+fn friend(n: u128) -> Uuid {
+    Uuid::from_u128(0xf0000000_0000_0000_0000_000000000000 | n)
+}
+
+fn scope(actor: &str, admin: bool) -> RemovalScope {
+    RemovalScope {
+        team_id: TEAM,
+        actor: actor.into(),
+        admin,
+    }
+}
+
+fn sams_mailbox() -> SharedMailbox {
+    SharedMailbox {
+        link_id: SAM_MAILBOX,
+        email: "sam@removal.example".into(),
+        user_id: SAM.into(),
+        sharing: false,
+    }
+}
+
+fn sorted(mut ids: Vec<Uuid>) -> Vec<Uuid> {
+    ids.sort_unstable();
+    ids
+}
+
+/// Everything Sam's mailbox alone added, untouched: two companies, their four
+/// people, two people at companies that stay and two without a company.
+fn removable_people() -> Vec<Uuid> {
+    sorted(vec![
+        person(1, 1),
+        person(1, 2),
+        person(2, 1),
+        person(2, 2),
+        person(4, 1),
+        person(5, 2),
+        friend(1),
+        friend(10),
+    ])
+}
+
+async fn command(repo: &CompaniesRepositoryImpl, link_id: Uuid) -> RemovalCommand {
+    let found = repo.qualify(TEAM, link_id).await.unwrap();
+    RemovalCommand {
+        link_id,
+        revision: found.revision(link_id),
+        request_key: Uuid::now_v7(),
+    }
+}
+
+/// The team's records as stored, without their edit times.
+async fn records(pool: &PgPool) -> serde_json::Value {
+    sqlx::query_scalar!(
+        r#"SELECT jsonb_build_object(
+               'companies', (SELECT jsonb_agg(to_jsonb(c.*) - 'updated_at' ORDER BY c.id)
+                             FROM crm_companies c WHERE c.team_id = $1),
+               'domains', (SELECT jsonb_agg(to_jsonb(d.*) ORDER BY d.id)
+                           FROM crm_domains d WHERE d.team_id = $1),
+               'contacts', (SELECT jsonb_agg(to_jsonb(c.*) - 'updated_at' ORDER BY c.id)
+                            FROM crm_contacts c WHERE c.team_id = $1),
+               'emails', (SELECT jsonb_agg(to_jsonb(e.*) ORDER BY e.contact_id, e.email)
+                          FROM crm_contact_emails e JOIN crm_contacts c ON c.id = e.contact_id
+                          WHERE c.team_id = $1),
+               'sources', (SELECT jsonb_agg(to_jsonb(s.*) ORDER BY s.id)
+                           FROM crm_contact_sources s JOIN crm_contacts c ON c.id = s.contact_id
+                           WHERE c.team_id = $1),
+               'blocked', (SELECT jsonb_agg(domain ORDER BY domain)
+                           FROM crm_blocked_domains WHERE team_id = $1)
+           ) AS "records!""#,
+        TEAM,
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn existing(pool: &PgPool, ids: &[Uuid]) -> i64 {
+    sqlx::query_scalar!(
+        r#"SELECT (SELECT count(*) FROM crm_companies WHERE id = ANY($1))
+                + (SELECT count(*) FROM crm_contacts WHERE id = ANY($1)) AS "n!""#,
+        ids,
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+async fn qualifies_what_only_the_mailbox_added_and_nobody_worked_on(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let found = repo.qualify(TEAM, SAM_MAILBOX).await.unwrap();
+    assert_eq!(found.companies, [company(1), company(2)]);
+    assert_eq!(found.contacts, removable_people());
+    // Kim's mailbox found one person, whom Sam's found too.
+    assert!(repo.qualify(TEAM, KIM_MAILBOX).await.unwrap().is_empty());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_were(
+    pool: PgPool,
+) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let before = records(&pool).await;
+    let removed = repo
+        .remove(
+            &scope(SAM, false),
+            &sams_mailbox(),
+            &command(&repo, SAM_MAILBOX).await,
+        )
+        .await
+        .unwrap();
+    let removal_id = removed.removal_id.unwrap();
+    assert_eq!(removed.companies, [company(1), company(2)]);
+    assert_eq!(removed.contacts, removable_people());
+    assert!(!removed.replayed);
+    let gone: Vec<Uuid> = removed
+        .companies
+        .iter()
+        .chain(&removed.contacts)
+        .copied()
+        .collect();
+    assert_eq!(existing(&pool, &gone).await, 0);
+    let after: serde_json::Value = records(&pool).await;
+    assert_eq!(after["companies"].as_array().unwrap().len(), 16);
+    assert_eq!(after["blocked"], before["blocked"]);
+
+    let trash = repo.removals(TEAM, Some(SAM)).await.unwrap();
+    assert_eq!(trash.len(), 1);
+    assert_eq!(
+        (trash[0].companies, trash[0].contacts, trash[0].removed_by.as_str()),
+        (2, 8, SAM)
+    );
+    assert_eq!(trash[0].mailbox, "sam@removal.example");
+    assert!(repo.removals(TEAM, Some(KIM)).await.unwrap().is_empty());
+    assert!(
+        repo.removal(TEAM, removal_id, Some(KIM))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let detail = repo.removal(TEAM, removal_id, None).await.unwrap().unwrap();
+    let companies: Vec<_> = detail
+        .companies
+        .iter()
+        .map(|c| (c.domain.as_deref(), c.contacts, c.hidden))
+        .collect();
+    assert_eq!(
+        companies,
+        [
+            (Some("alpha.example"), 2, true),
+            (Some("beta.example"), 2, false)
+        ]
+    );
+    let people: Vec<_> = detail
+        .contacts
+        .iter()
+        .map(|c| (c.id, c.company_id))
+        .collect();
+    assert_eq!(
+        people,
+        [
+            (friend(1), None),
+            (friend(10), None),
+            (person(4, 1), Some(company(4))),
+            (person(5, 2), Some(company(5))),
+        ]
+    );
+
+    let restored = repo
+        .restore(&scope(SAM, false), removal_id, None)
+        .await
+        .unwrap();
+    assert_eq!(restored.restored_companies, [company(1), company(2)]);
+    assert_eq!(restored.restored_contacts, removable_people());
+    assert_eq!(
+        (
+            restored.skipped_companies,
+            restored.skipped_contacts,
+            restored.remaining_companies,
+            restored.remaining_contacts
+        ),
+        (0, 0, 0, 0)
+    );
+    assert_eq!(records(&pool).await, before);
+    assert!(repo.removals(TEAM, None).await.unwrap().is_empty());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+async fn a_restore_brings_a_company_with_its_people_and_a_person_with_their_company(
+    pool: PgPool,
+) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let removal_id = repo
+        .remove(
+            &scope(ADMIN, true),
+            &sams_mailbox(),
+            &command(&repo, SAM_MAILBOX).await,
+        )
+        .await
+        .unwrap()
+        .removal_id
+        .unwrap();
+
+    let alpha = repo
+        .restore(
+            &scope(ADMIN, true),
+            removal_id,
+            Some(&[RemovedRecord::Company { id: company(1) }]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(alpha.restored_companies, [company(1)]);
+    assert_eq!(alpha.restored_contacts, [person(1, 1), person(1, 2)]);
+    assert_eq!((alpha.remaining_companies, alpha.remaining_contacts), (1, 6));
+
+    let beta = repo
+        .restore(
+            &scope(ADMIN, true),
+            removal_id,
+            Some(&[RemovedRecord::Contact { id: person(2, 1) }]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(beta.restored_companies, [company(2)]);
+    assert_eq!(beta.restored_contacts, [person(2, 1), person(2, 2)]);
+    assert_eq!((beta.remaining_companies, beta.remaining_contacts), (0, 4));
+    let trash = repo.removals(TEAM, None).await.unwrap();
+    assert_eq!((trash[0].companies, trash[0].contacts), (0, 4));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+async fn a_restore_leaves_out_what_the_crm_holds_again(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let removal_id = repo
+        .remove(
+            &scope(SAM, false),
+            &sams_mailbox(),
+            &command(&repo, SAM_MAILBOX).await,
+        )
+        .await
+        .unwrap()
+        .removal_id
+        .unwrap();
+    // Meanwhile: beta.example is a company again, friend 1's address a new
+    // person, delta was merged into gamma, and Sam disconnected the mailbox.
+    insert_company(&pool, TEAM, true, &["Beta.example"])
+        .await
+        .unwrap();
+    sqlx::query!(
+        "INSERT INTO crm_contacts (id, team_id, email, first_interaction, last_interaction)
+         VALUES ($1, $2, 'friend1@personal.example', now(), now())",
+        Uuid::now_v7(),
+        TEAM,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!("DELETE FROM crm_companies WHERE id = $1", company(4))
+        .execute(&pool)
+        .await
+        .unwrap();
+    insert_company_alias(&pool, company(4), company(3)).await;
+    sqlx::query!("DELETE FROM email_links WHERE id = $1", SAM_MAILBOX)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let restored = repo
+        .restore(&scope(SAM, false), removal_id, None)
+        .await
+        .unwrap();
+    assert_eq!(restored.restored_companies, [company(1)]);
+    assert_eq!(
+        restored.restored_contacts,
+        sorted(vec![
+            person(1, 1),
+            person(1, 2),
+            person(4, 1),
+            person(5, 2),
+            friend(10)
+        ])
+    );
+    assert_eq!(
+        (restored.skipped_companies, restored.skipped_contacts),
+        (1, 3)
+    );
+    assert_eq!(
+        (restored.remaining_companies, restored.remaining_contacts),
+        (0, 0)
+    );
+    let delta = sqlx::query_scalar!(
+        "SELECT company_id FROM crm_contacts WHERE id = $1",
+        person(4, 1)
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(delta, Some(company(3)));
+    let sources = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM crm_contact_sources WHERE contact_id = ANY($1)"#,
+        &restored.restored_contacts,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(sources, 0);
+    let alpha = sqlx::query!(
+        "SELECT hidden, email_sync FROM crm_companies WHERE id = $1",
+        company(1)
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(alpha.hidden && !alpha.email_sync);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+async fn a_removal_refuses_a_changed_set_and_replays_a_repeated_request(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let stale = command(&repo, SAM_MAILBOX).await;
+    sqlx::query!(
+        "INSERT INTO favorite (user_id, entity_type, entity_id) VALUES ($1, 'crm_contact', $2)",
+        KIM,
+        friend(1).to_string(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(matches!(
+        repo.remove(&scope(SAM, false), &sams_mailbox(), &stale)
+            .await,
+        Err(RemovalError::PreviewStale)
+    ));
+    assert_eq!(existing(&pool, &removable_people()).await, 8);
+
+    let fresh = command(&repo, SAM_MAILBOX).await;
+    let first = repo
+        .remove(&scope(SAM, false), &sams_mailbox(), &fresh)
+        .await
+        .unwrap();
+    assert_eq!(first.contacts.len(), 7);
+    let again = repo
+        .remove(&scope(SAM, false), &sams_mailbox(), &fresh)
+        .await
+        .unwrap();
+    assert!(again.replayed);
+    assert_eq!(
+        (again.removal_id, again.companies, again.contacts),
+        (first.removal_id, first.companies, first.contacts)
+    );
+    let kims = SharedMailbox {
+        link_id: KIM_MAILBOX,
+        email: "kim@removal.example".into(),
+        user_id: KIM.into(),
+        sharing: true,
+    };
+    let reused = RemovalCommand {
+        link_id: KIM_MAILBOX,
+        ..fresh
+    };
+    assert!(matches!(
+        repo.remove(&scope(ADMIN, true), &kims, &reused).await,
+        Err(RemovalError::RequestReused)
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+async fn only_the_owner_once_stopped_or_an_admin_removes_and_restores(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let request = command(&repo, SAM_MAILBOX).await;
+    assert!(matches!(
+        repo.remove(&scope(KIM, false), &sams_mailbox(), &request)
+            .await,
+        Err(RemovalError::PermissionRequired)
+    ));
+    sqlx::query!(
+        "UPDATE crm_email_consent SET enabled = TRUE WHERE team_id = $1 AND user_id = $2",
+        TEAM,
+        SAM,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // The caller's view said stopped; the transaction reads the consent again.
+    assert!(matches!(
+        repo.remove(&scope(SAM, false), &sams_mailbox(), &request)
+            .await,
+        Err(RemovalError::StillSharing)
+    ));
+    assert!(matches!(
+        repo.remove(&scope(ADMIN, true), &sams_mailbox(), &request)
+            .await,
+        Err(RemovalError::StillSharing)
+    ));
+    assert_eq!(existing(&pool, &removable_people()).await, 8);
+    sqlx::query!(
+        "UPDATE crm_email_consent SET enabled = FALSE WHERE team_id = $1 AND user_id = $2",
+        TEAM,
+        SAM,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Someone no longer an admin is refused inside the transaction.
+    assert!(matches!(
+        repo.remove(&scope(KIM, true), &sams_mailbox(), &request)
+            .await,
+        Err(RemovalError::PermissionRequired)
+    ));
+    let removal_id = repo
+        .remove(&scope(SAM, false), &sams_mailbox(), &request)
+        .await
+        .unwrap()
+        .removal_id
+        .unwrap();
+    assert!(matches!(
+        repo.restore(&scope(KIM, false), removal_id, None).await,
+        Err(RemovalError::RemovalUnavailable)
+    ));
+    let restored = repo
+        .restore(&scope(ADMIN, true), removal_id, None)
+        .await
+        .unwrap();
+    assert_eq!(restored.restored_contacts.len(), 8);
+    assert!(matches!(
+        repo.restore(&scope(ADMIN, true), removal_id, None).await,
+        Err(RemovalError::RemovalUnavailable)
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    sqlx::query!(
+        "UPDATE crm_email_consent SET enabled = TRUE WHERE team_id = $1 AND user_id = $2",
+        TEAM,
+        SAM,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(matches!(
+        repo.stop_sharing(&scope(KIM, false), &sams_mailbox()).await,
+        Err(RemovalError::PermissionRequired)
+    ));
+    assert!(
+        repo.stop_sharing(&scope(ADMIN, true), &sams_mailbox())
+            .await
+            .unwrap()
+    );
+    let consent = sqlx::query!(
+        "SELECT enabled, selected_enabled FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
+        TEAM,
+        SAM,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(!consent.enabled && !consent.selected_enabled);
+    let history = sqlx::query!(
+        "SELECT action, actor_kind, link_id FROM crm_email_policy_audit WHERE team_id = $1 AND user_id = $2",
+        TEAM,
+        SAM,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(history.len(), 1);
+    assert_eq!(
+        (
+            history[0].action.as_str(),
+            history[0].actor_kind.as_str(),
+            history[0].link_id
+        ),
+        ("stopped_by_admin", "system", SAM_MAILBOX)
+    );
+    // Nothing left to stop.
+    assert!(
+        !repo
+            .stop_sharing(&scope(ADMIN, true), &sams_mailbox())
+            .await
+            .unwrap()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS", fixtures("fixtures/mailbox_removal.sql"))]
+async fn the_trash_deletes_a_removal_for_good_once_its_time_is_over(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let removal_id = repo
+        .remove(
+            &scope(SAM, false),
+            &sams_mailbox(),
+            &command(&repo, SAM_MAILBOX).await,
+        )
+        .await
+        .unwrap()
+        .removal_id
+        .unwrap();
+    assert_eq!(
+        purge_expired_removals(&pool, Utc::now(), 10).await.unwrap(),
+        0
+    );
+    sqlx::query!(
+        "UPDATE crm_record_removals SET purge_after = now() - interval '1 minute' WHERE id = $1",
+        removal_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        purge_expired_removals(&pool, Utc::now(), 10).await.unwrap(),
+        1
+    );
+    let copies = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM crm_removed_records WHERE removal_id = $1"#,
+        removal_id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(copies, 0);
+    assert!(matches!(
+        repo.restore(&scope(SAM, false), removal_id, None).await,
+        Err(RemovalError::RemovalUnavailable)
+    ));
+}

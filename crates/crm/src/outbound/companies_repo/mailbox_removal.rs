@@ -9,9 +9,6 @@
 //! first (a restored archived company excludes its domains again), then the
 //! mailbox guard, then the removal's row, then writes the records.
 
-#[cfg(test)]
-mod test;
-
 use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;

@@ -33,6 +33,7 @@ mod list_companies_for_soup_plan;
 mod list_company_contacts_page;
 mod list_contacts_for_company;
 mod list_contacts_for_soup;
+mod mailbox_removal;
 #[cfg(all(feature = "axum", feature = "search", feature = "ai_tools"))]
 mod member_access;
 mod personal_emails;
