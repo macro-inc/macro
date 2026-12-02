@@ -22963,7 +22963,7 @@ export type StopTimerRequest = {
 };
 
 /**
- * The entry a stop saved, or none when the timer was discarded.
+ * The entry a stop saved; none when the timer was discarded or ran under half a minute.
  */
 export type StoppedTimer = {
     logged?: null | LoggedTime;

@@ -23,6 +23,7 @@ import {
 const getGraphqlSoupClientMock = vi.hoisted(() => vi.fn());
 const getGraphqlSoupNetworkClientMock = vi.hoisted(() => vi.fn());
 const getGraphqlSoupCacheHostMock = vi.hoisted(() => vi.fn());
+const getGraphqlCacheHostMock = vi.hoisted(() => vi.fn());
 const entityFilterMock = vi.hoisted(() => vi.fn());
 const readRecordsByKeysMock = vi.hoisted(() => vi.fn());
 const REVISION_0 = '0';
@@ -80,6 +81,7 @@ vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: getGraphqlSoupClientMock,
   getGraphqlSoupNetworkClient: getGraphqlSoupNetworkClientMock,
   getGraphqlSoupCacheHost: getGraphqlSoupCacheHostMock,
+  getGraphqlCacheHost: getGraphqlCacheHostMock,
   hasGraphqlCacheHost: () => getGraphqlSoupCacheHostMock() !== undefined,
 }));
 vi.mock('@service-storage/email-thread-sort', () => ({
@@ -104,13 +106,23 @@ vi.mock('@queries/client', async () => {
 });
 
 import { queryClient } from '@queries/client';
-import type { CacheRevision } from '../../../graphql-cache/protocol';
+import type {
+  CacheRevision,
+  MutationSettlement,
+} from '../../../graphql-cache/protocol';
+import { publishEmailTrashAcknowledgement } from '../../../service-clients/service-storage/email-mailbox-effects-exchange';
 import { authKeys } from '../../auth/keys';
 import {
   delegateChannelNotificationRefresh,
   disposeChannelNotificationRefresh,
 } from '../../channel/notification-refresh';
 import { registerChannelNotificationRefresh } from '../../channel/register-notification-refresh';
+import {
+  EMAIL_TRASH_HOLD_MS,
+  holdEmailTrash,
+  pendingEmailTrashKeys,
+  releaseEmailTrashHolds,
+} from '../../email/trash-visibility';
 import {
   getActiveGraphqlSoupRevalidations,
   getUnmaintainedGraphqlSoupRevalidations,
@@ -7644,6 +7656,146 @@ describe('createGraphqlSoupItemsQuery', () => {
       expect(entityFilter).not.toHaveBeenCalled();
     } finally {
       dispose();
+    }
+  });
+});
+
+describe('email trash holds', () => {
+  const THREAD_ONE = 'GraphqlSoupEmailThread:one';
+  function fixture() {
+    queryClient.clear();
+    vi.clearAllMocks();
+    graphqlSoupEntityMock.mockImplementation((record) => record);
+    graphqlSoupRecordListedMock.mockImplementation(() => true);
+    getGraphqlSoupCacheHostMock.mockReturnValue(undefined);
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    let settle: (settlement: MutationSettlement) => void = () => {};
+    getGraphqlCacheHostMock.mockReturnValue({
+      onMutationSettled: (callback: typeof settle) => {
+        settle = callback;
+        return () => {};
+      },
+      onCacheGenerationChanged: () => () => {},
+    });
+    const root = createRoot((dispose) => ({
+      dispose,
+      source: createSoupLiveQuery(() => ({
+        emailView: 'INBOX',
+        sortMethod: 'UPDATED_AT',
+        limit: 20,
+      })),
+    }));
+    const page = (...ids: string[]) =>
+      graphqlSoupPage({
+        items: ids.map((id) => ({ __typename: 'GraphqlSoupEmailThread', id })),
+        next_cursor: null,
+      });
+    return {
+      ...root,
+      ids: () => root.source.data()?.map((record) => record.id),
+      /** Start an inbox read now; it lands with these rows when answered. */
+      startRead: () => {
+        const refresh = root.source.refresh();
+        const execution = fake.executions.at(-1)!;
+        return async (...ids: string[]) => {
+          execution.next(page(...ids), { source: 'live-network' });
+          await refresh;
+        };
+      },
+      first: (...ids: string[]) =>
+        fake.executions[0].next(page(...ids), { source: 'live-network' }),
+      committed: (uuid: string) =>
+        settle({
+          mutationUuid: uuid,
+          transactionId: uuid,
+          status: 'committed',
+        }),
+      failed: (uuid: string) =>
+        settle({
+          mutationUuid: uuid,
+          transactionId: uuid,
+          status: 'permanently-failed',
+          error: 'refused',
+        }),
+    };
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('keeps trashed threads hidden from inbox reads that land after the Trash commits', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const f = fixture();
+    try {
+      f.first('one', 'two');
+      await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
+      holdEmailTrash('bulk-trash', ['one']);
+      expect(f.ids()).toEqual(['two']);
+
+      // A revalidation issued before the write committed answers after it.
+      const beforeCommit = f.startRead();
+      f.committed('bulk-trash');
+      await beforeCommit('one', 'two');
+      expect(f.ids()).toEqual(['two']);
+      // So does a read a replica behind the write answers.
+      await f.startRead()('one', 'two');
+      expect(f.ids()).toEqual(['two']);
+      expect(pendingEmailTrashKeys().has(THREAD_ONE)).toBe(true);
+
+      await f.startRead()('two');
+      vi.advanceTimersByTime(EMAIL_TRASH_HOLD_MS);
+      expect(pendingEmailTrashKeys().size).toBe(0);
+      expect(f.ids()).toEqual(['two']);
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it('shows a thread again at once when the Trash fails, is refused or is undone', async () => {
+    const f = fixture();
+    try {
+      f.first('one', 'two');
+      await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
+      holdEmailTrash('failed', ['one']);
+      expect(f.ids()).toEqual(['two']);
+      f.failed('failed');
+      expect(f.ids()).toEqual(['one', 'two']);
+
+      // The host settles the whole batch; the answer refuses one thread.
+      const hold = holdEmailTrash('partial', ['one', 'two']);
+      expect(f.ids()).toEqual([]);
+      f.committed('partial');
+      hold.settle(['one']);
+      expect(f.ids()).toEqual(['two']);
+
+      releaseEmailTrashHolds(['one']);
+      expect(f.ids()).toEqual(['one', 'two']);
+      expect(pendingEmailTrashKeys().size).toBe(0);
+    } finally {
+      f.dispose();
+    }
+  });
+
+  it('shows a thread the server refused in a replayed Trash as soon as the answer arrives', async () => {
+    const f = fixture();
+    try {
+      f.first('one', 'two');
+      await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
+      holdEmailTrash('queued', ['one', 'two']);
+      // A replay settles the whole write, then its answer accepts one thread.
+      f.committed('queued');
+      expect(f.ids()).toEqual([]);
+      publishEmailTrashAcknowledgement({
+        mutationUuid: 'queued',
+        threadIds: ['one'],
+      });
+      expect(f.ids()).toEqual(['two']);
+      expect(pendingEmailTrashKeys()).toEqual(new Set([THREAD_ONE]));
+    } finally {
+      releaseEmailTrashHolds(['one']);
+      f.dispose();
     }
   });
 });

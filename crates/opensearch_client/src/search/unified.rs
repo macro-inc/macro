@@ -1037,6 +1037,7 @@ fn paginate_unified_hits(
             SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
                 entity_id: last.entity_id,
                 updated_at: last.updated_at.unwrap_or_else(Utc::now),
+                hit_id: last.hit_id(),
             }))
         }
         _ => SearchCursorOption::Done,
