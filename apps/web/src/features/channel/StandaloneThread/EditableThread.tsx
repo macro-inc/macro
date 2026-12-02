@@ -19,6 +19,8 @@ type EditableThreadProps = {
   channelId: string;
   messageId: string;
   data?: MessageListItem;
+  /** Start with every reply showing; see `StandaloneThread.Root`. */
+  expanded?: boolean;
 };
 
 function EditableThreadInner() {
@@ -110,6 +112,7 @@ export function EditableThread(props: EditableThreadProps) {
       channelId={props.channelId}
       messageId={props.messageId}
       data={props.data}
+      expanded={props.expanded}
     >
       <EditableThreadInner />
     </StandaloneThread.Root>

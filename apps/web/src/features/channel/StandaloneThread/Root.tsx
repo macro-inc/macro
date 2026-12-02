@@ -14,6 +14,11 @@ type RootProps = ParentProps<{
   channelId: string;
   messageId: string;
   data?: MessageListItem;
+  /**
+   * The thread starts with every reply showing, as after its collapsed
+   * replies are opened: the host shows the thread for a reply inside it.
+   */
+  expanded?: boolean;
 }>;
 
 export function Root(props: RootProps) {
@@ -25,7 +30,7 @@ export function Root(props: RootProps) {
 }
 
 function RootInner(props: RootProps) {
-  const [isExpanded, setIsExpanded] = createSignal(false);
+  const [isExpanded, setIsExpanded] = createSignal(props.expanded ?? false);
   const [isReplying, setIsReplying] = createSignal(false);
   const replyInputFocusRequest = createFocusRequest();
 
