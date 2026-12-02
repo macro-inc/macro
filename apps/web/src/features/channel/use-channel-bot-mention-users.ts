@@ -9,8 +9,11 @@ import type { Agent } from '@service-storage/generated/schemas/agent';
 import type { Bot } from '@service-storage/generated/schemas/bot';
 import type { MessageParent } from '@service-storage/messages';
 import { type Accessor, createMemo } from 'solid-js';
+import { cursorMentionUser } from './macroAi';
 
 function mentionUser(bot: Bot, offline: boolean): IUser {
+  if (isCursorBotId(bot.id))
+    return { ...cursorMentionUser(), offline: offline || undefined };
   return {
     id: `bot|${bot.id}`,
     name: bot.name,

@@ -3,6 +3,7 @@ import {
   CODEX_BOT_PRINCIPAL_ID,
 } from '@core/constant/codexAgent';
 import {
+  CURSOR_BOT_HANDLE,
   CURSOR_BOT_NAME,
   CURSOR_BOT_PRINCIPAL_ID,
 } from '@core/constant/cursorAgent';
@@ -40,15 +41,16 @@ export function macroMentionUser(): IUser {
 }
 
 /**
- * The Cursor bot as a synthetic mention user, exactly like
- * [`macroMentionUser`]. Mentioning it opens an agent session served by
- * a Cursor cloud agent.
+ * Grok Build as a synthetic mention user, like [`macroMentionUser`], but
+ * its row reads its handle, `@build`, beside its name, the way its mentions
+ * read. Mentioning it opens an agent session served by a Grok Build cloud
+ * agent.
  */
 export function cursorMentionUser(): IUser {
   return {
     id: CURSOR_BOT_PRINCIPAL_ID,
     name: CURSOR_BOT_NAME,
-    email: CURSOR_BOT_NAME,
+    email: `@${CURSOR_BOT_HANDLE}`,
   };
 }
 
