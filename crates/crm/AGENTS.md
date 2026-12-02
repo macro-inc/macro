@@ -291,6 +291,7 @@ tools/HTTP/GraphQL surfaces over them.
   scans/sorts. Never store canonical attendees, titles, addresses or private counts.
   Oversized sources/occurrence sets/attendee lists defer with warnings, not truncation;
   deletion does not retract already shared immutable history.
+- Persist W3C traceparent with calendar and enrichment jobs, adopt it before entering each claimed-job span, and preserve the known parent on untraced replays; idle polling emits no job span.
 - Email population records at most one content-free system event per CRM record
   and UTC interaction day across sent/received mail and mailboxes. Retain the
   existing consent, exclusion, source and membership checks in that transaction.

@@ -27,15 +27,18 @@ impl<S: SharedCalendarMeetingSource<Transaction = Transaction<'static, Postgres>
     pub async fn enqueue(&self, event_id: Uuid, owner_id: &str) -> Result<(), rootcause::Report> {
         sqlx::query!(
             r#"
-            INSERT INTO crm_calendar_activity_pending (event_id, owner_id)
-            VALUES ($1, $2)
+            INSERT INTO crm_calendar_activity_pending (event_id, owner_id, traceparent)
+            VALUES ($1, $2, $3)
             ON CONFLICT (event_id) DO UPDATE
-            SET owner_id = EXCLUDED.owner_id, ready_at = now(), attempts = 0,
+            SET owner_id = EXCLUDED.owner_id,
+                traceparent = COALESCE(EXCLUDED.traceparent, crm_calendar_activity_pending.traceparent),
+                ready_at = now(), attempts = 0,
                 team_cursor = '00000000-0000-0000-0000-000000000000',
                 kind_cursor = '', record_cursor = '00000000-0000-0000-0000-000000000000', attendee_cursor = 0
         "#,
             event_id,
-            owner_id
+            owner_id,
+            super::trace_context::current_traceparent()
         ).execute(&self.pool).await?;
         Ok(())
     }
@@ -53,7 +56,7 @@ impl<S: SharedCalendarMeetingSource<Transaction = Transaction<'static, Postgres>
             SET ready_at = clock_timestamp() + interval '30 seconds', attempts = attempts + 1
             FROM due WHERE job.event_id = due.event_id
             RETURNING job.event_id, job.owner_id, job.attempts, job.ready_at,
-                job.team_cursor, job.kind_cursor, job.record_cursor, job.attendee_cursor
+                job.team_cursor, job.kind_cursor, job.record_cursor, job.attendee_cursor, job.traceparent
         "#
         )
         .fetch_optional(&self.pool)
@@ -65,6 +68,7 @@ impl<S: SharedCalendarMeetingSource<Transaction = Transaction<'static, Postgres>
             event_id = %row.event_id, attempts = row.attempts,
             events = tracing::field::Empty, outcome = tracing::field::Empty,
             otel.status_code = tracing::field::Empty);
+        super::trace_context::adopt_traceparent(row.traceparent.as_deref(), &span);
         let result = async {
 
         let mut tx = self.pool.begin().await?;

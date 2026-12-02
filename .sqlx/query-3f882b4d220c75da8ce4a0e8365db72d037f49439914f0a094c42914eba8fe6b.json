@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO crm_calendar_activity_pending (event_id, owner_id, traceparent)\n            VALUES ($1, $2, $3)\n            ON CONFLICT (event_id) DO UPDATE\n            SET owner_id = EXCLUDED.owner_id,\n                traceparent = COALESCE(EXCLUDED.traceparent, crm_calendar_activity_pending.traceparent),\n                ready_at = now(), attempts = 0,\n                team_cursor = '00000000-0000-0000-0000-000000000000',\n                kind_cursor = '', record_cursor = '00000000-0000-0000-0000-000000000000', attendee_cursor = 0\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3f882b4d220c75da8ce4a0e8365db72d037f49439914f0a094c42914eba8fe6b"
+}

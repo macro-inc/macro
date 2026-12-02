@@ -45,3 +45,7 @@ pub mod pipelines;
 /// Bounded live rule discovery for readers and owner authoring.
 #[cfg(any(feature = "outbound", feature = "email_discovery"))]
 pub mod email_rule_discovery;
+
+/// W3C trace context for durable CRM work.
+#[cfg(any(feature = "outbound", feature = "calendar_activity"))]
+mod trace_context;

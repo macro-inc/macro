@@ -49,7 +49,7 @@ impl CompaniesRepositoryImpl {
             "src/outbound/companies_repo/email_policy/schedule.sql",
             team,
             user,
-            Self::current_traceparent(),
+            crate::outbound::trace_context::current_traceparent(),
             Uuid::now_v7()
         )
         .execute(conn)
@@ -179,7 +179,7 @@ impl EmailPolicyHistoryTransaction for PgEmailPolicyTransaction {
             if changed == 0 {
                 return Ok(false);
             }
-            let traceparent = CompaniesRepositoryImpl::current_traceparent();
+            let traceparent = crate::outbound::trace_context::current_traceparent();
             self.publish_history_work(request.work_id, traceparent.as_deref())
                 .await?;
         } else {

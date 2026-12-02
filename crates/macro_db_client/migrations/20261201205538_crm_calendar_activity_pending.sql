@@ -3,6 +3,7 @@
 CREATE TABLE crm_calendar_activity_pending (
     event_id uuid PRIMARY KEY,
     owner_id text NOT NULL,
+    traceparent text,
     ready_at timestamptz NOT NULL DEFAULT now(),
     attempts integer NOT NULL DEFAULT 0,
     created_at timestamptz NOT NULL DEFAULT now(),

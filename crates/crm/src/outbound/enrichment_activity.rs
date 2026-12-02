@@ -46,7 +46,7 @@ impl EnrichmentActivityStore for PgEnrichmentActivity {
                SET ready_at = clock_timestamp() + interval '30 seconds'
                FROM ready WHERE job.id = ready.id
                RETURNING job.id, job.domain, job.occurred_at, job.company_cursor,
-                         job.current_company, job.contact_cursor, job.ready_at"#
+                         job.current_company, job.contact_cursor, job.ready_at, job.traceparent"#
         )
         .fetch_optional(&mut *tx)
         .await
@@ -60,6 +60,7 @@ impl EnrichmentActivityStore for PgEnrichmentActivity {
         let span = tracing::info_span!(parent: None, "crm.enrichment_activity.batch",
             job_id = %job.id, companies = tracing::field::Empty, contacts = tracing::field::Empty,
             outcome = tracing::field::Empty, otel.status_code = tracing::field::Empty);
+        super::trace_context::adopt_traceparent(job.traceparent.as_deref(), &span);
         let result = async {
         let mut tx = self.pool.begin().await.map_err(storage)?;
         sqlx::query!("SET LOCAL statement_timeout = '10s'")

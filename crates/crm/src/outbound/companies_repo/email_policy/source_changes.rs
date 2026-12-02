@@ -17,7 +17,7 @@ impl CompaniesRepositoryImpl {
                INSERT INTO crm_email_policy_source_events(event_id,team_id,source_kind,source_id,traceparent)
                SELECT $1,$2,'contact',$3,$4
                WHERE EXISTS (SELECT 1 FROM crm_email_rule_contacts WHERE contact_id=$3 AND team_id=$2)"#,
-            Uuid::now_v7(),team,contact,Self::current_traceparent()
+            Uuid::now_v7(),team,contact,crate::outbound::trace_context::current_traceparent()
         ).execute(conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
     }
@@ -34,7 +34,7 @@ impl CompaniesRepositoryImpl {
                INSERT INTO crm_email_policy_source_events(event_id,team_id,source_kind,source_id,traceparent)
                SELECT $1,$2,'company',$3,$4
                WHERE EXISTS (SELECT 1 FROM crm_email_rule_companies WHERE company_id=$3 AND team_id=$2)"#,
-            Uuid::now_v7(),team,company,Self::current_traceparent()
+            Uuid::now_v7(),team,company,crate::outbound::trace_context::current_traceparent()
         ).execute(conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
     }
@@ -160,7 +160,7 @@ impl CompaniesRepositoryImpl {
                    ORDER BY user_id,revision,contact_id LIMIT 1),FALSE)
                   OR COALESCE((SELECT TRUE FROM crm_email_rule_companies WHERE team_id=$2
                    ORDER BY user_id,revision,company_id LIMIT 1),FALSE)"#,
-            Uuid::now_v7(),team,Self::current_traceparent()
+            Uuid::now_v7(),team,crate::outbound::trace_context::current_traceparent()
         ).execute(conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
     }
@@ -174,7 +174,7 @@ impl CompaniesRepositoryImpl {
         kind: &str,
         sources: &[Uuid],
     ) -> Result<(), CrmError> {
-        let traceparent = Self::current_traceparent();
+        let traceparent = crate::outbound::trace_context::current_traceparent();
         for sources in sources.chunks(1000) {
             let events: Vec<Uuid> = sources.iter().map(|_| Uuid::now_v7()).collect();
             sqlx::query!(

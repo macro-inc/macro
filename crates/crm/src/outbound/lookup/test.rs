@@ -195,13 +195,42 @@ fn calendar_meeting_record_activity_is_stable_and_content_free() {
 #[cfg(feature = "calendar_activity")]
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn calendar_topic_receipt_survives_replay_and_unknown_meeting_is_finished(pool: PgPool) {
+    use opentelemetry::trace::{TraceContextExt as _, TracerProvider as _};
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+    use tracing::Instrument;
+    use tracing::instrument::WithSubscriber as _;
+    use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let exporter = InMemorySpanExporter::default();
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let _guard = tracing::subscriber::set_default(
+        tracing_subscriber::registry()
+            .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("crm-queue-test"))),
+    );
+    tracing::callsite::rebuild_interest_cache();
+    let origin = tracing::info_span!(parent: None, "crm.test.calendar_receipt");
+    let origin_trace = origin.context().span().span_context().trace_id();
     let store = crate::outbound::calendar_activity::PgCalendarActivity::new(
         pool.clone(),
         calendar_events::outbound::pg_team::PgCalendarTeamRepository::new(pool.clone()),
     );
     let event = Uuid::now_v7();
-    store.enqueue(event, OWNER).await.unwrap();
-    store.enqueue(event, OWNER).await.unwrap();
+    store
+        .enqueue(event, OWNER)
+        .instrument(origin.clone())
+        .await
+        .unwrap();
+    store
+        .enqueue(event, OWNER)
+        .instrument(origin.clone())
+        .await
+        .unwrap();
     let count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM crm_calendar_activity_pending WHERE event_id = $1",
     )
@@ -210,6 +239,33 @@ async fn calendar_topic_receipt_survives_replay_and_unknown_meeting_is_finished(
     .await
     .unwrap();
     assert_eq!(count, 1);
+    let traceparent: Option<String> = sqlx::query_scalar(
+        "SELECT traceparent FROM crm_calendar_activity_pending WHERE event_id = $1",
+    )
+    .bind(event)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        traceparent.is_some(),
+        "the receipt retains its upstream trace"
+    );
+    store
+        .enqueue(event, OWNER)
+        .with_subscriber(tracing::subscriber::NoSubscriber::default())
+        .await
+        .unwrap();
+    let replay_parent: Option<String> = sqlx::query_scalar(
+        "SELECT traceparent FROM crm_calendar_activity_pending WHERE event_id = $1",
+    )
+    .bind(event)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        replay_parent, traceparent,
+        "an untraced replay retains the known upstream trace"
+    );
     assert!(store.process_next().await.unwrap());
     let count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM crm_calendar_activity_pending WHERE event_id = $1",
@@ -220,6 +276,27 @@ async fn calendar_topic_receipt_survives_replay_and_unknown_meeting_is_finished(
     .unwrap();
     assert_eq!(count, 0);
     assert!(!store.process_next().await.unwrap());
+    provider.force_flush().unwrap();
+    let spans = exporter.get_finished_spans().unwrap();
+    let receipts: Vec<_> = spans
+        .iter()
+        .filter(|span| span.name == "crm.calendar_activity.enqueue")
+        .collect();
+    let batches: Vec<_> = spans
+        .iter()
+        .filter(|span| span.name == "crm.calendar_activity.batch")
+        .collect();
+    assert_eq!(receipts.len(), 2);
+    assert_eq!(
+        batches.len(),
+        1,
+        "idle polling must not create a batch span"
+    );
+    assert_eq!(batches[0].span_context.trace_id(), origin_trace);
+    assert_eq!(
+        batches[0].parent_span_id,
+        receipts[1].span_context.span_id()
+    );
 }
 
 #[cfg(feature = "calendar_activity")]

@@ -2364,11 +2364,12 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
 
         if changed.rows_affected() > 0 && metadata.is_positive() {
             sqlx::query!(
-                r#"INSERT INTO crm_enrichment_activity_outbox (id, domain, occurred_at)
-                   VALUES ($1, $2, $3) ON CONFLICT (domain) DO NOTHING"#,
+                r#"INSERT INTO crm_enrichment_activity_outbox (id, domain, occurred_at, traceparent)
+                   VALUES ($1, $2, $3, $4) ON CONFLICT (domain) DO NOTHING"#,
                 Uuid::now_v7(),
                 normalized_domain,
                 Utc::now(),
+                crate::outbound::trace_context::current_traceparent(),
             )
             .execute(&mut *tx)
             .await

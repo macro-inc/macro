@@ -192,6 +192,26 @@ async fn manual_company_is_enriched_later_and_keeps_team_names(pool: PgPool) -> 
 async fn positive_directory_write_queues_once_but_negative_and_raw_do_not(
     pool: PgPool,
 ) -> anyhow::Result<()> {
+    use opentelemetry::trace::{TraceContextExt as _, TracerProvider as _};
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+    use tracing::Instrument;
+    use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let exporter = InMemorySpanExporter::default();
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let _guard =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(
+            tracing_opentelemetry::layer().with_tracer(provider.tracer("crm-enrichment-test")),
+        ));
+    tracing::callsite::rebuild_interest_cache();
+    let origin = tracing::info_span!(parent: None, "crm.test.enrichment_request");
+    let origin_trace = origin.context().span().span_context().trace_id();
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     repo.upsert_domain_metadata("negative.com", &DomainMetadata::default())
         .await?;
@@ -213,6 +233,7 @@ async fn positive_directory_write_queues_once_but_negative_and_raw_do_not(
     .await?;
     repo.insert_pending_domain("positive.com").await?;
     repo.upsert_domain_metadata("positive.com", &acme_metadata())
+        .instrument(origin.clone())
         .await?;
     repo.upsert_domain_metadata("positive.com", &acme_metadata())
         .await?;
@@ -221,6 +242,47 @@ async fn positive_directory_write_queues_once_but_negative_and_raw_do_not(
             .fetch_all(&pool)
             .await?;
     assert_eq!(domains, ["numeric.com", "positive.com"]);
+    let traceparent: Option<String> = sqlx::query_scalar(
+        "SELECT traceparent FROM crm_enrichment_activity_outbox WHERE domain = 'positive.com'",
+    )
+    .fetch_one(&pool)
+    .await?;
+    let traceparent = traceparent.expect("the enrichment job retains its upstream trace");
+    let job: Uuid = sqlx::query_scalar(
+        "SELECT id FROM crm_enrichment_activity_outbox WHERE domain = 'positive.com'",
+    )
+    .fetch_one(&pool)
+    .await?;
+    let worker = crate::domain::enrichment_activity::EnrichmentActivityWorker::new(
+        crate::outbound::enrichment_activity::PgEnrichmentActivity::new(pool.clone()),
+    );
+    assert!(worker.process_next_batch().await?);
+    assert!(worker.process_next_batch().await?);
+    assert!(!worker.process_next_batch().await?);
+    provider.force_flush()?;
+    let spans = exporter.get_finished_spans()?;
+    let batches: Vec<_> = spans
+        .iter()
+        .filter(|span| span.name == "crm.enrichment_activity.batch")
+        .collect();
+    assert_eq!(
+        batches.len(),
+        2,
+        "idle polling must not create a batch span"
+    );
+    let positive = batches
+        .iter()
+        .find(|span| {
+            span.attributes.iter().any(|attribute| {
+                attribute.key.as_str() == "job_id" && attribute.value.as_str() == job.to_string()
+            })
+        })
+        .expect("the positive enrichment batch is exported");
+    assert_eq!(positive.span_context.trace_id(), origin_trace);
+    assert_eq!(
+        positive.parent_span_id.to_string(),
+        traceparent.split('-').nth(2).unwrap()
+    );
     Ok(())
 }
 

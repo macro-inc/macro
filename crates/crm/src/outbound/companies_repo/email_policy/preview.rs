@@ -185,7 +185,7 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
                    definition=EXCLUDED.definition,observed_token=EXCLUDED.observed_token,observed_fingerprint=EXCLUDED.observed_fingerprint,
                    request_hash=EXCLUDED.request_hash,status='pending',counts='{}',after_thread_id=NULL,scanned_threads=0,
                    created_at=now(),expires_at=EXCLUDED.expires_at,run_after=now(),as_of=NULL,traceparent=EXCLUDED.traceparent"#,
-            team,user,link,preview_id,Uuid::now_v7(),incarnation,observed.policy_version,definition,token,observed.fingerprint,request_hash,Self::current_traceparent()
+            team,user,link,preview_id,Uuid::now_v7(),incarnation,observed.policy_version,definition,token,observed.fingerprint,request_hash,crate::outbound::trace_context::current_traceparent()
         ).execute(&mut *tx).await.map_err(|e|CrmError::StorageLayerError(e.into()))?;
         let view = read_preview(&mut tx, team, user)
             .await?
