@@ -116,6 +116,8 @@ ancestors instead of scaling glyphs or deriving layout dimensions from badge siz
 Compose `TaskDependencyHoverCard` around `TaskStatusIcon` in the caller; the glyph
 owns no hover prop or mode. Size the composed root and keep hover reads disabled
 for unblocked and terminal statuses.
+A preview wrapper can own `resolveTaskStatusColor` and caller color overrides while a
+fill-sized monochrome glyph inherits that color. Apply spacing classes only once.
 
 Prefer one recognizable silhouette and only the detail needed to identify its
 action. Chat variants share one bubble, task variants one checked square,
