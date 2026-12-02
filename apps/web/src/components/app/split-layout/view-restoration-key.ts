@@ -1,4 +1,4 @@
-import { parseAgentsRoute } from '@app/features/agents-view/core/route';
+import { isAgentsWorkspaceRoute } from '@app/features/agents-view/core/route';
 import { isProjectTab } from '@app/features/tasks-view/core/task-navigation';
 import type { SplitLocation } from '@app/lib/split-router';
 
@@ -7,7 +7,7 @@ export function viewRestorationKey(
   id: string,
   location?: SplitLocation
 ): string {
-  if (parseAgentsRoute(id)) return 'agents';
+  if (isAgentsWorkspaceRoute(id)) return 'agents';
   if (id !== 'tasks') return id;
 
   const matches = location?.route.matches;
