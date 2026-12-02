@@ -30,11 +30,12 @@ export const stuckLimits = {
   timeoutMs: 10 * 60_000,
 } as const;
 
-/** A check the heartbeat decided on: the request, and what it is about. */
+/** A check the heartbeat decided on: the request, what it is about, and the decision's trace, which its wake joins. */
 export type StuckCheck = {
   readonly prompt: string;
-  readonly kinds: readonly string[];
+  readonly kinds: readonly StuckKind[];
   readonly fresh: number;
+  readonly traceparent?: string;
 };
 
 /** What kind of thing has gone stale. */

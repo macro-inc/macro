@@ -10,6 +10,7 @@
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
+import type { Held } from '../telemetry/diagnosis.ts';
 import {
   type Finding,
   findingKey,
@@ -174,10 +175,16 @@ export type Stale = {
 };
 
 /** A check that went ahead (and how its run ended), or one its limits held back. */
-export type Checked = Woke | { readonly kind: 'held'; readonly why: string };
+export type Checked =
+  /** Handed to its own wake, which records how it went. */
+  | { readonly kind: 'started' }
+  | { readonly kind: 'held'; readonly why: Held }
+  | { readonly kind: 'failed'; readonly error: string };
 
 export type Beaten =
   | { readonly kind: 'asleep' }
+  /** A check on stale work went to a wake of its own: the tick is done. */
+  | { readonly kind: 'checking' }
   | {
       readonly kind: 'woke';
       readonly reason: string;
@@ -275,15 +282,17 @@ export const beat = async (deps: Beat): Promise<Beaten> => {
         await deps.log({ woke: false, reason: 'stuck', held: checked.why });
         return { kind: 'asleep' };
       }
-      return {
-        kind: 'woke',
+      // Started, or not: recorded, so a failure isn't retried every tick.
+      await deps.cursor.write(remembered(isoText(started)));
+      await deps.log({
+        woke: true,
         reason: 'stuck',
-        finished: recorded(Promise.resolve(checked), {
-          reason: 'stuck',
-          kinds,
-          fresh: fresh.length,
-        }),
-      };
+        kinds,
+        fresh: fresh.length,
+        result: checked.kind,
+        ...(checked.kind === 'failed' ? { error: checked.error } : {}),
+      });
+      return { kind: 'checking' };
     }
     // Gone empty, or only less stuck: remembered, so the same thing coming
     // back is a change again.

@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test';
-import { passthrough } from '../../../agent/claude.ts';
+import { passthrough } from '../../../agent/trace.ts';
 import { log as makeLog } from '../../../context/log.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { checkWithin } from '../../../events/handlers/heartbeat.ts';
 import type { StuckCheck } from '../stuck.ts';
+import type { Stale } from '../tick.ts';
 
 test('a check goes ahead within the limits, then waits an hour, and never past most of the budget', async () => {
   const disk = memoryDisk();
@@ -28,9 +29,9 @@ test('a check goes ahead within the limits, then waits an hour, and never past m
     },
     heartbeat: { paths: { checks: '/run/heartbeat/checks.json' } },
   });
-  const stale = { kinds: ['blocked'], fresh: 1 };
+  const stale: Stale = { kinds: ['blocked'], fresh: 1 };
 
-  expect((await check('P', stale)).kind).toBe('done');
+  expect((await check('P', stale)).kind).toBe('started');
   expect(pushed).toEqual([{ prompt: 'P', kinds: ['blocked'], fresh: 1 }]);
   expect(await check('P', stale)).toEqual({ kind: 'held', why: 'recent' });
 
@@ -38,6 +39,6 @@ test('a check goes ahead within the limits, then waits an hour, and never past m
   spent = 8;
   expect(await check('P', stale)).toEqual({ kind: 'held', why: 'budget' });
   spent = 0;
-  expect((await check('P', stale)).kind).toBe('done');
+  expect((await check('P', stale)).kind).toBe('started');
   expect(pushed).toHaveLength(2);
 });
