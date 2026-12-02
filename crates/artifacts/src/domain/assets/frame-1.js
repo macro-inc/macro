@@ -35,6 +35,9 @@
   frame.style.cssText = 'display:block;width:100%;height:100%;border:0;';
   frame.src = pageUrl.href;
   document.body.append(frame);
+  // The app focuses this document when the person presents the page; pass
+  // focus on, so the page takes their keys (a slide's arrows) at once.
+  window.addEventListener('focus', () => frame.focus());
 
   // The app's origin is learned from its first message: only Macro's app
   // origins may embed this document (frame-ancestors).
