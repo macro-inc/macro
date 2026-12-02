@@ -650,3 +650,46 @@ it('closes for a view that keeps its open state, and reports it unfocused', () =
   fireEvent.click(view.getByRole('button', { name: 'Search email' }));
   expect(open()).toBe(true);
 });
+
+it('opens to show a query the view sets from outside the field', () => {
+  const [search, setSearch] = createSignal('');
+  const view = render(() => (
+    <ListHeaderSearch
+      label="Search tasks"
+      value={search()}
+      onValueChange={setSearch}
+      registerFocus={() => {}}
+    />
+  ));
+  expect(view.queryByRole('searchbox')).toBeNull();
+
+  setSearch('budget');
+
+  expect(view.getByRole('searchbox', { name: 'Search tasks' })).toHaveProperty(
+    'value',
+    'budget'
+  );
+});
+
+it('asks a view that keeps its open state to open for a query it set', () => {
+  const [search, setSearch] = createSignal('');
+  const [open, setOpen] = createSignal(false);
+  const view = render(() => (
+    <ListHeaderSearch
+      label="Search email"
+      value={search()}
+      onValueChange={setSearch}
+      registerFocus={() => {}}
+      open={open()}
+      onOpenChange={setOpen}
+    />
+  ));
+
+  setSearch('from:sam');
+
+  expect(open()).toBe(true);
+  expect(view.getByRole('searchbox', { name: 'Search email' })).toHaveProperty(
+    'value',
+    'from:sam'
+  );
+});

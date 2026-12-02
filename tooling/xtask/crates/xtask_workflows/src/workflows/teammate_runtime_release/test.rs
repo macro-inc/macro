@@ -107,7 +107,7 @@ printf '{"status":"%s"}' "$status""#,
     modules="$out/node_modules/@macro-inc"
     mkdir -p "$modules/teammate" "$modules/muppet" "$modules/sdk" "$modules/observability"
     printf '%s' "$STUB_RUNTIME" > "$out/node_modules/runtime.js"
-    echo lock > "$out/bun.lock"; echo '{}' > "$out/template.json"
+    echo lock > "$out/bun.lock"; echo '{}' > "$out/template.json"; mkdir -p "$out/transpiler-cache"
     printf '{"version":"%s","muppetApi":5}' "$teammate" > "$modules/teammate/package.json"
     if [ -n "${STUB_MUPPET_PACKAGE:-}" ]; then printf '%s' "$STUB_MUPPET_PACKAGE"
     else echo '{"version":"0.0.0","apiLevel":5}'; fi > "$modules/muppet/package.json"

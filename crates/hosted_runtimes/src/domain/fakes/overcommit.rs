@@ -25,6 +25,32 @@ pub struct FakeOvercommit {
     pub wakes: Mutex<HashMap<ComputerId, DateTime<Utc>>>,
     /// When each host last admitted a wake.
     pub last_admitted: Mutex<HashMap<HostId, DateTime<Utc>>>,
+    /// When each computer's agent next has something scheduled.
+    pub next_wakes: Mutex<HashMap<ComputerId, DateTime<Utc>>>,
+}
+
+impl FakeRepo {
+    /// The host's computers due in `[after, before]`, soonest first.
+    fn due_on(&self, host: HostId, after: DateTime<Utc>, before: DateTime<Utc>) -> Vec<ComputerId> {
+        let computers = self.computers.lock().unwrap();
+        let mut due: Vec<(DateTime<Utc>, ComputerId)> = self
+            .overcommit
+            .next_wakes
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(id, at)| {
+                **at >= after
+                    && **at <= before
+                    && computers
+                        .get(id)
+                        .is_some_and(|computer| computer.host == host)
+            })
+            .map(|(id, at)| (*at, *id))
+            .collect();
+        due.sort_by_key(|(at, _)| *at);
+        due.into_iter().map(|(_, id)| id).collect()
+    }
 }
 
 impl FakeRepo {
@@ -166,6 +192,44 @@ impl OvercommitRepo for FakeRepo {
             .collect();
         wakes.sort_by_key(|(at, _)| *at);
         Ok(wakes.into_iter().map(|(_, id)| id).collect())
+    }
+
+    async fn set_next_wake(
+        &self,
+        computer_id: ComputerId,
+        at: Option<DateTime<Utc>>,
+    ) -> Result<(), FakeError> {
+        let mut next_wakes = self.overcommit.next_wakes.lock().unwrap();
+        match at {
+            Some(at) => next_wakes.insert(computer_id, at),
+            None => next_wakes.remove(&computer_id),
+        };
+        Ok(())
+    }
+
+    async fn due_by(
+        &self,
+        host: HostId,
+        after: DateTime<Utc>,
+        before: DateTime<Utc>,
+    ) -> Result<std::collections::HashSet<ComputerId>, FakeError> {
+        Ok(self.due_on(host, after, before).into_iter().collect())
+    }
+
+    async fn request_due_wakes(
+        &self,
+        host: HostId,
+        after: DateTime<Utc>,
+        before: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Result<std::collections::HashSet<ComputerId>, FakeError> {
+        let mut requested = std::collections::HashSet::new();
+        for computer_id in self.due_on(host, after, before) {
+            if self.request_wake(computer_id, now).await? {
+                requested.insert(computer_id);
+            }
+        }
+        Ok(requested)
     }
 
     async fn admit_wake(

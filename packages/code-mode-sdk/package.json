@@ -15,9 +15,10 @@
 		"handlebars": "4.7.9"
 	},
 	"devDependencies": {
+		"typescript6": "npm:typescript@6.0.3",
 		"@types/node": "^25.9.3",
 		"bun-types": "^1.3.14",
-		"typescript": "^5.9.3",
+		"typescript": "7.1.0-beta",
 		"vitest": "5.1.0",
 		"@macro-inc/sdk-docs": "workspace:*"
 	}

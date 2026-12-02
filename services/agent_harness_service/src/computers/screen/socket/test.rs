@@ -52,6 +52,7 @@ fn the_state_says_whether_the_computer_is_waking() {
         transport: Transport::Vnc,
         viewers: 1,
         waking: true,
+        activity: None,
     };
 
     assert_eq!(
@@ -66,6 +67,7 @@ fn the_state_says_whether_the_computer_is_waking() {
             "transport": "vnc",
             "viewers": 1,
             "waking": true,
+            "activity": null,
         })
     );
 }
@@ -229,6 +231,7 @@ mod over_the_wire {
     use harness_id::HarnessId;
     use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::PgPool;
+    use team_agents::domain::activity::{ActivityKind, ActivityLine, ActivityStore as _};
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     use tokio::sync::Notify;
     use tokio_tungstenite::tungstenite::Message as ClientFrame;
@@ -360,6 +363,7 @@ mod over_the_wire {
 
     struct Rig {
         screens: Arc<Screens>,
+        activity: Arc<ScreenActivity>,
         xvnc: Arc<FakeXvnc>,
         allowed: Arc<AtomicBool>,
         /// Access lookups fail instead of answering.
@@ -430,6 +434,15 @@ mod over_the_wire {
         } = options;
         let tasks = TaskTracker::new();
         let shutdown = CancellationToken::new();
+        let activity = Arc::new(team_agents::domain::activity::ActivityFeed::new(
+            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
+            team_agents::outbound::pg_activity::PgActivityChanges::listen(
+                pool.clone(),
+                &tasks,
+                shutdown.clone(),
+            )
+            .await,
+        ));
         let screens = Arc::new(computer_screen::domain::service::ScreenService::new(
             PgScreenRepo::new(pool.clone()),
             GuestFiles::new(None, &tasks, shutdown.clone()),
@@ -456,6 +469,7 @@ mod over_the_wire {
         let route = {
             let finished = Arc::clone(&finished);
             let screens = Arc::clone(&screens);
+            let activity = Arc::clone(&activity);
             let xvnc = Arc::clone(&xvnc);
             let allowed = Arc::clone(&allowed);
             let lookups_fail = Arc::clone(&lookups_fail);
@@ -468,6 +482,7 @@ mod over_the_wire {
                 };
                 let deps = SocketDeps {
                     screens: Arc::clone(&screens),
+                    activity: Arc::clone(&activity),
                     tunnel,
                     macrod_connection: Arc::new(|_| None),
                     waker: Arc::new(AwakeComputer),
@@ -500,6 +515,7 @@ mod over_the_wire {
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         Rig {
             screens,
+            activity,
             xvnc,
             allowed,
             lookups_fail,
@@ -649,6 +665,89 @@ mod over_the_wire {
             .unwrap();
         assert_eq!(notices.len(), 2);
         assert_eq!(notices[1].notice.note.as_deref(), Some("signed you in"));
+    }
+
+    /// The agent's status line rides on every `state`, and a changed line
+    /// sends a new one.
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+    async fn the_agents_line_is_shown_and_sent_again_when_it_changes(pool: PgPool) {
+        let owner = uuid::Uuid::from_u128(0x11);
+        let scout = uuid::Uuid::from_u128(0x22);
+        let team = uuid::Uuid::from_u128(0x33);
+        sqlx::query!(
+            r#"
+            INSERT INTO macro_user (id, username, email, stripe_customer_id)
+            VALUES ($1, 'owner@example.com', 'owner@example.com', 'cus_owner'),
+                   ($2, 'scout@example.com', 'scout@example.com', 'cus_scout')
+            "#,
+            owner,
+            scout,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query!(
+            r#"
+            INSERT INTO "User" (id, email, macro_user_id)
+            VALUES ('macro|owner@example.com', 'owner@example.com', $1),
+                   ('macro|scout@example.com', 'scout@example.com', $2)
+            "#,
+            owner,
+            scout,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Agents', 'macro|owner@example.com')",
+            team,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query!(
+            r#"
+            INSERT INTO team_agents (user_id, team_id, created_by, persona_seed, purchase_key)
+            VALUES ('macro|scout@example.com', $1, 'macro|owner@example.com',
+                    '{"name": "Scout", "job_description": "", "personality": ""}', 'invite-1')
+            "#,
+            team,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let store = team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone());
+        let scout = MacroUserIdStr::try_from("macro|scout@example.com".to_owned()).unwrap();
+        store
+            .write(
+                &scout,
+                &ActivityLine::try_new("Reading the inbox").unwrap(),
+                ActivityKind::Working,
+            )
+            .await
+            .unwrap();
+        let rig = rig(pool, grant("alice", Mode::View)).await;
+        let mut client = connect(&rig).await;
+
+        let first = control_of(&mut client, "state").await;
+        store
+            .write(
+                &scout,
+                &ActivityLine::try_new("Solving a CAPTCHA").unwrap(),
+                ActivityKind::Working,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(first["activity"]["line"], "Reading the inbox");
+        assert_eq!(first["activity"]["kind"], "working");
+        assert!(first["activity"]["at"].is_string());
+        loop {
+            let state = control_of(&mut client, "state").await;
+            if state["activity"]["line"] == "Solving a CAPTCHA" {
+                break;
+            }
+        }
     }
 
     /// The next `state` naming a driver, skipping the take-over's own
@@ -863,12 +962,14 @@ mod over_the_wire {
         // Same rig, flooding guest.
         let allowed = Arc::new(AtomicBool::new(true));
         let screens = Arc::clone(&rig.screens);
+        let activity = Arc::clone(&rig.activity);
         let route = {
             let allowed = Arc::clone(&allowed);
             move |upgrade: WebSocketUpgrade| {
                 let allowed = Arc::clone(&allowed);
                 let deps = SocketDeps {
                     screens: Arc::clone(&screens),
+                    activity: Arc::clone(&activity),
                     tunnel: Arc::new(FloodTunnel),
                     macrod_connection: Arc::new(|_| None),
                     waker: Arc::new(AwakeComputer),

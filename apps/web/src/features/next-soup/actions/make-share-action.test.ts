@@ -50,8 +50,11 @@ beforeEach(() => {
 describe('makeShareAction', () => {
   it('opens ShareModal for one row and leaves the list as it is', async () => {
     const { soup, focusSet, clear } = listState('spec');
+    const dialog = { id: 'share' };
+    mocks.openGlobalShareModal.mockResolvedValue(dialog);
 
-    await makeShareAction().executeWithSoup([spec], soup);
+    // The row menu restores focus once this dialog is dismissed.
+    expect(await makeShareAction().executeWithSoup([spec], soup)).toBe(dialog);
 
     expect(mocks.openGlobalShareModal).toHaveBeenCalledWith({ entity: spec });
     expect(mocks.openBulkEditModal).not.toHaveBeenCalled();
@@ -101,5 +104,19 @@ describe('makeShareAction', () => {
     expect(clear).not.toHaveBeenCalled();
     expect(focusSet).toHaveBeenCalledWith('spec');
     expect(mocks.restoreFocus).toHaveBeenCalledWith('spec');
+  });
+
+  it('gives a list that restores its own focus the keyboard back after the bulk dialog', async () => {
+    const { soup } = listState('elsewhere');
+    const restoreFocus = vi.fn();
+
+    await makeShareAction().executeWithSoup([spec, notes], {
+      ...soup,
+      restoreFocus,
+    });
+    bulkDialog().onCancel?.();
+
+    expect(restoreFocus).toHaveBeenCalledExactlyOnceWith('spec');
+    expect(mocks.restoreFocus).not.toHaveBeenCalled();
   });
 });
