@@ -1350,14 +1350,18 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - On every connect, and whenever the signed-in account changes under an open
   socket, the Soup GraphQL websocket reads `user { id }` over itself
   (`SocketViewer`) and compares it with the signed-in account
-  (`setGraphqlSoupSessionAccount`, from `useSyncLoginCookie`);
-  `graphql-soup-socket-identity.ts` holds live notification patches until then.
-  A socket authenticated as another account has its notifications dropped and is
-  terminated to reconnect, at most three times in a row until the account
-  changes; a check that fails or takes five seconds releases them, so a server
-  hiccup never silences notifications. A socket that closes or is replaced
-  before its verdict drops what it held, which may be another account's; those stay in the inbox
-  and lose only their banner (`graphql.websocket.identity_check`,
+  (`setGraphqlSoupSessionAccount`, from `useSyncLoginCookie`, which forgets the
+  account while a login replaces the session); `graphql-soup-socket-identity.ts`
+  holds live notification patches until then. A socket authenticated as another
+  account has its notifications dropped and is terminated to reconnect, at most
+  three times in a row until the account changes. A check that fails or takes
+  five seconds releases them, so a server hiccup never silences notifications,
+  unless a socket was already found to be another account's for this account.
+  A socket that closes or is replaced before its verdict drops what it held,
+  which may be another account's. A dropped patch stays on the server, but this
+  device skips everything it drives (banner, sound, the inbox's refetch) until
+  the inbox next refetches. The check's span is anonymous and carries
+  `user.id_hash` (`graphql.websocket.identity_check`,
   `notification.identity_gate`). Only notification listeners are gated: the
   normalized cache and the socket's other subscriptions are not. DSS records
   the opaque `viewer.id` on the `graphql.websocket.upgrade` span.

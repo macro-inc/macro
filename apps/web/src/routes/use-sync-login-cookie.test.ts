@@ -10,7 +10,14 @@ import { createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useSyncLoginCookie } from './use-sync-login-cookie';
 
-const mocks = vi.hoisted(() => ({ query: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  query: vi.fn(),
+  sessionPending: vi.fn(() => false),
+}));
+vi.mock('@queries/auth/account-scope', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@queries/auth/account-scope')>()),
+  queryAccountSessionPending: () => mocks.sessionPending(),
+}));
 vi.mock('@queries/auth/user-info', () => ({
   useUserInfoQuery: () => mocks.query(),
 }));
@@ -25,6 +32,7 @@ vi.mock('@queries/email/outbox-session', () => ({
 let dispose: (() => void) | undefined;
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.sessionPending.mockImplementation(() => false);
   document.cookie = 'login=true; path=/';
   syncLoginStorage(true);
 });
@@ -99,4 +107,29 @@ it('keeps a successful signed-out response off the cache', () => {
   expect(setGraphqlSoupSessionActive).toHaveBeenCalledWith(false);
   expect(setEmailOutboxSession).toHaveBeenCalledWith(undefined);
   expect(hasLoginCookie()).toBe(false);
+});
+
+it('forgets the account while a login replaces the session, and reports it again once read', () => {
+  const [pending, setPending] = createSignal(false);
+  mocks.sessionPending.mockImplementation(pending);
+  mocks.query.mockReturnValue({
+    isSuccess: true,
+    error: null,
+    data: { authenticated: true, id: 'account' },
+  });
+  createRoot((cleanup) => {
+    dispose = cleanup;
+    useSyncLoginCookie();
+  });
+  expect(setGraphqlSoupSessionAccount).toHaveBeenLastCalledWith('account');
+
+  // The retained identity may be the previous account's.
+  setPending(true);
+  expect(setGraphqlSoupSessionAccount).toHaveBeenLastCalledWith(undefined);
+  expect(setGraphqlSoupSessionActive).not.toHaveBeenCalledWith(false);
+  expect(hasLoginCookie()).toBe(true);
+
+  // The same account signed in again: reported again all the same.
+  setPending(false);
+  expect(setGraphqlSoupSessionAccount).toHaveBeenLastCalledWith('account');
 });

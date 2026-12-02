@@ -32,6 +32,29 @@ function createHarness(
   return { gate, answers, terminate, shown, notify };
 }
 
+/**
+ * A gate whose signed-in account comes from a session the test reports to, as
+ * `setGraphqlSoupSessionAccount` does: it sets the account, then tells the
+ * gate.
+ */
+function createSessionHarness() {
+  let account: string | undefined;
+  let waiting: ((account: string) => void)[] = [];
+  const harness = createHarness(async () => {
+    if (account) return account;
+    return new Promise<string>((resolve) => waiting.push(resolve));
+  });
+  const report = (next: string | undefined) => {
+    account = next;
+    if (next) {
+      for (const resolve of waiting) resolve(next);
+      waiting = [];
+    }
+    harness.gate.accountChanged(next);
+  };
+  return { ...harness, report };
+}
+
 describe('GraphQL websocket identity gate', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -348,6 +371,134 @@ describe('GraphQL websocket identity gate', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(shown).toEqual(['next-socket']);
     expect(terminate).not.toHaveBeenCalled();
+  });
+
+  it('drops a notification that arrives before any socket connected', () => {
+    const { notify } = createHarness();
+    expect(notify('n1')).toBe('dropped');
+  });
+
+  it('lets a check waiting for the account use it when it arrives, without asking the socket again', async () => {
+    const { gate, answers, shown, notify, terminate, report } =
+      createSessionHarness();
+    gate.connected();
+    notify('n1');
+    answers[0]?.resolve('macro|new@example.com');
+    await vi.advanceTimersByTimeAsync(SOCKET_IDENTITY_TIMEOUT_MS - 1_000);
+
+    report('macro|new@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(answers).toHaveLength(1);
+    expect(shown).toEqual(['n1']);
+    expect(terminate).not.toHaveBeenCalled();
+  });
+
+  it('holds until the new account is known while a login replaces the session', async () => {
+    const { gate, answers, shown, notify, terminate, report } =
+      createSessionHarness();
+    report('macro|old@example.com');
+    gate.connected();
+    answers[0]?.resolve('macro|old@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(notify('before-login')).toBe('delivered');
+
+    report(undefined);
+    expect(notify('during-login')).toBe('held');
+    answers[1]?.resolve('macro|old@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown).toEqual(['before-login']);
+
+    report('macro|new@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+
+    // The socket is still the previous account's.
+    expect(answers).toHaveLength(2);
+    expect(shown).toEqual(['before-login']);
+    expect(terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it('verifies a socket reopened for the new account before the session reads it', async () => {
+    const { gate, answers, shown, notify, terminate, report } =
+      createSessionHarness();
+    report('macro|old@example.com');
+    gate.connected();
+    answers[0]?.resolve('macro|old@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+
+    report(undefined);
+    gate.closed();
+    gate.connected();
+    notify('for-new-account');
+    answers[2]?.resolve('macro|new@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown).toEqual([]);
+
+    report('macro|new@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(shown).toEqual(['for-new-account']);
+    expect(terminate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['fails', (answer?: ViewerAnswer) => answer?.reject(new Error('closed'))],
+    [
+      'times out',
+      () => vi.advanceTimersByTimeAsync(SOCKET_IDENTITY_TIMEOUT_MS),
+    ],
+  ])('keeps dropping when a check after a mismatch %s', async (_, end) => {
+    const { gate, answers, shown, notify, terminate } = createHarness();
+    gate.connected();
+    answers[0]?.resolve('macro|old@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(terminate).toHaveBeenCalledTimes(1);
+
+    gate.connected();
+    notify('maybe-old-account');
+    await end(answers[1]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(shown).toEqual([]);
+    expect(notify('n2')).toBe('dropped');
+    expect(terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands held notifications the check’s span, and live ones none', async () => {
+    const { gate, answers } = createHarness();
+    const releases: unknown[] = [];
+    gate.connected();
+    gate.deliver((release) => releases.push(release));
+
+    answers[0]?.resolve('macro|new@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+    gate.deliver((release) => releases.push(release));
+
+    expect(releases).toHaveLength(2);
+    expect(releases[0]).toEqual(
+      expect.objectContaining({ error: expect.any(Function) })
+    );
+    expect(releases[1]).toBeUndefined();
+  });
+
+  it('records an opaque stand-in for the signed-in account', async () => {
+    const hashAccount = vi.fn(async () => 'hash');
+    const answers: ViewerAnswer[] = [];
+    const gate = createGraphqlSoupSocketIdentityGate({
+      signedInUserId: async () => 'macro|new@example.com',
+      queryViewer: (signal) =>
+        new Promise((resolve, reject) => {
+          answers.push({ resolve, reject, signal });
+        }),
+      terminate: vi.fn(),
+      hashAccount,
+    });
+    gate.connected();
+    answers[0]?.resolve('macro|new@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(hashAccount).toHaveBeenCalledWith('macro|new@example.com');
+    expect(gate.deliver(() => {})).toBe('delivered');
   });
 
   it('keeps delivering the rest when one held notification throws', async () => {

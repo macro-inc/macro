@@ -70,7 +70,7 @@ const mocks = vi.hoisted(() => {
   const websocketQueries: Array<{
     query: string;
     sink: {
-      next: (result: { data?: { user: { id: string } } }) => void;
+      next: (result: { data?: { user: { id: string } | null } }) => void;
       complete: () => void;
     };
   }> = [];
@@ -1928,11 +1928,14 @@ describe('GraphQL Soup browser cache session gate', () => {
   });
 
   it.each([
-    ['macro|new@example.com', true],
-    ['macro|old@example.com', false],
+    [{ user: { id: 'macro|new@example.com' } }, true],
+    [{ user: { id: 'macro|old@example.com' } }, false],
+    // Malformed: read as no viewer, which shows them, instead of throwing
+    // inside graphql-ws's message handler.
+    [{ user: null }, true],
   ])(
-    'holds live notifications until the socket is checked (socket account %s)',
-    async (socketAccount, delivered) => {
+    'holds live notifications until the socket is checked (socket answers %j)',
+    async (data, delivered) => {
       vi.useFakeTimers();
       try {
         const soup = await import('./graphql-soup');
@@ -1954,15 +1957,19 @@ describe('GraphQL Soup browser cache session gate', () => {
         );
         expect(publishNotificationPatch).not.toHaveBeenCalled();
 
-        check?.sink.next({ data: { user: { id: socketAccount } } });
+        expect(() => check?.sink.next({ data })).not.toThrow();
         check?.sink.complete();
         await vi.advanceTimersByTimeAsync(0);
 
         if (delivered) {
+          expect(publishNotificationPatch).toHaveBeenCalledOnce();
           // Released under the identity check's span: the receive span ended.
-          expect(publishNotificationPatch).toHaveBeenCalledWith(
-            patch,
-            expect.anything()
+          const [published, release] =
+            vi.mocked(publishNotificationPatch).mock.calls[0] ?? [];
+          expect(published).toBe(patch);
+          expect(release).not.toBe(span);
+          expect(release).toEqual(
+            expect.objectContaining({ error: expect.any(Function) })
           );
           expect(mocks.websocketTerminations).not.toHaveBeenCalled();
         } else {

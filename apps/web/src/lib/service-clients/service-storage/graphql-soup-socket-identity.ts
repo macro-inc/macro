@@ -18,19 +18,30 @@ export const SOCKET_IDENTITY_MAX_RECONNECTS = 3;
 /** What became of a notification handed to the gate. */
 export type SocketIdentityDelivery = 'delivered' | 'held' | 'dropped';
 
+/** Where a delivery reports the errors of the listeners it runs. */
+export type DeliverySpan = Pick<Span, 'error'>;
+
 /**
- * Delivers one notification. A notification the gate held is delivered later,
- * inside the identity check's span, after its own receive span has ended.
+ * Delivers one notification. A notification the gate held is delivered after
+ * its own receive span has ended, so it is handed the identity check's span to
+ * report on instead.
  */
-export type HeldDelivery = () => void;
+export type HeldDelivery = (release?: DeliverySpan) => void;
 
 type Outcome = 'verified' | 'mismatch' | 'failed' | 'timed_out';
 
 type Checking = {
   kind: 'checking';
+  /**
+   * The signed-in account the check compares with, or undefined while it
+   * waits for the session to report one.
+   */
+  account: string | undefined;
   held: HeldDelivery[];
   abort: AbortController;
   span: Span;
+  /** Settles once the account's stand-in is on the span, which then ends. */
+  hashed?: Promise<void>;
 };
 
 type State =
@@ -48,7 +59,10 @@ export type SocketIdentityGate = {
   connected(): void;
   /** The socket closed: drop what it held; the next connect is checked. */
   closed(): void;
-  /** The signed-in account changed: check the open socket against it again. */
+  /**
+   * The signed-in account changed, or became unknown while a login replaces
+   * the session: check the open socket against it again.
+   */
   accountChanged(account: string | undefined): void;
   /** Deliver now, once the socket's account is checked, or never. */
   deliver(deliver: HeldDelivery): SocketIdentityDelivery;
@@ -67,15 +81,17 @@ export type SocketIdentityGate = {
  * On a mismatch the gate drops what it held and everything until the next
  * check, and terminates the socket so graphql-ws reconnects with the current
  * credentials. A check that fails or takes too long releases what it held: a
- * server hiccup must never silence notifications. A socket that closes or is
- * replaced before its verdict drops what it held, since nothing says whose it
- * was.
+ * server hiccup must never silence notifications. It keeps dropping instead
+ * once a socket was found to be another account's for the same signed-in
+ * account, and a socket that closes or is replaced before its verdict drops
+ * what it held, since nothing says whose it was.
  */
 export function createGraphqlSoupSocketIdentityGate({
   signedInUserId,
   queryViewer,
   terminate,
   reportedAccount: initialAccount,
+  hashAccount,
   timeoutMs = SOCKET_IDENTITY_TIMEOUT_MS,
 }: {
   /**
@@ -89,21 +105,35 @@ export function createGraphqlSoupSocketIdentityGate({
   terminate: () => void;
   /** The signed-in account the session already reported, if any. */
   reportedAccount?: string;
+  /**
+   * An opaque stand-in for the signed-in account, recorded on the check's
+   * span: the Macro user id can contain an email address.
+   */
+  hashAccount?: (account: string) => Promise<string>;
   timeoutMs?: number;
 }): SocketIdentityGate {
-  let state: State = { kind: 'open', account: undefined };
+  let state: State = { kind: 'closed' };
   let socketOpen = false;
   let mismatches = 0;
   /** The signed-in account last reported, so a repeated report changes nothing. */
   let reportedAccount = initialAccount;
 
-  const run = (deliver: HeldDelivery) => {
+  const run = (deliver: HeldDelivery, release?: DeliverySpan) => {
     try {
-      deliver();
+      deliver(release);
     } catch (error) {
       Telemetry.error(error, { surface: 'graphql-notifications' });
     }
   };
+
+  const endAfterHash = async (check: Checking) => {
+    await check.hashed;
+    check.span.end();
+  };
+
+  /** End the check's span, after its account stand-in, without delaying the verdict. */
+  const endSpan = (check: Checking) =>
+    fireAndForget(endAfterHash(check), 'graphql-soup-socket-identity');
 
   const finish = (
     check: Checking,
@@ -120,24 +150,44 @@ export function createGraphqlSoupSocketIdentityGate({
       const reconnect = mismatches <= SOCKET_IDENTITY_MAX_RECONNECTS;
       check.span.setAttr('websocket.identity.mismatches', mismatches);
       check.span.setAttr('websocket.identity.reconnect', reconnect);
+      check.span.setAttr('websocket.identity.dropped', check.held.length);
       check.span.error(
         new Error('GraphQL websocket is authenticated as another account')
       );
-      check.span.end();
+      endSpan(check);
       if (reconnect) terminate();
       return;
     }
-    if (outcome === 'verified') mismatches = 0;
-    state = { kind: 'open', account };
     if (outcome === 'failed' || outcome === 'timed_out') {
       check.span.error(
         new Error(`GraphQL websocket identity check ${outcome}`)
       );
+      // A socket already found to be another account's for this signed-in
+      // account is most likely that account's again: an unanswered check
+      // keeps dropping rather than showing what it held.
+      if (mismatches > 0) {
+        state = { kind: 'mismatched' };
+        check.span.setAttr('websocket.identity.mismatches', mismatches);
+        check.span.setAttr('websocket.identity.dropped', check.held.length);
+        endSpan(check);
+        return;
+      }
     }
+    if (outcome === 'verified') mismatches = 0;
+    state = { kind: 'open', account };
     check.span.run(() => {
-      for (const deliver of check.held) run(deliver);
+      for (const deliver of check.held) run(deliver, check.span);
     });
-    check.span.end();
+    endSpan(check);
+  };
+
+  const recordAccountHash = async (check: Checking, account: string) => {
+    if (!hashAccount) return;
+    try {
+      check.span.setAttr('user.id_hash', await hashAccount(account));
+    } catch {
+      check.span.setAttr('user.id_hash_unavailable', true);
+    }
   };
 
   const runCheck = async (check: Checking) => {
@@ -152,6 +202,7 @@ export function createGraphqlSoupSocketIdentityGate({
       finish(check, 'failed');
       return;
     }
+    check.hashed = recordAccountHash(check, signedIn);
     if (viewer === undefined) finish(check, 'failed');
     else if (viewer === signedIn) finish(check, 'verified', signedIn);
     else finish(check, 'mismatch');
@@ -161,9 +212,12 @@ export function createGraphqlSoupSocketIdentityGate({
   const startCheck = (held: HeldDelivery[]) => {
     const check: Checking = {
       kind: 'checking',
+      account: reportedAccount,
       held,
       abort: new AbortController(),
-      span: Telemetry.span('graphql.websocket.identity_check'),
+      // The runtime would tag the span with the email-bearing user id;
+      // `user.id_hash` stands in for it.
+      span: Telemetry.anonymousSpan('graphql.websocket.identity_check'),
     };
     state = check;
     const timer = setTimeout(() => finish(check, 'timed_out'), timeoutMs);
@@ -179,7 +233,7 @@ export function createGraphqlSoupSocketIdentityGate({
     check.abort.abort();
     check.span.setAttr('websocket.identity.outcome', outcome);
     check.span.setAttr('websocket.identity.dropped', check.held.length);
-    check.span.end();
+    endSpan(check);
   };
 
   return {
@@ -187,8 +241,7 @@ export function createGraphqlSoupSocketIdentityGate({
       if (state.kind === 'disposed') return;
       // The socket this check was for is gone without a verdict, so its held
       // notifications may be another account's. They are dropped: the new
-      // socket's verdict says nothing about the socket they came from, and
-      // they stay in the inbox; only their banner is lost.
+      // socket's verdict says nothing about the socket they came from.
       if (state.kind === 'checking') abandon(state, 'superseded');
       socketOpen = true;
       startCheck([]);
@@ -204,28 +257,42 @@ export function createGraphqlSoupSocketIdentityGate({
     },
 
     accountChanged(account) {
-      if (state.kind === 'disposed' || account === undefined) return;
       // The session reports the same account again, for example after a
       // token refresh. That is not a new account: a socket that ran out of
       // reconnects stays as it is.
-      const repeated = account === reportedAccount;
+      if (state.kind === 'disposed' || account === reportedAccount) return;
       reportedAccount = account;
-      if (repeated) return;
-      if (state.kind === 'open' && state.account === account) return;
       // A new account gets its own reconnects, whether or not a socket is
       // open; a closed one is checked when the next socket connects.
       mismatches = 0;
       if (!socketOpen) return;
-      // The same socket is checked again, so what it already held waits for
-      // the new verdict instead of being released.
-      let held: HeldDelivery[] = [];
       if (state.kind === 'checking') {
-        held = state.held;
+        // A check that started before the account was known is waiting for
+        // it and compares with this one: let it finish rather than ask the
+        // socket again.
+        if (state.account === undefined && account !== undefined) {
+          state.account = account;
+          return;
+        }
+        // The same socket is checked again, so what it already held waits
+        // for the new verdict instead of being released.
         state.span.setAttr('websocket.identity.outcome', 'account_changed');
+        state.span.setAttr('websocket.identity.held', state.held.length);
         state.abort.abort();
-        state.span.end();
+        endSpan(state);
+        startCheck(state.held);
+        return;
       }
-      startCheck(held);
+      if (
+        state.kind === 'open' &&
+        state.account !== undefined &&
+        state.account === account
+      )
+        return;
+      // Verified as another account, released unchecked, or found to be
+      // another account's: hold until the socket is checked against the new
+      // account, or, while a login replaces the session, until one is known.
+      startCheck([]);
     },
 
     deliver(deliver) {

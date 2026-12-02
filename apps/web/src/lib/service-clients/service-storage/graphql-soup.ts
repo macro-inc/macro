@@ -9,6 +9,7 @@ import { requireNativeUpdate } from '@core/mobile/nativeUpdateRequired';
 import { hasLoginCookie } from '@core/util/cookies';
 import { fetchToken } from '@core/util/fetchWithToken';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { contentHash } from '@core/util/hash';
 import { isTauri } from '@core/util/platform';
 import { reloadForSupersededCache } from '@core/util/reloadForNewerBuild';
 import { timeResponseBody } from '@core/util/responseBodyTiming';
@@ -304,13 +305,17 @@ function querySocketViewer(
   client: GraphqlWsClient,
   signal: AbortSignal
 ): Promise<string | undefined> {
+  if (signal.aborted) return Promise.reject(signal.reason);
   return new Promise((resolve, reject) => {
     let viewer: string | undefined;
     const unsubscribe = client.subscribe<SocketViewerQuery>(
       { query: SOCKET_VIEWER_QUERY },
       {
         next: (result) => {
-          viewer = result.data?.user.id;
+          // `user` is non-null in the schema, but a throw here reaches
+          // graphql-ws's message handler, which closes the socket for good
+          // (4400). An unexpected shape reads as no viewer instead.
+          viewer = result.data?.user?.id;
         },
         error: reject,
         complete: () => resolve(viewer),
@@ -337,7 +342,9 @@ function gatedNotificationPatches(
   return (patch, span) => {
     span.setAttr(
       'notification.identity_gate',
-      gate.deliver(() => publishNotificationPatch(patch, span))
+      gate.deliver((release) =>
+        publishNotificationPatch(patch, release ?? span)
+      )
     );
   };
 }
@@ -369,6 +376,7 @@ function createGraphqlSoupWebSocketClient(
     queryViewer: (signal) => querySocketViewer(client, signal),
     terminate: () => client.terminate(),
     reportedAccount: untrack(sessionAccount),
+    hashAccount: (account) => contentHash(new TextEncoder().encode(account)),
   });
   accountGates.add(notificationGate);
   const client = createGraphqlWsClient({
@@ -617,6 +625,7 @@ export function setGraphqlSoupSessionAccount(
 
 /** The signed-in account, waiting for the app to read it if it hasn't yet. */
 async function sessionAccountId(signal: AbortSignal): Promise<string> {
+  signal.throwIfAborted();
   const current = untrack(sessionAccount);
   if (current) return current;
   // Only a socket that connects before the account is read waits here, from a
