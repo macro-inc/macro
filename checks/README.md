@@ -12,8 +12,6 @@ CI's Conventions workflow run them too.
    `python3 checks/<rule_name>.py` from the repository root.
 2. Start it with a docstring: the rule and why it exists.
 3. Print each finding as `path: message` and exit non-zero when there is one.
-4. For a rule existing code breaks, allowlist the offenders in the script and
-   fail on a stale entry too, so the list only shrinks
-   ([`service_dir_names.py`](service_dir_names.py) is the example).
+4. Fix the existing offenders in the same change rather than allowlisting them.
 
 `run.py` finds the new file by itself; there is nothing to register.
