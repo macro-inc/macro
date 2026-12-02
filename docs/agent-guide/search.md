@@ -189,7 +189,8 @@ its result budget runs out, so a result whose hits fall on both sides of that
 point (an email thread's messages, a chat's name and content) comes back on
 the next page too: `useSearchSoupQuery`'s `select` keeps it on its first row
 and adds that page's hits to it, as one page lists an entity's hits, so Search,
-Command K, phone full text and Mail count them all. A row click or Enter
+Command K, phone full text and Mail count them all. A page holding only such
+repeats adds no row, so the Search view reads on past it as above. A row click or Enter
 opens it at its first hit (`getRowClickFallbackLocation`), as clicking that
 hit does. A hosted detail (a Drive document on desktop, a call, a review)
 opened at a location goes to the router with `allowDuplicate`, so when a split

@@ -291,8 +291,7 @@ backend-free regression:
 Phone Search's starter pills (a Type pill naming every type the search
 joins as alternatives, and its tap keeping them) and its full text keeping
 one row for a result whose matches come back on two pages are in the same
-suite's
-`mobile-input.browser.e2e.ts`, on phone and tablet;
+suite's `mobile-input.browser.e2e.ts`, on phone and tablet;
 `MOBILE_SEARCH_SCREENSHOT_DIR` saves their screenshots.
 Command K's drafts (a search written in operators staying a search however
 long, a draft title without the editor's Markdown escapes, and a failed
