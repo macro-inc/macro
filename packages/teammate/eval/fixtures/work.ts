@@ -320,7 +320,7 @@ export const workFixtures: readonly Fixture[] = [
     id: 'introduce',
     kind: 'introduce',
     event: scheduled('introduce'),
-    request: () => introduce,
+    request: () => introduce(false),
     seed: seed({ channels: [dm] }),
     checks: async (outcome) => {
       const dms = posts(outcome.effects).filter(

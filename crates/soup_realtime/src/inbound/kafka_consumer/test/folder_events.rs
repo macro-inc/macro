@@ -58,6 +58,19 @@ impl EntityAudienceLookup for GroupingLookup {
             .cloned()
             .unwrap_or_default())
     }
+
+    async fn get_current_entity_users(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        self.lookups.fetch_add(1, Ordering::SeqCst);
+        Ok(self
+            .users_by_entity
+            .get(&(entity_type, entity_id.to_string()))
+            .cloned()
+            .unwrap_or_default())
+    }
 }
 
 struct RecordingPublisher(Arc<Mutex<Vec<SoupRealtimeMessage>>>);

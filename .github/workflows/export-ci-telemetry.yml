@@ -26,12 +26,14 @@ on:
       - Deploy Production Release
       - Deploy Service (Generic)
       - Deploy Sync Service
+      - Deploy Transcription Agent
       - Deploy Web App
       - Deploy Website
       - Deploy analytics proxy dev
       - Deploy on Push
       - Ensure Daytona Snapshot
       - Export Datadog observability definitions
+      - Main Tests
       - Migrate Macro Database
       - Native Check Label
       - PR CI

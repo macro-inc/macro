@@ -1,3 +1,6 @@
+# CI deploys dev on every push to main that changes this directory and prod on
+# every release (see AGENTS.md); these recipes deploy by hand.
+
 # [DEV] Deploy the agent to LiveKit Cloud
 deploy-dev:
     cp livekit.dev.toml livekit.toml
