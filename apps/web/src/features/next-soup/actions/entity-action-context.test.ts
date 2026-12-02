@@ -1,3 +1,4 @@
+import { createListController } from '@app/components/list/create-list-controller';
 import type { EntityData } from '@entity';
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
@@ -10,6 +11,7 @@ vi.mock('./make-mark-done-action', () => ({
 import {
   emailSenderBucket,
   resolveEntityActionViewContext,
+  toEntityActionListState,
   toSingleEntityActionListState,
 } from './entity-action-context';
 
@@ -52,6 +54,30 @@ describe('toSingleEntityActionListState', () => {
   });
 });
 
+describe('toEntityActionListState duplicate occurrences', () => {
+  it('keeps the focused occurrence when an action restores by entity ID', () => {
+    createRoot((dispose) => {
+      const rows = [
+        { key: 'favorite', entity: channel },
+        { key: 'ordinary', entity: channel },
+      ];
+      const controller = createListController({
+        items: () => rows,
+        getKey: (row) => row.key,
+      });
+      const list = toEntityActionListState({
+        controller,
+        getEntity: (row) => row.entity,
+      });
+      list.focus.set('ordinary');
+      list.focus.set(channel.id);
+      expect(list.focus.id()).toBe('ordinary');
+      list.focus.set('favorite');
+      expect(list.focus.id()).toBe('favorite');
+      dispose();
+    });
+  });
+});
 describe('resolveEntityActionViewContext sender bucket', () => {
   const bucket = (activeListView: string, activeTab: string | undefined) =>
     resolveEntityActionViewContext({ activeListView, activeTab }).senderBucket;

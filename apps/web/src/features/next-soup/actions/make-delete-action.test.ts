@@ -467,6 +467,40 @@ it('skips grouped headers and load-more rows when anchoring partial-delete focus
   expect(soup.focus.id()).toBe(neighbour.id);
 });
 
+it('skips every occurrence of a deleted favorite when choosing the next row', async () => {
+  const top = entity('document', { id: 'top' });
+  const removed = entity('document', { id: 'removed' });
+  const neighbour = entity('document', { id: 'neighbour' });
+  const { soup, setRows } = createRoot((dispose) => {
+    onTestFinished(dispose);
+    const [rows, setRows] = createSignal([
+      { key: 'top', entity: top },
+      { key: 'favorite', entity: removed },
+      { key: 'ordinary', entity: removed },
+      { key: 'neighbour', entity: neighbour },
+    ]);
+    const controller = createListController({
+      items: rows,
+      getKey: (row) => row.key,
+    });
+    return {
+      soup: toEntityActionListState({
+        controller,
+        getEntity: (row) => row.entity,
+      }),
+      setRows,
+    };
+  });
+  soup.focus.set('favorite');
+  await makeDeleteAction({ userId: () => ME }).executeWithSoup([removed], soup);
+  setRows([
+    { key: 'top', entity: top },
+    { key: 'neighbour', entity: neighbour },
+  ]);
+  currentDeleteModal().onFinish();
+  expect(soup.focus.id()).toBe('neighbour');
+  expect(mocks.restoreFocus).toHaveBeenLastCalledWith('neighbour');
+});
 describe('makeDeleteAction.canExecute', () => {
   it('only offers session deletion to its owner', () => {
     expect(canExecute(entity('agent_session'))).toBe(true);

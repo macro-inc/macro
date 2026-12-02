@@ -168,7 +168,7 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
     soup: EntityActionListState
   ) => {
     const currentIndex = soup.focus.index();
-    const nextRow =
+    let nextRow =
       soup.items.at(currentIndex + 1) ?? soup.items.at(currentIndex - 1);
     const isFocusableRow = (row: SoupRow | undefined): row is SoupRow =>
       row !== undefined &&
@@ -186,6 +186,12 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
       skipLoadMore: true,
       skip: (row: SoupRow) => requestedIds.has(row.original.id),
     };
+    // Deleting an entity removes all its copies, so none can be the next row.
+    if (nextRow && requestedIds.has(nextRow.original.id)) {
+      nextRow =
+        soup.navigate.peekOffset(1, anchorNavigation)?.row ??
+        soup.navigate.peekOffset(-1, anchorNavigation)?.row;
+    }
     // Capture identities while the focused row still exists. The immediate
     // neighbour can belong to the selected block, so also remember the first
     // non-target row on either side. Do not retain mutable row-store proxies.
