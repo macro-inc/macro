@@ -1912,17 +1912,7 @@ dependencies = [
  "ai_billing_inbound",
  "ai_billing_outbound",
  "ai_usage",
- "authentication_service_client",
- "chrono",
- "macro_db_migrator",
- "macro_user_id",
- "macro_uuid",
  "roles_and_permissions",
- "rootcause",
- "serde_json",
- "sqlx",
- "thiserror 2.0.18",
- "tokio",
  "workspace-hack",
 ]
 
@@ -2002,6 +1992,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "thiserror 2.0.18",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -2114,10 +2105,6 @@ dependencies = [
  "ai_usage_core",
  "ai_usage_inbound",
  "ai_usage_outbound",
- "macro_env_var",
- "rootcause",
- "serde_json",
- "sqlx",
  "workspace-hack",
 ]
 
@@ -2164,10 +2151,12 @@ dependencies = [
  "anyhow",
  "chrono",
  "macro_db_migrator",
+ "macro_env_var",
  "macro_user_id",
  "macro_uuid",
  "rootcause",
  "serde",
+ "serde_json",
  "sqlx",
  "tokio",
  "workspace-hack",
@@ -6597,7 +6586,6 @@ dependencies = [
  "connectors_core",
  "connectors_inbound",
  "connectors_outbound",
- "mcp_toolset",
  "workspace-hack",
 ]
 
@@ -8141,35 +8129,26 @@ dependencies = [
 name = "databases_core"
 version = "0.1.0"
 dependencies = [
- "activity",
  "activity_core",
- "anyhow",
  "bot_id",
  "chrono",
  "database_sql_engine",
  "databases_types",
- "entity_access",
  "entity_access_core",
- "entity_access_db_utils",
- "entity_access_outbound",
  "entity_kind",
  "entity_mutation",
- "macro_db_migrator",
- "macro_event_broker",
  "macro_event_broker_core",
  "macro_event_topics",
  "macro_user_id",
  "macro_uuid",
  "model_owner",
  "permissions_types",
- "properties",
+ "properties_core",
  "properties_types",
  "rootcause",
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "share_permission_db_utils",
- "sqlx",
  "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
@@ -17160,15 +17139,9 @@ dependencies = [
 name = "memory"
 version = "0.1.0"
 dependencies = [
- "ai_billing",
- "ai_usage",
- "anyhow",
- "macro_env",
- "macro_env_var",
  "memory_core",
  "memory_inbound",
  "memory_outbound",
- "tracing",
  "workspace-hack",
 ]
 
@@ -17222,6 +17195,7 @@ version = "0.1.0"
 dependencies = [
  "agent_loop",
  "agent_prompts",
+ "ai_billing",
  "ai_toolset",
  "ai_usage",
  "anyhow",
@@ -17230,6 +17204,7 @@ dependencies = [
  "futures",
  "jev_classifier",
  "macro_db_migrator",
+ "macro_env",
  "macro_env_var",
  "macro_user_id",
  "macro_uuid",
@@ -22959,6 +22934,7 @@ dependencies = [
  "agent_session_core",
  "async-trait",
  "chrono",
+ "entity_access_core",
  "futures",
  "item_filters",
  "macro_user_id",
@@ -22994,7 +22970,6 @@ dependencies = [
  "email_types",
  "entity_access",
  "entity_access_outbound",
- "favorites",
  "indexmap 2.14.0",
  "item_filters",
  "macro_auth",
@@ -23040,6 +23015,7 @@ dependencies = [
  "channels",
  "contacts_core",
  "email_db_client",
+ "entity_access_core",
  "entity_access_outbound",
  "entity_kind",
  "favorites",
@@ -25211,7 +25187,6 @@ dependencies = [
 name = "stripe_inbox"
 version = "0.1.0"
 dependencies = [
- "serde_json",
  "stripe_inbox_core",
  "stripe_inbox_inbound",
  "stripe_inbox_outbound",
@@ -25382,8 +25357,6 @@ dependencies = [
  "suggestion_generation_core",
  "suggestion_generation_inbound",
  "suggestion_generation_outbound",
- "suggestions",
- "utoipa",
  "workspace-hack",
 ]
 
@@ -25496,7 +25469,6 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
- "utoipa",
  "workspace-hack",
 ]
 
@@ -26234,7 +26206,6 @@ version = "0.1.0"
 dependencies = [
  "entity_access",
  "macro_event_broker",
- "macro_event_broker_core",
  "model_user",
  "notification",
  "roles_and_permissions",
@@ -26336,6 +26307,7 @@ dependencies = [
  "entity_access_db_utils",
  "entity_registry",
  "macro_db_migrator",
+ "macro_event_broker_core",
  "macro_user_id",
  "macro_uuid",
  "model_owner",
