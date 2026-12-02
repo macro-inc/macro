@@ -397,3 +397,50 @@ async fn starter_progress_is_recorded_in_bounded_batches() {
         vec![10, 10, 1]
     );
 }
+
+#[test]
+fn untagged_project_dates_keep_their_exact_instants_and_precision() {
+    let start = chrono::DateTime::parse_from_rfc3339("2026-03-10T15:30:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let due = chrono::DateTime::parse_from_rfc3339("2026-03-14T18:45:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let mut input = CreateInitiativeRequest {
+        property_values: vec![
+            initiative::domain::models::InitialPropertyValue {
+                property_definition_id: SystemPropertyKey::START_DATE_UUID,
+                value: SetPropertyValue::Date {
+                    value: start,
+                    has_time: true,
+                },
+            },
+            initiative::domain::models::InitialPropertyValue {
+                property_definition_id: SystemPropertyKey::DUE_DATE_UUID,
+                value: SetPropertyValue::Date {
+                    value: due,
+                    has_time: true,
+                },
+            },
+        ],
+        ..Default::default()
+    };
+    let original = input.clone();
+    let days = project_dates(
+        &mut input,
+        None,
+        NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+        chrono_tz::America::Los_Angeles,
+        &HashSet::new(),
+        &HashSet::new(),
+    )
+    .unwrap();
+    assert_eq!(
+        days,
+        (
+            Some(NaiveDate::from_ymd_opt(2026, 3, 10).unwrap()),
+            Some(NaiveDate::from_ymd_opt(2026, 3, 14).unwrap())
+        )
+    );
+    assert_eq!(input, original);
+}

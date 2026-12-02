@@ -19,6 +19,13 @@ ready. Create More does not reapply saved templates while disabled. Property
 pinning remains available. REST and SDK authorization are unchanged; the flag
 controls the web experience, not API access.
 
+Deploy the DSS reader that accepts `dates` before releasing dated writers. Keep
+web template authoring disabled during that rollout and do not publish SDK date
+support until all DSS instances use the compatible reader. Once a dated
+configuration is stored, rollback must retain that reader: older
+`deny_unknown_fields` readers reject the stored key. Disabling writers alone does
+not make older readers safe again.
+
 ## Composer
 
 The secondary template selector opens a searchable desktop dropdown or the existing touch picker sheet. No template is the default. Search is followed by No template, saved templates grouped under Personal and the team name, and New template at the bottom. The trigger shows the selected template's name, or No template with the menu's blank-page icon when none is applied; a trailing check marks its row. Managers get a row edit action on hover or keyboard focus, always available on touch.

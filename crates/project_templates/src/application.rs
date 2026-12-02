@@ -512,6 +512,10 @@ fn project_dates(
     };
     let mut start = read(SystemPropertyKey::START_DATE_UUID);
     let mut due = read(SystemPropertyKey::DUE_DATE_UUID);
+    // Legacy values keep their exact instants; only tagged rules create calendar defaults.
+    if rules.is_none() {
+        return Ok((start, due));
+    }
     if let Some(rules) = rules {
         if !explicit.contains(&SystemPropertyKey::START_DATE_UUID)
             && !cleared.contains(&SystemPropertyKey::START_DATE_UUID)
