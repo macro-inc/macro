@@ -226,7 +226,14 @@ pub async fn usage<
     get,
     path = "/team/computers/offer",
     operation_id = "get_team_computer_offer",
-    responses((status = 200, body = ComputerOffer), (status = 503, body = ErrorResponse)),
+    responses(
+        (status = 200, body = ComputerOffer),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 422, body = ErrorResponse),
+        (status = 502, body = ErrorResponse),
+        (status = 503, body = ErrorResponse),
+    ),
 )]
 #[tracing::instrument(skip_all, err)]
 pub async fn offer<
@@ -396,7 +403,7 @@ impl From<Purchase> for Purchased {
         (status = 200, body = Purchased),
         (status = 202, body = Purchased),
         (status = 402, body = ErrorResponse),
-        (status = 422, description = "The team's subscription can't bill a computer, or the body is malformed or names a field the route doesn't take, such as a size"),
+        (status = 422, body = ErrorResponse, description = "The team's subscription can't bill a computer; a body naming a field the route doesn't take, such as a size, gets a plain-text 422"),
         (status = 409, body = ErrorResponse),
         (status = 503, body = ErrorResponse),
     ),

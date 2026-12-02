@@ -172,7 +172,7 @@ where
         (status = 402, body = TeamAgentErrorBody, description = "The card was declined (`payment_declined`); nothing was created"),
         (status = 403, body = ErrorResponse),
         (status = 409, body = TeamAgentErrorBody, description = "No room for a computer (`no_room`), or the invite is in flight (`invite_in_progress`); nothing was created"),
-        (status = 422, description = "The body is malformed or names a field the route doesn't take, such as a size"),
+        (status = 422, description = "The body names a field the route doesn't take, such as a size (plain text)"),
         (status = 500, body = ErrorResponse),
         (status = 502, body = ErrorResponse),
     )
