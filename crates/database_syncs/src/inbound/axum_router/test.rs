@@ -149,3 +149,18 @@ async fn a_databases_refusal_answers_by_class_without_quoting_the_source() {
     assert_eq!(status, StatusCode::CONFLICT);
     assert!(!body.to_string().contains("Sentinel-4b2c"), "{body}");
 }
+
+#[test]
+fn the_create_route_documents_when_its_429_names_a_wait() {
+    let spec = serde_json::to_value(DatabaseSyncsApi::openapi()).unwrap();
+    let limited = &spec["paths"]["/databases/{id}/syncs"]["post"]["responses"]["429"];
+
+    assert_eq!(
+        limited["headers"]["Retry-After"]["schema"],
+        json!({ "type": "integer", "format": "int64", "minimum": 0 })
+    );
+    assert_eq!(
+        limited["headers"]["Retry-After"]["description"],
+        "Seconds to wait before retrying: always sent while another create of the source is in progress; for a source's rate limit, only when the source gave a delay"
+    );
+}

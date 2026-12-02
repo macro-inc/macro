@@ -4139,7 +4139,7 @@ export type CreateDatabaseSyncErrors = {
      */
     409: ErrorResponse;
     /**
-     * The source is rate limiting the connection, or another create of the same source is in progress; retry after `Retry-After`
+     * The source is rate limiting the connection, or another create of the same source is in progress
      */
     429: ErrorResponse;
     500: ErrorResponse;
