@@ -1,3 +1,6 @@
+#![deny(missing_docs)]
+//! Part of `channel_bots`: the outbound adapters behind the core's ports: storage, queues and external clients.
+//!
 //! Outbound adapters for channel bot dependencies.
 
 mod agent_loop_responder;

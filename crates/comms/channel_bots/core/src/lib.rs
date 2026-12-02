@@ -1,3 +1,9 @@
+#![deny(missing_docs)]
+//! Built-in agents for document comments and channel messages.
+//!
+//! The common message service emits committed posts for both channels and documents.
+//! Built-in agents read, authorize, and deliver through the same message boundary.
+//!
 //! Domain layer: bot trigger models, ports, and service implementation.
 
 pub mod models;

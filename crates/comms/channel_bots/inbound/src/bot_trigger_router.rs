@@ -6,7 +6,7 @@ use messages::domain::{api::MessageServiceApi, events::MessagePostedMetadata};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tracing::Instrument as _;
 
-use crate::domain::{
+use channel_bots_core::{
     models::BotEvent,
     ports::{AgentResponder, CommentMarks, ConversationAccess, TriggerDetector, UserTimeZones},
     service::MacroAiHandler,

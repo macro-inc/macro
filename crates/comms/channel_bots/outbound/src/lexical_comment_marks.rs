@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use lexical_client::LexicalClient;
 
-use crate::domain::{models::MarkedPassage, ports::CommentMarks};
+use channel_bots_core::{models::MarkedPassage, ports::CommentMarks};
 
 /// [`CommentMarks`] resolved by the lexical service from the synced document.
 pub struct LexicalCommentMarks {

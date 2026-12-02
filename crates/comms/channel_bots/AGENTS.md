@@ -8,14 +8,14 @@ decides whether to trigger, authorizes, and delivers a reply.
 
 ## Start here
 
-- `src/domain/trigger_detector.rs`: decides whether an incoming message should
+- `core/src/trigger_detector.rs`: decides whether an incoming message should
   trigger a bot response (mentions, quote-replies, implicit triggers).
-- `src/domain/service.rs` + `src/domain/models.rs`: trigger policy and bot turn model.
-- `src/outbound/fast_model_trigger_classifier.rs`: Haiku-based implicit-trigger
+- `core/src/service.rs` + `core/src/models.rs`: trigger policy and bot turn model.
+- `outbound/src/fast_model_trigger_classifier.rs`: Haiku-based implicit-trigger
   classifier used when there's no explicit mention.
-- `src/outbound/agent_loop_responder.rs`: drives the agent loop to produce a reply.
-- `src/outbound/lexical_comment_marks.rs`: comment-mark delivery for document bots.
-- `src/inbound/bot_trigger_router.rs`: wires channel/document message events in.
+- `outbound/src/agent_loop_responder.rs`: drives the agent loop to produce a reply.
+- `outbound/src/lexical_comment_marks.rs`: comment-mark delivery for document bots.
+- `inbound/src/bot_trigger_router.rs`: wires channel/document message events in.
 
 ## Scope
 
@@ -32,10 +32,10 @@ decides whether to trigger, authorizes, and delivers a reply.
 
 ## Recipes
 
-- Change what triggers a bot reply: `src/domain/trigger_detector.rs` →
-  `src/outbound/fast_model_trigger_classifier.rs` (implicit triggers only).
-- Change how a reply is delivered: `src/outbound/agent_loop_responder.rs` →
-  `src/outbound/conversation.rs` → `src/outbound/lexical_comment_marks.rs`
+- Change what triggers a bot reply: `core/src/trigger_detector.rs` →
+  `outbound/src/fast_model_trigger_classifier.rs` (implicit triggers only).
+- Change how a reply is delivered: `outbound/src/agent_loop_responder.rs` →
+  `outbound/src/conversation.rs` → `outbound/src/lexical_comment_marks.rs`
   (document comments only).
 
 ## Checks

@@ -1,12 +1,16 @@
 #![deny(missing_docs)]
+//! Facade over the split `channel_bots` crates, kept so imports such as
+//! `channel_bots::domain::...` keep working. New code should depend on the layer it
+//! needs:
+//! - `channel_bots_core`: the domain: models, ports and services. No I/O.
+//! - `channel_bots_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+//! - `channel_bots_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-//! Built-in agents for document comments and channel messages.
-//!
-//! The common message service emits committed posts for both channels and documents.
-//! Built-in agents read, authorize, and deliver through the same message boundary.
+/// The domain: models, ports and services. No I/O (`channel_bots_core`).
+pub use channel_bots_core as domain;
 
-pub mod domain;
 /// Inbound adapters for channel bot triggers.
-pub mod inbound;
+pub use channel_bots_inbound as inbound;
+
 /// Outbound adapters for channel bot dependencies.
-pub mod outbound;
+pub use channel_bots_outbound as outbound;

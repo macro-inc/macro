@@ -516,6 +516,9 @@ members = [
   "crates/comms/ai_chat/core",
   "crates/comms/ai_chat/inbound",
   "crates/comms/ai_chat/outbound",
+  "crates/comms/channel_bots/core",
+  "crates/comms/channel_bots/inbound",
+  "crates/comms/channel_bots/outbound",
 ]
 
 [workspace.dependencies]
@@ -978,6 +981,9 @@ call_inbound = { path = "crates/comms/call/inbound", default-features = false }
 call_outbound = { path = "crates/comms/call/outbound", default-features = false }
 capsolver_emulator = { path = "crates/testing/capsolver_emulator" }
 channel_bots = { path = "crates/comms/channel_bots" }
+channel_bots_core = { path = "crates/comms/channel_bots/core", default-features = false }
+channel_bots_inbound = { path = "crates/comms/channel_bots/inbound", default-features = false }
+channel_bots_outbound = { path = "crates/comms/channel_bots/outbound", default-features = false }
 channel_id = { path = "crates/types/channel_id" }
 channel_labels = { path = "crates/comms/channel_labels" }
 channel_sender = { path = "crates/types/channel_sender" }

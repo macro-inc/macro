@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use futures::StreamExt;
 use macro_user_id::user_id::MacroUserIdStr;
 
-use crate::domain::ports::AgentResponder;
+use channel_bots_core::ports::AgentResponder;
 
 /// [`AgentResponder`] backed by the in-process agent loop and AI toolset.
 pub struct AgentLoopResponder {

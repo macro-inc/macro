@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::test::message;
+use channel_bots_core::test::message;
 use messages::domain::ports::MessageChange;
 use std::sync::Mutex;
 

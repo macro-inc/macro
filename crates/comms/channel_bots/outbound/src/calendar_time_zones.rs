@@ -5,7 +5,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use calendar_events::domain::ports::CalendarOccurrenceService;
 
-use crate::domain::ports::UserTimeZones;
+use channel_bots_core::ports::UserTimeZones;
 
 /// [`UserTimeZones`] backed by the calendar read service: a user's time zone
 /// is their calendar settings' default, else their primary calendar's.

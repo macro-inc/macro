@@ -1,6 +1,6 @@
 //! Current parent capabilities and local delivery for built-in message agents.
-use crate::domain::ports::ConversationAccess;
 use async_trait::async_trait;
+use channel_bots_core::ports::ConversationAccess;
 use entity_access::domain::{
     models::{BotAccessScope, EntityAccessReceipt},
     ports::EntityAccessService,
