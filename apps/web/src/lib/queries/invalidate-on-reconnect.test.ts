@@ -21,7 +21,7 @@ import { slackImportKeys } from '@queries/slack-import/keys';
 import { soupKeys } from '@queries/soup/keys';
 import { databasesKeys, entityKeys, formsKeys } from '@queries/storage/keys';
 import { whatsappLinkedKeys } from '@queries/whatsapp-linked/keys';
-import type { QueryClient } from '@tanstack/solid-query';
+import { type QueryClient, QueryObserver } from '@tanstack/solid-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -83,7 +83,7 @@ describe('gateway reconnect', () => {
     );
   });
 
-  it('on web and desktop reads only the active calls again', () => {
+  it('on web and desktop reads only the active calls again', async () => {
     useRefreshActiveCallsOnReconnect();
     const allActiveCalls = seed(callKeys.allActive.queryKey);
     const others = [
@@ -94,10 +94,37 @@ describe('gateway reconnect', () => {
 
     mocks.onReconnect?.();
 
-    expect(allActiveCalls()).toBe(true);
+    await vi.waitFor(() => expect(allActiveCalls()).toBe(true));
     expect(others.map((invalidated) => invalidated())).toEqual(
       others.map(() => false)
     );
+  });
+
+  it('drops an active-calls read started during the outage and reads again', async () => {
+    useRefreshActiveCallsOnReconnect();
+    const queryKey = callKeys.allActive.queryKey;
+    const answers: Array<(value: string[]) => void> = [];
+    const observer = new QueryObserver(mocks.client, {
+      queryKey,
+      queryFn: ({ signal }) =>
+        new Promise<string[]>((resolve, reject) => {
+          answers.push(resolve);
+          signal.addEventListener('abort', () => reject(signal.reason));
+        }),
+      retry: false,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+    mocks.onReconnect?.();
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    // The answer from before the reconnect never lands.
+    answers[0]?.(['call-that-ended']);
+    answers[1]?.(['call-still-live']);
+    await vi.waitFor(() =>
+      expect(mocks.client.getQueryData(queryKey)).toEqual(['call-still-live'])
+    );
+    unsubscribe();
   });
 
   it('names only real query-key roots', () => {

@@ -1,3 +1,4 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { createReconnectEffect } from '@macro-inc/collaboration/websocket';
 import { ws } from '@service-connection/websocket';
 import { callKeys } from './call/keys';
@@ -57,7 +58,14 @@ export function useInvalidateQueriesOnReconnect(): void {
  * them with the rest (`useInvalidateQueriesOnReconnect`).
  */
 export function useRefreshActiveCallsOnReconnect(): void {
-  createReconnectEffect(ws, () => {
-    queryClient.invalidateQueries({ queryKey: callKeys.allActive.queryKey });
-  });
+  createReconnectEffect(ws, () =>
+    fireAndForget(refreshActiveCalls(), 'active-calls-reconnect')
+  );
+}
+
+/** A read started during the outage could still hold a call that ended in it. */
+export async function refreshActiveCalls(): Promise<void> {
+  const queryKey = callKeys.allActive.queryKey;
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.invalidateQueries({ queryKey });
 }
