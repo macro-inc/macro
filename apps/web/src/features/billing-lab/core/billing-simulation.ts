@@ -1,6 +1,11 @@
 import type { BillingInterval } from '@service-auth/generated/schemas/billingInterval';
 import { match } from 'ts-pattern';
-import { isUpgrade, type PlanTier } from '../../paywall/plans';
+import {
+  isUpgrade,
+  type PaidPlanTier,
+  type PlanTier,
+  planPriceAt,
+} from '../../paywall/plans';
 import type { AutoReloadSettings } from '../../usage/core/usage';
 import { DEFAULT_AUTO_RELOAD } from '../../usage/core/usage';
 
@@ -100,6 +105,27 @@ export const SCENARIOS = [
       'A free team of four. Upgrading buys a seat for every member and moves the whole team to the plan.',
   },
   {
+    id: 'free-team-member',
+    group: 'Teams',
+    title: 'Free team member',
+    description:
+      'A member of a free team. Only the owner can upgrade, and the upgrade covers every member.',
+  },
+  {
+    id: 'team-owner-seats',
+    group: 'Teams',
+    title: 'Team owner changing seats',
+    description:
+      'Team settings for a paid team. Raise a member’s seat (charged now, prorated), lower one (at renewal), or remove a member (unused time credited).',
+  },
+  {
+    id: 'join-team-with-pro',
+    group: 'Teams',
+    title: 'Joining a team with Pro',
+    description:
+      'Someone paying for Pro accepts a team invite. Joining ends their plan and refunds the unused time.',
+  },
+  {
     id: 'team-owner',
     group: 'Teams',
     title: 'Mixed-plan team owner',
@@ -154,6 +180,18 @@ export const SCENARIOS = [
 ] as const;
 
 export type ScenarioId = (typeof SCENARIOS)[number]['id'];
+export type LabTeamRole = 'owner' | 'admin' | 'member';
+/** A person on the viewer's team, as the owner's Team settings lists them. */
+export type LabTeamMember = {
+  userId: string;
+  role: LabTeamRole;
+  /** The seat's plan; meaningful once the team pays. */
+  plan: PaidPlanTier;
+  /** A cheaper plan the seat moves to at renewal. */
+  scheduledPlan?: PaidPlanTier;
+};
+/** A team invite the viewer can accept. */
+export type LabInvite = { teamName: string; teamPays: boolean };
 export type LimitReason =
   | 'allowance_exhausted'
   | 'free_allowance_exhausted'
@@ -180,10 +218,31 @@ export type BillingSimulation = {
   autoReload: AutoReloadSettings;
   reloadSuspended: boolean;
   reloadSpentCents: number;
-  /** Billable members of the viewer's team, when the scenario counts them.
-   * A free team's upgrade buys one seat per member. */
-  teamSeats?: number;
+  /** The owner's team, first entry the owner (the viewer). A free team's
+   * upgrade buys one seat per member. */
+  team?: LabTeamMember[];
+  invite?: LabInvite;
 };
+
+export const LAB_TEAM_NAME = 'Northwind';
+export const LAB_OWNER_ID = 'macro|maya@example.com';
+
+function labTeam(
+  plans: readonly [PaidPlanTier, PaidPlanTier, PaidPlanTier, PaidPlanTier]
+): LabTeamMember[] {
+  return [
+    { userId: LAB_OWNER_ID, role: 'owner', plan: plans[0] },
+    { userId: 'macro|sam@example.com', role: 'admin', plan: plans[1] },
+    { userId: 'macro|ada@example.com', role: 'member', plan: plans[2] },
+    { userId: 'macro|lee@example.com', role: 'member', plan: plans[3] },
+  ];
+}
+
+/** The plan a person joining a paid team gets: Pro, or Business on an
+ * annually billed team, where Pro isn't sold. */
+export function joiningSeatPlan(interval?: BillingInterval): PaidPlanTier {
+  return interval === 'year' ? 'business' : 'premium';
+}
 
 export function parseScenario(value: string | null): ScenarioId {
   return (
@@ -223,6 +282,7 @@ export function createScenario(scenario: ScenarioId): BillingSimulation {
     role: 'owner',
     usedCents: 15_000,
     creditBalanceCents: 2_500,
+    team: labTeam(['max', 'premium', 'premium', 'premium']),
     overageEnabled: true,
     autoReload: {
       ...state.autoReload,
@@ -303,7 +363,26 @@ export function createScenario(scenario: ScenarioId): BillingSimulation {
       interval: undefined,
       role: 'owner',
       usedCents: 45,
-      teamSeats: 4,
+      team: labTeam(['premium', 'premium', 'premium', 'premium']),
+    }))
+    .with('free-team-member', () => ({
+      ...state,
+      tier: 'free',
+      interval: undefined,
+      role: 'member',
+      usedCents: 45,
+    }))
+    .with('team-owner-seats', () => ({
+      ...teamOwner,
+      team: labTeam(['max', 'business', 'max', 'premium']).map((member) =>
+        member.userId === 'macro|ada@example.com'
+          ? { ...member, scheduledPlan: 'premium' }
+          : member
+      ),
+    }))
+    .with('join-team-with-pro', () => ({
+      ...state,
+      invite: { teamName: LAB_TEAM_NAME, teamPays: true },
     }))
     .with('team-owner', () => teamOwner)
     .with('team-owner-exhausted', () => ({
@@ -352,12 +431,134 @@ export function changePlan(
   interval?: BillingInterval
 ): BillingSimulation {
   if (state.role === 'member') return state;
-  if (tier === state.tier) return { ...state, scheduledPlan: undefined };
-  if (!isUpgrade(state.tier, tier)) return { ...state, scheduledPlan: tier };
+  if (tier === state.tier)
+    return {
+      ...state,
+      scheduledPlan: undefined,
+      team: withOwnerSeat(state.team, (seat) => ({
+        ...seat,
+        scheduledPlan: undefined,
+      })),
+    };
+  if (!isUpgrade(state.tier, tier))
+    return {
+      ...state,
+      scheduledPlan: tier,
+      team:
+        tier === 'free'
+          ? state.team
+          : withOwnerSeat(state.team, (seat) => ({
+              ...seat,
+              scheduledPlan: tier,
+            })),
+    };
+  if (tier === 'free') return state;
   return {
     ...state,
     tier,
     interval: nextPlanInterval(state, tier, interval),
+    scheduledPlan: undefined,
+    usedCents: 0,
+    blockedReason: undefined,
+    team:
+      // A free team that starts paying buys a seat for every member, all on
+      // the one plan; a paying owner's upgrade moves only their own seat.
+      state.tier === 'free'
+        ? state.team?.map((member) => ({
+            ...member,
+            plan: tier,
+            scheduledPlan: undefined,
+          }))
+        : withOwnerSeat(state.team, (seat) => ({
+            ...seat,
+            plan: tier,
+            scheduledPlan: undefined,
+          })),
+  };
+}
+
+function withOwnerSeat(
+  team: LabTeamMember[] | undefined,
+  update: (seat: LabTeamMember) => LabTeamMember
+): LabTeamMember[] | undefined {
+  return team?.map((member) =>
+    member.role === 'owner' ? update(member) : member
+  );
+}
+
+/** The part of the current period still to run, from 0 to 1. */
+export function remainingFraction(state: BillingSimulation): number {
+  const start = Date.parse(state.periodStart);
+  const end = Date.parse(state.periodEnd);
+  const now = Date.parse(state.now);
+  return Math.min(1, Math.max(0, (end - now) / (end - start)));
+}
+
+/** What a plan costs for the rest of this period, in cents. Fixture math:
+ * Stripe computes the real proration. */
+export function restOfPeriodCents(
+  state: BillingSimulation,
+  plan: PaidPlanTier
+): number {
+  const price = planPriceAt(plan, state.interval ?? 'month');
+  return Math.round(price * 100 * remainingFraction(state));
+}
+
+/**
+ * The owner moves a member's seat, as Team settings does: a higher plan
+ * applies now (the prorated difference is charged to the team's card), a
+ * lower one waits for renewal, and the current plan cancels a scheduled
+ * change. The owner's own seat is their Billing plan.
+ */
+export function moveSeat(
+  state: BillingSimulation,
+  userId: string,
+  plan: PaidPlanTier
+): BillingSimulation {
+  const seat = state.team?.find((member) => member.userId === userId);
+  if (!seat || state.tier === 'free' || state.role !== 'owner') return state;
+  if (seat.role === 'owner') return changePlan(state, plan);
+  return {
+    ...state,
+    team: state.team?.map((member) => {
+      if (member.userId !== userId) return member;
+      if (plan === member.plan) return { ...member, scheduledPlan: undefined };
+      if (isUpgrade(member.plan, plan))
+        return { ...member, plan, scheduledPlan: undefined };
+      return { ...member, scheduledPlan: plan };
+    }),
+  };
+}
+
+/** The owner removes someone; the team then bills one seat fewer. */
+export function removeMember(
+  state: BillingSimulation,
+  userId: string
+): BillingSimulation {
+  if (state.role !== 'owner') return state;
+  return {
+    ...state,
+    team: state.team?.filter(
+      (member) => member.role === 'owner' || member.userId !== userId
+    ),
+  };
+}
+
+/**
+ * The viewer accepts the invite. Their personal plan ends now (the unused
+ * time is refunded); on a paid team the team pays for their seat at the plan
+ * new members get, and on a free team they become free.
+ */
+export function joinInvitedTeam(state: BillingSimulation): BillingSimulation {
+  const invite = state.invite;
+  if (!invite || state.role !== 'solo') return state;
+  const tier = invite.teamPays ? joiningSeatPlan(state.interval) : 'free';
+  return {
+    ...state,
+    invite: undefined,
+    role: 'member',
+    tier,
+    interval: tier === 'free' ? undefined : state.interval,
     scheduledPlan: undefined,
     usedCents: 0,
     blockedReason: undefined,
@@ -370,6 +571,11 @@ export function renew(state: BillingSimulation): BillingSimulation {
   const nextTier = state.scheduledPlan ?? state.tier;
   return {
     ...state,
+    team: state.team?.map((member) => ({
+      ...member,
+      plan: member.scheduledPlan ?? member.plan,
+      scheduledPlan: undefined,
+    })),
     tier: nextTier,
     interval: nextTier === 'free' ? undefined : state.interval,
     scheduledPlan: undefined,

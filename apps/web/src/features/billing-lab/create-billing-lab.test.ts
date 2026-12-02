@@ -206,6 +206,45 @@ describe('billing lab actions', () => {
     );
   });
 
+  it('opens Team settings from Billing for a team owner', () => {
+    const lab = createBillingLab('team-owner');
+    lab.billing.openTeamSettings?.();
+    expect(lab.surface()).toBe('team');
+    expect(lab.team.members()).toHaveLength(4);
+  });
+
+  it('offers a free team member no plans and bills them nothing', () => {
+    const lab = createBillingLab('free-team-member');
+    expect(lab.billing.teamRole()).toBe('member');
+    expect(lab.billing.canChangePlan()).toBe(false);
+    expect(lab.billing.billedThroughTeam()).toBe(false);
+    expect(lab.billing.tier()).toBe('free');
+  });
+
+  it('opens the seat scenario on Team settings with a pending downgrade', () => {
+    const lab = createBillingLab('team-owner-seats');
+    expect(lab.surface()).toBe('team');
+    expect(lab.team.seats()?.scheduled).toEqual({
+      'macro|ada@example.com': { plan: 'premium' },
+    });
+    expect(createBillingLab('free-team-owner').team.seats()).toBeUndefined();
+  });
+
+  it('fails one seat change without moving the seat', async () => {
+    const lab = createBillingLab('team-owner-seats');
+    lab.setFailNext(true);
+    const member = lab.team
+      .members()
+      .find((item) => item.user_id === 'macro|lee@example.com');
+    if (!member) throw new Error('missing member');
+    lab.team.seats()?.onChange(member, 'max');
+    await vi.runAllTimersAsync();
+    expect(lab.notice()).toBe('Seat change failed — simulated request error');
+    expect(
+      lab.state().team?.find((item) => item.userId === member.user_id)?.plan
+    ).toBe('premium');
+  });
+
   it('buys one seat for a person without a team', async () => {
     const lab = createBillingLab('free');
     const checkout = lab.billing.checkout('premium', 'month');
