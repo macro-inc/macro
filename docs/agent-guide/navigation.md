@@ -2176,7 +2176,7 @@ Following a mention or notification reuses the existing split or inline detail,
 activates its workspace, and navigates to any specified location without a toast.
 Explicit entity selections from lists or Cmd+K also reuse the existing view, but
 show the duplicate-content toast to explain the move. On desktop, a click or
-Enter on a Notifications, Home, Tasks or Drive row whose item is open in another
+Enter on a Notifications, Home, Mail, Tasks or Drive row whose item is open in another
 split leaves that split active with keyboard focus, though the press focused the
 list first. A
 step that reaches such an item shows the toast and leaves its own split active,

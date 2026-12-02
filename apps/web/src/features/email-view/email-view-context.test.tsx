@@ -718,12 +718,14 @@ describe('a thread another split already shows', () => {
     );
   });
 
-  it('still brings the other split forward for a click or Enter', () => {
+  it('hands the other split the keyboard for a click or Enter', () => {
     const { view } = mount();
     view.openThread({ id: 'next-thread' });
-    const [selection, , options] = mocks.canSelectPreview.mock.lastCall ?? [];
-    expect(selection).toEqual({ type: 'email', id: 'next-thread' });
-    expect(options).not.toMatchObject({ keepActive: true });
+    expect(mocks.canSelectPreview).toHaveBeenLastCalledWith(
+      { type: 'email', id: 'next-thread' },
+      undefined,
+      { focus: true }
+    );
   });
 
   it('keeps this split active when Back reaches it', () => {
