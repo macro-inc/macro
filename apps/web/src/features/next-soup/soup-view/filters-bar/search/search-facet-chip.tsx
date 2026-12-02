@@ -22,6 +22,14 @@ interface SearchFacetChipProps {
   setOpen?: (v: boolean) => void;
 }
 
+/**
+ * The keyboard focus tint of a chip's buttons: the group's own ring only covers
+ * its input controls. It is the hover tint, as Button's row variant shows on
+ * keyboard focus, so focus is as plain as hover in both themes.
+ */
+const CHIP_BUTTON_FOCUS =
+  'keyboard:not-data-disabled:focus-visible:bg-button-tertiary-hover';
+
 const ValueDisplay = (props: { values: FacetOption[] }) => {
   const first = () => props.values[0];
   const overflowCount = () => props.values.length - 1;
@@ -80,6 +88,7 @@ const SingleValueSegment = (props: {
         ref={trigger}
         as={ButtonGroup.Button}
         variant="ghost"
+        class={CHIP_BUTTON_FOCUS}
         size="xs"
         data-owns-enter
         data-chip-value
@@ -131,6 +140,7 @@ const ModeSegment = (props: { mode: FacetModeVM }) => (
     <Dropdown.Trigger
       as={ButtonGroup.Button}
       variant="ghost"
+      class={CHIP_BUTTON_FOCUS}
       size="xs"
       data-owns-enter
     >
@@ -180,6 +190,7 @@ const MultiValueTrigger = (props: {
       ref={props.ref}
       as={ButtonGroup.Button}
       variant="ghost"
+      class={CHIP_BUTTON_FOCUS}
       size="xs"
       aria-label={`Change ${props.label} filter`}
       tabIndex={0}
@@ -313,6 +324,7 @@ export const SearchFacetChip = (props: SearchFacetChipProps) => (
         <ButtonGroup.Divider />
         <ButtonGroup.Button
           variant="ghost"
+          class={CHIP_BUTTON_FOCUS}
           aria-label={`Clear ${props.facet.label} filter`}
           data-owns-enter
           size="icon-xs"

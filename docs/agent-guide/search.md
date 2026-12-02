@@ -16,7 +16,13 @@ order and opens from `Enter` or `Space`, and from a click with no pointer press
 before it (as assistive tech sends): Type's menu at its first item, the others'
 pickers with their search field focused. Focus comes back to the chip
 when it closes, and after a keyboard clear empties it. Its buttons carry
-`data-owns-enter`, so `Enter` there never opens the highlighted result. `ArrowDown` on a chip
+`data-owns-enter`, so `Enter` there never opens the highlighted result, and
+take their hover tint on keyboard focus (as Button's row variant does), since
+`ButtonGroup.Button` hides its outline. `chip-focus.browser.e2e.ts` in
+`filters-bar/search/browser-test` Tabs through the chips and compares their
+computed backgrounds in both themes (`bunx playwright test --config
+src/features/next-soup/soup-view/filters-bar/search/browser-test/playwright.config.ts`
+from `apps/web`). `ArrowDown` on a chip
 moves the list, as from anywhere in the pane. On touch the header holds
 an **Open search filters** button whose drawer has the same facets. The app
 doesn't read operators in the field then: it draws, suggests and tips none and
