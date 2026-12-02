@@ -5,10 +5,18 @@ use macro_uuid::Uuid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-pub use calendar_events::inbound::toolset::{
-    CreateCalendarEvent as CalendarDraft, EventTimeInput, ToolCalendarEvent as CalendarResult,
+mod calendar;
+mod email;
+
+pub use calendar::{
+    AttendeeInput, AutoDeclineModeInput, CalendarEventTypeInput,
+    CreateCalendarEvent as CalendarDraft, EventReminderOverrideInput, EventRemindersInput,
+    EventTimeInput, OutOfOfficeInput, ToolCalendarEvent as CalendarResult, ToolEventAttendee,
+    ToolEventRole,
 };
-pub use email::inbound::toolset::{SendEmail as EmailDraft, SendEmailResponse as EmailResult};
+pub use email::{
+    EmailAttachment, EmailRecipient, SendEmail as EmailDraft, SendEmailResponse as EmailResult,
+};
 pub use import_core::models::NotionImportReport as ImportResult;
 
 /// Most independent drafts one review may stack.
