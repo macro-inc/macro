@@ -86,7 +86,9 @@ in
       script = ''
         install -d -m 0700 -o macro -g macro /home/macro
         systemd-tmpfiles --create --prefix=/home
-        role=$(cat /run/macro/role 2> /dev/null || true)
+        # macro-restore writes the role before it starts macro-home.target,
+        # on a cold boot too (/run is empty then), so a missing role is a bug.
+        read -r role < /run/macro/role
         if [ "$role" = agent ]; then
           : > ${desktopDeferred}
         fi
