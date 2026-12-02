@@ -83,7 +83,9 @@ test('switching panes keeps one pane at a time', async ({ page }) => {
 test('Computer shows the live screen and takes over', async ({ page }) => {
   const { errors, sidebar } = await open(page, 'pane=computer');
   await expect(sidebar.getByText('Live')).toBeVisible();
-  await expect(sidebar.getByText('Standard')).toBeVisible();
+  await expect(
+    sidebar.getByText('4 vCPU · 8 GB memory · 100 GB disk')
+  ).toBeVisible();
   await shot(page, 'computer');
   await sidebar.getByRole('button', { name: 'Take over' }).click();
   await expect(

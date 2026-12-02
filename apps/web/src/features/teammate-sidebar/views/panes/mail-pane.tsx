@@ -13,7 +13,7 @@ import type {
   TeamAgent,
   TeamAgentMailSummary,
 } from '@service-auth/team-agents';
-import { Button, CopyButton } from '@ui';
+import { Button, CopyButton, Item } from '@ui';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
 import {
   PaneError,
@@ -159,45 +159,52 @@ function MailList(props: {
           <For each={messages()}>
             {(message) => (
               <li>
-                <button
-                  type="button"
+                <Item
+                  size="sm"
+                  role="button"
+                  tabIndex={0}
                   data-press-surface
                   data-teammate-mail-row
-                  class="flex w-full min-w-0 items-start gap-2 rounded-lg px-2 py-2 text-left outline-none not-touch:hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent touch:min-h-11"
+                  class="items-start outline-none not-touch:hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent touch:min-h-11"
                   onClick={() => props.onOpen(message.id)}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return;
+                    event.preventDefault();
+                    props.onOpen(message.id);
+                  }}
                 >
-                  <Show
-                    when={message.direction === 'outbound'}
-                    fallback={
-                      <EnvelopeIcon class="mt-0.5 size-4 shrink-0 text-ink-muted" />
-                    }
-                  >
-                    <PaperPlaneIcon
-                      aria-label={t('teammateSidebar.mailSent')}
-                      class="mt-0.5 size-4 shrink-0 text-ink-muted"
-                    />
-                  </Show>
-                  <span class="flex min-w-0 flex-1 flex-col">
-                    <span class="flex min-w-0 items-baseline gap-2">
-                      <span class="min-w-0 flex-1 truncate text-sm text-ink">
+                  <Item.Icon>
+                    <Show
+                      when={message.direction === 'outbound'}
+                      fallback={<EnvelopeIcon class="text-ink-muted" />}
+                    >
+                      <PaperPlaneIcon
+                        aria-label={t('teammateSidebar.mailSent')}
+                        class="text-ink-muted"
+                      />
+                    </Show>
+                  </Item.Icon>
+                  <Item.Content class="gap-0">
+                    <div class="flex min-w-0 items-baseline gap-2">
+                      <Item.Title class="min-w-0 flex-1 truncate font-normal">
                         {message.direction === 'outbound'
                           ? message.to.join(', ')
                           : message.from}
-                      </span>
+                      </Item.Title>
                       <span class="shrink-0 text-xs text-ink-muted tabular-nums">
                         {formatMailTime(message.createdAt)}
                       </span>
-                    </span>
-                    <span class="truncate text-sm text-ink">
+                    </div>
+                    <Item.Description class="truncate text-ink">
                       {message.subject || t('teammateSidebar.mailNoSubject')}
-                    </span>
+                    </Item.Description>
                     <Show when={message.preview}>
-                      <span class="truncate text-xs text-ink-muted">
+                      <Item.Description class="truncate text-xs">
                         {message.preview}
-                      </span>
+                      </Item.Description>
                     </Show>
-                  </span>
-                </button>
+                  </Item.Content>
+                </Item>
               </li>
             )}
           </For>

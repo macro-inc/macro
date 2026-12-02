@@ -1,6 +1,6 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
-import { Button } from '@ui';
+import { EmptyStatePanel } from '@ui';
 import { For, type JSX, Show } from 'solid-js';
 
 /** Rows of placeholder at the height a pane's rows load at. */
@@ -20,34 +20,30 @@ export function PaneLoading(props: { rows?: number }) {
 }
 
 /** A pane with nothing to show: what would be here, and why it isn't. */
-export function PaneMessage(props: {
-  title: string;
-  description?: string;
-  action?: JSX.Element;
-}) {
+export function PaneMessage(props: { title: string; description?: string }) {
   return (
-    <div class="flex flex-col items-center gap-1 px-6 py-10 text-center">
-      <p class="text-sm font-medium text-ink">{props.title}</p>
-      <Show when={props.description}>
-        <p class="text-sm text-ink-muted">{props.description}</p>
-      </Show>
-      <Show when={props.action}>
-        <div class="mt-3">{props.action}</div>
-      </Show>
-    </div>
+    <EmptyStatePanel
+      centered
+      title={props.title}
+      description={props.description}
+      topSpacerClass="basis-6 mobile:basis-6"
+      class="size-auto px-6 pb-6"
+    />
   );
 }
 
 /** A read that failed, with a way to try again. */
 export function PaneError(props: { title: string; onRetry: () => void }) {
   return (
-    <PaneMessage
+    <EmptyStatePanel
+      centered
       title={props.title}
-      action={
-        <Button variant="secondary" size="sm" onClick={() => props.onRetry()}>
-          {t('teammateSidebar.retry')}
-        </Button>
-      }
+      primaryAction={{
+        label: t('teammateSidebar.retry'),
+        onClick: () => props.onRetry(),
+      }}
+      topSpacerClass="basis-6 mobile:basis-6"
+      class="size-auto px-6 pb-6"
     />
   );
 }

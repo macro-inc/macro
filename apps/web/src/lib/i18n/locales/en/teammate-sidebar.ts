@@ -20,6 +20,8 @@ export default {
   tasksEmptyDescription: 'Tasks assigned to {{name}} show here.',
 
   computerSize: 'Machine',
+  /** A teammate's computer comes in one size: no size name. */
+  machineSpecs: '{{cpus}} vCPU · {{memory}} GB memory · {{disk}} GB disk',
   computerReleased: 'No computer',
   computerReleasedDescription:
     '{{name}}’s computer was deleted. Its tasks and mail are still here.',

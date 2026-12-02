@@ -7,10 +7,7 @@ import { driverLabel } from '@app/features/agent-screen/views/shared/labels';
 import { ScreenControls } from '@app/features/agent-screen/views/shared/screen-controls';
 import { ScreenPicture } from '@app/features/agent-screen/views/shared/screen-picture';
 import { ComputerUsageLine } from '@app/features/settings/computers/components/computer-usage';
-import {
-  computerSpecs,
-  computerStatusLabel,
-} from '@app/features/settings/computers/core/computer-display';
+import { computerStatusLabel } from '@app/features/settings/computers/core/computer-display';
 import { t } from '@app/lib/i18n';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import {
@@ -94,7 +91,11 @@ export function ComputerPane(props: { agent: TeamAgent }) {
                     {t('teammateSidebar.computerSize')}
                   </dt>
                   <dd class="min-w-0 truncate text-right text-ink">
-                    {computerSpecs(current())}
+                    {t('teammateSidebar.machineSpecs', {
+                      cpus: current().vcpus,
+                      memory: current().memoryGib,
+                      disk: current().diskGib,
+                    })}
                   </dd>
                 </div>
                 <Show when={computerUsage()}>
