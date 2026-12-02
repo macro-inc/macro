@@ -156,6 +156,11 @@ test.skipIf(executable === null)(
     const outcome = await runSubgoal(
       {
         step: run,
+        mail: async () => ({
+          address: async () => 'agent@agents.example.com',
+          code: async () => undefined,
+        }),
+        solve: async () => ({ outcome: 'noChallenge' }),
         decide: async ({ input, questions }) => {
           seen.push(input);
           return everyAnswered(questions, formPolicy(input));
@@ -193,6 +198,11 @@ test.skipIf(executable === null)(
     const outcome = await runSubgoal(
       {
         step: run,
+        mail: async () => ({
+          address: async () => 'agent@agents.example.com',
+          code: async () => undefined,
+        }),
+        solve: async () => ({ outcome: 'noChallenge' }),
         decide: async ({ input, questions }) => {
           const email = refOf(input, 'textbox "Email"');
           const password = refOf(input, 'textbox "Password"');

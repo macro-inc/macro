@@ -20,6 +20,8 @@ pub const MAX_DECISION_KEY_BYTES: usize = 80;
 pub const MAX_BATCH_QUESTIONS: usize = 256;
 /// Maximum compact serialized size of a batched decision request, in bytes.
 pub const MAX_BATCH_REQUEST_BYTES: usize = 192 * 1024;
+// The validation messages and the route's documented limits name these values.
+const _: () = assert!(MAX_BATCH_QUESTIONS == 256 && MAX_BATCH_REQUEST_BYTES == 192 * 1024);
 
 /// Named yes/no questions to evaluate against one arbitrary JSON input.
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema, utoipa::ToSchema)]

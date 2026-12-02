@@ -14,7 +14,7 @@ import {
   questionsOf,
   sure,
 } from '../fast/decision.ts';
-import { type Answers, runSubgoal, statusGoal } from '../fast/loop.ts';
+import { type Answers, runSubgoal, shortGoal } from '../fast/loop.ts';
 import { type Observed, observe } from '../fast/observe.ts';
 import { parseText } from '../fast/text.ts';
 
@@ -242,6 +242,8 @@ const scripted = ({
   return {
     steps,
     ports: {
+      mail: async () => ownMail(),
+      solve: async () => ({ outcome: 'unsolvable' }),
       step: async (action: Step): Promise<Stepped> => {
         steps.push(action);
         if (action.kind === 'act') {
@@ -410,9 +412,9 @@ test('a stale decision observes again; repeated failures hand back', async () =>
   );
 });
 
-test('the status line gets the goal without URLs or email addresses', () => {
+test('the solver’s reason gets the goal without URLs or email addresses', () => {
   expect(
-    statusGoal(
+    shortGoal(
       'Sign up at https://slack.com/get-started?x=1 with ada@example.com;\n stop at the code'
     )
   ).toBe('Sign up at a page with an email address; stop at the code');
@@ -484,13 +486,6 @@ test('a code field waits for the code in the agent’s mailbox and types it key 
       )
     ).reason
   ).toBe('no_code');
-  const noMailbox = scripted({
-    pages: [codePage],
-    answers: [{ 'op:TYPE_TEXT': 0.9, 'TYPE_TEXT:e1': 0.9 }],
-  });
-  expect(
-    (await runSubgoal(noMailbox.ports, { goal: 'Finish signing up' })).reason
-  ).toBe('secret_field');
 });
 
 test('fields named for an email or a verification code count as such', () => {

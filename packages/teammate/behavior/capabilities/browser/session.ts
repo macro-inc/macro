@@ -12,6 +12,7 @@ import {
   type Browser,
   type BrowserContext,
   type Dialog,
+  errors,
   type Locator,
   type Page,
   chromium as playwright,
@@ -110,6 +111,22 @@ const suggestionsWithinMs = 400;
 const fastWaitMs = 500;
 /** How far a fast-loop scroll goes, as a share of the viewport's height. */
 const scrollShare = 0.8;
+
+/** A wait that may run out: the loop goes on with the page as it is. Anything else is an error. */
+const unlessTimedOut = (error: unknown): void => {
+  if (!(error instanceof errors.TimeoutError)) throw error;
+};
+
+/** A navigation the action started destroys the page's scripts mid-wait: the page has moved on, which is settled enough. */
+const unlessNavigated = (error: unknown): void => {
+  if (
+    !(
+      error instanceof Error &&
+      /context was destroyed|navigat/i.test(error.message)
+    )
+  )
+    throw error;
+};
 
 /** What a field takes, from its `type`, `autocomplete` and `inputmode`: never typed by a model when a password. */
 const fieldKind = async (field: Locator): Promise<FieldKind | undefined> => {
@@ -529,7 +546,10 @@ export const browserSession = ({
         async (ref) =>
           [
             ref,
-            await fieldKind(page.getByRef(ref)).catch(() => undefined),
+            // A field whose kind can't be read counts as a password: never typed by a model.
+            await fieldKind(page.getByRef(ref)).catch(
+              (): FieldKind => 'password'
+            ),
           ] as const
       )
     );
@@ -550,19 +570,19 @@ export const browserSession = ({
   const settleQuickly = async (page: Page, typedInCombobox: boolean) => {
     await page
       .waitForLoadState('domcontentloaded', { timeout: loadedWithinMs })
-      .catch(() => undefined);
+      .catch(unlessTimedOut);
     if (typedInCombobox)
       await page
         .getByRole('option')
         .first()
         .waitFor({ state: 'visible', timeout: suggestionsWithinMs })
-        .catch(() => undefined);
+        .catch(unlessTimedOut);
     else
       await page
         .evaluate(
           'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
         )
-        .catch(() => undefined);
+        .catch(unlessNavigated);
   };
 
   /**
@@ -588,8 +608,7 @@ export const browserSession = ({
               : { name: act.expect.name, exact: true }),
           })
         )
-        .count()
-        .catch(() => 0);
+        .count();
       if (same === 0)
         throw new Error(`${staleMark} the element changed since the decision`);
     }
@@ -600,6 +619,11 @@ export const browserSession = ({
           throw new Error(`${act.operation} needs an element`);
         return node;
       };
+      const given = (value: string | undefined, what: string): string => {
+        if (value === undefined)
+          throw new Error(`${act.operation} needs ${what}`);
+        return value;
+      };
       switch (act.operation) {
         case 'CLICK':
           return target().click({ timeout: fastActionMs });
@@ -607,21 +631,26 @@ export const browserSession = ({
           // A code split over one box per character moves focus on each key.
           if (act.keys === true) {
             await target().click({ timeout: fastActionMs });
-            return target().pressSequentially(act.text ?? '', {
+            return target().pressSequentially(given(act.text, 'text'), {
               delay: 40,
               timeout: fastActionMs * 4,
             });
           }
-          return target().fill(act.text ?? '', { timeout: fastActionMs });
+          return target().fill(given(act.text, 'text'), {
+            timeout: fastActionMs,
+          });
         case 'SELECT':
           await target().selectOption(
-            { label: act.option ?? '' },
+            { label: given(act.option, 'an option') },
             { timeout: fastActionMs }
           );
           return;
         case 'SCROLL_UP':
         case 'SCROLL_DOWN': {
-          const height = page.viewportSize()?.height ?? 800;
+          // The agent's own browser has no fixed viewport: ask the page.
+          const { height } = ViewportSchema.parse(
+            await page.evaluate('({ width: innerWidth, height: innerHeight })')
+          );
           const sign = act.operation === 'SCROLL_UP' ? -1 : 1;
           return page.mouse.wheel(0, sign * height * scrollShare);
         }

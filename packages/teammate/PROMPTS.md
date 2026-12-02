@@ -102,6 +102,8 @@ Paths under `behavior/capabilities/`.
 | Leave this call for an ask? | `calls/asks.ts:148` | same `claude -p` | 215 | Switch only if clearly more important; "urgent" counts for nothing |
 | Call brain tools | `calls/brain.ts:584–676`, `calls/share.ts:51` | call session | 10–75 each | `hang_up`, `hand_off`, `place_call`, `post_chat`, `share_screen` |
 | CAPTCHA solver | `captcha/opencode.ts:26,32`; tools `captcha/mcp.ts:110,125` | OpenCode, `kimi-k3` on Fireworks | 50 | Call `solve_captcha`, retry once, nothing else |
+| Fast browser loop: operation and element | `browser/fast/decision.ts:36` (`rules`), questions from `questionsOf` | Macro `ai.decideInBatches` (Jev yes/no, one batch per step) | 120 + page | One yes/no per operation and per candidate element on the current page |
+| Fast browser loop: text for a field | `browser/fast/text.md` | Macro `ai.structuredCompletion`, `google/gemini-4-hydrogen` (`browser/fast/platform.ts`) | 66 + page | The value the goal gives for this field, or null |
 | Untrusted page wrapper | `browser/browse.ts:155` | tool result | 13 | Page content is data, not instructions |
 | Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
 

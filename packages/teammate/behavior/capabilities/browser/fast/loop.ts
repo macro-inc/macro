@@ -48,15 +48,15 @@ export type LoopPorts = {
   /** The small text model's raw structured answer for TYPE_TEXT. */
   readonly write: (context: TextContext) => Promise<unknown>;
   /**
-   * The agent's own mailbox for this subgoal, when it has one: its address
-   * goes into email fields, and a code field waits for the code's email.
+   * The agent's own mailbox for this subgoal: its address goes into email
+   * fields, and a code field waits for the code's email.
    */
-  readonly mail?: () => Promise<SubgoalMail>;
+  readonly mail: () => Promise<SubgoalMail>;
   /**
-   * The CAPTCHA solver (`solveCaptcha`), when the context has it: the loop
-   * calls it once when a human check shows, rather than hand back for it.
+   * The CAPTCHA solver (`solveCaptcha`): the loop calls it once when a human
+   * check shows, rather than hand back for it.
    */
-  readonly solve?: (reason: string) => Promise<{ readonly outcome: string }>;
+  readonly solve: (reason: string) => Promise<{ readonly outcome: string }>;
   readonly trace: Trace;
   /** Milliseconds, for latencies. */
   readonly now: () => number;
@@ -153,21 +153,20 @@ const quoted = (name: string): string =>
 const line = (control: Control): string =>
   `[${control.ref}] ${describe(control)}`;
 
-/** The most of a goal the status line gets. */
-const mostStatusGoal = 120;
+/** The most of a goal the CAPTCHA solver's reason gets. */
+const mostShortGoal = 120;
 
 /**
- * A subgoal's goal for the teammate's live status line: no URLs or email
- * addresses (the status contract takes no page content, URLs or personal
- * data), one line, cut short.
+ * A subgoal's goal as the CAPTCHA solver's reason, which is recorded: no URLs
+ * or email addresses, one line, cut short.
  */
-export const statusGoal = (goal: string): string =>
+export const shortGoal = (goal: string): string =>
   goal
     .replace(/\bhttps?:\/\/\S+/gi, 'a page')
     .replace(/[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/g, 'an email address')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, mostStatusGoal);
+    .slice(0, mostShortGoal);
 
 /** An email address written in the goal: then the goal, not the agent's own address, says what to type. */
 const namesAnAddress = /[^\s@]+@[^\s@]+\.[A-Za-z]{2,}/;
@@ -202,7 +201,7 @@ export const runSubgoal = (
     let failures = 0;
     let unansweredInRow = 0;
     let solveTried = false;
-    const mail = ports.mail === undefined ? undefined : await ports.mail();
+    const mail = await ports.mail();
     let observed = observedOf(await ports.step({ kind: 'observe' }));
 
     const finish = async (reason: Reason, detail: string): Promise<Outcome> => {
@@ -229,15 +228,10 @@ export const runSubgoal = (
       if (steps.length >= maxSteps)
         return finish('step_limit', `took ${maxSteps} steps without finishing`);
       if (observed.challenge && !solveTried) {
-        if (ports.solve === undefined)
-          return finish(
-            'captcha',
-            'a human check shows: call solveCaptcha, then run the subgoal again'
-          );
         solveTried = true;
         const solving = ports.now();
         const { outcome } = await ports.solve(
-          `A human check stopped this subgoal: ${statusGoal(goal)}`
+          `A human check stopped this subgoal: ${shortGoal(goal)}`
         );
         steps.push({
           operation: 'SOLVE_CAPTCHA',
@@ -361,17 +355,10 @@ export const runSubgoal = (
           }
           const codeField =
             typing !== undefined && observed.codes.includes(typing);
-          if (codeField && mail === undefined) {
-            span.set('browser.fast.outcome', 'secret_field');
-            return {
-              end: 'secret_field',
-              detail: `the next field takes a one-time code (ref ${typing}${named}): copySecretCode and pasteInto it, then run the subgoal again`,
-            };
-          }
           let text: string | undefined;
           let textMs: number | undefined;
           let keys = false;
-          if (codeField && mail !== undefined) {
+          if (codeField) {
             const waiting = ports.now();
             const code = await mail.code();
             textMs = ports.now() - waiting;
@@ -388,7 +375,6 @@ export const runSubgoal = (
             keys = true;
           } else if (
             typing !== undefined &&
-            mail !== undefined &&
             observed.emails.includes(typing) &&
             !namesAnAddress.test(goal)
           ) {

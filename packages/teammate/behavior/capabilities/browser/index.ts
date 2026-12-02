@@ -9,50 +9,23 @@ import { module } from '@macro-inc/muppet/core/capability';
 import type { Page } from 'playwright-core';
 import { fill as fillPrompt } from '../../prompt/fill.ts';
 import { solveCaptcha } from '../captcha/index.ts';
-import type { Mailbox } from '../mailbox/macro.ts';
+import type { MailboxContext } from '../mailbox/index.ts';
 import { onPage, type Stepped, type Target } from './browse.ts';
 import type { BrowserContext } from './context.ts';
-import {
-  type Outcome,
-  runSubgoal as runFast,
-  statusGoal,
-} from './fast/loop.ts';
+import { type Outcome, runSubgoal as runFast } from './fast/loop.ts';
 import { beginMail } from './fast/mailbox.ts';
 import { decideThroughMacro, writeThroughMacro } from './fast/platform.ts';
 import docs from './prompt.md' with { type: 'text' };
 
 type Needs = Pick<BrowserContext, 'browser' | 'trace' | 'join' | 'clock'>;
 
-/** The live status line's signal (the status area), when the context has it. */
-type StatusNeeds = {
-  readonly status?: {
-    readonly signal: (signal: {
-      readonly kind: 'subgoal';
-      readonly goal: string;
-    }) => void;
-  };
-};
-
-/** The agent's own mailbox, when the context has it: its address and codes go into sign-up forms. */
-type MailNeeds = { readonly mailbox?: Mailbox };
-
 /** What `solveCaptcha` needs from the context. */
 type SolverNeeds = Parameters<typeof solveCaptcha>[0];
 
-/** Whether the context has the CAPTCHA area: the agent's own does; a test's or a script's of its own may not. */
-const hasSolver = <Context extends object>(
-  needs: Context
-): needs is Context & SolverNeeds =>
-  'captcha' in needs &&
-  'jobs' in needs &&
-  'post' in needs &&
-  'agentBoot' in needs &&
-  'config' in needs;
-
 type FastNeeds = Needs &
   Pick<BrowserContext, 'macro'> &
-  StatusNeeds &
-  MailNeeds;
+  MailboxContext &
+  SolverNeeds;
 
 /**
  * Hands a subgoal to your fast browser loop: it looks at the current tab,
@@ -70,35 +43,24 @@ type FastNeeds = Needs &
 export const runSubgoal = (
   needs: FastNeeds,
   { goal, maxSteps }: { readonly goal: string; readonly maxSteps?: number }
-): Promise<Outcome> => {
-  needs.status?.signal({ kind: 'subgoal', goal: statusGoal(goal) });
-  const { mailbox } = needs;
-  return runFast(
+): Promise<Outcome> =>
+  runFast(
     {
       step: needs.browser.step,
       decide: decideThroughMacro(needs.macro),
       write: writeThroughMacro(needs.macro),
-      ...(mailbox === undefined
-        ? {}
-        : {
-            mail: () =>
-              beginMail({
-                mailbox,
-                sleep: needs.clock.sleep,
-                now: () => needs.clock.now().epochMilliseconds,
-              }),
-          }),
-      ...(hasSolver(needs)
-        ? {
-            solve: (reason: string) => solveCaptcha(needs, { reason }),
-          }
-        : {}),
+      mail: () =>
+        beginMail({
+          mailbox: needs.mailbox,
+          sleep: needs.clock.sleep,
+          now: () => needs.clock.now().epochMilliseconds,
+        }),
+      solve: (reason: string) => solveCaptcha(needs, { reason }),
       trace: needs.trace,
       now: () => needs.clock.now().epochMilliseconds,
     },
     { goal, ...(maxSteps === undefined ? {} : { maxSteps }) }
   );
-};
 
 /** Opens a page in your current tab (http or https only) and returns its snapshot. */
 export const openPage = (

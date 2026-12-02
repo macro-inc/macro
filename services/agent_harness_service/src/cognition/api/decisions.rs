@@ -70,6 +70,9 @@ pub(super) fn route() -> MethodRouter<ApiContext> {
     post(decide).layer(RequestBodyLimitLayer::new(MAX_DECISION_REQUEST_BYTES * 2))
 }
 
+// The 413 in `decide_in_batches`'s OpenAPI says 384 KiB.
+const _: () = assert!(MAX_BATCH_REQUEST_BYTES * 2 == 384 * 1024);
+
 pub(super) fn batch_route() -> MethodRouter<ApiContext> {
     post(decide_in_batches).layer(RequestBodyLimitLayer::new(MAX_BATCH_REQUEST_BYTES * 2))
 }
