@@ -28,6 +28,7 @@ mod queue;
 mod reattach;
 mod session_mcp;
 mod warm;
+mod worker;
 
 pub use idle::IDLE_RELEASE_NO_RETRY_FLAG;
 

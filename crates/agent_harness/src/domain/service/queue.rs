@@ -11,6 +11,7 @@ use agent_session::domain::events::{
 use agent_session::domain::model::{StoredQueuedAction, TurnPrompter};
 use futures::future::BoxFuture;
 
+use super::worker;
 use super::*;
 
 /// What [`AgentHarnessInner::dispatch_next`] found waiting.
@@ -174,22 +175,6 @@ where
             run_session_worker(session_id, inner, workers, own, receiver).with_current_subscriber(),
         );
     }
-}
-
-/// How long a worker waits for a command before it tries to release its
-/// session, after `backoffs` tries that replayed the log and kept the session,
-/// or failed ([`IdleRelease::backs_off`](super::idle::IdleRelease::backs_off)).
-/// A session that stays unreleasable (its log rebuilds differently) is
-/// checked again at `timeout`, twice it, four times it, then every sixteen
-/// times it: each check reads and replays the session's whole log.
-pub(super) fn idle_wait(timeout: std::time::Duration, backoffs: u32) -> std::time::Duration {
-    let factor = match backoffs {
-        0 => 1,
-        1 => 2,
-        2 => 4,
-        _ => 16,
-    };
-    timeout.saturating_mul(factor)
 }
 
 /// Remove the worker's own entry, if its channel is still the session's and
@@ -1853,6 +1838,87 @@ fn leaves_turn_queued(error: &HarnessError) -> bool {
     )
 }
 
+/// Run one queued command for the session worker: the shell of
+/// [`worker::Effect::Execute`]. Answers what the machine needs to hear, the
+/// result for the caller, and where to send it.
+async fn execute_queued<
+    Sessions,
+    Containers,
+    Announcer,
+    Runtimes,
+    PromptContext,
+    PromptComposer,
+    Egress,
+    Lifecycle,
+    Notifier,
+>(
+    inner: &SharedInner<
+        Sessions,
+        Containers,
+        Announcer,
+        Runtimes,
+        PromptContext,
+        PromptComposer,
+        Egress,
+        Lifecycle,
+        Notifier,
+    >,
+    session_id: AgentSessionId,
+    queued: QueuedCommand,
+) -> (
+    worker::Input,
+    Result<CommandOutcome>,
+    oneshot::Sender<Result<CommandOutcome>>,
+)
+where
+    Sessions: AgentSessionService,
+    Containers: ContainerManager,
+    Announcer: SessionAnnouncer,
+    Runtimes: RuntimeConnections,
+    PromptContext: MessagePromptContext,
+    PromptComposer: AgentPromptComposer,
+    Egress: SandboxEgressProvisioner,
+    Lifecycle: AgentSessionLifecyclePublisher,
+    Notifier: AgentSessionNotifier,
+{
+    let QueuedCommand {
+        command,
+        completed,
+        span,
+        route,
+    } = queued;
+    let deletes = matches!(command, HarnessCommand::Delete);
+    let conversation_action = match (&command, &inner.conversation_turns) {
+        (HarnessCommand::ConversationMessage(open), Some(store)) => {
+            match store
+                .get(open.origin.announcement().message_id, open.bot_id)
+                .await
+            {
+                Ok(record) => record.map(|record| record.action_id),
+                Err(error) => return (worker::Input::NotRun, Err(error.into()), completed),
+            }
+        }
+        _ => None,
+    };
+    let result = if route {
+        inner
+            .route_then_execute(session_id, command)
+            .instrument(span)
+            .await
+    } else {
+        inner.execute(session_id, command).instrument(span).await
+    };
+    if let Err(error) = &result
+        && !leaves_turn_queued(error)
+        && let (Some(action), Some(store)) = (conversation_action, &inner.conversation_turns)
+        && let Err(error) = store.fail_queued(action).await
+    {
+        tracing::error!(?error, %session_id, "failed to persist conversation command failure");
+    }
+    let deleted = deletes && result.is_ok();
+    (worker::Input::Ran { deleted }, result, completed)
+}
+
 pub(super) async fn run_session_worker<
     Sessions,
     Containers,
@@ -1890,88 +1956,80 @@ pub(super) async fn run_session_worker<
     Lifecycle: AgentSessionLifecyclePublisher,
     Notifier: AgentSessionNotifier,
 {
-    let mut deleted = false;
-    // Releases tried since the session's last command that left something
-    // held here.
-    let mut attempts: u32 = 0;
-    // Of those, the ones that replayed the log or failed: what the wait
-    // before the next try grows with.
-    let mut backoffs: u32 = 0;
+    let idle_timeout = inner.worker_idle_timeout;
+    let context = || worker::Context {
+        now: tokio::time::Instant::now().into_std(),
+        idle_timeout,
+    };
+    let mut state = worker::WorkerState::start(&context());
+    let mut effects = std::collections::VecDeque::new();
+    let mut command = None;
+    let mut reply = None;
     loop {
-        let queued = tokio::select! {
-            queued = receiver.recv() => queued,
-            () = tokio::time::sleep(idle_wait(inner.worker_idle_timeout, backoffs)) => {
-                // Before retiring, while commands for the session still queue
-                // behind this worker rather than racing it on a new one.
-                let outcome = inner.release_idle(session_id, attempts).await;
-                // A session still held stays with its worker, or nothing
-                // would ever try again before its next command, unless the
-                // kill switch turns retries off.
-                if outcome.holds_nothing() || !inner.retries_idle_release(session_id).await {
-                    if retire_worker(&workers, session_id, &own, &receiver) {
-                        return;
-                    }
-                } else {
-                    attempts = attempts.saturating_add(1);
-                    if outcome.backs_off() {
-                        backoffs = backoffs.saturating_add(1);
-                    }
+        let input = match effects.pop_front() {
+            None => {
+                let Some(deadline) = state.next_deadline() else {
+                    tracing::error!(%session_id, phase = ?state.phase, "session worker stalled");
+                    return;
+                };
+                tokio::select! {
+                    queued = receiver.recv() => match queued {
+                        Some(queued) => {
+                            command = Some(queued);
+                            worker::Input::Command
+                        }
+                        None => worker::Input::ChannelClosed,
+                    },
+                    () = tokio::time::sleep_until(deadline.into()) => worker::Input::Tick,
+                }
+            }
+            Some(worker::Effect::Execute) => {
+                let Some(queued) = command.take() else {
+                    tracing::error!(%session_id, "session worker ran without a command");
+                    return;
+                };
+                let (input, result, completed) = execute_queued(&inner, session_id, queued).await;
+                reply = Some((completed, result));
+                input
+            }
+            Some(worker::Effect::Reply) => {
+                if let Some((completed, result)) = reply.take() {
+                    let _ = completed.send(result);
                 }
                 continue;
             }
-        };
-        // Every sender is gone: the map no longer holds this channel.
-        let Some(queued) = queued else {
-            return;
-        };
-        attempts = 0;
-        backoffs = 0;
-        let QueuedCommand {
-            command,
-            completed,
-            span,
-            route,
-        } = queued;
-        let deletes = matches!(command, HarnessCommand::Delete);
-        let conversation_action = match (&command, &inner.conversation_turns) {
-            (HarnessCommand::ConversationMessage(open), Some(store)) => {
-                match store
-                    .get(open.origin.announcement().message_id, open.bot_id)
-                    .await
-                {
-                    Ok(record) => record.map(|record| record.action_id),
-                    Err(error) => {
-                        let _ = completed.send(Err(error.into()));
-                        continue;
-                    }
-                }
+            Some(worker::Effect::ReleaseIdle { attempt }) => {
+                // Before retiring, while commands for the session still queue
+                // behind this worker rather than racing it on a new one.
+                worker::Input::Released(inner.release_idle(session_id, attempt).await)
             }
-            _ => None,
+            Some(worker::Effect::AskRetryPolicy) => worker::Input::RetryPolicy {
+                retries: inner.retries_idle_release(session_id).await,
+            },
+            Some(worker::Effect::TryRetire) => worker::Input::Retired {
+                removed: retire_worker(&workers, session_id, &own, &receiver),
+            },
+            Some(worker::Effect::Exit) => return,
         };
-        let result = if route {
-            inner
-                .route_then_execute(session_id, command)
-                .instrument(span)
-                .await
-        } else {
-            inner.execute(session_id, command).instrument(span).await
-        };
-        if let Err(error) = &result
-            && !leaves_turn_queued(error)
-            && let (Some(action), Some(store)) = (conversation_action, &inner.conversation_turns)
-            && let Err(error) = store.fail_queued(action).await
-        {
-            tracing::error!(?error, %session_id, "failed to persist conversation command failure");
-        }
-        // A deleted session takes no more commands, so its worker goes with
-        // it, before the caller hears the delete finished. Anything already
-        // queued behind the delete (its actor's stopped callback) keeps it
-        // running until that is answered, and it retires right after.
-        deleted |= deletes && result.is_ok();
-        let retired = deleted && retire_worker(&workers, session_id, &own, &receiver);
-        let _ = completed.send(result);
-        if retired {
-            return;
+        let from = state.phase;
+        match worker::transition(&state, &input, &context()) {
+            Ok((next, emitted)) => {
+                tracing::trace!(
+                    %session_id,
+                    input = <&str>::from(input),
+                    from = <&str>::from(from),
+                    to = <&str>::from(next.phase),
+                    effects = emitted.len(),
+                    "agent.session.worker.transition"
+                );
+                debug_assert_eq!(next.invariants(), Ok(()));
+                state = next;
+                effects.extend(emitted);
+            }
+            Err(error) => {
+                tracing::error!(%session_id, ?error, "session worker stopped");
+                return;
+            }
         }
     }
 }
