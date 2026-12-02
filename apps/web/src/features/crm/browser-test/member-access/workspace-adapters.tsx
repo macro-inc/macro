@@ -54,8 +54,9 @@ const pipeline: Pipeline = {
   createdAt: '2026-10-01T00:00:00Z',
   trashedAt: null,
 };
+const sharedPipelines = params.has('no-pipelines') ? [] : [pipeline];
 const pipelines: PipelinesSource = {
-  pipelines: () => [pipeline],
+  pipelines: () => sharedPipelines,
   loading: () => false,
   error: () => false,
   refresh: async () => {},
@@ -105,6 +106,7 @@ export function useCrmContext() {
     listsEnabled: () => () => true,
     createNavigation: () => ({ openWithSplit: openRecord }),
     createPipelines: () => pipelines,
+    createLastPipeline: () => ({ id: () => undefined, remember: () => {} }),
     PipelineEditor: PipelineRows,
     PipelineSharing: () => null,
     createPipelineTransfer: () => ({
@@ -120,6 +122,7 @@ export function useCrmWorkspace() {
   return {
     activeTab,
     setActiveTab: navigate,
+    withReplaceHistory: (apply: () => void) => apply(),
     searchText,
     setSearchText,
     stageFilter,

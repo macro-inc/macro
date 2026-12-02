@@ -21,6 +21,12 @@ export type PipelinesSource = {
   trash(id: string): Promise<void>;
 };
 
+/** The pipeline the viewer opened last, remembered across sessions. */
+export type LastPipeline = {
+  id: Accessor<string | undefined>;
+  remember(id: string): void;
+};
+
 /** Reads and writes one pipeline's entries in bulk, for CSV import and export. */
 export type PipelineTransfer = {
   /** The pipeline's columns and every one of its rows. */

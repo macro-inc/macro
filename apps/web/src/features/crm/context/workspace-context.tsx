@@ -118,6 +118,8 @@ export type CrmWorkspace = {
   setSearchText(value: string): void;
   activeTab: Accessor<string | undefined>;
   setActiveTab: Setter<string | undefined>;
+  /** Runs `apply`, so the tab it shows replaces the current history entry. */
+  withReplaceHistory(apply: () => void): void;
   stageFilter: Accessor<string[]>;
   setStageFilter: Setter<string[]>;
   ownerFilter: Accessor<string[]>;

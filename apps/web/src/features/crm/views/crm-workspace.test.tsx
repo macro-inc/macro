@@ -34,6 +34,14 @@ const fixture = vi.hoisted(() => ({
   recordMounted: vi.fn(),
   recordDisposed: vi.fn(),
   applied: vi.fn(),
+  pipelines: (): { id: string; name: string }[] => [
+    { id: 'sales', name: 'Sales' },
+  ],
+  pipelinesLoading: (): boolean => false,
+  refreshPipelines: vi.fn(async () => {}),
+  lastPipeline: undefined as string | undefined,
+  remembered: vi.fn(),
+  replaced: [] as string[],
 }));
 
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -288,9 +296,14 @@ vi.mock('../context/crm-context', () => ({
     listsEnabled: () => () => fixture.listsEnabled,
     createNavigation: () => ({ openWithSplit: fixture.openWithSplit }),
     createPipelines: () => ({
-      pipelines: () => [{ id: 'sales', name: 'Sales' }],
-      loading: () => false,
+      pipelines: () => fixture.pipelines(),
+      loading: () => fixture.pipelinesLoading(),
       error: () => false,
+      refresh: fixture.refreshPipelines,
+    }),
+    createLastPipeline: () => ({
+      id: () => fixture.lastPipeline,
+      remember: fixture.remembered,
     }),
   }),
 }));
@@ -340,6 +353,12 @@ afterEach(() => {
   fixture.recordMounted.mockReset();
   fixture.recordDisposed.mockReset();
   fixture.applied.mockReset();
+  fixture.pipelines = () => [{ id: 'sales', name: 'Sales' }];
+  fixture.pipelinesLoading = () => false;
+  fixture.refreshPipelines.mockReset();
+  fixture.lastPipeline = undefined;
+  fixture.remembered.mockReset();
+  fixture.replaced = [];
   vi.unstubAllGlobals();
 });
 
@@ -381,10 +400,17 @@ function setup(
       setItem(undefined);
     }),
   };
+  let replacing = false;
   const setActiveTab = (tab: string) => {
+    if (replacing) fixture.replaced.push(tab);
     setRecords([]);
     setItem(undefined);
     setTab(tab);
+  };
+  const withReplaceHistory = (apply: () => void) => {
+    replacing = true;
+    apply();
+    replacing = false;
   };
   const captureEntryState = vi.fn();
   const settings = createSettingsPage(() =>
@@ -394,6 +420,7 @@ function setup(
     peopleVisibility: { canShowRemoved: () => false, showRemoved: () => false },
     activeTab,
     setActiveTab,
+    withReplaceHistory,
     host: {
       scopeId: 'crm',
       isActive: () => true,
@@ -665,7 +692,7 @@ it('retains an individually shared pipeline while denying the records workspace'
   workspace.activeTab();
   fixture.workspace &&
     (fixture.workspace as { setActiveTab(tab: string): void }).setActiveTab(
-      'active'
+      'people'
     );
   expect(screen.getByText("You don't have access to CRM")).toBeTruthy();
   expect(screen.queryByText('Record list')).toBeNull();
@@ -678,7 +705,7 @@ it.each([false, true])(
   (touch) => {
     fixture.touch = touch;
     fixture.canAccess = () => false;
-    const { activeTab } = setup();
+    const { activeTab } = setup('people');
     expect(screen.getByText("You don't have access to CRM")).toBeTruthy();
     const navigation = within(
       screen.getByRole('navigation', {
@@ -831,14 +858,16 @@ it('opens a shared pipeline row in its own split on touch after denial', () => {
   expect(screen.getByText('Sales table')).toBeTruthy();
 });
 
-it('offers pipeline navigation instead of a denied Companies destination', () => {
+it('offers pipeline navigation instead of a denied Companies destination', async () => {
   fixture.touch = false;
   fixture.canAccess = () => false;
   const { activeTab } = setup('pipeline:unavailable');
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Show navigation' })
+  );
   expect(
     screen.queryByRole('button', { name: 'Back to companies' })
   ).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Show navigation' }));
   const navigation = within(
     screen.getByRole('navigation', { name: 'CRM sidebar' })
   );
@@ -862,4 +891,119 @@ it('keeps a shared pipeline open when a list save commits after denial', async (
   await fixture.saved;
   expect(activeTab()).toBe('pipeline:sales');
   expect(screen.getByText('Sales table')).toBeTruthy();
+});
+
+it.each([false, true])(
+  'opens Customers on the pipeline a denied member opened last, in place of the access-denied screen (touch: %s)',
+  (touch) => {
+    fixture.touch = touch;
+    fixture.canAccess = () => false;
+    fixture.pipelines = () => [
+      { id: 'sales', name: 'Sales' },
+      { id: 'renewals', name: 'Renewals' },
+    ];
+    fixture.lastPipeline = 'renewals';
+    const { activeTab } = setup();
+    expect(activeTab()).toBe('pipeline:renewals');
+    expect(fixture.replaced).toEqual(['pipeline:renewals']);
+    expect(screen.getByText('Renewals table')).toBeTruthy();
+    expect(screen.queryByText("You don't have access to CRM")).toBeNull();
+  }
+);
+
+it('opens the first pipeline when the last one opened is no longer shared', () => {
+  fixture.canAccess = () => false;
+  fixture.pipelines = () => [
+    { id: 'sales', name: 'Sales' },
+    { id: 'renewals', name: 'Renewals' },
+  ];
+  fixture.lastPipeline = 'unshared';
+  const { activeTab } = setup();
+  expect(activeTab()).toBe('pipeline:sales');
+  expect(screen.getByText('Sales table')).toBeTruthy();
+});
+
+it('shows a denied member without shared pipelines the access-denied screen', () => {
+  fixture.canAccess = () => false;
+  fixture.pipelines = () => [];
+  const { activeTab } = setup();
+  expect(activeTab()).toBe('active');
+  expect(screen.getByText("You don't have access to CRM")).toBeTruthy();
+});
+
+it('shows loading instead of the access-denied screen while the pipelines load', () => {
+  fixture.canAccess = () => false;
+  const [loading, setLoading] = createSignal(true);
+  const [pipelines, setPipelines] = createSignal<
+    { id: string; name: string }[]
+  >([]);
+  fixture.pipelinesLoading = loading;
+  fixture.pipelines = pipelines;
+  const { activeTab } = setup();
+  expect(screen.queryByText("You don't have access to CRM")).toBeNull();
+  setPipelines([{ id: 'sales', name: 'Sales' }]);
+  setLoading(false);
+  expect(activeTab()).toBe('pipeline:sales');
+  expect(screen.getByText('Sales table')).toBeTruthy();
+});
+
+it('opens a pipeline when access is revoked while Companies is shown', () => {
+  const [allowed, setAllowed] = createSignal(true);
+  fixture.canAccess = allowed;
+  const { activeTab } = setup();
+  expect(screen.getByText('Record list')).toBeTruthy();
+  setAllowed(false);
+  expect(activeTab()).toBe('pipeline:sales');
+  expect(screen.getByText('Sales table')).toBeTruthy();
+});
+
+it('keeps a records route the URL names on the access-denied screen', () => {
+  fixture.canAccess = () => false;
+  const { activeTab } = setup('people');
+  expect(activeTab()).toBe('people');
+  expect(screen.getByText("You don't have access to CRM")).toBeTruthy();
+});
+
+it('remembers the pipeline shown for the next time Customers opens', () => {
+  const { activeTab } = setup('pipeline:sales');
+  expect(activeTab()).toBe('pipeline:sales');
+  expect(fixture.remembered).toHaveBeenCalledExactlyOnceWith('sales');
+});
+
+it('reads the pipelines again before calling a linked pipeline unavailable', async () => {
+  fixture.canAccess = () => false;
+  const [pipelines, setPipelines] = createSignal([
+    { id: 'sales', name: 'Sales' },
+  ]);
+  fixture.pipelines = pipelines;
+  const refreshed = Promise.withResolvers<void>();
+  fixture.refreshPipelines.mockReturnValueOnce(refreshed.promise);
+  setup('pipeline:new');
+  expect(fixture.refreshPipelines).toHaveBeenCalledOnce();
+  expect(
+    screen.queryByText(
+      'This pipeline is unavailable or you no longer have access.'
+    )
+  ).toBeNull();
+  setPipelines([
+    { id: 'sales', name: 'Sales' },
+    { id: 'new', name: 'Just shared' },
+  ]);
+  refreshed.resolve();
+  await refreshed.promise;
+  expect(screen.getByText('Just shared table')).toBeTruthy();
+  expect(fixture.refreshPipelines).toHaveBeenCalledOnce();
+});
+
+it('calls a linked pipeline unavailable once a second read still lacks it', async () => {
+  fixture.canAccess = () => false;
+  setup('pipeline:gone');
+  expect(fixture.refreshPipelines).toHaveBeenCalledOnce();
+  await Promise.resolve();
+  expect(
+    await screen.findByText(
+      'This pipeline is unavailable or you no longer have access.'
+    )
+  ).toBeTruthy();
+  expect(fixture.refreshPipelines).toHaveBeenCalledOnce();
 });

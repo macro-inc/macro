@@ -1,4 +1,5 @@
 import { usePending } from '@app/observability/flow';
+import { useCrmContext } from '../context/crm-context';
 import type { CrmViewConfig } from '../core/saved-view';
 import { createDefaultCrmView } from '../primitives/default-view';
 import { useApplyCrmView } from './apply-view';
@@ -17,6 +18,7 @@ export function CrmDefaultViewLoader(props: {
   const personal = usePersonalCrmViews();
   const team = useTeamCrmViews();
   const applyView = useApplyCrmView();
+  const { accessState } = useCrmContext();
   usePending('crm.personal-views', personal.isLoading);
   usePending('crm.team-views', team.isLoading);
 
@@ -25,7 +27,11 @@ export function CrmDefaultViewLoader(props: {
     teamLoading: team.isLoading,
     personal: () => personal.defaultView()?.config,
     team: () => team.defaultView()?.config as CrmViewConfig | undefined,
-    apply: (config) => props.withReplaceHistory(() => applyView(config)),
+    // Without CRM access Customers shows the member's pipelines, which a default view would leave.
+    apply: (config) => {
+      if (accessState() !== 'denied')
+        props.withReplaceHistory(() => applyView(config));
+    },
   });
 
   return null;

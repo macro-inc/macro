@@ -338,6 +338,7 @@ export function createCrmWorkspace(
     setSearchText: companySearch.set,
     peopleVisibility,
     setActiveTab: wrappedSetActiveTab,
+    withReplaceHistory,
     host: {
       scopeId: panel.splitHotkeyScope,
       isActive: panel.isPanelActive,
