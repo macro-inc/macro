@@ -21,18 +21,29 @@ export const Settings = z.strictObject({
   budgetUsdPerRun: z.number().positive().optional(),
   /** The most the owner's day may spend, in USD; no wake starts past it until the next day. 50 if unset. */
   budgetUsdPerDay: z.number().positive().optional(),
+  // TODO(migration 01): Remove these keys after existing teammate repositories
+  // have applied the agent.json model-role cleanup.
+  model: z.unknown().optional(),
+  thinking: z.unknown().optional(),
 });
-export type Settings = z.infer<typeof Settings>;
+export type Settings = Omit<z.infer<typeof Settings>, 'model' | 'thinking'>;
 
 /** The settings in a file's text. Throws, saying how to make the file, if there is none or it is wrong. */
 export const parseSettings = (
   text: string | undefined,
-  file: string
+  file: string,
+  reportLegacy?: (keys: readonly string[]) => void
 ): Settings => {
   if (text === undefined)
     throw new Error(`${file} is missing: run bin/setup to create it`);
   const parsed = Settings.safeParse(JSON.parse(text));
   if (!parsed.success)
     throw new Error(`${file} is not valid: ${parsed.error.message}`);
-  return parsed.data;
+  const { model, thinking, ...settings } = parsed.data;
+  const legacy = [
+    ...(model === undefined ? [] : ['model']),
+    ...(thinking === undefined ? [] : ['thinking']),
+  ];
+  if (legacy.length > 0) reportLegacy?.(legacy);
+  return settings;
 };

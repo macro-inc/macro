@@ -106,7 +106,17 @@ const started = orExit(startup(process.env, [capabilityServer]));
 export const mcpServers = started.mcpServers;
 /** The argv prefix every child process runs under on a computer. */
 export const childSandbox = started.sandbox;
-const built = orExit(makeBase(started));
+const built = orExit(
+  makeBase(
+    started,
+    process.argv[2] === 'run'
+      ? (keys) =>
+          console.warn(
+            JSON.stringify({ event: 'teammate.settings.legacy_keys', keys })
+          )
+      : undefined
+  )
+);
 
 export const base = built.base;
 export const wiring = built.wiring;

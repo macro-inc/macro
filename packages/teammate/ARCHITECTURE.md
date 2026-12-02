@@ -58,7 +58,9 @@ Claude Agent SDK.
 A teammate can replace whole role entries in `config/models.json`.
 Each entry has a provider-qualified `model` and a `thinking` level. The
 runtime reads and validates the file at startup, rejecting unknown roles
-or keys. The eval can use the same overrides without changing a teammate's
+or keys. The legacy `agent.json` keys `model` and `thinking` are ignored
+with one startup warning until existing repositories apply migration 01.
+The eval can use the same overrides without changing a teammate's
 repository. `bin/agent eval --role-maps arms.json --arms pi,candidate`
 compares the shipped roles with the `candidate` overrides in the JSON
 file. The file maps arm names to objects in the same format as

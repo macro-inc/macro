@@ -383,7 +383,8 @@ const source = (
 
 /** Builds the real context for the agent its startup configuration describes. */
 export const base = (
-  startup: Startup
+  startup: Startup,
+  reportLegacySettings?: (keys: readonly string[]) => void
 ): Configured<{ readonly base: Base; readonly wiring: Wiring }> => {
   const root = startup.workspace;
   // The settings are read once, as the process starts: a change takes a restart.
@@ -392,7 +393,7 @@ export const base = (
   const settings = (() => {
     try {
       return configured({
-        settings: parseSettings(readSettings(file), file),
+        settings: parseSettings(readSettings(file), file, reportLegacySettings),
         roles: roles(readSettings(rolesFile), rolesFile),
       });
     } catch (error) {
