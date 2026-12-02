@@ -7,13 +7,13 @@ adapters, and lifecycle events. See `README.md` for the Kafka event schema.
 
 ## Start here
 
-- `src/domain.rs`: `ChatService`/`MessageService` — chat and message CRUD,
+- `core/src/lib.rs`: `ChatService`/`MessageService` — chat and message CRUD,
   copy, revert-delete, and project bookkeeping.
-- `src/domain/events.rs`: `chat.*`/`chat.message_*` events published to
+- `core/src/events.rs`: `chat.*`/`chat.message_*` events published to
   `macro.chats` (schema in `README.md`).
-- `src/inbound/attachment.rs`: the `AttachmentService` impl for chat messages.
-- `src/inbound/toolset.rs`: AI tools over chats (feature `ai_tools`).
-- `src/outbound/postgres.rs`: storage (feature `outbound`).
+- `inbound/src/attachment.rs`: the `AttachmentService` impl for chat messages.
+- `inbound/src/toolset.rs`: AI tools over chats (feature `ai_tools`).
+- `outbound/src/postgres.rs`: storage (feature `outbound`).
 - `PLAN.md`: in-progress plan for user-level resolved attachments — check its
   "What's Broken" section before assuming it's finished.
 
@@ -32,9 +32,9 @@ adapters, and lifecycle events. See `README.md` for the Kafka event schema.
 
 ## Recipes
 
-- Add a chat/message field or mutation: `src/domain.rs` → `src/outbound/postgres.rs`
-  → `src/inbound/mod.rs` (router) → emit/update the matching event in
-  `src/domain/events.rs`.
+- Add a chat/message field or mutation: `core/src/lib.rs` → `outbound/src/postgres.rs`
+  → `inbound/src/mod.rs` (router) → emit/update the matching event in
+  `core/src/events.rs`.
 
 ## Checks
 

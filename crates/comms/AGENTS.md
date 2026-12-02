@@ -12,6 +12,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`ai_chat`](ai_chat/AGENTS.md) | Part of AI chat: chats and chat messages, persistence, HTTP/toolset adapters, and lifecycle events. |
+| [`ai_chat/core`](ai_chat/core/AGENTS.md) (package `ai_chat_core`) | Part of `ai_chat`: the domain: models, ports and services. No I/O. |
+| [`ai_chat/inbound`](ai_chat/inbound/AGENTS.md) (package `ai_chat_inbound`) | Part of `ai_chat`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`ai_chat/outbound`](ai_chat/outbound/AGENTS.md) (package `ai_chat_outbound`) | Part of `ai_chat`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`call`](call/AGENTS.md) | Part of Calls: Macro's video/audio call management (hexagonal), using LiveKit as the RTC backend — call lifecycle, LiveKit rooms, recordings, and in-call chat. |
 | [`call/core`](call/core/AGENTS.md) (package `call_core`) | Part of `call`: the domain: models, ports and services. No direct adapter I/O. |
 | [`call/inbound`](call/inbound/AGENTS.md) (package `call_inbound`) | Part of `call`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

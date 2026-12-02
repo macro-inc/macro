@@ -512,6 +512,10 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/comms/ai_chat",
+  "crates/comms/ai_chat/core",
+  "crates/comms/ai_chat/inbound",
+  "crates/comms/ai_chat/outbound",
 ]
 
 [workspace.dependencies]
@@ -934,6 +938,9 @@ ai_billing_core = { path = "crates/billing/ai_billing/core", default-features = 
 ai_billing_inbound = { path = "crates/billing/ai_billing/inbound", default-features = false }
 ai_billing_outbound = { path = "crates/billing/ai_billing/outbound", default-features = false }
 ai_chat = { path = "crates/comms/ai_chat", default-features = false }
+ai_chat_core = { path = "crates/comms/ai_chat/core", default-features = false }
+ai_chat_inbound = { path = "crates/comms/ai_chat/inbound", default-features = false }
+ai_chat_outbound = { path = "crates/comms/ai_chat/outbound", default-features = false }
 ai_editing_worker_url = { path = "crates/platform/service_urls/ai_editing_worker_url" }
 ai_tool_annotations = { path = "crates/types/ai_tool_annotations" }
 ai_toolset = { path = "crates/ai/ai_toolset" }
