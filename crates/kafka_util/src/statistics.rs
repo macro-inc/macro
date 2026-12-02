@@ -1,14 +1,17 @@
-//! Opt-in statistics delivery without changing assignment or commit behavior.
+//! Opt-in statistics delivery without changing assignment or commit behavior,
+//! and the logging of commits the broker refused.
 
 use std::sync::Arc;
 
 use opentelemetry::{KeyValue, metrics::Counter};
 use rdkafka::{
+    TopicPartitionList,
     client::{ClientContext, OAuthToken},
     config::RDKafkaLogLevel,
     consumer::ConsumerContext,
-    error::KafkaError,
+    error::{KafkaError, KafkaResult},
     statistics::Statistics,
+    types::RDKafkaErrorCode,
 };
 
 /// A nonblocking observer of librdkafka statistics. Called while polling the
@@ -102,8 +105,57 @@ impl<C: ClientContext> ClientContext for StatisticsContext<C> {
     }
 }
 
-// Both supported inner contexts use the default rebalance/commit callbacks.
-impl<C: ConsumerContext> ConsumerContext for StatisticsContext<C> {}
+/// A commit the broker refused, in whole or for some partitions.
+#[derive(Debug, PartialEq)]
+pub(crate) struct CommitFailure {
+    /// The error of the whole commit, when it failed as a whole.
+    pub(crate) error: Option<KafkaError>,
+    /// How many partitions the commit carried.
+    pub(crate) partitions: usize,
+    /// How many of them the broker refused.
+    pub(crate) refused: usize,
+}
+
+/// What a commit result says went wrong. A commit with no new marks to
+/// commit is not a failure.
+pub(crate) fn commit_failure(
+    result: &KafkaResult<()>,
+    offsets: &TopicPartitionList,
+) -> Option<CommitFailure> {
+    let elements = offsets.elements();
+    let refused = elements
+        .iter()
+        .filter(|partition| partition.error().is_err())
+        .count();
+    let error = match result {
+        Ok(()) => None,
+        Err(KafkaError::ConsumerCommit(RDKafkaErrorCode::NoOffset)) => return None,
+        Err(error) => Some(error.clone()),
+    };
+    (error.is_some() || refused > 0).then_some(CommitFailure {
+        error,
+        partitions: elements.len(),
+        refused,
+    })
+}
+
+// Both supported inner contexts use the default rebalance callbacks.
+impl<C: ConsumerContext> ConsumerContext for StatisticsContext<C> {
+    /// Commits of marks run on the client's timer, on revocation and on close,
+    /// where no caller sees their result: a refused one is logged here, and its
+    /// marks are committed by a later commit or read again by the next owner.
+    fn commit_callback(&self, result: KafkaResult<()>, offsets: &TopicPartitionList) {
+        if let Some(failure) = commit_failure(&result, offsets) {
+            tracing::warn!(
+                error = ?failure.error,
+                partitions = failure.partitions,
+                refused_partitions = failure.refused,
+                "Kafka refused a commit of marked records"
+            );
+        }
+        self.inner.commit_callback(result, offsets);
+    }
+}
 
 #[cfg(test)]
 mod test;
