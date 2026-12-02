@@ -64,7 +64,7 @@ where
     /// one, its name, description and look. A spawn comes only from a run,
     /// proven by `caller` as a create's is, and is capped and keyed as one.
     #[tracing::instrument(name = "routine.spawn", skip_all, fields(
-        routine.sub_routine = %request.sub_routine,
+        routine.sub_routine = tracing::field::Empty,
         routine.id = tracing::field::Empty,
         routine.parent_id = tracing::field::Empty,
         routine.created_by_run_id = tracing::field::Empty,
@@ -84,6 +84,7 @@ where
             span.record("routine.spawn.outcome", "refused_outside_run");
             return Err(ActionPolicyError::SpawnOutsideRun.into());
         };
+        record_creating_run(&span, &run);
         // Definitions live on the top-level routine; a sub-routine's run
         // spawns its siblings from there.
         let parent_id = run.parent_id.unwrap_or(run.routine_id);
@@ -93,12 +94,23 @@ where
             .await?
             .ok_or(ActionPolicyError::NotFound)?;
         let program = RoutineProgram::from_task(&parent.task)?;
-        let definition = program
-            .sub_routine(&request.sub_routine)
-            .map_err(ActionPolicyError::Spawn)?;
-        let mut spawned = definition
-            .spawn(&request.inputs)
-            .map_err(ActionPolicyError::Spawn)?;
+        let definition = match program.sub_routine(&request.sub_routine) {
+            Ok(definition) => definition,
+            Err(error) => {
+                span.record("routine.spawn.outcome", "refused_unknown_sub_routine");
+                return Err(ActionPolicyError::Spawn(error).into());
+            }
+        };
+        // Recorded only once it names a definition: the request's text is
+        // the caller's, and may be anything.
+        span.record("routine.sub_routine", definition.id.as_str());
+        let mut spawned = match definition.spawn(&request.inputs) {
+            Ok(spawned) => spawned,
+            Err(error) => {
+                span.record("routine.spawn.outcome", "refused_inputs");
+                return Err(ActionPolicyError::Spawn(error).into());
+            }
+        };
         // A once sub-routine timed by the spawn keeps the firing a keyed
         // retry finds (`update_keyed`); any other trigger is as given.
         let default_timed = request.trigger.is_none()
@@ -163,16 +175,6 @@ where
     ) -> Result<SavedAction> {
         // One level: a sub-routine's creations follow its own parent.
         let parent_id = run.parent_id.unwrap_or(run.routine_id);
-        let span = tracing::Span::current();
-        span.record("routine.parent_id", tracing::field::display(parent_id));
-        span.record(
-            "routine.created_by_run_id",
-            tracing::field::display(run.run_id),
-        );
-        span.record(
-            "routine.creating_routine_id",
-            tracing::field::display(run.routine_id),
-        );
 
         // A parent that is off keeps what its runs create or update off
         // with it.
@@ -429,6 +431,21 @@ where
     }
 }
 
+/// Record the run a create or spawn comes from on its span, as soon as the
+/// run is proven, so a refusal after it still names the run.
+pub(super) fn record_creating_run(span: &tracing::Span, run: &RunningRun) {
+    let parent_id = run.parent_id.unwrap_or(run.routine_id);
+    span.record("routine.parent_id", tracing::field::display(parent_id));
+    span.record(
+        "routine.created_by_run_id",
+        tracing::field::display(run.run_id),
+    );
+    span.record(
+        "routine.creating_routine_id",
+        tracing::field::display(run.routine_id),
+    );
+}
+
 /// The firing a once sub-routine already has when a spawn earlier in `run`
 /// gave it (the run a spawn records on it), so a retried step spawning it
 /// again under its key neither pushes it later nor schedules it again after
@@ -462,6 +479,16 @@ pub(super) fn definition_trigger(
                 .parse::<Tz>()
                 .map_err(|_| anyhow::anyhow!("unknown time zone `{timezone}`"))?,
         },
+    })
+}
+
+/// Whether `task` holds what replicas older than sub-routines refuse: a
+/// program's `sub_routines` or a spawned routine's `inputs`.
+pub(super) fn uses_sub_routines(task: &Value) -> bool {
+    ["sub_routines", "inputs"].iter().any(|field| {
+        task.get(field)
+            .and_then(Value::as_array)
+            .is_some_and(|items| !items.is_empty())
     })
 }
 

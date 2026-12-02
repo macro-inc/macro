@@ -300,6 +300,12 @@ pub enum ActionPolicyError {
     EmailLabelsDisabled,
     #[error("task due and start triggers are not enabled")]
     TaskDatesDisabled,
+    /// Saving a program that defines sub-routines, or a spawned routine's
+    /// inputs, before their rollout reaches the owner.
+    #[error(
+        "sub-routines are not enabled for this routine's owner yet: start follow-up routines with `macro.routines.create` in a code step instead"
+    )]
+    SubRoutinesDisabled,
     #[error("trigger conditions are not enabled")]
     ConditionsDisabled,
     #[error("connect GitHub before enabling a GitHub trigger")]

@@ -1066,6 +1066,7 @@ impl IntoResponse for ScheduledActionApiError {
                 | ActionPolicyError::EventManagementDisabled
                 | ActionPolicyError::EmailLabelsDisabled
                 | ActionPolicyError::TaskDatesDisabled
+                | ActionPolicyError::SubRoutinesDisabled
                 | ActionPolicyError::ConditionsDisabled
                 | ActionPolicyError::InvalidAppearance(_)
                 | ActionPolicyError::GithubNotLinked

@@ -373,7 +373,9 @@ each run.
   inline create leaves the column alone)
   unless the spawn gives one, and its task the definition's steps carrying the parent's
   `sdk`, which `checked_task` takes as already checked when it is the
-  current version, so a spawn never type-checks. It never inherits
+  current version, so a spawn that creates never type-checks; a keyed
+  spawn replacing a child whose code differs (its parent was edited since)
+  is checked again by `replace_one`, as any edit is. It never inherits
   `dangerously_operate_as_user`. Saving checks each definition's code with
   the routine's (problems name the sub-routine, `CodeStepCheck::sub_routine`),
   its agent and apps (`TargetValidation`), and its schedule and look
@@ -385,8 +387,16 @@ each run.
   keeps the stored ones (`keep_inputs`, which stores an explicit `[]` as no
   inputs), while one that leaves out a parent's
   `sub_routines` is refused 409 (`ExplicitSubRoutinesRequired`). Span:
-  `routine.spawn` (definition id, parent, run, keyed, outcome). Old replicas
-  reject a task holding `sub_routines` or `inputs` (`deny_unknown_fields`).
+  `routine.spawn` (definition id once it names a definition, parent and
+  run once the run is proven, keyed, outcome). Old replicas reject a task
+  holding `sub_routines` or `inputs` (`deny_unknown_fields`), so writing
+  either waits for the owner's `enable-routine-sub-routines` flag
+  (`SUB_ROUTINES_FLAG`, `check_sub_routines`, 400 `SubRoutinesDisabled`; on
+  in development while PostHog has no such flag): a save, check or keyed
+  replace that brings them to a task without them is refused, an edit of a
+  routine that already holds them is not, and `named_steps` drops empty
+  lists so a routine without them is stored as before. Turn the flag on only
+  once every replica runs this code.
 - `src/domain/code_upgrade.rs`: before a run uses code checked against an
   older version (SDK or `StepContext`), it is checked again, and rewritten by
   a model only if that fails (once per routine and version,

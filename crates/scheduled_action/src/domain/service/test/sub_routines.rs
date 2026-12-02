@@ -910,6 +910,102 @@ async fn a_respawn_answers_with_the_child_as_another_request_left_it() {
     );
 }
 
+/// Until the owner has the sub-routines rollout, nothing writes a task
+/// that replicas older than sub-routines would refuse; a routine that
+/// already holds them is still edited, and one without them saves as before.
+#[tokio::test]
+async fn sub_routines_are_written_only_once_their_rollout_reaches_the_owner() {
+    let repo = Arc::new(FakeRepo::default());
+    let (tx, mut rx) = tokio::sync::mpsc::channel(32);
+    tokio::spawn(async move { while rx.recv().await.is_some() {} });
+    let off = ScheduledActionServiceImpl::new(
+        Arc::clone(&repo),
+        Arc::new(FakeExecutor::default()),
+        tx.clone(),
+        grants(&repo),
+    )
+    .with_event_routines(crate::domain::event_runs::test_support::SubRoutinesOff)
+    .with_code(
+        Arc::new(crate::domain::code_check::test::Checker::default()),
+        Arc::new(crate::domain::code_upgrade::NoCodeUpgrades),
+    );
+    let on = ScheduledActionServiceImpl::new(
+        Arc::clone(&repo),
+        Arc::new(FakeExecutor::default()),
+        tx,
+        grants(&repo),
+    )
+    .with_event_routines(Rollout(Some(false)))
+    .with_code(
+        Arc::new(crate::domain::code_check::test::Checker::default()),
+        Arc::new(crate::domain::code_upgrade::NoCodeUpgrades),
+    );
+    let refused = |result: Result<ScheduledAction>| {
+        let error = result.unwrap_err();
+        assert!(
+            matches!(
+                error.downcast_ref::<ActionPolicyError>(),
+                Some(ActionPolicyError::SubRoutinesDisabled)
+            ),
+            "{error:?}"
+        );
+    };
+
+    refused(
+        off.create_action(&user_principal(), defining(json!([check_replies()])))
+            .await,
+    );
+    let check = off
+        .check_action(
+            &user_principal(),
+            defining(json!([check_replies()])),
+            vec![],
+            vec![],
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(!check.ok);
+    assert!(
+        check
+            .problems
+            .iter()
+            .any(|problem| problem.contains("macro.routines.create")),
+        "{:?}",
+        check.problems
+    );
+
+    // Without definitions it saves, and an empty list isn't stored at all.
+    let plain = off
+        .create_action(&user_principal(), defining(json!([])))
+        .await
+        .unwrap();
+    assert_eq!(
+        stored_in(&repo, plain.id.unwrap()).task.get("sub_routines"),
+        None
+    );
+    let mut adding = update(defining(json!([check_replies()])));
+    adding.enabled = None;
+    refused(
+        off.update_action(edit_receipt(plain.id.unwrap()), adding, Requester::Person)
+            .await,
+    );
+
+    // Saved while the rollout reached its owner, it stays editable.
+    let parent = on
+        .create_action(&user_principal(), defining(json!([check_replies()])))
+        .await
+        .unwrap();
+    let mut renamed = update(ActionConfiguration {
+        name: "Watch threads daily".into(),
+        ..defining(json!([check_replies()]))
+    });
+    renamed.enabled = None;
+    off.update_action(edit_receipt(parent.id.unwrap()), renamed, Requester::Person)
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn a_spawn_names_what_it_got_wrong_and_only_a_run_may_spawn() {
     let checker = Arc::new(crate::domain::code_check::test::Checker::default());

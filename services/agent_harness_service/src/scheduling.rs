@@ -777,8 +777,8 @@ where
         .transpose()
         .map_err(|error| anyhow::anyhow!("invalid routine feature flag configuration: {error}"))?;
     // Event routines follow each owner's PostHog flag; without PostHog no one has it.
-    // `email.labeled`, `task.due` and `task.starting` are on in development
-    // until PostHog has their flags.
+    // `email.labeled`, `task.due` and `task.starting`, and sub-routines, are
+    // on in development until PostHog has their flags.
     let in_development = matches!(
         config.environment,
         macro_env::Environment::Develop | macro_env::Environment::Local
@@ -787,6 +787,7 @@ where
         FlaggedEventRoutines::new(flags)
             .with_email_labels_without_flag(in_development)
             .with_task_dates_without_flag(in_development)
+            .with_sub_routines_without_flag(in_development)
     });
     let event_dispatch = EventDispatchService::new(
         Arc::clone(&event_repo),

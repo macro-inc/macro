@@ -88,3 +88,44 @@ async fn email_labels_follow_posthog_and_default_on_only_where_asked() {
             .unwrap()
     );
 }
+
+#[tokio::test]
+async fn sub_routines_follow_their_flag_and_are_on_in_development_without_one() {
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(
+        user("off@macro.com"),
+        Ok(FlagSnapshot::new([(
+            SUB_ROUTINES_FLAG.to_owned(),
+            FlagValue::Boolean(false),
+        )])),
+    );
+    flags.set(user("unset@macro.com"), Ok(FlagSnapshot::default()));
+    let development = FlaggedEventRoutines::new(flags).with_sub_routines_without_flag(true);
+    assert!(
+        !development
+            .sub_routines_enabled_for(&user("off@macro.com"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        development
+            .sub_routines_enabled_for(&user("unset@macro.com"))
+            .await
+            .unwrap()
+    );
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(user("unset@macro.com"), Ok(FlagSnapshot::default()));
+    let production = FlaggedEventRoutines::new(flags);
+    assert!(
+        !production
+            .sub_routines_enabled_for(&user("unset@macro.com"))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !EventRoutinesOff
+            .sub_routines_enabled_for(&user("unset@macro.com"))
+            .await
+            .unwrap()
+    );
+}

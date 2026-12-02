@@ -74,6 +74,14 @@ pub fn named_steps(task: &Value) -> Value {
         {
             fields.insert("sub_routines".into(), sub_routines);
         }
+        // Stored as a program without them is, so a routine that has none
+        // stays readable by replicas that don't know the fields.
+        if program.sub_routines.is_empty() {
+            fields.remove("sub_routines");
+        }
+        if program.inputs.is_empty() {
+            fields.remove("inputs");
+        }
     }
     named
 }

@@ -424,6 +424,38 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         Ok(())
     }
 
+    /// A task that brings sub-routine definitions or inputs `previous` (the
+    /// stored task, on an edit) didn't hold needs the owner's rollout; a
+    /// flag that cannot be read counts as off. Until then replicas that
+    /// can't read them may still be serving.
+    async fn check_sub_routines(
+        &self,
+        task: &serde_json::Value,
+        previous: Option<&serde_json::Value>,
+        owner: &MacroUserIdStr<'_>,
+    ) -> Result<()>
+    where
+        Rollout: EventRoutineRollout,
+    {
+        if !sub_routines::uses_sub_routines(task)
+            || previous.is_some_and(sub_routines::uses_sub_routines)
+        {
+            return Ok(());
+        }
+        let enabled = self
+            .rollout
+            .sub_routines_enabled_for(owner)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(?error, "feature flags unavailable; sub-routines stay off");
+            })
+            .unwrap_or(false);
+        if !enabled {
+            return Err(ActionPolicyError::SubRoutinesDisabled.into());
+        }
+        Ok(())
+    }
+
     fn check_conditions(&self, trigger: &ActionTrigger) -> Result<()> {
         if trigger
             .event_filters()
@@ -511,6 +543,8 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
         let description = description(&input.description)?;
         self.check_event_management(&input.trigger, owner_user)
             .await?;
+        self.check_sub_routines(&input.task, None, owner_user)
+            .await?;
         self.check_conditions(&input.trigger)?;
         self.check_inboxes(&input.trigger, owner_user).await?;
         self.targets.validate_task(&input.task, owner_user).await?;
@@ -577,6 +611,7 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
                 .map_or(Ok(()), check_pick)
                 .map_err(anyhow::Error::from),
             self.check_event_management(&input.trigger, owner).await,
+            self.check_sub_routines(&input.task, None, owner).await,
             self.check_conditions(&input.trigger),
             self.targets.validate_task(&input.task, owner).await,
             check_definitions(&input.task).map_err(anyhow::Error::from),
@@ -889,6 +924,8 @@ impl<Rpo: ScheduledActionRepo, Exe, Grants, Targets, Github, Code, Upgrades, Rol
             let owner = action.owner_user()?;
             self.check_event_management(&action.trigger, owner).await?;
             self.check_event_management(&input.trigger, owner).await?;
+            self.check_sub_routines(&input.task, Some(&action.task), owner)
+                .await?;
             self.check_conditions(&input.trigger)?;
             // Only a changed trigger: a disconnected inbox mustn't block other edits.
             if trigger_changed {
@@ -1297,6 +1334,7 @@ where
         }
         let saved = match self.creating_run(principal, caller).await? {
             Some(run) => {
+                sub_routines::record_creating_run(&span, &run);
                 self.create_sub_routine(principal, input, run, key, caller.requester, None)
                     .await
             }
