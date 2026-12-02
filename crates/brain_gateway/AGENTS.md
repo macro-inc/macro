@@ -1,5 +1,7 @@
 # brain_gateway
 
+Role model for `metered-gateway-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Part of agent teammates: the harness routes a teammate's brain (Pi, in

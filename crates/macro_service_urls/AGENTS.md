@@ -1,5 +1,7 @@
 # macro_service_urls
 
+Role model for `typed-urls-pattern`; keep it exemplary, change the skill when you change the shape.
+
 ## What it is
 
 Belongs to shared infrastructure: typed per-environment URLs for every Macro
