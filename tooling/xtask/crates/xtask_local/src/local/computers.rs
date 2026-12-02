@@ -27,13 +27,9 @@ use super::{Mode, repo_root};
 #[cfg(test)]
 mod test;
 
-/// Tag the `.#macro-box-docker` image stream loads as. The harness's Docker
-/// fleet runs these tags (`hosted_runtimes::outbound::docker_fleet::DOCKER_IMAGES`);
-/// keep the two in step.
-pub const DOCKER_IMAGE: &str = "macro-box:latest";
-/// Tag the `.#macro-box-agent-docker` image stream loads as: the agent-mode guest
-/// agent teammates' computers run.
-pub const DOCKER_AGENT_IMAGE: &str = "macro-box-agent:latest";
+/// The tags the `.#macro-box-docker` and `.#macro-box-agent-docker` image
+/// streams load as: the images the harness's Docker fleet runs.
+pub use computer_types::{DOCKER_AGENT_IMAGE, DOCKER_IMAGE};
 pub const DOCKER_HOST_NAME: &str = "local-docker";
 /// Label `hosted_runtimes::outbound::docker_fleet` puts on every computer.
 pub const COMPUTER_ID_LABEL: &str = "macro.computer_id";

@@ -9,6 +9,15 @@ use serde::{Deserialize, Serialize};
 #[cfg(test)]
 mod test;
 
+/// The Docker image a local Docker computer without an agent runs: the
+/// `.#macro-box-docker` build the local stack loads (`xtask_local`), which
+/// the Docker fleet creates guests from. Never a release.
+pub const DOCKER_IMAGE: &str = "macro-box:latest";
+
+/// The Docker image a local agent teammate's computer runs: the
+/// `.#macro-box-agent-docker` (agent-mode) build.
+pub const DOCKER_AGENT_IMAGE: &str = "macro-box-agent:latest";
+
 /// Whom a computer is for, fixed at purchase. The guest grants its `macro`
 /// user sudo and Docker only on a person's computer. Not a secret.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, strum::Display)]

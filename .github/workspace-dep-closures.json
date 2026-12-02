@@ -18757,6 +18757,7 @@
       "tooling/xtask/crates/xtask_paths"
     ],
     "xtask_local": [
+      "crates/computer_types",
       "crates/macro_aws_config",
       "crates/macro_env",
       "crates/macro_env_var",

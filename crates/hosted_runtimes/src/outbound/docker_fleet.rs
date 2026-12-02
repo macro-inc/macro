@@ -63,8 +63,8 @@ trait DockerCommand: std::fmt::Debug + Send + Sync {
 /// `xtask_local`), never releases. So a Docker computer ignores its release
 /// channel's image target.
 pub const DOCKER_IMAGES: GuestImages<&str> = GuestImages {
-    regular: "macro-box:latest",
-    agent: "macro-box-agent:latest",
+    regular: computer_types::DOCKER_IMAGE,
+    agent: computer_types::DOCKER_AGENT_IMAGE,
 };
 
 /// What the Docker fleet runs and how it reports its host.
@@ -302,7 +302,7 @@ impl Fleet for DockerFleet {
             }
             let enrollment = enrollment.issue().await?;
             let dir = self.write_enrollment(computer.id, &enrollment).await?;
-            let image = GuestImage::try_new(*DOCKER_IMAGES.for_enrollment(&enrollment))?;
+            let image = GuestImage::try_new(DOCKER_IMAGES.for_enrollment(&enrollment))?;
             let spec = CreateSpec {
                 image: image.clone(),
                 network: self.config.network.clone(),
