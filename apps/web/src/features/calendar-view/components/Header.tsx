@@ -10,6 +10,7 @@ import { MonthYearPickerPopover } from '@app/features/calendar/components/month-
 import { PeriodSelector } from '@app/features/calendar/components/PeriodSelector';
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
+import { calendarTitleDate } from '@app/features/calendar/core/page-range';
 import { useCalendarHotkeys } from '@app/features/calendar/hooks/use-calendar-hotkeys';
 import { useCalendarSearchUiFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { createLocalToday } from '@app/features/calendar/primitives/create-local-today';
@@ -172,8 +173,15 @@ export function Header(props: {
     goToDate,
   });
 
-  const currentDate = createMemo(
-    () => navigation.navigationDate() ?? initialDate
+  const currentDate = createMemo(() =>
+    calendarTitleDate(
+      navigation.navigationDate() ?? initialDate,
+      navigation.periodView(),
+      {
+        weekStartsOn: calendarView.displaySettings.weekStartsOn,
+        showWeekends: calendarView.displaySettings.showWeekends,
+      }
+    )
   );
   const periodLabel = createMemo(() => {
     const period = calendarView.displaySettings.periodView;

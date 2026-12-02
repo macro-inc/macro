@@ -1,12 +1,17 @@
 import {
   addDays,
+  clamp,
   endOfMonth,
   isWeekend,
   startOfDay,
   startOfMonth,
   startOfWeek,
 } from 'date-fns';
-import type { CalendarGridPeriodView } from '../types';
+import type {
+  CalendarGridPeriodView,
+  CalendarPeriodView,
+  CalendarWeekStart,
+} from '../types';
 
 /** Logical display metadata remains available before an interactive grid mounts. */
 export interface CalendarPageDateInfo {
@@ -69,6 +74,20 @@ export function calendarPageRange(
     while (isWeekend(addDays(end, -1))) end = addDays(end, -1);
   }
   return { start, end };
+}
+
+/** The day a period's title names: the shown date, or the nearest day its page shows when that date is a hidden weekend. */
+export function calendarTitleDate(
+  date: Date,
+  view: CalendarPeriodView,
+  options: { weekStartsOn: CalendarWeekStart; showWeekends: boolean }
+) {
+  if (view === 'dayGridMonth' || view === 'agenda') return date;
+  const { start, end } = calendarPageRange(date, view, {
+    ...options,
+    phone: false,
+  });
+  return clamp(date, { start, end: addDays(end, -1) });
 }
 
 export function calendarPageDateInfo(
