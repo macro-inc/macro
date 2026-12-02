@@ -18,6 +18,20 @@ its visible height and settle to natural sizing, with no clipped editor or
 attachments. Resizing the viewport and enabling reduced motion should settle
 immediately. Touch replies keep their existing drawer behavior.
 
+An open thread keeps the layout it opened with. Mail that lands in it (its
+`new_email` notification reads the thread again) joins below, expanded, without
+collapsing the message being read, folding it into the hidden run or changing
+the hidden count; a reply sent from the thread joins the same way. A reply box
+open at the bottom stays on the message it answers, keeping its focus and text,
+and the new message gets its own Reply buttons. Opening a thread marks it read,
+and the messages that were unread when it opened stay expanded and keep the
+hidden run open. To check on a local stack, open a long thread, scroll into its
+newest message, and deliver a reply into it through the Gmail or Outlook
+emulator (`POST /_emulator/mailboxes/{email}/messages` with `in_reply_to`): the
+new card appears below and nothing above it moves. Deliver two more while on
+the list, then open the thread: the cards its cached copy first shows stay as
+they are, and the two new messages appear below them, expanded.
+
 For an isolated check without account data, open
 `/src/features/email-message/browser-test/motion.html` on the Vite server. It
 uses the real message card and collapse transition with local sample content;
