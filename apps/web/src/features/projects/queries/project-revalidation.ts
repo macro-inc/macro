@@ -86,7 +86,9 @@ export function namesAnyProject(
 export function registerProjectRevalidation(
   client: () => Client,
   enabled: () => boolean,
-  projectIds: () => Iterable<string>,
+  /** The ids whose activity reads again; `undefined` while the reader cannot
+   * tell yet, so any activity does. */
+  projectIds: () => Iterable<string> | undefined,
   refetch: () => Promise<unknown>
 ) {
   let disposed = false;
@@ -94,8 +96,10 @@ export function registerProjectRevalidation(
   onCleanup(
     registerActivityRevalidator({
       client,
-      refresh: (entities) =>
-        namesAnyProject(entities, projectIds()) ? refresh() : undefined,
+      refresh: (entities) => {
+        const ids = projectIds();
+        return !ids || namesAnyProject(entities, ids) ? refresh() : undefined;
+      },
     })
   );
   onCleanup(() => {

@@ -84,15 +84,20 @@ export function createProjectReferencesQuery(
   );
   const reread = () => query.refetch({ requestPolicy: 'network-only' });
   // The panel shows each referencing database's and pipeline's name, so
-  // activity about one of them (a rename) reads it again too.
-  const shownIds = () => [
-    projectId(),
-    ...(query.isPending ? [] : (query.data ?? [])).map((reference) =>
-      reference.kind === 'database_row'
-        ? reference.databaseId
-        : reference.pipelineId
-    ),
-  ];
+  // activity about one of them (a rename) reads it again too. Until the
+  // first read answers, which ones it lists is unknown: any activity reads
+  // again after it, so a rename during it is not lost.
+  const shownIds = () =>
+    query.isPending
+      ? undefined
+      : [
+          projectId(),
+          ...(query.data ?? []).map((reference) =>
+            reference.kind === 'database_row'
+              ? reference.databaseId
+              : reference.pipelineId
+          ),
+        ];
   registerProjectRevalidation(
     currentClient,
     () => Boolean(projectId()),
