@@ -106,7 +106,7 @@ export type Publisher = {
 };
 
 /** Records why a step failed: the error's type and message, never a line. */
-const recordError = (span: TraceSpan, error: unknown): void => {
+export const recordError = (span: TraceSpan, error: unknown): void => {
   span.set('error.type', error instanceof Error ? error.name : typeof error);
   span.set(
     'error.message',

@@ -553,6 +553,7 @@ test('a script’s signal reaches the agent’s board over the relay, under its 
   expect(told.length).toBe(1);
 
   // A failure never reaches the script, and with no wake nothing is sent.
+  const recorded: Record<string, string | number | boolean> = {};
   const failing = signalClient({
     relay: async () => {
       throw new Error('no relay');
@@ -560,9 +561,23 @@ test('a script’s signal reaches the agent’s board over the relay, under its 
     send: async () => new Response(null),
     wake: 'w7',
     trace: (_name, run) =>
-      run({ set: () => undefined, traceparent: () => undefined }),
+      run({
+        set: (key, value) => {
+          recorded[key] = value;
+        },
+        traceparent: () => undefined,
+        fail: (category) => {
+          recorded.failed = category;
+        },
+      }),
   });
   await failing({ kind: 'desktop', action: 'type' });
+  // Dropped, but on its span.
+  expect(recorded).toMatchObject({
+    'error.type': 'Error',
+    'error.message': 'no relay',
+    failed: 'send_failed',
+  });
   const sent: unknown[] = [];
   const wakeless = signalClient({
     relay: async () => ({ url: 'http://127.0.0.1:4000', token: 'capability' }),

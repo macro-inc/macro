@@ -26,6 +26,7 @@ import {
   type Completion,
   type Publisher,
   publisher,
+  recordError,
   type Watching,
 } from './publisher.ts';
 import {
@@ -134,6 +135,8 @@ const agentSide = (base: Base, { serve, brain }: AgentSide): Made => {
     parent?: string
   ): void => {
     const attached = board.signal(signal, wake);
+    // Only the tracer itself failing reaches the catch: there is no span to
+    // record that on, and a signal never throws at its sender.
     void base
       .trace(
         signalSpan,
@@ -320,24 +323,32 @@ export const signalClient = ({
   readonly wake: string | undefined;
   readonly trace: Base['trace'];
 }): ((signal: StatusSignal) => Promise<void>) => {
+  // `trace` doesn't mark a span failed when its body throws, so a failed
+  // send is recorded on the span here and dropped. Only the tracer itself
+  // failing reaches the outer catch, with no span to record it on.
   const one = (signal: StatusSignal, wake: string): Promise<void> =>
     trace(signalSpan, async (span) => {
       recordSignal(span, signal, 'relay');
-      const { url, token } = await relay();
-      const parent = span.traceparent();
-      const response = await send(
-        new Request(`${url}/local/${routeName}/${signalPath}`, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            [keyHeader]: token,
-            ...(parent === undefined ? {} : { [traceparentHeader]: parent }),
-          },
-          body: JSON.stringify({ signal, wake }),
-          signal: AbortSignal.timeout(requestTimeoutMs),
-        })
-      );
-      span.set('http.response.status_code', response.status);
+      try {
+        const { url, token } = await relay();
+        const parent = span.traceparent();
+        const response = await send(
+          new Request(`${url}/local/${routeName}/${signalPath}`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              [keyHeader]: token,
+              ...(parent === undefined ? {} : { [traceparentHeader]: parent }),
+            },
+            body: JSON.stringify({ signal, wake }),
+            signal: AbortSignal.timeout(requestTimeoutMs),
+          })
+        );
+        span.set('http.response.status_code', response.status);
+      } catch (error) {
+        recordError(span, error);
+        span.fail?.('send_failed');
+      }
     }).catch(() => undefined);
   let queue: Promise<void> = Promise.resolve();
   return (signal) => {
