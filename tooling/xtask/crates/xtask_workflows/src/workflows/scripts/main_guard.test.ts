@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -112,8 +112,31 @@ test('the failing tests come from the reports the guard can reproduce', () => {
   );
   assert.equal(
     testCommand('web', [...junitTargets(vitest), { file: "src/it's.test.ts", test: 'x' }]),
-    `cd apps/web && bunx vitest run 'src/a.test.ts' 'src/it'\\''s.test.ts'`,
+    [
+      'cd apps/web && report=$(mktemp) && {',
+      `bunx vitest run --reporter=default --reporter=json --outputFile.json="$report" 'src/a.test.ts' 'src/it'\\''s.test.ts'`,
+      'status=$?',
+      `[ "$status" = 0 ] || [ "$status" -gt 127 ] || grep -Eq '"numFailedTests": ?[1-9]' "$report" || status=125`,
+      'exit "$status"; }',
+    ].join('\n'),
   );
+  // Vitest's exit 1 is a failure only when its report names a failed test.
+  const runner = temp('vitest');
+  mkdirSync(join(runner, 'apps/web'), { recursive: true });
+  const fake = (failed: number) =>
+    `#!/bin/sh\nfor a; do case "$a" in --outputFile.json=*) echo '{"numFailedTests":${failed}}' > "\${a#*=}" ;; esac; done\nexit 1\n`;
+  for (const [failed, status] of [
+    [1, 1],
+    [0, 125],
+  ]) {
+    writeFileSync(join(runner, 'bunx'), fake(failed), { mode: 0o755 });
+    const run = spawnSync('bash', ['-c', testCommand('web', junitTargets(vitest))], {
+      cwd: runner,
+      env: { ...process.env, PATH: `${runner}:${process.env.PATH}` },
+      stdio: 'ignore',
+    });
+    assert.equal(run.status, status, `${failed} failed tests`);
+  }
   // The Deno and OpenSearch runs need services the guard does not set up.
   const reports = temp('suite-reports');
   for (const name of ['nextest.xml', 'deno.xml', 'opensearch.xml']) {
@@ -136,7 +159,8 @@ test('a probe starts from a clean tree, and maps setup, build and signal exits f
     assert.equal(probe(probeCommand('cloud', '', `exit ${status}`), dir), 125, `nextest exit ${status}: untestable`);
   }
   assert.equal(probe(probeCommand('cloud', '', 'exit 100'), dir), 100, 'a test fails');
-  assert.equal(probe(probeCommand('web', '', 'kill -9 $$'), dir), 1, 'killed: a failure, not an abort');
+  assert.equal(probe(probeCommand('web', '', 'kill -9 $BASHPID'), dir), 125, 'killed: untestable, not a failure or an abort');
+  assert.equal(probe(probeCommand('web', '', 'exit 1'), dir), 1, 'a test fails');
 });
 
 test('a test that passes on either re-run is a flake, and nothing is reverted', () => {
@@ -217,6 +241,7 @@ test('infrastructure, workflows, Worker configs, renames and unusual names are p
     'crates/y/migrations/2_é tab\t.sql': '1',
     'services/s/src/durable_object/surface_migration.rs': 'moves stored state',
     'src/Migrate.ts': 'named for a migration',
+    'tooling/scripts/backfill-file-types.sh': 'rewrites stored rows',
     'src/a.ts': 'b',
   });
   assert.deepEqual(protectedPaths(dir, sha), [
@@ -227,6 +252,7 @@ test('infrastructure, workflows, Worker configs, renames and unusual names are p
     'services/v/wrangler.docker.jsonc',
     'services/w/wrangler.toml',
     'src/Migrate.ts',
+    'tooling/scripts/backfill-file-types.sh',
   ]);
   // Moving a migration out of its directory changes the directory.
   git(dir, 'mv', 'crates/x/migrations/1_a.sql', 'src/1_a.sql');
@@ -334,6 +360,7 @@ test('the fix rules', () => {
   assert.ok(hasTests("it('reads ok', () => {})"));
   assert.ok(hasTests("describe.each([1])('x', () => {})"));
   assert.ok(!hasTests('export const tested = submit(form);'));
+  assert.ok(!hasTests('if (/^a/.test(name)) {}'), 'a regular expression test is no test');
 });
 
 test('triage names the suites whose reproducible reports have a failed test', () => {
@@ -406,7 +433,14 @@ function runStep(dir: string, step: () => void, vars: Record<string, string>): s
   // The suite's runner, `bunx vitest run <files>` in apps/web, stands in for the tests.
   writeFileSync(
     join(scratch, 'bunx'),
-    `#!/bin/sh\n[ "$*" = "vitest run src/value.test.ts" ] && test "$(cat ../../value)" = ok\n`,
+    [
+      '#!/bin/sh',
+      'for a; do case "$a" in --outputFile.json=*) report=${a#*=} ;; esac; done',
+      'case "$*" in "vitest run "*" src/value.test.ts") ;; *) exit 2 ;; esac',
+      'test "$(cat ../../value)" = ok && { echo \'{"numFailedTests":0}\' > "$report"; exit 0; }',
+      'echo \'{"numFailedTests":1}\' > "$report"; exit 1',
+      '',
+    ].join('\n'),
     { mode: 0o755 },
   );
   try {
@@ -419,11 +453,14 @@ function runStep(dir: string, step: () => void, vars: Record<string, string>): s
   return existsSync(join(scratch, 'output')) ? readFileSync(join(scratch, 'output'), 'utf8') : '';
 }
 
+/** The run's last green and red commits, per guard directory, as the report job's inputs. */
+const ranges = new Map<string, { green: string; red: string }>();
+
 /** The guard jobs' results when the web suite's jobs all succeeded. */
 const SUCCESS = 'find-web=success propose-web=success';
 
 /** A fake `gh` that records its calls in `<bin>/calls` and keeps pull requests and comments in files. */
-function fakeGh(associated = ''): string {
+function fakeGh(associated = '4'): string {
   const bin = temp('bin');
   writeFileSync(
     join(bin, 'gh'),
@@ -433,6 +470,7 @@ case "$1 $2" in
   "pr list") cat ${bin}/open 2>/dev/null || true ;;
   "pr create") echo "https://example.com/pull/7 $(git rev-parse HEAD)" > ${bin}/open; echo https://example.com/pull/7 ;;
   "pr comment") cat >> ${bin}/comments ;;
+  "pr view") cut -d' ' -f2 ${bin}/open ;;
   "api repos/owner/repo/commits/"*) echo ${associated} ;;
   "api --paginate") cat ${bin}/comments 2>/dev/null || true ;;
 esac
@@ -457,6 +495,8 @@ function report(remote: string, guard: string, bin: string, token = 'token', res
       RUN_URL: 'https://example.com/run',
       GITHUB_REPOSITORY: 'owner/repo',
       GITHUB_REF: gitRef,
+      MAIN_GUARD_GREEN: ranges.get(guard)?.green ?? '0'.repeat(40),
+      MAIN_GUARD_RED: ranges.get(guard)?.red ?? '0'.repeat(40),
       GH_TOKEN: token,
       RESULTS: results,
       GIT_COMMITTER_NAME: 'test',
@@ -474,6 +514,7 @@ function runJobs(agent?: string) {
     '<testcase classname="src/value.test.ts" name="reads ok"><failure/></testcase>',
   );
   const guard = temp('guard');
+  ranges.set(guard, { green, red });
   const found = join(guard, 'main-guard-found-web');
   const agentOut = join(guard, 'main-guard-patch-web');
   const out = join(guard, 'main-guard-web');
@@ -520,7 +561,7 @@ test('the jobs leave a commit the report job pushes onto main, with one pull req
     readFileSync(join(bin, 'comments'), 'utf8'),
     new RegExp(`Pull request: https://example.com/pull/7\\n\\n<!-- main-guard ${culprit} -->`),
   );
-  assert.doesNotMatch(calls, /--admin|merge|--force/);
+  assert.doesNotMatch(calls, /--admin|pr merge|--force/);
 });
 
 test('an agent fix goes through the same jobs and report', () => {
@@ -544,15 +585,17 @@ function forgedPatch(out: string, remote: string, files: Record<string, string>)
 }
 
 test('the report pushes nothing it cannot trust', () => {
-  const asFix = (out: string) =>
+  const asFix = (out: string) => {
     writeFileSync(join(out, 'branch'), readFileSync(join(out, 'branch'), 'utf8').replace('revert-', 'fix-'));
+    writeFileSync(join(out, 'outcome'), 'fix');
+  };
   const cases: [string, (out: string, remote: string) => void, RegExp, string?][] = [
     ['a branch name it did not make', (out) => writeFileSync(join(out, 'branch'), 'main'), /not a guard branch/],
     ['a base that is not on main', (out) => writeFileSync(join(out, 'onto'), 'a'.repeat(40)), /is not a commit of main/],
     [
       'a culprit the branch is not named for',
       (out) => writeFileSync(join(out, 'culprit'), 'b'.repeat(40)),
-      /not the culprit's branch/,
+      /not the culprit's revert branch/,
     ],
     [
       'a commit that touches a migration',
@@ -580,6 +623,33 @@ test('the report pushes nothing it cannot trust', () => {
       },
       /the fix changes a test/,
     ],
+    [
+      'a culprit outside the red range',
+      (out, remote) => {
+        const first = git(remote, 'rev-list', '--max-parents=0', 'main');
+        writeFileSync(join(out, 'culprit'), first);
+        writeFileSync(join(out, 'branch'), `main-guard/revert-${first.slice(0, 10)}`);
+      },
+      /is not a commit of main after/,
+    ],
+    [
+      'a fix to a file with tests in it',
+      (out, remote) => {
+        asFix(out);
+        forgedPatch(out, remote, { value: "ok\nit('reads ok', () => {})" });
+      },
+      /which has tests in it/,
+    ],
+    [
+      'a proposal whose outcome is not its branch',
+      (out) => writeFileSync(join(out, 'outcome'), 'recovered'),
+      /not the culprit's recovered branch/,
+    ],
+    [
+      'a commit that touches infra among other files',
+      (out, remote) => forgedPatch(out, remote, { 'apps/x.ts': 'x', 'infra/stack.ts': 'y' }),
+      /no revert can undo/,
+    ],
     ['a proposal from a job that failed', () => {}, /^$/, 'find-web=success propose-web=failure'],
   ];
   for (const [name, tamper, why, results] of cases) {
@@ -601,15 +671,21 @@ test('the report pushes nothing it cannot trust', () => {
   }
 });
 
+test('a proposal its job succeeded on but that cannot be read fails the job', () => {
+  const { guard, remote, out } = runJobs();
+  rmSync(out, { recursive: true });
+  const bin = fakeGh();
+  const run = report(remote, guard, bin);
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stdout, /The web suite's proposal could not be read: re-run the report job/);
+  assert.doesNotMatch(readFileSync(join(bin, 'calls'), 'utf8'), /^pr create/m);
+});
+
 test('a culprit whose subject names no pull request is told on the one GitHub associates with it', () => {
-  const { guard, out } = runJobs();
+  const { guard, out, remote } = runJobs();
   const found = join(guard, 'main-guard-found-web');
   writeFileSync(join(found, 'pr'), '');
   writeFileSync(join(found, 'outcome'), 'unresolved');
-  const work = repo();
-  commit(work, 'start', { a: '1' });
-  const remote = temp('remote');
-  git(remote, 'clone', '--quiet', '--bare', work, '.');
   const bin = fakeGh('9');
   const run = report(remote, guard, bin, 'token', 'find-web=success propose-web=skipped');
   assert.equal(run.status, 0, run.stderr);
@@ -639,22 +715,25 @@ test('without a token nothing is pushed, and the message says so', () => {
 });
 
 test('a protected culprit is told on its pull request, and nothing is pushed', () => {
+  const work = repo();
+  const green = commit(work, 'start', { a: '1' });
+  const culprit = commit(work, 'feat: migrate (#12)', { 'db/migrations/1.sql': 'ALTER TABLE t ADD c int;' });
+  const remote = temp('remote');
+  git(remote, 'clone', '--quiet', '--bare', work, '.');
   const guard = temp('guard');
+  ranges.set(guard, { green, red: culprit });
   const found = join(guard, 'main-guard-found-cloud');
   mkdirSync(found);
   writeFileSync(join(found, 'outcome'), 'protected');
   writeFileSync(join(found, 'message.md'), 'Not reverting: its author fixes forward.');
-  writeFileSync(join(found, 'culprit'), 'f'.repeat(40));
-  writeFileSync(join(found, 'pr'), '12');
-  const work = repo();
-  commit(work, 'start', { a: '1' });
-  const remote = temp('remote');
-  git(remote, 'clone', '--quiet', '--bare', work, '.');
-  const bin = fakeGh();
-  const run = report(remote, guard, bin);
+  writeFileSync(join(found, 'culprit'), culprit);
+  // An artifact's pull request number is not trusted: GitHub's association is.
+  writeFileSync(join(found, 'pr'), '99');
+  const bin = fakeGh('12');
+  const run = report(remote, guard, bin, 'token', 'find-cloud=success propose-cloud=skipped');
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /Not reverting/);
   const calls = readFileSync(join(bin, 'calls'), 'utf8');
   assert.match(calls, /^pr comment 12 --body-file -$/m);
-  assert.doesNotMatch(calls, /^pr (create|list)/m);
+  assert.doesNotMatch(calls, /^pr (create|list)|^pr comment 99/m);
 });

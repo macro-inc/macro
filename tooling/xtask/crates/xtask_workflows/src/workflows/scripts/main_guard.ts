@@ -77,14 +77,15 @@ export type Outcome =
 /**
  * Paths whose change a revert cannot undo: a migration has already run on
  * dev (a database's, or code that moves stored state forward, such as a
- * Durable Object's: any path naming a migration), a stack has already been
+ * Durable Object's or a backfill script: any path naming a migration or a
+ * backfill), a stack has already been
  * applied, a Worker's Durable Object migrations have run, and a workflow
  * change needs a token with the workflows scope. A culprit touching one is
  * fixed forward. The report job checks the same list
  * (`main_guard_report.sh`).
  */
 export const PROTECTED: RegExp[] = [
-  /(^|\/)[^/]*migrat[^/]*(\/|$)/i,
+  /(^|\/)[^/]*(migrat|backfill)[^/]*(\/|$)/i,
   /^infra\//,
   /^\.github\/workflows\//,
   /^\.github\/services-config\.json$/,
@@ -102,7 +103,7 @@ const TEST_FILE =
 const WEAKENING =
   /^\+.*(\.(skip|only|todo|fails)\(|\.skipIf\(|\.runIf\(|\bxit\(|\bxdescribe\(|#\[ignore\b|#\[should_panic\b|expect\.soft\b|\bcfg\(not\(test\)\))/m;
 const REMOVED_ASSERTION = /^-(?!--).*(\bassert\w*!?\s*\(|\bexpect\s*\(|\.should\b|\bdebug_assert\w*!)/m;
-const TEST_CODE = /#\[(\w+::)?test\b|#\[cfg\(test\)\]|\b(describe|it|test|bench)(\.\w+)?\s*\(/;
+const TEST_CODE = /#\[(\w+::)?test\b|#\[cfg\(test\)\]|(^|[^.\w])(describe|it|test|bench)(\.\w+)?\s*\(/m;
 
 /** Whether `text`, a file's contents, has a test in it: Rust or Vitest. */
 export function hasTests(text: string): boolean {
@@ -166,12 +167,22 @@ export function shellQuote(text: string): string {
 /**
  * The command that runs only `targets`: Vitest over their files, nextest
  * over their packages with an exact filter on each test in its binary. A
- * selection that matches no test fails, so a deleted test is not a pass.
+ * nextest selection that matches no test fails, so a deleted test is not a
+ * pass. Vitest exits 1 for a failed test and for a config or import error
+ * alike, so a Vitest run that fails with no failed test in its JSON report
+ * is untestable (125), not a failure. Vitest runs every test in the files,
+ * not only the targets.
  */
 export function testCommand(suite: Suite, targets: Target[]): string {
   if (suite === 'web') {
     const files = [...new Set(targets.map((target) => target.file))].sort();
-    return `cd apps/web && bunx vitest run ${files.map(shellQuote).join(' ')}`;
+    return [
+      'cd apps/web && report=$(mktemp) && {',
+      `bunx vitest run --reporter=default --reporter=json --outputFile.json="$report" ${files.map(shellQuote).join(' ')}`,
+      'status=$?',
+      `[ "$status" = 0 ] || [ "$status" -gt 127 ] || grep -Eq '"numFailedTests": ?[1-9]' "$report" || status=125`,
+      'exit "$status"; }',
+    ].join('\n');
   }
   const packages = [...new Set(targets.map((target) => target.file.split('::')[0]))].sort();
   const filter = targets.map((target) => `(binary_id(=${target.file}) & test(=${target.test}))`).join(' | ');
@@ -193,8 +204,9 @@ const RESTORE = "{ git reset --quiet --hard && git clean -fdqx -e target -e node
  * The command each probe runs: a clean tree, the suite's `prepare`
  * (untestable, 125, when it fails), then `run`. nextest's exits other than
  * a failed test (100) are untestable too: no test matched (4), setup (96,
- * 105), metadata (102) and build (101) failures. An exit above 127 (a
- * signal) counts as a failure rather than aborting `git bisect run`.
+ * 105), metadata (102) and build (101) failures. An exit above 127 (the
+ * runner killed, as by the out-of-memory killer) is untestable too, rather
+ * than a failure or aborting `git bisect run`.
  */
 export function probeCommand(suite: Suite, prepare: string, run: string): string {
   return [
@@ -202,8 +214,8 @@ export function probeCommand(suite: Suite, prepare: string, run: string): string
     prepare && `bash -euo pipefail -c ${shellQuote(prepare)} || exit 125`,
     `(${run})`,
     'status=$?',
-    suite === 'cloud' ? 'case "$status" in 0 | 100) ;; *) [ "$status" -gt 127 ] || status=125 ;; esac' : '',
-    'if [ "$status" -gt 127 ]; then status=1; fi',
+    suite === 'cloud' ? 'case "$status" in 0 | 100) ;; *) status=125 ;; esac' : '',
+    'if [ "$status" -gt 127 ]; then status=125; fi',
     'exit "$status"',
   ]
     .filter(Boolean)
@@ -216,9 +228,9 @@ function testEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-/** Runs `command` in `cwd` and returns its exit status. */
+/** Runs `command` in `cwd` and returns its exit status; killed, it is untestable (125). */
 export function probe(command: string, cwd: string): number {
-  return spawnSync('bash', ['-c', command], { cwd, stdio: 'inherit', env: testEnv() }).status ?? 1;
+  return spawnSync('bash', ['-c', command], { cwd, stdio: 'inherit', env: testEnv() }).status ?? 125;
 }
 
 /** Runs git in `cwd` and returns its trimmed output, failing on an error. */
@@ -230,10 +242,12 @@ export function git(cwd: string, ...args: string[]): string {
   return run.stdout.trim();
 }
 
-/** A file's contents at `spec` (`<rev>:<path>`), or empty when it has none. */
-function gitShow(cwd: string, spec: string): string {
-  const run = spawnSync('git', ['show', spec], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  return run.status === 0 ? run.stdout : '';
+/** A file's contents at `rev`, or empty when `rev` has no such file; fails on any other error. */
+function gitShow(cwd: string, rev: string, file: string): string {
+  if (!tryGit(cwd, 'cat-file', '-e', `${rev}:${file}`)) {
+    return '';
+  }
+  return git(cwd, 'cat-file', 'blob', `${rev}:${file}`);
 }
 
 /** Runs git in `cwd`; true when it succeeded. */
@@ -449,7 +463,7 @@ function candidateFix(cwd: string, culprit: string, onto: string, patch: string)
   const diff = git(cwd, 'diff', onto, tree);
   const files = changedBetween(cwd, onto, tree);
   const withTests = files.filter((file) =>
-    [onto, tree].some((rev) => hasTests(gitShow(cwd, `${rev}:${file}`))),
+    [onto, tree].some((rev) => hasTests(gitShow(cwd, rev, file))),
   );
   const violations = fixViolations(diff, files, changedFiles(cwd, culprit), withTests);
   if (violations.length > 0) {

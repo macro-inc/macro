@@ -143,7 +143,9 @@ fn each_suite_is_bisected_from_its_own_reports() {
         // It runs whether the agent was skipped, failed or finished.
         assert_eq!(
             propose["if"],
-            format!("!cancelled() && needs.find_{suite}.outputs.culprit != ''")
+            format!(
+                "!cancelled() && needs.find_{suite}.result == 'success' && needs.find_{suite}.outputs.culprit != ''"
+            )
         );
         assert_eq!(
             step(propose, &format!("Download main-guard-patch-{suite}"))["if"],

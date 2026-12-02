@@ -42,7 +42,9 @@ to YAML, plus the files derived from them (`checks.lock`,
   the tests (the agent's key stays in the agent job, the write token in the
   report job, both as `main-guard` environment secrets), keep those jobs
   off PR-written and remote caches, and have the report job re-check
-  everything it publishes against `main`'s history.
+  everything it publishes against `main`'s history and the run's inputs.
+  `PROTECTED`, `TEST_FILE` and `TEST_CODE` in `main_guard.ts` have
+  hand-copied ERE twins in `main_guard_report.sh`; change both.
 - `teammate_runtime_release.rs` publishes the teammate runtime release catalog
   from `main`, numbering patches itself; it embeds
   `scripts/agent_runtime_bundle.sh`, which the rollout shares, ahead of its

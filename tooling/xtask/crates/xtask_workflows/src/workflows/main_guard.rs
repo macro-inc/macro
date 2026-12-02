@@ -429,8 +429,13 @@ fn agent(suite: &Suite) -> Job {
 fn propose(suite: &Suite) -> Job {
     suite_job(suite, format!("Propose a fix for the {} suite", suite.id))
         .needs(vec![suite.find.to_string(), suite.agent.to_string()])
-        // Whether the agent ran, finished or was skipped.
-        .cond((!cancelled()).and(suite.find.outputs.culprit.read().ne("")))
+        // Whether the agent ran, finished or was skipped; only from a find
+        // job that succeeded, so a failed upload leaves no stale culprit.
+        .cond(
+            (!cancelled())
+                .and(suite.find.result().eq("success"))
+                .and(suite.find.outputs.culprit.read().ne("")),
+        )
         .add_step(download(
             format!("main-guard-found-{}", suite.id),
             FOUND_DIR,
@@ -554,6 +559,8 @@ fn report() -> Job {
                 .add_env(("MESSAGE", MESSAGE))
                 .add_env(("RUN_URL", run_url()))
                 .add_env(("RESULTS", results))
+                .add_env(("MAIN_GUARD_RED", input::<Str>(RED_INPUT)))
+                .add_env(("MAIN_GUARD_GREEN", input::<Str>(GREEN_INPUT)))
                 .add_env(("GIT_COMMITTER_NAME", BOT_NAME))
                 .add_env(("GIT_COMMITTER_EMAIL", BOT_EMAIL)),
         )
