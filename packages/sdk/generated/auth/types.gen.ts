@@ -7,29 +7,6 @@ export type ClientOptions = {
 export type AbGroup = 'A' | 'B';
 
 /**
- * The agent's last status line.
- */
-export type Activity = {
-    /**
-     * When the line was written.
-     */
-    at: string;
-    /**
-     * Whether a wake is running.
-     */
-    kind: ActivityKind;
-    /**
-     * What the agent is doing, in at most eight words.
-     */
-    line: string;
-};
-
-/**
- * Whether the agent is at work or waiting.
- */
-export type ActivityKind = 'working' | 'idle';
-
-/**
  * An agent's API key, and whether its turns can run on it.
  */
 export type AgentApiKey = {
@@ -2472,7 +2449,7 @@ export type Team = {
  * its own Macro computer.
  */
 export type TeamAgent = {
-    activity?: null | Activity;
+    activity?: null | TeamAgentActivity;
     /**
      * The agent's Macro computer, once bought.
      */
@@ -2510,6 +2487,29 @@ export type TeamAgent = {
      */
     userId: string;
 };
+
+/**
+ * The agent's last status line.
+ */
+export type TeamAgentActivity = {
+    /**
+     * When the line was written.
+     */
+    at: string;
+    /**
+     * Whether a wake is running.
+     */
+    kind: TeamAgentActivityKind;
+    /**
+     * What the agent is doing, in at most eight words.
+     */
+    line: string;
+};
+
+/**
+ * Whether the agent is at work or waiting.
+ */
+export type TeamAgentActivityKind = 'working' | 'idle';
 
 /**
  * [`ErrorResponse`] plus a stable code for refusals the invite dialog shows

@@ -4,6 +4,16 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
-import type { Activity } from './activity';
+import type { TeamAgentActivityKind } from './teamAgentActivityKind';
 
-export type TeamAgentActivity = null | Activity;
+/**
+ * The agent's last status line.
+ */
+export interface TeamAgentActivity {
+  /** When the line was written. */
+  at: string;
+  /** Whether a wake is running. */
+  kind: TeamAgentActivityKind;
+  /** What the agent is doing, in at most eight words. */
+  line: string;
+}

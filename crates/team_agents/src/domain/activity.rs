@@ -43,6 +43,7 @@ pub const DIRECT_MESSAGES_KEPT_FOR: Duration = Duration::from_secs(60);
     Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, strum::Display, strum::AsRefStr,
 )]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "inbound", schema(as = TeamAgentActivityKind))]
 #[cfg_attr(feature = "outbound", derive(sqlx::Type))]
 #[cfg_attr(
     feature = "outbound",
@@ -119,6 +120,7 @@ impl From<ActivityLine> for String {
 /// The agent's last status line.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "inbound", schema(as = TeamAgentActivity))]
 pub struct Activity {
     /// What the agent is doing, in at most eight words.
     #[cfg_attr(feature = "inbound", schema(value_type = String))]

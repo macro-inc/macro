@@ -8,10 +8,11 @@
 /**
  * Whether the agent is at work or waiting.
  */
-export type ActivityKind = (typeof ActivityKind)[keyof typeof ActivityKind];
+export type TeamAgentActivityKind =
+  (typeof TeamAgentActivityKind)[keyof typeof TeamAgentActivityKind];
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
-export const ActivityKind = {
+export const TeamAgentActivityKind = {
   working: 'working',
   idle: 'idle',
 } as const;
