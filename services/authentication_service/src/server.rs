@@ -538,6 +538,11 @@ async fn run_server() -> anyhow::Result<()> {
             messages::outbound::entity_access_audience::EntityAccessMessageReferences(
                 (*entity_access_service_impl).clone(),
             ),
+        )
+        .with_media_sizes(
+            messages::outbound::static_media_sizes::StaticFileMediaSizes::new(
+                (*static_file_service_client).clone(),
+            ),
         ),
     );
 

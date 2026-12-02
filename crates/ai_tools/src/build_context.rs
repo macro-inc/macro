@@ -424,6 +424,11 @@ pub async fn build_tool_service_context_from_env(
                 .and_then(|host| host.value()),
             environment,
         )?,
+        static_files: static_file_service_client::StaticFileServiceClient::with_timeout(
+            env.internal_api_key.to_string(),
+            macro_service_urls::StaticFileServiceUrl::new()?.to_string(),
+            std::time::Duration::from_secs(10),
+        ),
     };
     let databases_gateway = side_effect_clients.connection_gateway.as_ref().clone();
     let channel_tool_context = crate::tool_context::build_channel_tool_context_with_side_effects(

@@ -377,6 +377,11 @@ pub async fn build(
             config.posthog_host.value(),
             config.environment,
         )?,
+        static_files: static_file_service_client::StaticFileServiceClient::with_timeout(
+            internal_api_key.clone(),
+            macro_service_urls::StaticFileServiceUrl::new()?.to_string(),
+            std::time::Duration::from_secs(10),
+        ),
     };
     let lexical_client_for_tools = (*lexical_client).clone();
     let document_tool_context = DocumentToolContext::new(
