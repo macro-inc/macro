@@ -46,7 +46,30 @@ struct DroppedPath {
 
 struct RegisteredFile {
     path: PathBuf,
-    sha256: Option<String>,
+    sha256: Option<FileDigest>,
+}
+
+/// A file's SHA-256 and the size and modification time it had when hashed,
+/// so an edit since then hashes it again.
+#[derive(Clone)]
+struct FileDigest {
+    sha256: String,
+    version: FileVersion,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct FileVersion {
+    len: u64,
+    modified: Option<f64>,
+}
+
+impl FileVersion {
+    fn of(metadata: &Metadata) -> Self {
+        Self {
+            len: metadata.len(),
+            modified: modified_millis(metadata),
+        }
+    }
 }
 
 /// A registered file, as JS sees it (`NativeStagedUploadData`).
@@ -90,8 +113,9 @@ impl DesktopUploadFiles {
         }
     }
 
-    /// The most recently dropped file with this name, size and modification
-    /// time (milliseconds since the epoch, as `File.lastModified` has it).
+    /// The dropped file with this name, size and modification time
+    /// (milliseconds since the epoch, as `File.lastModified` has it). None
+    /// when several dropped files match: either could be the one JS holds.
     fn find_dropped(
         &self,
         name: &str,
@@ -109,7 +133,7 @@ impl DesktopUploadFiles {
                 .map(|entry| entry.path.clone())
                 .collect()
         };
-        candidates.into_iter().find_map(|path| {
+        let mut matches = candidates.into_iter().filter_map(|path| {
             let metadata = std::fs::metadata(&path).ok()?;
             let modified = modified_millis(&metadata);
             let matches = metadata.is_file()
@@ -118,7 +142,9 @@ impl DesktopUploadFiles {
                     (modified - last_modified).abs() <= MODIFIED_TOLERANCE_MS
                 });
             matches.then_some((path, metadata))
-        })
+        });
+        let found = matches.next()?;
+        matches.next().is_none().then_some(found)
     }
 
     fn register(&self, path: PathBuf) -> String {
@@ -138,17 +164,24 @@ impl DesktopUploadFiles {
             .map(|file| file.path.clone())
     }
 
-    fn sha256(&self, token: &str) -> Option<String> {
+    /// The cached SHA-256, if the file still has the size and modification
+    /// time it was hashed at.
+    fn sha256(&self, token: &str, version: FileVersion) -> Option<String> {
         self.registered
             .lock()
             .unwrap()
             .get(token)
-            .and_then(|file| file.sha256.clone())
+            .and_then(|file| file.sha256.as_ref())
+            .filter(|digest| digest.version == version)
+            .map(|digest| digest.sha256.clone())
     }
 
-    fn set_sha256(&self, token: &str, sha256: &str) {
+    fn set_sha256(&self, token: &str, sha256: &str, version: FileVersion) {
         if let Some(file) = self.registered.lock().unwrap().get_mut(token) {
-            file.sha256 = Some(sha256.to_string());
+            file.sha256 = Some(FileDigest {
+                sha256: sha256.to_string(),
+                version,
+            });
         }
     }
 
@@ -235,7 +268,8 @@ pub(crate) async fn stage_desktop_upload_file<R: Runtime>(
 }
 
 /// The SHA-256 of a registered file, as lowercase hex. Drive needs it before
-/// the upload; computed once per token.
+/// the upload; computed again only when the file's size or modification time
+/// changed since the last time.
 #[tauri::command]
 #[tracing::instrument(
     name = "desktop.upload_files.hash",
@@ -249,15 +283,27 @@ pub(crate) async fn hash_desktop_upload_file<R: Runtime>(
 ) -> Result<String, String> {
     let path = registered_path(&app, &token)?;
     let files = app.state::<DesktopUploadFiles>();
-    if let Some(sha256) = files.sha256(&token) {
+    let version = file_version(&path)?;
+    if let Some(sha256) = files.sha256(&token, version) {
         return Ok(sha256);
     }
-    let (sha256, bytes) = tauri::async_runtime::spawn_blocking(move || sha256_file(&path))
-        .await
-        .map_err(|error| format!("hashing task failed: {error}"))??;
-    tracing::Span::current().record("bytes", bytes);
-    files.set_sha256(&token, &sha256);
+    let (sha256, version) = tauri::async_runtime::spawn_blocking(move || {
+        let (sha256, _) = sha256_file(&path)?;
+        // Read after hashing: a change during the read leaves a version the
+        // next call won't match, so it hashes again.
+        Ok::<_, String>((sha256, file_version(&path)?))
+    })
+    .await
+    .map_err(|error| format!("hashing task failed: {error}"))??;
+    tracing::Span::current().record("bytes", version.len);
+    files.set_sha256(&token, &sha256, version);
     Ok(sha256)
+}
+
+fn file_version(path: &Path) -> Result<FileVersion, String> {
+    std::fs::metadata(path)
+        .map(|metadata| FileVersion::of(&metadata))
+        .map_err(|error| format!("failed to read the file's metadata: {error}"))
 }
 
 /// Opens the system file picker and registers the chosen files. `accept`
@@ -418,21 +464,6 @@ mod tests {
     }
 
     #[test]
-    fn prefers_the_latest_drop_of_a_name() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::create_dir(dir.path().join("a")).unwrap();
-        std::fs::create_dir(dir.path().join("b")).unwrap();
-        let (first, modified) = write_file(&dir.path().join("a"), "clip.mp4", b"video");
-        let (second, _) = write_file(&dir.path().join("b"), "clip.mp4", b"video");
-        let files = DesktopUploadFiles::default();
-        files.record_dropped(&[first]);
-        files.record_dropped(std::slice::from_ref(&second));
-
-        let (found, _) = files.find_dropped("clip.mp4", 5, modified).unwrap();
-        assert_eq!(found, second);
-    }
-
-    #[test]
     fn ignores_relative_drop_paths() {
         let files = DesktopUploadFiles::default();
         files.record_dropped(&[PathBuf::from("clip.mp4")]);
@@ -478,6 +509,33 @@ mod tests {
             picked.preview_path,
             Some(path.to_string_lossy().into_owned())
         );
+    }
+
+    #[test]
+    fn leaves_ambiguous_drops_unmatched() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("a")).unwrap();
+        std::fs::create_dir(dir.path().join("b")).unwrap();
+        let (first, modified) = write_file(&dir.path().join("a"), "report.pdf", b"one");
+        let (second, _) = write_file(&dir.path().join("b"), "report.pdf", b"two");
+        let files = DesktopUploadFiles::default();
+        files.record_dropped(&[first, second]);
+
+        assert!(files.find_dropped("report.pdf", 3, modified).is_none());
+    }
+
+    #[test]
+    fn hashes_again_after_the_file_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, _) = write_file(dir.path(), "clip.mp4", b"hello");
+        let files = DesktopUploadFiles::default();
+        let token = files.register(path.clone());
+        let version = file_version(&path).unwrap();
+        files.set_sha256(&token, "cached", version);
+        assert_eq!(files.sha256(&token, version).as_deref(), Some("cached"));
+
+        std::fs::write(&path, b"hello, world").unwrap();
+        assert_eq!(files.sha256(&token, file_version(&path).unwrap()), None);
     }
 
     #[test]

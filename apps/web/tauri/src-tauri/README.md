@@ -190,7 +190,8 @@ to the presigned URL (`upload_staged_file_to_presigned_url` in
   reports dropped paths as `DragDrop` events while Chromium still delivers the
   page's drop. `record_drag_drop` keeps the recent ones, and
   `stage_desktop_upload_file` registers the one matching a dropped `File`'s
-  name, size and modification time. The WKWebView macOS and the Windows
+  name, size and modification time; when several match, none is registered
+  and the file goes through the JS path. The WKWebView macOS and the Windows
   configs keep `dragDropEnabled: false`, because wry's handler would swallow
   the page's drop.
 - **Pasted files** of 16 MB or more are cloned into a staging directory and
@@ -199,7 +200,8 @@ to the presigned URL (`upload_staged_file_to_presigned_url` in
 Every upload path calls `stageForNativeUpload` (`nativeStagedUpload.ts`)
 before it sends, so a dropped `File` of 16 MB or more uploads from disk however
 it reached the uploader. `hash_desktop_upload_file` gives Drive its SHA-256
-without reading the file into JS. The upload reports bytes sent through a
+without reading the file into JS, hashing again when the file's size or
+modification time changed since the last hash. The upload reports bytes sent through a
 `Channel`, `cancel_staged_upload` stops it, and it fails after two minutes
 without progress (ten once the whole file is read and storage has yet to
 answer) instead of after a fixed total time.

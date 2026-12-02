@@ -560,7 +560,13 @@ async fn upload_file_with_idle_timeout(
         return Ok(size);
     }
 
-    let detail = response.text().await.unwrap_or_default();
+    // Bounded and cancellable: storage can send a status and stall the body.
+    let detail = tokio::select! {
+        text = tokio::time::timeout(UPLOAD_RESPONSE_TIMEOUT, response.text()) => {
+            text.ok().and_then(Result::ok).unwrap_or_default()
+        }
+        () = control.cancel.cancelled() => return Err(UPLOAD_CANCELLED.to_string()),
+    };
     if detail.trim().is_empty() {
         return Err(format!("failed to upload {description}: HTTP {status}"));
     }
