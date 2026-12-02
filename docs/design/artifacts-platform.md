@@ -440,7 +440,7 @@ one answer that is the same for everyone.
   server leaves out what a viewer cannot open without recording that it
   did, and saying so would reveal that hidden items exist. Two people can
   therefore see different numbers with no sign of why.
-- **Everyone** can open the Access tab of the share dialog, which lists
+- **Everyone** can open the artifact's Details side panel, which lists
   what the artifact uses and lets them withdraw their own consent.
 
 ### Outside the organization
@@ -850,8 +850,8 @@ data access.
 
 | Surface | Where it lives | Built from |
 | --- | --- | --- |
-| Access tab | A second tab in the share dialog, so the header keeps one Share button | The share dialog, which already has tabs on mobile (`ShareDrawer`); rows follow the password vault's agent requests (`features/passwords/components/agent-requests.tsx`) |
-| Owner approval | A dialog from a pending row in the Access tab | `Dialog` |
+| Access sections | Sections of the artifact's Details side panel, the details sheet on touch; the share dialog keeps only who can open it and the gallery switch | `SidePanel.Section`, as an external chat's Sharing and Syncing sections |
+| Owner approval | A dialog from a pending row in the side panel | `Dialog` |
 | Pending-approval bar | Under the header, for the owner | The same bar as the older-version banner |
 | Owner notification | The inbox, when a shared read or a routine waits for approval | A notification that opens the approval dialog |
 | View as visitor | The share dialog, before a public link is turned on | The public page, in a preview |
@@ -863,20 +863,21 @@ data access.
 | Team policy | Settings → Team → General | `SettingsRow`, `ToggleSwitch` |
 | Public page | A focused page with no app chrome | The form respond page |
 
-### Access tab
+### Access sections
 
-Sharing and data access sit in one place: the share dialog gains an Access
-tab beside Share. It has four parts:
+Share answers who can open the artifact; what the page does as each viewer
+and what its owner approved are other questions, so they sit in the
+artifact's Details side panel (the details sheet on touch), as one-line rows
+with their actions under them. Explanations live in the approval dialogs,
+not in the panel. It has three sections:
 
-- **Uses your access** is one line, the same for every artifact: the page
-  reads Macro data as you and, if you can use it, changes it as you.
-- **Its own data** names the artifact's database, when it has one.
-- **Data this page shares** says who shares it with whom, then lists each
-  shared read in plain words ("Quotas: 6 rows"), with when it was last
-  refreshed or that it is frozen.
-- **Routines this page runs** says that opening the page can run the
-  owner's routine with the owner's access, then lists each routine with its
-  gap and when it last ran.
+- **Your access**, for everyone: whether the page acts as you, with Turn off
+  or Allow.
+- **Data**, when there is any: the artifact's database, when it has one,
+  then each shared read in plain words ("Quotas: 6 rows"), with when it was
+  last refreshed or that it is frozen.
+- **Routines**, when the page declares any: each routine with its gap and
+  when it last ran.
 - A pending item says what approving it would do ("Not shared yet. The page
   asks to show rows from one of your databases"), not only that it waits.
 
@@ -891,9 +892,9 @@ advance.
   here.
 - Each shared read shows how many people see it now, not the count taken
   when it was approved.
-- The Share button carries a count when the owner has items to approve, a
-  bar under the header says so with a Review link, and the owner gets an
-  inbox notification.
+- The side panel toggle carries a count when the owner has items to
+  approve, a bar under the header says so with a Review link that opens
+  those sections, and the owner gets an inbox notification.
 
 Approving opens a dialog that states the exposure before the owner agrees:
 
@@ -940,7 +941,7 @@ Approving opens a dialog that states the exposure before the owner agrees:
   change. It cannot send anything or delete anything for good." Allow and
   Not now. Once sends arrive, the last sentence becomes "Macro shows you
   anything before it is sent." Declining leaves the page showing its own data and
-  shared reads, and the Access tab offers the choice again.
+  shared reads, and the side panel offers the choice again.
 - **In an embed:** no dialog appears over the host document. The embed shows
   a small overlay with a Review button.
 - **Sending,** once it arrives: a review with the exact recipient and
@@ -1027,9 +1028,10 @@ an empty copy of its structure.
 
 The team gallery (a tab of the Artifacts page, `/app/artifacts`, from the
 rail, which also lists the person's own artifacts and those shared with
-them) lists the artifacts a team's members listed, to open and remix. Listing is the recorded owner's
-choice, from the Access tab, and shares the artifact with their team at Can
-view when the team had no share of it; unlisting takes back only that share.
+them) lists the artifacts a team's members listed, to open and remix.
+Listing is the recorded owner's choice, from the share dialog's Team gallery
+card, and shares the artifact with their team at Can view when the team had
+no share of it; unlisting takes back only that share.
 So the gallery never shows a teammate something they cannot open, and an
 artifact that shares data says so before it is listed.
 
@@ -1054,8 +1056,8 @@ artifact that shares data says so before it is listed.
   is the person's own and is kept on the server, so it follows them across
   devices. A favorited artifact lives in Drive like any document.
 - **Mobile:** the stack already moves versions and scenes into the toolbar
-  and title menu on touch. The Access tab is a tab of the share drawer, and
-  dialogs become sheets.
+  and title menu on touch. The access sections are in the details sheet,
+  and dialogs become sheets.
 - **Embeds on a phone (agreed):** an embedded artifact shows live in the
   document but does not take input there. Tapping it opens the artifact full
   screen, where it is used.
@@ -1100,7 +1102,7 @@ Each step is useful by itself and ships behind the artifacts feature flag.
    reach the owner's connected apps, and routines that feed an artifact's
    database. Delivers internal tools and dashboards over connected apps.
 5. **Shared reads.** Running a saved query by id, grants, stored results,
-   the owner's approval and the Access tab.
+   the owner's approval and the access UI.
 6. **Refresh from a routine.** The routine grant and its approval, the
    refresh routes and their scope list, and `macro.artifact.refresh` in the
    runtime. Delivers dashboards over connected apps that are current

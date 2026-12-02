@@ -146,8 +146,8 @@ it (UNIQUE: one artifact per database).
   (`GET /artifacts/{id}/refresh`), or a routine whose knobs, code or
   instructions name the artifact or its database. Only chat changes: the
   database stays in Drive, the sidebar and search, the routine in Routines,
-  and both open from the Access tab (**Open database**, the owner's **Open
-  routine**) and by id.
+  and both open from the artifact's side panel (**Open database**, the
+  owner's **Open routine**) and by id.
 
 ## API
 
@@ -667,9 +667,11 @@ artifact_shared_results              the stored answer, the only thing served
 | `POST /artifacts/{id}/shared/{name}/refresh` | recorded owner, in person | Re-run it now. |
 | `GET /artifacts/databases/{id}/exposing` | view on the database | The artifacts sharing reads of it, for its share dialog. |
 
-The web app shows them in the share dialog's Access card (a tab on phones),
-a bar under the header for the owner with a count on Share, and the
-database's share dialog. Channel sharing reads `artifact_grants` rows with
+The web app shows them in the artifact's Details side panel (the details
+sheet on touch; `components/access-sections.tsx`), under Data, beside the
+viewer's own consent under Your access; a bar under the header for the owner
+whose Review opens those sections, with a count on the side panel toggle; and
+the database's share dialog. Channel sharing reads `artifact_grants` rows with
 `revoked_at IS NULL` to keep an artifact that shares data passed on by its
 owner alone.
 
@@ -719,8 +721,8 @@ runs routines through `outbound/artifact_refresh.rs`.
 | `POST /artifacts/{id}/refresh/{name}/approve` | recorded owner, in person | Approve the routine and gap shown, pinning its revision. |
 | `POST /artifacts/{id}/refresh/{name}/revoke` | recorded owner, in person | Stop letting pages run it. |
 
-The Access tab lists them under "Routines the page can run", with Approve,
-Review and Revoke for the owner and a count on Share while one waits; the
+The side panel lists them under Routines, with Approve, Review, Open routine
+and Revoke for the owner and a count on its toggle while one waits; the
 approval dialog names the routine, its apps, whether an agent step costs a
 model call each run, and the gap. Someone else declaring or changing a
 refresh tells the owner through the shared-read notification.
@@ -851,9 +853,9 @@ The gallery is where a team finds artifacts to open and remix
   no team has the page without the gallery tab. It is reached from the rail's
   Artifacts button above pinned artifacts and, on a phone, from the dock's
   More drawer. Desktop shows cards, touch a list; each opens or remixes its
-  artifact. The owner lists one from the Access tab of its share dialog,
-  which says what the team will see (or, for an owner on no team, why there
-  is no gallery); every viewer finds Remix in its title menu.
+  artifact. The owner on a team lists one from the Team gallery card of its
+  share dialog, which says what the team will see; every viewer finds Remix
+  in its title menu.
 
 ## Agent surface
 
