@@ -264,9 +264,13 @@ changes; other name matches start `More Results`. A search narrowed to one type
 by `type:` lists every match without folding. They match the query's words
 only and follow `type:`; they are not listed while another operator narrows the
 search (a status, a tag, a channel, a sender), which name matches cannot be
-checked against. Featured documents and tasks show the same properties as the
-rows below them. Other list views (Home, Chat, Drive) still feature every
-name match under `Featured Results`.
+checked against. Featured documents, tasks, channels, chats and folders show
+the same properties as the rows below them: local name matches carry none, so
+`useFeaturedRows` (`next-soup/queries/featured-rows.ts`) reads the ones the
+list shows as Soup rows by id, cache first (a folder by `projectIdSelf`, since
+`folderId` names its subfolders). The chats folded behind `N more chats` are
+read on their own once that row lists them, so the rows already read stay. Other list views (Home, Chat, Drive) still feature every name
+match under `Featured Results`, and read only their documents back.
 
 Routines are found by name in a typed `Ctrl+K` **All** query, in touch Search's
 **All** name results, and in the desktop Search page's `Best Matches`. They
