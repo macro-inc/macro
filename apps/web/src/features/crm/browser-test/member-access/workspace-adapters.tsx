@@ -106,7 +106,11 @@ export function useCrmContext() {
     listsEnabled: () => () => true,
     createNavigation: () => ({ openWithSplit: openRecord }),
     createPipelines: () => pipelines,
-    createLastPipeline: () => ({ id: () => undefined, remember: () => {} }),
+    createLastPipeline: () => ({
+      known: () => true,
+      id: () => undefined,
+      remember: () => {},
+    }),
     PipelineEditor: PipelineRows,
     PipelineSharing: () => null,
     createPipelineTransfer: () => ({

@@ -40,6 +40,7 @@ const fixture = vi.hoisted(() => ({
   pipelinesLoading: (): boolean => false,
   refreshPipelines: vi.fn(async () => {}),
   lastPipeline: undefined as string | undefined,
+  viewerKnown: (): boolean => true,
   remembered: vi.fn(),
   replaced: [] as string[],
 }));
@@ -302,6 +303,7 @@ vi.mock('../context/crm-context', () => ({
       refresh: fixture.refreshPipelines,
     }),
     createLastPipeline: () => ({
+      known: () => fixture.viewerKnown(),
       id: () => fixture.lastPipeline,
       remember: fixture.remembered,
     }),
@@ -357,6 +359,7 @@ afterEach(() => {
   fixture.pipelinesLoading = () => false;
   fixture.refreshPipelines.mockReset();
   fixture.lastPipeline = undefined;
+  fixture.viewerKnown = () => true;
   fixture.remembered.mockReset();
   fixture.replaced = [];
   vi.unstubAllGlobals();
@@ -921,6 +924,23 @@ it('opens the first pipeline when the last one opened is no longer shared', () =
   const { activeTab } = setup();
   expect(activeTab()).toBe('pipeline:sales');
   expect(screen.getByText('Sales table')).toBeTruthy();
+});
+
+it('waits for the signed-in person before choosing the pipeline a denied member lands on', () => {
+  fixture.canAccess = () => false;
+  fixture.pipelines = () => [
+    { id: 'sales', name: 'Sales' },
+    { id: 'renewals', name: 'Renewals' },
+  ];
+  const [known, setKnown] = createSignal(false);
+  fixture.viewerKnown = known;
+  const { activeTab } = setup();
+  expect(activeTab()).toBe('active');
+  expect(screen.queryByText("You don't have access to CRM")).toBeNull();
+  fixture.lastPipeline = 'renewals';
+  setKnown(true);
+  expect(activeTab()).toBe('pipeline:renewals');
+  expect(fixture.replaced).toEqual(['pipeline:renewals']);
 });
 
 it('shows a denied member without shared pipelines the access-denied screen', () => {

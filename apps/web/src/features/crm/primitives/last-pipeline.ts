@@ -19,6 +19,7 @@ export function createLastPipeline(
     });
   });
   return {
+    known: () => userId() !== undefined,
     id: () => persisted()[0](),
     remember: (id) => persisted()[1](id),
   };

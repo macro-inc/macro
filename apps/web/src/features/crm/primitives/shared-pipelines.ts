@@ -40,7 +40,7 @@ export function createSharedPipelineNavigation(
 
   const landsOnPipeline = () => input.denied() && input.onDefaultTab();
   const landing = () =>
-    landsOnPipeline()
+    landsOnPipeline() && input.lastOpened.known()
       ? landingPipeline(input.source.pipelines(), input.lastOpened.id())
       : undefined;
   createEffect(
@@ -78,7 +78,10 @@ export function createSharedPipelineNavigation(
   return {
     /** Customers is about to show a pipeline in place of the access-denied screen. */
     landing: () =>
-      landsOnPipeline() && (input.source.loading() || landing() !== undefined),
+      landsOnPipeline() &&
+      (input.source.loading() ||
+        !input.lastOpened.known() ||
+        landing() !== undefined),
     /** The route's pipeline is missing from the list, which is being read again. */
     lookingUp: () => {
       const id = lookingUp();

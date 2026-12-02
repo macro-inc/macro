@@ -23,6 +23,7 @@ export function CrmDefaultViewLoader(props: {
   usePending('crm.team-views', team.isLoading);
 
   createDefaultCrmView({
+    accessPending: () => accessState() === 'pending',
     personalLoading: personal.isLoading,
     teamLoading: team.isLoading,
     personal: () => personal.defaultView()?.config,

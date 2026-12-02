@@ -17,6 +17,7 @@ it('remembers the last pipeline for each person, across sessions', () => {
   createRoot((dispose) => {
     const [user, setUser] = createSignal<string | undefined>('viewer');
     const last = createLastPipeline(user, storage);
+    expect(last.known()).toBe(true);
     expect(last.id()).toBeUndefined();
     last.remember('sales');
     expect(last.id()).toBe('sales');
@@ -36,6 +37,7 @@ it('remembers nothing before the person is known', () => {
   const storage = memoryStorage();
   createRoot((dispose) => {
     const last = createLastPipeline(() => undefined, storage);
+    expect(last.known()).toBe(false);
     last.remember('sales');
     expect(storage.read('viewer')).toBeNull();
     dispose();

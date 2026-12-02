@@ -23,6 +23,8 @@ export type PipelinesSource = {
 
 /** The pipeline the viewer opened last, remembered across sessions. */
 export type LastPipeline = {
+  /** The viewer is known, so `id` is their memory rather than nobody's. */
+  known: Accessor<boolean>;
   id: Accessor<string | undefined>;
   remember(id: string): void;
 };

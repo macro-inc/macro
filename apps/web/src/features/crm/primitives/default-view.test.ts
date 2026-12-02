@@ -15,6 +15,7 @@ describe('default CRM view', () => {
     const [personal, setPersonal] = createSignal<CrmViewConfig | undefined>();
     const dispose = createRoot((dispose) => {
       createDefaultCrmView({
+        accessPending: () => false,
         personalLoading: loading,
         teamLoading: () => false,
         personal,
@@ -35,6 +36,7 @@ describe('default CRM view', () => {
     const apply = vi.fn();
     const dispose = createRoot((dispose) => {
       createDefaultCrmView({
+        accessPending: () => false,
         personalLoading: () => false,
         teamLoading: () => false,
         personal: () => undefined,
