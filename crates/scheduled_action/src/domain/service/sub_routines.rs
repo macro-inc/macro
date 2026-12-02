@@ -17,13 +17,13 @@ use crate::domain::models::{
 
 /// What a sub-routine spawned from a definition starts with, beyond its
 /// configuration: the definition's look, and its task as already checked
-/// with its parent's code, when the parent's check stands, and, for a once
-/// sub-routine the spawn times, how long after the spawn it fires, so a
+/// with its parent's code, when the parent's check stands, and whether the
+/// spawn times a once sub-routine itself (no `at` or trigger given), so a
 /// keyed retry keeps the firing it already has.
 pub(super) struct Spawned {
     appearance: EntityAppearance,
     checked: Option<Value>,
-    firing_delay: Option<chrono::Duration>,
+    default_timed: bool,
 }
 
 impl<Rpo, Exe, Grants, Targets, Github, Code, Upgrades, Rollout, Plans>
@@ -101,12 +101,9 @@ where
             .map_err(ActionPolicyError::Spawn)?;
         // A once sub-routine timed by the spawn keeps the firing a keyed
         // retry finds (`update_keyed`); any other trigger is as given.
-        let firing_delay = match (&request.trigger, request.at, &definition.trigger) {
-            (None, None, SubRoutineTrigger::Once { after_minutes }) => Some(
-                chrono::Duration::minutes(i64::from(after_minutes.unwrap_or(0))),
-            ),
-            _ => None,
-        };
+        let default_timed = request.trigger.is_none()
+            && request.at.is_none()
+            && matches!(definition.trigger, SubRoutineTrigger::Once { .. });
         let trigger = match request.trigger {
             Some(trigger) => trigger,
             None => definition_trigger(definition, request.at, Utc::now())?,
@@ -130,7 +127,7 @@ where
         let spawned = Spawned {
             appearance: definition.appearance.clone().unwrap_or_default(),
             checked,
-            firing_delay,
+            default_timed,
         };
         let saved = self
             .create_sub_routine(principal, input, run, key, caller.requester, Some(spawned))
@@ -194,12 +191,12 @@ where
             check_pick(pick)?;
         }
 
-        let firing_delay = spawned.as_ref().and_then(|spawned| spawned.firing_delay);
+        let respawn = spawned.as_ref().map(|spawned| spawned.default_timed);
         if let Some(key) = &key
             && let Some(existing) = self.repo.child_by_key(&parent_id, key).await?
         {
             return self
-                .update_keyed(existing, input, &run, firing_delay, paused_by_parent)
+                .update_keyed(existing, input, &run, respawn, paused_by_parent)
                 .await;
         }
         let link = SubRoutine {
@@ -234,7 +231,7 @@ where
                     .child_by_key(&parent_id, key)
                     .await?
                     .ok_or(error)?;
-                self.update_keyed(existing, input, &run, firing_delay, paused_by_parent)
+                self.update_keyed(existing, input, &run, respawn, paused_by_parent)
                     .await
             }
             (Err(error), _) => Err(error),
@@ -243,16 +240,22 @@ where
 
     async fn update_keyed(
         &self,
-        existing: ScheduledAction,
+        mut existing: ScheduledAction,
         mut input: ActionConfiguration,
         run: &RunningRun,
-        firing_delay: Option<chrono::Duration>,
+        respawn: Option<bool>,
         paused_by_parent: bool,
     ) -> Result<SavedAction> {
-        if let Some(delay) = firing_delay
-            && let Some(trigger) = retried_firing(&existing, run, delay, Utc::now())
+        if respawn == Some(true)
+            && let Some(trigger) = retried_firing(&existing, run)
         {
             input.trigger = trigger;
+        }
+        // A spawn records its run, so that run's retry is known as one.
+        if respawn.is_some()
+            && let Some(link) = &mut existing.sub_routine
+        {
+            link.created_by_run_id = run.run_id;
         }
         self.replace_one(existing, input, paused_by_parent)
             .await
@@ -409,35 +412,16 @@ where
     }
 }
 
-/// The firing a once sub-routine already has when a spawn in `run` gave it:
-/// `delay` after a moment between the run's start and `now`. A retried step
-/// spawning it again under its key keeps it, so the retry neither pushes it
-/// later nor schedules it again after it ran. A firing an earlier run's spawn
-/// gave falls before that window, and one a spawn's own `at` gave almost
-/// always outside it, so those spawns are timed afresh. Decided from the
-/// firing alone: the row's `updated_at` also moves when it runs.
-pub(super) fn retried_firing(
-    existing: &ScheduledAction,
-    run: &RunningRun,
-    delay: chrono::Duration,
-    now: DateTime<Utc>,
-) -> Option<ActionTrigger> {
-    let ActionTrigger::Once { at } = existing.trigger else {
-        return None;
-    };
-    let earliest = (run_started(run) + delay).trunc_subsecs(0);
-    (earliest <= at && at <= now + delay).then_some(ActionTrigger::Once { at })
-}
-
-/// When `run` was claimed: its id is a UUIDv7 made then.
-fn run_started(run: &RunningRun) -> DateTime<Utc> {
-    run.run_id
-        .get_timestamp()
-        .and_then(|stamp| {
-            let (seconds, nanos) = stamp.to_unix();
-            DateTime::from_timestamp(i64::try_from(seconds).ok()?, nanos)
-        })
-        .unwrap_or_else(Utc::now)
+/// The firing a once sub-routine already has when a spawn earlier in `run`
+/// gave it (the run a spawn records on it), so a retried step spawning it
+/// again under its key neither pushes it later nor schedules it again after
+/// it ran. Another run's spawn is timed afresh.
+fn retried_firing(existing: &ScheduledAction, run: &RunningRun) -> Option<ActionTrigger> {
+    let spawned_by = existing.sub_routine.as_ref()?.created_by_run_id;
+    match existing.trigger {
+        ActionTrigger::Once { at } if spawned_by == run.run_id => Some(ActionTrigger::Once { at }),
+        _ => None,
+    }
 }
 
 /// The trigger a routine spawned from `definition` runs on: once at `at`,

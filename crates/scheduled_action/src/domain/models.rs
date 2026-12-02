@@ -426,8 +426,9 @@ pub struct SubRoutine {
     /// creates follows the same top-level routine.
     #[schema(value_type = String, format = Uuid)]
     pub parent_id: Uuid,
-    /// The run that created it: the id of that run's history record, which
-    /// exists once the run ends.
+    /// The run that created it, or that last spawned it from a definition
+    /// under its key: the id of that run's history record, which exists once
+    /// the run ends.
     #[schema(value_type = String, format = Uuid)]
     pub created_by_run_id: Uuid,
     /// The name its creating code gave it, when it gave one.

@@ -3,6 +3,7 @@ use crate::domain::ports::RequestSessions;
 
 const PARENT_RUN: &str = "0199a000-0000-7000-8000-000000000001";
 const CHILD_RUN: &str = "0199a000-0000-7000-8000-000000000002";
+const LATER_RUN: &str = "0199a000-0000-7000-8000-000000000004";
 const CORRELATION: &str = "0199a000-0000-7000-8000-000000000003";
 
 fn id(text: &str) -> Uuid {
@@ -548,47 +549,6 @@ fn start_run_in(repo: &FakeRepo, routine: &ScheduledAction, run: &str) {
     });
 }
 
-/// A run id claimed a second after `id` was last written, so that write
-/// happened before the run.
-fn run_starting_after(repo: &FakeRepo, id: Uuid) -> String {
-    run_claimed_at(stored_in(repo, id).updated_at + chrono::Duration::seconds(1)).to_string()
-}
-
-/// The id of a run claimed at `at`: a UUIDv7, the time in its top 48 bits,
-/// then its version and variant.
-fn run_claimed_at(at: chrono::DateTime<chrono::Utc>) -> Uuid {
-    let millis = u128::try_from(at.timestamp_millis()).unwrap();
-    Uuid::from_u128((millis << 80) | (0x7 << 76) | (0b10 << 62))
-}
-
-#[test]
-fn a_retry_keeps_only_the_firing_its_own_run_gave() {
-    let hour = chrono::Duration::hours(1);
-    let started: chrono::DateTime<chrono::Utc> = "2026-12-02T10:00:00Z".parse().unwrap();
-    let run = RunningRun {
-        routine_id: Uuid::nil(),
-        parent_id: None,
-        owner: Owner::User(user()),
-        run_id: run_claimed_at(started),
-    };
-    let now = started + chrono::Duration::minutes(2);
-    let child = |at: chrono::DateTime<chrono::Utc>, updated_at| ScheduledAction {
-        trigger: ActionTrigger::Once { at },
-        updated_at,
-        ..seeded(1, Owner::User(user()), started, false, "child")
-    };
-    let keeps = |at| super::super::sub_routines::retried_firing(&child(at, now), &run, hour, now);
-
-    // A spawn earlier in this run timed it: a retry keeps it, run or not.
-    let own = started + chrono::Duration::minutes(1) + hour;
-    assert_eq!(keeps(own), Some(ActionTrigger::Once { at: own }));
-    // An earlier run's firing, though the row moved (it ran) after this run
-    // began: this spawn is timed afresh.
-    assert_eq!(keeps(started - chrono::Duration::minutes(5) + hour), None);
-    // A firing a spawn's own `at` set, a day out: timed afresh too.
-    assert_eq!(keeps(started + chrono::Duration::days(1)), None);
-}
-
 fn stored_in(repo: &FakeRepo, id: Uuid) -> ScheduledAction {
     repo.actions
         .lock()
@@ -723,13 +683,11 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
     );
     assert_eq!(checker.checked.lock().unwrap().len(), 1);
 
-    // A later run's spawn under the key is timed from that spawn.
+    // A later run's spawn under the key is timed from that spawn, and
+    // records that run.
     repo.running.lock().unwrap().clear();
-    start_run_in(
-        &repo,
-        &parent,
-        &run_starting_after(&repo, child.id.unwrap()),
-    );
+    start_run_in(&repo, &parent, LATER_RUN);
+    let before = chrono::SubsecRound::trunc_subsecs(chrono::Utc::now(), 0);
     let later = service
         .spawn_sub_routine(
             &user_principal(),
@@ -741,7 +699,15 @@ async fn a_run_spawns_its_routines_sub_routine_from_the_definition_without_check
     let SavedAction::Updated(later) = later else {
         panic!("the same key updates");
     };
-    assert_ne!(later.trigger, updated.trigger);
+    let after = chrono::Utc::now();
+    let ActionTrigger::Once { at: later_at } = later.trigger else {
+        panic!("a once definition spawns a once routine");
+    };
+    assert!(later_at >= before + hour && later_at <= after + hour);
+    assert_eq!(
+        later.sub_routine.as_ref().unwrap().created_by_run_id,
+        id(LATER_RUN)
+    );
     // and that run's retry keeps the firing it gave, not the first run's.
     let later_retry = service
         .spawn_sub_routine(

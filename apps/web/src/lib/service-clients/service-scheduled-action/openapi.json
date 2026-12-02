@@ -6801,7 +6801,7 @@
           "created_by_run_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The run that created it: the id of that run's history record, which\nexists once the run ends."
+            "description": "The run that created it, or that last spawned it from a definition\nunder its key: the id of that run's history record, which exists once\nthe run ends."
           },
           "key": {
             "type": ["string", "null"],
