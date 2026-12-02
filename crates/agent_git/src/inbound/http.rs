@@ -18,13 +18,15 @@ use futures::TryStreamExt;
 use futures::future::BoxFuture;
 use macro_authorization::{
     InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
+    UserOnly,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 use tracing::Instrument as _;
 
 use crate::api::{
-    CreateRepoRequest, CreatedRepoResponse, EnsureRepoRequest, SetVoiceRequest, VoiceQuery,
+    CloneTokenResponse, CreateCloneTokenRequest, CreateRepoRequest, CreatedRepoResponse,
+    EnsureRepoRequest, SetVoiceRequest, VoiceQuery,
 };
 use crate::domain::models::{AgentGitError, GitEndpoint, GitRequest, GitService};
 use crate::domain::ports::AgentGitService;
@@ -132,6 +134,23 @@ where
         .with_state(state)
 }
 
+/// `POST /clone-tokens`: a team admin's single-use, read-only clone URL for
+/// an agent's repo (Macro user credential). Apart from [`agent_git_router`]
+/// because the web app calls it: the composition root adds CORS to it, and
+/// not to git's endpoints.
+pub fn clone_token_router<Service, Auth, Outer>(
+    state: AgentGitRouterState<Service, Auth>,
+) -> Router<Outer>
+where
+    Service: AgentGitService,
+    Auth: MacroAuthorizationService,
+    Outer: Send + Sync + 'static,
+{
+    Router::new()
+        .route("/clone-tokens", post(create_clone_token::<Service, Auth>))
+        .with_state(state)
+}
+
 fn text(status: StatusCode, message: String) -> Response {
     (
         status,
@@ -158,7 +177,7 @@ impl IntoResponse for AgentGitHttpError {
         let message = self.0.to_string();
 
         match self.0 {
-            AgentGitError::InvalidToken => (
+            AgentGitError::InvalidToken | AgentGitError::CloneTokenUsed => (
                 StatusCode::UNAUTHORIZED,
                 [(header::WWW_AUTHENTICATE, BASIC_CHALLENGE)],
                 format!("{message}\n"),
@@ -223,6 +242,14 @@ async fn serve<Service: AgentGitService>(
     headers: &HeaderMap,
     body: Body,
 ) -> Response {
+    tracing::Span::current().record(
+        "git.credential",
+        match &credential {
+            crate::domain::models::GitCredential::RepoToken(_) => "repo_token",
+            crate::domain::models::GitCredential::CloneToken(_) => "clone_token",
+            crate::domain::models::GitCredential::User(_) => "user",
+        },
+    );
     let agent_user_id = match parse_repository(repository) {
         Ok(agent_user_id) => agent_user_id,
         Err(error) => {
@@ -230,6 +257,7 @@ async fn serve<Service: AgentGitService>(
             let reason = match &error {
                 AgentGitError::NotFound => "not_found",
                 AgentGitError::InvalidToken => "invalid_token",
+                AgentGitError::CloneTokenUsed => "clone_token_used",
                 AgentGitError::Forbidden(_) => "forbidden",
                 AgentGitError::RepoTooLarge { .. } => "repo_too_large",
                 AgentGitError::PushRateLimited => "rate_limited",
@@ -259,6 +287,7 @@ async fn serve<Service: AgentGitService>(
             let reason = match &error {
                 AgentGitError::NotFound => "not_found",
                 AgentGitError::InvalidToken => "invalid_token",
+                AgentGitError::CloneTokenUsed => "clone_token_used",
                 AgentGitError::Forbidden(_) => "forbidden",
                 AgentGitError::RepoTooLarge { .. } => "repo_too_large",
                 AgentGitError::PushRateLimited => "rate_limited",
@@ -310,7 +339,7 @@ struct InfoRefsQuery {
     service: Option<String>,
 }
 
-#[tracing::instrument(skip_all, fields(repo_id = %agent_credentials::telemetry_id(repository.trim_end_matches(REPO_SUFFIX)), git.rejected_reason, otel.status_code))]
+#[tracing::instrument(skip_all, fields(repo_id = %agent_credentials::telemetry_id(repository.trim_end_matches(REPO_SUFFIX)), git.rejected_reason, git.credential, otel.status_code))]
 async fn info_refs<Service: AgentGitService, Auth: MacroAuthorizationService>(
     State(state): State<AgentGitRouterState<Service, Auth>>,
     Path(repository): Path<String>,
@@ -337,7 +366,7 @@ async fn info_refs<Service: AgentGitService, Auth: MacroAuthorizationService>(
     .await
 }
 
-#[tracing::instrument(skip_all, fields(repo_id = %agent_credentials::telemetry_id(repository.trim_end_matches(REPO_SUFFIX)), git.rejected_reason, otel.status_code))]
+#[tracing::instrument(skip_all, fields(repo_id = %agent_credentials::telemetry_id(repository.trim_end_matches(REPO_SUFFIX)), git.rejected_reason, git.credential, otel.status_code))]
 async fn upload_pack<Service: AgentGitService, Auth: MacroAuthorizationService>(
     State(state): State<AgentGitRouterState<Service, Auth>>,
     Path(repository): Path<String>,
@@ -357,7 +386,7 @@ async fn upload_pack<Service: AgentGitService, Auth: MacroAuthorizationService>(
     .await
 }
 
-#[tracing::instrument(skip_all, fields(repo_id = %agent_credentials::telemetry_id(repository.trim_end_matches(REPO_SUFFIX)), git.rejected_reason, otel.status_code))]
+#[tracing::instrument(skip_all, fields(repo_id = %agent_credentials::telemetry_id(repository.trim_end_matches(REPO_SUFFIX)), git.rejected_reason, git.credential, otel.status_code))]
 async fn receive_pack<Service: AgentGitService, Auth: MacroAuthorizationService>(
     State(state): State<AgentGitRouterState<Service, Auth>>,
     Path(repository): Path<String>,
@@ -407,6 +436,46 @@ async fn create_repo<Service: AgentGitService, Auth: MacroAuthorizationService>(
         agent_user_id: created.agent_user_id,
         token: created.token,
         clone_url,
+    }))
+}
+
+/// `https://host/…` → `https://x:<token>@host/…/<agent>.git`. git ignores the
+/// user name; the password is the token.
+fn clone_url_with_token(
+    public_base_url: &str,
+    agent_user_id: &MacroUserIdStr<'_>,
+    token: &crate::domain::models::CloneToken,
+) -> String {
+    let (scheme, rest) = public_base_url
+        .split_once("://")
+        .unwrap_or(("https", public_base_url));
+    format!(
+        "{scheme}://x:{}@{rest}/{}{REPO_SUFFIX}",
+        token.expose(),
+        urlencoding::encode(agent_user_id.as_ref())
+    )
+}
+
+#[tracing::instrument(skip_all, err)]
+async fn create_clone_token<Service: AgentGitService, Auth: MacroAuthorizationService>(
+    State(state): State<AgentGitRouterState<Service, Auth>>,
+    user: MacroAuthorizationExtractor<Auth, UserOnly>,
+    Json(request): Json<CreateCloneTokenRequest>,
+) -> Result<Json<CloneTokenResponse>, AgentGitHttpError> {
+    let minted = state
+        .service
+        .mint_clone_token(&user.authorization.macro_user_id, &request.agent_user_id)
+        .await?;
+    Ok(Json(CloneTokenResponse {
+        clone_url: clone_url_with_token(
+            &state.public_base_url,
+            &request.agent_user_id,
+            &minted.token,
+        ),
+        expires_in_seconds: (minted.expires_at - chrono::Utc::now())
+            .num_seconds()
+            .max(0),
+        expires_at: minted.expires_at,
     }))
 }
 

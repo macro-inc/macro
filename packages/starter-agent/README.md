@@ -40,7 +40,7 @@ how it learns its purpose and how to talk. It writes what you tell it to
 | `people`    | Remember the people it talks with, in its private state                 | nothing                             |
 | `heartbeat` | Schedules, its own clock, and changing its own code (`commit`, `land`)  | nothing                             |
 | `tools`     | Its credentials, by name                                                | nothing                             |
-| `secrets`   | The team's vault: search, copy a field or TOTP code to the clipboard, create and update, request access; never a value | `enable-passwords-v1` and `enable-agent-vault` for the agent's creator; `xclip` and `timeout` on the computer |
+| `secrets`   | The team's vault: search, copy a field or TOTP code to the clipboard, create and update, request access; never a value | `enable-agent-teammates` and `enable-passwords-v1` for the agent's creator; `xclip` and `timeout` on the computer |
 | `calls`     | Join, place and leave Macro calls with a voice; post in a call's chat   | nothing (speech is Macro's gateway) |
 | `browser`   | Its own browser on its screen: open, read, click, type, paste a vault secret into a login form, screenshot | `chromium` on the computer, `DISPLAY` |
 | `mailbox`   | Its own email address: read its mailbox, send and reply from it | nothing (Macro makes the mailbox on first use) |
@@ -61,9 +61,8 @@ its repository's, and, in Macro-credits mode, `ANTHROPIC_BASE_URL`,
 `ANTHROPIC_AUTH_TOKEN` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, the
 only ones Claude Code is given. They are read once, only read, used by name
 and never printed; the agent can't add one (its owner adds it to the
-enrollment). A self-hosted agent sets `MUPPET_CREDENTIALS=sops` instead, and
-keeps them in `secrets.enc.json`, encrypted with SOPS to its machine's age
-key, where its owner adds one with `sops`. `setCredential` and
+enrollment). Enrollment is the only source, wherever the agent runs: a Macro
+computer or its owner's machine. `setCredential` and
 `useCredential` refuse in a script's process, which is where the catalog runs
 them.
 
@@ -125,9 +124,8 @@ the same messages.
     AGENT.md                       the owner's standing instructions, part of every run's charter
     agent.json                     who it is in Macro, who owns it, the name it commits under
     config/screen.json             the relevance screen, which the agent tunes
-    config/persona.json            what the invite said about it (job, personality), as data
+    config/persona.json            what the invite said about it (job, personality; voice and style as it grows), as data
     capabilities/<name>/index.ts   capabilities it wrote for itself, in its catalog beside the package's
-    secrets.enc.json, .sops.yaml   credentials, encrypted with SOPS (age)
     state/
       memory/<owner>/              committed: what it knows
       private/<owner>/             committed: people, their messages
@@ -145,8 +143,7 @@ agent's service.
 | Variable | Required | What it is |
 | --- | --- | --- |
 | `AGENT_WORKSPACE` | yes | This repository. |
-| `MUPPET_CREDENTIALS_FILE` | yes (hosted) | The enrollment's `agent.env`, a systemd credential: `KEY="value"` lines. |
-| `MUPPET_CREDENTIALS` | no | `sops` for a self-hosted agent, which keeps `secrets.enc.json` instead. |
+| `MUPPET_CREDENTIALS_FILE` | yes | The enrollment's `agent.env`, a systemd credential: `KEY="value"` lines. |
 | `MUPPET_LAST_GOOD_FILE` | yes (`run`) | Written with HEAD after a healthy boot. |
 | `MUPPET_RESTART_FILE` | yes (`run`) | Touched after a land; the image restarts the service. |
 | `MUPPET_MCP_SERVERS_JSON` | no | Stdio MCP servers for every wake (`{name: {command, args?, env?}}`). |

@@ -971,23 +971,28 @@ frogs doc Teo shared with me last week” is `type:doc author:teo@… frogs`). R
 parser strips commands or filter clauses. For example, “search messages from
 Julia in #sales about budget” fills **Search for** with `type:channel in:#sales
 from:julia@… budget`, resolving Julia through the people directory, with the
-channel bound to its id as Search openers bind it. A person's name the
-directory doesn't resolve to one person is written as typed (`from:Pat`) and
-searched: the search resolves it to the people it names. An unresolved channel,
-or an address still being typed in **Search for** (`from:pat@`), holds the
-search with “Choose a specific person or channel for …” until it names
-something. Editing **Search
-for** makes its text the search, operators included, and later predictions
+channel bound to its id as Search openers bind it. A person or channel the
+extraction names that the directory resolves to no one or to several is
+written as typed (`from:Pat`) and holds the search with “Choose a specific
+person or channel for …”, so a guess never broadens it; so does a person the
+model writes as an operator into its words, which no lookup asks about. A
+`from:` the search reads as Mail's (a search that leaves channels and calls
+out, such as `type:email` or `type:task`) takes a name and holds nothing.
+Editing **Search for** makes its text the search, operators included: a held
+person the edit leaves as written still holds it, a name typed after an
+operator there is searched by name, as Search's own field does, and an
+address still being typed (`from:pat@`) holds it. Later predictions
 leave it as typed: an edited search asks for no extraction, so its results and
 submission never wait for one. A sender with no keyword (“search channels for messages from
-user@example.com”) waits for a word, since channel lists can't check senders;
-adding “about budget” searches for “budget” from them. Submitting opens Search
+user@example.com”) lists their messages, newest first, through the search
+service, since channel lists can't check senders; adding “about budget”
+searches for “budget” from them. Submitting opens Search
 on the same text.
 
 Sender-only message scopes and speaker-only call scopes keep their operators
-in **Search for** and request search text: channel/call browsing cannot enforce
-those message-level filters. No unfiltered browse results appear while keywords
-are required. **Search Macro** or **Cmd/Ctrl+Enter** (in the main input or in
+in **Search for** and go to the search service, which lists the sender's
+messages and the speaker's call segments: channel/call browsing cannot enforce
+those message-level filters, so no unfiltered browse results appear. **Search Macro** or **Cmd/Ctrl+Enter** (in the main input or in
 **Search for**) opens Global Search on the same text, including when the Search view is already open. If extraction fails
 or times out (or the client rejects its answer), **Search for** keeps the
 typed words, without filters from an earlier extraction, and its results and submission run on them, while the draft
@@ -2221,7 +2226,11 @@ from the email itself (falling back to the view's tab); when neither says, as
 for some Search rows or an email opened directly, both are offered, with
 **Block Sender**. **Mark Done** (and `e`) works in Home, the triaged
 Email tabs, and Search, where a marked row stays listed as done. On Home,
-right-click **Mark Done** moves the preview to the next item, like the `e` key.
+right-click **Mark Done** on the open item moves the preview to the next item,
+like the `e` key. On any other row, a swipe of another row, or `e` on a
+selection without the open item, it leaves the preview where it is, returns the
+highlight to the open item's row, keeps any selection it didn't mark, and its
+Undo doesn't move the preview. **Remind me** on another row does the same.
 List and detail menus share **Mute notifications**, with permanent mute,
 timed presets, and **Custom…** for the existing snooze picker. Preset deadlines
 align at the right edge. Muted items offer **Unmute notifications** instead;

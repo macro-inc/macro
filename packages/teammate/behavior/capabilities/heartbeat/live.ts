@@ -67,7 +67,12 @@ export const repositoryOf = (context: Needs): Repository => {
   // Commits are the agent's own whether or not it has a GitHub account: its
   // name and email come from its settings. The remote authenticates through
   // the credential helper its supervisor set up, never a token here.
-  const git: Repository['git'] = async (args, { cwd } = {}) =>
+  // TypeScript 7.1.0-beta drops the contextual type of a destructured
+  // parameter with a default (fixed in 7.1 nightlies); annotate until 7.1 ships.
+  const git: Repository['git'] = async (
+    args,
+    { cwd }: Parameters<Repository['git']>[1] = {}
+  ) =>
     context.shell.run(gitCommand(settings.git, cwd ?? config.root, args), {
       env: {
         ...(await context.environment()),

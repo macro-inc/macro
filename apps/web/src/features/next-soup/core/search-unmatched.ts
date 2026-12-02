@@ -329,8 +329,9 @@ export function closestName(
 
 /**
  * Why a typed search goes unsent: words a minus leaves out need a word
- * beside them, a search by sender needs a word to search for, and an
- * operator still being typed names nothing yet.
+ * beside them, a search by sender needs a word to search for (only where
+ * the service refuses a sender alone: one from before it listed what a
+ * sender sent), and an operator still being typed names nothing yet.
  */
 export type SearchWait = 'left-out' | 'sender' | 'unfinished';
 

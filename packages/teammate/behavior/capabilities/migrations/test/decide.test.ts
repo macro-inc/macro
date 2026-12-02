@@ -5,7 +5,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { readFile } from 'node:fs/promises';
 import { join as joinPath } from 'node:path';
-import { passthrough } from '../../../agent/claude.ts';
+import { passthrough } from '../../../agent/trace.ts';
 import { disk, shell } from '../../../context/index.ts';
 import { join } from '../../../context/test/fakes.ts';
 import { type Sandbox, sandbox } from '../../heartbeat/test/sandbox.ts';

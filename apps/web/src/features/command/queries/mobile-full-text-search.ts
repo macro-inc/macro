@@ -27,6 +27,7 @@ import { createSearchState } from '@app/features/soup/search';
 import type { EntityData } from '@entity';
 import { queryReadyGate } from '@queries/gate';
 import { useSoupItemsQuery } from '@queries/soup/items';
+import { searchWantsAWord } from '@queries/soup/search-refusal';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { type Accessor, createMemo } from 'solid-js';
 import { getCategorySearchFilters } from '../category-search-filters';
@@ -139,8 +140,8 @@ export function createMobileFullTextSearch(
     enabled: () => !!serviceText().trim(),
     buildRequest: (search) => buildSoupSearchRequest(requestQuery(), search),
   });
-  // The feed can't tell messages or calls by sender, so a sender alone, with
-  // no word for the service, lists nothing rather than every channel.
+  // The feed can't tell messages or calls by sender, so a sender the service
+  // isn't asked about lists nothing rather than every channel.
   const needsWord = () =>
     parts().read.groups.some((group) => group.name === 'from');
   const browsing = () =>
@@ -186,7 +187,11 @@ export function createMobileFullTextSearch(
         ? browse.error instanceof Error
           ? browse.error
           : undefined
-        : search.error(),
+        : // A service that wants a word for the operators lists nothing
+          // rather than failing.
+          searchWantsAWord(search.searchQuery.error)
+          ? undefined
+          : search.error(),
     refetch: () => (browsing() ? browse.refetch() : search.refetch()),
     hasNextPage: () =>
       browsing() ? (browse.hasNextPage ?? false) : search.hasNextPage(),

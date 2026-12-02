@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { type Span, Telemetry } from '@macro-inc/observability/core';
 import { createServerTracingProvider } from '@macro-inc/observability/server';
-import type { Trace, TraceSpan } from '../agent/claude.ts';
+import type { Trace, TraceSpan } from '../agent/trace.ts';
 import { maskSecrets } from '../redaction/index.ts';
 
 type Environment = Readonly<Record<string, string | undefined>>;
