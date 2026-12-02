@@ -125,7 +125,7 @@ export type Startup = {
   readonly credentials: CredentialSource;
   readonly mcpServers: Readonly<Record<string, McpServer>>;
   /**
-   * What every child (a script's process, Claude Code) is started under: on
+   * What every child (a script's process, the tool host) is started under: on
    * a computer, bubblewrap with the systemd credentials directory hidden, so
    * only this process can read the enrollment's secrets; nothing elsewhere.
    */

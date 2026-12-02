@@ -3,9 +3,8 @@
  * session in this process, with exactly the composer's system prompt, the
  * wake's own tools, Pi's `bash`/`read`/`write`/`edit` running in a sandboxed
  * tool host, and the computer's desktop tools. Nothing asks before a tool
- * runs: there are no permission prompts and no approvals, as under Claude
- * Code's `bypassPermissions`. Every call is held only to the same guards as
- * under Claude Code (refusals of named mistakes, never a question); a wake
+ * runs: there are no permission prompts and no approvals. Every call is held
+ * only to the guards (refusals of named mistakes, never a question); a wake
  * ends at its budget or its time limit; and its session file is the record
  * of what the model saw and did. The tool host is sandboxed so its commands
  * can't read the agent's credentials; that hides keys and asks nothing.
