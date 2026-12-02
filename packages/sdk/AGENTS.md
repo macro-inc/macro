@@ -54,7 +54,10 @@ enforced by the ordinary backend APIs.
 - `src/entities/agent-mailbox/`: `macro.agentMailbox`, an agent teammate's own
   mailbox over email `/email/agent-mailbox` (`docs/design/agent-mailboxes.md`).
   No method names a mailbox; a send or reply goes out at once, and needs only
-  an idempotency key.
+  an idempotency key. New mail wakes the agent as `mail.received` on its own
+  event stream (`macro.events.on('mail.received', …)`, hydrated in
+  `src/events/hydrate/agentMail.ts`): a `message` handle, `receivedAt`,
+  `injectionRisk` and the delivery's `traceparent`; ids only, never content.
 - `src/entities/calendar/booking-namespace.ts`: `macro.calendar.booking`, booking links
   (`BookingLink`), settings, booked meetings (`Booking`) and insights over calendar
   `/scheduling`. Link writes carry the user's quoted `userConfirmation`, which the

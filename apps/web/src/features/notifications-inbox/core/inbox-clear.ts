@@ -38,16 +38,19 @@ export const isClearRunning = (status: InboxClearStatus): boolean =>
   status === 'applying' || status === 'undoing';
 
 /**
- * Whether a clear still at work hides a row: one it takes, whose newest
- * notification had arrived when it started. Its rows are hidden at once,
- * on every device, rather than as the server reaches each.
+ * Whether a clear takes a row: one it includes, whose newest notification
+ * had arrived when it started.
+ */
+export function clearTakes(clear: InboxClearState, row: ClearableRow): boolean {
+  return row.latestAt <= clear.asOf && clearIncludes(clear.takes, row);
+}
+
+/**
+ * Whether a clear still at work hides a row it takes. Its rows are hidden at
+ * once, on every device, rather than as the server reaches each.
  */
 export function clearHides(clear: InboxClearState, row: ClearableRow): boolean {
-  return (
-    clear.status === 'applying' &&
-    row.latestAt <= clear.asOf &&
-    clearIncludes(clear.takes, row)
-  );
+  return clear.status === 'applying' && clearTakes(clear, row);
 }
 
 /** `clears` with `next` in place, unless a newer copy is already held. */

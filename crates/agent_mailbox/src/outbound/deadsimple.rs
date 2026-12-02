@@ -12,6 +12,7 @@
 
 #[cfg(test)]
 mod test;
+pub mod webhooks;
 
 use std::time::Duration;
 
@@ -19,10 +20,12 @@ use reqwest::{Method, RequestBuilder, Response, StatusCode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
+use std::collections::BTreeMap;
+
 use crate::domain::models::{
-    CreateMailbox, MailMessage, MessageDirection, MessageList, MessagePage, OutgoingMessage,
-    ProviderMailboxId, ProviderMessageId, ProvisionedMailbox, ReplyMessage, SentMessage,
-    VendorMode,
+    CreateMailbox, InjectionRisk, MailMessage, MessageDirection, MessageList, MessagePage,
+    OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox, ReplyMessage,
+    SentMessage, VendorMode,
 };
 use crate::domain::ports::{MailProvider, ProviderError};
 
@@ -154,6 +157,42 @@ struct Message {
     subject: String,
     text_body: Option<String>,
     created_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// `none`, `low`, `medium` or `high`; absent on providers that don't scan.
+    #[serde(default)]
+    injection_risk: Option<String>,
+    /// Header name to value (a string, or a list for a repeated header).
+    #[serde(default)]
+    headers: serde_json::Map<String, serde_json::Value>,
+}
+
+/// Header values by lowercase name; a repeated header's values joined. Values
+/// of any other shape are left out.
+fn headers(raw: serde_json::Map<String, serde_json::Value>) -> BTreeMap<String, String> {
+    raw.into_iter()
+        .filter_map(|(name, value)| {
+            let value = match value {
+                serde_json::Value::String(value) => value,
+                serde_json::Value::Array(values) => values
+                    .iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                _ => return None,
+            };
+            Some((name.to_lowercase(), value))
+        })
+        .collect()
+}
+
+/// The provider's verdict; an unknown one counts as the riskiest, so a
+/// renamed level never lets mail through the screen.
+fn injection_risk(raw: Option<&str>) -> InjectionRisk {
+    match raw {
+        None | Some("none") => InjectionRisk::None,
+        Some("low") => InjectionRisk::Low,
+        Some("medium") => InjectionRisk::Medium,
+        Some(_) => InjectionRisk::High,
+    }
 }
 
 impl TryFrom<Message> for MailMessage {
@@ -175,6 +214,8 @@ impl TryFrom<Message> for MailMessage {
             subject: message.subject,
             text_body: message.text_body,
             created_at: message.created_at,
+            injection_risk: injection_risk(message.injection_risk.as_deref()),
+            headers: headers(message.headers),
         })
     }
 }
