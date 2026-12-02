@@ -347,6 +347,13 @@ it('reuses the id of a send only when the draft is sent again unchanged', () => 
   expect(
     resendsSubmission(sent, { ...sent.draft, propertyValues: {} }, false)
   ).toBe(false);
+  expect(
+    resendsSubmission(
+      sent,
+      { ...sent.draft, visiblePropertyIds: ['due', 'custom'] },
+      false
+    )
+  ).toBe(false);
   expect(resendsSubmission(sent, sent.draft, true)).toBe(false);
   // Saved before ids were UUIDv7: its earlier send chose no id of ours.
   expect(resendsSubmission(submission, submission.draft, false)).toBe(false);

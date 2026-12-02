@@ -158,7 +158,10 @@ export async function submitTaskDraft<T extends { documentId: string }>(
  */
 export function resendsSubmission(
   submission: TaskComposerSubmission,
-  current: Pick<TaskComposerDraft, 'title' | 'content' | 'propertyValues'>,
+  current: Pick<
+    TaskComposerDraft,
+    'title' | 'content' | 'propertyValues' | 'visiblePropertyIds'
+  >,
   shareWithTeam: boolean
 ): boolean {
   return (
@@ -166,6 +169,11 @@ export function resendsSubmission(
     current.title.trim() === submission.draft.title.trim() &&
     current.content.trim() === submission.draft.content.trim() &&
     deepEqual(current.propertyValues, submission.draft.propertyValues) &&
+    // The fields shown are the ones the task pins.
+    deepEqual(
+      current.visiblePropertyIds,
+      submission.draft.visiblePropertyIds
+    ) &&
     shareWithTeam === submission.shareWithTeam
   );
 }
