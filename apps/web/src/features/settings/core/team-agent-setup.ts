@@ -105,7 +105,13 @@ export function agentSetupStages(
     .returnType<SetupStageState>()
     .with('running', () => 'done')
     .with('failed', () => (computerUp ? 'failed' : 'upcoming'))
-    .otherwise(() => (computerUp ? 'current' : 'upcoming'));
+    .with('provisioning', 'starting', 'unhealthy', () =>
+      computerUp ? 'current' : 'upcoming'
+    )
+    // Not set up, so no hello is coming.
+    .with('paused', 'released', 'payment_declined', () => 'upcoming')
+    // A status a newer server sends reads as not yet.
+    .exhaustive(() => 'upcoming');
   return [
     ...computerStages,
     { id: 'hello', label: t('teamAgents.setupSaysHello'), state: helloState },

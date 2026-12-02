@@ -26,8 +26,7 @@ card, and hands over to the new agent's DM, where its setup shows
 
 - Add never waits for the agent: the card is charged after the server
   answers, so a later decline shows in the DM, not here.
-- Agents get one computer and no size picker; `agentComputerOffer` takes the
-  first size on sale until the server offers only one.
+- Agents get one computer and no size picker (`agentComputerOffer`).
 - Confirm names no price for computer time: the rate is the backend's
   (per-minute billing's `usage_price`); read it from there once it is served,
   never a constant here.

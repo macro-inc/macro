@@ -115,7 +115,7 @@ export function TeamAgentStatusBanner(props: {
   const buyAgain = useBuyTeamAgentComputerAgain();
   const state = () => {
     const current = notRunning(status.state());
-    if (current && props.setupShown && inSetupPanel(current)) return undefined;
+    if (props.setupShown && setupPanelState(current)) return undefined;
     return current;
   };
 
@@ -271,10 +271,19 @@ export function TeamAgentRunStateChip(props: {
 }
 
 /** The states an empty DM's setup panel shows in place of the banner. */
-function inSetupPanel(state: NotRunning): boolean {
+type SetupPanelState = Extract<
+  NotRunning,
+  'setting_up' | 'setup_failed' | 'payment_declined'
+>;
+
+function setupPanelState(
+  state: NotRunning | undefined
+): SetupPanelState | undefined {
+  if (!state) return undefined;
   return match(state)
-    .with('setting_up', 'setup_failed', 'payment_declined', () => true)
-    .with('offline', 'not_running', () => false)
+    .returnType<SetupPanelState | undefined>()
+    .with('setting_up', 'setup_failed', 'payment_declined', (shown) => shown)
+    .with('offline', 'not_running', () => undefined)
     .exhaustive();
 }
 
@@ -300,20 +309,21 @@ export function TeamAgentDmSetup(props: {
 /** The setup panel for the agent teammate `userId` names. */
 export function TeamAgentSetupPanel(props: { userId: string | undefined }) {
   const status = useTeamAgentStatus(() => props.userId);
-  const state = () => {
-    const current = notRunning(status.state());
-    return current && inSetupPanel(current) ? current : undefined;
+  const shown = () => {
+    const agent = status.agent();
+    const state = setupPanelState(notRunning(status.state()));
+    return agent && state ? { agent, state } : undefined;
   };
   return (
-    <Show when={status.agent() && state() ? status.agent() : undefined}>
-      {(agent) => (
-        <SetupPanelBody agent={agent()} state={state() ?? 'setting_up'} />
+    <Show when={shown()}>
+      {(panel) => (
+        <SetupPanelBody agent={panel().agent} state={panel().state} />
       )}
     </Show>
   );
 }
 
-function SetupPanelBody(props: { agent: TeamAgent; state: NotRunning }) {
+function SetupPanelBody(props: { agent: TeamAgent; state: SetupPanelState }) {
   const isAdmin = useIsTeamAdmin();
   const retry = useRetryTeamAgentSetup();
   const buyAgain = useBuyTeamAgentComputerAgain();
@@ -335,9 +345,7 @@ function SetupPanelBody(props: { agent: TeamAgent; state: NotRunning }) {
         t('teamAgents.dmFailedTitle', { name: name() })
       )
       .with('payment_declined', () => t('teamAgents.dmDeclinedTitle'))
-      .with('setting_up', 'offline', 'not_running', () =>
-        t('teamAgents.dmSetupTitle', { name: name() })
-      )
+      .with('setting_up', () => t('teamAgents.dmSetupTitle', { name: name() }))
       .exhaustive();
   const body = () =>
     match(props.state)
@@ -345,9 +353,7 @@ function SetupPanelBody(props: { agent: TeamAgent; state: NotRunning }) {
       .with('payment_declined', () =>
         t('teamAgents.paymentDeclined', { name: name() })
       )
-      .with('setting_up', 'offline', 'not_running', () =>
-        t('teamAgents.dmSetupBody')
-      )
+      .with('setting_up', () => t('teamAgents.dmSetupBody'))
       .exhaustive();
 
   return (

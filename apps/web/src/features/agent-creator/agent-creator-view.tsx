@@ -10,7 +10,7 @@ import { useCurrentTeamQuery, useIsTeamAdmin } from '@queries/team/teams';
 import { useCreateTeamAgentMutation } from '@queries/team-agents/team-agents';
 import { Match, Show, Switch } from 'solid-js';
 import { openBilling } from '../notifications/computer-setup-toast';
-import { useCanInviteAgents } from '../settings/primitives/can-invite-agents';
+import { useInviteAgentsAccess } from '../settings/primitives/can-invite-agents';
 import type { ConfirmComputer } from './components/confirm-step';
 import { agentComputerOffer } from './core/pricing';
 import { createAgentCreator } from './primitives/create-agent-creator';
@@ -27,19 +27,24 @@ import type { AgentCreatorModel } from './views/shared/creator-form';
 export function AgentCreatorView() {
   const team = useCurrentTeamQuery();
   const isAdmin = useIsTeamAdmin();
-  const canInvite = useCanInviteAgents(() => isAdmin());
+  const access = useInviteAgentsAccess(() => isAdmin());
   const teamId = () =>
     queryReadyGate(team) ? (team.data?.team.id ?? undefined) : undefined;
 
   return (
     <div class="h-full min-h-0 bg-panel" data-agent-creator>
       <Switch>
-        <Match when={canInvite() && teamId()} keyed>
+        <Match when={access() === 'allowed' && teamId()} keyed>
           {(id) => <ProductionAgentCreator teamId={id} />}
         </Match>
-        <Match when={queryReadyGate(team) && !isAdmin()}>
+        <Match when={queryReadyGate(team) && access() === 'not_admin'}>
           <p class="mx-auto max-w-md px-5 py-10 text-sm text-ink-muted">
             {t('agentCreator.notAllowed')}
+          </p>
+        </Match>
+        <Match when={access() === 'not_enabled'}>
+          <p class="mx-auto max-w-md px-5 py-10 text-sm text-ink-muted">
+            {t('teamAgents.notEnabled')}
           </p>
         </Match>
       </Switch>

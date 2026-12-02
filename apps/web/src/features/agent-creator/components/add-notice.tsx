@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { Button } from '@ui';
-import { Match, Switch } from 'solid-js';
+import { Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { FailureNotice } from '../../settings/computers/components/failure-notice';
 import type { AddRefusal } from '../../settings/core/team-agent-add';
@@ -18,6 +18,20 @@ function refusalText(reason: AddRefusal): string {
     .exhaustive();
 }
 
+/** What Add's state says on Confirm; nothing while editing or adding. */
+function noticeText(state: AddState): string | undefined {
+  return match(state)
+    .with({ kind: 'editing' }, { kind: 'adding' }, () => undefined)
+    .with({ kind: 'declined' }, () => t('agentCreator.declined'))
+    .with({ kind: 'no_room' }, () => t('agentCreator.noRoom'))
+    .with({ kind: 'no_computer' }, () => t('agentCreator.noComputer'))
+    .with({ kind: 'added' }, ({ agent }) =>
+      t('agentCreator.addedNotOpened', { name: agent.name })
+    )
+    .with({ kind: 'refused' }, ({ reason }) => refusalText(reason))
+    .exhaustive();
+}
+
 /**
  * What Add answered on the Confirm step, when it didn't hand over to the
  * agent's DM: a declined card with Update card, or why it was refused.
@@ -28,42 +42,26 @@ export function AddNotice(props: {
 }) {
   return (
     <div data-add-agent-state={props.state.kind} class="empty:hidden">
-      <Switch>
-        <Match when={props.state.kind === 'declined'}>
+      <Show when={noticeText(props.state)}>
+        {(text) => (
           <FailureNotice
             actions={
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => props.onUpdateCard()}
-              >
-                {t('agentCreator.updateCard')}
-              </Button>
+              props.state.kind === 'declined' ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => props.onUpdateCard()}
+                >
+                  {t('agentCreator.updateCard')}
+                </Button>
+              ) : undefined
             }
           >
-            {t('agentCreator.declined')}
+            {text()}
           </FailureNotice>
-        </Match>
-        <Match when={props.state.kind === 'no_room'}>
-          <FailureNotice>{t('agentCreator.noRoom')}</FailureNotice>
-        </Match>
-        <Match when={props.state.kind === 'added' ? props.state : undefined}>
-          {(added) => (
-            <FailureNotice>
-              {t('agentCreator.addedNotOpened', { name: added().agent.name })}
-            </FailureNotice>
-          )}
-        </Match>
-        <Match when={props.state.kind === 'no_computer'}>
-          <FailureNotice>{t('agentCreator.noComputer')}</FailureNotice>
-        </Match>
-        <Match
-          when={props.state.kind === 'refused' ? props.state.reason : undefined}
-        >
-          {(reason) => <FailureNotice>{refusalText(reason())}</FailureNotice>}
-        </Match>
-      </Switch>
+        )}
+      </Show>
     </div>
   );
 }
