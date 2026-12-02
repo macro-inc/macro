@@ -680,9 +680,13 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     // The router may refuse a claimed destination. Check compatibility without
     // claiming it until the accepted route changes.
     if (
-      !selectPreview.canSelect(selection, undefined, {
-        keepActive: options?.keepActive,
-      })
+      !selectPreview.canSelect(
+        selection,
+        undefined,
+        // A click or Enter hands the split already showing the thread the
+        // keyboard; a step that follows the keyboard keeps it here.
+        options?.keepActive ? { keepActive: true } : { focus: true }
+      )
     )
       return true;
     const row = source

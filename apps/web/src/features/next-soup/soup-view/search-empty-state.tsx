@@ -32,7 +32,11 @@ export function SearchEmptyState() {
     if (operator) return unmatchedSearchMessage(operator);
     if (!soup.searchAwaitingInput()) return t('searchResults.noResultsHint');
     return searchWaitMessage(
-      searchWaitReason(soup.searchText(), soup.searchBindings())
+      searchWaitReason(
+        soup.searchText(),
+        soup.searchBindings(),
+        soup.searchOperatorLookup()
+      )
     );
   };
 
