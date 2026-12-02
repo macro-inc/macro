@@ -218,11 +218,18 @@ function objectLiteral(source: string, open: number): string | undefined {
   return undefined;
 }
 
-/** The plain string literal given for `key`, without interpolation. */
+/**
+ * The plain string literal given for `key`, without interpolation. The key
+ * is found outside strings, so text inside another field's string (a code
+ * step's source) is never read as a field.
+ */
 function stringField(literal: string, key: string): string | undefined {
-  const found = new RegExp(
-    `\\b${key}\\s*:\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|'((?:[^'\\\\]|\\\\.)*)'|\`((?:[^\`\\\\$]|\\\\.|\\$(?!\\{))*)\`)`
-  ).exec(literal);
+  const keyAt = new RegExp(`\\b${key}\\s*:\\s*`).exec(withoutStrings(literal));
+  if (!keyAt) return undefined;
+  const found =
+    /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\$]|\\.|\$(?!\{))*)`)/.exec(
+      literal.slice(keyAt.index + keyAt[0].length)
+    );
   const value = found?.[1] ?? found?.[2] ?? found?.[3];
   return value?.replace(/\\(.)/g, (_, char: string) =>
     char === 'n' ? '\n' : char
@@ -253,7 +260,7 @@ function agentInstructions(literal: string, own: string): string | undefined {
       const step = objectLiteral(literal, at);
       if (!step) return undefined;
       const fields = ownFields(step);
-      if (/\btype\s*:\s*['"`]agent['"`]/.test(fields)) {
+      if (stringField(fields, 'type') === 'agent') {
         const found = stringField(fields, 'instructions');
         if (found) return found;
       }
@@ -278,8 +285,7 @@ export function inlineSubRoutines(code: string): InlineSubRoutine[] {
       triggerAt &&
       objectLiteral(literal, triggerAt.index + triggerAt[0].length - 1);
     const trigger =
-      triggerLiteral &&
-      /\btype\s*:\s*['"`](\w+)['"`]/.exec(ownFields(triggerLiteral))?.[1];
+      triggerLiteral && stringField(ownFields(triggerLiteral), 'type');
     const name = stringField(own, 'name');
     const instructions =
       stringField(own, 'userPrompt') ??

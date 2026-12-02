@@ -164,6 +164,23 @@ describe('inlineSubRoutines', () => {
     ]);
   });
 
+  it('reads no field out of another field’s string', () => {
+    const source = `
+      await macro.routines.create({
+        description: "name: 'Wrong', userPrompt: 'Wrong'",
+        name: 'Nudge',
+        trigger: { type: 'once', at },
+        steps: [
+          { type: 'code', title: 'Look', source: "type: 'agent', instructions: 'Example only'" },
+          { type: 'agent', instructions: 'Nudge the sender.' },
+        ],
+      });
+    `;
+    expect(inlineSubRoutines(source)).toEqual([
+      { name: 'Nudge', trigger: 'once', instructions: 'Nudge the sender.' },
+    ]);
+  });
+
   it('skips a create whose argument never closes', () => {
     expect(inlineSubRoutines('macro.routines.create({ name: "x"')).toEqual([]);
   });
