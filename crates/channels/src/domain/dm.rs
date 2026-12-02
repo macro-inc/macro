@@ -8,6 +8,11 @@ mod test;
 
 /// The direct messages a user is still in whose only other active member is
 /// one person.
+///
+/// It exists for agent teammates' status line: agent_harness_service reads
+/// an agent's 1:1 direct messages to learn who views one and push the
+/// agent's changed line to them. A teammate's direct messages are ordinary
+/// user direct messages, so the read lives here. Read-only.
 pub trait OneToOneDms: Send + Sync + 'static {
     /// Storage failure.
     type Err: std::error::Error + Send + Sync + 'static;
