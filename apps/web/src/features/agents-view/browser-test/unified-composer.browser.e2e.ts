@@ -86,6 +86,13 @@ test('the repository toggle starts a coding agent and turns off again', async ({
     name: 'Work in a repository',
   });
   const picker = page.getByRole('button', { name: 'Repository', exact: true });
+  // Closed, the input already has the row an open repository row gives it,
+  // with the toggle among the controls under it.
+  const input = (await page.locator('[data-composer-scroll]').boundingBox())!;
+  expect(input.height).toBeGreaterThanOrEqual(58);
+  expect((await repository.boundingBox())!.y).toBeGreaterThanOrEqual(
+    input.y + input.height
+  );
   await repository.click();
   await expect(repository).toHaveAttribute('aria-pressed', 'true');
   await expect(
