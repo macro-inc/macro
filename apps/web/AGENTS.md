@@ -278,8 +278,10 @@ and distinct icons, keyboard focus staying on a status as the tabs switch, and
 list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
-The universal input's search (operators written into **Search for**, a person's
-name searched by name while an address still being typed holds the search,
+The universal input's search (operators written into **Search for**, an
+extracted person the directory can't match holding the search, through edits
+that leave it as written, while a typed name searches by name and an address
+still being typed holds it,
 typing in place, an edited **Search for** submitting
 at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow) has a
 backend-free regression:

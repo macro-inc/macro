@@ -43,13 +43,15 @@ after `from:`, `assignee:` or `author:` (`assignee:ana`, `from:"ana lima"`)
 names the people in the person's contacts and team it names by word starts,
 any of them, by the server's rule: the service resolves it, and the web asks
 the same rule (`contactsNamedBy`, `useNamedPeople`) for operators alone,
-which wait while a name's answer is coming; the universal input no longer
-holds a search for a name. `from:` names who sent it on every kind with a
-sender (channel messages, call segments, and mail from that address, or from
-a sender of that name; `from:me` is mail from any of the person's own
-inboxes), and `in:<name>` without a `#` the channel called that and the Mail
-label, each kind by its own filter; `-from:`, Mail's views and the Mail
-field's own search keep Mail's meaning. Find in a channel reads people by
+which wait while a name's answer is coming. In the universal input a name
+typed into **Search for** searches the same way, while a person the extraction
+names that the directory matches to no one or to several holds the search.
+`from:` names who sent it on every kind with a sender (channel messages, call
+segments, and mail from that address, or from a sender of that name;
+`from:me` is mail from any of the person's own inboxes), and `in:<name>`
+without a `#` the channel called that and the Mail label, each kind by its
+own filter; `-from:`, Mail's views and the Mail field's own search keep
+Mail's meaning. Find in a channel reads people by
 address or `me` only; a name there finds nothing yet. A
 `tag:` or `in:#` value named by an emoji alone (`tag:🔥`) is an operator, and a
 tag or channel name is typed with its own double quotes left out. Pasted
