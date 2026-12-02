@@ -131,8 +131,9 @@ function inactivePaging(
 }
 
 /**
- * A section whose every conversation is muted was muted as a whole (older
- * builds mute a section channel by channel), so it keeps its rows.
+ * A section whose every loaded conversation is muted was muted as a whole
+ * (older builds mute a section channel by channel), so muting hides none of
+ * its rows.
  */
 function mutedAsWhole(
   rows: readonly ChannelRailRow[],
@@ -153,6 +154,7 @@ function mutedAsWhole(
  */
 function hideInactiveConversations(
   section: ChannelSectionKey | undefined,
+  entries: readonly ChannelRailRow[],
   rows: ChannelRailRow[],
   options: SectionOptions
 ): ChannelRailRow[] {
@@ -167,7 +169,9 @@ function hideInactiveConversations(
     return rows;
   }
 
-  const activity = mutedAsWhole(rows, sectionActivity)
+  // Judge the section by every loaded member, not the rows a display filter
+  // such as Unread only left.
+  const activity = mutedAsWhole(entries, sectionActivity)
     ? { ...sectionActivity, isMuted: () => false }
     : sectionActivity;
   const kept = rows.filter(
@@ -241,7 +245,12 @@ function applySectionPreferences(
         options.unreadChannelIds.has(channel(row)?.id ?? '')
       );
     });
-    const visible = hideInactiveConversations(section, filtered, options);
+    const visible = hideInactiveConversations(
+      section,
+      entries,
+      filtered,
+      options
+    );
 
     if (sort && sort !== 'manual') {
       const channels = visible.flatMap((row) => channel(row) ?? []);

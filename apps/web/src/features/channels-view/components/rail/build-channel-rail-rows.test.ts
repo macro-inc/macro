@@ -823,6 +823,43 @@ describe('hiding inactive conversations', () => {
     ).toEqual(['channel:alerts', 'channel:engineering']);
   });
 
+  it('judges whole-section muting by every member, not the Unread only rows', () => {
+    const quiet = { ...channel('quiet', 'quiet'), updatedAt: alerts.updatedAt };
+    const ids = (unreadOnly: boolean) =>
+      groupChannelRailSections(
+        buildSectionedRailRows(
+          'browse',
+          expanded,
+          {
+            favorites: [],
+            direct_messages: [],
+            team_channels: [alerts, quiet, engineering],
+            channels: [],
+            recents: [],
+            threads: [],
+          },
+          [],
+          {
+            preferences: { team_channels: { unreadOnly } },
+            channelById: () => undefined,
+            unreadChannelIds: new Set(['alerts', 'quiet']),
+            activity: {
+              now,
+              unreadChannelIds: new Set(['alerts', 'quiet']),
+              isMentioned: () => false,
+              isMuted: (id) => id !== 'engineering',
+            },
+          }
+        )
+      )
+        .get('team_channels')
+        ?.rows.filter((row) => row.kind === 'conversation')
+        .map((row) => row.id);
+
+    expect(ids(true)).toEqual([]);
+    expect(ids(false)).toEqual(['channel:engineering']);
+  });
+
   it('stops keyboard paging where the section stopped at inactive conversations', () => {
     const built = buildSectionedRailRows(
       'browse',

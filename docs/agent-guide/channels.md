@@ -1457,8 +1457,9 @@ placement. It lists **Not joined** channels first, then **Recent** when empty or
 There is no separate Browse channels row. Closing search restores the sectioned
 list. Collapsed sections retain unread rows by default; **Display → Unread when
 collapsed** turns those rows off without changing expanded membership. Off-page
-unread rows supplement only collapsed groups with that setting enabled; expanded
-groups keep the source's page order. A collapsed section and **Unread only**
+unread rows supplement collapsed groups with that setting enabled and open
+groups that hide inactive conversations; other expanded groups keep the
+source's page order. A collapsed section and **Unread only**
 also keep a channel whose only unread is a mention in a thread: its row shows the
 mention count and no unread dot, and the mention lights the Chat badge. Being
 added to a channel does not make it unread; opening the channel in Chat marks
@@ -1469,8 +1470,9 @@ conversations by default, as Slack's sidebar does
 (`core/conversation-activity.ts`): a row stays while it is open, mentions the
 viewer, is unread, or had a message in the last 7 days (DMs) or 30 days
 (channels); a channel the viewer muted shows only while open or mentioning
-them. A snooze hides nothing, and a section whose every conversation is muted
-(muted as a whole) keeps its rows. Favorites and custom sections list every
+them. A snooze hides nothing. When more than one conversation is loaded in a
+section and every one is muted (the section was muted as a whole), muting
+hides none of them; inactive ones still hide. Favorites and custom sections list every
 member. **Display → Hide inactive and muted** turns it off per section, and so
 does **Show inactive** under a section that hid rows. With the default Last
 updated sort the section stops reading pages, by scrolling or by ArrowDown,
@@ -1514,8 +1516,9 @@ be reached keeps the server's rows. A collapsed or scrolled-away section looks
 up nothing; its count
 comes from the 100 newest unread channels, so beyond 100 unread a count is a
 lower bound. Further unread pages load only while a section on screen lists
-every unread member (a collapsed section showing its unread rows, or a
-favorites or custom section filtered to Unread only); the pages read stay while
+every unread member (a collapsed section showing its unread rows, an open
+built-in section hiding inactive conversations, or a favorites or custom
+section filtered to Unread only); the pages read stay while
 a section on show lists them and are dropped once none does. While none is on
 screen, notifications refresh only the first page; once one is back on screen,
 each kept page that has missed updates for 30 s is read again, and a page that
