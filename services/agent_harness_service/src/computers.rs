@@ -40,6 +40,7 @@ use tokio_util::task::TaskTracker;
 use crate::config::{ComputerFleetConfig, Config};
 
 pub(crate) mod agent_enrollment;
+pub(crate) mod billing;
 pub(crate) mod claude;
 pub(crate) mod claude_expiry;
 pub(crate) mod default_agent;
@@ -297,6 +298,7 @@ pub(crate) async fn operator(
         ),
         SystemClock,
         Arc::new(ServiceDeployment),
+        Arc::new(billing::LedgerAwakeMeter::new(operator_pool(pool))),
     )
     .await
     .map_err(|error| anyhow::anyhow!("computer operator failed to start: {error}"))?

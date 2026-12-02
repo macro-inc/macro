@@ -1185,6 +1185,7 @@
       "crates/unfurl",
       "crates/universal_input",
       "crates/upstream_error",
+      "crates/usage_ledger",
       "crates/user_api_key",
       "crates/user_events",
       "crates/user_quota",

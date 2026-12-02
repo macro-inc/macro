@@ -9,20 +9,28 @@ mod telemetry;
 #[cfg(test)]
 mod test;
 
+use std::str::FromStr;
+
 use sqlx::{PgPool, Postgres, Transaction};
 use tracing::{Level, field::Empty};
 use uuid::Uuid;
 
+use chrono::{DateTime, Utc};
+
 use crate::domain::{
-    models::{EntityType, NewUsage, Pool, RecordError, RecordedUsage},
-    ports::UsageLedger,
+    models::{
+        Currency, EntityType, ListPrice, NewUsage, Pool, RecordError, RecordedUsage, Sku,
+        UsageScope, UsageTotal, UsageUnit,
+    },
+    ports::{UsageLedger, UsagePrices, UsageTotals},
 };
 
 fn storage(error: sqlx::Error) -> RecordError {
     RecordError::Storage(rootcause::Report::new(error).into_dynamic())
 }
 
-/// Postgres implementation of [`UsageLedger`].
+/// Postgres implementation of [`UsageLedger`], [`UsagePrices`] and
+/// [`UsageTotals`].
 #[derive(Clone)]
 pub struct PgUsageLedger {
     pool: PgPool,
@@ -237,5 +245,94 @@ impl PgUsageLedger {
             pool,
             replayed: false,
         })
+    }
+}
+
+impl UsagePrices for PgUsageLedger {
+    #[tracing::instrument(name = "usage_ledger.list_price", skip_all, fields(usage.sku = %sku), err(level = Level::WARN))]
+    async fn list_price(
+        &self,
+        sku: Sku,
+        at: DateTime<Utc>,
+    ) -> Result<Option<ListPrice>, RecordError> {
+        let Some(row) = sqlx::query!(
+            r#"
+            SELECT sku.unit AS "unit: UsageUnit", price.price_micros_per_unit::text AS "price!", price.effective_from
+            FROM usage_price price
+            JOIN usage_sku sku ON sku.sku = price.sku
+            WHERE price.sku = $1
+              AND price.team_id IS NULL
+              AND price.price_micros_per_unit IS NOT NULL
+              AND price.effective_from <= $2
+              AND (price.effective_until IS NULL OR price.effective_until > $2)
+            "#,
+            sku.as_str(),
+            at,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(storage)?
+        else {
+            return Ok(None);
+        };
+        let unit = row.unit;
+        Ok(Some(ListPrice {
+            sku,
+            unit,
+            price_micros_per_unit: row.price,
+            currency: Currency::Usd,
+            effective_from: row.effective_from,
+        }))
+    }
+}
+
+impl UsageTotals for PgUsageLedger {
+    #[tracing::instrument(name = "usage_ledger.totals", skip_all, fields(skus = Empty), err(level = Level::WARN))]
+    async fn totals(
+        &self,
+        scope: &UsageScope,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+    ) -> Result<Vec<UsageTotal>, RecordError> {
+        let UsageScope::Agent(agent) = scope;
+        let rows = sqlx::query!(
+            r#"
+            SELECT rollup.sku, sku.pool AS "pool: Pool",
+                   SUM(rollup.events)::bigint AS "events!",
+                   SUM(rollup.quantity)::text AS "quantity!",
+                   SUM(rollup.cost_micros)::bigint AS "cost_micros!",
+                   SUM(rollup.price_micros)::bigint AS "price_micros!",
+                   SUM(rollup.billable_price_micros)::bigint AS "billable_price_micros!"
+            FROM usage_rollup_hour rollup
+            JOIN usage_sku sku ON sku.sku = rollup.sku
+            WHERE rollup.agent_user_id = $1
+              AND rollup.hour >= date_trunc('hour', $2::timestamptz)
+              AND rollup.hour < $3
+            GROUP BY rollup.sku, sku.pool
+            ORDER BY rollup.sku
+            "#,
+            agent.as_ref(),
+            from,
+            to,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(storage)?;
+        tracing::Span::current().record("skus", rows.len());
+        rows.into_iter()
+            .map(|row| {
+                Ok(UsageTotal {
+                    sku: Sku::from_str(&row.sku).map_err(|error| {
+                        RecordError::Storage(rootcause::Report::new(error).into_dynamic())
+                    })?,
+                    pool: row.pool,
+                    events: row.events,
+                    quantity: row.quantity,
+                    cost_micros: row.cost_micros,
+                    price_micros: row.price_micros,
+                    billable_price_micros: row.billable_price_micros,
+                })
+            })
+            .collect()
     }
 }

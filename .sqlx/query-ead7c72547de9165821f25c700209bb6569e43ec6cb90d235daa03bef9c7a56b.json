@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT sku.unit, price.price_micros_per_unit::text AS \"price!\", price.effective_from\n            FROM usage_price price\n            JOIN usage_sku sku ON sku.sku = price.sku\n            WHERE price.sku = $1\n              AND price.team_id IS NULL\n              AND price.price_micros_per_unit IS NOT NULL\n              AND price.effective_from <= $2\n              AND (price.effective_until IS NULL OR price.effective_until > $2)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "unit",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "price!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "effective_from",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "ead7c72547de9165821f25c700209bb6569e43ec6cb90d235daa03bef9c7a56b"
+}

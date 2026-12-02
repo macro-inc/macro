@@ -7,6 +7,8 @@ publish = false
 [features]
 default = []
 outbound = ["dep:sqlx", "dep:opentelemetry"]
+# The rate types in an OpenAPI document.
+schema = ["dep:utoipa"]
 
 [dependencies]
 chrono = { workspace = true }
@@ -17,6 +19,7 @@ serde = { workspace = true }
 sqlx = { workspace = true, optional = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
+utoipa = { workspace = true, optional = true }
 tracing = { workspace = true }
 uuid = { workspace = true, features = ["v5"] }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }

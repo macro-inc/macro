@@ -3,7 +3,9 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 
 use super::*;
-use crate::domain::models::{EntityRef, EntityType, IdempotencyKey, Sku};
+use crate::domain::models::{EntityRef, EntityType, IdempotencyKey, Sku, UsageUnit};
+use crate::domain::models::{UsageScope, UsageTotal};
+use crate::domain::ports::{UsagePrices, UsageTotals};
 
 const AGENT: &str = "macro|agent@example.com";
 const OWNER: &str = "macro|owner@example.com";
@@ -252,6 +254,119 @@ async fn each_hour_sums_its_events_per_team_user_agent_and_sku(pool: PgPool) {
             (None, at(2, 9, 0), 1, "2", 1, 4, 4),
             (Some(TEAM), at(2, 9, 0), 2, "4", 2, 4, 4),
             (Some(TEAM), at(2, 10, 0), 1, "2", 1, 2, 2),
+        ]
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("ledger"))
+)]
+async fn a_list_price_is_the_one_in_effect_and_only_when_sold(pool: PgPool) {
+    let ledger = PgUsageLedger::new(pool.clone());
+    let before_noon = ledger
+        .list_price(Sku::MailMessageSent, at(2, 11, 59))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (
+            before_noon.unit,
+            before_noon.price_micros_per_unit.as_str(),
+            before_noon.effective_from
+        ),
+        (UsageUnit::Call, "2", at(1, 0, 0))
+    );
+    let after = ledger
+        .list_price(Sku::MailMessageSent, at(2, 12, 0))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(after.price_micros_per_unit, "3");
+    // Priced at cost only, and from before any price: not sold.
+    assert_eq!(
+        ledger
+            .list_price(Sku::MailMessageRead, at(2, 12, 0))
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        ledger
+            .list_price(
+                Sku::MailMessageSent,
+                at(1, 0, 0) - chrono::TimeDelta::seconds(1)
+            )
+            .await
+            .unwrap(),
+        None
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_teammate_computer_is_sold_at_3500_micro_dollars_a_minute(pool: PgPool) {
+    let ledger = PgUsageLedger::new(pool);
+    let computer = ledger
+        .list_price(Sku::ComputerTimeStandard, at(2, 12, 0))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (computer.unit, computer.price_micros_per_unit.as_str()),
+        (UsageUnit::Minute, "3500")
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("ledger"))
+)]
+async fn an_agents_totals_sum_its_hours_in_the_period_per_sku(pool: PgPool) {
+    let ledger = PgUsageLedger::new(pool.clone());
+    for (key, sku, when) in [
+        ("t1", Sku::MailMessageSent, at(2, 9, 59)),
+        ("t2", Sku::MailMessageSent, at(2, 10, 30)),
+        ("t3", Sku::MailInboxCreated, at(2, 11, 0)),
+        // The next day: outside the period.
+        ("t4", Sku::MailMessageSent, at(3, 0, 0)),
+    ] {
+        ledger.record(usage(key, sku, 2, when)).await.unwrap();
+    }
+    // Another agent's use is not this one's.
+    ledger
+        .record(NewUsage {
+            agent_user_id: Some(user(OWNER)),
+            ..usage("t5", Sku::MailMessageSent, 2, at(2, 10, 0))
+        })
+        .await
+        .unwrap();
+
+    // From mid-hour 9:30 (its whole hour) up to the 3rd.
+    let totals = ledger
+        .totals(&UsageScope::Agent(user(AGENT)), at(2, 9, 30), at(3, 0, 0))
+        .await
+        .unwrap();
+    assert_eq!(
+        totals,
+        vec![
+            UsageTotal {
+                sku: Sku::MailInboxCreated,
+                pool: Pool::Absorbed,
+                events: 1,
+                quantity: "2".to_owned(),
+                cost_micros: 20,
+                price_micros: 40,
+                billable_price_micros: 0,
+            },
+            UsageTotal {
+                sku: Sku::MailMessageSent,
+                pool: Pool::TeammateBill,
+                events: 2,
+                quantity: "4".to_owned(),
+                cost_micros: 2,
+                price_micros: 8,
+                billable_price_micros: 8,
+            },
         ]
     );
 }

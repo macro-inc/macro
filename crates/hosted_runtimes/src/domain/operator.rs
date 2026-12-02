@@ -113,6 +113,7 @@ where
         notices: SetupNotifier,
         clock: Time,
         deployment: std::sync::Arc<dyn crate::domain::enrollment::DeploymentSource>,
+        meter: std::sync::Arc<dyn crate::domain::ports::AwakeMeter>,
     ) -> Result<Self, ComputerError> {
         let operator = Self {
             repo,
@@ -122,7 +123,7 @@ where
             clock,
             deployment,
             host: tokio::sync::Mutex::new(HostReadiness::default()),
-            relief: relief::Relief::default(),
+            relief: relief::Relief::new(meter),
             upgrade_holder: uuid::Uuid::now_v7(),
             staging_requested: std::sync::Mutex::default(),
         };

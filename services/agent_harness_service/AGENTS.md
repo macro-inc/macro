@@ -269,6 +269,15 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   The Deepgram catalog (Aura-2 only) is cached for a day, and each voice's
   fixed-line WAV sample per process, billed to the admin's team when it is
   synthesized.
+- `src/computers/billing.rs`: a teammate computer's time on the teammate
+  bill. `LedgerAwakeMeter` is the operator's `AwakeMeter`: each awake minute
+  of a computer that runs a teammate is one `computer.time.standard` event in
+  the usage ledger (key `computer:{id}:{minute}`), paid by the agent's
+  creator (`AgentCreators`) and kept per agent. `GET
+  /computers/teammate-rate` answers the list price in effect (`ListPrice`,
+  in the OpenAPI document: `priceMicrosPerUnit`, a decimal string, per
+  `minute`) for the web, which keeps no copy; `RateError` is `unpriced`
+  (500) or `unavailable` (503).
 - `src/computers/moves.rs`: `POST /internal/computers/{id}/move` `{"toHost"}`
   and `GET /internal/computers/{id}/moves` (internal API key only): start and
   watch moving a computer to another host; the operator's move pass (every

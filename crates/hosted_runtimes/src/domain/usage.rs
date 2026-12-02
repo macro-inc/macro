@@ -36,6 +36,17 @@ pub fn minute_of(at: DateTime<Utc>) -> DateTime<Utc> {
         - Duration::nanoseconds(i64::from(at.timestamp_subsec_nanos()))
 }
 
+/// A computer that runs an agent teammate: its awake minutes are billed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeammateComputer {
+    /// The computer.
+    pub computer_id: ComputerId,
+    /// Its team.
+    pub team_id: uuid::Uuid,
+    /// The agent teammate it runs.
+    pub agent: macro_user_id::user_id::MacroUserIdStr<'static>,
+}
+
 /// One reading of a running computer, as its host measured it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UsageSample {

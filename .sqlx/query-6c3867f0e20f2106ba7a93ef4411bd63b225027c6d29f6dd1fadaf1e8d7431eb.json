@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT rollup.sku, sku.pool,\n                   SUM(rollup.events)::bigint AS \"events!\",\n                   SUM(rollup.quantity)::text AS \"quantity!\",\n                   SUM(rollup.cost_micros)::bigint AS \"cost_micros!\",\n                   SUM(rollup.price_micros)::bigint AS \"price_micros!\",\n                   SUM(rollup.billable_price_micros)::bigint AS \"billable_price_micros!\"\n            FROM usage_rollup_hour rollup\n            JOIN usage_sku sku ON sku.sku = rollup.sku\n            WHERE rollup.agent_user_id = $1\n              AND rollup.hour >= date_trunc('hour', $2::timestamptz)\n              AND rollup.hour < $3\n            GROUP BY rollup.sku, sku.pool\n            ORDER BY rollup.sku\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sku",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "pool",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "events!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "quantity!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "cost_micros!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "price_micros!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "billable_price_micros!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "6c3867f0e20f2106ba7a93ef4411bd63b225027c6d29f6dd1fadaf1e8d7431eb"
+}

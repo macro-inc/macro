@@ -25,6 +25,7 @@ async fn two_starts(
         FakeSetupNotices::default(),
         FixedClock,
         Arc::new(crate::domain::fakes::FixedDeployment),
+        Arc::new(crate::domain::fakes::FakeAwakeMeter::default()),
     )
     .await
     .unwrap();

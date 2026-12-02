@@ -12,9 +12,12 @@ micro-dollars, and never changed. Each SKU names the bill that pays for it
 
 - `src/domain/models.rs`: `Sku` (every SKU a producer records), `UsageKind`,
   `Pool`, `EntityType`, `IdempotencyKey`, `NewUsage`, `RecordedUsage`.
-- `src/domain/ports.rs`: `UsageLedger::record`, for producers.
+- `src/domain/ports.rs`: `UsageLedger::record`, for producers;
+  `UsagePrices::list_price`, the rate a screen shows; `UsageTotals::totals`,
+  a teammate's use per SKU over a period (its month for Costs and the
+  spending limit), from the hourly rollups.
 - `src/outbound/pg.rs`: the record transaction (price, event, hourly
-  rollup).
+  rollup) and the list price read.
 
 ## Scope
 
@@ -51,9 +54,9 @@ micro-dollars, and never changed. Each SKU names the bill that pays for it
   VALUE`. A SKU's kind is the part of its name before the first dot.
 - High-volume producers sum before they record (one event per computer
   per minute, never per sample).
-- The hourly rollups are kept from the first event, so their readers
-  (month to date, the Costs tab, spending limits) need no backfill. Each
-  reader adds the index its read needs.
+- The hourly rollups are kept from the first event, so their readers need
+  no backfill. `totals` reads whole hours, from `from`'s hour up to `to`,
+  on `usage_rollup_hour_agent_idx`.
 
 ## Related
 

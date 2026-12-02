@@ -57,9 +57,14 @@ read it before changing behaviour.
   of one run (absent on a run's first reading; memory is on every reading).
   Memory is what only the computer holds (`anon` + swap), not what it shares
   with its image; a host agent that reports no swap gives no reading.
-  The same pass keeps each awake guest's minute (running a process, not
-  hibernated, read or not) in `hosted_runtime_awake_hour` (`record_awake`: a
-  bit per minute, idempotent, never pruned), which teammate billing sums.
+  The same pass bills each awake minute (running a process, not hibernated,
+  read or not) of a computer that runs a teammate (`teammate_computers`) to
+  the `AwakeMeter` port, which `agent_harness_service` records in the usage
+  ledger; idempotent per computer and minute. Billing is apart from the
+  readings, so a failure never stops them: a failed minute stays queued
+  per host and is retried on the next pass (an hour at most, then dropped
+  with an error). Computers that run no teammate are never billed by the
+  minute.
 - `src/domain/moves.rs` + `src/domain/operator/moves.rs`: moving a computer to
   another host (seed rounds while it runs, cutover, flip, verify, rollback),
   advanced by the move pass. The agents copy the ZFS dataset between
