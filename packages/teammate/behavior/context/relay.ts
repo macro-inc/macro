@@ -78,7 +78,7 @@ const target = (
 const bearer = (request: Request): string =>
   /^Bearer (.+)$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
 
-/** A Claude Code request on to the Anthropic gateway, with the gateway's real token. */
+/** A model request on to the Anthropic gateway, with the gateway's real token. */
 const forwardAnthropic = async ({
   request,
   url,
@@ -280,7 +280,7 @@ export const relayHandler =
         send,
         equal,
       });
-    // Claude Code presents its ANTHROPIC_AUTH_TOKEN, the capability, as a bearer token.
+    // A client presents the capability as a bearer token (Anthropic's SDKs send it so).
     if (url.pathname.split('/')[1] === anthropicRoute)
       return forwardAnthropic({
         request,

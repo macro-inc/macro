@@ -23,7 +23,7 @@ test("the package's roles: the brain thinks little, deep thinks hard, quick is H
     },
     decide: { model: 'macro/jev', thinking: 'off' },
     call: {
-      model: { provider: 'anthropic', id: 'claude-opus-5-5' },
+      model: { provider: 'openai', id: 'gpt-6.2-sol' },
       thinking: 'low',
     },
   });

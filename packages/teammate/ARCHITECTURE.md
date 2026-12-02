@@ -55,8 +55,7 @@ wakes, `quick` for short side questions, and `vision` for image reasoning.
 The adapter selects `deep` for a job session after two failed runs. The job
 lane integration supplies that session in production. The wake span records
 the role, model, and thinking level. `decide` is fixed to the platform's Jev
-decision endpoint. Voice calls use the separate `call` role while they run
-on the Claude Agent SDK.
+decision endpoint. Voice calls use their own Pi session on the `call` role.
 
 A teammate can replace whole role entries in `config/models.json`.
 Each entry has a provider-qualified `model` and a `thinking` level. The

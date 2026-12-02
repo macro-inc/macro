@@ -32,11 +32,11 @@ import {
 } from './behavior/agent/budget.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
-import { agentPi } from './behavior/agent/pi/index.ts';
+import { agentPi, type SessionKind } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { scriptChecker } from './behavior/agent/script-checker.ts';
 import { packagedSkills } from './behavior/agent/skills.ts';
-import { capabilityServer, wakeIdAttribute } from './behavior/agent/wake.ts';
+import { wakeIdAttribute } from './behavior/agent/wake.ts';
 import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { receiptsDirectoryOf } from './behavior/capabilities/chat/context.ts';
@@ -51,7 +51,7 @@ import {
   scriptFailure,
   scriptSpan,
 } from './behavior/capabilities/telemetry/failures.ts';
-import { childEnvironment, claude } from './behavior/context/children.ts';
+import { childEnvironment } from './behavior/context/children.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { mcpTools } from './behavior/context/mcp-tools.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
@@ -101,7 +101,7 @@ const orExit = <Value>(configured: Configured<Value>): Value => {
   return process.exit(exitCodes.configuration);
 };
 
-const started = orExit(startup(process.env, [capabilityServer]));
+const started = orExit(startup(process.env));
 /** The stdio MCP servers every wake gets (the desktop server among them). */
 export const mcpServers = started.mcpServers;
 /** The argv prefix every child process runs under on a computer. */
@@ -140,8 +140,6 @@ const restart =
         clock: base.clock,
         exit: () => undefined,
       });
-
-export { claude };
 
 /** Bubblewrap, which the image provides when children run sandboxed. */
 export const sandboxProgram = (): string | undefined => {
@@ -484,6 +482,17 @@ const sessionCopies = transcripts({
   join: base.join,
 });
 
+/** Copies a session's new entries, scrubbed, to its committed copy, in its own span. */
+const copyTranscript = (kind: SessionKind, id: string) =>
+  trace('agent.transcript.copy', async (span) => {
+    span.set('agent.session.kind', kind);
+    span.set('gen_ai.conversation.id', id);
+    const copied = await sessionCopies.copy(kind, id);
+    span.set('agent.transcript.entries', copied.entries);
+    span.set('agent.transcript.redactions', copied.redactions);
+    return copied;
+  });
+
 // One model runtime for wakes and side questions, made when first needed.
 let modelRuntime: Promise<ModelRuntime> | undefined;
 const models = (): Promise<ModelRuntime> => {
@@ -499,24 +508,23 @@ const side = sideCalls({
   now: () => base.clock.now().epochMilliseconds,
 });
 
+const openSession = piSessions({
+  runtime: models,
+  agentDirectory: base.join(base.state.run(piOwner), piAgentDirectory),
+  skills: [packagedSkills],
+});
+
+const toolHost = (environment: Readonly<Record<string, string>>) =>
+  startToolHost({ sandbox: started.sandbox, environment });
+
 const piAgent = agentPi({
   roles: base.config.roles,
-  openSession: piSessions({
-    runtime: models,
-    agentDirectory: base.join(base.state.run(piOwner), piAgentDirectory),
-    skills: [packagedSkills],
-  }),
+  openSession,
   sessions: sessionStore,
   effects: wiring.effects,
   ended: async (run) => {
     const { kind, id } = run.session;
-    await trace('agent.transcript.copy', async (span) => {
-      span.set('agent.session.kind', kind);
-      span.set('gen_ai.conversation.id', id);
-      const copied = await sessionCopies.copy(kind, id);
-      span.set('agent.transcript.entries', copied.entries);
-      span.set('agent.transcript.redactions', copied.redactions);
-    });
+    await copyTranscript(kind, id);
     const committed = sessionCopies.committed(kind, id);
     // A run that never opened its session has no transcript and no wake line.
     if (committed === undefined) return;
@@ -526,8 +534,7 @@ const piAgent = agentPi({
       session: { kind, id, path: relative(base.config.root, committed) },
     });
   },
-  toolHost: (environment) =>
-    startToolHost({ sandbox: started.sandbox, environment }),
+  toolHost,
   extraTools: mcpTools({
     servers: started.mcpServers,
     sandbox: started.sandbox,
@@ -587,6 +594,15 @@ export const assistant = (): Promise<Assistant> => {
       base,
       agent,
       side,
+      // A call's brain is a Pi session in its own session file, on the same
+      // runtime and tool host as a wake, and its transcript is kept as one's is.
+      {
+        openSession,
+        sessions: sessionStore,
+        toolHost,
+        transcripts: { copy: copyTranscript },
+        wakeId: () => Bun.randomUUIDv7(),
+      },
       await ownCapabilities({
         root: base.config.root,
         join: base.join,

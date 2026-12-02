@@ -40,10 +40,9 @@ import {
   type ServiceName,
 } from './addresses.ts';
 import {
+  anthropicKeys,
   anthropicUpstream,
   childEnvironment,
-  claudeAccess,
-  claudeKeys,
 } from './children.ts';
 import { type Config, config as makeConfig, settingsFile } from './config.ts';
 import type { Credentials } from './credentials.ts';
@@ -132,8 +131,6 @@ export type Wiring = {
    * relay, never its key. The relay starts on first use.
    */
   readonly relayed: () => Promise<Readonly<Record<string, string>>>;
-  /** What Claude Code needs to reach Anthropic, if enrollment gave it (Macro-credits mode); nothing otherwise. */
-  readonly claudeAccess: () => Promise<Readonly<Record<string, string>>>;
   /** The sessions of the runs in flight, which scripts' side effects are recorded in. */
   readonly effects: Pick<ReturnType<typeof effectLedger>, 'attach' | 'detach'>;
 };
@@ -336,7 +333,6 @@ const source = (
   readonly relay?: {
     readonly url: string;
     readonly token: string;
-    readonly claude: Readonly<Record<string, string>>;
     readonly webApp?: string;
   };
 }> => {
@@ -352,7 +348,6 @@ const source = (
       relay: {
         url: from.url,
         token: from.token,
-        claude: from.claude,
         ...(from.webApp === undefined ? {} : { webApp: from.webApp }),
       },
     });
@@ -429,24 +424,19 @@ export const base = (
   const ownRelay = () => {
     relay ??= Promise.all([addresses(), credentials.get(macroKey)]).then(
       ([{ hosts, speech, brain }, apiKey]) =>
-        held(credentials, claudeKeys).then((claude) =>
+        held(credentials, anthropicKeys).then((keys) =>
           startRelay({
             targets: hosts,
             speech,
             brain,
             apiKey,
-            anthropic: anthropicUpstream(claude),
+            anthropic: anthropicUpstream(keys),
             local: (name) => served.get(name),
           })
         )
     );
     return relay;
   };
-  // Claude Code, wherever it is started, reaches Anthropic through the relay.
-  const claude = async (): Promise<Readonly<Record<string, string>>> =>
-    given === undefined
-      ? claudeAccess(await held(credentials, claudeKeys), await ownRelay())
-      : given.claude;
   // A script's links to people open where the agent's do.
   const webApp = async (): Promise<string | undefined> =>
     given === undefined ? (await addresses()).webApp : given.webApp;
@@ -459,7 +449,6 @@ export const base = (
       [variables.relayToken]: token,
       [variables.credentialNames]: (await credentials.names()).join(','),
       ...(app === undefined ? {} : { [variables.webAppUrl]: app }),
-      ...(await claude()),
     };
   };
   const macroClient = () => {
@@ -556,7 +545,6 @@ export const base = (
     wiring: {
       addresses,
       relayed,
-      claudeAccess: claude,
       effects: ledger,
     },
   });
