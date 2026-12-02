@@ -116,11 +116,18 @@ export const notes = ({
     await disk.remove(claimed);
     return note;
   };
+  /** Takes every note under `root`; if one can't be, those taken so far go back first. */
   const takeAll = async (root: string, jobId: string) => {
     const got: Note[] = [];
-    for (const noteId of await names(root, jobId)) {
-      const note = await claim(root, jobId, noteId);
-      if (note !== undefined) got.push(note);
+    try {
+      for (const noteId of await names(root, jobId)) {
+        const note = await claim(root, jobId, noteId);
+        if (note !== undefined) got.push(note);
+      }
+    } catch (error) {
+      for (const note of got)
+        await writeJson(disk, file(root, jobId, note.id, pending), note);
+      throw error;
     }
     return got.sort(oldestFirst);
   };

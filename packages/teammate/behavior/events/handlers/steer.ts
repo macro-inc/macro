@@ -37,7 +37,8 @@ export const answerOrphans = async (
   job: Job,
   { steer, work, log, trace }: Orphans
 ): Promise<void> => {
-  if ((await steer.notes.orphan(job.taskId)) === 0) return;
+  // Also any set aside before and put back when they couldn't be answered.
+  await steer.notes.orphan(job.taskId);
   const orphans = (await steer.notes.orphans(job.taskId)).filter(
     ({ kind }) => kind === 'message'
   );
