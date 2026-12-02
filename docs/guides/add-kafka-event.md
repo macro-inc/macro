@@ -146,7 +146,8 @@ handled. No SQL in it ([CS-53](../../.agents/rules/rust/architecture.md)).
   handled so one bad record cannot wedge a partition.
 - **Mark after the work, never before.** `mark_handled` stores the record's
   offset in memory; the client commits the marks every second, on revocation and
-  when the consumer is dropped. Never commit per record (see
+  when the consumer is dropped, and at once at a partition's first mark since
+  it was assigned. Never commit per record (see
   `crates/platform/events/kafka_util/AGENTS.md`); only a consumer whose replay
   starts work it can't deduplicate, such as an agent trigger, commits each record
   synchronously with `commit_handled`. Retry transient failures in process with
@@ -165,8 +166,8 @@ handled. No SQL in it ([CS-53](../../.agents/rules/rust/architecture.md)).
   its coordinator isn't answering.
   Make handlers insert-if-absent or full-state, or dedupe on `event_id`. A group
   that starts new partitions at `Latest` has no committed offset until its first
-  commit, so a member that dies before then resumes at the partition's end and
-  skips what it had received.
+  mark's commit lands, so a member that dies before then resumes at the
+  partition's end and skips what it had received.
 - **Cancellation.** Select on the shutdown future around both `recv` and the
   work; leave an interrupted event unmarked.
 - **Tracing.** Wrap decode, handling, and marking in

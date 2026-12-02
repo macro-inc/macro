@@ -41,7 +41,7 @@ use uuid::Uuid;
 
 pub use msk_iam::{MskIamClientContext, configure_sasl_iam};
 pub use statistics::ConsumerStatistics;
-use statistics::{Revoked, StatisticsContext};
+use statistics::{Revoked, StatisticsContext, Unmarked};
 
 mod msk_iam;
 pub mod progress;
@@ -377,6 +377,7 @@ fn create_consumer_from_env<T>(
                     observer,
                     offset_resets: statistics::offset_resets_counter(),
                     revoked: Revoked::default(),
+                    unmarked: Unmarked::default(),
                 })
                 .map_err(KafkaConsumerError::Plaintext)?,
         ),
@@ -389,6 +390,7 @@ fn create_consumer_from_env<T>(
                         observer,
                         offset_resets: statistics::offset_resets_counter(),
                         revoked: Revoked::default(),
+                        unmarked: Unmarked::default(),
                     })
                     .map_err(KafkaConsumerError::MskIam)?,
             )
@@ -626,6 +628,13 @@ impl<T> KafkaEventConsumer<T> {
     }
 }
 
+/// A list of `topic`'s `partition` at `next_offset`.
+fn one_position(topic: &str, partition: i32, next_offset: i64) -> KafkaResult<TopicPartitionList> {
+    let mut position = TopicPartitionList::with_capacity(1);
+    position.add_partition_offset(topic, partition, Offset::Offset(next_offset))?;
+    Ok(position)
+}
+
 /// Logs a mark the client refused, and says whether it was stored. A
 /// partition this member no longer owns is expected after a rebalance, and its
 /// new owner reads the records again.
@@ -669,7 +678,9 @@ impl<T: GroupName> KafkaEventConsumer<T> {
     /// Marks `message` handled: its partition's next offset is stored in
     /// memory, and the client commits it about a second later (not while the
     /// group rebalances or its coordinator doesn't answer), when a rebalance
-    /// revokes the partition, or when the consumer is dropped.
+    /// revokes the partition, or when the consumer is dropped. A partition's
+    /// first mark since it was assigned is committed at once
+    /// ([`Self::commit_first_mark`]).
     ///
     /// A mark covers every earlier record of its partition. Mark each
     /// partition's records in the order received, never one after a later
@@ -681,13 +692,15 @@ impl<T: GroupName> KafkaEventConsumer<T> {
     /// Returns whether the mark was stored, for a consumer that keeps its own
     /// record of what it marked.
     pub fn mark_handled(&self, message: &BorrowedMessage<'_>) -> bool {
+        let assignment = self.latest_assignment();
         let stored = either::for_both!(&self.consumer.0, consumer => consumer.store_offset_from_message(message));
-        log_unmarked(
-            stored,
-            message.topic(),
-            message.partition(),
-            message.offset() + 1,
-        )
+        let (topic, partition, next_offset) =
+            (message.topic(), message.partition(), message.offset() + 1);
+        let marked = log_unmarked(stored, topic, partition, next_offset);
+        if marked {
+            self.commit_first_mark(topic, partition, next_offset, assignment);
+        }
+        marked
     }
 
     /// Marks every record of `topic`'s `partition` before `next_offset`
@@ -700,17 +713,60 @@ impl<T: GroupName> KafkaEventConsumer<T> {
         // `store_offsets` stores the next offset as given, so offset 0 (nothing
         // handled yet on a new partition) can be marked too; `store_offset`
         // takes the last handled one and can't.
-        let mut position = TopicPartitionList::with_capacity(1);
-        if let Err(error) =
-            position.add_partition_offset(topic, partition, Offset::Offset(next_offset))
-        {
-            return log_unmarked(Err(error), topic, partition, next_offset);
+        let assignment = self.latest_assignment();
+        let stored = one_position(topic, partition, next_offset).and_then(|position| {
+            either::for_both!(
+                &self.consumer.0,
+                consumer => consumer.store_offsets(&position)
+            )
+        });
+        let marked = log_unmarked(stored, topic, partition, next_offset);
+        if marked {
+            self.commit_first_mark(topic, partition, next_offset, assignment);
         }
-        let stored = either::for_both!(
+        marked
+    }
+
+    /// The latest assignment, read before storing a mark, so a mark stored
+    /// before a partition's assignment is not taken for its first.
+    fn latest_assignment(&self) -> u64 {
+        either::for_both!(&self.consumer.0, consumer => consumer.context().unmarked.latest())
+    }
+
+    /// When this is a partition's first mark since it was assigned, commits
+    /// the client's marks at once, as the timer would, without waiting for
+    /// the broker. On a partition the group has no committed offset for, a
+    /// member killed before the timer's first commit would leave none, and a
+    /// `Latest` group would resume at the newest record, skipping what this
+    /// member hadn't reached; now only a kill before this commit lands does,
+    /// as when each record was committed. It commits what the client holds,
+    /// never an offset given here: a revocation forgets a lost partition's
+    /// marks, so a mark from before a loss can't be committed. Like the
+    /// timer's, a commit the coordinator asks to retry can land after a later
+    /// one and move the group back, so its records are read again; this adds
+    /// one such commit per partition per assignment. The context logs a
+    /// commit the broker refuses, and the timer commits the marks later.
+    fn commit_first_mark(&self, topic: &str, partition: i32, next_offset: i64, assignment: u64) {
+        let first = either::for_both!(
             &self.consumer.0,
-            consumer => consumer.store_offsets(&position)
+            consumer => consumer.context().unmarked.first_mark(topic, partition, assignment)
         );
-        log_unmarked(stored, topic, partition, next_offset)
+        if !first {
+            return;
+        }
+        let committed = either::for_both!(
+            &self.consumer.0,
+            consumer => consumer.commit_consumer_state(CommitMode::Async)
+        );
+        if let Err(error) = committed {
+            tracing::warn!(
+                error = ?error,
+                topic,
+                partition,
+                next_offset,
+                "could not commit a Kafka partition's first mark"
+            );
+        }
     }
 
     /// Commits `message` handled now, waiting for the broker to accept it.

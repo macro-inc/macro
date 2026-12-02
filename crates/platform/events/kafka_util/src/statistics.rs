@@ -1,9 +1,9 @@
 //! Opt-in statistics delivery without changing assignment or commit behavior,
-//! the logging of commits the broker refused, and the partitions a member
-//! lost.
+//! the logging of commits the broker refused, the partitions a member lost,
+//! and the partitions it hasn't marked since they were assigned.
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex, PoisonError},
 };
 
@@ -36,6 +36,7 @@ pub(crate) struct StatisticsContext<C> {
     pub(crate) observer: Option<ConsumerStatistics>,
     pub(crate) offset_resets: Counter<u64>,
     pub(crate) revoked: Revoked,
+    pub(crate) unmarked: Unmarked,
 }
 
 /// The partitions a member lost since the application last asked, bounded by
@@ -55,6 +56,82 @@ impl Revoked {
     pub(crate) fn take(&self) -> Vec<(String, i32)> {
         let mut revoked = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         revoked.drain().collect()
+    }
+}
+
+/// The partitions assigned to a member that it hasn't marked since, by topic,
+/// with the assignment that gave each, so their first mark can be committed
+/// at once.
+#[derive(Default)]
+pub(crate) struct Unmarked(Mutex<Assignments>);
+
+#[derive(Default)]
+struct Assignments {
+    /// Counts the assignments so far.
+    latest: u64,
+    unmarked: HashMap<String, HashMap<i32, u64>>,
+}
+
+impl Unmarked {
+    fn assign(&self, partitions: &TopicPartitionList) {
+        let mut assignments = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        assignments.latest += 1;
+        let latest = assignments.latest;
+        for partition in partitions.elements() {
+            assignments
+                .unmarked
+                .entry(partition.topic().to_owned())
+                .or_default()
+                .insert(partition.partition(), latest);
+        }
+    }
+
+    fn revoke(&self, partitions: &TopicPartitionList) {
+        let mut assignments = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        for partition in partitions.elements() {
+            if let Some(topic) = assignments.unmarked.get_mut(partition.topic()) {
+                topic.remove(&partition.partition());
+            }
+        }
+        assignments
+            .unmarked
+            .retain(|_, partitions| !partitions.is_empty());
+    }
+
+    fn clear(&self) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .unmarked
+            .clear();
+    }
+
+    /// The latest assignment, read before a mark is stored and passed to
+    /// [`Self::first_mark`].
+    pub(crate) fn latest(&self) -> u64 {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).latest
+    }
+
+    /// Whether `topic`'s `partition` was not marked since it was assigned,
+    /// counting this mark from now on. A mark stored before the partition's
+    /// assignment (`marked_during` older than it), by a task still holding a
+    /// record from before a loss, is not its first.
+    pub(crate) fn first_mark(&self, topic: &str, partition: i32, marked_during: u64) -> bool {
+        let mut assignments = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(partitions) = assignments.unmarked.get_mut(topic) else {
+            return false;
+        };
+        if partitions
+            .get(&partition)
+            .is_none_or(|assigned| *assigned > marked_during)
+        {
+            return false;
+        }
+        partitions.remove(&partition);
+        if partitions.is_empty() {
+            assignments.unmarked.remove(topic);
+        }
+        true
     }
 }
 
@@ -187,16 +264,21 @@ pub(crate) fn commit_failure(
 // Both supported inner contexts use the default rebalance callbacks, so
 // recording revocations here replaces nothing of theirs.
 impl<C: ConsumerContext> ConsumerContext for StatisticsContext<C> {
-    /// Records the partitions a rebalance takes away; an error rebalance
-    /// unassigns them all. The client forgets their marks.
+    /// Records the partitions a rebalance assigns, not marked yet, and those
+    /// it takes away; an error rebalance unassigns them all. The client
+    /// forgets their marks.
     fn pre_rebalance(&self, consumer: &BaseConsumer<Self>, rebalance: &Rebalance<'_>) {
         match rebalance {
-            Rebalance::Assign(_) => {}
-            Rebalance::Revoke(partitions) => self.revoked.insert(partitions),
+            Rebalance::Assign(partitions) => self.unmarked.assign(partitions),
+            Rebalance::Revoke(partitions) => {
+                self.revoked.insert(partitions);
+                self.unmarked.revoke(partitions);
+            }
             Rebalance::Error(_) => {
                 if let Ok(assignment) = consumer.assignment() {
                     self.revoked.insert(&assignment);
                 }
+                self.unmarked.clear();
             }
         }
     }
