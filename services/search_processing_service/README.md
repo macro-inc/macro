@@ -294,6 +294,14 @@ its start. Run the window soon after the outage, one type at a time, and watch
 the read replica. A cleared property deletes its row, so no window finds it: those
 entities keep the old value in search until their next full index.
 
+Task Status projections carry the stored option category in the documents
+index's nested `properties.status_category` keyword. Initial indexing,
+property updates, and property backfills use the same authoritative decoder;
+unknown or malformed selections and non-task properties leave the category
+absent. Apply the additive index mapping before these writes. Full-text
+category-filter activation waits for the verified backfill and old-indexer
+drain; A/B retain the existing exact-option search contract.
+
 ### Search event queue workers
 
 While a worker processes a message it hides it again every 30 seconds for another 2 minutes, so work that outlasts the queue's 2-minute visibility timeout is not delivered a second time beside it; a message still running after the five-minute processing limit is abandoned and returns when its last extension lapses. On a stop (SIGTERM, as on a deploy or scale-in) the workers take no more messages, hand back at once, together, any they receive as the stop arrives, give the messages they are processing 5 seconds to finish, and then hand those back too, so another task picks them up without waiting out the visibility timeout. A receive still unanswered 4 seconds after the stop is given up on, and what it brings returns after the visibility timeout. Each visibility change gets 3 seconds, and a stalled heartbeat holds up neither the work nor the stop. The task is killed 10 seconds after SIGTERM (`stopTimeout`), and the workers drain beside the Kafka consumer within that.

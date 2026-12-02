@@ -779,6 +779,8 @@ pub struct IndexedEntityProperty {
     pub number_value: Option<f64>,
     /// Date value as epoch milliseconds (range + sort).
     pub date_value: Option<i64>,
+    /// The stored category of a task's single selected Status option, if known.
+    pub status_category: Option<String>,
 }
 
 impl IndexedEntityProperty {
@@ -793,6 +795,7 @@ impl IndexedEntityProperty {
 fn flatten_property_for_index(
     property_definition_id: Uuid,
     values: Option<serde_json::Value>,
+    status_category: Option<String>,
 ) -> Option<IndexedEntityProperty> {
     let value = values?;
     if value.is_null() {
@@ -811,6 +814,7 @@ fn flatten_property_for_index(
     };
     let mut property = IndexedEntityProperty {
         definition_id: property_definition_id.to_string(),
+        status_category,
         ..Default::default()
     };
     match parsed {
@@ -849,7 +853,11 @@ pub async fn get_entity_properties_for_index(
         r#"
         SELECT
             property_definition_id,
-            values as "values: serde_json::Value"
+            values as "values: serde_json::Value",
+            CASE WHEN entity_type = 'TASK'
+                AND property_definition_id = '00000001-0000-0000-0000-000000000002'::uuid
+                THEN task_status_category_from_value(values)
+            END AS status_category
         FROM entity_properties
         WHERE entity_id = $1
           AND entity_type = $2
@@ -862,7 +870,9 @@ pub async fn get_entity_properties_for_index(
 
     Ok(rows
         .into_iter()
-        .filter_map(|row| flatten_property_for_index(row.property_definition_id, row.values))
+        .filter_map(|row| {
+            flatten_property_for_index(row.property_definition_id, row.values, row.status_category)
+        })
         .collect())
 }
 
@@ -962,7 +972,11 @@ pub async fn get_entity_properties_for_index_batch(
         SELECT
             entity_id,
             property_definition_id,
-            values as "values: serde_json::Value"
+            values as "values: serde_json::Value",
+            CASE WHEN entity_type = 'TASK'
+                AND property_definition_id = '00000001-0000-0000-0000-000000000002'::uuid
+                THEN task_status_category_from_value(values)
+            END AS status_category
         FROM entity_properties
         WHERE entity_id = ANY($1)
           AND entity_type = $2
@@ -975,7 +989,8 @@ pub async fn get_entity_properties_for_index_batch(
 
     let mut result: HashMap<String, Vec<IndexedEntityProperty>> = HashMap::new();
     for row in rows {
-        let Some(property) = flatten_property_for_index(row.property_definition_id, row.values)
+        let Some(property) =
+            flatten_property_for_index(row.property_definition_id, row.values, row.status_category)
         else {
             continue;
         };

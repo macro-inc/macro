@@ -159,6 +159,8 @@ OpenSearch, and exposes backfill HTTP routes for each.
   that read the link just before the release and lands after it leaves the
   parent true until its next full index.
 
+- Preserve authoritative task Status categories across initial, update, and backfill indexing; leave unknown or non-task categories absent, and require the mapping plus verified backfill before activating category search.
+
 ## Related
 
 - Docs: this directory's `README.md` · Rules: `.agents/rules/rust/architecture.md`

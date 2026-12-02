@@ -134,3 +134,57 @@ async fn an_email_thread_property_change_never_updates_by_query(pool: sqlx::PgPo
     assert_eq!(update, PropertyRefresh::NotIndexed);
     assert!(requests.lock().unwrap().is_empty());
 }
+
+#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+async fn custom_task_completion_is_indexed_on_property_update(pool: sqlx::PgPool) {
+    let task_id = "01980000-0000-7000-8000-00000000ca2e";
+    let status_id = uuid::Uuid::from_u128(0x99);
+    let status_property = uuid::Uuid::from_u128(0x00000001_0000_0000_0000_000000000002);
+    sqlx::query("INSERT INTO property_options (id, property_definition_id, string_value, task_status_category) VALUES ($1, $2, 'Done', 'completed')")
+        .bind(status_id).bind(status_property).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values) VALUES (gen_random_uuid(), $1, 'TASK', $2, jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array($3::text)))")
+        .bind(task_id).bind(status_property).bind(status_id).execute(&pool).await.unwrap();
+    let (opensearch, requests) = fake_opensearch().await;
+    let email_indexer = email_indexer(&pool, &opensearch);
+    process_entity_property_update(
+        &opensearch,
+        &email_indexer,
+        &pool,
+        task_id,
+        EntityType::Task,
+        LeasePool::Live,
+        &ThreadResume::default(),
+    )
+    .await
+    .unwrap();
+    let body: serde_json::Value = serde_json::from_str(&requests.lock().unwrap()[0].1).unwrap();
+    assert_eq!(
+        body["doc"]["properties"][0]["values"],
+        serde_json::json!([status_id.to_string()])
+    );
+    assert_eq!(body["doc"]["properties"][0]["status_category"], "completed");
+    let batch =
+        properties::outbound::entity_properties_get_query::get_entity_properties_for_index_batch(
+            &pool,
+            &[task_id.to_string()],
+            EntityType::Task,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        batch[task_id][0].status_category.as_deref(),
+        Some("completed")
+    );
+    sqlx::query("UPDATE entity_properties SET values = jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array($1::text)) WHERE entity_id = $2")
+        .bind(uuid::Uuid::nil()).bind(task_id).execute(&pool).await.unwrap();
+    let unknown =
+        properties::outbound::entity_properties_get_query::get_entity_properties_for_index(
+            &pool,
+            task_id,
+            EntityType::Task,
+        )
+        .await
+        .unwrap();
+    assert_eq!(unknown[0].status_category, None);
+    assert_eq!(unknown[0].values, vec![uuid::Uuid::nil().to_string()]);
+}
