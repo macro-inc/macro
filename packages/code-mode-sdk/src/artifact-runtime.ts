@@ -336,12 +336,20 @@ export function installArtifactRuntime(win: RuntimeWindow) {
           applyTokens(data.tokens);
         }
         return;
+      // Sent again whenever any of its parts changes, so each listener
+      // hears only the part that did.
       case 'macro:init':
-        if (isRecord(data.viewer)) {
+        if (
+          isRecord(data.viewer) &&
+          JSON.stringify(data.viewer) !== JSON.stringify(viewer)
+        ) {
           viewer = Object.freeze({ ...(data.viewer as Viewer) });
           for (const listener of viewerListeners) listener(viewer);
         }
-        if (isRecord(data.props)) {
+        if (
+          isRecord(data.props) &&
+          JSON.stringify(data.props) !== JSON.stringify(props)
+        ) {
           props = Object.freeze({ ...data.props });
           for (const listener of propsListeners) listener(props);
         }
