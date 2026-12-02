@@ -372,12 +372,22 @@ export function closestName(
  */
 export type SearchWait = 'left-out' | 'sender' | 'unfinished';
 
-/** Why `text`, which the Search view leaves unsent, waits. */
+/**
+ * Why `text`, which the Search view leaves unsent, waits. A tag or channel
+ * `lookup` knows by a name of several words reads whole, as the search reads
+ * it, so the rest of its name is no word to search for.
+ */
 export function searchWaitReason(
   text: string,
-  bindings: readonly SearchOperatorBinding[]
+  bindings: readonly SearchOperatorBinding[],
+  lookup?: SearchOperatorLookup
 ): SearchWait {
-  const parts = searchQueryParts(text, bindings);
+  const parts = searchQueryParts(
+    text,
+    bindings,
+    undefined,
+    lookup ? searchOperatorKnownNames(lookup) : undefined
+  );
   if (parts.waitsForWord) return 'left-out';
   if (parts.read.groups.some((group) => group.name === 'from')) return 'sender';
   return 'unfinished';

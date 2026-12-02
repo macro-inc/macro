@@ -1,6 +1,7 @@
 /**
  * The one committer: everything the library writes to the agent's
- * repository (job digests now, sessions later) reaches `main` through it,
+ * repository (jobs, digests, each area's records: `libraryPaths`, and only
+ * those; never the agent's own changes) reaches `main` through it,
  * in batches, so the history reads as a work log and pushes stay well
  * inside agent_git's per-repo budget. It asks for a commit with `soon`, and
  * the commit itself is the heartbeat's (`commit` in `commit.ts`), under the

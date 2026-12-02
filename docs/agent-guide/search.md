@@ -235,7 +235,18 @@ opened at a location goes to the router with `allowDuplicate`, so when a split
 already shows it (`findOpenView`) the row opens it without the hit and that
 split is reused where it is; other opens hand the hit to the split holding the
 result through the router's claim. Shift and a clicked hit keep their
-location, and Enter passes an email's one hit as before. Email rows keep their
+location, and Enter passes an email's one hit as before. Shift-click and
+Shift+Enter open a result beside the list, except when another split already
+shows it: `openEntity` asks `paneShowing` (the split holding the result's
+claim, outside the list's own, so a hosted detail and a preview inside a split
+count too, which `findOpenView` can't tell from a host view) and then opens it
+from the list's pane without `allowDuplicate`, so the router's claim yields to
+that split as a plain click does: it keeps its route, takes the hit and comes
+up, and with `focusShownPane` `openThroughRouter` gives it the keyboard on an
+`activated` outcome, as `bringForward` does (other router opens that bring up
+a pane leave the keyboard where it was). The split the open starts from (the list's, or the
+active one for Command-K) doesn't count, so Home's preview still opens beside,
+and stacked panes on touch keep opening a new pane. Email rows keep their
 own rule, and channel messages and threads keep their own message target. Of
 the kinds Drive files (chats, folders, databases, forms, and documents other
 than tasks; `FILED_TYPES`), a result at
@@ -284,8 +295,11 @@ pills name every sender or tag the same way, joined as the search reads them
 (You or ana@…; a and b without an `OR`), and tapping one that names several
 keeps them and writes `OR from:` or `OR tag:` after them at the end, so the
 next one is an alternative. Each starter row reads and updates its own Search history entry, including
-while another entry is in front. Name results follow `type:` alone; any other
-operator, Mail's among them, lists full text, which sends operators beside a
+while another entry is in front. Name results follow `type:` alone, listing
+that type only as the Search view does (`type:doc` leaves out the folders,
+databases and forms the Documents category lists, `searchIndexLeavesOut` in
+`command/category-search-filters.ts`, and says Loading while only such rows
+have loaded); any other operator, Mail's among them, lists full text, which sends operators beside a
 word to the search service and lists operators alone through the feed. Typed
 operators don't count toward the length that turns a search into a composer
 draft. Commands and creation shortcuts are excluded. Empty queries show recent

@@ -424,6 +424,7 @@ export function HomeList(props: HomeListProps) {
       row.kind === 'entity' && row.entity.id === entityId ? [row.id] : []
     );
 
+  const restoreListFocus = () => listRoot()?.focus();
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => (row.kind === 'entity' ? row.entity : undefined),
@@ -453,6 +454,7 @@ export function HomeList(props: HomeListProps) {
       listRoot()?.focus();
     },
     openEntity: openRow.openEntity,
+    restoreFocus: restoreListFocus,
   });
 
   const listInteractions = useListInteractions({
@@ -516,7 +518,7 @@ export function HomeList(props: HomeListProps) {
     list: actionState,
     selectedEntities,
     focusedEntity,
-    restoreFocus: () => listRoot()?.focus(),
+    restoreFocus: restoreListFocus,
     viewContext: entityActionViewContext,
     splitHandle: panel.handle,
     createActionNavigationHandler,

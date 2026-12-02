@@ -4,7 +4,7 @@
 
 `@macro-inc/teammate`: everything an agent teammate does, as one versioned
 package (`version` in `package.json`, semver). Its capabilities, their prompts,
-the charter, the composer, the guards and the Claude brain. An agent's own
+the charter, the composer, the guards and the brain (Pi, `behavior/agent/pi/`). An agent's own
 repository (rendered from `../starter-agent`) is who it is: `agent.json`,
 `AGENT.md` (standing instructions), `config/`, its own `capabilities/`
 (loaded by `behavior/context/own.ts`), its memory, and the `teammate`
@@ -29,8 +29,13 @@ version it was made for. The repository's `cli.ts` imports this package's.
 
 Prompt prose is a `.md` file beside the code that fills it in (`fill` from
 `behavior/prompt/fill.ts`: `{{name}}` placeholders; a missing or unused value
-throws). The charter is `behavior/prompt/charter.ts`: product sections around
-the repository's `AGENT.md`. Change wording in the file, never in a TypeScript
+throws). The charter is `behavior/prompt/charter.ts`, in layers:
+`charter({ principles, standing })` gives the packaged base under "From Macro,
+who made you" (ending with `charter/base-wins.md`), then the repository's
+`PRINCIPLES.md`, then its `AGENT.md` under "From your owner".
+`charter/mention-tags.md` is a copy of `crates/prompt/src/mention_tags.md`,
+since the runtime ships this package alone; `prompt/test/mention-tags.test.ts`
+holds them equal, so change both together. Change wording in the file, never in a TypeScript
 string; `behavior/prompt/test/prompts.test.ts` snapshots every prompt, so a
 wording change is reviewed as its snapshot diff (`bun test --update-snapshots`).
 
@@ -62,5 +67,17 @@ in `packages/sdk`:
 - Raise `version` once per release, not per change: it is in the root
   `bun.lock`, so a bump also refreshes `nix-support/node_modules-hashes.json`.
   Raise `muppetApi` only after muppet's `apiLevel`.
+- A change to files every existing brain has (`AGENT.md` wording, a config
+  key, a state layout) is a brain migration in `.migrations/<NN>/` plus the
+  same change in `../starter-agent`, not code here: see
+  `docs/design/brain-migrations.md` and `.migrations/README.md`.
+- The brain is Pi, in this process: `behavior/agent/pi/` (the adapter),
+  `behavior/context/pi.ts` (runtime and sessions; nothing discovered, only the packaged skills, `behavior/agent/skills.ts`),
+  `behavior/context/tool-host/` (`bash`/`read`/`write`/`edit` in a sandboxed
+  child) and `behavior/context/sessions.ts` (the live session files, one
+  writer each). `agent.json`'s `model` is `<provider>/<model>`, and its
+  `thinking` (Pi's reasoning level for a wake) is `low` unless set. A call's
+  brain and the side questions still run Claude Code. `offline.test.ts` needs
+  `unshare` and `strace` and is skipped without them.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.

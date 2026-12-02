@@ -1,7 +1,7 @@
 /**
  * The charter every wake and call is given, in layers. First the packaged
- * base (L0): the product's rules, ending with a fixed line that they win
- * any conflict. Then the repository's layer (L1), which shapes how the
+ * base (L0), headed "From Macro, who made you": the product's rules, ending
+ * with a fixed line that they win any conflict. Then the repository's layer (L1), which shapes how the
  * teammate works inside those rules: its guiding principles
  * (`PRINCIPLES.md`), then its owner's standing instructions (`AGENT.md`).
  */
@@ -54,6 +54,9 @@ const before = [
   baseWins,
 ].map((section) => fill(section));
 
+/** Where the owner's layer starts, as the base's own heading names Macro's. */
+const fromOwner = '# From your owner';
+
 /** Text from the repository, taken as written: it is never filled in. */
 const asWritten = (text: string): readonly string[] => {
   const written = text.replace(/\n$/, '');
@@ -71,4 +74,8 @@ export const charter = ({
   readonly principles: string;
   readonly standing: string;
 }): string =>
-  [...before, ...asWritten(principles), ...asWritten(standing)].join('\n\n');
+  [
+    ...before,
+    ...asWritten(principles),
+    ...asWritten(standing).map((text) => `${fromOwner}\n\n${text}`),
+  ].join('\n\n');

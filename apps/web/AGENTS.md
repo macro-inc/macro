@@ -285,8 +285,10 @@ still being typed holds it,
 typing in place, an edited **Search for** submitting
 at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow, and
 a result whose matches come back on two pages keeping one row with all of
-them, and a short Command K keeping each highlighted **Search for** suggestion
-in view; `GLOBAL_SEARCH_SCREENSHOT_DIR` saves those cases' screenshots) has a
+them, a short Command K keeping each highlighted **Search for** suggestion
+in view, and Cmd+K listing the search service's names while the cache doesn't
+answer, with the fixture's `stalled-cache`; `GLOBAL_SEARCH_SCREENSHOT_DIR`
+saves those cases' screenshots) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
 Phone Search's starter pills (the Type and From pills naming every value
@@ -665,14 +667,16 @@ Event details placement has a backend-free browser regression: the desktop
 popover stays beside its event when join requests arrive after it opens, and
 slides into a short window; the phone drawer shows late requests. The same
 suite covers the Add guests and Forward invitation editors (the real
-`EventGuests` over a stand-in contact picker) on desktop and phone, and long
-guest addresses wrapping in both: `just test-calendar-details-browser`. CI runs
+`EventGuests` over a stand-in contact picker) on desktop and phone, long
+guest addresses wrapping in both, and, over a selectable week (`?grid`), a
+click on empty time closing an open editor, then the details, before the next
+click creates an event: `just test-calendar-details-browser`. CI runs
 it when calendar details or `src/lib/queries/calendar` change. The same command
 runs the desktop header's case (`calendar-view/browser-test/header`, its own Vite
 server): the whole month and year on one row in 1100–1920px windows, a header
 that never moves while paging months, and a loading skeleton that wraps where the
-header does. Its fixture
-aliases those query modules to `preview-adapters.tsx`, so a module export or
+header does in every view. The details fixture
+aliases the `src/lib/queries/calendar` modules to `preview-adapters.tsx`, so a module export or
 callback argument the adapters lack leaves every page blank; mirror it there.
 Keep the popover's `flip` limited to `left-start`: an end fallback re-places it
 above the event whenever a late section changes its height. Keep the guest
@@ -700,6 +704,10 @@ with the real New menu (its trigger stubbed) and color picker, which are
 non-modal and fail without their guard, plus the month picker and a modal
 menu like Booking links:
 `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts menus.browser.e2e.ts`.
+The composer suite (`composer.browser.e2e.ts`, `?grid` puts the week beside
+the composer) checks the same for its date picker, start time list, time zone
+list and guest picker: the click closes the picker and leaves the draft's
+title, dates and times alone.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
@@ -1478,8 +1486,8 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Use bounded contact windows and separate exact selection lookup; copy primitive inputs/cursors out of reactive query data and keep history at `gcTime: 0`. Pass resolved `UserIcon.name` to avoid redundant shared-name lookups. `/app/debug/data`, Calendar search, Drive creators and CRM Notes creators exercise this on desktop/phone: `bunx playwright test --config src/lib/core/internal/browser-test/playwright.config.ts`. DM-ranked pickers still need before-limit ranking/exclusions.
 - Recipient sources (`queries/contacts/recipient-window.ts`) keep their still-matching rows while the next read is pending, only rows read in the current cache generation (`readNow`). `RecipientSelector` reads each option's text, address and key when its sources change (`core/component/recipient-search.ts`), not on every ranking pass: groups can number in the thousands. The filter that hides automated addresses outside the contact window reads the typed text, so while the options include one it reads them again on each key.
 - A tab without a usable local cache lists server contact pages, which the server does not rank. On the first page of a typed search `readServerWindow` (`queries/contacts/directory.ts`) also reads who the text names: the server's named people (`readServerNames`: with `enable-named-contact-search` the whole directory's exact and word-start matches, ranked by list group then exact names, from `GraphqlUser.contactsNamedBy`; without it the exact matches of a scan that stops after 2,000 contacts, which a server older than the field still answers), plus the team roster or a whole typed address looked up by ID, and it classifies them and the page's own rows with the local ranking's exact and word-prefix rules (`namedBy`). One of those extra reads failing never fails the page, and one still unanswered two seconds in never holds it once its own rows have landed (`NAMED_READ_BUDGET_MS`): it lists without the people that read would have added, and still ranks everyone it has. `createContactDirectoryList` orders that page: direct-message partners, then teammates, then everyone else, exact before word-start matches, with the looser matches after them in the same groups; later pages are never reordered. Give every people list `teammates` (`useTeammateIds` in `queries/team/roster`, which observes the roster the app shell keeps loaded and never fetches it), and `directMessages` where the surface has them.
-- Cmd+K and mobile name search show **Searching…** under the listed rows (`isSearchingEntities`, through `createSteadyFlag`) while the cache has not answered the typed query, since contacts, sessions and commands list first; only a slow search says so. A replay of an answered window is not a pending search, and `isLoadingEntities` still means an empty list is loading. A search refused while the cache changes owner (`owner-handoff-blocked`) stays pending and `createProjectedList` replays it when `onCacheGenerationChanged` reports the replacement engine; nothing else would until the next cache write.
-- Cmd+K and mobile name search take task projects from the Quick Access `initiative` bucket (typed All queries and the Projects category), searched from the GraphQL cache like other entities. Don't give them a per-query server search: its rows drop out while each new query loads, so projects flash as you type.
+- Cmd+K and mobile name search show **Searching…** under the listed rows (`isSearchingEntities`, through `createSteadyFlag`) while the cache has not answered the typed query, since contacts, sessions and commands list first; only a slow search says so. Once the cache is late (`CACHE_SEARCH_BUDGET_MS`) or has failed, the notice ends when the search service has answered (`useCommandServiceSearch`). A replay of an answered window is not a pending search, and `isLoadingEntities` still means an empty list is loading. A search refused while the cache changes owner (`owner-handoff-blocked`) stays pending and `createProjectedList` replays it when `onCacheGenerationChanged` reports the replacement engine; nothing else would until the next cache write.
+- Cmd+K and mobile name search take task projects from the Quick Access `initiative` bucket (typed All queries and the Projects category), searched from the GraphQL cache like other entities. Don't give them their own per-query server search: its rows drop out while each new query loads, so projects flash as you type. Only a cache that is late or failing brings in `useCommandServiceSearch` (projects among its names), which keeps the previous answer's rows that still match the text while the next one loads.
 - Merge the channel directory's joined channels (`useChannelDirectory`) into Quick Access even with the GraphQL cache enabled; preserve newer viewed timestamps and apply the channel boost before the extra DM boost in shared command/mobile name ranking.
 - Compare every channel field when deciding whether a Quick Access channel item changed (`showsQuickAccessChannel`; its test fails on a field it does not compare); record complete, cached-recent, and merged channel counts plus the last index-build duration on cache-search traces.
 - Virtualize mobile name results like desktop Command Menu; local Quick Access sources are unbounded, and mounting them all stalls iOS keyboard focus during layout. Load additional search pages near the scroll end instead of reserving a paging bar.

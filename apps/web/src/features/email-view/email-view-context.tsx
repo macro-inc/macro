@@ -245,6 +245,8 @@ export type EmailViewContext = {
       keepActive?: boolean;
     }
   ) => boolean;
+  /** Whether another split already shows the thread, so it can't open here. */
+  threadShownElsewhere: (threadId: string) => boolean;
   /**
    * The thread the list last opened (a row, the cursor beside the reading
    * pane, or the reader's next and previous), a new value each time; links,
@@ -1080,6 +1082,8 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     selectedThread,
     composing,
     openThread,
+    threadShownElsewhere: (threadId: string) =>
+      selectPreview.shownElsewhere({ type: 'email', id: threadId }),
     openedFromList,
     recordListOpen,
     closeThread,

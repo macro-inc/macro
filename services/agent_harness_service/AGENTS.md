@@ -165,6 +165,18 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   run, kept as `unknown` with the sent kind (letters, digits, `_`, at most
   64) as its evidence; another agent's run changes nothing. `track` delivers `ai_usage` tracking
   observations (begin + finalize, three tries) under the run id.
+- `src/teammates.rs` + `src/teammates/`: agent teammates' wakes
+  (`crates/teammate_billing`) and their work log (`crates/teammate_work_log`).
+  The Anthropic gateway stamps each `/brain/anthropic` message on the wake its
+  `x-macro-agent-session-id` names (`wakes.rs` `named_wake`, at its start and
+  its answer's end, the end on `brain_tasks`); a message naming none is on no
+  wake, and a header naming no wake is a 400. The runtime calls `POST
+  /brain/teammate/wakes/{id}/finish` and `/brain/teammate/work-log` with its
+  key (`work_log.rs`; a row's `detail` must be its kind's). People on the
+  team read `GET /teammates/{agent}/work-log`. Teams and roles come from
+  their owners (`teams.rs`: `team_agents`, entity access), never raw SQL
+  here. One worker on `computer_tasks` (`take_overs.rs`), every minute, logs
+  take-overs of agents' computers from the screen audit.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
   teammates' `captcha` MCP. Same brain key, `enable-agent-teammates` check and

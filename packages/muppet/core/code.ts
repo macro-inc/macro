@@ -102,6 +102,14 @@ export type CodeMode = {
 
 const noMain = 'the script must export `async function main({ context, log })`';
 
+/** A script that didn't type-check, and so never ran. */
+export const typeErrors = (errors: string, logs = ''): Executed => ({
+  kind: 'failed',
+  error: `the script doesn't type-check, so it wasn't run:\n${errors}`,
+  logs,
+  reason: 'type_errors',
+});
+
 /**
  * Runs scripts in this process, against the same context the handlers use.
  * A script that never returns is never stopped.
@@ -133,13 +141,7 @@ export const execute =
       };
     }
     try {
-      if (loaded.kind === 'rejected')
-        return {
-          kind: 'failed',
-          error: `the script doesn't type-check, so it wasn't run:\n${loaded.errors}`,
-          logs: logs(),
-          reason: 'type_errors',
-        };
+      if (loaded.kind === 'rejected') return typeErrors(loaded.errors, logs());
       const { module } = loaded;
       if (
         typeof module !== 'object' ||

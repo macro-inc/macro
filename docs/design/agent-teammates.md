@@ -36,8 +36,15 @@ create/ensure/delete, holds a per-repo Postgres advisory lock (a session of
 its own, released when it closes), so two replicas never write one repo at
 once. git lockfiles on EFS stay as a second guard.
 
-The agent commits after every wake, pulls with `--rebase`, and pushes `main`.
-A rebase conflict aborts, keeps the local commits and tells the owner once.
+The agent commits its own changes itself, often, with Conventional Commit
+messages (the `git` capability's `commit` and `push`, under the repository's
+git lock). The library commits only what it writes (jobs, digests, each
+area's records under `state/`, and `.migrations/`, the brain migrations it staged or answered, an adapted `main.ts` with them; never the agent's other notes or code), in paced
+batches. Syncing `main` fetches, replays local commits onto the remote's in a
+worktree of its own and moves the live checkout with `reset --keep`, so the
+agent's uncommitted work stays put. A replay that conflicts, or an owner's
+change to a file the agent hasn't committed, keeps the local commits and
+tells the owner once. Nothing is ever force-pushed or stashed.
 `state/memory/` and `state/private/` are committed; `state/run/` is volatile
 and ignored, and `state/log/` stays on the computer (traces keep the record).
 Team admins and owners can read the repo with their Macro credential.
@@ -133,12 +140,20 @@ child per step, in the computer's setup trace when the image passes
 `MACRO_SETUP_TRACEPARENT`; wakes stay traces of their own. A wake is an
 `agent.wake` span (event, wake id, outcome, cost, turns); each script is an
 `agent.capability_script` span whose context reaches the script's process.
-There, `agent.capability_script.exec` (outcome, and on failure why:
-`type_errors`, `no_main`, `load_failed` or `threw`) has a child for
-building the context (`agent.capability_script.context`) and one for the
-script's type check (`agent.capability_script.check`: passed or type
-errors, and how many), whose `agent.script_checker.build` child is the
-cold start every script pays before its first call.
+Its first child is the script's type check (`agent.capability_script.check`:
+passed or type errors, and how many), done in the agent's process by a
+checker on a thread of its own, built and warmed after the start
+(`agent.script_checker.build` and `.warm`), so a check costs only the
+script. A script with type errors never starts a process. One that passes
+runs in the script's process unchecked, if its text hashes to what was
+checked (`MUPPET_SCRIPT_CHECKED`); otherwise that process checks it, cold,
+as it does when the agent's check fails or takes over a minute (that
+checker is then stopped, and the next check makes another). The check and
+the run share the script's timeout.
+There, `agent.capability_script.exec` (outcome, whether it was checked
+before, and on failure why: `type_errors`, `no_main`, `load_failed` or
+`threw`) has a child for building the context
+(`agent.capability_script.context`).
 A message the screen queues keeps the screen span's `traceparent`, and its
 reply run is a `chat.turn` span in that trace (last message and channel
 ids, DM or thread, messages, how long they waited, `posted` or
@@ -163,8 +178,13 @@ authentication service beside the intake (`dev`, `prod`, `local`).
 Each message the listener screens is a `chat.screen` span (message and
 channel ids, verdict and its reason category (`own`, `bot`, `no_sender`,
 `dm`, `mention`, `screen`, `screen_failed`), and each probability by
-question, never the text), and each drop of the events
-stream a `chat.events.reconnect` span from the drop until the stream reopens
+question, never the text). A message from the live events stream carries
+a `traceparent` in the trace of the request that posted it (the stream sends
+one only to agent teammates, from a `webhook.stream.deliver` span), so its
+`chat.screen` joins the sender's trace and one trace runs from the send to the
+reply; one caught up from history, or whose trace isn't sampled, starts its
+own. Each drop of the events
+stream is a `chat.events.reconnect` span from the drop until the stream reopens
 (at most a minute, `chat.events.reopened` false if it is still down), with the
 process's running count.
 The agent's account appears only as a hash.

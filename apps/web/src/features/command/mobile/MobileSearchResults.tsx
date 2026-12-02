@@ -1,4 +1,5 @@
 import { useCrmContactDiscovery } from '@app/features/crm/record-adapter';
+import { EMAIL_TAB_LABELS } from '@app/features/email-view/constants';
 import {
   type SearchOperatorLookup,
   searchOperatorKnownNames,
@@ -10,6 +11,11 @@ import {
   searchQueryParts,
 } from '@app/features/next-soup/core/search-operators';
 import { createTagOptions } from '@app/features/next-soup/soup-view/filters-bar/tag-filter-state';
+import {
+  createSearchEmptyReading,
+  unmatchedSearchMessage,
+  useOpenMailFolder,
+} from '@app/features/next-soup/soup-view/search-empty-reading';
 import { createSearchOperatorLookup } from '@app/features/next-soup/soup-view/search-operator-lookup';
 import { searchWaitMessage } from '@app/features/next-soup/soup-view/search-wait-message';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
@@ -23,7 +29,7 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { toast } from '@core/component/Toast/Toast';
-import type { QuickAccessItem } from '@core/context/quickAccess';
+import type { Bucket, QuickAccessItem } from '@core/context/quickAccess';
 import { useIsAuthenticated, useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useOpenDirectMessage } from '@core/util/open-direct-message';
@@ -55,7 +61,10 @@ import {
 import { type VirtualizerHandle, VList } from 'virtua/solid';
 import { useUniversalInputEnabled } from '../../universal-input/use-universal-input';
 import { ItemDisplay } from '../CommandItem';
-import { searchIndexCategory } from '../category-search-filters';
+import {
+  searchIndexCategory,
+  searchIndexLeavesOut,
+} from '../category-search-filters';
 import { commandSearchResultKey } from '../contact-items';
 import { channelNameQuery } from '../core/channel-name-query';
 import {
@@ -66,20 +75,27 @@ import {
   createMobileCategoryFullTextSearch,
   createMobileFullTextSearch,
 } from '../queries/mobile-full-text-search';
+import { useCommandServiceSearch } from '../queries/service-search';
 import { createMobileSearchEntry } from './create-mobile-search-entry';
 import { createSearchPagination } from './create-search-pagination';
 import { createSearchResultWindow } from './create-search-result-window';
 import { createSearchScrollRestoration } from './create-search-scroll-restoration';
 import {
   createMobileSearchSuggestions,
+  focusSearchAtEnd,
   MobileSearchStarters,
   MobileSearchSuggestionRows,
 } from './MobileSearchStarters';
 import type { MobileSearchSession } from './mobileSearchState';
 import { useTypedSearch } from './use-typed-search';
 
-/** What the name results search for: the words and the category. */
-type NameSearch = { query: string; category: EntitySearchCategory };
+/** What the name results search for: the words and the category, and what of
+ * the category the typed `type:` leaves out. */
+type NameSearch = {
+  query: string;
+  category: EntitySearchCategory;
+  leaveOut?: readonly Bucket[];
+};
 
 /**
  * The name results a query's operators leave: `type:` alone narrows them to
@@ -102,7 +118,10 @@ export function nameSearch(parts: SearchQueryParts): NameSearch | undefined {
   if (!category) return undefined;
   // Typed words keep their quotes, which rank exact names first.
   const query = parts.read.operators === 0 ? parts.serviceText : parts.nameText;
-  return channelNameSearch({ query, category });
+  const leaveOut = only && searchIndexLeavesOut(only);
+  return channelNameSearch(
+    leaveOut ? { query, category, leaveOut } : { query, category }
+  );
 }
 
 /** `#name` searches Channels for the name from All or Channels, as Command-K
@@ -119,6 +138,7 @@ function MobileNameResults(props: {
   accountId: string;
   query: Accessor<string>;
   category: Accessor<EntitySearchCategory>;
+  leaveOut: Accessor<readonly Bucket[] | undefined>;
 }) {
   const state = props.session;
   const [virtualizer, setVirtualizer] = createSignal<VirtualizerHandle>();
@@ -127,6 +147,7 @@ function MobileNameResults(props: {
   const source = useEntitySearch(props.query, category, {
     enabled: () => true,
     contactDiscovery: useCrmContactDiscovery,
+    serviceSearch: useCommandServiceSearch,
   });
   usePending('search.names', source.isLoadingEntities);
   const searchingShown = createSteadyFlag(source.isSearchingEntities);
@@ -150,9 +171,13 @@ function MobileNameResults(props: {
     )
   );
   useDatabaseDiscoverySync(() => true);
-  const incoming = createMemo(() =>
-    source.rankItems(source.items(), props.query())
-  );
+  const incoming = createMemo(() => {
+    const leaveOut = props.leaveOut();
+    const items = leaveOut
+      ? source.items().filter((item) => !leaveOut.includes(item.bucket))
+      : source.items();
+    return source.rankItems(items, props.query());
+  });
   const itemKey = (item: QuickAccessItem) =>
     commandSearchResultKey(item, props.accountId);
   const results = createSearchResultWindow({
@@ -165,6 +190,9 @@ function MobileNameResults(props: {
     discard: source.hasAuthoritativeError,
   });
   const items = results.items;
+  // The rows loaded so far can all be ones the typed `type:` leaves out while
+  // the search still answers.
+  const stillLoading = () => source.isLoadingEntities() || source.isSettling();
   const restoration = createSearchScrollRestoration({
     key: 'mobileSearch.nameScroll',
     accountId: () => props.accountId,
@@ -304,12 +332,12 @@ function MobileNameResults(props: {
           {t('commandMenu.searching')}
         </p>
       </Show>
-      <Show when={source.isLoadingEntities() && items().length === 0}>
+      <Show when={stillLoading() && items().length === 0}>
         <p role="status" class="p-3 text-ink-muted">
           {t('commandMenu.loading')}
         </p>
       </Show>
-      <Show when={!source.isLoadingEntities() && items().length === 0}>
+      <Show when={!stillLoading() && items().length === 0}>
         <p class="p-3 text-ink-muted">{t('commandMenu.noResults')}</p>
       </Show>
     </div>
@@ -338,6 +366,20 @@ function MobileFullTextResults(props: {
   const waitMessage = () => {
     const reason = search.waits();
     return reason ? searchWaitMessage(reason) : undefined;
+  };
+  // Why a search found nothing, read as the Search view reads it: an
+  // operator that names nothing, with a fix, or a Mail folder search never
+  // holds, which Mail opens.
+  const empty = createSearchEmptyReading({
+    text: state.query,
+    bindings: state.bindings,
+    lookup: props.operatorLookup,
+    enabled: () => typedSearch,
+  });
+  const openFolder = useOpenMailFolder();
+  const emptyMessage = () => {
+    const operator = empty.unmatched();
+    return operator ? unmatchedSearchMessage(operator) : waitMessage();
   };
   const hasAuthoritativeError = () =>
     !!search.error() && !isTransientRequestError(search.error());
@@ -498,9 +540,47 @@ function MobileFullTextResults(props: {
           results.items().length === 0
         }
       >
-        <p class="p-3 text-ink-muted">
-          {waitMessage() ?? t('commandMenu.noResults')}
-        </p>
+        <Show
+          when={empty.unsearchedFolder()}
+          fallback={
+            <>
+              <p class="p-3 text-ink-muted">
+                {emptyMessage() ?? t('commandMenu.noResults')}
+              </p>
+              <Show when={empty.fix()}>
+                {(found) => (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      state.setQuery(found().text);
+                      focusSearchAtEnd();
+                    }}
+                  >
+                    {t('searchResults.didYouMean', { name: found().label })}
+                  </Button>
+                )}
+              </Show>
+            </>
+          }
+        >
+          {(folder) => (
+            <>
+              <p class="p-3 text-ink-muted">
+                {t('searchResults.unsearchedFolder', {
+                  folder: EMAIL_TAB_LABELS[folder()],
+                })}
+              </p>
+              <Button
+                variant="ghost"
+                onClick={(event) => openFolder(folder(), event)}
+              >
+                {t('searchResults.openFolder', {
+                  folder: EMAIL_TAB_LABELS[folder()],
+                })}
+              </Button>
+            </>
+          )}
+        </Show>
       </Show>
     </div>
   );
@@ -597,6 +677,7 @@ export function MobileSearchResults() {
                           accountId={id}
                           query={() => current().query}
                           category={() => current().category}
+                          leaveOut={() => current().leaveOut}
                         />
                       );
                     }}
