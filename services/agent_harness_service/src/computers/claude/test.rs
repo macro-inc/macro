@@ -709,7 +709,11 @@ async fn claude_sign_in_follows_the_computer_teams_admins_not_its_buyer() {
             )])),
         );
     }
-    let harnesses = Arc::new(HarnessServiceImpl::new(repo, MockComputerTeamAgents::new()));
+    let mut team_agents = MockComputerTeamAgents::new();
+    team_agents
+        .expect_team_agents_of()
+        .returning(|_| Box::pin(async { Ok(Default::default()) }));
+    let harnesses = Arc::new(HarnessServiceImpl::new(repo, team_agents));
     let transport = Arc::new(crate::computers::harnessd::fakes::FakeHarnessd::new(|_| {
         harnessd_protocol::Response::SignInStarted {
             agent: harnessd_protocol::AgentProvider::Claude,
