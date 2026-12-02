@@ -687,6 +687,42 @@ impl ApiResponse {
     }
 }
 
+/// The email domain of an agent teammate's account
+/// (`team_agents::domain::models::AGENT_EMAIL_DOMAIN`).
+const AGENT_EMAIL_DOMAIN: &str = "agents.macro.invalid";
+
+/// An agent teammate's account: the only kind whose connections are all
+/// removed at once, when the teammate is removed. A person's account is never
+/// one, so a person's connections are only removed one at a time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentAccount(MacroUserIdStr<'static>);
+
+impl AgentAccount {
+    /// `user`, when it is an agent teammate's account.
+    pub fn new(user: MacroUserIdStr<'static>) -> Option<Self> {
+        let (_, domain) = user.as_ref().rsplit_once('@')?;
+        domain
+            .eq_ignore_ascii_case(AGENT_EMAIL_DOMAIN)
+            .then_some(Self(user))
+    }
+
+    /// The account's user id.
+    pub fn user(&self) -> &MacroUserIdStr<'static> {
+        &self.0
+    }
+}
+
+/// What removing every connection of an agent account did. Both halves can
+/// be set: the connections that went are reported even when another stayed.
+#[derive(Debug)]
+pub struct ClosedConnections {
+    /// The connections removed.
+    pub removed: Vec<ConnectorKey>,
+    /// The first failure that left a connection in place; calling again
+    /// removes what is left.
+    pub failure: Option<ConnectorsError>,
+}
+
 /// Why a connectors service call failed.
 #[derive(Debug, thiserror::Error)]
 pub enum ConnectorsError {

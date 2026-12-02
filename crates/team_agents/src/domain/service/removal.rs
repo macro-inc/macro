@@ -71,7 +71,11 @@ where
         agent: &MacroUserIdStr<'_>,
     ) -> Result<(), TeamAgentError> {
         // Only an agent account: a person is never removed this way.
-        if !agent.as_ref().ends_with(&format!("@{AGENT_EMAIL_DOMAIN}")) {
+        let is_agent = agent
+            .as_ref()
+            .rsplit_once('@')
+            .is_some_and(|(_, domain)| domain.eq_ignore_ascii_case(AGENT_EMAIL_DOMAIN));
+        if !is_agent {
             return Err(TeamAgentError::NotFound);
         }
         let record = self
@@ -112,7 +116,7 @@ where
     /// the agent goes on if email_service fails, and the failure is on the
     /// span and in the log. A re-added agent gets a fresh mailbox.
     #[tracing::instrument(name = "team_agents.release_mailbox", skip_all, fields(outcome))]
-    async fn release_mailbox(&self, agent: &MacroUserIdStr<'_>) {
+    pub(super) async fn release_mailbox(&self, agent: &MacroUserIdStr<'_>) {
         let outcome = match self.mailboxes.release(agent).await {
             Ok(()) => "released",
             Err(error) => {
