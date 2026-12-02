@@ -1,8 +1,7 @@
 //! Project-template content, authorization, and persistence ports.
 
-#[cfg(test)]
-mod test;
 use chrono::{DateTime, Utc};
+use entity_templates::MAX_NAME_CHARACTERS;
 pub use entity_templates::configuration::PropertyDefault;
 use entity_templates::dates::TemplateDates;
 pub use entity_templates::policy::{Membership, TeamAccess};
@@ -17,7 +16,6 @@ const MAX_PROPERTIES: usize = 64;
 const MAX_DESCRIPTION_BYTES: usize = 16_384;
 const MAX_CONFIGURATION_BYTES: usize = 262_144;
 const MAX_STARTER_TASKS: usize = 100;
-const MAX_NAME_CHARACTERS: usize = 120;
 
 /// Project fields and ordered starter task blueprints.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]

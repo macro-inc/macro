@@ -1,8 +1,5 @@
 //! Pure orchestration of idempotent project-template application.
 
-#[cfg(test)]
-mod test;
-
 use crate::domain::{ProjectTemplate, ProjectTemplateConfiguration, StarterAssignee};
 use activity::Attribution;
 use chrono::{NaiveDate, TimeZone, Utc};

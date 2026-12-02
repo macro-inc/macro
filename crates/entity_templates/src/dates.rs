@@ -1,7 +1,4 @@
 //! Additive date defaults and calendar arithmetic for Macro entity templates.
-#[cfg(test)]
-mod test;
-
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;

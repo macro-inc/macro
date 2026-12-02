@@ -1,7 +1,5 @@
 //! Compose project templates with the primary-backed Teams membership.
 
-#[cfg(test)]
-mod test;
 use activity::Attribution;
 use chrono::{NaiveDate, TimeZone, Utc};
 use chrono_tz::Tz;

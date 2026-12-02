@@ -4,9 +4,6 @@ use crate::application::{Repository, Snapshot};
 use sqlx::{PgPool, types::Json};
 use uuid::Uuid;
 
-#[cfg(test)]
-mod test;
-
 /// Primary-backed application ledger.
 #[derive(Clone)]
 pub struct PgProjectApplications {

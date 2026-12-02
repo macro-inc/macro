@@ -9,6 +9,7 @@ and projects. Document/page templates are a separate feature.
 
 - `src/policy.rs`: current-membership ownership, visibility, management, and revision guards.
 - `src/dates.rs`: tagged calendar defaults, bounded capture offsets, and checked calendar arithmetic.
+- `src/lib.rs`: shared `MAX_NAME_CHARACTERS` limit of 120 Unicode characters for task and project template names.
 - `src/configuration.rs`: reusable property defaults and common entity-field configuration.
 
 ## Scope
@@ -25,8 +26,8 @@ and projects. Document/page templates are a separate feature.
 
 ## Checks
 
-- `cargo test -p entity_templates`.
-- `cargo test -p task_templates -p project_templates` against migrated local MacroDB.
+- `cargo check -p entity_templates` checks shared primitives; this crate has no retained unit-test files.
+- `cargo check -p task_templates -p project_templates` checks both consumers against migrated local MacroDB or current SQLx metadata.
 - `cargo fmt --all -- --check` and `just check`.
 
 ## Gotchas

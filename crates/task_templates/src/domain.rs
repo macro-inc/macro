@@ -1,6 +1,7 @@
 //! Task-template content, authorization, and persistence ports.
 
 use chrono::{DateTime, Utc};
+use entity_templates::MAX_NAME_CHARACTERS;
 pub use entity_templates::configuration::{
     EntityTemplateConfiguration as TaskTemplateConfiguration, PropertyDefault,
 };
@@ -9,8 +10,6 @@ use entity_templates::policy::{Ownership, valid_revision};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
-
-const MAX_NAME_CHARACTERS: usize = 120;
 
 /// A personal or team-owned template with viewer-specific management capability.
 #[derive(Debug, Clone, Serialize, ToSchema)]

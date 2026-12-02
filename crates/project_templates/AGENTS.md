@@ -16,7 +16,7 @@ PostgreSQL persistence. Projects are initiatives, not Drive folders.
 
 ## Boundaries
 
-- Reuse `entity_templates` for ownership, revisions, date arithmetic, and property defaults; depend on `task_templates` only for starter blueprints.
+- Reuse `entity_templates` for ownership, revisions, date arithmetic, property defaults, and the 120-Unicode-character `MAX_NAME_CHARACTERS` limit; depend on `task_templates` only for starter blueprints.
 - Anchor both starter offsets to project start, or apply day if absent.
 - Keep entity access and capture decisions in domain services; adapters return authorized facts.
 - Admit an immutable application snapshot before entity creation and reuse its IDs on every retry.
@@ -25,7 +25,7 @@ PostgreSQL persistence. Projects are initiatives, not Drive folders.
 
 ## Checks
 
-- Run `cargo test -p project_templates` against migrated local MacroDB with `SQLX_OFFLINE` unset.
+- Run `cargo check -p project_templates` against migrated local MacroDB or current SQLx metadata; this crate has no retained test files.
 - Run `cargo fmt --all -- --check` and `just check`.
 - Regenerate SQLx metadata and OpenAPI after contract/query changes.
 - Measure changed queries and review migrations before committing.

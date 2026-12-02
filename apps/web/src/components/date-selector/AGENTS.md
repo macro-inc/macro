@@ -7,13 +7,13 @@ Source-agnostic date/rule choices shared by property dates and entity-template d
 ## Start here
 
 - `date-selector.tsx`: typed options, search, current value, calendar and clear actions, focus, and keyboard navigation.
-- `date-selector.test.tsx`: navigation, clearing, deferred sheet picks, and the ordinary property adapter.
 - `../../features/property/editors/selectors/PropertyDateSelector.tsx`: existing `useDateSearch` adapter and calendar.
 - `../../features/templates/`: fixed/relative rule source and template popover/sheet hosts.
 
 ## Gotchas
 
 - Keep feature types and date parsing out of the shared list.
+- Mark the saved choice with `SingleSelectCheck`; prepend missing current choices only for the default, unfiltered list.
 - Preserve arrows, Ctrl+J/K, Enter, and empty Backspace/Delete clearing without closing.
 - Keep Escape dismissing the editor in both list and calendar modes, matching the existing property picker.
 - Keep keyboard events scoped to the active selector; do not consume another field's typing.

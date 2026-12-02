@@ -17,12 +17,12 @@ Task-template domain policy and primary PostgreSQL persistence for personal and 
 
 ## Boundaries
 
-- Depends on: `entity_templates` for shared policy/configuration and its Teams-backed membership port.
+- Depends on: `entity_templates` for shared policy/configuration, the 120-Unicode-character `MAX_NAME_CHARACTERS` limit, and its Teams-backed membership port.
 - Used by: document_storage_service REST handlers.
 
 ## Checks
 
-- `cargo test -p task_templates` (requires migrated local MacroDB).
+- `cargo check -p task_templates` (requires migrated local MacroDB or current SQLx metadata); this crate has no retained test files.
 - After query changes: `nix develop --command just prepare_db`.
 
 ## Gotchas

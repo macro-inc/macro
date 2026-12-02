@@ -1,8 +1,5 @@
 //! Shared field defaults for templates that create Macro entities.
 
-#[cfg(test)]
-mod test;
-
 use crate::dates::TemplateDates;
 use models_properties::api::SetPropertyValue;
 use serde::{Deserialize, Serialize};

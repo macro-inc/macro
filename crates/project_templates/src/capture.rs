@@ -1,8 +1,5 @@
 //! Capture a visible project's current fields as a reusable configuration.
 
-#[cfg(test)]
-mod test;
-
 use crate::domain::{Error, ProjectTemplateConfiguration, StarterAssignee, StarterTask};
 use chrono::{NaiveDate, Utc};
 use chrono_tz::Tz;

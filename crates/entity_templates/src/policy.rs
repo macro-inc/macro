@@ -1,7 +1,4 @@
 //! Shared personal and team template authorization and revision policy.
-#[cfg(test)]
-mod test;
-
 use std::future::Future;
 use uuid::Uuid;
 

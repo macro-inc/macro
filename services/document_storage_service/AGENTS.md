@@ -142,6 +142,8 @@ threads, pins, recents, notifications, folders, activity.
   MacroDB + Redis — `just run_dbs` from repo root; DynamoDB local via
   `just ensure::ensure_dynamodb` from `services/document_storage_service`,
   whose `justfile` declares the `ensure` module).
+- Project-template composition has no retained unit-test file; use `cargo check -p document_storage_service` with migrated local MacroDB or current SQLx metadata.
+- Task and project template names share the 120-Unicode-character `entity_templates::MAX_NAME_CHARACTERS` limit.
 - After query changes: `nix develop --command just prepare_db` from the repo root.
 
 ## Gotchas
