@@ -6,8 +6,8 @@
 #[cfg(test)]
 mod test;
 
-use activity::domain::models::{TimeLog, TimeLogSource};
-use activity::{
+use activity_core::models::{TimeLog, TimeLogSource};
+use activity_core::{
     Action, Activity, ActivitySource, Actor, DomainActivity, EntityType, Ingest, event_time,
 };
 use uuid::Uuid;

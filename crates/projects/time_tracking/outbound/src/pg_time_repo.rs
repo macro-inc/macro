@@ -22,10 +22,11 @@ use sqlx::{PgPool, Postgres, Transaction};
 use system_properties::time_logged;
 use uuid::Uuid;
 
+use crate::source::TimeEntrySource;
 use time_tracking_core::{
     models::{
         EntryValues, LoggedTime, NewEntryRow, RunningTimer, TimeEntry, TimeEntryCursor,
-        TimeEntrySource,
+        TimeEntrySource as DomainTimeEntrySource,
     },
     ports::{
         DeleteEntryOutcome, InsertEntryOutcome, RepositoryError, StartTimerOutcome,
@@ -202,7 +203,7 @@ impl TryFrom<EntryRow> for TimeEntry {
             note: row.note,
             started_at: row.started_at,
             ended_at: row.ended_at,
-            source: row.source,
+            source: row.source.into(),
             created_at: row.created_at,
             updated_at: row.updated_at,
         })
@@ -295,7 +296,7 @@ async fn insert_row(
         values.note,
         values.span.map(|span| span.started_at),
         values.span.map(|span| span.ended_at),
-        row.source as TimeEntrySource,
+        TimeEntrySource::from(row.source) as TimeEntrySource,
     )
     .fetch_optional(&mut **tx)
     .await?
@@ -321,7 +322,7 @@ impl PgTimeTrackingRepository {
                     Some(entry)
                         if entry.user_id == row.user_id
                             && entry.task_id == row.task_id
-                            && entry.source == TimeEntrySource::Timer =>
+                            && entry.source == DomainTimeEntrySource::Timer =>
                     {
                         entry
                     }

@@ -6,6 +6,7 @@ use tokio::sync::oneshot;
 
 use super::*;
 use time_tracking_core::models::EntrySpan;
+use time_tracking_core::models::TimeEntrySource;
 
 const AUTHOR: &str = "macro|author@example.com";
 const EDITOR: &str = "macro|editor@example.com";

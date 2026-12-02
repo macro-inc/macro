@@ -30,5 +30,8 @@ pub mod report;
 pub mod report_service;
 pub mod service;
 
-#[cfg(test)]
-mod test_support;
+/// Hand-written doubles of the domain's ports, for the family's tests.
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+#[allow(missing_docs)]
+pub mod test_support;

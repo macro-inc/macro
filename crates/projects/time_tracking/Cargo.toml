@@ -23,3 +23,7 @@ macro_event_broker = { workspace = true }
 time_tracking_core = { workspace = true, default-features = false }
 time_tracking_inbound = { workspace = true, default-features = false, optional = true }
 time_tracking_outbound = { workspace = true, default-features = false, optional = true }
+
+[package.metadata.cargo-shear]
+# Preserve the original facade dependency activation; the layer crates use the core crates.
+ignored = ["activity", "entity_access", "macro_event_broker"]

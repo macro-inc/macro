@@ -11,7 +11,8 @@ use serde_json::Value;
 use tower::ServiceExt;
 
 use super::*;
-use time_tracking_core::test_support::{BearerIsUser, FakeAccess, VIEWER};
+use crate::test_support::BearerIsUser;
+use time_tracking_core::test_support::{FakeAccess, VIEWER};
 
 const PROJECT: &str = "01a1fa5b-0000-7000-8000-000000000001";
 

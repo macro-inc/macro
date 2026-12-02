@@ -8,7 +8,7 @@ use std::{
 };
 
 use chrono::{DateTime, TimeZone, Utc};
-use entity_access::domain::{
+use entity_access_core::{
     models::{
         AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, Entity,
         EntityAccessReceipt, EntityPermission, EntityType, RequiredPermission, TeamRole,
@@ -31,18 +31,18 @@ use crate::{
     },
 };
 
-pub(crate) const AUTHOR: &str = "macro|author@example.com";
-pub(crate) const EDITOR: &str = "macro|editor@example.com";
-pub(crate) const VIEWER: &str = "macro|viewer@example.com";
-pub(crate) const OUTSIDER: &str = "macro|outsider@example.com";
-pub(crate) const TASK: &str = "00000000-0000-0000-0000-0000000000a1";
-pub(crate) const OTHER_TASK: &str = "00000000-0000-0000-0000-0000000000a2";
+pub const AUTHOR: &str = "macro|author@example.com";
+pub const EDITOR: &str = "macro|editor@example.com";
+pub const VIEWER: &str = "macro|viewer@example.com";
+pub const OUTSIDER: &str = "macro|outsider@example.com";
+pub const TASK: &str = "00000000-0000-0000-0000-0000000000a1";
+pub const OTHER_TASK: &str = "00000000-0000-0000-0000-0000000000a2";
 
-pub(crate) fn user(id: &str) -> MacroUserIdStr<'static> {
+pub fn user(id: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(id).unwrap().into_owned()
 }
 
-pub(crate) fn noon() -> DateTime<Utc> {
+pub fn noon() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 11, 20, 12, 0, 0)
         .single()
         .unwrap()
@@ -59,10 +59,10 @@ struct RepoState {
 
 /// An in-memory repository that keeps each task's total as the sum of its entries.
 #[derive(Clone, Default)]
-pub(crate) struct FakeRepo(Arc<Mutex<RepoState>>);
+pub struct FakeRepo(Arc<Mutex<RepoState>>);
 
 impl FakeRepo {
-    pub(crate) fn with_live_tasks(tasks: &[&str]) -> Self {
+    pub fn with_live_tasks(tasks: &[&str]) -> Self {
         let repo = Self::default();
         repo.0
             .lock()
@@ -72,11 +72,11 @@ impl FakeRepo {
         repo
     }
 
-    pub(crate) fn trash(&self, task_id: &str) {
+    pub fn trash(&self, task_id: &str) {
         self.0.lock().unwrap().live_tasks.remove(task_id);
     }
 
-    pub(crate) fn put_timer(&self, user_id: &str, timer: RunningTimer) {
+    pub fn put_timer(&self, user_id: &str, timer: RunningTimer) {
         self.0
             .lock()
             .unwrap()
@@ -85,24 +85,24 @@ impl FakeRepo {
     }
 
     /// Another device sets the entry's minutes just before the next update.
-    pub(crate) fn edit_elsewhere_before_next_update(&self, minutes: u16) {
+    pub fn edit_elsewhere_before_next_update(&self, minutes: u16) {
         self.0.lock().unwrap().edit_before_next_update = Some(minutes);
     }
 
     /// The next `count` starts find the person's timer changed.
-    pub(crate) fn change_timer_before_next_starts(&self, count: u8) {
+    pub fn change_timer_before_next_starts(&self, count: u8) {
         self.0.lock().unwrap().timer_changes_before_start = count;
     }
 
-    pub(crate) fn stored_timer(&self, user_id: &str) -> Option<RunningTimer> {
+    pub fn stored_timer(&self, user_id: &str) -> Option<RunningTimer> {
         self.0.lock().unwrap().timers.get(user_id).cloned()
     }
 
-    pub(crate) fn entry_count(&self) -> usize {
+    pub fn entry_count(&self) -> usize {
         self.0.lock().unwrap().entries.len()
     }
 
-    pub(crate) fn total(&self, task_id: &str) -> u32 {
+    pub fn total(&self, task_id: &str) -> u32 {
         total_of(&self.0.lock().unwrap(), task_id)
     }
 }
@@ -317,13 +317,13 @@ impl TimeTrackingRepository for FakeRepo {
 /// Access levels per (user, task); anything else is not found. Records the
 /// documents of each bulk view check.
 #[derive(Clone, Default)]
-pub(crate) struct FakeAccess {
+pub struct FakeAccess {
     grants: Arc<Mutex<HashMap<(String, String), AccessLevel>>>,
     bulk_checks: Arc<Mutex<Vec<Vec<String>>>>,
 }
 
 impl FakeAccess {
-    pub(crate) fn grant(self, user_id: &str, task_id: &str, level: AccessLevel) -> Self {
+    pub fn grant(self, user_id: &str, task_id: &str, level: AccessLevel) -> Self {
         self.grants
             .lock()
             .unwrap()
@@ -332,7 +332,7 @@ impl FakeAccess {
     }
 
     /// Author and editor edit both tasks, the viewer views them, the outsider has nothing.
-    pub(crate) fn team() -> Self {
+    pub fn team() -> Self {
         let mut access = Self::default();
         for task in [TASK, OTHER_TASK] {
             access = access
@@ -344,7 +344,7 @@ impl FakeAccess {
     }
 
     /// The documents of each bulk view check, in call order.
-    pub(crate) fn bulk_checks(&self) -> Vec<Vec<String>> {
+    pub fn bulk_checks(&self) -> Vec<Vec<String>> {
         self.bulk_checks.lock().unwrap().clone()
     }
 }
@@ -487,7 +487,7 @@ impl EntityAccessService for FakeAccess {
 }
 
 /// A fixed rollout answer.
-pub(crate) struct FixedRollout(pub(crate) bool);
+pub struct FixedRollout(pub bool);
 
 #[async_trait::async_trait]
 impl TimeTrackingRollout for FixedRollout {
@@ -498,17 +498,17 @@ impl TimeTrackingRollout for FixedRollout {
 
 /// Every published event, in order.
 #[derive(Clone, Default)]
-pub(crate) struct RecordingPublisher(Arc<Mutex<Vec<(String, TimeEntryTopicEvent)>>>);
+pub struct RecordingPublisher(Arc<Mutex<Vec<(String, TimeEntryTopicEvent)>>>);
 
 impl RecordingPublisher {
-    pub(crate) fn published(&self) -> Vec<(String, TimeEntryTopicEvent)> {
+    pub fn published(&self) -> Vec<(String, TimeEntryTopicEvent)> {
         self.0.lock().unwrap().clone()
     }
 }
 
 impl TimeEntryEventPublisher for RecordingPublisher {
     fn publish(&self, event: TimeEntryMacroEvent) {
-        use macro_event_broker::MacroEvent;
+        use macro_event_broker_core::MacroEvent;
         self.0
             .lock()
             .unwrap()
@@ -518,10 +518,10 @@ impl TimeEntryEventPublisher for RecordingPublisher {
 
 /// Every session update sent, in order, with the person it went to.
 #[derive(Clone, Default)]
-pub(crate) struct RecordingUpdates(Arc<Mutex<Vec<(String, TimeTrackingChange)>>>);
+pub struct RecordingUpdates(Arc<Mutex<Vec<(String, TimeTrackingChange)>>>);
 
 impl RecordingUpdates {
-    pub(crate) fn sent(&self) -> Vec<(String, TimeTrackingChange)> {
+    pub fn sent(&self) -> Vec<(String, TimeTrackingChange)> {
         self.0.lock().unwrap().clone()
     }
 }
@@ -537,14 +537,14 @@ impl TimeTrackingUpdates for RecordingUpdates {
 
 /// A clock the test moves.
 #[derive(Clone)]
-pub(crate) struct TestClock(Arc<Mutex<DateTime<Utc>>>);
+pub struct TestClock(Arc<Mutex<DateTime<Utc>>>);
 
 impl TestClock {
-    pub(crate) fn at(now: DateTime<Utc>) -> Self {
+    pub fn at(now: DateTime<Utc>) -> Self {
         Self(Arc::new(Mutex::new(now)))
     }
 
-    pub(crate) fn advance(&self, by: chrono::TimeDelta) {
+    pub fn advance(&self, by: chrono::TimeDelta) {
         let mut now = self.0.lock().unwrap();
         *now += by;
     }
@@ -553,58 +553,5 @@ impl TestClock {
 impl Clock for TestClock {
     fn now(&self) -> DateTime<Utc> {
         *self.0.lock().unwrap()
-    }
-}
-
-/// A bearer token is the user id it stands for.
-#[cfg(feature = "inbound")]
-#[derive(Clone)]
-pub(crate) struct BearerIsUser;
-
-#[cfg(feature = "inbound")]
-impl macro_authorization::MacroAuthorizationService for BearerIsUser {
-    async fn authorize(
-        &self,
-        jwt: &str,
-    ) -> Result<
-        model_user::UserContext,
-        rootcause::Report<macro_authorization::MacroAuthorizationError>,
-    > {
-        if !jwt.starts_with("macro|") {
-            return Err(rootcause::Report::new(
-                macro_authorization::MacroAuthorizationError::InvalidCredentials,
-            ));
-        }
-        Ok(model_user::UserContext {
-            user_id: jwt.to_string(),
-            fusion_user_id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb".to_string(),
-            permissions: None,
-            organization_id: None,
-        })
-    }
-
-    async fn authorize_identity(
-        &self,
-        jwt: &str,
-    ) -> Result<
-        macro_authorization::ValidatedCredential,
-        rootcause::Report<macro_authorization::MacroAuthorizationError>,
-    > {
-        self.authorize(jwt)
-            .await
-            .map(macro_authorization::ValidatedCredential::session)
-    }
-
-    async fn authorize_internal(
-        &self,
-        _provided_key: &str,
-        _claims: macro_authorization::InternalIdentityClaims,
-    ) -> Result<
-        Option<model_user::UserContext>,
-        rootcause::Report<macro_authorization::MacroAuthorizationError>,
-    > {
-        Err(rootcause::Report::new(
-            macro_authorization::MacroAuthorizationError::InvalidCredentials,
-        ))
     }
 }

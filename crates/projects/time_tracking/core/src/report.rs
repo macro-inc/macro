@@ -12,7 +12,7 @@ mod test;
 use std::{cmp::Ordering, collections::HashMap};
 
 use chrono::NaiveDate;
-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 

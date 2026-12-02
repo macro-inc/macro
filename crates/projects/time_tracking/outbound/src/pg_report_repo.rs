@@ -9,14 +9,16 @@
 //! replica, which can be seconds behind.
 
 #[cfg(test)]
+mod service_test;
+#[cfg(test)]
 mod test;
 
 use chrono::NaiveDate;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::{PgPool, Postgres, Transaction};
 
+use crate::source::TimeEntrySource;
 use time_tracking_core::{
-    models::TimeEntrySource,
     ports::{ReportFilter, ReportRead, TimeReportRepository},
     report::{
         ExportEntry, ReportTask, SummarySum, TimeBreakdown, TimeGroupKey, TimeGrouping, TimePeriod,
@@ -186,7 +188,7 @@ impl TryFrom<ExportRow> for ExportEntry {
             minutes: u16::try_from(row.minutes)
                 .map_err(|_| PgTimeReportError::InvalidRow(format!("minutes {}", row.minutes)))?,
             note: row.note,
-            source: row.source,
+            source: row.source.into(),
         })
     }
 }
@@ -314,7 +316,7 @@ impl TimeReportRepository for PgTimeReportRepository {
             None => {
                 sqlx::query_file_as!(
                     SumRow,
-                    "src/outbound/pg_report_repo/summary_of_tasks.sql",
+                    "src/pg_report_repo/summary_of_tasks.sql",
                     filter.task_ids,
                     filter.period.from(),
                     filter.period.to(),
@@ -327,7 +329,7 @@ impl TimeReportRepository for PgTimeReportRepository {
             Some(people) => {
                 sqlx::query_file_as!(
                     SumRow,
-                    "src/outbound/pg_report_repo/summary_of_people.sql",
+                    "src/pg_report_repo/summary_of_people.sql",
                     filter.task_ids,
                     filter.period.from(),
                     filter.period.to(),

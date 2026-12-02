@@ -1,5 +1,5 @@
 use chrono::{NaiveDate, TimeDelta};
-use entity_access::domain::models::{AccessLevel, Entity, EntityPermission};
+use entity_access_core::models::{AccessLevel, Entity, EntityPermission};
 
 use super::*;
 use crate::test_support::{

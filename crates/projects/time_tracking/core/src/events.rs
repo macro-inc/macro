@@ -4,7 +4,7 @@
 //! carries the task's new Time logged. A note is never published.
 
 use chrono::NaiveDate;
-use macro_event_broker::{Event, MacroEvent, TopicEvent};
+use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
 use macro_event_topics::MacroTimeEntriesTopic;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};

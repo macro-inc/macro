@@ -59,11 +59,6 @@ pub fn may_change_entry(entry: &TimeEntry, caller: &MacroUserIdStr<'_>) -> bool 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "toolset", derive(schemars::JsonSchema))]
-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
-#[cfg_attr(
-    feature = "outbound",
-    sqlx(type_name = "time_entry_source", rename_all = "lowercase")
-)]
 #[serde(rename_all = "camelCase")]
 pub enum TimeEntrySource {
     /// Typed by a person.

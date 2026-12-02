@@ -12,7 +12,7 @@ mod test;
 
 use std::sync::Arc;
 
-use entity_access::domain::{
+use entity_access_core::{
     models::{AccessError, EditAccessLevel, EntityAccessReceipt, EntityType, ViewAccessLevel},
     ports::EntityAccessService,
 };
@@ -163,7 +163,7 @@ fn repository<E: RepositoryError>(error: E) -> TimeTrackingError {
     internal(error)
 }
 
-fn authenticated<T: entity_access::domain::models::RequiredPermission>(
+fn authenticated<T: entity_access_core::models::RequiredPermission>(
     receipt: &EntityAccessReceipt<T>,
 ) -> Result<&MacroUserIdStr<'static>, TimeTrackingError> {
     receipt

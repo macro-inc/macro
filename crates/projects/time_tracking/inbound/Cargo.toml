@@ -30,6 +30,9 @@ utoipa = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
 
 [dev-dependencies]
+model_user = { workspace = true }
+rootcause = { workspace = true }
+time_tracking_core = { workspace = true, default-features = false, features = ["test-utils"] }
 http-body-util = { workspace = true }
 macro_user_id = { workspace = true }
 serde_json = { workspace = true }

@@ -1,6 +1,7 @@
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 use super::*;
+use time_tracking_core::models::TimeEntrySource;
 
 const AUTHOR: &str = "macro|author@example.com";
 const EDITOR: &str = "macro|editor@example.com";
