@@ -333,3 +333,78 @@ async fn activity_updates_skip_payload_denied_rows_and_keep_invalidations() {
     );
     sender_task.await.unwrap();
 }
+
+struct UnavailablePayloads;
+
+impl activity::ActivityPayloadVisibility for UnavailablePayloads {
+    fn filter_payloads(
+        &self,
+        _: Option<MacroUserIdStr<'static>>,
+        _: Vec<ActivityRecord>,
+    ) -> activity::ActivityPayloadFuture<'_> {
+        Box::pin(async { Err(std::io::Error::other("authorization unavailable").into()) })
+    }
+}
+
+#[tokio::test]
+async fn authorization_errors_close_the_stream_without_waiting_for_forwarder_exit() {
+    for (entity_type, expected_error) in [
+        (EntityType::CrmCompany, "activity access is unavailable"),
+        (
+            EntityType::Document,
+            "activity payload access is unavailable",
+        ),
+    ] {
+        let user_id = MacroUserIdStr::parse_from_str("macro|user@example.com").unwrap();
+        let (sender, receiver) = tokio::sync::mpsc::channel(1);
+        let (exit_sender, exit_receiver) = tokio::sync::oneshot::channel();
+        let service = TestSubscriptionService {
+            subscriptions: Mutex::new(VecDeque::from([ActivitySubscription::from_parts(
+                receiver,
+                exit_receiver,
+            )])),
+        };
+        let schema = Schema::build(
+            Query,
+            EmptyMutation,
+            ActivitySubscriptionRoot::<
+                _,
+                entity_access::domain::ports::NoOpEntityAccessService,
+                Arc<entity_access::domain::ports::NoOpEntityAccessService>,
+            >::new(service),
+        )
+        .data(Arc::new(UnavailablePayloads) as Arc<dyn activity::ActivityPayloadVisibility>)
+        .data(Arc::new(
+            entity_access::domain::ports::NoOpEntityAccessService,
+        ))
+        .finish();
+        let mut responses = Box::pin(
+            schema.execute_stream(
+                async_graphql::Request::new("subscription { activityUpdates { __typename } }")
+                    .data(user_id.clone()),
+            ),
+        );
+        let mut event = record(&user_id);
+        event.entity_type = entity_type;
+        sender
+            .send(ActivitySubscriptionUpdate::Updated(Arc::new(event)))
+            .await
+            .unwrap();
+        let response = futures::StreamExt::next(&mut responses).await.unwrap();
+        assert_eq!(response.errors.len(), 1);
+        assert_eq!(response.errors[0].message, expected_error);
+
+        // The forwarder cannot signal an exit until the subscription drops its receiver.
+        assert!(
+            tokio::time::timeout(
+                std::time::Duration::from_secs(1),
+                futures::StreamExt::next(&mut responses),
+            )
+            .await
+            .expect("authorization errors must close without a forwarder exit")
+            .is_none()
+        );
+        assert!(sender.is_closed());
+        assert!(exit_sender.is_closed());
+    }
+}

@@ -99,7 +99,7 @@ pub fn subscribe_to_activity<S: ActivitySubscriptionService, A: EntityAccessServ
                 match record_visible(access.as_ref(), &user_id, record).await {
                     Ok(true) => {},
                     Ok(false) => continue,
-                    Err(error) => { yield Err(error); break; }
+                    Err(error) => { yield Err(error); return; }
                 }
             }
             let update = match update {
@@ -108,7 +108,7 @@ pub fn subscribe_to_activity<S: ActivitySubscriptionService, A: EntityAccessServ
                         Ok(records) => records,
                         Err(_) => {
                             yield Err(async_graphql::Error::new("activity payload access is unavailable"));
-                            break;
+                            return;
                         }
                     };
                     let Some(record) = records.pop() else { continue; };
