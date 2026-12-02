@@ -97,6 +97,14 @@ impl CrmImportWriter for Rules {
     ) -> anyhow::Result<CrmRequested> {
         unimplemented!()
     }
+    async fn resolve(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        _: crate::domain::ports::CrmTarget,
+    ) -> anyhow::Result<crate::domain::ports::CrmResolved> {
+        unimplemented!()
+    }
 }
 
 fn id(value: &str) -> RecordId {

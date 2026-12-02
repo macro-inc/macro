@@ -1783,6 +1783,39 @@ pub enum CrmRequested {
     TeamChanged,
 }
 
+/// A CRM record an import recorded: the marker a stopped write journaled,
+/// or the copy a teammate's write linked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmTarget {
+    /// A company.
+    Company(Uuid),
+    /// A contact.
+    Contact(Uuid),
+    /// A pipeline.
+    Pipeline(Uuid),
+    /// A deal's entry of `pipeline`.
+    DealEntry {
+        /// The pipeline holding the entry.
+        pipeline: Uuid,
+        /// The entry's row.
+        entry: Uuid,
+    },
+}
+
+/// What a recorded CRM record is now, read through CRM the way a receipt's
+/// replay reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmResolved {
+    /// The record as it is now: a company or contact merged away is its
+    /// survivor.
+    Live(Uuid),
+    /// Deleted, trashed, or no longer visible to the user; it is reported
+    /// unavailable, never made again.
+    Unavailable,
+    /// The user's team is not the one the import is written for.
+    TeamChanged,
+}
+
 /// What a CRM create got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CrmCreated {
@@ -1946,6 +1979,16 @@ pub trait CrmImportWriter: Send + Sync + 'static {
         request: CrmCreateRequest,
         pipeline: Option<Uuid>,
     ) -> anyhow::Result<CrmRequested>;
+    /// What `target`, recorded for `team` by a stopped write or a
+    /// teammate's link, is now. Asked before such a record is reused, so a
+    /// trashed pipeline, a deleted record or a merged company is never
+    /// filed as live.
+    async fn resolve(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        team: Uuid,
+        target: CrmTarget,
+    ) -> anyhow::Result<CrmResolved>;
 }
 
 #[cfg(test)]

@@ -225,6 +225,15 @@ where
         request: &ImportRequest,
     ) -> Result<(), CrmError> {
         check_request_team(request, access.team_id())?;
+        self.authorize_import_team(access).await
+    }
+
+    /// The membership half of [`Self::authorize_import`], for the receipt's
+    /// own team.
+    async fn authorize_import_team(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+    ) -> Result<(), CrmError> {
         // One read classifies a member: a second read could see a departure
         // the first did not.
         match access.member_user() {
@@ -232,11 +241,30 @@ where
                 self.companies_repository
                     .current_member_access(user)
                     .await?,
-                request.team_id,
+                access.team_id(),
             ),
             // A team-scoped bot or an internal caller has no membership.
             None => access.check_access(&self.companies_repository).await,
         }
+    }
+
+    /// The company or contact `record_id` an import recorded, as it is now in
+    /// the receipt's team: itself, else its merge survivor; `None` once
+    /// deleted. Visibility is the caller's to check.
+    #[tracing::instrument(name = "crm.import.record_now", skip_all, fields(team_id = %access.team_id(), kind = kind.as_ref(), found = tracing::field::Empty))]
+    pub(super) async fn imported_record_now_as(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        kind: ImportRecordKind,
+        record_id: uuid::Uuid,
+    ) -> Result<Option<uuid::Uuid>, CrmError> {
+        self.authorize_import_team(access).await?;
+        let now = self
+            .companies_repository
+            .import_record_now(&access.team_id(), kind, &record_id)
+            .await?;
+        tracing::Span::current().record("found", now.is_some());
+        Ok(now)
     }
 
     #[tracing::instrument(name = "crm.import.company", skip_all, fields(team_id = %access.team_id(), request_id = %request.id, outcome = tracing::field::Empty))]

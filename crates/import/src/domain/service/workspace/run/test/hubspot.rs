@@ -15,13 +15,14 @@ use crate::domain::models::{CrmLoss, CrmLossCount, NotionImportReport};
 use crate::domain::models::{WrittenKind, WrittenObject};
 use crate::domain::ports::ImportError;
 use crate::domain::ports::{
-    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMember, CrmRecordKind, CrmRequested, CrmTeam,
-    DealOutcome, NewCrmContact, NewDealEntry,
+    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMember, CrmRecordKind, CrmRequested,
+    CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry,
 };
 use crate::domain::service::WorkspaceImporter;
 
 mod contacts;
 mod deals;
+mod recorded;
 mod resume;
 mod teammates;
 
@@ -248,6 +249,8 @@ pub(super) struct Crm {
     unfinished: Mutex<HashSet<CrmCreateRequest>>,
     /// The user's team changed since the plan: every request is refused.
     team_changed: std::sync::atomic::AtomicBool,
+    /// Companies and contacts merged away, by the survivor each became.
+    pub(super) merged: Mutex<std::collections::HashMap<Uuid, Uuid>>,
 }
 
 impl Crm {
@@ -510,6 +513,40 @@ impl CrmImportWriter for Crm {
                 CrmRequested::Unavailable
             }
         })
+    }
+    async fn resolve(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        target: CrmTarget,
+    ) -> anyhow::Result<CrmResolved> {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(CrmResolved::TeamChanged);
+        }
+        let live = match target {
+            CrmTarget::Company(id) => {
+                let now = self.merged.lock().unwrap().get(&id).copied().unwrap_or(id);
+                let companies = self.companies.lock().unwrap();
+                companies.iter().any(|(c, ..)| *c == now).then_some(now)
+            }
+            CrmTarget::Contact(id) => {
+                let now = self.merged.lock().unwrap().get(&id).copied().unwrap_or(id);
+                let contacts = self.contacts.lock().unwrap();
+                contacts.iter().any(|(c, _)| *c == now).then_some(now)
+            }
+            CrmTarget::Pipeline(id) => {
+                let pipelines = self.pipelines.lock().unwrap();
+                pipelines.iter().any(|(p, ..)| *p == id).then_some(id)
+            }
+            CrmTarget::DealEntry { pipeline, entry } => {
+                let entries = self.entries.lock().unwrap();
+                entries
+                    .iter()
+                    .any(|(e, p, _)| *e == entry && *p == pipeline)
+                    .then_some(entry)
+            }
+        };
+        Ok(live.map_or(CrmResolved::Unavailable, CrmResolved::Live))
     }
 }
 

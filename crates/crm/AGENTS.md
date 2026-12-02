@@ -107,6 +107,12 @@ tools/HTTP/GraphQL surfaces over them.
     pipeline write lock's transaction through
     `DatabaseStorageTransactions::apply_storage_ops_in`, the receipt row
     locked). `Unavailable` once the row is deleted or its pipeline trashed.
+  `CrmRecordImports::resolve` reads a record an import recorded without a
+  request (a stopped write's marker, a teammate's link) the same way, for
+  the team the import is written for (`ImportTeamChanged` otherwise): a
+  company or contact by its merge survivor in that team
+  (`CrmService::imported_record_now`) and the viewer's visibility of it, a
+  pipeline or its entry by `PipelineWorkflowService::imported_live`.
   Import spans (`crm.import.*`) record `request_id` and `outcome` (or
   `error.kind`); a failure emits an error event with only its kind
   (`import_error_kind`), never the message, which can quote a record's

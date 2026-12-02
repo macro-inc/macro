@@ -7,12 +7,12 @@ use bot_id::BotId;
 use crm::domain::crm_transfer::TransferError;
 use crm::domain::import_requests::{ImportRecordKind, ImportRequest};
 use crm::domain::record_import::{
-    CrmRecordImports, Imported, ImportedDeal, ImportedOutcome, Requested,
+    CrmRecordImports, ImportTarget, Imported, ImportedDeal, ImportedOutcome, Requested, Resolved,
 };
 use databases::domain::models::Viewer;
 use import::domain::ports::{
-    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMember, CrmRecordKind, CrmRequested, CrmTeam,
-    DealOutcome, NewCrmContact, NewDealEntry, WorkspaceWriter,
+    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMember, CrmRecordKind, CrmRequested,
+    CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry, WorkspaceWriter,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -224,6 +224,31 @@ impl CrmImportWriter for CrmRecordWriter {
                 Ok(Requested::Made(id)) => CrmRequested::Made(id),
                 Ok(Requested::Unavailable) => CrmRequested::Unavailable,
                 Err(error) if error.team_changed() => CrmRequested::TeamChanged,
+                Err(error) => return Err(error.into()),
+            },
+        )
+    }
+
+    async fn resolve(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        team: Uuid,
+        target: CrmTarget,
+    ) -> anyhow::Result<CrmResolved> {
+        let target = match target {
+            CrmTarget::Company(id) => ImportTarget::Company(id),
+            CrmTarget::Contact(id) => ImportTarget::Contact(id),
+            CrmTarget::Pipeline(id) => ImportTarget::Pipeline(id),
+            CrmTarget::DealEntry { pipeline, entry } => ImportTarget::DealEntry {
+                pipeline,
+                row: entry,
+            },
+        };
+        Ok(
+            match self.records.resolve(&self.viewer(user), team, target).await {
+                Ok(Resolved::Live(id)) => CrmResolved::Live(id),
+                Ok(Resolved::Unavailable) => CrmResolved::Unavailable,
+                Err(error) if error.team_changed() => CrmResolved::TeamChanged,
                 Err(error) => return Err(error.into()),
             },
         )

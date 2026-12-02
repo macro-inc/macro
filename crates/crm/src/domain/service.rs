@@ -600,6 +600,20 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         async { Err(import_unsupported()) }
     }
 
+    /// The company or contact `record_id` an import recorded, as it is now
+    /// in the caller's team: itself, else the survivor it was merged into;
+    /// `None` once deleted. The caller's membership is checked; visibility
+    /// is not.
+    fn imported_record_now(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        kind: ImportRecordKind,
+        record_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<Option<uuid::Uuid>, CrmError>> + Send {
+        let _ = (access, kind, record_id);
+        async { Err(import_unsupported()) }
+    }
+
     /// Mark an import `request`'s create finished.
     fn complete_import(
         &self,
@@ -1715,6 +1729,15 @@ where
         kind: ImportRecordKind,
     ) -> Result<Option<ImportedRecord>, CrmError> {
         self.replayed_record_as(access, request, kind).await
+    }
+
+    async fn imported_record_now(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        kind: ImportRecordKind,
+        record_id: uuid::Uuid,
+    ) -> Result<Option<uuid::Uuid>, CrmError> {
+        self.imported_record_now_as(access, kind, record_id).await
     }
 
     async fn complete_import(

@@ -683,5 +683,12 @@ that the row still holds the team claim and the run still holds a live lease
 for that worker, and never restores the claim. A write fenced out by a
 teammate's takeover or a lapsed lease leaves the row importing (`fenced_out`)
 and files nothing; the teammate's write replays the same request.
-CRM keeps the receipts forever (`crates/crm/AGENTS.md`). Deleted CRM copies
-whose marker was recorded are not re-imported (their targets read as live).
+CRM keeps the receipts forever (`crates/crm/AGENTS.md`). A record recorded
+without a request, a stopped write's `CrmRecord` marker or a teammate's
+linked copy, is read through CRM (`CrmImportWriter::resolve`, the way a
+receipt's replay reads it) before it is reused: a merged company or contact
+files its survivor, and a trashed pipeline, a deleted record or one the user
+can no longer see fails the object (`CrmRecordUnavailable`). It is never
+written fresh, since a copy hidden from this user may still be live.
+`ImportedTarget` stays without CRM kinds, so `claim_team_object` never
+renews a teammate's CRM copy.

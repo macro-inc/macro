@@ -174,6 +174,25 @@ pub trait PipelineWorkflowService: Send + Sync + 'static {
         }
     }
 
+    /// Whether a pipeline an import recorded in `team`, or its entry `row`,
+    /// is still there for the viewer: the pipeline live, untrashed, visible
+    /// and in `team`, and the row still in it. A viewer whose team is no
+    /// longer `team` gets [`CrmError::ImportTeamChanged`].
+    fn imported_live(
+        &self,
+        viewer: &Viewer,
+        team: Uuid,
+        pipeline: Uuid,
+        row: Option<Uuid>,
+    ) -> impl Future<Output = Result<bool, WorkflowError>> + Send {
+        let _ = (viewer, team, pipeline, row);
+        async {
+            Err(WorkflowError::Invalid(
+                "This CRM does not take imports.".into(),
+            ))
+        }
+    }
+
     /// Add one entry for another CRM's import `request`, or return the row an
     /// earlier call for it added, or unavailable once that row was deleted.
     /// Distinct requests add distinct entries, even for one record.
@@ -375,36 +394,13 @@ where
         request: &ImportRequest,
         row: Uuid,
     ) -> Result<ImportedEntry, WorkflowError> {
-        let view = match self.receipt::<ViewAccessLevel>(viewer, pipeline).await {
-            Ok(view) => view,
-            Err(WorkflowError::Access(
-                AccessError::NotFound(_)
-                | AccessError::Unauthorized
-                | AccessError::UnauthorizedWithMessage(_),
-            )) => return Ok(ImportedEntry::Unavailable),
-            Err(error) => return Err(error),
-        };
-        let found = match self.pipelines.get(view.clone()).await {
-            Ok(found) => found,
-            Err(PipelineError::NotFound) => return Ok(ImportedEntry::Unavailable),
-            Err(error) => return Err(error.into()),
-        };
-        if found.pipeline.team_id != request.team_id {
-            return Err(WorkflowError::Invalid(
-                "The pipeline is not in the team the import was planned for.".into(),
-            ));
-        }
-        if found.pipeline.trashed_at.is_some() {
+        let Some(view) = self
+            .live_import_pipeline(viewer, pipeline, request.team_id)
+            .await?
+        else {
             return Ok(ImportedEntry::Unavailable);
-        }
-        let id = RowId::from_uuid(row);
-        // Trashed after the read above, its row read finds it gone.
-        let rows = match self.pipelines.read_rows(view, &[id]).await {
-            Ok(rows) => rows,
-            Err(PipelineError::NotFound) => return Ok(ImportedEntry::Unavailable),
-            Err(error) => return Err(error.into()),
         };
-        Ok(if rows.iter().any(|stored| stored.row_id == id) {
+        Ok(if self.row_still_in(view, row).await? {
             ImportedEntry::Live {
                 row,
                 replayed: true,
@@ -412,6 +408,56 @@ where
         } else {
             ImportedEntry::Unavailable
         })
+    }
+
+    /// The viewer's receipt for an imported `pipeline` of `team` while it is
+    /// live, untrashed and visible; `None` once it is not. A pipeline of
+    /// another team is refused.
+    async fn live_import_pipeline(
+        &self,
+        viewer: &Viewer,
+        pipeline: Uuid,
+        team: Uuid,
+    ) -> Result<Option<EntityAccessReceipt<ViewAccessLevel>>, WorkflowError> {
+        let view = match self.receipt::<ViewAccessLevel>(viewer, pipeline).await {
+            Ok(view) => view,
+            Err(WorkflowError::Access(
+                AccessError::NotFound(_)
+                | AccessError::Unauthorized
+                | AccessError::UnauthorizedWithMessage(_),
+            )) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let found = match self.pipelines.get(view.clone()).await {
+            Ok(found) => found,
+            Err(PipelineError::NotFound) => return Ok(None),
+            Err(error) => return Err(error.into()),
+        };
+        if found.pipeline.team_id != team {
+            return Err(WorkflowError::Invalid(
+                "The pipeline is not in the team the import was planned for.".into(),
+            ));
+        }
+        if found.pipeline.trashed_at.is_some() {
+            return Ok(None);
+        }
+        Ok(Some(view))
+    }
+
+    /// Whether entry `row` is still in the pipeline of `view`.
+    async fn row_still_in(
+        &self,
+        view: EntityAccessReceipt<ViewAccessLevel>,
+        row: Uuid,
+    ) -> Result<bool, WorkflowError> {
+        let id = RowId::from_uuid(row);
+        // Trashed after the pipeline was read, its row read finds it gone.
+        let rows = match self.pipelines.read_rows(view, &[id]).await {
+            Ok(rows) => rows,
+            Err(PipelineError::NotFound) => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
+        Ok(rows.iter().any(|stored| stored.row_id == id))
     }
 
     /// [`PipelineWorkflowService::add`]. With an import request and its
@@ -1229,6 +1275,30 @@ where
             Some(ImportedEntry::Unavailable) => "unavailable",
         }));
         found
+    }
+
+    #[tracing::instrument(name = "crm.import.resolve_pipeline", skip_all, fields(%team, %pipeline, entry = row.is_some(), live = tracing::field::Empty))]
+    async fn imported_live(
+        &self,
+        viewer: &Viewer,
+        team: Uuid,
+        pipeline: Uuid,
+        row: Option<Uuid>,
+    ) -> Result<bool, WorkflowError> {
+        // A viewer in no team any more, or in another, left `team`.
+        let current = self.team(viewer).await?;
+        if current.is_none_or(|current| current.team_id() != team) {
+            return Err(CrmError::ImportTeamChanged.into());
+        }
+        let live = match self.live_import_pipeline(viewer, pipeline, team).await? {
+            None => false,
+            Some(view) => match row {
+                None => true,
+                Some(row) => self.row_still_in(view, row).await?,
+            },
+        };
+        tracing::Span::current().record("live", live);
+        Ok(live)
     }
 
     #[tracing::instrument(name = "crm.import.entry", skip_all, fields(%pipeline, request_id = %request.id, outcome = tracing::field::Empty))]

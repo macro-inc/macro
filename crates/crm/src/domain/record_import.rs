@@ -120,6 +120,35 @@ impl From<ImportedRecord> for Imported {
     }
 }
 
+/// A record an import recorded, as the import names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum ImportTarget {
+    /// A company.
+    Company(Uuid),
+    /// A contact.
+    Contact(Uuid),
+    /// A pipeline.
+    Pipeline(Uuid),
+    /// An entry `row` of `pipeline`.
+    DealEntry {
+        /// Its pipeline.
+        pipeline: Uuid,
+        /// Its row.
+        row: Uuid,
+    },
+}
+
+/// What a recorded import target is now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resolved {
+    /// The record, as it is now: a company or contact merged away is its
+    /// survivor.
+    Live(Uuid),
+    /// Deleted, trashed, or no longer visible to the viewer.
+    Unavailable,
+}
+
 #[cfg(test)]
 mod test;
 
@@ -385,6 +414,81 @@ where
             }
             .await,
         )
+    }
+
+    /// What `target`, recorded by an import into `team`, is now, read the
+    /// way a receipt's replay reads it: a company or contact by its merge
+    /// survivor and the viewer's visibility of it; a pipeline live,
+    /// untrashed, visible and in `team`; a deal entry still in its pipeline.
+    /// A viewer whose team is no longer `team` gets a team change.
+    #[tracing::instrument(name = "crm.import.resolve", skip_all, fields(%team, kind = target.as_ref(), outcome = tracing::field::Empty, error.kind = tracing::field::Empty))]
+    pub async fn resolve(
+        &self,
+        viewer: &Viewer,
+        team: Uuid,
+        target: ImportTarget,
+    ) -> Result<Resolved, TransferError> {
+        let resolved = traced(
+            async {
+                let (kind, id) = match target {
+                    ImportTarget::Company(id) => (ImportRecordKind::Company, id),
+                    ImportTarget::Contact(id) => (ImportRecordKind::Contact, id),
+                    ImportTarget::Pipeline(pipeline) => {
+                        return self
+                            .pipeline_now(viewer, team, pipeline, None, pipeline)
+                            .await;
+                    }
+                    ImportTarget::DealEntry { pipeline, row } => {
+                        return self
+                            .pipeline_now(viewer, team, pipeline, Some(row), row)
+                            .await;
+                    }
+                };
+                let receipt = self.import_team(viewer).await?;
+                if receipt.team_id() != team {
+                    return Err(CrmError::ImportTeamChanged.into());
+                }
+                let Some(now) = self.crm.imported_record_now(&receipt, kind, id).await? else {
+                    return Ok(Resolved::Unavailable);
+                };
+                Ok(if self.visible(viewer, now, kind).await? {
+                    Resolved::Live(now)
+                } else {
+                    Resolved::Unavailable
+                })
+            }
+            .await,
+        );
+        if let Ok(resolved) = &resolved {
+            let outcome = match resolved {
+                Resolved::Live(now) if target_id(target) == *now => "live",
+                Resolved::Live(_) => "merged",
+                Resolved::Unavailable => "unavailable",
+            };
+            tracing::Span::current().record("outcome", outcome);
+        }
+        resolved
+    }
+
+    /// [`Self::resolve`] for a pipeline, or one of its entries: `id` is the
+    /// record it names.
+    async fn pipeline_now(
+        &self,
+        viewer: &Viewer,
+        team: Uuid,
+        pipeline: Uuid,
+        row: Option<Uuid>,
+        id: Uuid,
+    ) -> Result<Resolved, TransferError> {
+        let live = self
+            .workflows
+            .imported_live(viewer, team, pipeline, row)
+            .await?;
+        Ok(if live {
+            Resolved::Live(id)
+        } else {
+            Resolved::Unavailable
+        })
     }
 
     /// Whether the viewer can see company or contact `id` now.
@@ -830,5 +934,13 @@ where
                     ImportedEntry::Unavailable => Imported::Unavailable,
                 }),
         )
+    }
+}
+
+/// The record `target` names.
+fn target_id(target: ImportTarget) -> Uuid {
+    match target {
+        ImportTarget::Company(id) | ImportTarget::Contact(id) | ImportTarget::Pipeline(id) => id,
+        ImportTarget::DealEntry { row, .. } => row,
     }
 }

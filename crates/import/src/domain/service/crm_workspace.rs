@@ -24,9 +24,9 @@ use crate::domain::models::{
 };
 use crate::domain::ports::{
     CanonicalImportRepo, CrmCreateRequest, CrmCreated, CrmImportWriter, CrmRecordKind,
-    CrmRequested, DealOutcome, EntityCreator, HeldClaim, ImportError, ImportRepo, NewCrmContact,
-    NewDealEntry, NotionPlanRepo, NotionRunRepo, Result, SlackWorkspaceSource, WorkspaceWriter,
-    WrittenObjects,
+    CrmRequested, CrmResolved, CrmTarget, DealOutcome, EntityCreator, HeldClaim, ImportError,
+    ImportRepo, NewCrmContact, NewDealEntry, NotionPlanRepo, NotionRunRepo, Result,
+    SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
 pub(in crate::domain::service) mod plan;
@@ -484,16 +484,23 @@ where
                 entity_id,
                 entity_type,
             } => {
+                // The teammate's copy is read through CRM: a merged record
+                // links its survivor, and one that is gone is reported
+                // unavailable, never written again, since a copy hidden from
+                // this user may still be live.
+                let linked = entity_id
+                    .parse()
+                    .map_err(|_| ImportError::NotReady("The team's copy is not a CRM record."))?;
+                let id = self
+                    .recorded_now(user, team, &meta, linked, known, writer)
+                    .await?;
                 // A row that left importing meanwhile is not this write's to
                 // link, so nothing may be filed under it.
                 let marked = self
                     .repo
-                    .mark_imported(user, row.id, &entity_id, &entity_type, None)
+                    .mark_imported(user, row.id, &id.to_string(), &entity_type, None)
                     .await?;
-                return Ok((
-                    marked.and_then(|_| entity_id.parse().ok()),
-                    WriteOutcome::Linked,
-                ));
+                return Ok((marked.map(|_| id), WriteOutcome::Linked));
             }
             TeamClaim::Waiting { .. } => return Ok((None, WriteOutcome::Waiting)),
             TeamClaim::Held | TeamClaim::Free => {}
@@ -505,9 +512,14 @@ where
             team,
             worker: self.jobs.instance,
         };
-        // A record created before a crash is reused, never created again.
+        // A record created before a crash is reused as CRM holds it now,
+        // never created again.
         let (id, outcome) = match known.earlier.get(&row.id).copied() {
-            Some(id) => (id, WriteOutcome::Journaled),
+            Some(id) => (
+                self.recorded_now(user, team, &meta, id, known, writer)
+                    .await?,
+                WriteOutcome::Journaled,
+            ),
             None => {
                 // The same object in the same team always asks CRM with the
                 // same request, so a create whose answer was lost, by this
@@ -550,6 +562,39 @@ where
         match marked {
             Some(_) => Ok((Some(id), outcome)),
             None => Ok((None, WriteOutcome::FencedOut)),
+        }
+    }
+
+    /// What CRM record `id`, recorded for this object without a request (a
+    /// stopped write's marker, a teammate's link), is now: its merge
+    /// survivor, else [`ImportError::CrmRecordUnavailable`] once it is gone.
+    async fn recorded_now(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        team: Uuid,
+        meta: &CrmMeta,
+        id: Uuid,
+        known: &mut Known,
+        writer: &dyn CrmImportWriter,
+    ) -> Result<Uuid> {
+        let target = match &meta.object {
+            CrmObject::Pipeline { .. } => CrmTarget::Pipeline(id),
+            CrmObject::Company { .. } => CrmTarget::Company(id),
+            CrmObject::Contact { .. } => CrmTarget::Contact(id),
+            CrmObject::Deal(deal) => CrmTarget::DealEntry {
+                pipeline: self
+                    .linked_target(user, &deal.pipeline, &mut known.targets)
+                    .await?
+                    .ok_or(ImportError::NotReady(
+                        "Its pipeline has not been imported. Plan again to retry this deal.",
+                    ))?,
+                entry: id,
+            },
+        };
+        match writer.resolve(user, team, target).await? {
+            CrmResolved::Live(now) => Ok(now),
+            CrmResolved::Unavailable => Err(ImportError::CrmRecordUnavailable),
+            CrmResolved::TeamChanged => Err(ImportError::CrmTeamChanged),
         }
     }
 
