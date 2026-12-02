@@ -19,8 +19,14 @@ import { fill } from '../../prompt/fill.ts';
 export const tick = 'tick';
 /** The weekly reflection: Friday afternoon, in the agent's time zone. */
 export const reflection = 'reflect-week';
+/** How often the agent asks whether its owner wants a self change reverted. */
+export const revertsSchedule = 'self-reverts';
 /** The schedules that must exist for the agent to run. */
 export const standing: Readonly<Record<string, Schedule>> = {
+  [revertsSchedule]: {
+    every: '10m',
+    why: "act on the owner's requests, from the Activity tab, to revert a change the agent made to its own layer",
+  },
   [reflection]: {
     rule: 'FREQ=WEEKLY;BYDAY=FR;BYHOUR=16;BYMINUTE=0',
     why: 'the weekly reflection: look back on the week with the reflect-week skill, and propose what to change',
