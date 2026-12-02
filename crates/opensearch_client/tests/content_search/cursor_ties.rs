@@ -202,7 +202,7 @@ where
     // Every page holds at least one hit, so this many pages means a loop.
     for _ in 0..=4 * TIED {
         let (hits, next) = next_page(cursor).await?;
-        for id in hits.iter().filter_map(hit_of) {
+        for id in hits.iter().map(hit_of) {
             *seen.entry(id).or_insert(0) += 1;
         }
         match next {
@@ -213,13 +213,13 @@ where
     bail!("the pages never ended")
 }
 
-/// A message by its own id; a document, which is one hit, by its id.
-fn hit_of(hit: &SearchHit) -> Option<Uuid> {
+/// A message by its own id; any other hit, such as a document, by its
+/// entity's, so a hit this test did not seed shows up as one.
+fn hit_of(hit: &SearchHit) -> Uuid {
     match &hit.goto {
-        Some(SearchGotoContent::Channels(goto)) => Some(goto.channel_message_id),
-        Some(SearchGotoContent::Emails(goto)) => Some(goto.email_message_id),
-        _ if DOCUMENTS.contains(&hit.entity_id) => Some(hit.entity_id),
-        _ => None,
+        Some(SearchGotoContent::Channels(goto)) => goto.channel_message_id,
+        Some(SearchGotoContent::Emails(goto)) => goto.email_message_id,
+        _ => hit.entity_id,
     }
 }
 
