@@ -3,7 +3,7 @@ import '../../../index.css';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
-import { CalendarEmbed } from '../../calendar/components/CalendarEmbed';
+import { CalendarGrid } from '../../calendar/components/CalendarGrid';
 import type { CalendarGridPeriodView } from '../../calendar/types';
 import { MobileCalendarGridAxis } from '../views/mobile/calendar-grid-axis';
 
@@ -45,16 +45,18 @@ function Fixture() {
           }}
         >
           <div ref={setPage} class="phone-time-page relative size-full">
-            <CalendarEmbed
+            <CalendarGrid
               initialDate={new Date(2030, 0, 2)}
               events={[]}
               eventsById={new Map()}
               settings={{
                 initialView: VIEW,
-                showDayHeaders: true,
                 showWeekends: true,
+                compactAllDaySlot: true,
                 weekStartsOn: 0,
                 timeFormat: '12-hour',
+                useNarrowDayHeaders: true,
+                useNarrowEventContent: false,
               }}
               selection={{ color: '#609fe2' }}
             />

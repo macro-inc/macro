@@ -59,14 +59,21 @@ test.describe('the phone hour gutter at the current time', () => {
     }) => {
       for (const [time, label] of NEAR_TEN) {
         await openAt(page, view, time, label);
-        expect(await hoursUnderNow(page, label)).toEqual([]);
+        expect(await hoursUnderNow(page, label), time).toEqual([]);
       }
       const axis = await openAt(page, view, '10:05', '10:05');
       await expect(axis.getByText('10am', { exact: true })).toBeHidden();
       await expect(axis.getByText('11am', { exact: true })).toBeVisible();
 
       await openAt(page, view, '10:30', '10:30');
-      await expect(axis.getByText('10am', { exact: true })).toBeVisible();
+      const ten = axis.getByText('10am', { exact: true });
+      await expect(ten).toBeVisible();
+      // As on the calendar page, an hour label is centered on its hour's line.
+      const label = (await ten.boundingBox())!;
+      const line = (await page
+        .locator('.fc-timegrid-slot-lane[data-time="10:00:00"]')
+        .boundingBox())!;
+      expect(Math.abs(label.y + label.height / 2 - line.y)).toBeLessThan(2);
       await expect(axis.getByText('11am', { exact: true })).toBeVisible();
     });
   }
