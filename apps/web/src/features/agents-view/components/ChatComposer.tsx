@@ -32,6 +32,7 @@ import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { Button, ComposerSurface, SendButton } from '@ui';
 import { $getRoot, $setSelection } from 'lexical';
 import {
+  children,
   createEffect,
   createSignal,
   type JSX,
@@ -66,6 +67,8 @@ export function ChatComposer(props: {
   supportsImages?: boolean | null;
   modelName?: string;
   selector: JSX.Element;
+  /** Controls beside +, such as a new conversation's repository toggle. */
+  leadingControls?: JSX.Element;
   onSend: (prompt: string, attachments: InputAttachmentData[]) => void;
   /** A person or agent picked from the @ menu, by principal id. */
   onMentionUser?: (userId: string) => void;
@@ -77,6 +80,8 @@ export function ChatComposer(props: {
   /** Full new-session views share Home's settings row below the composer. */
   settingsPlacement?: 'inside' | 'below';
   drawerOpen?: boolean;
+  /** Keep the two-row layout an open drawer gives, also while it is closed. */
+  roomy?: boolean;
   placeholder?: string;
 }) {
   const attachments = () => props.attachments ?? [];
@@ -128,6 +133,9 @@ export function ChatComposer(props: {
     })
   );
   const drawerOpen = () => props.drawerOpen && !collapsed();
+  const roomy = () => (props.roomy || props.drawerOpen) && !collapsed();
+  // Resolved once: the slot is tested for content and then rendered.
+  const leadingControls = children(() => props.leadingControls);
   // Portaled controls own their keyboard and outside-dismissal behavior.
   // The composer's DOM-only boundary must not blur their editor on touchstart.
   useTouchOutsideToDismissKeyboard(() =>
@@ -323,7 +331,7 @@ export function ChatComposer(props: {
         'py-1.5': !!props.phoneLayout,
         'max-h-[min(15rem,30dvh)]': !collapsed(),
       }}
-      class="min-w-0 flex-1 self-center overflow-y-auto px-[9.375px] touch:group-data-[phone-composer=true]/composer:!px-2.5 touch:group-data-[phone-composer=true]/composer:!min-h-0 not-touch:group-data-[composer-compact=false]/composer:px-1.5 group-data-[composer-compact=true]/composer:px-0 group-data-[composer-coding=true]/composer:min-h-[58px] touch:group-data-[composer-compact=false]/composer:min-h-18 group-data-[composer-compact=false]/composer:flex-none group-data-[composer-compact=false]/composer:basis-full"
+      class="min-w-0 flex-1 self-center overflow-y-auto px-[9.375px] touch:group-data-[phone-composer=true]/composer:!px-2.5 touch:group-data-[phone-composer=true]/composer:!min-h-0 not-touch:group-data-[composer-compact=false]/composer:px-1.5 group-data-[composer-compact=true]/composer:px-0 group-data-[composer-roomy=true]/composer:min-h-[58px] touch:group-data-[composer-compact=false]/composer:min-h-18 group-data-[composer-compact=false]/composer:flex-none group-data-[composer-compact=false]/composer:basis-full"
     >
       <MarkdownShell
         class="h-auto min-h-6 text-base leading-6 touch:caret-accent [&_[data-markdown-editable]]:min-h-6 [&_[data-markdown-editable]]:outline-none [&_[data-markdown-editable]>.md-p:first-child]:mt-0 [&_[data-markdown-editable]>.md-p:last-child]:mb-0 [&_[data-markdown-placeholder]]:max-w-full [&_[data-markdown-placeholder]>p]:m-0 [&_[data-markdown-placeholder]>p]:truncate"
@@ -555,10 +563,10 @@ export function ChatComposer(props: {
                       ref={setLayout}
                       data-composer-compact={
                         !(props.session && !isTouchDevice()) &&
-                        !drawerOpen() &&
+                        !roomy() &&
                         isCompact()
                       }
-                      data-composer-coding={drawerOpen() || undefined}
+                      data-composer-roomy={roomy() || undefined}
                       data-composer-collapsed={collapsed() || undefined}
                       class="group/composer flex min-w-0 data-[composer-compact=false]:flex-wrap items-end gap-2 p-[7.5px] pl-3 data-[composer-compact=false]:pb-2.5 data-[composer-compact=false]:px-3 data-[composer-compact=false]:pt-[calc(7.5px_+_(33.75px_-_1.5rem)/2)] not-touch:data-[composer-compact=false]:pt-4 data-[composer-collapsed=true]:h-(--mobile-chrome-button-size) data-[composer-collapsed=true]:items-center data-[composer-collapsed=true]:py-0 data-[composer-collapsed=true]:pl-3.5 data-[composer-collapsed=true]:pr-[9.5px]"
                     >
@@ -569,6 +577,15 @@ export function ChatComposer(props: {
                           class="shrink-0 group-data-[composer-compact=false]/composer:order-1"
                         >
                           {attachControl()}
+                        </div>
+                      </Show>
+                      <Show when={leadingControls()}>
+                        <div
+                          data-composer-controls
+                          classList={{ hidden: !!collapsed() }}
+                          class="shrink-0 group-data-[composer-compact=false]/composer:order-1"
+                        >
+                          {leadingControls()}
                         </div>
                       </Show>
                       {editorRow()}
@@ -648,6 +665,7 @@ export function ChatComposer(props: {
             <MobileComposerControls>
               {/* File pickers and portaled menus must survive focus leaving the editor. */}
               <Show when={props.onAttachFiles}>{attachControl()}</Show>
+              {leadingControls()}
               <div class="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1">
                 <div class="min-w-0">{props.selector}</div>
                 <DictationButton dictation={dictation} disabled={disabled()} />
