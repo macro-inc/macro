@@ -43,7 +43,10 @@ enforced by the ordinary backend APIs.
 - `src/entities/search/namespace.ts`: `macro.search`, one unified search across
   every kind of item with the direct search tools' filters (types, exact match,
   tags, inbox, agent session transcripts), returning typed handles.
-  `MacroClient` wraps its search service client in the process's search
+  A search page ends where its result budget runs out, so an item can come
+  back on the next page with more matches: `all` yields it once and adds
+  those matches to the `hit` it already yielded (`page` returns pages as the
+  service sends them). `MacroClient` wraps its search service client in the process's search
   limit when one is set (`setDefaultSearchLimit` in `utils/concurrency.ts`,
   `limitSearches` in code mode, whose bootstrap installs 4): every client's
   searches, every entity's search included, share it and wait in call order.

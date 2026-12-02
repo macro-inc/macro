@@ -43,7 +43,7 @@ check() { # check <name> <command...>
 # A fresh case: the agent's repo on the remote (template commit), the image's runtime, state files.
 fresh() {
   rm -rf "$root/case" "$root/remote.git" "$root/bun.ran"
-  mkdir -p "$root/case/state" "$root/case/runtime/node_modules"
+  mkdir -p "$root/case/state" "$root/case/runtime/node_modules" "$root/case/runtime/transpiler-cache"
   git init -q --bare "$root/remote.git"
   local seed=$root/case/seed
   git init -q "$seed"
@@ -342,9 +342,10 @@ check 'B13 a restart has no clone step' bash -c "[[ \$(cat '$root/bun.launch') =
 # --- B14: the runtime reads the image's transpiler cache ----------------------
 fresh
 start
-check 'B14 a runtime without a transpiler cache keeps the default one' bash -c "[[ \$(cat '$root/bun.cache') == unset ]]"
-mkdir "$root/case/runtime/transpiler-cache"
-start
-check 'B14 one the runtime ships is passed to Bun' bash -c "[[ \$(cat '$root/bun.cache') == '$root/case/runtime/transpiler-cache' ]]"
+check 'B14 the cache the runtime ships is passed to Bun' bash -c "[[ \$(cat '$root/bun.cache') == '$root/case/runtime/transpiler-cache' ]]"
+rmdir "$root/case/runtime/transpiler-cache"
+code=0
+start || code=$?
+check 'B14 a runtime without a transpiler cache exits 78 and says so' bash -c "[[ $code == 78 ]] && grep -q 'has no transpiler-cache' '$root/case/stderr'"
 
 exit "$failed"

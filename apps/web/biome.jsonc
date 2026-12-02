@@ -6,7 +6,7 @@
     "root": "../.."
   },
   "files": {
-    // Orval's storage schemas exceed 4 MiB after adding tagged template dates.
+    // Generated storage schemas exceed 4 MiB with template dates and agent credentials.
     "maxSize": 8388608,
     "includes": [
       "**/*.{ts,tsx,js,jsx}",

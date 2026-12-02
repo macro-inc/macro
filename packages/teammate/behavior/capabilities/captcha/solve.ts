@@ -13,10 +13,13 @@ import {
   solvePageUrl,
   type UnsupportedProvider,
 } from './detect.ts';
+import { type Measure, NavigatedAway, unmeasured } from './isolated.ts';
 import {
   injectToken,
   type Page,
+  type PageRead,
   readFacts,
+  readPageFacts,
   settle,
   targetIdOf,
 } from './page.ts';
@@ -79,9 +82,10 @@ const sameChallenge = (detection: Detection, found: Found): boolean =>
 
 /** Detects the challenge on the current tab, if any, without touching it. */
 export const findChallenge = async (
-  page: Page
+  page: Page,
+  measure: Measure = unmeasured
 ): Promise<Found | Exclude<Outcome, { outcome: 'solved' }>> => {
-  const detection = detect(await readFacts(page));
+  const detection = detect(await readFacts(page, measure));
   if (detection.kind === 'none') return { outcome: 'noChallenge' };
   if (detection.kind === 'unsupported')
     return { outcome: 'unsupported', provider: detection.provider };
@@ -101,10 +105,25 @@ export const findChallenge = async (
 const isFound = (value: Found | Outcome): value is Found =>
   'challenge' in value;
 
-/** A page that navigated mid-evaluate throws; that is the page moving on, not a failure. */
+/** A page that navigated mid-read throws; that is the page moving on, not a failure. */
 const contextDestroyed = (error: unknown): boolean =>
-  error instanceof Error &&
-  /context was destroyed|navigat/i.test(error.message);
+  error instanceof NavigatedAway ||
+  (error instanceof Error &&
+    /context was destroyed|navigat/i.test(error.message));
+
+/** The frames of `urls` that are a check's own, as `detect` knows them. */
+const checkFrames = (urls: readonly string[]): readonly string[] =>
+  urls.filter(
+    (url) =>
+      detect({
+        url: '',
+        title: '',
+        widgets: [],
+        frames: [url],
+        scripts: [],
+        markers: [],
+      }).kind === 'supported'
+  );
 
 /**
  * Puts the token in, waits for the page, and says what it saw. "Navigated"
@@ -116,24 +135,31 @@ const apply = async (
   found: Found,
   token: string,
   ownerDriving: () => Promise<boolean>,
+  measure: Measure,
   span: TraceSpan
 ): Promise<Outcome> => {
   const before = page.url();
   if (solvePageUrl(before) !== found.pageUrl) return { outcome: 'pageChanged' };
   // The page may have swapped its widget while the harness solved: the token is for the old one.
-  if (!sameChallenge(detect(await readFacts(page)), found))
+  const ahead = await readPageFacts(page, measure, 'before');
+  if (!sameChallenge(detect(ahead.facts), found))
     return { outcome: 'pageChanged' };
   // Checked again on the tab itself: the owner may have taken over while we attached.
   if (await ownerDriving()) return { outcome: 'ownerDriving' };
-  const moved = () => solvePageUrl(page.url()) !== found.pageUrl;
+  // The check's own frames, as the browser lists them: a widget whose frame is still there isn't gone.
+  const framesBefore = checkFrames(ahead.facts.frames);
 
   let injected: Awaited<ReturnType<typeof injectToken>> | undefined;
   try {
-    injected = await injectToken(page, {
-      challenge: found.challenge,
-      token,
-      ...(found.callback === undefined ? {} : { callback: found.callback }),
-    });
+    injected = await injectToken(
+      page,
+      {
+        challenge: found.challenge,
+        token,
+        ...(found.callback === undefined ? {} : { callback: found.callback }),
+      },
+      measure
+    );
   } catch (error) {
     if (!contextDestroyed(error)) throw error;
   }
@@ -149,21 +175,28 @@ const apply = async (
   }
   await settle(page, before);
 
-  let after: Detection;
+  let afterRead: PageRead;
   try {
-    after = detect(await readFacts(page));
+    afterRead = await readPageFacts(page, measure, 'after');
   } catch (error) {
     if (!contextDestroyed(error)) throw error;
     await settle(page, page.url());
-    after = detect(await readFacts(page));
+    afterRead = await readPageFacts(page, measure, 'after');
   }
-  if (moved() && after.kind === 'none')
-    return { outcome: 'solved', evidence: 'navigated' };
-  if (after.kind === 'none')
-    return { outcome: 'solved', evidence: 'challengeGone' };
+  const after = detect(afterRead.facts);
+  // Moved on: a new document loaded (never a `pushState`).
+  const moved = afterRead.loaderId !== ahead.loaderId;
+  const framesRemain = checkFrames(afterRead.facts.frames).some((frame) =>
+    framesBefore.includes(frame)
+  );
+  if (after.kind === 'none' && !framesRemain)
+    return {
+      outcome: 'solved',
+      evidence: moved ? 'navigated' : 'challengeGone',
+    };
   if (
-    !moved() &&
-    sameChallenge(after, found) &&
+    !moved &&
+    (sameChallenge(after, found) || after.kind === 'none') &&
     injected !== undefined &&
     (injected.filled > 0 ||
       injected.executeAnswered ||
@@ -183,12 +216,33 @@ export const solveOnPage = (
   { solveId, runId }: { readonly solveId: string; readonly runId: string }
 ): Promise<Outcome> =>
   needs.trace('captcha.solve', async (span) => {
+    // Each reading of the page in its isolated world is a span of its own, and counted.
+    let reads = 0;
+    const measure: Measure = (of, read) =>
+      needs.trace('captcha.read', async (reading) => {
+        reading.set('captcha.read_of', of);
+        const started = performance.now();
+        try {
+          return await read();
+        } catch (error) {
+          // The page moving on mid-read is expected, but this reading failed.
+          if (error instanceof NavigatedAway) reading.fail?.('navigatedAway');
+          throw error;
+        } finally {
+          reads += 1;
+          span.set('captcha.reads', reads);
+          reading.set(
+            'captcha.read_ms',
+            Math.round((performance.now() - started) * 10) / 10
+          );
+        }
+      });
     if (await needs.ownerDriving()) {
       span.set('captcha.outcome', 'ownerDriving');
       return { outcome: 'ownerDriving' };
     }
     const found = await needs.trace('captcha.find', () =>
-      needs.withPage(findChallenge)
+      needs.withPage((page) => findChallenge(page, measure))
     );
     if (!isFound(found)) {
       span.set('captcha.outcome', found.outcome);
@@ -224,7 +278,14 @@ export const solveOnPage = (
     const outcome =
       (await needs.trace('captcha.apply', (applying) =>
         needs.withTarget(found.targetId, (page) =>
-          apply(page, found, solved.token, needs.ownerDriving, applying)
+          apply(
+            page,
+            found,
+            solved.token,
+            needs.ownerDriving,
+            measure,
+            applying
+          )
         )
       )) ?? ({ outcome: 'pageChanged' } as const);
     span.set('captcha.outcome', outcome.outcome);

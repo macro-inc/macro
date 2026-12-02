@@ -154,6 +154,7 @@ pub(in crate::api::search) async fn search_company_names(
             Some(last) => SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
                 entity_id: last.id,
                 updated_at: last.updated_at,
+                hit_id: None,
             })),
             None => SearchCursorOption::Done,
         }
