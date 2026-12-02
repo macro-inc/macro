@@ -14,7 +14,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    ComputerDetails, ComputerId, ComputerPurchase, ComputerSize, ComputerState, TeamAgentError,
+    ComputerDetails, ComputerId, ComputerPurchase, ComputerState, TeamAgentError,
 };
 use crate::domain::ports::Computers;
 
@@ -46,7 +46,7 @@ fn purchase_error(error: ComputerError) -> TeamAgentError {
             "Macro computers are unavailable right now".to_owned(),
         ),
         ComputerError::RolloutDisabled => TeamAgentError::NotEnabled,
-        ComputerError::SoldOut => TeamAgentError::NoRoom(ComputerSize::Standard),
+        ComputerError::SoldOut => TeamAgentError::NoRoom,
         ComputerError::Billing(BillingError::PaymentFailed) => TeamAgentError::PaymentDeclined,
         ComputerError::PurchaseKeyConflict => TeamAgentError::ComputerUnavailable(
             "this invite was already used for a different purchase".to_owned(),
