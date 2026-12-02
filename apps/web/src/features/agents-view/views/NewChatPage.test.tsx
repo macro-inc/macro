@@ -50,6 +50,8 @@ const mocks = vi.hoisted(() => ({
     | undefined,
   freePlan: false,
   modelsPending: false,
+  /** Releases a test adds to the in-memory catalog, such as a newer Astra. */
+  newerInmemModels: [] as { id: string; name: string }[],
   tier: 'max',
   currentEffort: 'low',
   openSettings: vi.fn(),
@@ -235,6 +237,7 @@ vi.mock('@queries/agents/models', () => ({
                 { id: 'fireworks/qwen3p8-max', name: 'Qwen 3.8 Max' },
                 { id: 'fireworks/minimax-m3', name: 'MiniMax M3' },
                 { id: 'cerebras/gpt-oss-120b', name: 'GPT OSS 120B' },
+                ...mocks.newerInmemModels,
               ],
       };
     },
@@ -451,6 +454,7 @@ describe('agent-led new conversation', () => {
     mocks.capabilitiesPending = false;
     mocks.freePlan = false;
     mocks.modelsPending = false;
+    mocks.newerInmemModels = [];
     mocks.tier = 'max';
     mocks.currentEffort = 'low';
     mocks.touch = false;
@@ -661,6 +665,9 @@ describe('agent-led new conversation', () => {
         expect(dialog.classList.contains('w-[400px]')).toBe(true);
         await waitFor(() => expect(document.activeElement).toBe(search));
       }
+      await user.click(
+        within(dialog).getByRole('button', { name: 'More models' })
+      );
       await user.click(within(dialog).getByRole('button', { name: 'GPT-5.6' }));
       expect(model()).toBe('openai/gpt-5.6');
       if (touch) {
@@ -946,6 +953,76 @@ describe('agent-led new conversation', () => {
       modelOverride: 'chat-default',
     });
   });
+  describe('release channels', () => {
+    const newerAstra = { id: 'openai/gpt-6.1-astra', name: 'GPT-6.1 Astra' };
+
+    it('sends the newest Astra for a choice that follows the channel', () => {
+      mocks.newerInmemModels = [newerAstra];
+      mocks.preferredInmemModel = 'channel:astra';
+      const send = page();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          modelOverride: 'openai/gpt-6.1-astra',
+          modelChannel: 'astra',
+        })
+      );
+    });
+
+    it('keeps a pinned release on that release', () => {
+      mocks.newerInmemModels = [newerAstra];
+      mocks.preferredInmemModel = 'openai/gpt-6-astra';
+      const send = page();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      const [start] = send.mock.calls[0] ?? [];
+      expect(start).toMatchObject({ modelOverride: 'openai/gpt-6-astra' });
+      expect(start).not.toHaveProperty('modelChannel');
+    });
+
+    it('waits for the catalog before sending a channel choice', () => {
+      mocks.modelsPending = true;
+      mocks.preferredInmemModel = 'channel:astra';
+      const send = page();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('suggests a channel under its newest name and pins a release from All models', async () => {
+      mocks.newerInmemModels = [newerAstra];
+      const send = page();
+      openAgents();
+      const dialog = within(await screen.findByRole('dialog'));
+      expect(dialog.queryByRole('button', { name: 'GPT-6 Astra' })).toBeNull();
+      fireEvent.click(dialog.getByRole('button', { name: 'GPT-6.1 Astra' }));
+      await waitFor(() =>
+        expect(mocks.rememberInmemModel).toHaveBeenLastCalledWith(
+          'channel:astra'
+        )
+      );
+
+      openAgents();
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', {
+          name: 'More models',
+        })
+      );
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', {
+          name: 'GPT-6 Astra',
+        })
+      );
+      await waitFor(() =>
+        expect(mocks.rememberInmemModel).toHaveBeenLastCalledWith(
+          'openai/gpt-6-astra'
+        )
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ modelOverride: 'openai/gpt-6-astra' })
+      );
+    });
+  });
+
   it('flags a send before the model catalog loads as a model fallback', () => {
     mocks.modelsPending = true;
     const send = page();
@@ -2438,7 +2515,7 @@ describe('agent-led new conversation', () => {
     (touch) => {
       mocks.touch = touch;
       localStorage.setItem(
-        'agents-view-kept-model-v1:user',
+        'agents-view-kept-model-v2:user',
         JSON.stringify({
           [CURSOR_BOT_ID]: 'gpt-5',
         })
@@ -2469,7 +2546,7 @@ describe('agent-led new conversation', () => {
     const [identity, setIdentity] = createSignal<string | undefined>('user-a');
     mocks.userId = identity;
     localStorage.setItem(
-      'agents-view-kept-model-v1:user-b',
+      'agents-view-kept-model-v2:user-b',
       JSON.stringify({ [CURSOR_BOT_ID]: 'cursor-default' })
     );
     const send = page(true, [], false, [], 'code');
@@ -2506,7 +2583,7 @@ describe('agent-led new conversation', () => {
     const [identity, setIdentity] = createSignal<string | undefined>('user-a');
     mocks.userId = identity;
     localStorage.setItem(
-      'agents-view-kept-model-v1:user-a',
+      'agents-view-kept-model-v2:user-a',
       JSON.stringify({
         [CURSOR_BOT_ID]: 'gpt-5',
       })
@@ -2530,7 +2607,7 @@ describe('agent-led new conversation', () => {
     mocks.modelsPending = true;
     mocks.recentIds = ['saved-agent'];
     localStorage.setItem(
-      'agents-view-kept-model-v1:user',
+      'agents-view-kept-model-v2:user',
       JSON.stringify({ 'saved-agent': 'openai/gpt-5.6' })
     );
     const send = page(
@@ -2559,14 +2636,14 @@ describe('agent-led new conversation', () => {
   it('forgets retired kept models only after a complete catalog arrives', () => {
     mocks.modelsPending = true;
     localStorage.setItem(
-      'agents-view-kept-model-v1:user',
+      'agents-view-kept-model-v2:user',
       JSON.stringify({
         [CURSOR_BOT_ID]: 'retired-model',
       })
     );
     page(true, [], false, [], 'code');
     expect(
-      JSON.parse(localStorage.getItem('agents-view-kept-model-v1:user')!)[
+      JSON.parse(localStorage.getItem('agents-view-kept-model-v2:user')!)[
         CURSOR_BOT_ID
       ]
     ).toBe('retired-model');
@@ -2574,7 +2651,7 @@ describe('agent-led new conversation', () => {
     mocks.modelsPending = false;
     const send = page(true, [], false, [], 'code');
     expect(
-      JSON.parse(localStorage.getItem('agents-view-kept-model-v1:user')!)[
+      JSON.parse(localStorage.getItem('agents-view-kept-model-v2:user')!)[
         CURSOR_BOT_ID
       ]
     ).toBeUndefined();
@@ -2584,14 +2661,14 @@ describe('agent-led new conversation', () => {
 
   it('clears a kept choice when it becomes the agent default', () => {
     localStorage.setItem(
-      'agents-view-kept-model-v1:user',
+      'agents-view-kept-model-v2:user',
       JSON.stringify({
         [CURSOR_BOT_ID]: 'cursor-default',
       })
     );
     page(true, [], false, [], 'code');
     expect(
-      JSON.parse(localStorage.getItem('agents-view-kept-model-v1:user')!)[
+      JSON.parse(localStorage.getItem('agents-view-kept-model-v2:user')!)[
         CURSOR_BOT_ID
       ]
     ).toBeUndefined();
@@ -2787,6 +2864,7 @@ describe('agent-led new conversation', () => {
   it('passes opaque Thinking choices while discovery refreshes', async () => {
     const send = page();
     openAgents();
+    fireEvent.click(screen.getByRole('button', { name: 'More models' }));
     fireEvent.click(screen.getByRole('button', { name: 'GPT-5.6' }));
     const slider = screen.getByRole('slider', { name: 'Thinking' });
     slider.focus();
@@ -2806,6 +2884,7 @@ describe('agent-led new conversation', () => {
       mocks.touch = touch;
       page();
       openAgents();
+      fireEvent.click(screen.getByRole('button', { name: 'More models' }));
       fireEvent.click(screen.getByRole('button', { name: 'GPT-5.6' }));
       const trigger = screen.getByRole('button', {
         name: 'Choose an agent or model',
@@ -2824,6 +2903,7 @@ describe('agent-led new conversation', () => {
   it('retains Thinking on reopen and resets it on a new model pick', async () => {
     const send = page();
     openAgents();
+    fireEvent.click(screen.getByRole('button', { name: 'More models' }));
     fireEvent.click(screen.getByRole('button', { name: 'GPT-5.6' }));
     const slider = screen.getByRole('slider', { name: 'Thinking' });
     slider.focus();
@@ -2855,6 +2935,7 @@ describe('agent-led new conversation', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Sonnet 5.5' }));
     openAgents();
+    fireEvent.click(screen.getByRole('button', { name: 'More models' }));
     fireEvent.click(screen.getByRole('button', { name: 'GPT-5.6' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(send).toHaveBeenLastCalledWith(

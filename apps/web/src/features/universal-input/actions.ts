@@ -21,6 +21,10 @@ import type {
   SplitContent,
 } from '@components/app/split-layout/layoutManager';
 import type { PromptSubmitSurface } from '@core/agent-session/prompt-telemetry';
+import {
+  resolveSelection,
+  selectionChannel,
+} from '@core/component/AI/constant/model-channels';
 import { useChatInputContext } from '@core/component/AI/context';
 import type { ItemMention } from '@core/component/LexicalMarkdown/plugins';
 import { toast } from '@core/component/Toast/Toast';
@@ -195,7 +199,11 @@ export function createInputActions(
       message ? people.destinations : person,
       !message
     );
-  const model = () => fields().model || (catalog.currentModel() ?? '');
+  // A draft keeps a channel as picked; the session starts on its newest model.
+  const model = () =>
+    resolveSelection(fields().model || undefined, catalog.models()) ??
+    catalog.currentModel() ??
+    '';
   const attachmentCount = () => chat.attachments.attached().length;
   const validateEmailDraft: InputCapabilities['validateEmailDraft'] = (
     input
@@ -352,6 +360,7 @@ export function createInputActions(
           prompt,
           botId: agent?.botId,
           modelOverride: model() || undefined,
+          modelChannel: selectionChannel(fields().model || undefined),
           modelFallback: catalog.pending(),
           userId: userId,
           submitSurface: host.submitSurface ?? 'other',

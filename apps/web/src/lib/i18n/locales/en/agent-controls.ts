@@ -43,4 +43,5 @@ export default {
   speedFastDescription: 'Faster output · 2× usage',
   speedUltrafastDescription: 'Fastest output · 6× usage',
   loadingTiers: 'Loading priority tiers',
+  loadingModels: 'Loading models',
 };

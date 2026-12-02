@@ -285,6 +285,13 @@ describe('ModelCatalogPicker frontier and providers', () => {
         />
       );
     });
+    fireEvent.click(screen.getByRole('button', { name: 'Custom Auto' }));
+    expect(
+      screen.getByRole('button', { name: 'Agent model' }).textContent
+    ).toContain('Auto');
+    fireEvent.input(screen.getByRole('textbox', { name: 'Search models' }), {
+      target: { value: 'Anthropic' },
+    });
     fireEvent.click(
       screen.getByRole('button', { name: 'Custom Opus 5.5 High' })
     );

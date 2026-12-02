@@ -288,6 +288,26 @@ export function resolveSelection(
 }
 
 /**
+ * How a model nobody picked in this selector (a running session's, a
+ * default) reads as a selection: its channel while it is that channel's
+ * latest in this catalog, else itself. An older release stays itself, so
+ * the channel's row can offer the newer one.
+ */
+export function selectionForModel(
+  model: string,
+  catalog: readonly ChannelModelOption[]
+): ModelSelection {
+  const option = catalog.find((candidate) => candidate.id === model) ?? {
+    id: model,
+  };
+  const membership = channelOf(option);
+  if (!membership) return model;
+  return latestInChannel(membership.channel.id, catalog)?.id === model
+    ? channelRef(membership.channel.id)
+    : model;
+}
+
+/**
  * A model id saved before channels existed, as a selection. Nobody could pin
  * a version then, so an id from any release of a channel follows that
  * channel; every other id stays as it was.

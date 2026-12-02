@@ -32,7 +32,7 @@ vi.mock('@queries/agents/capabilities', () => ({
       get data() {
         return {
           configOptions:
-            target()?.model === 'haiku'
+            target()?.model === 'kimi'
               ? []
               : [
                   {
@@ -76,7 +76,7 @@ function mount(harness = 'cursor', disabled = false) {
       ariaLabel="Model"
       options={[
         { id: 'gpt', label: 'GPT' },
-        { id: 'haiku', label: 'Haiku' },
+        { id: 'kimi', label: 'Kimi' },
       ]}
       onSelect={select}
       modelRow={(row) => (
@@ -127,15 +127,15 @@ describe('model effort submenu', () => {
   });
   it('leaves unsupported models selectable without inventing effort values', async () => {
     const f = mount();
-    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Haiku' }), {
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Kimi' }), {
       key: 'ArrowRight',
     });
     await screen.findByText('No effort options for this model.');
     expect(screen.queryByRole('menuitem', { name: 'Ultra' })).toBeNull();
-    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Use Haiku' }), {
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Use Kimi' }), {
       key: 'Enter',
     });
-    expect(f.select).toHaveBeenCalledWith('haiku');
+    expect(f.select).toHaveBeenCalledWith('kimi');
   });
   it('keeps model selection available when capability discovery fails', async () => {
     state.error = true;

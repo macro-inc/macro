@@ -8,6 +8,7 @@ import {
   parseSelection,
   resolveSelection,
   selectionChannel,
+  selectionForModel,
   upgradeLegacySelection,
 } from './model-channels';
 
@@ -113,7 +114,9 @@ describe('latestInChannel', () => {
       undefined,
     ],
   ] as const)('picks %s', (_case, channel, catalog, expected) => {
-    expect(latestInChannel(channel, catalog)?.id).toBe(expected);
+    expect(latestInChannel<{ id: string }>(channel, catalog)?.id).toBe(
+      expected
+    );
   });
 });
 
@@ -166,6 +169,18 @@ describe('selections', () => {
     expect(parseSelection('channel:retired')).toBeUndefined();
     expect(selectionChannel('channel:sol')).toBe('sol');
     expect(selectionChannel('openai/gpt-6.2-sol')).toBeUndefined();
+  });
+
+  it('reads an unpicked model as its channel only while it is the latest', () => {
+    expect(selectionForModel('openai/gpt-6.1-astra', catalog)).toBe(
+      'channel:astra'
+    );
+    expect(selectionForModel('openai/gpt-6-astra', catalog)).toBe(
+      'openai/gpt-6-astra'
+    );
+    expect(selectionForModel('fireworks/kimi-k3', catalog)).toBe(
+      'fireworks/kimi-k3'
+    );
   });
 
   it('upgrades a legacy id of any release to its channel', () => {

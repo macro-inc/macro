@@ -20,7 +20,7 @@ import {
 } from '../../components/unified-model-selector/root';
 import { ModelSelectionSection } from '../../components/unified-model-selector/selection-section';
 import { agentPickerGroups } from '../../core/agent-picker-groups';
-import { modelSelection } from '../../core/model-selection';
+import { modelSelection, selectionRow } from '../../core/model-selection';
 import { MACRO_PERSONA_ID, type RosterAgent } from '../../core/roster';
 import type { createModelSelectorNavigation } from '../../primitives/model-selector-navigation';
 import { ModelSelectorIdentity } from './model-selector-identity';
@@ -53,25 +53,29 @@ export function ModelSelectionList(props: {
   const auto = () => filtered().auto;
   const searchModels = () =>
     filtered().allModels.filter((model) => model !== auto());
+  /** What the host has chosen: a channel ref checks its Suggested row, a pin its own row. */
+  const chosen = () => state.selection ?? state.model;
+  // Recents keep what was picked, a channel or a pinned release, and show a
+  // channel under its current latest name.
+  const row = (id: string) => {
+    const option = selectionRow(id, catalog());
+    return option && option.id !== auto()?.id ? option : undefined;
+  };
   const savedModels = () =>
-    (state.recentModelIds ?? []).flatMap(
-      (id) =>
-        catalog().find((model) => model.id === id && model.id !== auto()?.id) ??
-        []
-    );
+    (state.recentModelIds ?? []).flatMap((id) => row(id) ?? []);
   const recent = () => {
-    const current = catalog().find(
-      (model) => model.id === state.model && model.id !== auto()?.id
-    );
-    const ids = [
-      ...new Set([
-        ...(current && savedModels().length ? [current.id] : []),
-        ...savedModels().map((model) => model.id),
-      ]),
+    const selection = chosen();
+    const current = selection ? row(selection) : undefined;
+    const rows = [
+      ...(current && savedModels().length ? [current] : []),
+      ...savedModels(),
     ];
-    return ids
-      .slice(0, 5)
-      .flatMap((id) => catalog().find((model) => model.id === id) ?? []);
+    return rows
+      .filter(
+        (model, index) =>
+          rows.findIndex((other) => other.id === model.id) === index
+      )
+      .slice(0, 5);
   };
   const suggested = () => {
     const recentIds = new Set(recent().map((model) => model.id));
@@ -350,7 +354,7 @@ export function ModelSelectionList(props: {
                         mobile={props.mobile}
                         selected={
                           state.suggestedSelected !== false
-                            ? state.model
+                            ? chosen()
                             : undefined
                         }
                         disabled={state.disabled || state.suggestedDisabled}
@@ -368,9 +372,7 @@ export function ModelSelectionList(props: {
                       models={searchModels()}
                       mobile={props.mobile}
                       selected={
-                        state.suggestedSelected !== false
-                          ? state.model
-                          : undefined
+                        state.suggestedSelected !== false ? chosen() : undefined
                       }
                       disabled={state.disabled || state.suggestedDisabled}
                       onPick={pickModel}
@@ -388,7 +390,7 @@ export function ModelSelectionList(props: {
                         mobile={props.mobile}
                         selected={
                           state.suggestedSelected !== false
-                            ? state.model
+                            ? chosen()
                             : undefined
                         }
                         disabled={state.disabled || state.suggestedDisabled}
@@ -406,7 +408,7 @@ export function ModelSelectionList(props: {
                         mobile={props.mobile}
                         selected={
                           state.suggestedSelected !== false
-                            ? state.model
+                            ? chosen()
                             : undefined
                         }
                         disabled={state.disabled || state.suggestedDisabled}
@@ -459,9 +461,7 @@ export function ModelSelectionList(props: {
                     models={[option()]}
                     mobile={props.mobile}
                     selected={
-                      state.suggestedSelected !== false
-                        ? state.model
-                        : undefined
+                      state.suggestedSelected !== false ? chosen() : undefined
                     }
                     disabled={state.disabled || state.suggestedDisabled}
                     onPick={pickModel}
@@ -479,9 +479,7 @@ export function ModelSelectionList(props: {
                     models={group().options}
                     mobile={props.mobile}
                     selected={
-                      state.suggestedSelected !== false
-                        ? state.model
-                        : undefined
+                      state.suggestedSelected !== false ? chosen() : undefined
                     }
                     disabled={state.disabled || state.suggestedDisabled}
                     onPick={pickModel}

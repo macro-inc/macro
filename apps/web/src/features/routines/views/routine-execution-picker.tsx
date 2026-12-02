@@ -132,6 +132,7 @@ export function RoutineExecutionPickerView(props: Props): JSX.Element {
         agents={props.roster}
         selected={selected()}
         modelOverride={model()}
+        resolveChannels
         loading={props.rosterLoading}
         onSelect={select}
         onConnect={props.onConnect}

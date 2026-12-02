@@ -75,6 +75,9 @@ describe('agent model selector', () => {
     fireEvent.keyDown(trigger, { key: 'Enter' });
     const haiku = screen.getByRole('menuitem', { name: /^Haiku 4.5/ });
     expect(providerOf(haiku)).toBe('anthropic');
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'More models' }), {
+      key: 'Enter',
+    });
     expect(providerOf(screen.getByRole('menuitem', { name: /^GPT-5.5/ }))).toBe(
       'openai'
     );
@@ -144,8 +147,8 @@ it('uses the searchable touch sheet with custom desktop model rows', async () =>
           group: null,
         },
         {
-          id: 'anthropic/claude-haiku-4-5',
-          name: 'Haiku 4.5',
+          id: 'fireworks/kimi-k3',
+          name: 'Kimi K3',
           description: null,
           group: null,
         },
@@ -159,14 +162,14 @@ it('uses the searchable touch sheet with custom desktop model rows', async () =>
   await waitFor(() => expect(document.activeElement).toBe(search));
   expect(screen.getByRole('radiogroup', { name: 'Suggested' })).toBeTruthy();
   expect(screen.queryByText('Desktop custom row')).toBeNull();
-  expect(screen.queryByRole('radio', { name: 'Haiku 4.5' })).toBeNull();
+  expect(screen.queryByRole('radio', { name: 'Kimi K3' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'More models' }));
   expect(screen.getByRole('radio', { name: 'Opus 5.5' })).toBeTruthy();
-  expect(screen.getByRole('radio', { name: 'Haiku 4.5' })).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Kimi K3' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Back to Suggested' }));
-  fireEvent.input(search, { target: { value: 'haiku' } });
-  fireEvent.click(screen.getByRole('radio', { name: 'Haiku 4.5' }));
-  expect(select).toHaveBeenCalledExactlyOnceWith('anthropic/claude-haiku-4-5');
+  fireEvent.input(search, { target: { value: 'kimi' } });
+  fireEvent.click(screen.getByRole('radio', { name: 'Kimi K3' }));
+  expect(select).toHaveBeenCalledExactlyOnceWith('fireworks/kimi-k3');
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
