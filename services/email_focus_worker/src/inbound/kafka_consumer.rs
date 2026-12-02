@@ -108,7 +108,9 @@ async fn lost_group(mut assigned_partitions: impl FnMut() -> Result<usize, Repor
     checks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut unassigned_since = None;
     loop {
-        let now = checks.tick().await;
+        // When the check ran, not when it was due: a busy loop can poll it late.
+        checks.tick().await;
+        let now = tokio::time::Instant::now();
         match assigned_partitions() {
             Ok(0) => {
                 let unassigned_for = now - *unassigned_since.get_or_insert(now);
