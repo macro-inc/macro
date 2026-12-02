@@ -129,25 +129,37 @@ pub struct MailList {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CostMonth {
     first_day: NaiveDate,
+    /// The first day of the next month.
+    next_first_day: NaiveDate,
 }
 
 impl CostMonth {
+    /// The month starting on `first_day`; refused when the next month is past
+    /// the last date chrono represents.
+    fn starting(first_day: NaiveDate) -> Result<Self, TeamAgentError> {
+        let next_first_day = first_day
+            .checked_add_months(Months::new(1))
+            .ok_or(TeamAgentError::InvalidMonth)?;
+        Ok(Self {
+            first_day,
+            next_first_day,
+        })
+    }
+
     /// Parse `YYYY-MM`.
     pub fn parse(value: &str) -> Result<Self, TeamAgentError> {
         if value.len() != 7 {
             return Err(TeamAgentError::InvalidMonth);
         }
-        NaiveDate::parse_from_str(&format!("{value}-01"), "%Y-%m-%d")
-            .map(|first_day| Self { first_day })
-            .map_err(|_| TeamAgentError::InvalidMonth)
+        let first_day = NaiveDate::parse_from_str(&format!("{value}-01"), "%Y-%m-%d")
+            .map_err(|_| TeamAgentError::InvalidMonth)?;
+        Self::starting(first_day)
     }
 
     /// The month `now` falls in.
-    pub fn containing(now: DateTime<Utc>) -> Self {
+    pub fn containing(now: DateTime<Utc>) -> Result<Self, TeamAgentError> {
         let today = now.date_naive();
-        Self {
-            first_day: today - chrono::Days::new(u64::from(today.day0())),
-        }
+        Self::starting(today - chrono::Days::new(u64::from(today.day0())))
     }
 
     /// Its first day.
@@ -155,17 +167,9 @@ impl CostMonth {
         self.first_day
     }
 
-    /// The first day of the next month.
-    fn next_first_day(self) -> NaiveDate {
-        // A month's first day plus one month always exists.
-        self.first_day
-            .checked_add_months(Months::new(1))
-            .unwrap_or(NaiveDate::MAX)
-    }
-
     /// Every day of the month, in order.
     pub fn days(self) -> impl Iterator<Item = NaiveDate> {
-        let end = self.next_first_day();
+        let end = self.next_first_day;
         self.first_day.iter_days().take_while(move |day| *day < end)
     }
 
@@ -173,7 +177,7 @@ impl CostMonth {
     pub fn bounds(self) -> (DateTime<Utc>, DateTime<Utc>) {
         (
             self.first_day.and_time(NaiveTime::MIN).and_utc(),
-            self.next_first_day().and_time(NaiveTime::MIN).and_utc(),
+            self.next_first_day.and_time(NaiveTime::MIN).and_utc(),
         )
     }
 
@@ -210,11 +214,6 @@ pub struct TeamAgentCostDay {
     pub date: NaiveDate,
     /// Model usage, in cents at provider cost.
     pub model_cost_cents: i64,
-    /// The computer's cost that day; not measured yet, always `null`.
-    pub computer_cost_cents: Option<i64>,
-    /// Minutes the computer was awake that day; not measured yet, always
-    /// `null`.
-    pub computer_minutes: Option<i64>,
 }
 
 /// What an agent cost in one month.
@@ -231,19 +230,12 @@ pub struct TeamAgentCosts {
     /// Model usage over the month, in cents at provider cost: the sum of the
     /// days'.
     pub model_cost_cents: i64,
-    /// The computer's cost over the month; not measured yet, always `null`.
-    pub computer_cost_cents: Option<i64>,
-    /// The computer's awake minutes over the month; not measured yet, always
-    /// `null`.
-    pub computer_minutes: Option<i64>,
     /// Every day of the month, oldest first; a day without usage is zero.
     pub days: Vec<TeamAgentCostDay>,
 }
 
 impl TeamAgentCosts {
-    /// The month's costs from its days with model usage. The computer fields
-    /// stay `null` until its awake time is metered: it will arrive as AI
-    /// usage rows of its own feature, split out here per day.
+    /// The month's costs from its days with model usage.
     pub fn for_month(month: CostMonth, model: &[DailyModelCost]) -> Self {
         let days: Vec<TeamAgentCostDay> = month
             .days()
@@ -254,8 +246,6 @@ impl TeamAgentCosts {
                     .filter(|cost| cost.day == date)
                     .map(|cost| cost.cost_cents)
                     .sum(),
-                computer_cost_cents: None,
-                computer_minutes: None,
             })
             .collect();
         let model_cost_cents = days.iter().map(|day| day.model_cost_cents).sum();
@@ -264,8 +254,6 @@ impl TeamAgentCosts {
             currency: CostCurrency::Usd,
             total_cost_cents: model_cost_cents,
             model_cost_cents,
-            computer_cost_cents: None,
-            computer_minutes: None,
             days,
         }
     }
@@ -495,7 +483,10 @@ where
         month: Option<CostMonth>,
     ) -> Result<TeamAgentCosts, TeamAgentError> {
         let record = self.team_agent(&receipt, agent).await?;
-        let month = month.unwrap_or_else(|| CostMonth::containing(Utc::now()));
+        let month = match month {
+            Some(month) => month,
+            None => CostMonth::containing(Utc::now())?,
+        };
         tracing::Span::current().record("month", month.label());
         let (start, end) = month.bounds();
         let model = self

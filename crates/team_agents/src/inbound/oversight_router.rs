@@ -252,8 +252,7 @@ pub struct CostsQuery {
 }
 
 /// What the agent cost in a UTC month, per day: model usage at provider
-/// cost, in cents. The computer fields are `null` until its awake time is
-/// metered. Requires a team admin or owner.
+/// cost, in cents. Requires a team admin or owner.
 #[utoipa::path(
     get,
     tag = "team-agents",

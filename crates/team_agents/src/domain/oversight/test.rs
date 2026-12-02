@@ -276,14 +276,6 @@ async fn costs_cover_every_day_of_the_utc_month_asked_for() {
     assert_eq!(costs.days[29].model_cost_cents, 7);
     assert_eq!(costs.model_cost_cents, 132);
     assert_eq!(costs.total_cost_cents, 132);
-    assert_eq!(costs.computer_cost_cents, None);
-    assert_eq!(costs.computer_minutes, None);
-    assert!(
-        costs
-            .days
-            .iter()
-            .all(|day| day.computer_cost_cents.is_none())
-    );
 }
 
 #[test]
@@ -311,9 +303,16 @@ fn a_month_is_four_digit_year_and_two_digit_month() {
         );
     }
     assert_eq!(
-        CostMonth::containing(Utc.with_ymd_and_hms(2026, 12, 31, 23, 59, 59).unwrap()).label(),
+        CostMonth::containing(Utc.with_ymd_and_hms(2026, 12, 31, 23, 59, 59).unwrap())
+            .unwrap()
+            .label(),
         "2026-12"
     );
+    // The last month chrono represents has no next month to end at.
+    assert!(matches!(
+        CostMonth::containing(DateTime::<Utc>::MAX_UTC),
+        Err(TeamAgentError::InvalidMonth)
+    ));
 }
 
 #[test]

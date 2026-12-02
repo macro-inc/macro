@@ -96,9 +96,8 @@ is `null` until the agent first uses email. `GET /team_agents/{agent_user_id}/co
 (current UTC month by default) gives every UTC day's model cost in cost
 cents, from ai_billing's `DailyUsageCostReader` (the `AgentModelCosts` port),
 so it is priced and counted as billing charges usage (`count_usage = TRUE`
-rows only). The
-computer fields are `null` until its awake time is metered as usage rows of
-its own feature, to be split out per day.
+rows only). The computer's cost is not shown until its awake time is
+metered.
 
 ## Start here
 
