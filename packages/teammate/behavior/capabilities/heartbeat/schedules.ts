@@ -79,11 +79,15 @@ export type Action =
       readonly thenRemove: boolean;
     };
 
-/** The file a firing waits on, if it is a watch. */
-export const watched = ({ data }: Fired): string | undefined => {
+/** The file a schedule's data waits on, if it is a watch. */
+export const watchedFile = (data: Fired['data']): string | undefined => {
   const act = Act.safeParse(data);
   return act.success ? act.data.ifFile : undefined;
 };
+
+/** The file a firing waits on, if it is a watch. */
+export const watched = ({ data }: Fired): string | undefined =>
+  watchedFile(data);
 
 /** What a firing does by itself, given whether the file it watches (if any) exists. */
 export const actionOf = ({ data }: Fired, fileExists: boolean): Action => {

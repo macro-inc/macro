@@ -25,6 +25,8 @@ import { millisecondsSince, recordOutcome } from './outcome.ts';
 const schedulesSource = 'schedules';
 /** A schedule that wakes the agent. */
 const scheduledWakeSpan = 'agent.scheduled_wake';
+/** A heartbeat's check on stale work. */
+const stuckCheckSpan = 'agent.heartbeat.stuck_check';
 const reason = 'reason';
 const Firing = z.object({ name: z.string() });
 
@@ -87,15 +89,23 @@ export const heartbeatHandlers = (clock: {
           }
           // A tick that can't finish is in the log, and the next one tries
           // again.
-          const beaten = await beat(beatOf(context, context.wake)).catch(
-            async (error: unknown) => {
-              await log.event(logs.heartbeat, {
-                failed: 'tick',
-                error: String(error),
-              });
-              throw error;
-            }
-          );
+          const beaten = await beat(
+            beatOf(context, context.wake, (prompt, stale) =>
+              context.trace(stuckCheckSpan, async (span) => {
+                span.set('agent.stuck.kinds', stale.kinds.join(','));
+                span.set('agent.stuck.fresh', stale.fresh);
+                const woke = await context.wake(prompt);
+                recordOutcome(span, 'agent.stuck', woke);
+                return woke;
+              })
+            )
+          ).catch(async (error: unknown) => {
+            await log.event(logs.heartbeat, {
+              failed: 'tick',
+              error: String(error),
+            });
+            throw error;
+          });
           if (beaten.kind === 'asleep') return;
           // The tick doesn't wait for the agent: other schedules fire while it works.
           heartbeat.awake.set(reason, beaten.reason);

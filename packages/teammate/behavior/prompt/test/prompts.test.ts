@@ -10,6 +10,7 @@ import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
 import {
   lateLine,
   lateRequest,
+  stuckRequest,
   tickRequest,
 } from '../../capabilities/heartbeat/prompt.ts';
 import { starterPrinciples } from '../../capabilities/identity/principles.ts';
@@ -104,6 +105,9 @@ test('wake requests', () => {
   expect(lateLine({ text: 'The twilio thing.', ...late })).toMatchSnapshot(
     'late line to the owner'
   );
+  expect(
+    stuckRequest({ notes: 'state/memory/shared/notes.md' })
+  ).toMatchSnapshot('heartbeat stuck check');
   expect(
     request(
       { task: 'Summarize the launch doc.', label: 'launch summary' },
