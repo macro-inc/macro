@@ -5,6 +5,7 @@ import type { OptimisticResponse } from '@graphql-cache/exchange/optimistic';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
 import { createQueryAuthorization } from '@queries/authorization';
+import { registerInitiativeListReader } from '@queries/soup/graphql/initiative-list-revalidation';
 import {
   InitiativeDocument,
   InitiativeIdentityDocument,
@@ -12,10 +13,7 @@ import {
   type InitiativeQuery,
   type InitiativeQueryVariables,
 } from '@service-storage/graphql/generated/graphql';
-import {
-  getGraphqlSoupCacheHost,
-  getGraphqlSoupClient,
-} from '@service-storage/graphql-soup';
+import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import {
   mapInitiativeDetail,
   mapInitiativeIdentity,
@@ -34,12 +32,16 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  onCleanup,
   untrack,
 } from 'solid-js';
 import type { ProjectIdentity } from '../core/project';
 import { toProjectDetail } from './project-model';
 import { projectProperties } from './project-properties';
-import { registerProjectRevalidation } from './project-revalidation';
+import {
+  registerProjectRevalidation,
+  withoutLiveCache,
+} from './project-revalidation';
 
 type InitiativeDetail = ReturnType<typeof mapInitiativeDetail>;
 
@@ -234,6 +236,22 @@ function createAuthorizedProjectQuery<
       'project-identity.missing-confirmation'
     );
   });
+  // A project shared with the viewer after their read said it was missing
+  // arrives as a Soup patch, but the cached null outranks its record: read
+  // the project again from the server.
+  onCleanup(
+    registerInitiativeListReader(async (patches) => {
+      const current = untrack(scope);
+      const result = untrack(() => query.data);
+      if (
+        !current.active ||
+        !patches.updated.has(current.projectId) ||
+        result?.value.user.visibleInitiative !== null
+      )
+        return;
+      await refetch({ requestPolicy: 'network-only' });
+    })
+  );
   // An errored field is omitted rather than nulled, so a failed read can also
   // lack `visibleInitiative` despite the generated type.
   const data = createMemo(() => {
@@ -305,12 +323,6 @@ export function createProjectDetailQuery(
     projectId,
     enabled
   );
-}
-
-/** Whether no normalized cache applies Soup patches to this tab's reads. */
-function withoutLiveCache(): boolean {
-  const host = getGraphqlSoupCacheHost();
-  return !host || host.disabled === true;
 }
 
 /**

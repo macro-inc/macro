@@ -1,4 +1,6 @@
 import { revalidateActivityQueries } from '@queries/activity/push-registry';
+import { revalidateInitiativeListsForSoupUpdates } from '@queries/soup/graphql/initiative-list-revalidation';
+import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
 import { createClient, type Exchange } from '@urql/core';
 import { createRoot } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -36,7 +38,7 @@ function identity(id: string) {
 }
 
 /** A client whose server answers every identity read and counts them. */
-function serverClient() {
+function serverClient(visible: () => boolean = () => true) {
   const reads: string[] = [];
   const exchange: Exchange = () => (operations) =>
     pipe(
@@ -55,11 +57,14 @@ function serverClient() {
             user: {
               __typename: 'GraphqlUser',
               id: 'viewer',
-              visibleInitiative: identity(
-                String(
-                  (operation.variables as { initiativeId: string }).initiativeId
-                )
-              ),
+              visibleInitiative: visible()
+                ? identity(
+                    String(
+                      (operation.variables as { initiativeId: string })
+                        .initiativeId
+                    )
+                  )
+                : null,
             },
           },
           stale: false,
@@ -123,4 +128,41 @@ it('without the cache, reads a chip again only for activity naming its project',
   soup.host = { disabled: true };
   await revalidateActivityQueries(client, null);
   await vi.waitFor(() => expect(reads).toHaveLength(3));
+});
+
+const initiativePatch = (id: string) =>
+  ({
+    __typename: 'SoupUpdated',
+    item: { __typename: 'GraphqlSoupInitiative', id },
+  }) as SoupUpdatesSubscription['soupUpdates'][number];
+
+it('with the cache, reads a missing project again once a patch shares it', async () => {
+  soup.host = { disabled: false };
+  let shared = false;
+  const { client, reads } = serverClient(() => shared);
+  const chip = mountIdentity(client);
+  await vi.waitFor(() => expect(chip.isSuccess).toBe(true));
+  expect(chip.data).toBeUndefined();
+  const before = reads.length;
+
+  // A patch about another project changes nothing for this chip.
+  await revalidateInitiativeListsForSoupUpdates([initiativePatch('other')]);
+  await settle();
+  expect(reads).toHaveLength(before);
+
+  shared = true;
+  await revalidateInitiativeListsForSoupUpdates([initiativePatch(PROJECT)]);
+  await vi.waitFor(() => expect(chip.data).toBeDefined());
+  expect(reads).toHaveLength(before + 1);
+});
+
+it('with the cache, reads a shown project nothing for its patch', async () => {
+  soup.host = { disabled: false };
+  const { client, reads } = serverClient();
+  const chip = mountIdentity(client);
+  await vi.waitFor(() => expect(chip.data).toBeDefined());
+
+  await revalidateInitiativeListsForSoupUpdates([initiativePatch(PROJECT)]);
+  await settle();
+  expect(reads).toEqual([PROJECT]);
 });

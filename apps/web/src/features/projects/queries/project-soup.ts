@@ -28,7 +28,7 @@ import { readEntityAppearance } from '../../entity-appearance/core/appearance';
 import type { ProjectRow, ProjectsSource } from '../context/projects-context';
 import type { ProjectFilters } from '../core/project';
 import { projectProperties } from './project-properties';
-import { namesAnyProject } from './project-revalidation';
+import { namesAnyProject, withoutLiveCache } from './project-revalidation';
 
 // An unknown record type names no record, so the query matches nothing.
 const NIL_RECORD_ID = '00000000-0000-0000-0000-000000000000';
@@ -203,17 +203,29 @@ export function createProjectSoupSource(
     );
   // Counts and membership reach no Soup patch, so activity about a loaded
   // project reads the list again; activity about anything else reads nothing.
+  // Without a live cache no Soup patch arrives either, and any activity can
+  // be a project created or shared elsewhere, so every push reads again.
   onCleanup(
     registerActivityRevalidator({
       client,
       refresh: (entities) =>
+        withoutLiveCache() ||
         namesAnyProject(entities, untrack(loadedProjectIds))
           ? coalesced()
           : undefined,
     })
   );
-  // A project created, shared, changed or deleted arrives as a Soup patch.
-  onCleanup(registerInitiativeListReader(coalesced));
+  // A project created, shared, changed or deleted arrives as a Soup patch, and
+  // so does a task's status, which moves its project's progress.
+  onCleanup(
+    registerInitiativeListReader((patches) =>
+      patches.updated.size > 0 ||
+      patches.deleted ||
+      namesAnyProject(patches.taskProjects, untrack(loadedProjectIds))
+        ? coalesced()
+        : undefined
+    )
+  );
   onCleanup(registerActiveGraphqlSoupQuery({ isEnabled: enabled, refresh }));
   onCleanup(
     registerGraphqlSoupRevalidations(() => {

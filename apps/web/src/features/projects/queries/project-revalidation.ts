@@ -59,6 +59,12 @@ export function registerProjectReferencesReader(
   onCleanup(() => referenceReaders.delete(refresh));
 }
 
+/** Whether no normalized cache applies Soup patches to this tab's reads. */
+export function withoutLiveCache(): boolean {
+  const host = getGraphqlSoupCacheHost();
+  return !host || host.disabled === true;
+}
+
 /** Whether an activity revalidation names any of `ids`; `null` names all. */
 export function namesAnyProject(
   entities: ActivityInvalidation,

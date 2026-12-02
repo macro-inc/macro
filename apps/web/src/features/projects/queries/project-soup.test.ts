@@ -33,6 +33,13 @@ vi.mock('@queries/activity/push-registry', () => ({
     return () => activity.listeners.delete(entry.refresh);
   },
 }));
+const cache = vi.hoisted(() => ({
+  host: { disabled: false } as { disabled: boolean } | undefined,
+}));
+vi.mock('@service-storage/graphql-soup', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@service-storage/graphql-soup')>()),
+  getGraphqlSoupCacheHost: () => cache.host,
+}));
 const pushActivity = (entities: ReadonlySet<string> | null) =>
   Promise.all([...activity.listeners].map((listener) => listener(entities)));
 vi.mock('@entity/extractors-property/property-helpers', () => ({
@@ -77,6 +84,7 @@ let dispose: (() => void) | undefined;
 afterEach(() => {
   dispose?.();
   dispose = undefined;
+  cache.host = { disabled: false };
 });
 
 describe('project Soup source', () => {
@@ -139,6 +147,46 @@ describe('project Soup source', () => {
     // A reconnect names every entity.
     await pushActivity(null);
     await vi.waitFor(() => expect(list.reads()).toBe(3));
+  });
+
+  it('without a live cache, reads again for any activity: no Soup patch arrives', async () => {
+    cache.host = undefined;
+    const list = loadedList();
+    await vi.waitFor(() => expect(list.source.rows()).toHaveLength(2));
+    expect(list.reads()).toBe(1);
+
+    await pushActivity(new Set(['new-project']));
+    await vi.waitFor(() => expect(list.reads()).toBe(2));
+  });
+
+  it('reads again for a task patch in a loaded project, which moves its progress', async () => {
+    const list = loadedList();
+    await vi.waitFor(() => expect(list.source.rows()).toHaveLength(2));
+    const task = (projectId: string) =>
+      ({
+        __typename: 'SoupUpdated',
+        item: {
+          __typename: 'GraphqlSoupDocument',
+          id: 'task',
+          subType: { __typename: 'GraphqlTaskSubType', isCompleted: true },
+          properties: [
+            {
+              propertyDefinitionId: SYSTEM_PROPERTY_IDS.PROJECT,
+              value: {
+                __typename: 'GraphqlEntityReferencePropertyValue',
+                references: [{ entityId: projectId }],
+              },
+            },
+          ],
+        },
+      }) as Patch;
+
+    await revalidateInitiativeListsForSoupUpdates([task('other-project')]);
+    await settle();
+    expect(list.reads()).toBe(1);
+
+    await revalidateInitiativeListsForSoupUpdates([task('also-shown')]);
+    await vi.waitFor(() => expect(list.reads()).toBe(2));
   });
 
   it('reads again for a project Soup patch and for no other patch', async () => {
