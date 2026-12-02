@@ -12,6 +12,7 @@ import {
   executeOptimisticMutation,
   type OptimisticUpdate,
   optimisticMutationDispositionOf,
+  type QueryRevalidation,
   select,
   upsertEmbeddedLink,
 } from '@graphql-cache/index';
@@ -49,6 +50,10 @@ import {
   getUnmaintainedGraphqlSoupRevalidations,
 } from './soup/graphql/active-queries';
 import { localSoupGroupKeys } from './soup/graphql/grouped-local-projection';
+import {
+  graphqlExprExcludes,
+  soupInputFilters,
+} from './soup/graphql/input-readers';
 
 /** What the optimistic record says about a property's definition. */
 export type TaskPropertyDefinition = {
@@ -99,6 +104,7 @@ export type TaskCreateError =
   | { kind: 'failed'; error: Error };
 
 const TASK_TYPENAME = 'GraphqlSoupDocument';
+const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
 /** Whether `candidate` is an id `createTask` takes: a UUIDv7. */
 export function isTaskCreateId(candidate: string | undefined): boolean {
@@ -246,6 +252,27 @@ export function groupedTaskLinks(
   });
 }
 
+/**
+ * Whether a mounted list can list a task. A document filter that names only
+ * the nil id (no documents) or another sub type (skills, snippets) selects
+ * none, as `inputCanIncludeCalls` reads calls; any other list may.
+ */
+export function inputCanIncludeTasks(input: unknown): boolean {
+  return !graphqlExprExcludes(
+    soupInputFilters(input)?.documentFilter,
+    (literal) =>
+      literal.id === NIL_UUID ||
+      (typeof literal.subType === 'string' && literal.subType !== 'TASK')
+  );
+}
+
+/** The mounted lists the cache cannot keep current that could show a task. */
+function taskListRevalidations(): QueryRevalidation[] {
+  return getUnmaintainedGraphqlSoupRevalidations().filter(({ variables }) =>
+    inputCanIncludeTasks((variables as { input?: unknown } | undefined)?.input)
+  );
+}
+
 function createError(error: CombinedError): TaskCreateError {
   const [first] = error.graphQLErrors;
   if (!first) return { kind: 'failed', error };
@@ -312,7 +339,7 @@ export function createTask(
           {
             uuid: task.id,
             updates: host ? groupedTaskLinks(record, now) : [],
-            revalidations: getUnmaintainedGraphqlSoupRevalidations(),
+            revalidations: taskListRevalidations(),
           }
         ).toPromise();
         const disposition = optimisticMutationDispositionOf(result);

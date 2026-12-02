@@ -10,6 +10,7 @@ const mock = vi.hoisted(() => ({
   waitForCommit: vi.fn(),
   dispose: vi.fn(),
   cacheHost: { current: {} as unknown },
+  unmaintained: [] as { document: unknown; variables: unknown }[],
 }));
 
 vi.mock('@graphql-cache/index', async (importOriginal) => ({
@@ -31,11 +32,12 @@ vi.mock('./auth/cached-user-id', () => ({ cachedUserId: () => 'owner' }));
 vi.mock('./soup/cache', () => ({ refetchSoupEntity: mock.refetch }));
 vi.mock('./soup/graphql/active-queries', () => ({
   getActiveGraphqlSoupRevalidations: () => [],
-  getUnmaintainedGraphqlSoupRevalidations: () => [],
+  getUnmaintainedGraphqlSoupRevalidations: () => mock.unmaintained,
 }));
 
 import {
   createTask,
+  inputCanIncludeTasks,
   type NewTask,
   optimisticTaskRecord,
   taskCreateId,
@@ -219,5 +221,52 @@ describe('createTask', () => {
     expect((await createTask(task()))._unsafeUnwrapErr()).toMatchObject({
       kind: 'failed',
     });
+  });
+});
+
+describe('inputCanIncludeTasks', () => {
+  const NIL = '00000000-0000-0000-0000-000000000000';
+  const list = (documentFilter?: unknown) => ({
+    initial: { filters: documentFilter ? { documentFilter } : {} },
+  });
+
+  it.each([
+    ['no document filter', list(), true],
+    ['tasks', list({ literal: { subType: 'TASK' } }), true],
+    ['a project', list({ literal: { projectId: 'p' } }), true],
+    ['no documents', list({ literal: { id: NIL } }), false],
+    ['skills', list({ literal: { subType: 'SKILL' } }), false],
+    [
+      'snippets and anything',
+      list({
+        and: {
+          left: { literal: { subType: 'SNIPPET' } },
+          right: { literal: { projectId: 'p' } },
+        },
+      }),
+      false,
+    ],
+    ['not skills', list({ not: { literal: { subType: 'SKILL' } } }), true],
+    ['a later page', { continuation: { cursor: 'c' } }, true],
+  ])('%s: %s', (_, input, included) => {
+    expect(inputCanIncludeTasks(input)).toBe(included);
+  });
+
+  it('reads again only the unmaintained lists that can show the task', async () => {
+    const tasks = { document: 'tasks', variables: { input: list() } };
+    const skills = {
+      document: 'skills',
+      variables: { input: list({ literal: { subType: 'SKILL' } }) },
+    };
+    mock.unmaintained = [tasks, skills];
+    mock.disposition.mockReturnValue(undefined);
+    mock.execute.mockReturnValue({
+      toPromise: async () => ({ data: { createTask: {} } }),
+    });
+    await createTask(task());
+    expect(mock.execute.mock.lastCall?.[4]).toMatchObject({
+      revalidations: [tasks],
+    });
+    mock.unmaintained = [];
   });
 });
