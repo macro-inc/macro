@@ -461,6 +461,41 @@ pub struct IndexPage {
     pub next: Option<IndexCursor>,
 }
 
+/// A mailbox whose provider listing has yet to be walked into the index once,
+/// claimed by one walker until its lease runs out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MailboxWalk {
+    /// The agent that owns it.
+    pub agent: MacroUserIdStr<'static>,
+    /// The provider mailbox to list.
+    pub mailbox: ProviderMailboxId,
+}
+
+/// What one walk of a mailbox came to, as its span records it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum WalkOutcome {
+    /// Every page was read into the index; the mailbox is walked.
+    Walked,
+    /// The walk stopped at its page limit, with older mail left out of the
+    /// index; the mailbox is walked all the same.
+    CutShort,
+    /// The provider has no such mailbox. Marked walked so it is not
+    /// retried forever; logged as an error.
+    MailboxGone,
+    /// The walk failed; it is retried once its claim's lease runs out.
+    Failed,
+}
+
+/// What one walker round did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WalkRound {
+    /// No mailbox was due.
+    NothingDue,
+    /// One mailbox was walked, or tried.
+    Walked(WalkOutcome),
+}
+
 /// Mail that woke, or will wake, the agent, as the agent reads them back to
 /// catch up after its event stream was down.
 #[derive(Clone, Debug, PartialEq, Eq)]

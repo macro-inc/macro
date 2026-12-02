@@ -6,11 +6,11 @@ SET LOCAL lock_timeout = '5s';
 -- mailbox is listed and read from, without a provider call. Inbound rows are
 -- written when the provider's webhook announces them (read back from the
 -- provider first), outbound rows when the agent sends or replies, and older
--- mail by a backfill from the provider. Rows go with their mailbox.
+-- mail by one walk of the provider's listing. Rows go with their mailbox.
 --
 -- Inbound rows the webhook recorded also carry the wake: the screen's
 -- disposition, and for a 'wake' or 'high_risk' the outbox of the
--- mail.received event and the computer wake. A backfilled row has none of it and never wakes.
+-- mail.received event and the computer wake. A walked row has none of it and never wakes.
 CREATE TABLE agent_mailbox_messages (
     provider_mailbox_id TEXT NOT NULL,
     message_id TEXT NOT NULL,
@@ -64,3 +64,19 @@ CREATE INDEX agent_mailbox_messages_wakes_idx
 CREATE UNIQUE INDEX agent_mailboxes_provider_mailbox_idx
     ON agent_mailboxes (provider_mailbox_id)
     WHERE provider_mailbox_id IS NOT NULL;
+
+-- The one walk of each mailbox's provider listing into the index, for mail
+-- from before the webhook recorded it: null until one walk finished (even
+-- one cut short at its page limit).
+-- A walker claims a mailbox by pushing index_walk_after past its lease, so a
+-- failed walk is retried once the lease runs out. Adding a nullable column
+-- and one with a stable default only rewrites the catalog.
+ALTER TABLE agent_mailboxes
+    ADD COLUMN index_walked_at TIMESTAMPTZ,
+    ADD COLUMN index_walk_after TIMESTAMPTZ NOT NULL DEFAULT now();
+
+-- The walker's work: mailboxes not yet walked, by when they are due. Small
+-- (one row per agent teammate, and only until its walk), so a plain build.
+CREATE INDEX agent_mailboxes_unwalked_idx
+    ON agent_mailboxes (index_walk_after)
+    WHERE index_walked_at IS NULL;

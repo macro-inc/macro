@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use agent_credentials::rollout::PgAgentCreators;
 use agent_mailbox::domain::arrivals::MailArrivals;
+use agent_mailbox::domain::models::{WalkOutcome, WalkRound};
 use agent_mailbox::domain::service::AgentMailboxService;
 use agent_mailbox::outbound::broker::BrokerMailEvents;
 use agent_mailbox::outbound::computer_wake::ComputerWakes;
@@ -37,6 +38,10 @@ pub(crate) type MailArrivalsSvc = MailArrivals<
 
 /// How often the relay looks for received mail to publish and wake for.
 const RELAY_EVERY: Duration = Duration::from_secs(2);
+/// How often the walker looks for mailboxes never walked into the index.
+const WALK_EVERY: Duration = Duration::from_secs(30);
+/// Most mailboxes one walker round walks.
+const WALKS_PER_ROUND: u8 = 10;
 
 /// The agent mailbox service over the configured provider key. An agent's
 /// mailbox follows `enable-agent-teammates` for its creator; without a
@@ -110,6 +115,39 @@ pub(crate) fn spawn_relay(
                 _ = relay.tick() => {
                     if let Err(error) = arrivals.relay().await {
                         tracing::warn!(error = ?error, "agent mail relay round failed");
+                    }
+                }
+            }
+        }
+    });
+}
+
+/// Walk every mailbox never walked into the index, checking every
+/// [`WALK_EVERY`] until `cancel`: a round walks due mailboxes one after
+/// another (up to [`WALKS_PER_ROUND`]), each in a span of its own that logs
+/// its failure, and stops at the first failure, which is retried after its
+/// lease.
+pub(crate) fn spawn_walker(
+    mailboxes: Arc<AgentMailboxSvc>,
+    tracker: &TaskTracker,
+    cancel: CancellationToken,
+) {
+    tracker.spawn(async move {
+        let mut walker = tokio::time::interval(WALK_EVERY);
+        walker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                () = cancel.cancelled() => break,
+                _ = walker.tick() => {
+                    for _ in 0..WALKS_PER_ROUND {
+                        match mailboxes.walk_next().await {
+                            Ok(WalkRound::Walked(outcome)) if outcome != WalkOutcome::Failed => {}
+                            Ok(WalkRound::Walked(_) | WalkRound::NothingDue) => break,
+                            Err(error) => {
+                                tracing::warn!(error = ?error, "could not claim an agent mailbox to walk");
+                                break;
+                            }
+                        }
                     }
                 }
             }

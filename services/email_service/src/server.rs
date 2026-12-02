@@ -168,6 +168,11 @@ async fn run_server() -> anyhow::Result<()> {
         &background_tracker,
         background_cancellation.clone(),
     );
+    crate::composition::agent_mailboxes::spawn_walker(
+        agent_mailboxes.clone(),
+        &background_tracker,
+        background_cancellation.clone(),
+    );
     let state = api_context(ApiDependencies {
         read_receipts,
         agent_mailboxes,

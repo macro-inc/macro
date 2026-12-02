@@ -11,7 +11,8 @@ port. Design: `docs/design/agent-mailboxes.md`.
 ## Start here
 
 - `src/domain/service.rs`: creating the mailbox on first use, the agent's reads
-  and sends, and release.
+  and sends, release, and the one walk of each mailbox's provider listing
+  into the index (`walk_next`, for mail the webhook never recorded).
 - `src/domain/ports.rs`: `MailProvider` (one server-side key),
   `AgentMailboxRepository`, `AgentDirectory`, `TeammatesRollout` (the
   agent's creator's `enable-agent-teammates`, `outbound/rollout.rs`; off
@@ -24,7 +25,8 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - `src/inbound/webhook.rs`: the provider's signed webhook
   (`/email/agent-mailbox/webhooks/deadsimple`).
 - `src/bin/register_deadsimple_webhook.rs`: registers the account-wide webhook
-  (`tooling/scripts/register-deadsimple-webhook.sh`).
+  (`tooling/scripts/register-deadsimple-webhook.sh`), which always delivers;
+  rerunning it turns deliveries back on if the provider turned them off.
 
 ## Scope
 

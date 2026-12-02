@@ -488,9 +488,7 @@ async fn the_index_lists_newest_first_in_pages_and_opens_one_with_its_body(pool:
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn mail_a_backfill_indexed_first_still_wakes_once_and_a_backfill_never_undoes_it(
-    pool: PgPool,
-) {
+async fn mail_a_walk_indexed_first_still_wakes_once_and_a_walk_never_undoes_it(pool: PgPool) {
     use crate::domain::models::Disposition;
     use crate::domain::ports::ArrivalOutbox;
     insert_user(&pool, ADA, true).await;
@@ -525,7 +523,7 @@ async fn mail_a_backfill_indexed_first_still_wakes_once_and_a_backfill_never_und
         .unwrap();
     let claimed = repository.claim_due(10, Duration::zero()).await.unwrap();
 
-    assert!(nothing_due.is_empty(), "a backfilled message never wakes");
+    assert!(nothing_due.is_empty(), "a walked message never wakes");
     assert!(recorded, "the webhook's delivery still records the wake");
     assert!(!repeat);
     assert_eq!(claimed, vec![wake]);
@@ -574,4 +572,67 @@ async fn an_agent_catches_up_on_only_the_mail_that_woke_it_from_its_cursor(pool:
         all[0].injection_risk,
         crate::domain::models::InjectionRisk::Medium
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_ready_mailbox_is_walked_by_one_claim_at_a_time_until_it_is_recorded_walked(
+    pool: PgPool,
+) {
+    insert_user(&pool, ADA, true).await;
+    let repository = PgAgentMailboxRepository::new(pool);
+    repository
+        .reserve(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+    let not_ready = repository
+        .claim_unwalked(Duration::minutes(5))
+        .await
+        .unwrap();
+    repository
+        .record_created(&ada(), Uuid::from_u128(1), &provisioned())
+        .await
+        .unwrap();
+    repository
+        .mark_ready(&ada(), Uuid::from_u128(1))
+        .await
+        .unwrap();
+
+    let claimed = repository
+        .claim_unwalked(Duration::minutes(5))
+        .await
+        .unwrap();
+    let held = repository
+        .claim_unwalked(Duration::minutes(5))
+        .await
+        .unwrap();
+    // A lease already over: the failed walk is due again.
+    sqlx::query!("UPDATE agent_mailboxes SET index_walk_after = now()")
+        .execute(&repository.pool)
+        .await
+        .unwrap();
+    let retried = repository
+        .claim_unwalked(Duration::minutes(5))
+        .await
+        .unwrap()
+        .unwrap();
+    repository.record_walked(&retried).await.unwrap();
+    sqlx::query!("UPDATE agent_mailboxes SET index_walk_after = now()")
+        .execute(&repository.pool)
+        .await
+        .unwrap();
+    let after_walk = repository
+        .claim_unwalked(Duration::minutes(5))
+        .await
+        .unwrap();
+
+    assert_eq!(not_ready, None, "a mailbox is walked once it is ready");
+    assert_eq!(
+        claimed,
+        Some(MailboxWalk {
+            agent: ada(),
+            mailbox: provisioned().id,
+        })
+    );
+    assert_eq!(held, None, "a claimed walk is held from other walkers");
+    assert_eq!(after_walk, None, "a walked mailbox is never walked again");
 }

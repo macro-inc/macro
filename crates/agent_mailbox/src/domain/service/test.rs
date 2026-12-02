@@ -26,6 +26,11 @@ struct ProviderState {
     fail_delete: bool,
     fail_guardrail: bool,
     fail_reads: bool,
+    /// Lists this many messages a page; all of them when `None`.
+    page_size: Option<usize>,
+    /// Lists no mailbox: as if it were deleted at the provider.
+    mailboxes_gone: bool,
+    fail_lists: bool,
 }
 
 impl FakeProvider {
@@ -81,11 +86,29 @@ impl MailProvider for FakeProvider {
     async fn list_messages(
         &self,
         _: &ProviderMailboxId,
-        _: &MessagePage,
+        page: &MessagePage,
     ) -> Result<MessageList, ProviderError> {
+        let state = self.lock();
+        if state.mailboxes_gone {
+            return Err(ProviderError::NotFound);
+        }
+        if state.fail_lists {
+            return Err(ProviderError::Unavailable);
+        }
+        let Some(page_size) = state.page_size else {
+            return Ok(MessageList {
+                messages: state.messages.clone(),
+                next_cursor: None,
+            });
+        };
+        let start: usize = page
+            .cursor
+            .as_deref()
+            .map_or(0, |cursor| cursor.parse().unwrap());
+        let end = (start + page_size).min(state.messages.len());
         Ok(MessageList {
-            messages: self.lock().messages.clone(),
-            next_cursor: None,
+            messages: state.messages[start..end].to_vec(),
+            next_cursor: (end < state.messages.len()).then(|| end.to_string()),
         })
     }
 
@@ -144,6 +167,7 @@ struct RepositoryState {
     mailboxes: HashMap<String, AgentMailbox>,
     sends: HashMap<String, Vec<Uuid>>,
     indexed: Vec<(String, IndexedMessage)>,
+    walked: Vec<String>,
 }
 
 impl AgentMailboxRepository for FakeRepository {
@@ -224,6 +248,33 @@ impl AgentMailboxRepository for FakeRepository {
             state.sends.remove(agent.as_ref());
         }
         Ok(unchanged)
+    }
+
+    async fn claim_unwalked(&self, _: chrono::Duration) -> Result<Option<MailboxWalk>, Self::Err> {
+        let state = self.state.lock().unwrap();
+        let mut due: Vec<&AgentMailbox> = state
+            .mailboxes
+            .values()
+            .filter(|mailbox| {
+                mailbox.ready && !state.walked.contains(&mailbox.agent.as_ref().to_owned())
+            })
+            .collect();
+        due.sort_by_key(|mailbox| mailbox.agent.as_ref().to_owned());
+        Ok(due.first().and_then(|mailbox| {
+            Some(MailboxWalk {
+                agent: mailbox.agent.clone(),
+                mailbox: mailbox.provider.as_ref()?.id.clone(),
+            })
+        }))
+    }
+
+    async fn record_walked(&self, walk: &MailboxWalk) -> Result<(), Self::Err> {
+        self.state
+            .lock()
+            .unwrap()
+            .walked
+            .push(walk.agent.as_ref().to_owned());
+        Ok(())
     }
 
     async fn wake_arrivals(
@@ -626,7 +677,7 @@ async fn sent_mail_and_a_reply_are_indexed_as_sent_and_listed_newest_first() {
 }
 
 #[tokio::test]
-async fn a_backfill_indexes_only_the_agents_own_mail() {
+async fn a_mailbox_is_walked_once_and_indexes_only_its_own_mail() {
     let service = service();
     let ada = user("macro|ada@agents.macro.invalid");
     service.address(&ada).await.unwrap();
@@ -645,16 +696,13 @@ async fn a_backfill_indexes_only_the_agents_own_mail() {
         headers: BTreeMap::new(),
     };
 
-    service
-        .backfill(
-            &ada,
-            &[
-                listed("old-1", "inbox-ada-lovelace"),
-                listed("stray-1", "inbox-someone-else"),
-            ],
-        )
-        .await
-        .unwrap();
+    service.provider.lock().messages = vec![
+        listed("old-1", "inbox-ada-lovelace"),
+        listed("stray-1", "inbox-someone-else"),
+    ];
+
+    let walked = service.walk_next().await.unwrap();
+    let again = service.walk_next().await.unwrap();
     let page = service.indexed_messages(&ada, None).await.unwrap();
     let stray = service
         .indexed_message(&ada, &ProviderMessageId("stray-1".to_owned()))
@@ -677,10 +725,16 @@ async fn a_backfill_indexes_only_the_agents_own_mail() {
         }]
     );
     assert!(matches!(stray, Err(AgentMailboxError::NotFound)));
+    assert_eq!(walked, WalkRound::Walked(WalkOutcome::Walked));
+    assert_eq!(
+        again,
+        WalkRound::NothingDue,
+        "a walked mailbox is not walked again"
+    );
 }
 
 #[tokio::test]
-async fn a_backfilled_message_gets_its_body_from_the_provider_on_first_open_and_keeps_it() {
+async fn a_walked_message_gets_its_body_from_the_provider_on_first_open_and_keeps_it() {
     let service = service();
     let ada = user("macro|ada@agents.macro.invalid");
     service.address(&ada).await.unwrap();
@@ -698,11 +752,12 @@ async fn a_backfilled_message_gets_its_body_from_the_provider_on_first_open_and_
         injection_risk: InjectionRisk::Low,
         headers: BTreeMap::new(),
     };
-    service.backfill(&ada, std::slice::from_ref(&listed)).await.unwrap();
-    service.provider.lock().messages.push(MailMessage {
+    service.provider.lock().messages.push(listed.clone());
+    service.walk_next().await.unwrap();
+    service.provider.lock().messages = vec![MailMessage {
         text_body: Some("\nThe body, read on open\nMore".to_owned()),
         ..listed
-    });
+    }];
 
     let first = service
         .indexed_message(&ada, &ProviderMessageId("old-1".to_owned()))
@@ -727,26 +782,21 @@ async fn opening_a_body_less_message_while_the_provider_is_down_is_unavailable()
     let service = service();
     let ada = user("macro|ada@agents.macro.invalid");
     service.address(&ada).await.unwrap();
-    service
-        .backfill(
-            &ada,
-            &[MailMessage {
-                id: ProviderMessageId("old-1".to_owned()),
-                mailbox: ProviderMailboxId("inbox-ada-lovelace".to_owned()),
-                thread_id: None,
-                direction: MessageDirection::Inbound,
-                from: "grace@example.com".to_owned(),
-                to: vec![],
-                cc: vec![],
-                subject: "Old news".to_owned(),
-                text_body: None,
-                created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
-                injection_risk: InjectionRisk::Low,
-                headers: BTreeMap::new(),
-            }],
-        )
-        .await
-        .unwrap();
+    service.provider.lock().messages = vec![MailMessage {
+        id: ProviderMessageId("old-1".to_owned()),
+        mailbox: ProviderMailboxId("inbox-ada-lovelace".to_owned()),
+        thread_id: None,
+        direction: MessageDirection::Inbound,
+        from: "grace@example.com".to_owned(),
+        to: vec![],
+        cc: vec![],
+        subject: "Old news".to_owned(),
+        text_body: None,
+        created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
+        injection_risk: InjectionRisk::Low,
+        headers: BTreeMap::new(),
+    }];
+    service.walk_next().await.unwrap();
     service.provider.lock().fail_reads = true;
 
     let opened = service
@@ -754,6 +804,102 @@ async fn opening_a_body_less_message_while_the_provider_is_down_is_unavailable()
         .await;
 
     assert!(matches!(opened, Err(AgentMailboxError::Unavailable)));
+}
+
+fn old_mail(count: usize) -> Vec<MailMessage> {
+    (0..count)
+        .map(|number| MailMessage {
+            id: ProviderMessageId(format!("old-{number}")),
+            mailbox: ProviderMailboxId("inbox-ada-lovelace".to_owned()),
+            thread_id: None,
+            direction: MessageDirection::Inbound,
+            from: "grace@example.com".to_owned(),
+            to: vec![],
+            cc: vec![],
+            subject: "Old news".to_owned(),
+            text_body: None,
+            created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
+            injection_risk: InjectionRisk::None,
+            headers: BTreeMap::new(),
+        })
+        .collect()
+}
+
+async fn indexed_count(service: &Service, agent: &MacroUserIdStr<'_>) -> usize {
+    service
+        .repository
+        .state
+        .lock()
+        .unwrap()
+        .indexed
+        .iter()
+        .filter(|(owner, _)| owner == agent.as_ref())
+        .count()
+}
+
+#[tokio::test]
+async fn a_walk_reads_every_page_of_the_listing() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    {
+        let mut provider = service.provider.lock();
+        provider.messages = old_mail(5);
+        provider.page_size = Some(2);
+    }
+
+    let walked = service.walk_next().await.unwrap();
+
+    assert_eq!(walked, WalkRound::Walked(WalkOutcome::Walked));
+    assert_eq!(indexed_count(&service, &ada).await, 5);
+}
+
+#[tokio::test]
+async fn a_walk_stops_at_its_page_limit_and_still_marks_the_mailbox_walked() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    {
+        let mut provider = service.provider.lock();
+        provider.messages = old_mail(usize::from(WALK_PAGES) + 1);
+        provider.page_size = Some(1);
+    }
+
+    let walked = service.walk_next().await.unwrap();
+    let again = service.walk_next().await.unwrap();
+
+    assert_eq!(walked, WalkRound::Walked(WalkOutcome::CutShort));
+    assert_eq!(indexed_count(&service, &ada).await, usize::from(WALK_PAGES));
+    assert_eq!(again, WalkRound::NothingDue);
+}
+
+#[tokio::test]
+async fn a_mailbox_gone_at_the_provider_is_marked_walked() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    service.provider.lock().mailboxes_gone = true;
+
+    let gone = service.walk_next().await.unwrap();
+    let again = service.walk_next().await.unwrap();
+
+    assert_eq!(gone, WalkRound::Walked(WalkOutcome::MailboxGone));
+    assert_eq!(again, WalkRound::NothingDue);
+}
+
+#[tokio::test]
+async fn a_failed_walk_leaves_the_mailbox_to_walk_again() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    service.provider.lock().fail_lists = true;
+
+    let failed = service.walk_next().await.unwrap();
+    service.provider.lock().fail_lists = false;
+    let retried = service.walk_next().await.unwrap();
+
+    assert_eq!(failed, WalkRound::Walked(WalkOutcome::Failed));
+    assert_eq!(retried, WalkRound::Walked(WalkOutcome::Walked));
 }
 
 #[test]

@@ -12,7 +12,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    AgentMailbox, IndexCursor, IndexedMessage, MessageDirection, ProviderMailboxId,
+    AgentMailbox, IndexCursor, IndexedMessage, MailboxWalk, MessageDirection, ProviderMailboxId,
     ProviderMessageId, ProvisionedMailbox, SendReservation, WakeArrival,
 };
 use crate::domain::ports::{AgentDirectory, AgentMailboxRepository};
@@ -234,6 +234,61 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
         .execute(&self.pool)
         .await?;
         Ok(deleted.rows_affected() == 1)
+    }
+
+    /// Claims by pushing `index_walk_after` past the lease in the same
+    /// statement, so another walker skips the mailbox until the lease runs
+    /// out. Not traced: it runs on every replica every walker round, and each
+    /// walk is spanned by the service.
+    async fn claim_unwalked(&self, lease: Duration) -> Result<Option<MailboxWalk>, Self::Err> {
+        let lease =
+            sqlx::postgres::types::PgInterval::try_from(lease).map_err(sqlx::Error::Encode)?;
+        let row = sqlx::query!(
+            r#"
+            UPDATE agent_mailboxes AS mailbox
+            SET index_walk_after = now() + $1::interval
+            FROM (
+                SELECT user_id
+                FROM agent_mailboxes
+                WHERE index_walked_at IS NULL AND index_walk_after <= now()
+                  AND ready AND provider_mailbox_id IS NOT NULL
+                ORDER BY index_walk_after
+                LIMIT 1
+                FOR UPDATE SKIP LOCKED
+            ) AS due
+            WHERE mailbox.user_id = due.user_id
+            RETURNING mailbox.user_id, mailbox.provider_mailbox_id AS "provider_mailbox_id!"
+            "#,
+            lease,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|row| {
+            Ok(MailboxWalk {
+                agent: MacroUserIdStr::parse_from_str(&row.user_id)
+                    .map_err(|_| PgAgentMailboxError::CorruptUserId)?
+                    .into_owned(),
+                mailbox: ProviderMailboxId(row.provider_mailbox_id),
+            })
+        })
+        .transpose()
+    }
+
+    /// Only while the row still has the walked provider mailbox.
+    #[tracing::instrument(skip_all, err)]
+    async fn record_walked(&self, walk: &MailboxWalk) -> Result<(), Self::Err> {
+        sqlx::query!(
+            r#"
+            UPDATE agent_mailboxes
+            SET index_walked_at = now()
+            WHERE user_id = $1 AND provider_mailbox_id = $2
+            "#,
+            walk.agent.as_ref(),
+            walk.mailbox.0,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     #[tracing::instrument(skip_all, err)]

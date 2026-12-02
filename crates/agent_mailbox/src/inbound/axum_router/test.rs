@@ -86,14 +86,6 @@ impl AgentMailboxUseCases for Recording {
         self.record(format!("indexed {agent} {}", message.0));
         Err(AgentMailboxError::NotFound)
     }
-    async fn backfill(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-        messages: &[MailMessage],
-    ) -> Result<(), AgentMailboxError> {
-        self.record(format!("backfill {agent} {}", messages.len()));
-        Ok(())
-    }
     async fn list_messages(
         &self,
         agent: &MacroUserIdStr<'_>,

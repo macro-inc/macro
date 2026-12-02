@@ -12,13 +12,14 @@ mod test;
 
 use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
+use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::domain::models::{
     AgentMailbox, AgentMailboxError, CreateMailbox, IndexCursor, IndexPage, IndexedMessage,
-    InjectionRisk, LocalPart, MailMessage, MessageDirection, MessageList, MessagePage,
+    InjectionRisk, LocalPart, MailMessage, MailboxWalk, MessageDirection, MessageList, MessagePage,
     OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox, ReplyMessage,
-    SendReservation, SentMessage, VendorMode, WakeArrivals, preview,
+    SendReservation, SentMessage, VendorMode, WakeArrivals, WalkOutcome, WalkRound, preview,
 };
 use crate::domain::ports::{
     AgentDirectory, AgentMailboxRepository, MailProvider, ProviderError, TeammatesRollout,
@@ -38,6 +39,13 @@ pub const MAX_SUBJECT_CHARS: usize = 998;
 pub const MAX_PAGE_SIZE: u8 = 50;
 /// Longest display name, in characters.
 pub const MAX_DISPLAY_NAME_CHARS: usize = 64;
+
+/// Most provider pages one walk of a mailbox reads; older mail stays out of
+/// the index, with a warning.
+pub const WALK_PAGES: u16 = 20;
+/// How long a claimed walk is held from other walkers; also the wait before
+/// a failed walk is retried. Covers a whole walk at its slowest.
+pub const WALK_LEASE: chrono::Duration = chrono::Duration::minutes(5);
 
 /// How many times a release rereads a row a create changed under it.
 const RELEASE_ROUNDS: u8 = 3;
@@ -415,8 +423,7 @@ where
         Ok(sent)
     }
 
-    /// Index mail the agent just sent, as it sent it; a backfill from the
-    /// provider later refreshes it with what the provider recorded.
+    /// Index mail the agent just sent, as it sent it.
     async fn index_sent(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -454,7 +461,7 @@ where
     }
 
     /// One of the agent's messages from the index, with its body. A message
-    /// indexed without one (a backfill lists no bodies) is read from the
+    /// indexed without one (a walk lists no bodies) is read from the
     /// provider on its first open and its body stored, so later opens are
     /// local; a provider failure is an error, never a message without a body.
     #[tracing::instrument(skip_all, fields(agent_mailbox.body_fetched), err)]
@@ -495,22 +502,96 @@ where
         Ok(filled)
     }
 
-    /// Index messages read from the provider's listing of the agent's
-    /// mailbox, for mail from before the webhook recorded it. Never wakes the
-    /// agent; refreshes the content of messages already indexed. Messages
-    /// from another mailbox are dropped and logged.
-    #[tracing::instrument(skip_all, fields(agent_mailbox.message_count = messages.len()), err)]
-    pub async fn backfill(
+    /// Walk the provider's listing of the next mailbox never walked into the
+    /// index, for mail the webhook never recorded (mail from before the
+    /// webhook existed, or delivered while email_service could not take it),
+    /// then mark it walked so it is never walked again, even when the walk
+    /// stopped at [`WALK_PAGES`]. Never wakes the agent. A failed walk is
+    /// retried once its claim's lease ([`WALK_LEASE`]) runs out. An error is
+    /// only a failed claim.
+    ///
+    /// A round with nothing due records no span; each walk has its own, with
+    /// its outcome and counts.
+    pub async fn walk_next(&self) -> Result<WalkRound, AgentMailboxError> {
+        let Some(walk) = self
+            .repository
+            .claim_unwalked(WALK_LEASE)
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(WalkRound::NothingDue);
+        };
+        let span = tracing::info_span!(
+            "agent_mailbox.walk",
+            provider.mailbox_id = %walk.mailbox.0,
+            outcome = tracing::field::Empty,
+            agent_mailbox.page_count = tracing::field::Empty,
+            agent_mailbox.message_count = tracing::field::Empty,
+        );
+        let outcome = async {
+            let outcome = self.walk(&walk).await.unwrap_or_else(|error| {
+                tracing::warn!(error = ?error, "mailbox walk failed; retrying after its lease");
+                WalkOutcome::Failed
+            });
+            tracing::Span::current().record("outcome", outcome.as_ref());
+            outcome
+        }
+        .instrument(span)
+        .await;
+        Ok(WalkRound::Walked(outcome))
+    }
+
+    async fn walk(&self, walk: &MailboxWalk) -> Result<WalkOutcome, AgentMailboxError> {
+        let span = tracing::Span::current();
+        let mut cursor = None;
+        let mut pages: u16 = 0;
+        let mut message_count: usize = 0;
+        let outcome = loop {
+            let page = MessagePage {
+                cursor,
+                limit: Some(MAX_PAGE_SIZE),
+            };
+            let list = match self.provider.list_messages(&walk.mailbox, &page).await {
+                Ok(list) => list,
+                Err(ProviderError::NotFound) => {
+                    tracing::error!("the provider has no such mailbox; marking it walked");
+                    break WalkOutcome::MailboxGone;
+                }
+                Err(error) => return Err(provider_error(error)),
+            };
+            pages += 1;
+            message_count += list.messages.len();
+            self.index_listed(walk, &list.messages).await?;
+            match list.next_cursor {
+                None => break WalkOutcome::Walked,
+                Some(_) if pages >= WALK_PAGES => {
+                    tracing::warn!(
+                        "mailbox walk stopped at its page limit; older mail stays out of the index"
+                    );
+                    break WalkOutcome::CutShort;
+                }
+                Some(next) => cursor = Some(next),
+            }
+        };
+        span.record("agent_mailbox.page_count", pages);
+        span.record("agent_mailbox.message_count", message_count);
+        self.repository
+            .record_walked(walk)
+            .await
+            .map_err(internal)?;
+        Ok(outcome)
+    }
+
+    /// Index one page of the provider's listing of a mailbox. Refreshes the
+    /// content of messages already indexed, never their wake. Messages from
+    /// another mailbox are dropped and logged.
+    async fn index_listed(
         &self,
-        agent: &MacroUserIdStr<'_>,
+        walk: &MailboxWalk,
         messages: &[MailMessage],
     ) -> Result<(), AgentMailboxError> {
-        let mailbox = self.repository.mailbox(agent).await.map_err(internal)?;
-        let Some(provisioned) = mailbox.and_then(|mailbox| mailbox.provider) else {
-            return Err(AgentMailboxError::NotFound);
-        };
         for message in messages {
-            if message.mailbox != provisioned.id {
+            if message.mailbox != walk.mailbox {
                 tracing::error!("provider listed a message from another mailbox");
                 continue;
             }
@@ -522,8 +603,8 @@ where
             });
             self.repository
                 .index_message(
-                    agent,
-                    &provisioned.id,
+                    &walk.agent,
+                    &walk.mailbox,
                     &IndexedMessage::from_read(message, at),
                 )
                 .await
@@ -749,12 +830,6 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
     ) -> impl Future<Output = Result<IndexedMessage, AgentMailboxError>> + Send;
-    /// See [`AgentMailboxService::backfill`].
-    fn backfill(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-        messages: &[MailMessage],
-    ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send;
 }
 
 impl<Repository, Provider, Directory, Rollout> AgentMailboxUseCases
@@ -836,13 +911,5 @@ where
         message: &ProviderMessageId,
     ) -> impl Future<Output = Result<IndexedMessage, AgentMailboxError>> + Send {
         AgentMailboxService::indexed_message(self, agent, message)
-    }
-
-    fn backfill(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-        messages: &[MailMessage],
-    ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send {
-        AgentMailboxService::backfill(self, agent, messages)
     }
 }

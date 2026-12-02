@@ -134,10 +134,10 @@ provider webhook (message.received, signed)
 - **One index of the mailbox.** The same table, `agent_mailbox_messages`, holds
   every message in the mailbox, so it is listed and opened without a provider
   call: received mail when the webhook records it, sent mail and replies when
-  the agent sends them, and older mail from a backfill of the provider's
-  listing (which never wakes anyone and never changes a row's wake). Rows live
-  until the mailbox is released. Their content is untrusted mail, stored for
-  display only and kept out of events, spans and wake text.
+  the agent sends them, and older mail from one walk of the provider's
+  listing per mailbox (which never wakes anyone and never changes a row's
+  wake). Rows live until the mailbox is released. Their content is untrusted
+  mail, stored for display only and kept out of events, spans and wake text.
 - **Catch-up is exact.** An agent whose stream was down (dropped, restarted,
   hibernated) reads the arrivals that woke it after its last cursor
   (`GET /email/agent-mailbox/arrivals`): exactly the messages `mail.received`
@@ -150,26 +150,35 @@ provider webhook (message.received, signed)
   provider), then update Doppler; deliveries refused in between are redelivered
   by the provider for up to a day.
 
-## Webhook runbook
+- **One walk per mailbox.** Mail the webhook never recorded (from before
+  the webhook existed, or delivered while email_service could not take it)
+  is indexed by a walker in email_service: every 30 seconds it claims a
+  ready mailbox never walked (`agent_mailboxes.index_walked_at` null, held
+  for five minutes by `index_walk_after`), reads every page of its provider
+  listing (at most 20, with a warning past that) and marks it walked. A
+  failed walk is retried once its claim runs out; a mailbox the provider no
+  longer has is logged as an error and marked walked, so it is not retried
+  forever. A new mailbox is walked
+  once too, which catches mail that arrived before its row was ready.
 
-The provider disables a webhook after a run of failed deliveries (a `404`
-counts), so it is registered inactive and turned on only once email_service
-serves the route. Per environment (`dev`, then `prod`):
+## Webhook
 
-1. `tooling/scripts/register-deadsimple-webhook.sh <env> register`: creates the
-   webhook, deactivates it, and prints its signing secret once.
+The webhook always delivers; there is no switch. Registering it is part of
+setting up an environment, per environment (`dev`, `prod`):
+
+1. `tooling/scripts/register-deadsimple-webhook.sh <env>` creates the
+   webhook and prints its signing secret once.
 2. Put the secret in Doppler `email-service` (`dev` or `prd`) as
-   `DEADSIMPLE_WEBHOOK_SECRET`, never anywhere else. email_service needs it to
-   boot, so this comes before the deploy.
-3. Deploy email_service with the route to that environment.
-4. `tooling/scripts/register-deadsimple-webhook.sh <env> activate` (for prod,
-   once Wolf confirms). Activating also resets the provider's failure count.
+   `DEADSIMPLE_WEBHOOK_SECRET`, never anywhere else. email_service fails to
+   start without it.
 
-While the webhook is inactive the provider delivers nothing and the mail stays
-in the inboxes; the mailbox backfill indexes it into `agent_mailbox_messages`,
-and it wakes no one. `deactivate` stops deliveries again. Running `register`
-again reports the existing webhook and changes nothing; a lost secret means
-deleting the webhook in the provider and registering again.
+The provider turns a webhook off after a run of failed deliveries (a `404`
+counts, so register no earlier than the deploy that serves the route).
+Running the script again reports the webhook and turns its deliveries back
+on if they were turned off. Mail delivered while the webhook failed or was
+off stays in the inboxes; the walk indexes what predates it, and it wakes no
+one. A lost secret means deleting the webhook in the provider and
+registering again.
 
 ## Configuration
 

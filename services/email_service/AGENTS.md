@@ -39,8 +39,10 @@ the gateway `/email` prefix.
   `DELETE /internal/agent-mailboxes/user/{user_id}`, and the provider's
   signed webhook at `/email/agent-mailbox/webhooks/deadsimple` with the relay
   loop (`spawn_relay`) that publishes `mail.received` and wakes the agent's
-  computer. `DEADSIMPLE_API_KEY` and `DEADSIMPLE_WEBHOOK_SECRET` are required;
-  local stacks get the fake vendor's key, secret and URL. A mailbox follows
+  computer, and the walker (`spawn_walker`) that indexes each mailbox's
+  provider listing once. `DEADSIMPLE_API_KEY` and
+  `DEADSIMPLE_WEBHOOK_SECRET` are required; local stacks get the fake
+  vendor's key, secret and URL. A mailbox follows
   its agent creator's `enable-agent-teammates` (`agent_credentials`), so
   without `POSTHOG_API_KEY` every agent mailbox call answers `not_an_agent`.
 

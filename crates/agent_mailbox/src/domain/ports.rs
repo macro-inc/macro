@@ -5,9 +5,9 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    AgentMailbox, CreateMailbox, IndexCursor, IndexedMessage, MailMessage, MessageList,
-    MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox,
-    ReceivedMail, ReplyMessage, SendReservation, SentMessage, WakeArrival,
+    AgentMailbox, CreateMailbox, IndexCursor, IndexedMessage, MailMessage, MailboxWalk,
+    MessageList, MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId,
+    ProvisionedMailbox, ReceivedMail, ReplyMessage, SendReservation, SentMessage, WakeArrival,
 };
 
 /// How a provider call failed, in the terms the service decides on.
@@ -147,7 +147,7 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Index a message in the agent's mailbox with no wake: one it sent, or
-    /// one a backfill read from the provider. Refreshes an indexed message's
+    /// one a walk read from the provider's listing. Refreshes an indexed message's
     /// content, never its wake.
     fn index_message(
         &self,
@@ -171,6 +171,21 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
     ) -> impl Future<Output = Result<Option<IndexedMessage>, Self::Err>> + Send;
+
+    /// Claim the next ready mailbox whose provider listing was never walked
+    /// into the index, holding it from other walkers for `lease`. `None`
+    /// when none is due.
+    fn claim_unwalked(
+        &self,
+        lease: chrono::Duration,
+    ) -> impl Future<Output = Result<Option<MailboxWalk>, Self::Err>> + Send;
+
+    /// Record that the mailbox was walked once (even cut short at its page
+    /// limit, or gone at the provider), so it is never walked again.
+    fn record_walked(
+        &self,
+        walk: &MailboxWalk,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
     /// The agent's received mail that the screen let wake it, recorded after
     /// the event `after` (from the start when `None`), oldest first.
@@ -213,7 +228,7 @@ pub trait ArrivalOutbox: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<AgentMailbox>, Self::Err>> + Send;
 
     /// Index a received message with its wake, once. False when the webhook
-    /// already recorded it; a message only backfilled before gets its wake.
+    /// already recorded it; a message only walked before gets its wake.
     fn record_received(
         &self,
         mail: &ReceivedMail,

@@ -94,7 +94,7 @@ impl ArrivalOutbox for PgAgentMailboxRepository {
         row.map(AgentMailbox::try_from).transpose()
     }
 
-    /// Indexes the message with its wake. A message a backfill indexed
+    /// Indexes the message with its wake. A message a walk indexed
     /// first gets its wake here; one the webhook recorded before is left as
     /// it is, and counts as a repeat.
     #[tracing::instrument(skip_all, err)]
