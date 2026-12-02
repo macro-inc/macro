@@ -15,7 +15,7 @@ list = [
   "dep:frecency_core",
   "frecency_core/ports",
 ]
-entity_mutation_core = [
+entity_mutation = [
   "dep:entity_access_core",
   "dep:entity_mutation_core",
   "dep:entity_kind",
