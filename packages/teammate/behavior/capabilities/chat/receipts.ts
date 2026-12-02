@@ -26,7 +26,65 @@ export type Receipt = z.infer<typeof Receipt>;
 /** What a wake sent, by its receipts. */
 export type Delivery = 'posted' | 'reacted' | 'none';
 
+/** Refused: a reply run's second answer in one place of its conversation. */
+export class AlreadyAnswered extends Error {
+  constructor() {
+    super(
+      'Not posted: this run already answered here (a post, a reply, or a task\'s "on it" line). One message per place: next time put everything in that one. Answer any other thread of the conversation still waiting, then end the run.'
+    );
+  }
+}
+
+/**
+ * Sends one answer through `send`, unless this reply run already answered
+ * there (`AlreadyAnswered`). A failed send gives the claim back.
+ */
+export const answerOnce = async <Sent>(
+  receipts: Pick<Receipts, 'claim' | 'unclaim'>,
+  channelId: string,
+  root: string | undefined,
+  send: () => Promise<Sent>
+): Promise<Sent> => {
+  if (!(await receipts.claim(channelId, root))) throw new AlreadyAnswered();
+  try {
+    return await send();
+  } catch (error) {
+    // The send's own error is the one worth seeing.
+    await receipts.unclaim(channelId, root).catch(() => undefined);
+    throw error;
+  }
+};
+
+/** Marks a reply run's wake, naming the conversation it answers. */
+const replyRunFile = 'reply-run.json';
+const ReplyRun = z.object({ channelId: z.string() });
+
+/** Where a reply run answered, top-level or in one thread: one answer each. */
+const answerFile = (root: string | undefined): string =>
+  root === undefined ? 'answer-top' : `answer-${root}`;
+
 export type Receipts = {
+  /**
+   * Marks `wakeId` as a reply run answering `channelId`, before it runs: its
+   * scripts then post at most one answer there (`claim`). Never throws.
+   */
+  readonly replying: (wakeId: string, channelId: string) => Promise<void>;
+  /**
+   * Whether this process's wake may post in `channelId` (in `root`'s thread,
+   * or top-level): false when it is a reply run for that conversation that
+   * already answered there, by a post, a reply or a task's acknowledgement.
+   * Claims the answer atomically, so of two parallel scripts one posts.
+   * Outside a reply run, or in another conversation, always true.
+   */
+  readonly claim: (
+    channelId: string,
+    root: string | undefined
+  ) => Promise<boolean>;
+  /** Gives back a claim whose send failed, so the answer can be tried again. */
+  readonly unclaim: (
+    channelId: string,
+    root: string | undefined
+  ) => Promise<void>;
   /** Files a receipt under this process's wake. Outside a wake, does nothing. Never throws. */
   readonly record: (receipt: Omit<Receipt, 'at'>) => Promise<void>;
   /** A wake's receipts, oldest first. */
@@ -58,7 +116,10 @@ export const receipts = ({
   wakeId,
   id,
 }: {
-  readonly disk: Pick<Disk, 'write' | 'read' | 'list' | 'remove' | 'modified'>;
+  readonly disk: Pick<
+    Disk,
+    'write' | 'read' | 'list' | 'remove' | 'modified' | 'create'
+  >;
   readonly join: (...parts: readonly string[]) => string;
   readonly directory: string;
   readonly clock: Clock;
@@ -66,64 +127,105 @@ export const receipts = ({
   readonly wakeId: string | undefined;
   /** A name no receipt has had before. */
   readonly id: () => string;
-}): Receipts => ({
-  record: async (receipt) => {
-    if (wakeId === undefined || !safe(wakeId)) return;
-    try {
-      // One file per send: parallel scripts of one wake never share a file.
-      await writeJson(disk, join(directory, wakeId, `${id()}.json`), {
-        ...receipt,
-        at: isoText(clock.now()),
-      });
-    } catch {
-      // The message is sent; a lost receipt only makes it look unsent.
-    }
-  },
-  of: async (wake) => {
-    if (!safe(wake)) return [];
-    const folder = join(directory, wake);
-    const read = await Promise.all(
-      (await disk.list(folder)).map((name) =>
-        readJson(disk, join(folder, name), Receipt)
-      )
-    );
-    return read
-      .flatMap((receipt) => (receipt === undefined ? [] : [receipt]))
-      .sort((a, b) =>
-        Temporal.Instant.compare(
-          Temporal.Instant.from(a.at),
-          Temporal.Instant.from(b.at)
+}): Receipts => {
+  /** This process's wake's folder when it is a reply run answering `channelId`. */
+  const answering = async (channelId: string): Promise<string | undefined> => {
+    if (wakeId === undefined || !safe(wakeId)) return undefined;
+    const folder = join(directory, wakeId);
+    // A mark that can't be read lets the run post, as an unmarked one does.
+    const run = await readJson(
+      disk,
+      join(folder, replyRunFile),
+      ReplyRun
+    ).catch(() => undefined);
+    return run?.channelId === channelId ? folder : undefined;
+  };
+  const answerName = (root: string | undefined): string | undefined =>
+    root === undefined || safe(root) ? answerFile(root) : undefined;
+  return {
+    replying: async (wake, channelId) => {
+      if (!safe(wake)) return;
+      try {
+        await writeJson(disk, join(directory, wake, replyRunFile), {
+          channelId,
+        });
+      } catch {
+        // Unmarked, the run posts as freely as before.
+      }
+    },
+    claim: async (channelId, root) => {
+      const folder = await answering(channelId);
+      const name = answerName(root);
+      if (folder === undefined || name === undefined) return true;
+      // A disk that can't say lets the run post, as an unmarked one does.
+      return disk
+        .create(join(folder, name), isoText(clock.now()))
+        .catch(() => true);
+    },
+    unclaim: async (channelId, root) => {
+      const folder = await answering(channelId);
+      const name = answerName(root);
+      if (folder !== undefined && name !== undefined)
+        await disk.remove(join(folder, name));
+    },
+    record: async (receipt) => {
+      if (wakeId === undefined || !safe(wakeId)) return;
+      try {
+        // One file per send: parallel scripts of one wake never share a file.
+        await writeJson(disk, join(directory, wakeId, `${id()}.json`), {
+          ...receipt,
+          at: isoText(clock.now()),
+        });
+      } catch {
+        // The message is sent; a lost receipt only makes it look unsent.
+      }
+    },
+    of: async (wake) => {
+      if (!safe(wake)) return [];
+      const folder = join(directory, wake);
+      const read = await Promise.all(
+        (await disk.list(folder)).map((name) =>
+          readJson(disk, join(folder, name), Receipt)
         )
       );
-  },
-  clear: async (wake) => {
-    if (safe(wake)) await disk.remove(join(directory, wake));
-  },
-  sweep: async (before) => {
-    for (const wake of await disk.list(directory)) {
-      if (!safe(wake)) continue;
-      const folder = join(directory, wake);
-      // Each file's time: its receipt's, or, for one that isn't a receipt
-      // (a write in progress, or left by a crash), when it was written.
-      const times = (
-        await Promise.all(
-          (
-            await disk.list(folder)
-          ).map(async (name) => {
-            const path = join(folder, name);
-            const receipt = await readJson(disk, path, Receipt);
-            return receipt === undefined
-              ? await disk.modified(path)
-              : Temporal.Instant.from(receipt.at);
-          })
+      return read
+        .flatMap((receipt) => (receipt === undefined ? [] : [receipt]))
+        .sort((a, b) =>
+          Temporal.Instant.compare(
+            Temporal.Instant.from(a.at),
+            Temporal.Instant.from(b.at)
+          )
+        );
+    },
+    clear: async (wake) => {
+      if (safe(wake)) await disk.remove(join(directory, wake));
+    },
+    sweep: async (before) => {
+      for (const wake of await disk.list(directory)) {
+        if (!safe(wake)) continue;
+        const folder = join(directory, wake);
+        // Each file's time: its receipt's, or, for one that isn't a receipt
+        // (a write in progress, or left by a crash), when it was written.
+        const times = (
+          await Promise.all(
+            (
+              await disk.list(folder)
+            ).map(async (name) => {
+              const path = join(folder, name);
+              const receipt = await readJson(disk, path, Receipt);
+              return receipt === undefined
+                ? await disk.modified(path)
+                : Temporal.Instant.from(receipt.at);
+            })
+          )
+        ).flatMap((at) => (at === undefined ? [] : [at]));
+        // A folder with nothing in it yet may be one being written right now.
+        if (
+          times.length > 0 &&
+          times.every((at) => Temporal.Instant.compare(at, before) < 0)
         )
-      ).flatMap((at) => (at === undefined ? [] : [at]));
-      // A folder with nothing in it yet may be one being written right now.
-      if (
-        times.length > 0 &&
-        times.every((at) => Temporal.Instant.compare(at, before) < 0)
-      )
-        await disk.remove(folder);
-    }
-  },
-});
+          await disk.remove(folder);
+      }
+    },
+  };
+};

@@ -96,3 +96,34 @@ fn a_prompt_resent_after_a_disconnect_is_running_again() {
         Some(RecordedAction::Interrupted { .. })
     ));
 }
+
+/// A prompt resent after a failed delivery and a reconnect answers in the turn
+/// its first send opened, the same turn the fold shows its reply in.
+#[test]
+fn a_resent_prompt_runs_in_its_first_sends_turn() {
+    let session = AgentSessionId::new();
+    let action = AgentActionId::mint();
+    let prompt = format!(
+        r#"{{"direction":"to_runtime","content":{{"type":"acp","jsonrpc":"2.0","id":"{action}","method":"session/prompt","params":{{"sessionId":"s1","prompt":[{{"type":"text","text":"hello"}}]}}}}}}"#
+    );
+    let log = format!(
+        "{prompt}\n{}\n{}\n{prompt}",
+        r#"{"direction":"to_server","content":{"type":"event","event":"disconnected"}}"#,
+        r#"{"direction":"to_server","content":{"type":"event","event":"acp_ready"}}"#,
+    );
+    let entries = agent_fold::testing::parse_log_as(session, &log)
+        .into_iter()
+        .map(|entry| StoredAgentSessionLog {
+            id: macro_uuid::generate_uuid_v7(),
+            created_at: chrono::Utc::now(),
+            entry,
+        })
+        .collect();
+    assert!(matches!(
+        recorded_action(entries, action),
+        Some(RecordedAction::Running {
+            turn: TurnId(0),
+            ..
+        })
+    ));
+}

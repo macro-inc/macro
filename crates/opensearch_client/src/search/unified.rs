@@ -792,6 +792,15 @@ fn entity_name_clause<'a>(entity: &OpenSearchEntityType) -> QueryType<'a> {
     clause.build().into()
 }
 
+/// Whether the search lists channel senders' messages with no word.
+fn lists_senders_alone(args: &UnifiedSearchArgs) -> bool {
+    let channels = &args.channel_message_search_args;
+    args.search_indices
+        .contains(&OpenSearchEntityType::Channels)
+        && channels.terms.is_empty()
+        && !channels.sender_ids.is_empty()
+}
+
 #[tracing::instrument(skip(args), err)]
 fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchRequest<'static>> {
     // We don't support searching over an exhausted (done) cursor
@@ -848,9 +857,12 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
         .contains(&OpenSearchEntityType::Channels)
     {
         let channel_message_search_args: ChannelMessageSearchArgs = args.clone().into();
+        // The channels are the caller's own (`ids_only`), so a sender with no
+        // word lists their messages there, as find in a channel does.
         let channel_message_query_builder =
             ChannelMessageQueryBuilder::from(channel_message_search_args)
-                .excluded_terms(args.excluded_terms.clone());
+                .excluded_terms(args.excluded_terms.clone())
+                .lists_senders_alone();
         let mut channel_message_bool_query = channel_message_query_builder.build_bool_query()?;
         channel_message_bool_query.filter(entity_name_clause(&OpenSearchEntityType::Channels));
         let query_type: QueryType = channel_message_bool_query.build().into();
@@ -930,10 +942,19 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
             .pre_tags(vec![MacroEm::Open.to_string()])
             .post_tags(vec![MacroEm::Close.to_string()])
     };
+    // A message listed by its sender with no word matched no text, so its
+    // text comes back from the start of the message instead.
+    let content_field = if lists_senders_alone(args) {
+        em_field()
+            .number_of_fragments(1)
+            .no_match_size(super::SENDERS_ALONE_CONTENT_CHARS)
+    } else {
+        em_field().number_of_fragments(1)
+    };
     let highlight = Highlight::new()
         .require_field_match(true)
         .max_analyzer_offset(super::HIGHLIGHT_MAX_ANALYZER_OFFSET)
-        .field("content", em_field().number_of_fragments(1))
+        .field("content", content_field)
         .field(LINKS_KEY, em_field().number_of_fragments(1))
         .field("document_name", em_field().number_of_fragments(0))
         .field("name", em_field().number_of_fragments(0))
@@ -957,6 +978,17 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
     search_request_builder.query(built_query);
 
     Ok(search_request_builder.build())
+}
+
+/// Drops the text `no_match_size` gave mail hits in a search listing senders
+/// alone: no word matched their bodies, and a mail row shows its own snippet,
+/// so only the messages listed by their sender carry text.
+fn drop_unmatched_mail_text(results: &mut [SearchHit]) {
+    for hit in results {
+        if hit.entity_type == SearchEntityType::Emails {
+            hit.highlight.content.clear();
+        }
+    }
 }
 
 /// Leaves the labels on an email hit only when the caller may read its
@@ -1123,6 +1155,9 @@ pub(crate) async fn search_unified(
 
     let (mut results, cursor) = paginate_unified_hits(result.hits.hits, args.page_size as usize);
     keep_readable_labels(&mut results, &args.email_search_args.label_link_ids);
+    if lists_senders_alone(&args) {
+        drop_unmatched_mail_text(&mut results);
+    }
 
     Ok((results, cursor))
 }

@@ -2,27 +2,20 @@ import { isNamedForPeople } from '@app/features/channel/group-chat-name';
 import type { EntityData } from '@entity';
 import type { WithSearch } from '@entity/types/search';
 
-/** The local name matches whose list row data comes from Soup. */
-export function featuredDocumentIds(local: readonly EntityData[]): string[] {
-  return local
-    .filter((entity) => entity.type === 'document')
-    .map((entity) => entity.id);
-}
-
 /**
  * Gives each local name match the row data its Soup record carries, keeping
  * the match's own highlight.
  */
-export function withFeaturedDocumentData<T extends WithSearch<EntityData>>(
+export function withFeaturedRowData<T extends WithSearch<EntityData>>(
   local: readonly T[],
-  documents: readonly EntityData[]
+  rows: readonly EntityData[]
 ): T[] {
-  if (documents.length === 0) return [...local];
-  const byId = new Map(documents.map((document) => [document.id, document]));
+  if (rows.length === 0) return [...local];
+  const byId = new Map(rows.map((row) => [row.id, row]));
   return local.map((entity) => {
-    const document = byId.get(entity.id);
-    if (!document || document.type !== entity.type) return entity;
-    return { ...document, search: entity.search } as T;
+    const row = byId.get(entity.id);
+    if (!row || row.type !== entity.type) return entity;
+    return { ...row, search: entity.search } as T;
   });
 }
 

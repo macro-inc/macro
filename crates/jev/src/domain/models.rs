@@ -15,6 +15,13 @@ pub const MAX_QUESTIONS: usize = 32;
 pub const MAX_DECISION_REQUEST_BYTES: usize = 64 * 1024;
 /// Maximum length of a question's result key, in UTF-8 bytes.
 pub const MAX_DECISION_KEY_BYTES: usize = 80;
+/// Most questions one batched request asks, over parallel requests of at
+/// most [`MAX_QUESTIONS`].
+pub const MAX_BATCH_QUESTIONS: usize = 256;
+/// Maximum compact serialized size of a batched decision request, in bytes.
+pub const MAX_BATCH_REQUEST_BYTES: usize = 192 * 1024;
+// The validation messages and the route's documented limits name these values.
+const _: () = assert!(MAX_BATCH_QUESTIONS == 256 && MAX_BATCH_REQUEST_BYTES == 192 * 1024);
 
 /// Named yes/no questions to evaluate against one arbitrary JSON input.
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema, utoipa::ToSchema)]
@@ -32,6 +39,71 @@ pub struct DecisionRequest {
 pub struct DecisionResponse {
     /// Probabilities between zero and one, inclusive; not boolean decisions.
     pub probabilities: BTreeMap<String, f32>,
+}
+
+/// Up to 256 named yes/no questions about one JSON input, asked as parallel
+/// requests of at most 32 under one deadline.
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BatchDecisionRequest {
+    /// Data to classify, sent with every request of the batch: the input and
+    /// any 32 of the questions must fit in 64 KiB, and the whole batch in 192 KiB.
+    pub input: serde_json::Value,
+    /// One to 256 questions, each at most 500 characters. Keys must be nonblank
+    /// and at most 80 UTF-8 bytes; they are preserved in the response.
+    pub questions: BTreeMap<String, String>,
+}
+
+/// The probability of yes for every question that was answered in time, and
+/// the keys of those that were not.
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema, utoipa::ToSchema)]
+pub struct BatchDecisionResponse {
+    /// Probabilities between zero and one, inclusive, under their original keys.
+    pub probabilities: BTreeMap<String, f32>,
+    /// Keys whose request failed or missed the deadline.
+    pub unanswered: Vec<String>,
+}
+
+impl BatchDecisionRequest {
+    /// Validate the batch contract without starting AI work: the count, the
+    /// whole size, each key and question, and that every request of the batch
+    /// fits [`MAX_DECISION_REQUEST_BYTES`].
+    pub fn validate(&self) -> Result<(), DecisionValidationError> {
+        if !(1..=MAX_BATCH_QUESTIONS).contains(&self.questions.len()) {
+            return Err(DecisionValidationError::Invalid(
+                "ask between 1 and 256 yes/no questions",
+            ));
+        }
+        let bytes = serde_json::to_vec(self)
+            .map_err(|_| DecisionValidationError::Invalid("decision input must be valid JSON"))?;
+        if bytes.len() > MAX_BATCH_REQUEST_BYTES {
+            return Err(DecisionValidationError::Invalid(
+                "the compact batched decision request must fit in 192 KiB",
+            ));
+        }
+        // Each request as `decide_in_batches` builds it: keyed by position in the whole batch.
+        let questions: Vec<&String> = self.questions.values().collect();
+        for (batch, chunk) in questions.chunks(MAX_QUESTIONS).enumerate() {
+            let first = batch * MAX_QUESTIONS;
+            DecisionRequest {
+                input: self.input.clone(),
+                questions: chunk
+                    .iter()
+                    .enumerate()
+                    .map(|(offset, question)| ((first + offset).to_string(), (*question).clone()))
+                    .collect(),
+            }
+            .validate()?;
+        }
+        for name in self.questions.keys() {
+            if name.trim().is_empty() || name.len() > MAX_DECISION_KEY_BYTES {
+                return Err(DecisionValidationError::Invalid(
+                    "question keys must be nonblank and at most 80 UTF-8 bytes",
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Why a named decision request cannot be evaluated.

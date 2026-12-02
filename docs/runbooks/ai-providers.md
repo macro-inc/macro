@@ -29,7 +29,9 @@ count either: that is the agent owner's billing.
 - Levers: pay the invoice, add credit, or raise the limit. Raising a capped
   provider's limit also means updating `MONTHLY_CAPS` in `ai-providers.ts`.
 - Until it is fixed, models on that provider fail. Users can pick another
-  model; the AI editing worker falls back along its chain on its own.
+  model, and the in-memory agent tells them to (a `model_unavailable`
+  failure notice); the AI editing worker falls back along its chain on its
+  own.
 - The alert recovers five minutes after the last refused request.
 
 ## Spend nearing or at a cap

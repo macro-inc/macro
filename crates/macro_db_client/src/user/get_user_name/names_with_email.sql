@@ -34,7 +34,8 @@ SELECT
             ELSE NULL
         END
     END as "last_name",
-    COALESCE(u."isAgent", FALSE) as "is_agent!"
+    COALESCE(u."isAgent", FALSE) as "is_agent!",
+    COALESCE(u."deactivatedAt" IS NOT NULL, FALSE) as "deactivated!"
 FROM requested_ids req
 LEFT JOIN "User" u ON u.id = req.id
 LEFT JOIN macro_user_info mui ON mui.macro_user_id = u.macro_user_id

@@ -3,13 +3,14 @@
  * detect the challenge, have the harness solve it, put the token in the page,
  * then look again. The outcome is what was observed, never what was hoped.
  */
-import type { Trace, TraceSpan } from '../../agent/claude.ts';
+import type { Trace, TraceSpan } from '../../agent/trace.ts';
 import { hostOf } from '../browser/browse.ts';
 import { type Refused, requestSolve, type SolveResult } from './brain.ts';
 import {
   type Challenge,
   type Detection,
   detect,
+  type Puzzle,
   solvePageUrl,
   type UnsupportedProvider,
 } from './detect.ts';
@@ -43,6 +44,8 @@ export type Outcome =
   | {
       readonly outcome: 'unsupported';
       readonly provider: UnsupportedProvider;
+      /** Set when the check is a picture or slider puzzle, which the fallback may take. */
+      readonly puzzle?: Puzzle;
     }
   /** The tab went elsewhere while the harness was solving. */
   | { readonly outcome: 'pageChanged' }
@@ -88,7 +91,11 @@ export const findChallenge = async (
   const detection = detect(await readFacts(page, measure));
   if (detection.kind === 'none') return { outcome: 'noChallenge' };
   if (detection.kind === 'unsupported')
-    return { outcome: 'unsupported', provider: detection.provider };
+    return {
+      outcome: 'unsupported',
+      provider: detection.provider,
+      ...(detection.puzzle === undefined ? {} : { puzzle: detection.puzzle }),
+    };
   const pageUrl = solvePageUrl(page.url());
   if (pageUrl === undefined) return { outcome: 'noChallenge' };
   return {
@@ -106,7 +113,7 @@ const isFound = (value: Found | Outcome): value is Found =>
   'challenge' in value;
 
 /** A page that navigated mid-read throws; that is the page moving on, not a failure. */
-const contextDestroyed = (error: unknown): boolean =>
+export const contextDestroyed = (error: unknown): boolean =>
   error instanceof NavigatedAway ||
   (error instanceof Error &&
     /context was destroyed|navigat/i.test(error.message));
