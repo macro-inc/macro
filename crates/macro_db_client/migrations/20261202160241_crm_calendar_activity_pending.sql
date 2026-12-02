@@ -12,4 +12,3 @@ CREATE TABLE crm_calendar_activity_pending (
     record_cursor uuid NOT NULL DEFAULT '00000000-0000-0000-0000-000000000000',
     attendee_cursor integer NOT NULL DEFAULT 0 CHECK (attendee_cursor >= 0)
 );
-

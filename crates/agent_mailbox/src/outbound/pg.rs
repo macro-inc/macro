@@ -1,5 +1,7 @@
-//! Postgres storage for agent mailboxes and their daily send count.
+//! Postgres storage for agent mailboxes, their daily send count, and the
+//! received-mail outbox.
 
+mod arrivals;
 #[cfg(test)]
 mod test;
 
@@ -9,7 +11,10 @@ use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::domain::models::{AgentMailbox, ProviderMailboxId, ProvisionedMailbox, SendReservation};
+use crate::domain::models::{
+    AgentMailbox, IndexCursor, IndexedMessage, MailboxWalk, MessageDirection, ProviderMailboxId,
+    ProviderMessageId, ProvisionedMailbox, SendReservation, WakeArrival,
+};
 use crate::domain::ports::{AgentDirectory, AgentMailboxRepository};
 
 /// How long the daily cap counts a send.
@@ -26,6 +31,9 @@ pub enum PgAgentMailboxError {
     /// A stored user id no longer parses.
     #[error("agent mailbox row has an unreadable user id")]
     CorruptUserId,
+    /// A stored enum value no longer parses; the row was written by other code.
+    #[error("agent mailbox row has an unreadable {0}")]
+    Corrupt(&'static str),
 }
 
 /// Agent mailboxes in MacroDB.
@@ -68,6 +76,44 @@ impl TryFrom<MailboxRow> for AgentMailbox {
             create_key: row.create_key,
             provider,
             ready: row.ready,
+        })
+    }
+}
+
+/// A row of the mailbox index.
+struct IndexedRow {
+    message_id: String,
+    thread_id: Option<String>,
+    direction: String,
+    from_address: String,
+    to_addresses: Vec<String>,
+    cc_addresses: Vec<String>,
+    subject: String,
+    preview: String,
+    text_body: Option<String>,
+    at: DateTime<Utc>,
+    injection_risk: String,
+}
+
+impl TryFrom<IndexedRow> for IndexedMessage {
+    type Error = PgAgentMailboxError;
+
+    fn try_from(row: IndexedRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            message_id: ProviderMessageId(row.message_id),
+            thread_id: row.thread_id,
+            direction: row
+                .direction
+                .parse::<MessageDirection>()
+                .map_err(|_| PgAgentMailboxError::Corrupt("direction"))?,
+            from: row.from_address,
+            to: row.to_addresses,
+            cc: row.cc_addresses,
+            subject: row.subject,
+            preview: row.preview,
+            text_body: row.text_body,
+            at: row.at,
+            injection_risk: arrivals::risk_from_name(&row.injection_risk)?,
         })
     }
 }
@@ -188,6 +234,192 @@ impl AgentMailboxRepository for PgAgentMailboxRepository {
         .execute(&self.pool)
         .await?;
         Ok(deleted.rows_affected() == 1)
+    }
+
+    /// Claims by pushing `index_walk_after` past the lease in the same
+    /// statement, so another walker skips the mailbox until the lease runs
+    /// out. Not traced: it runs on every replica every walker round, and each
+    /// walk is spanned by the service.
+    async fn claim_unwalked(&self, lease: Duration) -> Result<Option<MailboxWalk>, Self::Err> {
+        let lease =
+            sqlx::postgres::types::PgInterval::try_from(lease).map_err(sqlx::Error::Encode)?;
+        let row = sqlx::query!(
+            r#"
+            UPDATE agent_mailboxes AS mailbox
+            SET index_walk_after = now() + $1::interval
+            FROM (
+                SELECT user_id
+                FROM agent_mailboxes
+                WHERE index_walked_at IS NULL AND index_walk_after <= now()
+                  AND ready AND provider_mailbox_id IS NOT NULL
+                ORDER BY index_walk_after
+                LIMIT 1
+                FOR UPDATE SKIP LOCKED
+            ) AS due
+            WHERE mailbox.user_id = due.user_id
+            RETURNING mailbox.user_id, mailbox.provider_mailbox_id AS "provider_mailbox_id!"
+            "#,
+            lease,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(|row| {
+            Ok(MailboxWalk {
+                agent: MacroUserIdStr::parse_from_str(&row.user_id)
+                    .map_err(|_| PgAgentMailboxError::CorruptUserId)?
+                    .into_owned(),
+                mailbox: ProviderMailboxId(row.provider_mailbox_id),
+            })
+        })
+        .transpose()
+    }
+
+    /// Only while the row still has the walked provider mailbox.
+    #[tracing::instrument(skip_all, err)]
+    async fn record_walked(&self, walk: &MailboxWalk) -> Result<(), Self::Err> {
+        sqlx::query!(
+            r#"
+            UPDATE agent_mailboxes
+            SET index_walked_at = now()
+            WHERE user_id = $1 AND provider_mailbox_id = $2
+            "#,
+            walk.agent.as_ref(),
+            walk.mailbox.0,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+        limit: u8,
+    ) -> Result<Vec<WakeArrival>, Self::Err> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT event_id AS "event_id!", message_id, at AS received_at, injection_risk
+            FROM agent_mailbox_messages
+            WHERE user_id = $1
+              AND disposition IN ('wake', 'high_risk')
+              AND ($2::uuid IS NULL OR event_id > $2)
+            ORDER BY event_id
+            LIMIT $3
+            "#,
+            agent.as_ref(),
+            after,
+            i64::from(limit),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|row| {
+                Ok(WakeArrival {
+                    event_id: row.event_id,
+                    message_id: ProviderMessageId(row.message_id),
+                    received_at: row.received_at,
+                    injection_risk: arrivals::risk_from_name(&row.injection_risk)?,
+                })
+            })
+            .collect()
+    }
+
+    /// Refreshes the content of a message already indexed; its wake, and
+    /// whether it was received or sent, stay as they are.
+    #[tracing::instrument(skip_all, err)]
+    async fn index_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        mailbox: &ProviderMailboxId,
+        message: &IndexedMessage,
+    ) -> Result<(), Self::Err> {
+        sqlx::query!(
+            r#"
+            INSERT INTO agent_mailbox_messages (
+                provider_mailbox_id, message_id, user_id, direction, thread_id,
+                from_address, to_addresses, cc_addresses, subject, preview, text_body, at,
+                injection_risk
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            ON CONFLICT (provider_mailbox_id, message_id) DO UPDATE
+            SET thread_id = EXCLUDED.thread_id,
+                from_address = EXCLUDED.from_address,
+                to_addresses = EXCLUDED.to_addresses,
+                cc_addresses = EXCLUDED.cc_addresses,
+                subject = EXCLUDED.subject,
+                preview = EXCLUDED.preview,
+                text_body = COALESCE(EXCLUDED.text_body, agent_mailbox_messages.text_body),
+                at = EXCLUDED.at
+            "#,
+            mailbox.0,
+            message.message_id.0,
+            agent.as_ref(),
+            message.direction.as_ref(),
+            message.thread_id,
+            message.from,
+            &message.to,
+            &message.cc,
+            message.subject,
+            message.preview,
+            message.text_body,
+            message.at,
+            arrivals::risk_name(message.injection_risk),
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn indexed_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<&IndexCursor>,
+        limit: u8,
+    ) -> Result<Vec<IndexedMessage>, Self::Err> {
+        let rows = sqlx::query_as!(
+            IndexedRow,
+            r#"
+            SELECT message_id, thread_id, direction, from_address, to_addresses,
+                cc_addresses, subject, preview, NULL::text AS text_body, at, injection_risk
+            FROM agent_mailbox_messages
+            WHERE user_id = $1
+              AND ($2::timestamptz IS NULL OR (at, message_id) < ($2, $3))
+            ORDER BY at DESC, message_id DESC
+            LIMIT $4
+            "#,
+            agent.as_ref(),
+            after.map(|cursor| cursor.at),
+            after.map(|cursor| cursor.message_id.0.as_str()),
+            i64::from(limit),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(IndexedMessage::try_from).collect()
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn indexed_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> Result<Option<IndexedMessage>, Self::Err> {
+        let row = sqlx::query_as!(
+            IndexedRow,
+            r#"
+            SELECT message_id, thread_id, direction, from_address, to_addresses,
+                cc_addresses, subject, preview, text_body, at, injection_risk
+            FROM agent_mailbox_messages
+            WHERE user_id = $1 AND message_id = $2
+            "#,
+            agent.as_ref(),
+            message.0,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(IndexedMessage::try_from).transpose()
     }
 
     /// Counts under the mailbox row's lock, so concurrent sends never pass

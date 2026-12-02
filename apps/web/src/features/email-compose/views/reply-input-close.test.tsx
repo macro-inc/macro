@@ -71,6 +71,9 @@ vi.mock('@ui', () => ({
   Button: (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button {...props} />
   ),
+  SendButton: (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button {...props} />
+  ),
 }));
 vi.mock('../components/mobile-reply-toolbar', () => ({
   MobileReplyToolbar: (props: ComponentProps<typeof MobileReplyToolbar>) => (
@@ -93,6 +96,7 @@ vi.mock('../components/draft-sync-status', () => ({
 }));
 vi.mock('../components/email-schedule-summary', () => ({
   EmailScheduleSummary: () => null,
+  EmailScheduleBar: () => null,
 }));
 vi.mock('./reply-envelope', () => ({ ReplyEnvelope: () => null }));
 vi.mock('@core/component/FileDropOverlay', () => ({
@@ -108,9 +112,14 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function mount(draftId?: string, text = '', context = createComposeContext()) {
+function mount(
+  draftId?: string,
+  text = '',
+  context = createComposeContext(),
+  phone = true
+) {
   fixture.text = text;
-  context.presentation.isTouch = () => true;
+  context.presentation.isTouch = () => phone;
   context.presentation.scheduleEnabled = false;
   const draft = draftId
     ? message(draftId, { is_draft: true, body_text: text, subject: '' })
@@ -150,11 +159,15 @@ function mount(draftId?: string, text = '', context = createComposeContext()) {
           exitToThread,
           replyRequest: { replyType: () => undefined, clear() {} },
         }}
-        mobileCompose={{
-          portalMount: () => undefined,
-          onClose,
-          registerClose() {},
-        }}
+        mobileCompose={
+          phone
+            ? {
+                portalMount: () => undefined,
+                onClose,
+                registerClose() {},
+              }
+            : undefined
+        }
       />
     </EmailFormContextProvider>
   ));
@@ -331,3 +344,15 @@ it.each([undefined, 'saved-draft'])(
     }
   }
 );
+
+it('names the discard and attach buttons in the desktop reply toolbar', async () => {
+  const { context } = mount('draft', 'Unsent reply', undefined, false);
+  expect(screen.getByRole('button', { name: 'Attach' })).toBeTruthy();
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete draft' }));
+  await waitFor(() => expect(context.drafts.deleteDraft).toHaveBeenCalled());
+});
+
+it('names the discard button of a reply that is not saved yet', () => {
+  mount(undefined, 'Unsent reply', undefined, false);
+  expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy();
+});
