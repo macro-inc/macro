@@ -227,5 +227,18 @@ async fn the_drive_files_land_where_the_agent_reads_them() {
         String::from_utf8_lossy(&tell(&state.join("absent")).stdout).trim(),
         "absent"
     );
+
+    // An agent's computer whose gate can't be shut refuses the take-over and
+    // tells the agent nothing.
+    std::fs::remove_file(state.join("screen-driver")).unwrap();
+    let ungated = std::process::Command::new("sh")
+        .args(["-c", TELL_SCRIPT, "sh"])
+        .arg(&state)
+        .args(["human:d3:3", r#"{"driveId":"d3"}"#])
+        .arg(state.join("no-gate"))
+        .output()
+        .unwrap();
+    assert!(!ungated.status.success());
+    assert!(!state.join("screen-driver").exists());
     std::fs::remove_dir_all(&state).unwrap();
 }

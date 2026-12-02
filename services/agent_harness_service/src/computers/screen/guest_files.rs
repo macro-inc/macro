@@ -50,11 +50,12 @@ const WRITE_SCRIPT: &str = r#"dir=$(dirname "$1"); [ -d "$dir" ] || exit 0; [ "$
 /// Tell the agent in `$1` (its state directory) that a person drives: first
 /// the display gate's driver file in `$4` (out of the agent's view: while it
 /// is there the agent's X input goes nowhere,
-/// `nix/macro-box/files/macro-agent-xgate.py`; an image without the gate has
-/// no such directory), then the record `$3` (`screen-drive.json`), then the
-/// advisory `$2` (`screen-driver`), each atomically. Says `told`, or `absent`
-/// for a guest without the state directory (not an agent's computer).
-const TELL_SCRIPT: &str = r#"if [ -d "$4" ]; then : > "$4/driver" || exit 1; fi; dir=$1; [ -d "$dir" ] || { echo absent; exit 0; }; printf '%s\n' "$3" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json" && printf '%s\n' "$2" > "$dir/screen-driver.tmp" && mv -f "$dir/screen-driver.tmp" "$dir/screen-driver" || exit 1; echo told"#;
+/// `nix/macro-box/files/macro-agent-xgate.py`), then the record `$3`
+/// (`screen-drive.json`), then the advisory `$2` (`screen-driver`), each
+/// atomically. Says `told`, or `absent` for a guest without the state
+/// directory (not an agent's computer). An agent's computer whose gate can't
+/// be shut fails, so the take-over is refused.
+const TELL_SCRIPT: &str = r#"dir=$1; [ -d "$dir" ] || { echo absent; exit 0; }; : > "$4/driver" || exit 1; printf '%s\n' "$3" > "$dir/screen-drive.json.tmp" && mv -f "$dir/screen-drive.json.tmp" "$dir/screen-drive.json" && printf '%s\n' "$2" > "$dir/screen-driver.tmp" && mv -f "$dir/screen-driver.tmp" "$dir/screen-driver" || exit 1; echo told"#;
 /// Tell the agent in `$1` the drive ended: its record `$2` (with the
 /// hand-back), then remove the advisory, then the display gate's driver file
 /// in `$4`. Only while the advisory is gone or still names this drive (`$3`,

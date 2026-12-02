@@ -400,8 +400,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`human:<driveId>:<takenAtMs>`). The agent is never frozen: its runtime
   (`packages/teammate/behavior/capabilities/screen`) refuses its own computer
   use while a person drives, gets the take-over and hand-back as events, and
-  keeps running. First of all, `TELL_SCRIPT` creates
-  `/run/macro-agent-screen/driver` (the hand-back removes it): the guest's
+  keeps running. Before the records, `TELL_SCRIPT` creates
+  `/run/macro-agent-screen/driver` (the hand-back removes it; an agent's
+  computer where it can't refuses the take-over): the guest's
   display gate (`nix/macro-box/files/macro-agent-xgate.py`), which every X
   client of the agent goes through, drops their input while it exists, so
   not even a Bash `xdotool` reaches the display. That gate is the
