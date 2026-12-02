@@ -2537,6 +2537,7 @@ of posting, multi-paragraph anchors, saved ranges, and cancellation during posti
   dynamic object spread); a spread makes a selection change revisit every
   unrelated layout input. Profile with the
   [entity collection fixture](src/features/entity/browser-test/README.md).
+- Keep PR Soup metadata subscriptions passive in `lib/queries/soup/graphql/pr-update.ts`; disabled TanStack observers pin shared queries, alter inactive refetch eligibility, and retain removed data. Measure callback dispatch as well as projection counts in `lib/queries/storage/pr-mention-sync.test.ts`.
 
 ### Passwords
 
