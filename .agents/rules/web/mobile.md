@@ -161,7 +161,7 @@ read their code, and follow that pattern rather than inventing a new one.
 - Size against the keyboard with `var(--dvh,1dvh)` and
   `var(--virtual-keyboard-height,0px)`, fallback included (Android leaves it
   unset); in JS read `virtualKeyboardVisible()`. Sheets with inputs call
-  `scrollToFocusedInput` from `onFocusIn`.
+  `scrollToFocusedInput` from the scroll body's `onFocusIn` to reveal only covered fields, never to reposition visible fields or scroll the sheet's chrome.
   Native iOS viewport clearance must be remeasured on fold/rotation even when
   the keyboard does not emit another show event.
 - Never remount a focused editor (keys on content ids, Suspense around it).
@@ -204,7 +204,9 @@ read their code, and follow that pattern rather than inventing a new one.
   taps outside islands). Bottom chrome goes through `FloatRegion` or
   `FloatRegionOrInline` with `px-(--mobile-chrome-gutter)` and
   `pointer-events-auto`. Style it with `island` / `glass`, size it with the
-  px `--mobile-chrome-*` tokens (not rem), and use Button's size and finish props.
+  px `--mobile-chrome-*` tokens (not rem), and use Button's size and finish props;
+  an action in a chrome row is `Button variant="ghost" finish="island"`
+  ([FE-75](design-system.md)).
 - Mark selection with `ink`, never `accent`: a selected pill is `bg-ink
   text-surface`, a selected dock button or drawer row stays at full ink while
   its siblings dim (`text-ink-extra-muted`, `aria-current="page"`). Keep the
