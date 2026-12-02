@@ -176,7 +176,10 @@ describe('createBridge', () => {
           headers: { 'content-type': 'application/json' },
         })
     );
-    const { bridge, sent } = setup({ level: () => undefined, previewShared });
+    const { bridge, sent } = setup({
+      level: () => undefined,
+      preview: { shared: previewShared },
+    });
 
     const answer = await bridge.handle(
       { type: 'macro:shared', id: 3, name: 'quotas' },
@@ -202,7 +205,10 @@ describe('createBridge', () => {
       async () =>
         new Response('{"code":"waiting_for_approval"}', { status: 409 })
     );
-    const { bridge } = setup({ level: () => undefined, previewShared });
+    const { bridge } = setup({
+      level: () => undefined,
+      preview: { shared: previewShared },
+    });
     const answer = await bridge.handle(
       { type: 'macro:shared', id: 3, name: 'quotas' },
       false
@@ -210,6 +216,24 @@ describe('createBridge', () => {
     expect(answer).toMatchObject({
       refusal: { code: 'waiting_for_approval' },
     });
+  });
+
+  it('opens no link for a preview, and asks nothing', async () => {
+    const confirmOpenUrl = vi.fn(async () => true);
+    const openUrl = vi.fn();
+    const { bridge } = setup({
+      level: () => undefined,
+      preview: { shared: vi.fn() },
+      confirmOpenUrl,
+      openUrl,
+    });
+    const answer = await bridge.handle(
+      { type: 'macro:openUrl', id: 4, url: 'https://example.com/' },
+      true
+    );
+    expect(answer).toMatchObject({ refusal: { code: 'not_allowed' } });
+    expect(confirmOpenUrl).not.toHaveBeenCalled();
+    expect(openUrl).not.toHaveBeenCalled();
   });
 
   it('sends a "Can use" own-database batch to the artifact as the page wrote it', async () => {

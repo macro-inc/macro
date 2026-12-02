@@ -75,8 +75,11 @@ export function createArtifactRuntime(options: {
       hosts,
       credential: async () => (await current.credential()).token,
       visitorToken: options.token,
-      previewShared: options.preview()
-        ? async (name) => await fetchPreviewSharedRead(documentId, name)
+      preview: options.preview()
+        ? {
+            shared: async (name) =>
+              await fetchPreviewSharedRead(documentId, name),
+          }
         : undefined,
       renewCredential: async () => (await current.renew()).token,
       consent: async () => await current.ensureConsent(options.host()),

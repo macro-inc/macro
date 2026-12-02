@@ -97,11 +97,12 @@ export type BridgeDeps = {
    */
   visitorToken: () => string | undefined;
   /**
-   * A preview's shared read (a card on the Artifacts page): the stored
-   * answer through the person's own session, with no credential. Set only
-   * for a preview; a visitor's goes to the public route with their token.
+   * Set for a preview (a card on the Artifacts page), which the person never
+   * chose to open: its shared reads go through `shared`, the stored answer
+   * read with the person's own session and no credential (a visitor's go to
+   * the public route with their token), and it may open no link.
    */
-  previewShared?: (name: string) => Promise<Response>;
+  preview?: { shared: (name: string) => Promise<Response> };
   /** A new credential, after a 401. */
   renewCredential: () => Promise<string>;
   /** Whether the viewer lets the page act as them; asks when they have not. */
@@ -285,9 +286,7 @@ export function createBridge(deps: BridgeDeps) {
    * through the person's session, a visitor's through the public route.
    */
   const sharedWithoutCredential = async (name: string): Promise<Response> =>
-    deps.previewShared
-      ? await deps.previewShared(name)
-      : await visitorShared(name);
+    deps.preview ? await deps.preview.shared(name) : await visitorShared(name);
 
   const request = async (
     message: PageRequestMessage,
@@ -519,6 +518,11 @@ export function createBridge(deps: BridgeDeps) {
       url = undefined;
     }
     if (!url || (url.protocol !== 'https:' && url.protocol !== 'http:')) {
+      return { type: 'macro:answer', id, refusal: refuse('not_allowed') };
+    }
+    // A preview takes no input, so nothing on it could have asked: no dialog
+    // over the page around it.
+    if (deps.preview) {
       return { type: 'macro:answer', id, refusal: refuse('not_allowed') };
     }
     if (!(await deps.confirmOpenUrl(url.href))) {
