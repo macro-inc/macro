@@ -156,12 +156,16 @@ impl TeamRepositoryImpl {
     }
 }
 
-/// A lock wait past the transaction's `lock_timeout` (55P03), or a deadlock
-/// (40P01), is [`TeamError::Busy`]: the same call succeeds later.
+/// A lock wait past the transaction's `lock_timeout` (55P03), a statement
+/// past its `statement_timeout` (57014), or a deadlock (40P01) is
+/// [`TeamError::Busy`]: the same call succeeds later.
 fn busy_or(error: sqlx::Error) -> TeamError {
     match &error {
         sqlx::Error::Database(database)
-            if matches!(database.code().as_deref(), Some("55P03" | "40P01")) =>
+            if matches!(
+                database.code().as_deref(),
+                Some("55P03" | "57014" | "40P01")
+            ) =>
         {
             TeamError::Busy
         }
@@ -896,6 +900,12 @@ impl TeamRepository for TeamRepositoryImpl {
             .map_err(busy_or)?;
         }
 
+        // The lock timeout bounds each wait, but the delete can wait on one
+        // import after another: bound each statement from here, the delete
+        // and its cascade included.
+        sqlx::query!("SET LOCAL statement_timeout = '30s'")
+            .execute(&mut *transaction)
+            .await?;
         sqlx::query!(
             r#"
             DELETE FROM team
