@@ -19,6 +19,22 @@ const pullRequestUpdatedSchema = getForeignEntityResponse.extend({
   metadata: z.record(z.string(), z.unknown()),
 });
 
+function newestRecordSnapshot(
+  incoming: ForeignEntity,
+  cached: readonly (ForeignEntity | null | undefined)[]
+): ForeignEntity {
+  let newest = incoming;
+  for (const snapshot of cached) {
+    if (
+      snapshot?.id === incoming.id &&
+      Date.parse(snapshot.updatedAt) > Date.parse(newest.updatedAt)
+    ) {
+      newest = snapshot;
+    }
+  }
+  return newest;
+}
+
 export async function handlePullRequestUpdated(
   payload: unknown
 ): Promise<void> {
@@ -36,8 +52,19 @@ export async function handlePullRequestUpdated(
     pullRequestMentionKeys.foreignEntity(entity.id).queryKey,
     pullRequestMentionKeys.byGithubKey(entity.foreignEntityId).queryKey,
   ];
-  const current = queryClient.getQueryData<ForeignEntity | null>(keys[1]);
-  if (current && Date.parse(current.updatedAt) > Date.parse(entity.updatedAt)) {
+  const cached = keys.map((queryKey) =>
+    queryClient.getQueryData<ForeignEntity | null>(queryKey)
+  );
+  // A newer copy cannot suppress this record; reuse only same-record snapshots.
+  let snapshot = newestRecordSnapshot(entity, cached);
+  if (
+    Date.parse(snapshot.updatedAt) > Date.parse(entity.updatedAt) &&
+    cached.every(
+      (current) =>
+        current &&
+        Date.parse(current.updatedAt) >= Date.parse(snapshot.updatedAt)
+    )
+  ) {
     return;
   }
 
@@ -57,13 +84,27 @@ export async function handlePullRequestUpdated(
     keys.map((queryKey) => queryClient.cancelQueries({ queryKey, exact: true }))
   );
   if (!isCurrentQueryAccount(account)) return;
+  snapshot = newestRecordSnapshot(
+    snapshot,
+    keys.map((queryKey) =>
+      queryClient.getQueryData<ForeignEntity | null>(queryKey)
+    )
+  );
+  let published = false;
   for (const queryKey of keys) {
-    queryClient.setQueryData<ForeignEntity | null>(queryKey, (current) =>
-      current && Date.parse(current.updatedAt) > Date.parse(entity.updatedAt)
-        ? current
-        : entity
-    );
+    queryClient.setQueryData<ForeignEntity | null>(queryKey, (current) => {
+      if (
+        current === snapshot ||
+        (current &&
+          Date.parse(current.updatedAt) > Date.parse(snapshot.updatedAt))
+      ) {
+        return current;
+      }
+      published = true;
+      return snapshot;
+    });
   }
+  if (!published) return;
   notifyPullRequestSoupUpdated();
   await Promise.all([
     invalidateActivePrDetail(queryClient, entity.id, entity.foreignEntityId),
