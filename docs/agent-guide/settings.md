@@ -382,13 +382,16 @@ is still being set up. It'll answer once it's ready."; a failed setup:
 "<name> isn't running: setup failed." with **Retry** for owners and admins;
 a powered-off computer, or one that is **Not responding**: "<name> isn't
 running: its computer is offline."; a released one: "<name> isn't running
-right now." The state comes from the team's agents, the same source as the
+right now."; a removed one (no longer one of the team's agents): a
+**Removed** chip and "This agent was removed from the team. It won't answer
+messages here." The state comes from the team's agents, the same source as the
 Members row, so every member sees the same banner.
 
 Owners and admins remove an agent with its trash button and a destructive
-confirmation, **Remove <name>?** ("Its computer and files are deleted. This
-can't be undone."), with **Cancel** and **Remove**; removing releases its
-computer and deletes its account.
+confirmation, **Remove <name>?** ("Its computer, mailbox and workspace are
+deleted. What it shared stays. This can't be undone."), with **Cancel** and
+**Remove**; removing releases its computer, revokes its connections, deletes
+its mailbox and repo, and deactivates its account, so what it shared stays.
 
 An agent teammate is reached only by DM or in channels, like any member: its
 computer's runtime (`team_agent_user_id` on `/harnesses`) never appears in

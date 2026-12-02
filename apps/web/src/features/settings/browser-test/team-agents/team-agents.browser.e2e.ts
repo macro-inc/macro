@@ -676,7 +676,7 @@ test('adding an agent waits in the dialog until it is online, then closes into i
   const confirm = page.getByRole('dialog').filter({ hasText: 'Remove Ada?' });
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText(
-    "Its computer and files are deleted. This can't be undone."
+    "Its computer, mailbox and workspace are deleted. What it shared stays. This can't be undone."
   );
   await screenshot(page, testInfo, 'remove-agent-confirm');
   await confirm.getByRole('button', { name: 'Cancel' }).click();
@@ -1346,6 +1346,17 @@ test('a DM with an agent teammate that is not running says so', async ({
   await expect(dm).toBeVisible();
   await expect(banner).toHaveCount(0);
   await expect(dm.locator('[data-agent-dm-chip]')).toHaveCount(0);
+
+  // Removed: no longer one of the team's agents, so the DM says so.
+  backend.agents = [];
+  await page.reload();
+  await expect(page.locator('[data-member-kind="agent"]')).toHaveCount(0);
+  await page.evaluate((userId) => window.teamAgentsFixture.openDm(userId), ADA);
+  await expect(banner).toHaveText(
+    "This agent was removed from the team. It won't answer messages here."
+  );
+  await expect(dm.locator('[data-agent-dm-chip]')).toHaveText('Removed');
+  await screenshot(page, testInfo, 'dm-removed');
 });
 
 const CRM_ACCESS = { name: /^CRM access for/ };

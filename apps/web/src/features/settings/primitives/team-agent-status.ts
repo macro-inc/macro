@@ -43,7 +43,16 @@ export function useTeamAgentStatus(userId: Accessor<string | undefined>) {
     return teamAgentRunState(current);
   };
 
-  return { agent, state };
+  /**
+   * For an id known to be an agent account's: it is no longer one of the
+   * team's agents, so it was removed (its account stays, deactivated). False
+   * until the team's agents have loaded, so a slow list never reads as
+   * removed.
+   */
+  const removed = (): boolean =>
+    !!userId() && enabled() && agents.isSuccess && agent() === undefined;
+
+  return { agent, state, removed };
 }
 
 /**
