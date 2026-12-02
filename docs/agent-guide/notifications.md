@@ -221,7 +221,8 @@ Choosing a row (click, Enter, or the keyboard following an open one) outlines
 its card and scrolls it into view; pressing a card, or typing in its reply box,
 chooses its row. A click or Enter on a conversation's row moves the keyboard to
 its card's reply box, and Esc there returns it to the list; `j`/`k`, `e` and the
-arrows work as without the feed. Reads follow the list: showing a row marks it
+arrows work as without the feed, and go on from a pressed card's row: press a
+card, then `e`, and that row is done. Reads follow the list: showing a row marks it
 seen, exactly as previewing it does, and a card being on screen marks nothing.
 A conversation shown by its card claims no channel block, so the same channel
 can be open in another split.

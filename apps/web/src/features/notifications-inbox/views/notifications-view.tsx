@@ -1285,6 +1285,9 @@ export function NotificationsView(props: NotificationsViewProps) {
                                 pendingDecision={rowActions.pending}
                                 onSelect={(row) => {
                                   dropMove();
+                                  // The list's keys go on from the card's
+                                  // row, as after choosing the row itself.
+                                  list.focus.set(row.id, { reason: 'pointer' });
                                   preview(row);
                                 }}
                                 onDone={(row) => markDone([row])}

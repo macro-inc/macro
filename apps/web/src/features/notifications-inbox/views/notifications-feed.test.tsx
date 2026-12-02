@@ -142,7 +142,7 @@ const CONTEXT = {
   senderName: () => undefined,
 } as unknown as NotificationsInboxContext;
 
-type Composer = FeedReplyComposerProps & { focused: () => boolean };
+type Composer = { props: FeedReplyComposerProps; focused: () => boolean };
 
 function setup(
   initialRows: readonly NotificationInboxRow[],
@@ -159,11 +159,10 @@ function setup(
     // Stands in for the channel input: its props are the contract under test.
     ReplyComposer: (props) => {
       let input: HTMLInputElement | undefined;
-      composers.push(
-        Object.assign(props, {
-          focused: () => document.activeElement === input,
-        })
-      );
+      composers.push({
+        props,
+        focused: () => document.activeElement === input,
+      });
       onMount(() => props.onReady({ focus: () => input?.focus() }));
       return (
         <input
@@ -370,7 +369,10 @@ describe('NotificationsFeed', () => {
     ]);
 
     expect(
-      composers.map(({ channelId, threadId }) => ({ channelId, threadId }))
+      composers.map(({ props }) => ({
+        channelId: props.channelId,
+        threadId: props.threadId,
+      }))
     ).toEqual([
       { channelId: 'channel-ana', threadId: undefined },
       { channelId: 'channel-thread', threadId: 'root-message' },
@@ -389,7 +391,7 @@ describe('NotificationsFeed', () => {
     fireEvent.focusIn(screen.getByRole('textbox', { name: 'Reply to Ana' }));
     expect(handlers.onSelect).toHaveBeenCalledExactlyOnceWith(ana);
 
-    composers[0]?.onSent({ id: 'sent-1', text: 'Looking now' });
+    composers[0]?.props.onSent({ id: 'sent-1', text: 'Looking now' });
     const lines = [...card('ana').querySelectorAll('[data-feed-message]')].map(
       (line) => line.textContent
     );
@@ -410,7 +412,7 @@ describe('NotificationsFeed', () => {
     setRows([dmRow('ana', 'Ana', ['Hi']), dmRow('leo', 'Leo', ['Hi'])]);
     await waitFor(() => expect(composers[1]?.focused()).toBe(true));
 
-    composers[1]?.onEscape();
+    composers[1]?.props.onEscape();
     expect(handlers.onEscapeToList).toHaveBeenCalledOnce();
   });
 

@@ -127,6 +127,24 @@ test.describe('desktop', () => {
       .toEqual(['dm-stack', 'dm-leo']);
   });
 
+  test('pressing a card chooses its row, and e then marks that row done', async ({
+    page,
+  }) => {
+    await openInbox(page, '?feed');
+    // The pointer last rested on another row of the list.
+    await page.locator('#dm-ana').hover();
+
+    await card(page, 'dm-leo').locator('[data-feed-message]').click();
+    await expect(card(page, 'dm-leo')).toHaveAttribute('aria-current', 'true');
+    expect(await seen(page)).toEqual(['dm-leo']);
+
+    await page.keyboard.press('e');
+    await expect(card(page, 'dm-leo')).toHaveCount(0);
+    expect(
+      await page.evaluate(() => window.__inboxDone.map((done) => done.id))
+    ).toEqual(['dm-leo']);
+  });
+
   test('other kinds of row show what they say, with their own answers', async ({
     page,
   }) => {

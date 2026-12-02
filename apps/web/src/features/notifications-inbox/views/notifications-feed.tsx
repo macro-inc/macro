@@ -199,7 +199,10 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
         role="feed"
         aria-label={t('notificationsInbox.feedLabel')}
         data-notifications-feed=""
-        class="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        // A press on a card leaves the keyboard here, inside the split, so
+        // the list's keys still answer, as in the preview's frame.
+        tabIndex={-1}
+        class="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none"
         onScroll={checkNearEnd}
       >
         <div

@@ -42,6 +42,9 @@ in a split 720px or narrower, on touch, or with no rows, nothing changes.
   and a hidden editor ignores focus.
 - Cards add no data fetching: they show the row's own notifications, and the
   embedded preview is the view's one preview.
+- The feed's scroller is focusable (`tabIndex={-1}`) so a press on a card
+  keeps the keyboard inside the split, and choosing a card moves the list's
+  focus to its row: the list's keys must act on the row the reader chose.
 
 ## Checks
 
