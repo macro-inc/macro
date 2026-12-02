@@ -29,25 +29,28 @@ patch, so write each as if they will read it.
 ## Write it
 
 1. `patchLibrary({ package, why, source })`: a writable copy of the package
-   as installed (with your existing patch for it, if any) in its own git
-   repository. `why` is one line: the bug and the fix. `source` is the
+   as installed in its own git repository, with your existing patch for it
+   applied (`existing: "not-applied"` when it no longer fits this version:
+   write the fix again in the copy). `why` is one line: the bug and the fix. `source` is the
    Macro task or message it came from.
 2. Edit the copy. Keep the change as small as the fix; no refactors, no
    formatting.
-3. Add a test that fails without the fix to your own repository's checks,
-   so `land` proves it and the next update re-proves it.
-4. `recordPatch({ package })`: the diff becomes
-   `patches/<package>@<version>.patch` with its record, on a branch.
-5. `land` that branch. Its check runs with the patch laid over your
+3. `recordPatch({ package })`: the diff becomes
+   `patches/<package>@<version>.patch` with its record, on a branch
+   (`patch/<package>-<time>`).
+4. Add a test that fails without the fix to that branch: check it out in a
+   worktree under `.worktrees/`, add the test to your repository's checks,
+   commit there. Then `land` proves it, and every update re-proves it.
+5. `land` the branch. Its check runs with the patch laid over your
    packages; a patch that doesn't apply turns it red. It takes effect when
    you restart onto it.
 
 ## Upstream
 
 Every patch is also a bug report: file it where the library takes them (an
-issue or a pull request), with the diff and how to reproduce it, and put the
-link in the record's `why` or your notes. A patch is pinned to the version
-it was written against.
+issue or a pull request), with the diff and how to reproduce it, and keep the
+link in your notes. A patch is pinned to the version it was written
+against.
 
 ## After an update
 

@@ -57,14 +57,22 @@ export const patchesBooted = async (
   });
   if (started.reason === 'update' && booted.patches.length > 0)
     // The boot doesn't wait on the agent's work; a wake that can't run is said.
-    void wake(verifyRequest(started.versions.runtime, booted)).catch(
-      (error: unknown) =>
+    void wake(verifyRequest(started.versions.runtime, booted))
+      .then((woke) =>
+        woke.kind === 'failed'
+          ? log.event(lifecycleLog, {
+              boot: started.bootId,
+              patches_wake: 'failed',
+            })
+          : undefined
+      )
+      .catch((error: unknown) =>
         log.event(lifecycleLog, {
           boot: started.bootId,
           patches_wake: 'failed',
           error: error instanceof Error ? error.name : 'unknown',
         })
-    );
+      );
 };
 
 export const patchesHandlers = (boot: {

@@ -30,6 +30,7 @@ behavior/
   events/handlers/<area>.ts    what happens when one fires
   prompt/                      the charter (`charter.ts`, `charter/*.md`) and `fill`
   redaction/                   secrets masked out of what the agent sees and records
+  capabilities/patches/        the agent's patches to its libraries: writing one (patchLibrary, recordPatch), what each boot made of them
   capabilities/<area>/         what the agent can do, its prompts (`*.md`), and all of the area's logic
 ```
 

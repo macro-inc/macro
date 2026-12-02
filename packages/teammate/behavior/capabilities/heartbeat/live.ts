@@ -106,14 +106,17 @@ const layPatches = async (
     BootPatches
   );
   if (booted === undefined) return undefined;
-  const laid = await asAgent(context)([
-    settings.bun,
-    patchesTool,
-    '--workspace',
-    checkout,
-    '--modules',
-    booted.modules,
-  ]);
+  const laid = await asAgent(context)(
+    [
+      settings.bun,
+      patchesTool,
+      '--workspace',
+      checkout,
+      '--modules',
+      booted.modules,
+    ],
+    { timeoutMs: limits.patches }
+  );
   if (laid.code !== 0)
     return `its patches couldn't be laid: ${laid.stderr.trim().slice(0, 300)}`;
   const candidate = await readJson(context.disk, status(checkout), BootPatches);

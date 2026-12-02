@@ -210,3 +210,53 @@ test('what patchLibrary and recordPatch refuse to start', async () => {
     'no patches on this boot'
   );
 });
+
+test('a patch that no longer fits is prepared unpatched and said so, so it can be written again', async () => {
+  const { box, modules, ports } = await setup();
+  const first = await patchLibrary(ports, { package: 'lib', why: 'one' });
+  await disk.write(join(first.directory, 'index.js'), libAfter);
+  await landed(box, (await recordPatch(ports, { package: 'lib' })).branch);
+  // The image moves on: the same line now says something else.
+  await disk.write(
+    join(modules, 'lib', 'index.js'),
+    "export const value = 'moved';\n"
+  );
+  const again = await patchLibrary(ports, { package: 'lib', why: 'again' });
+  expect(again.existing).toBe('not-applied');
+  expect(await disk.read(join(again.directory, 'index.js'))).toBe(
+    "export const value = 'moved';\n"
+  );
+  await disk.write(join(again.directory, 'index.js'), libAfter);
+  expect((await recordPatch(ports, { package: 'lib' })).branch).toStartWith(
+    'patch/lib-'
+  );
+});
+
+test('names are checked first, scoped and dashed names never share a copy, and a failed branch is gone', async () => {
+  const { box, modules, ports } = await setup();
+  expect(
+    patchLibrary(ports, { package: '../escape', why: 'x' })
+  ).rejects.toThrow();
+  expect(recordPatch(ports, { package: '../../etc' })).rejects.toThrow();
+  for (const name of ['@a/b', 'a-b']) {
+    await box.write(
+      join(modules, name, 'package.json'),
+      JSON.stringify({ name, version: '1.0.0' })
+    );
+    await box.write(join(modules, name, 'index.js'), 'export {};\n');
+  }
+  const scoped = await patchLibrary(ports, { package: '@a/b', why: 'x' });
+  const dashed = await patchLibrary(ports, { package: 'a-b', why: 'x' });
+  expect(scoped.directory).not.toBe(dashed.directory);
+
+  // A commit that can't be made (no identity) leaves no branch behind.
+  await disk.write(join(scoped.directory, 'index.js'), 'export const x = 1;\n');
+  box.env.GIT_AUTHOR_NAME = '';
+  box.env.GIT_COMMITTER_NAME = '';
+  expect(recordPatch(ports, { package: '@a/b' })).rejects.toThrow(
+    "can't commit"
+  );
+  expect((await box.git(box.live, 'branch', '--list', 'patch/*')).trim()).toBe(
+    ''
+  );
+});

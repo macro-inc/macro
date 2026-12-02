@@ -145,3 +145,16 @@ test('each boot records its patches; only an update with patches wakes the agent
   await patchesBooted(started('restart'), broken.context);
   expect(broken.failures).toEqual(['overlay-problem']);
 });
+
+test('an update wake that fails is said in the lifecycle log', async () => {
+  const failing = recorder(booted([applied]));
+  await patchesBooted(started('update'), {
+    ...failing.context,
+    wake: async (): Promise<Woke> => ({ kind: 'failed', error: 'budget' }),
+  });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(failing.lines).toContainEqual({
+    boot: 'boot-1',
+    patches_wake: 'failed',
+  });
+});

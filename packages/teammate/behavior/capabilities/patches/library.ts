@@ -5,16 +5,17 @@
  */
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
-import { inspect } from '../../../patches.ts';
 import type { Disk } from '../../context/disk.ts';
 import { output, type Shell } from '../../context/shell.ts';
 import type { Repository } from '../heartbeat/repository.ts';
 import { recordsFile } from './config.ts';
-import { refusal } from './overlay.ts';
+import { inspect, refusal } from './overlay.ts';
 import {
   type BootPatches,
   type PatchOutcome,
   type PatchRecord,
+  PatchRecords,
+  packageName,
   patchFile,
   PatchRecord as Record,
 } from './records.ts';
@@ -38,8 +39,11 @@ export type Ports = {
 
 const Prepared = Record.omit({ created: true });
 
-/** A package name as a directory or branch name: `@macro-inc/teammate` → `macro-inc-teammate`. */
-const slug = (name: string): string => name.replace(/^@/, '').replace('/', '-');
+/**
+ * A package name as a directory or branch name: `@macro-inc/teammate` →
+ * `macro-inc+teammate`. npm names have no `+`, so two never share one.
+ */
+const slug = (name: string): string => name.replace(/^@/, '').replace('/', '+');
 
 /** Where a package is prepared for patching: `.worktrees/patch-<package>/`. */
 const preparedOf = ({ root, worktrees, join }: Ports, name: string) => {
@@ -94,6 +98,9 @@ export const listPatches = async (ports: Ports): Promise<readonly Listed[]> => {
   });
 };
 
+/** The package's name, checked before it reaches a path. */
+const named = (name: string): string => packageName.parse(name);
+
 export const patchLibrary = async (
   ports: Ports,
   input: {
@@ -101,25 +108,31 @@ export const patchLibrary = async (
     readonly why: string;
     readonly source?: string;
   }
-): Promise<{ readonly directory: string; readonly version: string }> => {
+): Promise<{
+  readonly directory: string;
+  readonly version: string;
+  /** Your existing patch to it: applied in the copy, or not, when it no longer fits this version. */
+  readonly existing?: 'applied' | 'not-applied';
+}> => {
+  const name = named(input.package);
   const booted = await ports.booted();
   if (booted === undefined)
     throw new Error(
       "no patches on this boot: your computer's launcher doesn't lay patches yet; ask your owner for a new image"
     );
-  const prepared = preparedOf(ports, input.package);
+  const prepared = preparedOf(ports, name);
   if (await ports.disk.exists(prepared.directory))
     throw new Error(
-      `${input.package} is already prepared in ${prepared.copy}: edit it and run recordPatch, or delete that directory to start over`
+      `${name} is already prepared in ${prepared.copy}: edit it and run recordPatch, or delete that directory to start over`
     );
   const located = await ports.shell.run([
     'realpath',
     '-e',
-    ports.join(booted.modules, input.package),
+    ports.join(booted.modules, name),
   ]);
   const installed = located.stdout.trim();
   if (located.code !== 0 || installed === '')
-    throw new Error(`${input.package} isn't installed`);
+    throw new Error(`${name} isn't installed`);
   const version = z
     .object({ version: z.string().min(1) })
     .parse(
@@ -128,43 +141,51 @@ export const patchLibrary = async (
       )
     ).version;
   const record = Prepared.parse({
-    package: input.package,
+    package: name,
     version,
     why: input.why.trim(),
     ...(input.source === undefined ? {} : { source: input.source }),
   });
-  await output(ports.shell, ['mkdir', '-p', prepared.directory]);
-  await output(ports.shell, ['cp', '-R', installed, prepared.copy]);
-  await output(ports.shell, ['chmod', '-R', 'u+w', prepared.copy]);
-  await copyGit(ports, prepared.copy, ['init', '-q']);
-  await copyGit(ports, prepared.copy, ['add', '-A']);
-  await copyGit(ports, prepared.copy, [
-    'commit',
-    '-qm',
-    `${input.package}@${version} as installed`,
-  ]);
+  try {
+    await output(ports.shell, ['mkdir', '-p', prepared.directory]);
+    await output(ports.shell, ['cp', '-R', installed, prepared.copy]);
+    await output(ports.shell, ['chmod', '-R', 'u+w', prepared.copy]);
+    await copyGit(ports, prepared.copy, ['init', '-q']);
+    await copyGit(ports, prepared.copy, ['add', '-A']);
+    await copyGit(ports, prepared.copy, [
+      'commit',
+      '-qm',
+      `${name}@${version} as installed`,
+    ]);
+    await ports.disk.write(
+      prepared.meta,
+      `${JSON.stringify(record, null, 2)}\n`
+    );
+  } catch (error) {
+    // Half a preparation is none: the next patchLibrary starts clean.
+    await ports.shell.run(['rm', '-rf', prepared.directory]);
+    throw error;
+  }
   // An existing patch is where this one starts: applied, not committed.
   const existing = (await ports.records()).find(
-    ({ package: name }) => name === input.package
+    ({ package: other }) => other === name
   );
-  if (existing !== undefined) {
-    const applied = await ports.shell.run([
-      'git',
-      '-C',
-      prepared.copy,
-      'apply',
-      ports.join(
-        ports.patchesDirectory,
-        patchFile(existing.package, existing.version)
-      ),
-    ]);
-    if (applied.code !== 0)
-      throw new Error(
-        `your patch to ${input.package} doesn't apply to ${version}: write it again in ${prepared.copy}`
-      );
-  }
-  await ports.disk.write(prepared.meta, `${JSON.stringify(record, null, 2)}\n`);
-  return { directory: prepared.copy, version };
+  if (existing === undefined) return { directory: prepared.copy, version };
+  const applied = await ports.shell.run([
+    'git',
+    '-C',
+    prepared.copy,
+    'apply',
+    ports.join(
+      ports.patchesDirectory,
+      patchFile(existing.package, existing.version)
+    ),
+  ]);
+  return {
+    directory: prepared.copy,
+    version,
+    existing: applied.code === 0 ? 'applied' : 'not-applied',
+  };
 };
 
 /** A branch of main with `change` committed, made in a worktree that is gone again after. */
@@ -176,8 +197,9 @@ const onBranch = async (
 ): Promise<string> => {
   const { git, main } = ports.repository;
   const stamp = isoText(ports.now()).replace(/[-:]/g, '').replace(/\..*$/, '');
-  const branch = `patch/${slug(name)}-${stamp}`;
-  const worktree = ports.join(ports.root, ports.worktrees, `branch-${stamp}`);
+  const unique = `${stamp}-${crypto.randomUUID().slice(0, 8)}`;
+  const branch = `patch/${slug(name)}-${unique}`;
+  const worktree = ports.join(ports.root, ports.worktrees, `branch-${unique}`);
   const added = await git([
     'worktree',
     'add',
@@ -203,21 +225,28 @@ const onBranch = async (
         `can't commit ${branch}: ${(committed.stderr || committed.stdout).trim().split('\n')[0] ?? ''}`
       );
     return branch;
+  } catch (error) {
+    // A branch that didn't get its commit is no branch to land.
+    await git(['worktree', 'remove', '--force', worktree]);
+    await git(['branch', '-D', branch]);
+    throw error;
   } finally {
     await git(['worktree', 'remove', '--force', worktree]);
   }
 };
 
-/** A worktree's `patches/` with `record` (and no older file) for its package, or none. */
+/** A branch's `patches/` with `record` (and no older file) for its package, or none: from the branch's own records. */
 const withRecord = async (
   ports: Ports,
   worktree: string,
   name: string,
   record: PatchRecord | undefined
 ): Promise<void> => {
-  const all = await ports.records();
-  const others = all.filter(({ package: other }) => other !== name);
   const directory = ports.join(worktree, 'patches');
+  const text = await ports.disk.read(ports.join(directory, recordsFile));
+  const all =
+    text === undefined ? [] : PatchRecords.parse(JSON.parse(text)).patches;
+  const others = all.filter(({ package: other }) => other !== name);
   for (const old of all)
     if (old.package === name)
       await ports.disk.remove(
@@ -233,13 +262,16 @@ export const recordPatch = async (
   ports: Ports,
   input: { readonly package: string }
 ): Promise<{ readonly branch: string; readonly file: string }> => {
-  const prepared = preparedOf(ports, input.package);
+  const name = named(input.package);
+  const prepared = preparedOf(ports, name);
   const text = await ports.disk.read(prepared.meta);
   if (text === undefined)
     throw new Error(
-      `${input.package} isn't prepared: run patchLibrary first, then edit its copy`
+      `${name} isn't prepared: run patchLibrary first, then edit its copy`
     );
   const meta = Prepared.parse(JSON.parse(text));
+  if (meta.package !== name)
+    throw new Error(`${prepared.copy} holds ${meta.package}, not ${name}`);
   await copyGit(ports, prepared.copy, ['add', '-A']);
   const diff = await copyGit(ports, prepared.copy, [
     'diff',
@@ -254,7 +286,10 @@ export const recordPatch = async (
   const candidate = ports.join(prepared.directory, 'candidate.patch');
   await ports.disk.write(candidate, diff);
   const inspected = await inspect(
-    prepared.copy,
+    async (args) => {
+      const ran = await ports.shell.run(['git', '-C', prepared.copy, ...args]);
+      return { ok: ran.code === 0, out: ran.stdout, err: ran.stderr };
+    },
     candidate,
     new TextEncoder().encode(diff).length
   );
@@ -283,16 +318,16 @@ export const removePatch = async (
   ports: Ports,
   input: { readonly package: string }
 ): Promise<{ readonly branch: string }> => {
+  const name = named(input.package);
   const record = (await ports.records()).find(
-    ({ package: name }) => name === input.package
+    ({ package: other }) => other === name
   );
-  if (record === undefined)
-    throw new Error(`you have no patch to ${input.package}`);
+  if (record === undefined) throw new Error(`you have no patch to ${name}`);
   const branch = await onBranch(
     ports,
-    input.package,
-    `chore(patches): remove the patch to ${input.package} ${record.version}`,
-    (worktree) => withRecord(ports, worktree, input.package, undefined)
+    name,
+    `chore(patches): remove the patch to ${name} ${record.version}`,
+    (worktree) => withRecord(ports, worktree, name, undefined)
   );
   return { branch };
 };
