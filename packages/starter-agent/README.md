@@ -38,7 +38,7 @@ how it learns its purpose and how to talk. It writes what you tell it to
 | `identity`  | Know who it is, from what its owner told it                             | nothing                             |
 | `later`     | Hand itself longer tasks to do in a run of their own                    | nothing                             |
 | `people`    | Remember the people it talks with, in its private state                 | nothing                             |
-| `heartbeat` | Schedules, its own clock, and changing its own code (`commit`, `land`)  | nothing                             |
+| `heartbeat` | Schedules, its own clock, and landing changes to its own code (`land`)  | nothing                             |
 | `git`       | Its own commits and pushes, Conventional Commit messages (`status`, `diff`, `commit`, `push`, `history`) | nothing |
 | `tools`     | Its credentials, by name                                                | nothing                             |
 | `secrets`   | The team's vault: search, copy a field or TOTP code to the clipboard, create and update, request access; never a value | `enable-agent-teammates` and `enable-passwords-v1` for the agent's creator; `xclip` and `timeout` on the computer |
@@ -95,8 +95,9 @@ agent (Claude Code, with its charter and who it is as its system prompt) only
 when it is needed.
 
 A run that answers a message only talks. Anything longer the agent hands to
-itself (`doLater`) and is woken for on its own. Every wake ends with a commit
-of this repository, a pull of its remote's `main` with `--rebase`, and a push.
+itself (`doLater`) and is woken for on its own. It commits and pushes its own
+changes as it goes (`git`'s `commit` and `push`); the library commits only
+what it writes itself (jobs, digests, its areas' records).
 
 What a run may spend is capped, per run and per day of its owner, by
 `budgetUsdPerRun` and `budgetUsdPerDay` in `agent.json` (5 and 50 USD unless
