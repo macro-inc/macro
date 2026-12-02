@@ -2,9 +2,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use crate::sdk_domain::team_service::invite_reminders::{
-    INVITE_REMINDER_BATCH, InviteReminderSender,
-};
+use teams_core::team_service::invite_reminders::{INVITE_REMINDER_BATCH, InviteReminderSender};
 
 /// How long after boot the first sweep runs, so a deploy's rolling restart
 /// is past before reminders go out.

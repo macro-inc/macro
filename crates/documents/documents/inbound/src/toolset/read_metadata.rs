@@ -3,6 +3,7 @@
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
+use documents_core::adapters::DocumentAdapters;
 use documents_core::ports::{
     DocumentService, create::DocumentCreationService, editing::EditingWorkerService,
 };
@@ -50,7 +51,8 @@ impl ToolAnnotated for ReadMetadata {
 }
 
 #[async_trait]
-impl<DSvc, ESvc, EDSvc> AsyncTool<DocumentToolContext<DSvc, ESvc, EDSvc>> for ReadMetadata
+impl<DSvc, ESvc, EDSvc, Adapters: DocumentAdapters>
+    AsyncTool<DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>> for ReadMetadata
 where
     DSvc: DocumentService + DocumentCreationService,
     ESvc: EntityAccessService,
@@ -61,7 +63,7 @@ where
     #[tracing::instrument(skip_all, fields(user_id=?request_context.user_id), err)]
     async fn call(
         &self,
-        service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc>>,
+        service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>,
         request_context: RequestContext,
     ) -> ToolResult<Self::Output> {
         tracing::info!(params=?self, "Read metadata");

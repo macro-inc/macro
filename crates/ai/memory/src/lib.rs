@@ -6,8 +6,6 @@
 //! - `memory_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `memory_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
-pub mod config;
-
 /// The domain: models, ports and services. No I/O (`memory_core`).
 pub use memory_core as domain;
 

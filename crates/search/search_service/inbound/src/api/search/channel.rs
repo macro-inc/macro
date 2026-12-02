@@ -4,6 +4,7 @@ use crate::api::search::terms::{
 };
 use chrono::{DateTime, Utc};
 use indexmap::IndexMap;
+use search_service_core::adapters::SearchAdapters;
 use std::collections::{HashMap, HashSet};
 
 use crate::api::context::{SearchAuthorizationService, SearchHandlerState};
@@ -33,8 +34,8 @@ use sqlx::types::Uuid;
 /// Fetches the per-user channel history info and message deletion states
 /// backing channel search enrichment. Channels without history info are the
 /// caller's signal to drop the hit (no access / channel gone).
-async fn fetch_channel_enrichment(
-    ctx: &SearchHandlerState,
+async fn fetch_channel_enrichment<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     results: &[opensearch_client::search::model::SearchHit],
 ) -> Result<
@@ -78,8 +79,8 @@ async fn fetch_channel_enrichment(
 
 /// Enriches channel message search results with metadata
 #[tracing::instrument(skip(ctx, user_id, results), err)]
-pub(in crate::api::search) async fn enrich_channels(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn enrich_channels<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     results: Vec<opensearch_client::search::model::SearchHit>,
     sort_timestamp: ChannelSortTimestamp,
@@ -107,8 +108,8 @@ pub(in crate::api::search) async fn enrich_channels(
 /// Enriches channel message hits into one unified response item per message,
 /// keeping the per-message hit order OpenSearch returned.
 #[tracing::instrument(skip(ctx, user_id, results), err)]
-pub(in crate::api::search) async fn enrich_channel_messages(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn enrich_channel_messages<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     results: Vec<opensearch_client::search::model::SearchHit>,
 ) -> Result<Vec<ChannelMessageSearchResponseItem>, SearchError> {
@@ -149,8 +150,8 @@ pub(in crate::api::search) async fn enrich_channel_messages(
 
 /// Enriches channel name hits with channel metadata.
 #[tracing::instrument(skip(ctx, user_id, results), err)]
-pub(in crate::api::search) async fn enrich_channel_names(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn enrich_channel_names<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     results: Vec<opensearch_client::search::model::SearchHit>,
 ) -> Result<Vec<ChannelNameSearchResponseItem>, SearchError> {
@@ -327,15 +328,15 @@ pub fn construct_search_result(
     Ok(result)
 }
 
-pub fn router() -> Router<SearchHandlerState> {
+pub fn router<Adapters: SearchAdapters>() -> Router<SearchHandlerState<Adapters>> {
     Router::new()
         .route("/", post(handler))
         .route("/name", post(name_handler))
 }
 
 /// Internal viewer-aware channel name search used by AI NameSearch.
-pub async fn name_handler(
-    State(ctx): State<SearchHandlerState>,
+pub async fn name_handler<Adapters: SearchAdapters>(
+    State(ctx): State<SearchHandlerState<Adapters>>,
     authorization: MacroAuthorizationExtractor<SearchAuthorizationService, InternalOnly>,
     extract::Query(query_params): extract::Query<SearchPaginationParams>,
     extract::Json(req): extract::Json<ChannelNameSearchRequest>,
@@ -449,8 +450,8 @@ fn channel_search_terms(
     ),
     err
 )]
-pub async fn handler(
-    State(ctx): State<SearchHandlerState>,
+pub async fn handler<Adapters: SearchAdapters>(
+    State(ctx): State<SearchHandlerState<Adapters>>,
     authorization: MacroAuthorizationExtractor<SearchAuthorizationService, UserOrInternal>,
     extract::Query(query_params): extract::Query<SearchPaginationParams>,
     extract::Json(req): extract::Json<ChannelSearchRequest>,

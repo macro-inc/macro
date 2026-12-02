@@ -25,13 +25,15 @@ use anyhow::Context;
 use macro_user_id::user_id::MacroUserIdStr;
 use stripe::{UpdateSubscription, UpdateSubscriptionItems};
 
-use crate::sdk_domain::{
+use crate::sdk::{
+    ComputerPurchaseCredit, ItemQuantityChange, ProratedCharge, SeatPrices, SubscriptionItemView,
+};
+use teams_core::{
     customer_repo::CustomerRepository,
     model::{
-        BillingCadence, ComputerPurchaseCredit, CustomerError, ItemChangeSettlement,
-        ItemChangeStatus, ItemProration, ItemQuantityChange, ItemRemoval, PaymentTerms, PriceInfo,
-        ProratedCharge, ScheduledSeatPlan, SeatDowngrade, SeatPlan, SeatPrices,
-        SubscriptionItemView, SubscriptionTerms,
+        BillingCadence, CustomerError, ItemChangeSettlement, ItemChangeStatus, ItemProration,
+        ItemRemoval, PaymentTerms, PriceInfo, ScheduledSeatPlan, SeatDowngrade, SeatPlan,
+        SubscriptionTerms,
     },
 };
 

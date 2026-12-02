@@ -13,6 +13,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use documents_core::adapters::DocumentAdapters;
 use documents_core::{
     canvas::{
         CanvasBounds, CanvasCaller, CanvasError, CanvasReadFormat, CanvasRenderObject,
@@ -238,12 +239,16 @@ fn bad_request(rejection: &JsonRejection) -> Response {
 }
 
 /// The caller and a `CanvasService` scoped to their artifacts rollout.
-async fn canvas_service<T: DocumentService, A: RequiredPermission>(
+async fn canvas_service<
+    T: DocumentService,
+    A: RequiredPermission,
+    Worker: documents_core::ports::editing::EditingWorkerService,
+>(
     service: &std::sync::Arc<T>,
-    canvas: &CanvasRouteDeps,
+    canvas: &CanvasRouteDeps<Worker>,
     jwt_secret: &str,
     receipt: &EntityAccessReceipt<A>,
-) -> Result<(CanvasCaller, CanvasService<T, super::DefaultEditingWorker>), Response> {
+) -> Result<(CanvasCaller, CanvasService<T, Worker>), Response> {
     let caller = CanvasCaller::of(receipt)
         .ok_or_else(|| DocumentRejection(DocumentError::Unauthorized).into_response())?;
     let service = CanvasService::new(
@@ -292,9 +297,10 @@ pub async fn canvas_scene_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     request: Result<Json<CanvasSceneRequest>, JsonRejection>,
 ) -> Result<Json<CanvasScene>, Response> {
     let Json(request) = request.map_err(|rejection| bad_request(&rejection))?;
@@ -344,9 +350,10 @@ pub async fn render_canvas_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     request: Result<Json<CanvasRenderRequest>, JsonRejection>,
 ) -> Result<Json<CanvasRendered>, Response> {
     let Json(request) = request.map_err(|rejection| bad_request(&rejection))?;
@@ -410,9 +417,10 @@ pub async fn apply_canvas_edits_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     request: Result<Json<CanvasEditsRequest>, JsonRejection>,
 ) -> Result<Json<CanvasEdited>, Response> {
     let Json(request) = request.map_err(|rejection| bad_request(&rejection))?;
@@ -475,9 +483,10 @@ pub async fn edit_canvas_with_ai_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     request: Result<Json<CanvasAiEditRequest>, JsonRejection>,
 ) -> Result<Json<CanvasAiEdited>, Response> {
     let Json(request) = request.map_err(|rejection| bad_request(&rejection))?;

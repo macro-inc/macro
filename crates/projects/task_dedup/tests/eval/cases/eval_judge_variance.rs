@@ -12,7 +12,6 @@
 //!
 //! `#[ignore]` — hits Anthropic. Run with `just eval`.
 
-
 use crate::util::corpus::{full_text, load_corpus};
 use crate::util::harness::{EVAL_CONCURRENCY, openai_key};
 use futures::StreamExt;
@@ -74,7 +73,8 @@ impl PairStats {
 async fn judge_variance_baseline(pool: PgPool) {
     let _ = openai_key(); // fail fast if the router keys are unset
     let corpus = load_corpus();
-    let judge = AgentDuplicateJudge::new(ai_usage::pg_recorder(pool.clone()));
+    let judge =
+        AgentDuplicateJudge::new(ai_usage::outbound::composition::pg_recorder(pool.clone()));
 
     let boundary: Vec<_> = corpus
         .pairs

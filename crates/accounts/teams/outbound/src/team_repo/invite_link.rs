@@ -3,7 +3,7 @@
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
 
-use crate::sdk_domain::model::{TeamError, TeamInviteLinkTeam, TeamInviteLinkToken};
+use teams_core::model::{TeamError, TeamInviteLinkTeam, TeamInviteLinkToken};
 
 pub(super) async fn get_team_invite_link(
     pool: &PgPool,

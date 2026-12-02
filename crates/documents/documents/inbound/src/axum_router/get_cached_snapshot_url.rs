@@ -6,6 +6,7 @@ use axum::{
     http::{Response, StatusCode},
     response::IntoResponse,
 };
+use documents_core::adapters::DocumentAdapters;
 use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
 use macro_authorization::MacroAuthorizationService;
@@ -20,9 +21,10 @@ pub async fn get_cached_snapshot_url_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     _access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     Path(Params { document_id }): Path<Params>,
 ) -> impl IntoResponse {
     match state.service.get_snapshot(&document_id).await {

@@ -178,7 +178,7 @@ pub type ToolBotService = BotServiceImpl<
         harnesses::outbound::pg_harness_repo::PgHarnessRepo,
         hosted_runtimes::outbound::pg::PgComputerAgents,
     >,
-    crate::mcp_app_catalog::ConnectorsAppCatalog<connectors::Connectors>,
+    crate::mcp_app_catalog::ConnectorsAppCatalog<connectors::outbound::composition::Connectors>,
 >;
 
 /// Bot-management AI tool context.
@@ -192,7 +192,7 @@ pub fn build_bot_tool_context(
     event_broker: MaybeToolEventBroker,
     entity_access_service: Arc<ToolEntityAccessService>,
     document_storage_service_url: String,
-    connectors: Option<connectors::Connectors>,
+    connectors: Option<connectors::outbound::composition::Connectors>,
 ) -> ToolBotToolContext {
     BotToolContext {
         service: Arc::new(
@@ -1302,6 +1302,7 @@ pub type ToolDocumentToolContext = DocumentToolContext<
     ToolDocumentService,
     ToolEntityAccessService,
     documents::outbound::editing_worker_client::ReqwestEditingWorkerClient,
+    documents::outbound::adapters::ClientDocumentAdapters,
 >;
 
 /// Type alias for the discussion tool context.
@@ -1701,8 +1702,10 @@ pub struct ToolEntityCreator {
     /// Internal link-only editing for newly imported markdown.
     pub notion_link_editor: Option<crate::import_workspace::NotionLinkEditor>,
     /// Backend-owned document creation use case (shared with document tools).
-    pub document_creator:
-        documents::inbound::toolset::DefaultDocumentToolCreator<ToolDocumentService>,
+    pub document_creator: documents::inbound::toolset::DocumentToolCreator<
+        ToolDocumentService,
+        documents::outbound::adapters::ClientDocumentAdapters,
+    >,
     /// Team lookup so imported tasks get the user's team task numbering.
     pub entity_access_service: Arc<ToolEntityAccessService>,
     /// Channel creation service.
@@ -2246,10 +2249,14 @@ impl import::domain::ports::EntityCreator for ToolEntityCreator {
 /// Type alias for the import service implementation used by AI tools.
 pub type ToolImportService = import::domain::service::ImportServiceImpl<
     import::outbound::pg_import_repo::PgImportRepo,
-    connectors::Connectors,
+    connectors::outbound::composition::Connectors,
     ToolEntityCreator,
-    import::outbound::mcp_slack_source::McpSlackSource<connectors::Connectors>,
-    import_notion::outbound::connected::ConnectedNotion<connectors::Connectors>,
+    import::outbound::mcp_slack_source::McpSlackSource<
+        connectors::outbound::composition::Connectors,
+    >,
+    import_notion::outbound::connected::ConnectedNotion<
+        connectors::outbound::composition::Connectors,
+    >,
 >;
 
 /// Type alias for the import tool context, wired by hosts with connector access.
@@ -2389,7 +2396,7 @@ pub struct ToolServiceContext {
 /// The connector tools (`DiscoverConnectors`, `ConnectMcpServer`) over the
 /// host's one connectors composition.
 pub type ToolConnectorToolContext = connectors::inbound::toolset::ConnectorToolContext<
-    connectors::Connectors,
+    connectors::outbound::composition::Connectors,
     connectors::composition::ConnectorCatalog,
 >;
 

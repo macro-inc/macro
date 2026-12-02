@@ -84,9 +84,9 @@ pub fn build_service(pool: &PgPool, config: TaskDedupConfig) -> EvalDedupService
         TextEmbedding3Small::new(openai_key()),
         PgTaskVectorDb::new(pool.clone()),
         NoOpReranker,
-        Arc::new(AgentDuplicateJudge::new(ai_usage::pg_recorder(
-            pool.clone(),
-        ))),
+        Arc::new(AgentDuplicateJudge::new(
+            ai_usage::outbound::composition::pg_recorder(pool.clone()),
+        )),
         Arc::new(NoopNotifier),
         Arc::new(PgTaskMatchRepo::new(pool.clone())),
     )

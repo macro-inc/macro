@@ -5,6 +5,7 @@ use ai_toolset::{
     ToolResult,
 };
 use async_trait::async_trait;
+use documents_core::adapters::DocumentAdapters;
 use documents_core::{
     canvas::{
         CanvasBounds, CanvasReadFormat, CanvasRender, CanvasRequest, CanvasResponse, CanvasService,
@@ -60,7 +61,8 @@ fn failure(error: impl Into<anyhow::Error>) -> ToolCallError {
 }
 
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for ReadCanvas
+impl<D, A, W, Adapters: DocumentAdapters> AsyncTool<DocumentToolContext<D, A, W, Adapters>>
+    for ReadCanvas
 where
     D: DocumentService + DocumentCreationService,
     A: EntityAccessService,
@@ -70,7 +72,7 @@ where
     #[tracing::instrument(skip_all, fields(document_id = %self.document_id), err)]
     async fn call(
         &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
+        ctx: ServiceContext<DocumentToolContext<D, A, W, Adapters>>,
         req: RequestContext,
     ) -> ToolResult<Self::Output> {
         let receipt = ctx
@@ -118,7 +120,8 @@ impl ToolAnnotated for RenderCanvas {
 }
 
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for RenderCanvas
+impl<D, A, W, Adapters: DocumentAdapters> AsyncTool<DocumentToolContext<D, A, W, Adapters>>
+    for RenderCanvas
 where
     D: DocumentService + DocumentCreationService,
     A: EntityAccessService,
@@ -128,7 +131,7 @@ where
     #[tracing::instrument(skip_all, fields(document_id = %self.document_id), err)]
     async fn call(
         &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
+        ctx: ServiceContext<DocumentToolContext<D, A, W, Adapters>>,
         req: RequestContext,
     ) -> ToolResult<Self::Output> {
         let receipt = ctx
@@ -158,7 +161,8 @@ where
 }
 
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for EditCanvas
+impl<D, A, W, Adapters: DocumentAdapters> AsyncTool<DocumentToolContext<D, A, W, Adapters>>
+    for EditCanvas
 where
     D: DocumentService + DocumentCreationService,
     A: EntityAccessService,
@@ -168,7 +172,7 @@ where
     #[tracing::instrument(skip_all, fields(document_id = %self.document_id), err)]
     async fn call(
         &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
+        ctx: ServiceContext<DocumentToolContext<D, A, W, Adapters>>,
         req: RequestContext,
     ) -> ToolResult<Self::Output> {
         let receipt = ctx
@@ -219,7 +223,8 @@ impl ToolAnnotated for ApplyCanvasEdits {
 }
 
 #[async_trait]
-impl<D, A, W> AsyncTool<DocumentToolContext<D, A, W>> for ApplyCanvasEdits
+impl<D, A, W, Adapters: DocumentAdapters> AsyncTool<DocumentToolContext<D, A, W, Adapters>>
+    for ApplyCanvasEdits
 where
     D: DocumentService + DocumentCreationService,
     A: EntityAccessService,
@@ -229,7 +234,7 @@ where
     #[tracing::instrument(skip_all, fields(document_id = %self.document_id), err)]
     async fn call(
         &self,
-        ctx: ServiceContext<DocumentToolContext<D, A, W>>,
+        ctx: ServiceContext<DocumentToolContext<D, A, W, Adapters>>,
         req: RequestContext,
     ) -> ToolResult<Self::Output> {
         let receipt = ctx

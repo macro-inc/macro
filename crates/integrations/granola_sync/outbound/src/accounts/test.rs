@@ -8,7 +8,9 @@ fn user(name: &str) -> MacroUserIdStr<'static> {
         .into_owned()
 }
 
-fn accounts(fake: &FakeConnectors) -> ConnectedAccounts<connectors::Connectors> {
+fn accounts(
+    fake: &FakeConnectors,
+) -> ConnectedAccounts<connectors::outbound::composition::Connectors> {
     ConnectedAccounts(Arc::new(fake.build()))
 }
 

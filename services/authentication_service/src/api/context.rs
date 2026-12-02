@@ -135,7 +135,7 @@ pub(crate) type DomainNoticeServiceType = teams::domain::domain_notice::DomainNo
     >,
 >;
 
-pub(crate) type TeamsServiceType = teams::domain::team_service::TeamServiceImpl<
+pub(crate) type TeamsServiceType = teams::outbound::sdk::TeamServiceImpl<
     teams::outbound::team_repo::TeamRepositoryImpl,
     teams::outbound::customer_repo::CustomerRepositoryImpl,
     crate::outbound::team_channels::ChannelServiceTeamChannels<ChannelServiceType>,
@@ -204,7 +204,7 @@ pub(crate) type StripeConsumersType = crate::outbound::stripe_consumers::StripeC
 >;
 
 /// The Stripe event inbox the webhook stores into.
-pub(crate) type StripeInboxType = stripe_inbox::domain::service::InboxService<
+pub(crate) type StripeInboxType = stripe_inbox::outbound::sdk::service::InboxService<
     stripe_inbox::outbound::pg::PgInbox,
     stripe_inbox::outbound::stripe_api::StripeApiReader,
     StripeConsumersType,

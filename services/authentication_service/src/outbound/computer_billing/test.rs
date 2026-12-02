@@ -2,9 +2,9 @@ use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 
 use teams::domain::model::{
-    ItemChangeSettlement, ItemChangeStatus, PaymentTerms, PriceInfo, ProratedCharge,
-    SubscriptionItemView, SubscriptionTerms,
+    ItemChangeSettlement, ItemChangeStatus, PaymentTerms, PriceInfo, SubscriptionTerms,
 };
+use teams::outbound::sdk::{ProratedCharge, SubscriptionItemView};
 
 use super::*;
 use crate::domain::computer_billing::IntervalPrices;
@@ -158,7 +158,7 @@ impl TeamSubscriptionItems<teams::StripeSdk> for FakeTeams {
         _: &Uuid,
         computer_id: ComputerId,
         idempotency_key: &str,
-    ) -> Result<Option<teams::domain::model::ComputerPurchaseCredit>, TeamSubscriptionItemsError>
+    ) -> Result<Option<teams::outbound::sdk::ComputerPurchaseCredit>, TeamSubscriptionItemsError>
     {
         if !self.subscribed {
             return Err(TeamSubscriptionItemsError::NoSubscription);
@@ -167,7 +167,7 @@ impl TeamSubscriptionItems<teams::StripeSdk> for FakeTeams {
             .lock()
             .unwrap()
             .push((computer_id.to_string(), idempotency_key.to_owned()));
-        Ok(Some(teams::domain::model::ComputerPurchaseCredit {
+        Ok(Some(teams::outbound::sdk::ComputerPurchaseCredit {
             credit_note: "cn_1".parse().unwrap(),
             refund: (!self.paid_from_balance).then(|| "re_1".parse().unwrap()),
         }))

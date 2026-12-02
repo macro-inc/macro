@@ -198,15 +198,16 @@ event contract (schema, sanitization, delivery semantics).
 
 - `teams_core` owns policy, models and port traits. Its Stripe identifiers are
   associated types of the pure `stripe_provider::StripeTypes` contract.
-- The facade binds its model and service aliases to the existing
-  `stripe_sdk_types::StripeSdk` identifier types. Trait bounds and external
-  implementations select that provider explicitly with `<teams::StripeSdk>`.
+- `teams_outbound::sdk` binds the models and the team service to the
+  `stripe_sdk_types::StripeSdk` identifier types; callers name those bindings
+  there. Trait bounds and external implementations select that provider
+  explicitly with `<teams::StripeSdk>`.
 - The facade retains the original dependency feature requests, including the
   optional notification and Tokio requests under `ports`. Core features never
   forward SQLx or HTTP adapter features.
 - With defaults disabled, models and repository/service port traits remain
-  available. The port-dependent `domain_notice` and `team_service` modules and
-  the facade's concrete service alias require `ports`. This corrects the prior
+  available. The port-dependent `domain_notice` and `team_service` modules
+  require `ports`. This corrects the prior
   no-default module references to disabled notification/announcement imports;
   the prior broken profile has no compilation-equivalence claim.
 - SQLx enum and link-share codecs are private to the outbound adapter; public

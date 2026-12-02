@@ -3,6 +3,7 @@
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
+use documents_core::adapters::DocumentAdapters;
 use entity_access::domain::models::{EditAccessLevel, EntityType};
 use entity_access::domain::ports::EntityAccessService;
 use schemars::JsonSchema;
@@ -67,7 +68,8 @@ fn failed_to_create_skill(error: DocumentError) -> ToolCallError {
 }
 
 #[async_trait]
-impl<DSvc, ESvc, EDSvc> AsyncTool<DocumentToolContext<DSvc, ESvc, EDSvc>> for CreateSkill
+impl<DSvc, ESvc, EDSvc, Adapters: DocumentAdapters>
+    AsyncTool<DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>> for CreateSkill
 where
     DSvc: DocumentService + DocumentCreationService,
     ESvc: EntityAccessService,
@@ -78,7 +80,7 @@ where
     #[tracing::instrument(skip_all, fields(user_id=?request_context.user_id), err)]
     async fn call(
         &self,
-        service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc>>,
+        service_context: ServiceContext<DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>,
         request_context: RequestContext,
     ) -> ToolResult<Self::Output> {
         let skill_name = self.skill_name.trim();

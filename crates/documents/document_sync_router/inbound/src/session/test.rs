@@ -1,9 +1,11 @@
 use super::*;
 use bebop::{Record, SliceWrapper};
+use document_sync_router_outbound::do_downstream::DoDialer;
 use futures::{SinkExt, StreamExt};
 use sync_service_bebop_schema::{FromRouter, ToRouter};
 use tokio::{io::AsyncReadExt, net::TcpListener, sync::oneshot};
 use tokio_tungstenite::{accept_async, tungstenite::Message};
+use url::Url;
 
 fn encode(message: ToRouter<'_>) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -44,11 +46,9 @@ async fn separate_host_sessions_route_the_same_document_without_cross_delivery()
     });
     let (first_sender, mut first_receiver) = mpsc::channel(10);
     let (second_sender, mut second_receiver) = mpsc::channel(10);
-    let first = SyncSessionFactory::new(base_url.clone())
-        .unwrap()
+    let first = SyncSessionFactory::new(DoDialer::new(base_url.clone()).unwrap())
         .open("gateway-a/socket-a".into(), first_sender);
-    let second = SyncSessionFactory::new(base_url)
-        .unwrap()
+    let second = SyncSessionFactory::new(DoDialer::new(base_url).unwrap())
         .open("gateway-b/socket-b".into(), second_sender);
     first
         .frame(encode(ToRouter::RouterSubscribe {
@@ -115,9 +115,8 @@ async fn closing_a_session_cancels_a_downstream_that_never_completes_its_handsha
         socket.read_to_end(&mut bytes).await.unwrap();
     });
     let (sender, _receiver) = mpsc::channel(10);
-    let session = SyncSessionFactory::new(base_url)
-        .unwrap()
-        .open("socket".into(), sender);
+    let session =
+        SyncSessionFactory::new(DoDialer::new(base_url).unwrap()).open("socket".into(), sender);
     session
         .frame(encode(ToRouter::RouterSubscribe {
             doc_id: "document",
@@ -144,9 +143,8 @@ async fn unsubscribe_cancels_a_pending_dial_without_stopping_the_session() {
         socket.read_to_end(&mut Vec::new()).await.unwrap();
     });
     let (sender, _receiver) = mpsc::channel(10);
-    let session = SyncSessionFactory::new(base_url)
-        .unwrap()
-        .open("socket".into(), sender);
+    let session =
+        SyncSessionFactory::new(DoDialer::new(base_url).unwrap()).open("socket".into(), sender);
     session
         .frame(encode(ToRouter::RouterSubscribe {
             doc_id: "document",
@@ -222,9 +220,8 @@ async fn rejected_document_token_never_opens_a_virtual_socket() {
         assert!(result.is_err());
     });
     let (sender, mut receiver) = mpsc::channel(10);
-    let session = SyncSessionFactory::new(base_url)
-        .unwrap()
-        .open("socket".into(), sender);
+    let session =
+        SyncSessionFactory::new(DoDialer::new(base_url).unwrap()).open("socket".into(), sender);
     session
         .frame(encode(ToRouter::RouterSubscribe {
             doc_id: "document",
@@ -270,9 +267,8 @@ async fn scoped_tokens_and_document_ids_cannot_change_the_downstream_url() {
         let _ = socket.next().await;
     });
     let (sender, mut receiver) = mpsc::channel(10);
-    let session = SyncSessionFactory::new(base_url)
-        .unwrap()
-        .open("socket".into(), sender);
+    let session =
+        SyncSessionFactory::new(DoDialer::new(base_url).unwrap()).open("socket".into(), sender);
     session
         .frame(encode(ToRouter::RouterSubscribe {
             doc_id: "doc/other?override",
@@ -290,7 +286,8 @@ async fn scoped_tokens_and_document_ids_cannot_change_the_downstream_url() {
 
 #[tokio::test]
 async fn host_shutdown_cancels_and_waits_for_all_sessions() {
-    let factory = SyncSessionFactory::new(Url::parse("http://127.0.0.1:1").unwrap()).unwrap();
+    let factory =
+        SyncSessionFactory::new(DoDialer::new(Url::parse("http://127.0.0.1:1").unwrap()).unwrap());
     let (sender, _receiver) = mpsc::channel(1);
     let session = factory.open("socket".into(), sender);
     let shutdown = factory.shutdown();
@@ -309,7 +306,8 @@ async fn host_shutdown_cancels_and_waits_for_all_sessions() {
 
 #[tokio::test]
 async fn oversized_frames_cannot_enter_client_or_router_queues() {
-    let factory = SyncSessionFactory::new(Url::parse("http://127.0.0.1:1").unwrap()).unwrap();
+    let factory =
+        SyncSessionFactory::new(DoDialer::new(Url::parse("http://127.0.0.1:1").unwrap()).unwrap());
     let (sender, _receiver) = mpsc::channel(1);
     let session = factory.open("socket".into(), sender.clone());
     assert!(session.frame(vec![0; MAX_FRAME_BYTES + 1]).await.is_err());
@@ -356,9 +354,8 @@ async fn tls_handshake_failure_is_reported_without_losing_the_downstream_task() 
         assert_eq!(socket.read_u8().await.unwrap(), 0x16);
     });
     let (sender, mut receiver) = mpsc::channel(10);
-    let session = SyncSessionFactory::new(base_url)
-        .unwrap()
-        .open("socket".into(), sender);
+    let session =
+        SyncSessionFactory::new(DoDialer::new(base_url).unwrap()).open("socket".into(), sender);
     session
         .frame(encode(ToRouter::RouterSubscribe {
             doc_id: "document",

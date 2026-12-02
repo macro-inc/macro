@@ -41,6 +41,12 @@ mod test;
 
 /// The services as this crate composes them: over rmcp sessions.
 pub type Connectors = connectors_core::service::Connectors<RmcpRuntime>;
+/// Proof that a connection may be dialed for MCP tools, over rmcp sessions.
+pub type McpHandle = connectors_core::models::McpHandle<mcp_toolset::McpServer>;
+/// Everything one user has, over rmcp sessions.
+pub type McpConnections = connectors_core::models::McpConnections<mcp_toolset::McpServer>;
+/// Proof that a session's scope allows a destination, over rmcp sessions.
+pub type Permitted<'a> = connectors_core::models::Permitted<'a, mcp_toolset::McpServer>;
 
 // The types a process fills [`ConnectorsConfig`] with, named here so the
 // composition root never reaches into a source's module.

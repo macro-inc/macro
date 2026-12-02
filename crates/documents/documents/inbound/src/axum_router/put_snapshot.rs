@@ -6,6 +6,7 @@ use axum::{
     http::StatusCode,
     response::IntoResponse,
 };
+use documents_core::adapters::DocumentAdapters;
 use entity_access::domain::ports::EntityAccessService;
 use macro_authorization::{InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService};
 
@@ -18,8 +19,9 @@ pub async fn put_snapshot_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     _internal_authorization: MacroAuthorizationExtractor<Auth, InternalOnly>,
     Path(Params { document_id }): Path<Params>,
     body: Bytes,

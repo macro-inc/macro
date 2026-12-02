@@ -391,7 +391,7 @@ pub async fn run() -> anyhow::Result<()> {
             macro_queues::NotificationIngressQueue::new().to_string(),
         ),
     });
-    let admission = ai_billing::composition::pg_admission_service(
+    let admission = ai_billing::outbound::composition::pg_admission_service(
         pool.clone(),
         teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
         config.enable_ai_usage_enforcement,
@@ -403,7 +403,7 @@ pub async fn run() -> anyhow::Result<()> {
     // settle the payer, the same way document cognition does, so credits are
     // consumed and a reload follows an agent turn rather than the next
     // Billing page view.
-    let recorder = ai_billing::composition::pg_settling_recorder(
+    let recorder = ai_billing::outbound::composition::pg_settling_recorder(
         pool.clone(),
         teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
         config.enable_ai_usage_enforcement,
@@ -1137,7 +1137,7 @@ pub async fn run() -> anyhow::Result<()> {
                 aws_sdk_kms::Client::new(&aws_config),
             )),
             agent_api_keys::outbound::EntitlementKeyPlans::new(
-                ai_billing::composition::pg_entitlement_source(
+                ai_billing::outbound::composition::pg_entitlement_source(
                     pool.clone(),
                     teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
                 ),

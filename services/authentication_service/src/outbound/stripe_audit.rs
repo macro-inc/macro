@@ -7,8 +7,8 @@ use roles_and_permissions::domain::model::RoleId;
 use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
 use stripe_inbox::StripeSdk;
 use stripe_inbox::domain::audit::{Mismatch, MismatchKind};
-use stripe_inbox::domain::model::SubscriptionFacts;
 use stripe_inbox::domain::ports::DomainAudit;
+use stripe_inbox::outbound::sdk::model::SubscriptionFacts;
 use teams::domain::team_repo::TeamRepository;
 
 use crate::outbound::stripe_identity::PgStripeIdentity;

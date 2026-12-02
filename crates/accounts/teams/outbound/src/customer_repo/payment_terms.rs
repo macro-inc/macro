@@ -5,7 +5,8 @@
 use serde::Serialize;
 
 use super::*;
-use crate::sdk_domain::model::{CardBrand, PaymentCard, PaymentTerms, ProratedCharge};
+use crate::sdk::ProratedCharge;
+use teams_core::model::{CardBrand, PaymentCard, PaymentTerms};
 
 /// Lines asked for in one preview: one proration per added price, far fewer.
 const PREVIEW_LINES: u64 = 100;

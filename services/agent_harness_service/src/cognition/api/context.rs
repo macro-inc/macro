@@ -98,7 +98,7 @@ pub type DcsUsageService =
 
 /// The `/connectors` routes' state over the process's connectors.
 pub type DcsConnectorsRouterState = connectors::inbound::axum_router::ConnectorsRouterState<
-    connectors::Connectors,
+    connectors::outbound::composition::Connectors,
     connectors::composition::ConnectorCatalog,
     DcsAuthorizationService,
 >;
@@ -114,7 +114,7 @@ pub type DcsImportService = agent_tools::ToolImportService;
 /// The onboarding orchestrator wired to the Postgres repo and the connectors.
 pub type DcsOnboardingService = onboarding::domain::service::OnboardingServiceImpl<
     onboarding::outbound::pg_onboarding_repo::PgOnboardingRepo,
-    connectors::Connectors,
+    connectors::outbound::composition::Connectors,
 >;
 
 /// Synced tables over the harness's databases service, entity access,
@@ -122,7 +122,9 @@ pub type DcsOnboardingService = onboarding::domain::service::OnboardingServiceIm
 pub type DcsDatabaseSyncsService = database_syncs::wiring::PgDatabaseSyncsService<
     agent_tools::ToolDatabasesService,
     DcsEntityAccessService,
-    import_notion::outbound::connected::ConnectedNotion<connectors::Connectors>,
+    import_notion::outbound::connected::ConnectedNotion<
+        connectors::outbound::composition::Connectors,
+    >,
     agent_tools::ToolTeamService,
 >;
 
@@ -176,7 +178,7 @@ pub struct ApiContext {
     pub callbacks_state: DcsCallbacksState,
     /// The process's connections, already decided by the rules: chat loads
     /// a user's MCP tools through them.
-    pub connectors: connectors::Connectors,
+    pub connectors: connectors::outbound::composition::Connectors,
     pub granola_sync: Option<Arc<dyn granola_sync::domain::service::SyncService>>,
     pub import_service: Arc<DcsImportService>,
     /// Synced tables: the `/databases/syncs` routes; its worker runs in

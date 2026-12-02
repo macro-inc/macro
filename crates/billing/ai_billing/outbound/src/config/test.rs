@@ -60,7 +60,7 @@ fn pricing_values_deserialize_from_integers_and_validate() {
 
 #[test]
 fn raw_pricing_values_parse_and_validate() {
-    use crate::domain::PlanTier;
+    use ai_billing_core::PlanTier;
 
     let raw = |free, premium, max| RawPlanAllowances {
         free,

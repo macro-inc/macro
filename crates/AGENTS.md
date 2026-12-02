@@ -61,6 +61,16 @@ checks the split, inward dependencies, and re-export facades. Record unsplit
 families and absent sides in its `EXCLUSIONS` using a reason from `REASONS`.
 Run both with `just checks`.
 
+## Layout rule
+
+`checks/crate_layout.py` and `checks/crate_hex_split.py` (run by `just check`
+and CI) enforce the layout: every package is at `crates/<group>/<name>` or
+`crates/<group>/<name>/{core,inbound,outbound}`, and every family is split into
+`core/`, `inbound/` and `outbound/` behind a re-export-only facade, with
+dependencies pointing inward. A family that is not split, or lacks a side, gets
+an entry in `EXCLUSIONS` in `crate_hex_split.py` with a reason from its
+`REASONS`; there is no "later".
+
 ## Recipes
 
 - New crate: put it in the group for its feature (dir = package = lib name,

@@ -388,11 +388,15 @@ impl Config {
 
     /// Where this host's settlement requests go: the authentication service
     /// while `ENABLE_AI_USAGE_BILLING` is true; nowhere otherwise.
-    pub fn settlement_route(&self) -> anyhow::Result<ai_billing::composition::SettlementRoute> {
-        Ok(ai_billing::composition::SettlementRoute::from_policy(
-            self.enable_ai_usage_billing,
-            Some(std::sync::Arc::new(self.auth_service_client()?)),
-        )?)
+    pub fn settlement_route(
+        &self,
+    ) -> anyhow::Result<ai_billing::outbound::composition::SettlementRoute> {
+        Ok(
+            ai_billing::outbound::composition::SettlementRoute::from_policy(
+                self.enable_ai_usage_billing,
+                Some(std::sync::Arc::new(self.auth_service_client()?)),
+            )?,
+        )
     }
 
     /// The authentication service client, using the required resolved key.
@@ -407,9 +411,9 @@ impl Config {
 
     /// Load the configuration from the environment.
     pub fn from_env() -> anyhow::Result<Self> {
-        let enforcement = ai_usage::config::load_ai_usage_enforcement()
+        let enforcement = ai_usage::outbound::config::load_ai_usage_enforcement()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
-        let billing = ai_billing::config::load_ai_usage_billing()
+        let billing = ai_billing::outbound::config::load_ai_usage_billing()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
         let mut config = macro_config::ConfigLoader::load::<Config>()
             .context("failed to load agent harness service config")?;

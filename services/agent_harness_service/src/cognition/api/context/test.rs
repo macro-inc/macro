@@ -175,13 +175,14 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     let config = Config::new_empty_for_test();
     let enforcement = config.enable_ai_usage_enforcement;
     let pricing = config.ai_pricing();
-    let admission = ai_billing::composition::pg_admission_service(
+    let admission = ai_billing::outbound::composition::pg_admission_service(
         pool.clone(),
         teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
         enforcement,
         pricing,
     );
-    let recorder = ai_usage::pg_recorder_with_enforcement(pool.clone(), enforcement);
+    let recorder =
+        ai_usage::outbound::composition::pg_recorder_with_enforcement(pool.clone(), enforcement);
     use aws_sdk_sqs;
     use channels::domain::list_service::ChannelListServiceImpl;
     use channels_outbound::pg_channels_repo::PgChannelsRepo;
@@ -396,6 +397,10 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         agent_tools::build_message_service_without_side_effects(
             pool.clone(),
             std::sync::Arc::new(test_lexical_client.clone()),
+        ),
+        documents::outbound::adapters::ClientDocumentAdapters::new(
+            test_lexical_client.clone(),
+            sync_service_client.clone(),
         ),
     );
 

@@ -6,7 +6,7 @@ use sqlx::{Pool, Postgres, Row};
 use permissions_types::share_permission::LinkShare;
 
 use super::*;
-use crate::sdk_domain::model::{SeatPlan, TeamPlan, TeamRole};
+use teams_core::model::{SeatPlan, TeamPlan, TeamRole};
 
 mod clear_fixture_team;
 use clear_fixture_team::cleared_fixture_team;

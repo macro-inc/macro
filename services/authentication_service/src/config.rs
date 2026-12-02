@@ -405,9 +405,9 @@ impl Config {
     }
 
     pub fn from_env() -> anyhow::Result<Self> {
-        let enforcement = ai_usage::config::load_ai_usage_enforcement()
+        let enforcement = ai_usage::outbound::config::load_ai_usage_enforcement()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
-        let billing = ai_billing::config::load_ai_usage_billing()
+        let billing = ai_billing::outbound::config::load_ai_usage_billing()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
         let mut config = macro_config::ConfigLoader::load::<Config>()
             .context("failed to load authentication service config")?;

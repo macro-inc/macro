@@ -19,8 +19,6 @@ document_sub_type = { workspace = true, default-features = true }
 email_db_client = { workspace = true }
 email_types = { workspace = true }
 entity_access = { workspace = true }
-entity_access_outbound = { workspace = true, default-features = true }
-favorites = { workspace = true, features = ["postgres"] }
 indexmap = { workspace = true }
 item_filters = { workspace = true, default-features = true }
 macro_authorization = { workspace = true, default-features = true }
@@ -35,7 +33,6 @@ properties_types = { workspace = true }
 readonly_pool = { workspace = true }
 search_cursor_types = { workspace = true }
 search_service_core = { workspace = true, default-features = false }
-search_service_outbound = { workspace = true, default-features = false }
 search_types = { workspace = true }
 serde = { workspace = true }
 shared_types = { workspace = true, default-features = true }
@@ -49,6 +46,8 @@ utoipa = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+entity_access_outbound = { workspace = true, default-features = true }
+search_service_outbound = { workspace = true, default-features = false }
 async-trait = { workspace = true }
 bot_id = { workspace = true }
 channels_outbound = { workspace = true, default-features = true }

@@ -12,12 +12,12 @@ use ai_billing::domain::{
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use uuid::Uuid;
 
-use crate::sdk_domain::{
+use crate::team_repo::TeamRepositoryImpl;
+use teams_core::{
     model::{SeatPlan, TeamError},
     open_seat_release::{OpenSeatRelease, SeatPlanChange},
     team_repo::TeamRepository,
 };
-use crate::team_repo::TeamRepositoryImpl;
 
 #[cfg(test)]
 mod test;

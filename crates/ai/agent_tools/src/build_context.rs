@@ -190,8 +190,8 @@ pub fn build_cognition_tool_context() -> anyhow::Result<crate::ToolCognitionTool
 /// `recorder` is the host's configured usage recorder, shared by every tool in
 /// the context that calls a model. The host composes it so that one process
 /// records, counts, and requests settlement for usage one way: through
-/// [`ai_billing::composition::pg_settling_recorder`] where its usage is
-/// chargeable, or [`ai_usage::pg_recorder_with_enforcement`] where it is not.
+/// [`ai_billing::outbound::composition::pg_settling_recorder`] where its usage is
+/// chargeable, or [`ai_usage::outbound::composition::pg_recorder_with_enforcement`] where it is not.
 ///
 /// `event_task_tracker` tracks event publishes started by the context. Callers
 /// must retain the original tracker, pass a clone here, and close and drain the
@@ -482,6 +482,10 @@ pub async fn build_tool_service_context_from_env(
             Arc::new(lexical_client.clone()),
             &side_effect_clients,
         ),
+        documents::outbound::adapters::ClientDocumentAdapters::new(
+            lexical_client.clone(),
+            sync_client.clone(),
+        ),
     )
     .with_presentation_files(Arc::new(document_files.clone()))
     .with_word_document_files(Arc::new(document_files.clone()))
@@ -689,7 +693,7 @@ pub async fn build_tool_service_context_from_env(
         },
     );
 
-    let admission = ai_billing::composition::pg_admission_service(
+    let admission = ai_billing::outbound::composition::pg_admission_service(
         pool.clone(),
         teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
         enforcement,

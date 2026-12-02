@@ -1,10 +1,6 @@
 //! ListTeamMembers tool for reading the caller's team members.
 
 use super::TeamToolContext;
-use crate::sdk_domain::{
-    model::{TeamInviteDetails, TeamMember},
-    team_repo::TeamMembersService,
-};
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
@@ -16,6 +12,10 @@ use entity_access::domain::{
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use teams_core::{
+    model::{TeamInviteDetails, TeamMember},
+    team_repo::TeamMembersService,
+};
 
 /// A current team member returned by [`ListTeamMembers`].
 #[derive(Debug, Serialize, JsonSchema)]

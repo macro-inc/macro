@@ -1,5 +1,5 @@
 //! SQS-backed adapter for the
-//! [`crate::sdk_domain::crm_enqueuer::CrmEnqueuer`] port.
+//! [`teams_core::crm_enqueuer::CrmEnqueuer`] port.
 //!
 //! Publishes `BackfillOperation::PopulateCrmForUser` /
 //! `BackfillOperation::DepopulateCrmForUser` messages onto the email
@@ -9,12 +9,12 @@
 //! only, so consumers that don't need SQS enqueueing (tests, callers
 //! using a no-op) never pull `email_types` in.
 
-use crate::sdk_domain::crm_enqueuer::CrmEnqueuer;
 use email_types::email::service::backfill::{
     BackfillOperation, BackfillPubsubMessage, DepopulateCrmForUserPayload,
     PopulateCrmForUserPayload,
 };
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+use teams_core::crm_enqueuer::CrmEnqueuer;
 
 /// SQS adapter for [`CrmEnqueuer`]. Wraps a `sqs_client::SQS` that must
 /// have been built with `.email_backfill_queue(...)` set.

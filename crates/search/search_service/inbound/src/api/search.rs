@@ -1,4 +1,5 @@
 use axum::{Router, routing::post};
+use search_service_core::adapters::SearchAdapters;
 
 use crate::api::context::SearchHandlerState;
 
@@ -21,7 +22,9 @@ pub(in crate::api::search) mod span_capture;
 pub(in crate::api::search) mod terms;
 pub mod unified;
 
-pub fn router() -> Router<SearchHandlerState> {
+pub fn router<
+    Adapters: SearchAdapters<IndexError = opensearch_client::error::OpensearchClientError>,
+>() -> Router<SearchHandlerState<Adapters>> {
     Router::new()
         .route("/", post(unified::handler))
         .nest("/simple", simple::router())

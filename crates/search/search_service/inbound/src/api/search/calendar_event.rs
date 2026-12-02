@@ -7,6 +7,7 @@ use macro_db_client::calendar_event::get_events_for_search::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::{EntityReference, EntityType};
+use search_service_core::adapters::SearchAdapters;
 use search_types::calendar_event::{
     CalendarEventMetadata, CalendarEventOrganizer, CalendarEventSearchOccurrence,
     CalendarEventSearchResponseItem, CalendarEventSearchResponseItemWithMetadata,
@@ -22,8 +23,8 @@ use crate::api::context::SearchHandlerState;
 /// Enriches calendar event search results with metadata and the instance each
 /// row points at.
 #[tracing::instrument(skip(ctx, user_id, results), fields(channel_shared_count), err)]
-pub(in crate::api::search) async fn enrich_calendar_events(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn enrich_calendar_events<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     results: Vec<opensearch_client::search::model::SearchHit>,
 ) -> Result<Vec<CalendarEventSearchResponseItemWithMetadata>, SearchError> {

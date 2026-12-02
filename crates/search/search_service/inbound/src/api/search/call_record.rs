@@ -3,6 +3,7 @@ use item_filters::CallStatus;
 use macro_user_id::user_id::MacroUserIdStr;
 use opensearch_client::search::model::{SearchGotoContent, SearchHit};
 use properties_types::{EntityReference, EntityType};
+use search_service_core::adapters::SearchAdapters;
 use search_types::call_record::{
     CallRecordMetadata, CallRecordSearchResponseItem, CallRecordSearchResponseItemWithMetadata,
     CallRecordSearchResult,
@@ -15,8 +16,8 @@ use crate::api::context::SearchHandlerState;
 use crate::api::search::simple::SearchError;
 
 #[tracing::instrument(skip(ctx, user_id, results), err)]
-pub(in crate::api::search) async fn enrich_call_records(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn enrich_call_records<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     results: Vec<SearchHit>,
 ) -> Result<Vec<CallRecordSearchResponseItemWithMetadata>, SearchError> {

@@ -1,5 +1,6 @@
 use crate::api::search::simple::filter::RequestAccessFacts;
 use crate::api::search::simple::sources::{RequestCrm, StoreNameSources};
+use search_service_core::adapters::SearchAdapters;
 use search_service_core::email_search::reject_unsupported_email_filters;
 use search_service_core::search_lanes::SearchCaller;
 use search_service_core::unified_page::{
@@ -9,7 +10,6 @@ use search_service_core::unified_search::{
     RequestedSources, ResolvedSources, TurnInputs, UnifiedSearch, UnifiedSearchError,
     UnifiedSearchService,
 };
-use search_service_outbound::content_index::OpensearchContentIndex;
 
 use crate::api::search::caller::{caller_label, draws_api_key_allowance, search_caller};
 use crate::api::search::email_operators::{
@@ -262,8 +262,10 @@ pub(in crate::api::search) struct UnifiedSearchPage {
 
 /// Creates a unified search request and performs the search
 /// by calling individual simple search endpoints for each entity type
-pub(in crate::api::search) async fn perform_unified_search(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn perform_unified_search<
+    Adapters: SearchAdapters<IndexError = opensearch_client::error::OpensearchClientError>,
+>(
+    ctx: &SearchHandlerState<Adapters>,
     user: &MacroUserAuthentication,
     include_crm: bool,
     query_params: SearchPaginationParams,
@@ -314,8 +316,8 @@ fn core_search_on(search_on: SearchOn) -> item_filters::SearchOn {
 /// The sources one request asks for, read in the caller's turn: the tag,
 /// inbox and channel names its typed operators named resolve for the caller
 /// then ([`apply_names`]).
-struct RequestSources<'a> {
-    ctx: &'a SearchHandlerState,
+struct RequestSources<'a, Adapters: SearchAdapters> {
+    ctx: &'a SearchHandlerState<Adapters>,
     user_id: &'a MacroUserId<Lowercase<'a>>,
     typed: SearchOperators,
     filters: SearchEntityFilters,
@@ -326,7 +328,7 @@ struct RequestSources<'a> {
     from_me: Option<bool>,
 }
 
-impl TurnInputs for RequestSources<'_> {
+impl<Adapters: SearchAdapters> TurnInputs for RequestSources<'_, Adapters> {
     type Error = SearchError;
 
     async fn resolve(self) -> Result<ResolvedSources, SearchError> {
@@ -386,8 +388,10 @@ impl TurnInputs for RequestSources<'_> {
     }
 }
 
-async fn search_unified_sources(
-    ctx: &SearchHandlerState,
+async fn search_unified_sources<
+    Adapters: SearchAdapters<IndexError = opensearch_client::error::OpensearchClientError>,
+>(
+    ctx: &SearchHandlerState<Adapters>,
     user_context: &UserContext,
     caller: SearchCaller,
     draws_api_key_allowance: bool,
@@ -522,7 +526,7 @@ async fn search_unified_sources(
         },
         names: StoreNameSources(ctx),
         crm: RequestCrm { ctx, user_context },
-        content: OpensearchContentIndex(&ctx.opensearch_client),
+        content: ctx.adapters.content(),
         emails: ctx.email_search(),
         agent_sessions: ctx.agent_session_search(),
     };
@@ -600,8 +604,10 @@ async fn search_unified_sources(
             (status = 500, body=ErrorResponse),
     )
 )]
-pub async fn handler(
-    State(ctx): State<SearchHandlerState>,
+pub async fn handler<
+    Adapters: SearchAdapters<IndexError = opensearch_client::error::OpensearchClientError>,
+>(
+    State(ctx): State<SearchHandlerState<Adapters>>,
     authorization: MacroAuthorizationExtractor<SearchAuthorizationService, UserOrInternal>,
     extract::Query(query_params): extract::Query<SearchPaginationParams>,
     extract::Json(req): extract::Json<UnifiedSearchRequest>,

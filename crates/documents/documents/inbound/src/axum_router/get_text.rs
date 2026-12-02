@@ -2,6 +2,7 @@
 use super::DocumentRouterState;
 use crate::axum_router::DocumentRejection;
 use axum::{Extension, Json, extract::State};
+use documents_core::adapters::DocumentAdapters;
 use documents_core::{
     models::DocumentError,
     ports::DocumentService,
@@ -33,9 +34,10 @@ pub async fn get_text_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     // Request-local metadata from validate_document_exists_middleware, not a shared service.
     // ast-grep-ignore: rust-no-axum-extension-param
     Extension(document): Extension<DocumentBasic>,
@@ -43,7 +45,7 @@ pub async fn get_text_handler<
     let result: Result<_, DocumentError> = async {
         read_text(
             state.service.as_ref(),
-            &documents_outbound::clients::LexicalDocuments::new(state.lexical_client.clone()),
+            &state.adapters.lexical_documents(),
             access.entity_access_receipt,
             &document,
         )

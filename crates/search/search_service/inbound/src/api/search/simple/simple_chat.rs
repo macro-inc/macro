@@ -2,6 +2,7 @@ use crate::api::search::simple::SearchError;
 use item_filters::ChatFilters;
 use macro_user_id::user_id::MacroUserId;
 use opensearch_client::search::model::{Highlight, SearchHit};
+use search_service_core::adapters::SearchAdapters;
 use shared_types::item::{ShareableItem, ShareableItemType, UserAccessibleItem};
 use sqlx::{Pool, Postgres, types::Uuid};
 
@@ -14,8 +15,8 @@ pub(in crate::api::search) struct FilterChatResponse {
 }
 
 #[tracing::instrument(skip(ctx, user_id, filters), err)]
-pub(in crate::api::search) async fn filter_chats(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn filter_chats<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     filters: &ChatFilters,
 ) -> Result<FilterChatResponse, SearchError> {

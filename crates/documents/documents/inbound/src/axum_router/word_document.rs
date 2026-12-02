@@ -9,6 +9,7 @@ use axum::{
     Json,
     extract::{Query, State, rejection::JsonRejection},
 };
+use documents_core::adapters::DocumentAdapters;
 use documents_core::{
     models::DocumentError,
     ports::DocumentService,
@@ -104,9 +105,10 @@ pub async fn read_word_document_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     Query(query): Query<WordDocumentReadQuery>,
 ) -> Result<Json<WordDocumentResponse>, DocumentRejection<DocumentError>> {
     let result: Result<_, DocumentError> = async {
@@ -156,9 +158,10 @@ pub async fn edit_word_document_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     body: Result<Json<WordDocumentEditRequest>, JsonRejection>,
 ) -> Result<Json<WordDocumentResponse>, DocumentRejection<DocumentError>> {
     let result: Result<_, DocumentError> = async {

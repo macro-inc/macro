@@ -5,6 +5,7 @@ use item_filters::ChannelFilters;
 use macro_user_id::user_id::MacroUserId;
 use name_search::ChannelNameSearchScope;
 use opensearch_client::search::model::{Highlight, SearchHit};
+use search_service_core::adapters::SearchAdapters;
 use sqlx::types::Uuid;
 use std::collections::HashSet;
 
@@ -102,8 +103,8 @@ pub(in crate::api::search) async fn search_names<'a>(
 }
 
 #[tracing::instrument(skip(ctx, user_id, filters), err)]
-pub(in crate::api::search) async fn filter_channels(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn filter_channels<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     organization_id: Option<i32>,
     filters: &ChannelFilters,

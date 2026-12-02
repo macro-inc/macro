@@ -17,7 +17,9 @@ fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("caller@example.com").unwrap()
 }
 
-fn connections(fake: &FakeConnectors) -> ConnectedNotion<connectors::Connectors> {
+fn connections(
+    fake: &FakeConnectors,
+) -> ConnectedNotion<connectors::outbound::composition::Connectors> {
     ConnectedNotion::new(Arc::new(fake.build()))
 }
 

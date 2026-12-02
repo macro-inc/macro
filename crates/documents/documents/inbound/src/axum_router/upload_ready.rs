@@ -5,6 +5,7 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
+use documents_core::adapters::DocumentAdapters;
 use entity_access::domain::ports::EntityAccessService;
 use macro_authorization::{InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService};
 use serde::Serialize;
@@ -28,8 +29,9 @@ pub async fn upload_ready_handler<
     T: DocumentUploadReadyService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     _internal_authorization: MacroAuthorizationExtractor<Auth, InternalOnly>,
     Path(Params { document_id }): Path<Params>,
 ) -> Result<(StatusCode, Json<UploadReadyResponse>), DocumentRejection<DocumentError>> {

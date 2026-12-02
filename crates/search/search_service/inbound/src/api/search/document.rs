@@ -5,6 +5,7 @@ use name_search::highlight_name;
 use opensearch_client::search::model::SearchGotoContent;
 use opensearch_types::SearchEntityType;
 use properties_types::{EntityReference, EntityType};
+use search_service_core::adapters::SearchAdapters;
 use search_types::SearchHighlight;
 use search_types::document::{
     DocumentSearchResponseItem, DocumentSearchResponseItemWithMetadata, DocumentSearchResult,
@@ -18,8 +19,8 @@ use crate::api::context::SearchHandlerState;
 
 /// Enriches document search results with metadata
 #[tracing::instrument(skip(ctx, user_id, results, search_term), err)]
-pub(in crate::api::search) async fn enrich_documents(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn enrich_documents<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     results: Vec<opensearch_client::search::model::SearchHit>,
     search_term: Option<&str>,

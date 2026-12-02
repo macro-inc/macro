@@ -1,5 +1,5 @@
 //! MacroDB-backed adapter for
-//! [`crate::sdk_domain::join_announcement::JoinAnnouncementRepository`].
+//! [`teams_core::join_announcement::JoinAnnouncementRepository`].
 //!
 //! Owns the `team_joined_macro_email` ledger.
 
@@ -13,7 +13,7 @@ use rootcause::prelude::*;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::sdk_domain::join_announcement::{
+use teams_core::join_announcement::{
     ClaimedJoinEmail, JoinAnnouncementError, JoinAnnouncementRepository,
 };
 

@@ -5,11 +5,11 @@ mod list_team_members;
 #[cfg(test)]
 mod test;
 
-use crate::sdk_domain::team_repo::TeamMembersService;
 use ai_toolset::AsyncToolCollection;
 use entity_access::domain::ports::EntityAccessService;
 use list_team_members::ListTeamMembers;
 use std::sync::Arc;
+use teams_core::team_repo::TeamMembersService;
 
 /// Service context for team AI tools.
 pub struct TeamToolContext<TSvc, ESvc>

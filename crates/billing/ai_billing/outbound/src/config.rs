@@ -17,7 +17,7 @@
 //! Doppler CI validator) rather than a request. Hosts reading plain env vars
 //! parse the raw strings with [`parse_ai_pricing`].
 
-use crate::domain::{
+use ai_billing_core::{
     AiPricing, AiUsageBilling, IncludedAllowanceCents, OverageMarkupPercent, PlanAllowances,
 };
 use rootcause::prelude::ResultExt as _;
@@ -93,10 +93,10 @@ pub fn parse_ai_pricing(
 /// Missing means disabled. Only `true` and `false` are accepted when present;
 /// malformed or non-Unicode values return an error that the host must propagate
 /// to fail startup. Hosts using MacroConfig must call this loader as well, for
-/// the same reasons as [`ai_usage::config::load_ai_usage_enforcement`]. This
+/// the same reasons as [`ai_usage::outbound::config::load_ai_usage_enforcement`]. This
 /// policy does not enable quota admission or usage counting.
 pub fn load_ai_usage_billing() -> Result<AiUsageBilling, rootcause::Report> {
-    if ai_usage::config::load_startup_flag("ENABLE_AI_USAGE_BILLING")? {
+    if ai_usage::outbound::config::load_startup_flag("ENABLE_AI_USAGE_BILLING")? {
         Ok(AiUsageBilling::Enabled)
     } else {
         Ok(AiUsageBilling::Disabled)

@@ -94,6 +94,7 @@ pub(super) async fn host(pool: &PgPool) -> Host {
         ),
         "test".into(),
         build_message_service_without_side_effects(pool.clone(), Arc::new(lexical.clone())),
+        documents::outbound::adapters::ClientDocumentAdapters::new(lexical.clone(), sync.clone()),
     );
     documents.creator = documents::domain::create::DocumentCreator::new(
         documents.service.clone(),

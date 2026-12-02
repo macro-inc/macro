@@ -58,6 +58,7 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_hex::outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -73,6 +74,7 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_hex::outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -83,6 +85,7 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_hex::outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -110,6 +113,7 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_hex::outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -129,6 +133,7 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_hex::outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -161,6 +166,7 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_hex::outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -171,6 +177,7 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_hex::outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -181,6 +188,7 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
+                    documents_hex::outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )

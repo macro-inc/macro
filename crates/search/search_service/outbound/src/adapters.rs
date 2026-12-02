@@ -1,0 +1,66 @@
+//! The adapters the search routes read through, over Postgres and OpenSearch.
+
+use std::sync::Arc;
+
+use agent_session::domain::search::AgentSessionSearchMetadataService;
+use entity_access_core::service::EntityAccessServiceImpl;
+use entity_access_outbound::PgAccessRepository;
+use favorites::outbound::pg_favorites_repo::PgFavoritesRepo;
+use opensearch_client::OpensearchClient;
+use readonly_pool::ReadOnlyPool;
+use search_service_core::adapters::SearchAdapters;
+use search_service_core::operator_names::SearchPeopleNames;
+
+use crate::agent_session::AgentSessionSearchMetadataSource;
+use crate::content_index::OpensearchContentIndex;
+use crate::email_search::EmailSearchPgSource;
+use crate::operator_names::OperatorNamesPgSource;
+
+/// The production search adapters: read-only Postgres and OpenSearch.
+#[derive(Clone)]
+pub struct PgSearchAdapters {
+    /// Read-only database connection for search queries.
+    pub db: ReadOnlyPool,
+    /// OpenSearch client for full-text search.
+    pub opensearch_client: Arc<OpensearchClient>,
+    /// Agent-session domain service used after the search layer resolves its
+    /// authorized session allowlist.
+    pub agent_session_search_metadata: Arc<dyn AgentSessionSearchMetadataService>,
+    /// The people a name after `from:`, `assignee:` or `author:` names in the
+    /// caller's directory.
+    pub people_names: Arc<dyn SearchPeopleNames>,
+}
+
+impl SearchAdapters for PgSearchAdapters {
+    type TeamAccess = EntityAccessServiceImpl<PgAccessRepository>;
+    type Emails = EmailSearchPgSource;
+    type OperatorNames = OperatorNamesPgSource;
+    type AgentSessions = AgentSessionSearchMetadataSource;
+    type IndexError = opensearch_client::error::OpensearchClientError;
+    type Content<'a> = OpensearchContentIndex<'a>;
+
+    fn emails(&self) -> EmailSearchPgSource {
+        EmailSearchPgSource {
+            db: self.db.clone(),
+            favorites: PgFavoritesRepo::new((*self.db).clone()),
+        }
+    }
+
+    fn operator_names(&self) -> OperatorNamesPgSource {
+        OperatorNamesPgSource {
+            db: self.db.clone(),
+            people: self.people_names.clone(),
+        }
+    }
+
+    fn agent_sessions(&self) -> AgentSessionSearchMetadataSource {
+        AgentSessionSearchMetadataSource {
+            db: self.db.clone(),
+            service: self.agent_session_search_metadata.clone(),
+        }
+    }
+
+    fn content(&self) -> OpensearchContentIndex<'_> {
+        OpensearchContentIndex(&self.opensearch_client)
+    }
+}

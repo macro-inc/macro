@@ -2,7 +2,7 @@
 
 use anyhow::Context;
 use macro_user_id::user_id::MacroUserIdStr;
-use memory::config::Config;
+use memory::outbound::config::Config;
 #[path = "memory/context.rs"]
 mod context;
 use context::build_tool_service_context;

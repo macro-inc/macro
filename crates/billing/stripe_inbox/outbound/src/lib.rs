@@ -5,4 +5,5 @@
 
 pub mod pg;
 pub mod pg_wake;
+pub mod sdk;
 pub mod stripe_api;

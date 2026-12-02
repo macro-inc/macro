@@ -4,3 +4,5 @@
 //! The generation routes.
 
 pub mod router;
+/// The routes' OpenAPI, merged into the spec of the service that serves them.
+pub mod swagger;

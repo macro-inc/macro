@@ -28,7 +28,7 @@
 //! ```
 //!
 //! None of the numbers live in code. All are mandatory Doppler values that
-//! every host loads at startup ([`config`]) into one [`AiPricing`] and injects
+//! every host loads at startup ([`outbound::config`]) into one [`AiPricing`] and injects
 //! into each billing component it composes ([`domain::pricing`]). Change them
 //! in Doppler and redeploy. Usage and allowances are **cost cents**; credits,
 //! charges, caps and packs are **customer cents**. The conversions on
@@ -45,9 +45,9 @@
 //!   usage lands.
 //! - [`inbound`] — the axum router (summary, overage settings, credit
 //!   checkout, internal settle) and the scheduled sweep worker.
-//! - [`composition`] — how a host that does not own Stripe composes admission
+//! - [`outbound::composition`] — how a host that does not own Stripe composes admission
 //!   and the settling recorder.
-//! - [`config`] — startup configuration: the mandatory pricing values and the
+//! - [`outbound::config`] — startup configuration: the mandatory pricing values and the
 //!   `ENABLE_AI_USAGE_BILLING` loader, the default-off policy that gates
 //!   settlement in every environment.
 //!
@@ -55,10 +55,6 @@
 //! Stripe customer: the personal subscriber, or the team owner for members
 //! whose paid access comes through a team subscription. Each team seat uses
 //! only its own plan allowance; credits and overage are shared by the payer.
-
-pub mod composition;
-
-pub mod config;
 
 /// The domain: models, ports and services. No I/O (`ai_billing_core`).
 pub use ai_billing_core as domain;
@@ -79,7 +75,3 @@ pub use domain::{
     Entitlement, IncludedAllowanceCents, OverageMarkupPercent, PayerScope, PlanAllowances,
     PlanTier, PricingError, UsageSnapshot, UserPlan, cost_cents,
 };
-
-#[cfg(test)]
-#[path = "../tests/support/pricing.rs"]
-mod pricing_fixture;

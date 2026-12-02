@@ -5,6 +5,7 @@ use axum::{
     Extension, Json,
     extract::{Path, State},
 };
+use documents_core::adapters::DocumentAdapters;
 use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::{
     DocumentAccessExtractor, ProjectBodyAccessLevelExtractorV2,
@@ -54,9 +55,10 @@ pub async fn edit_document_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     doc: Extension<DocumentBasic>,
     Path(Params { document_id }): Path<Params>,
     project: ProjectBodyAccessLevelExtractorV2<EditAccessLevel, EditDocumentServiceArgs, Svc, Auth>,

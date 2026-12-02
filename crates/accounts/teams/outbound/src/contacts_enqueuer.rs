@@ -11,7 +11,7 @@ use contacts_core::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 
-use crate::sdk_domain::contacts_enqueuer::ContactsEnqueuer;
+use teams_core::contacts_enqueuer::ContactsEnqueuer;
 
 /// Contacts enqueuer that delegates to a shared contacts ingress.
 pub struct ContactsIngressEnqueuer<I> {

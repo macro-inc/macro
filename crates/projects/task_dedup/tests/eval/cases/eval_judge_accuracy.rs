@@ -5,7 +5,6 @@
 //!
 //! `#[ignore]` — hits Anthropic. Run with `just eval` (see `task_dedup/justfile`).
 
-
 use crate::util::corpus::{full_text, load_corpus};
 use crate::util::harness::{EVAL_CONCURRENCY, openai_key};
 use crate::util::metrics::{PairOutcome, report};
@@ -22,7 +21,8 @@ async fn judge_accuracy_baseline(pool: PgPool) {
     // keys) are not set.
     let _ = openai_key();
     let corpus = load_corpus();
-    let judge = AgentDuplicateJudge::new(ai_usage::pg_recorder(pool.clone()));
+    let judge =
+        AgentDuplicateJudge::new(ai_usage::outbound::composition::pg_recorder(pool.clone()));
 
     let outcomes: Vec<PairOutcome> = futures::stream::iter(&corpus.pairs)
         .map(|pair| {

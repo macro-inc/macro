@@ -46,15 +46,3 @@ pub mod starter;
 /// Atomic provisioning for an entity that owns a database.
 #[cfg(feature = "ports")]
 pub mod provisioning;
-
-// This existing regression must share the core's private restoration entry point.
-// Compile the canonical providers only for the original postgres + gateway test gate.
-#[cfg(all(test, feature = "postgres", feature = "gateway"))]
-extern crate self as databases_core;
-#[cfg(all(test, feature = "postgres", feature = "gateway"))]
-mod inverse_replay_test;
-#[cfg(all(test, feature = "postgres", feature = "gateway"))]
-use inverse_replay_test::{
-    entity_access_directory, gateway_event_publisher, pg_cell_store, pg_databases_repo,
-    pg_definition_store, wiring,
-};

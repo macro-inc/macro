@@ -11,7 +11,7 @@ provider cost (plus markup for overage).
 - `src/lib.rs` doc comment: the pricing model (free/premium/max allowances,
   overage markup) and the cost-cents vs. customer-cents unit split — read
   before touching any number.
-- `core/src/pricing.rs` + `src/config.rs`: `AiPricing`, built once at
+- `core/src/pricing.rs` + `outbound/src/config.rs`: `AiPricing`, built once at
   startup from mandatory Doppler values.
 - `core/src/admission.rs`: `AiAdmissionService` — the pre-call gate
   (`ai_trigger`, etc. depend on this).
@@ -43,7 +43,7 @@ provider cost (plus markup for overage).
 
 ## Recipes
 
-- Change a pricing number: Doppler (never hardcode) → `src/config.rs` →
+- Change a pricing number: Doppler (never hardcode) → `outbound/src/config.rs` →
   `core/src/pricing.rs`.
 - Add an admission check: `core/src/admission.rs` → `inbound/src/admission.rs`.
 - Grant a user credit (operator refund): `tooling/ai_billing_cli` →

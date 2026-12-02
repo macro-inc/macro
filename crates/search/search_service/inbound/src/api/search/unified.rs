@@ -18,6 +18,7 @@ use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
 use opensearch_client::search::unified::{
     SplitUnifiedSearchResponse, SplitUnifiedSearchResponseValues,
 };
+use search_service_core::adapters::SearchAdapters;
 use search_types::unified::{
     UnifiedSearchRequest, UnifiedSearchResponse, UnifiedSearchResponseItem,
 };
@@ -41,8 +42,10 @@ use std::cmp::Ordering;
             (status = 500, body=ErrorResponse),
     )
 )]
-pub async fn handler(
-    State(ctx): State<SearchHandlerState>,
+pub async fn handler<
+    Adapters: SearchAdapters<IndexError = opensearch_client::error::OpensearchClientError>,
+>(
+    State(ctx): State<SearchHandlerState<Adapters>>,
     authorization: MacroAuthorizationExtractor<SearchAuthorizationService, UserOrInternal>,
     extract::Query(query_params): extract::Query<SearchPaginationParams>,
     extract::Json(req): extract::Json<UnifiedSearchRequest>,

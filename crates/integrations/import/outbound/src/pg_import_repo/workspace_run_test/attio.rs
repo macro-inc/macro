@@ -389,7 +389,7 @@ async fn an_adopted_run_after_the_flag_went_off_makes_no_attio_request(pool: PgP
 /// read has finished and passed its own check: in the window where planning
 /// looks up teammates' copies before staging.
 struct SwitchesAfterReading {
-    reader: AttioApi<connectors::Connectors>,
+    reader: AttioApi<connectors::composition::Connectors>,
     accounts: connectors::fake::FakeAccounts,
     owner: MacroUserIdStr<'static>,
 }

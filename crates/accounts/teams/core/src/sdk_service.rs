@@ -1,4 +1,4 @@
-//! Concrete SDK binding for team service constructors.
+//! The test-local SDK binding of the team service.
 
 /// The existing service argument order, bound to the concrete SDK types.
 pub type TeamServiceImpl<

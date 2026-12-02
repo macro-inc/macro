@@ -2,6 +2,7 @@
 
 use crate::axum_router::DocumentRejection;
 use axum::{Json, extract::State};
+use documents_core::adapters::DocumentAdapters;
 use entity_access::domain::ports::EntityAccessService;
 use macro_authorization::{ActingUser, MacroAuthorizationExtractor, MacroAuthorizationService};
 
@@ -33,8 +34,9 @@ pub async fn get_github_pull_request_tasks_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     caller: MacroAuthorizationExtractor<Auth, ActingUser>,
     Json(request): Json<GithubPullRequestTasksRequest>,
 ) -> Result<Json<GithubPullRequestTasksResponse>, DocumentRejection<DocumentError>> {

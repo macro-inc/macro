@@ -7,6 +7,7 @@ use axum::{
 };
 use name_search::NameSearchError;
 use opensearch_client::error::OpensearchClientError;
+use search_service_core::adapters::SearchAdapters;
 use search_service_core::admission::AdmissionRefusal;
 use search_service_core::email_search::EmailFilterRejection;
 use shared_types::response::ErrorResponse;
@@ -21,7 +22,9 @@ pub(in crate::api) mod simple_project;
 pub mod simple_unified;
 pub(in crate::api) mod sources;
 
-pub fn router() -> Router<SearchHandlerState> {
+pub fn router<
+    Adapters: SearchAdapters<IndexError = opensearch_client::error::OpensearchClientError>,
+>() -> Router<SearchHandlerState<Adapters>> {
     Router::new().route("/", post(simple_unified::handler))
 }
 

@@ -12,10 +12,9 @@ Part of `databases` (see [the family's AGENTS.md](../AGENTS.md)): the outbound a
 ## Scope
 
 - Owns SQLx stores, liveness publishing, `wiring`, and `backfill` execution.
-- Normal wrappers retain adapter paths and test declarations; `*_body.rs`
-  implementations are also compiled by core's private inverse-replay test.
-- Shared Rust fixture helpers seed exactly the same data for both test owners;
-  outbound retains its own extra definition metadata and assertions.
+- `pg_databases_repo/test/journal/inverse_replay.rs` replays each change's
+  inverse against Postgres through core's `apply_batch_for_test`
+  (`databases_core/test-utils`, dev-only).
 - Core includes no other adapter test suite. Keep SQL and fixture bytes intact
   when moving source or resources across manifests.
 

@@ -1,6 +1,7 @@
 //! Handlers for `POST /documents` and the internal `POST /internal/documents`.
 
 use crate::axum_router::DocumentRejection;
+use documents_core::adapters::DocumentAdapters;
 use std::str::FromStr;
 
 use axum::{Json, extract::State};
@@ -46,8 +47,9 @@ pub async fn create_document_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     project: ProjectBodyAccessLevelExtractorV2<EditAccessLevel, CreateDocumentRequest, Svc, Auth>,
 ) -> Result<Json<CreateDocumentResponse>, DocumentRejection<DocumentError>> {
@@ -82,8 +84,9 @@ pub async fn create_document_internal_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     caller: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     project: ProjectBodyAccessLevelExtractorV2<EditAccessLevel, CreateDocumentRequest, Svc, Auth>,
 ) -> Result<Json<CreateDocumentResponse>, DocumentRejection<DocumentError>> {

@@ -334,8 +334,12 @@ impl CallImportService for NoCalls {
     }
 }
 
-type FakeService =
-    Service<FakeRepo, FakeGranola, ConnectedAccounts<connectors::Connectors>, AcceptAll>;
+type FakeService = Service<
+    FakeRepo,
+    FakeGranola,
+    ConnectedAccounts<connectors::outbound::composition::Connectors>,
+    AcceptAll,
+>;
 
 fn service(repo: FakeRepo, fake: &FakeConnectors) -> FakeService {
     Service {
@@ -418,7 +422,8 @@ async fn connecting_granola_without_api_access_starts_nothing() {
 // the connectors fake, answering each request in turn.
 
 use crate::api::GranolaApi;
-use connectors::{ApiResponse, Connectors};
+use connectors::ApiResponse;
+use connectors::outbound::composition::Connectors;
 use serde_json::{Value, json};
 
 /// Records every imported call instead of storing it.

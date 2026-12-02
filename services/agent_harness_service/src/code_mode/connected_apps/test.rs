@@ -74,7 +74,11 @@ fn owner_connections() -> FakeConnectors {
 fn code_mode(
     servers: AgentMcpServers,
 ) -> (
-    SessionConnectedApps<Egress, connectors::Connectors, InMemoryAgentSessionRepo>,
+    SessionConnectedApps<
+        Egress,
+        connectors::outbound::composition::Connectors,
+        InMemoryAgentSessionRepo,
+    >,
     ConnectedAppUse,
 ) {
     let mut session = test_agent_session(AgentSessionId::new());

@@ -1,6 +1,7 @@
 use super::*;
+use connectors::ApiResponse;
 use connectors::fake::{ApiCall, FakeConnection, FakeConnectors};
-use connectors::{ApiResponse, Connectors};
+use connectors::outbound::composition::Connectors;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 
 fn connection() -> Connection {

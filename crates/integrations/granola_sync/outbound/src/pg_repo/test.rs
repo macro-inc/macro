@@ -113,7 +113,8 @@ use call::domain::{
     records::{CallEntityRecord, CallProvider},
 };
 use connectors::fake::{FakeConnection, FakeConnectors};
-use connectors::{ConnectionManagementService, ConnectorId, ConnectorKey, Connectors};
+use connectors::outbound::composition::Connectors;
+use connectors::{ConnectionManagementService, ConnectorId, ConnectorKey};
 use granola_sync_core::service::{Service, SyncService};
 use std::sync::Arc;
 

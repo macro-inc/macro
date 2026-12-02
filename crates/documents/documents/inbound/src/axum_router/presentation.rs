@@ -9,6 +9,7 @@ use axum::{
     extract::{State, rejection::JsonRejection},
 };
 use axum_extra::extract::Query;
+use documents_core::adapters::DocumentAdapters;
 use documents_core::{
     create::{NewDocumentMetadata, NonMarkdownFileType},
     models::DocumentError,
@@ -112,9 +113,10 @@ pub async fn read_presentation_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     // Request-local metadata from validate_document_exists_middleware, not a shared service.
     // ast-grep-ignore: rust-no-axum-extension-param
     Extension(document): Extension<DocumentBasic>,
@@ -163,9 +165,10 @@ pub async fn edit_presentation_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     // Request-local metadata from validate_document_exists_middleware, not a shared service.
     // ast-grep-ignore: rust-no-axum-extension-param
     Extension(document): Extension<DocumentBasic>,
@@ -216,11 +219,12 @@ pub async fn copy_presentation_handler<
     T: DocumentService + DocumentCreationService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     caller: MacroAuthorizationExtractor<Auth, AnyPrincipal>,
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     // Request-local metadata from validate_document_exists_middleware, not a shared service.
     // ast-grep-ignore: rust-no-axum-extension-param
     Extension(document): Extension<DocumentBasic>,
@@ -278,8 +282,8 @@ pub async fn copy_presentation_handler<
 }
 
 /// The original's project, when the caller may add documents to it.
-async fn original_project<T, Svc: EntityAccessService, Auth>(
-    state: &DocumentRouterState<T, Svc, Auth>,
+async fn original_project<T, Svc: EntityAccessService, Auth, Adapters: DocumentAdapters>(
+    state: &DocumentRouterState<T, Svc, Auth, Adapters>,
     caller: &MacroAuthorizationExtractor<Auth, AnyPrincipal>,
     document: &DocumentBasic,
 ) -> Option<uuid::Uuid> {

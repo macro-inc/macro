@@ -2,7 +2,7 @@
 
 use rootcause::prelude::ResultExt as _;
 
-use crate::domain::counting::AiUsageEnforcement;
+use ai_usage_core::counting::AiUsageEnforcement;
 
 #[cfg(test)]
 mod test;

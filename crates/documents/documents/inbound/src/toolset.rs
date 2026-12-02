@@ -40,6 +40,7 @@ use crate::toolset::{
 };
 use ai_toolset::{AsyncToolCollection, RequestContext, ToolCallError};
 use bot_id::BotId;
+use documents_core::adapters::DocumentAdapters;
 use documents_core::{
     comments::{DocumentCommentReader, DocumentComments},
     create::DocumentCreator,
@@ -52,10 +53,6 @@ use documents_core::{
     ports::mentions::NoOpDocumentMentionTracker,
     presentation::{NoPresentationFiles, PresentationFiles, PresentationService},
     word_document::WordDocumentFiles,
-};
-use documents_outbound::{
-    document_bytes_upload::ReqwestDocumentBytesUploader,
-    lexical_comment_marks::LexicalCommentMarks, markdown_init::LexicalSyncMarkdownInitializer,
 };
 use entity_access::domain::{
     models::{AccessError, BotAccessScope, EntityAccessReceipt, EntityType},
@@ -71,11 +68,12 @@ use std::sync::Arc;
 use sync_service_client::SyncServiceClient;
 use uuid::Uuid;
 
-/// Default backend-owned document creation use case for document tools.
-pub type DefaultDocumentToolCreator<DSvc> = DocumentCreator<
+/// Backend-owned document creation use case for document tools, over the
+/// host's adapters.
+pub type DocumentToolCreator<DSvc, Adapters> = DocumentCreator<
     Arc<DSvc>,
-    LexicalSyncMarkdownInitializer,
-    ReqwestDocumentBytesUploader,
+    <Adapters as DocumentAdapters>::MarkdownInit,
+    <Adapters as DocumentAdapters>::BytesUploader,
     NoOpDocumentMentionTracker,
 >;
 
@@ -84,6 +82,7 @@ pub struct DocumentToolContext<
     DSvc: DocumentService + DocumentCreationService,
     ESvc: EntityAccessService,
     EDSvc: EditingWorkerService,
+    Adapters: DocumentAdapters,
 > {
     /// The document service instance
     pub service: Arc<DSvc>,
@@ -97,7 +96,7 @@ pub struct DocumentToolContext<
     pub sync_service_client: Arc<SyncServiceClient>,
 
     /// Backend-owned document creation use case.
-    pub creator: DefaultDocumentToolCreator<DSvc>,
+    pub creator: DocumentToolCreator<DSvc, Adapters>,
 
     /// Editing worker service for the EditDocument tool.
     pub editing: Arc<EDSvc>,
@@ -116,11 +115,7 @@ pub struct DocumentToolContext<
     /// document nobody has opened yet; wire one with
     /// [`Self::with_word_document_files`].
     pub word_documents: Arc<
-        documents_core::word_document::WordDocumentService<
-            DSvc,
-            EDSvc,
-            documents_outbound::clients::SyncServiceDocuments,
-        >,
+        documents_core::word_document::WordDocumentService<DSvc, EDSvc, Adapters::SyncDocuments>,
     >,
 
     /// Reading and editing PowerPoint presentations. Hosts without a file
@@ -167,13 +162,17 @@ pub struct DocumentToolContext<
     /// The client the requesting user drives these tools through, such as an
     /// MCP client, set with [`Self::with_via`]; comments carry it as a label.
     via: Option<String>,
+
+    /// The adapters the tools read and write through.
+    adapters: Adapters,
 }
 
 impl<
     DSvc: DocumentService + DocumentCreationService,
     ESvc: EntityAccessService,
     EDSvc: EditingWorkerService,
-> Clone for DocumentToolContext<DSvc, ESvc, EDSvc>
+    Adapters: DocumentAdapters,
+> Clone for DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>
 {
     fn clone(&self) -> Self {
         Self {
@@ -197,6 +196,7 @@ impl<
             actor: self.actor,
             actor_name: self.actor_name.clone(),
             via: self.via.clone(),
+            adapters: self.adapters.clone(),
         }
     }
 }
@@ -205,7 +205,8 @@ impl<
     DSvc: DocumentService + DocumentCreationService,
     ESvc: EntityAccessService,
     EDSvc: EditingWorkerService,
-> DocumentToolContext<DSvc, ESvc, EDSvc>
+    Adapters: DocumentAdapters,
+> DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>
 {
     /// Create a new document tool context
     pub fn new(
@@ -216,24 +217,20 @@ impl<
         editing: EDSvc,
         document_permission_jwt_secret: String,
         messages: Arc<dyn MessageServiceApi>,
+        adapters: Adapters,
     ) -> Self {
         let service = Arc::new(service);
         let lexical_client = Arc::new(lexical_client);
         let sync_service_client = Arc::new(sync_service_client);
         let creator = DocumentCreator::new(
             service.clone(),
-            LexicalSyncMarkdownInitializer::detached(
-                documents_outbound::clients::LexicalDocuments::new(lexical_client.as_ref().clone()),
-                documents_outbound::clients::SyncServiceDocuments::new(
-                    sync_service_client.as_ref().clone(),
-                ),
-            ),
-            ReqwestDocumentBytesUploader::default(),
+            adapters.markdown_initializer(),
+            adapters.bytes_uploader(),
             NoOpDocumentMentionTracker,
         );
         let comments = Arc::new(DocumentCommentReader::new(
             messages.clone(),
-            LexicalCommentMarks::new(lexical_client.clone()),
+            adapters.comment_marks(),
         ));
         let editing = Arc::new(editing);
         let spreadsheet = Arc::new(documents_core::spreadsheet::SpreadsheetService::new(
@@ -244,9 +241,7 @@ impl<
         let word_documents = Arc::new(documents_core::word_document::WordDocumentService::new(
             service.clone(),
             editing.clone(),
-            std::sync::Arc::new(documents_outbound::clients::SyncServiceDocuments::new(
-                sync_service_client.clone(),
-            )),
+            std::sync::Arc::new(adapters.sync_documents()),
             Arc::new(documents_core::word_document::NoWordDocumentFiles),
             document_permission_jwt_secret.clone(),
         ));
@@ -272,6 +267,7 @@ impl<
             actor: bot_id::MACRO_AI_BOT_ID,
             actor_name: None,
             via: None,
+            adapters,
         }
     }
 
@@ -305,9 +301,7 @@ impl<
         self.word_documents = Arc::new(documents_core::word_document::WordDocumentService::new(
             self.service.clone(),
             self.editing.clone(),
-            std::sync::Arc::new(documents_outbound::clients::SyncServiceDocuments::new(
-                self.sync_service_client.clone(),
-            )),
+            std::sync::Arc::new(self.adapters.sync_documents()),
             files,
             self.document_permission_jwt_secret.clone(),
         ));
@@ -408,36 +402,36 @@ impl<
 }
 
 /// Create a document toolset
-pub fn document_toolset<DSvc, ESvc, EDSvc>()
--> AsyncToolCollection<DocumentToolContext<DSvc, ESvc, EDSvc>>
+pub fn document_toolset<DSvc, ESvc, EDSvc, Adapters: DocumentAdapters>()
+-> AsyncToolCollection<DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>
 where
     DSvc: DocumentService + DocumentCreationService,
     ESvc: EntityAccessService,
     EDSvc: EditingWorkerService,
 {
     AsyncToolCollection::new()
-        .add_tool::<ReadMetadata, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<ReadContent, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<CreateDocument, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<CreateSkill, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<UploadFile, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<RenameDocument, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<EditDocument, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<ReadCanvas, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<RenderCanvas, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<ApplyCanvasEdits, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<EditCanvas, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<CommentOnText, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<ReadSpreadsheet, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<CalculateSpreadsheet, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<EditSpreadsheet, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<ReadPresentation, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<EditPresentation, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<ReadDesign, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<ReadPhotoshopDocument, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<ReadIllustratorDocument, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<ReadWordDocument, DocumentToolContext<DSvc, ESvc, EDSvc>>()
-        .add_tool::<EditWordDocument, DocumentToolContext<DSvc, ESvc, EDSvc>>()
+        .add_tool::<ReadMetadata, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<ReadContent, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<CreateDocument, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<CreateSkill, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<UploadFile, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<RenameDocument, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<EditDocument, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<ReadCanvas, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<RenderCanvas, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<ApplyCanvasEdits, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<EditCanvas, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<CommentOnText, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<ReadSpreadsheet, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<CalculateSpreadsheet, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<EditSpreadsheet, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<ReadPresentation, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<EditPresentation, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<ReadDesign, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<ReadPhotoshopDocument, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<ReadIllustratorDocument, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<ReadWordDocument, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
+        .add_tool::<EditWordDocument, DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>>()
 }
 
 fn comment_access_error(err: AccessError) -> ToolCallError {

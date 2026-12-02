@@ -1,6 +1,6 @@
 use super::*;
-use crate::domain::{BillingTeam, TeamSeat};
-use crate::{AiAdmissionError, AiFeature};
+use ai_billing_core::{AiAdmissionError, BillingTeam, TeamSeat};
+use ai_usage::AiFeature;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -67,17 +67,22 @@ impl TeamSeats for NoTeams {
 async fn configured_recorders_preserve_analytics_and_count_only_enabled_billable_usage(
     pool: PgPool,
 ) {
-    use crate::domain::{BillingPeriod, UsageReader, cost_cents};
+    use ai_billing_core::{BillingPeriod, UsageReader, cost_cents};
     use ai_usage::{UsageApiParams, UsageContext, UsageRepo};
     use std::time::Duration;
 
     let user = MacroUserIdStr::try_from("macro|quota@example.com".to_owned()).unwrap();
-    let disabled =
-        ai_usage::pg_recorder_with_enforcement(pool.clone(), AiUsageEnforcement::Disabled);
-    let enabled = ai_usage::pg_recorder_with_enforcement(pool.clone(), AiUsageEnforcement::Enabled);
+    let disabled = ai_usage::outbound::composition::pg_recorder_with_enforcement(
+        pool.clone(),
+        AiUsageEnforcement::Disabled,
+    );
+    let enabled = ai_usage::outbound::composition::pg_recorder_with_enforcement(
+        pool.clone(),
+        AiUsageEnforcement::Enabled,
+    );
     for (recorder, context) in [
         (
-            ai_usage::pg_recorder(pool.clone()),
+            ai_usage::outbound::composition::pg_recorder(pool.clone()),
             UsageContext::new(AiFeature::Chat, user.clone()),
         ),
         (disabled, UsageContext::new(AiFeature::Chat, user.clone())),

@@ -13,7 +13,9 @@ fn app(slug: &str) -> AgentMcpServer {
     }
 }
 
-fn apps(fake: &FakeConnectors) -> RoutineConnectedApps<connectors::Connectors> {
+fn apps(
+    fake: &FakeConnectors,
+) -> RoutineConnectedApps<connectors::outbound::composition::Connectors> {
     RoutineConnectedApps::new(Arc::new(fake.build()))
 }
 
@@ -21,7 +23,9 @@ fn held(slug: &str) -> FakeConnection {
     FakeConnection::app(slug).named(&format!("{slug} name"))
 }
 
-async fn sorted_slugs(apps: &RoutineConnectedApps<connectors::Connectors>) -> Vec<String> {
+async fn sorted_slugs(
+    apps: &RoutineConnectedApps<connectors::outbound::composition::Connectors>,
+) -> Vec<String> {
     let mut slugs = apps.connected_app_slugs(&owner()).await.unwrap();
     slugs.sort();
     slugs

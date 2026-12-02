@@ -1,5 +1,6 @@
 use crate::api::search::simple::SearchError;
 use item_filters::DocumentFilters;
+use search_service_core::adapters::SearchAdapters;
 use shared_types::item::{ShareableItem, ShareableItemType, UserAccessibleItem};
 
 use crate::api::context::SearchHandlerState;
@@ -11,8 +12,8 @@ pub(in crate::api::search) struct FilterDocumentResponse {
 }
 
 #[tracing::instrument(skip(ctx, user_id, filters), err)]
-pub(in crate::api::search) async fn filter_documents(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn filter_documents<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     filters: &DocumentFilters,
 ) -> Result<FilterDocumentResponse, SearchError> {

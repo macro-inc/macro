@@ -9,5 +9,4 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 stripe_inbox_core = { workspace = true, default-features = false }
 stripe_inbox_inbound = { workspace = true, default-features = false }
 stripe_inbox_outbound = { workspace = true, default-features = false }
-serde_json = { workspace = true }
 stripe_sdk_types = { workspace = true }

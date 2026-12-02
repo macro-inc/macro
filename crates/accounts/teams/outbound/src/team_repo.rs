@@ -12,7 +12,9 @@ use model_user::Language;
 use teams_core::model as domain;
 
 mod sql_types;
-use crate::sdk_domain::{
+use sqlx::{PgPool, Row};
+use std::str::FromStr;
+use teams_core::{
     model::{
         AcceptedTeamInvite, CreateTeamError, DueInviteReminder, InviteUsersToTeamError,
         PatchTeamRequest, RemoveTeamInviteError, RemoveUserFromTeamError, RemovedTeamMember, Team,
@@ -24,8 +26,6 @@ use crate::sdk_domain::{
     team_repo::{TeamMembersService, TeamRepository},
     team_service::invite_resend_interval,
 };
-use sqlx::{PgPool, Row};
-use std::str::FromStr;
 
 /// utility fn for queries to create a sqlx err
 fn type_err<E: std::fmt::Display>(e: E) -> sqlx::Error {
@@ -261,7 +261,7 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
     async fn get_user_billed_seat(
         &self,
         user_id: &MacroUserIdStr<'_>,
-    ) -> Result<Option<crate::sdk_domain::model::UserTeamSeat>, TeamError> {
+    ) -> Result<Option<teams_core::model::UserTeamSeat>, TeamError> {
         let seat = sqlx::query!(
             r#"
             SELECT tu.plan AS "plan: SeatPlan", t.enterprise
@@ -277,7 +277,7 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
         .await
         .map_err(team_error)?;
 
-        Ok(seat.map(|row| crate::sdk_domain::model::UserTeamSeat {
+        Ok(seat.map(|row| teams_core::model::UserTeamSeat {
             plan: row.plan.into(),
             enterprise: row.enterprise,
         }))
@@ -1704,7 +1704,7 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
         .fetch_all(&mut *transaction)
         .await
         .map_err(team_error)?;
-        crate::sdk_domain::crm_member_access::validate_change(
+        teams_core::crm_member_access::validate_change(
             members
                 .iter()
                 .find(|row| row.user_id == actor.as_ref())

@@ -20,15 +20,16 @@ use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
 use serde::Serialize;
 use stripe::{CustomerId, EventId, SubscriptionStatus};
 use stripe_inbox::StripeSdk;
-use stripe_inbox::domain::customers::StripeCustomers;
-use stripe_inbox::domain::model::{
-    ApplyError, BillingInboxEvent, CheckoutFacts, Consumer, Delivery, InvoiceFacts,
-    SubscriptionChange, SubscriptionFacts,
-};
+use stripe_inbox::domain::model::{ApplyError, Consumer};
 use stripe_inbox::domain::ports::{EventConsumers, InboxRepo, StripeReader};
+use stripe_inbox::outbound::sdk::customers::StripeCustomers;
+use stripe_inbox::outbound::sdk::model::{
+    BillingInboxEvent, CheckoutFacts, Delivery, InvoiceFacts, SubscriptionChange, SubscriptionFacts,
+};
 use team_id::TeamId;
-use teams::domain::model::{SeatPrices, TeamError};
+use teams::domain::model::TeamError;
 use teams::domain::team_repo::TeamService;
+use teams::outbound::sdk::SeatPrices;
 
 use crate::domain::computer_billing::ComputerBillingObserver;
 use crate::domain::stripe_consumers::{

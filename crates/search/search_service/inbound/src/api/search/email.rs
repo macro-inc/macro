@@ -6,6 +6,7 @@ use indexmap::IndexMap;
 use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
 use opensearch_client::search::model::SearchGotoContent;
 use properties_types::{EntityReference, EntityType};
+use search_service_core::adapters::SearchAdapters;
 use search_types::email::{
     EmailSearchParticipant, EmailSearchResponseItem, EmailSearchResponseItemWithMetadata,
     EmailSearchResult,
@@ -17,8 +18,8 @@ use system_properties::SystemPropertyKey;
 
 /// Enriches email search results with metadata
 #[tracing::instrument(skip(ctx, user_id, results), err)]
-pub(in crate::api::search) async fn enrich_emails(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn enrich_emails<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     results: Vec<opensearch_client::search::model::SearchHit>,
 ) -> Result<Vec<EmailSearchResponseItemWithMetadata>, SearchError> {

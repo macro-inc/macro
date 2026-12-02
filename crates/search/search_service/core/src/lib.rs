@@ -1,6 +1,7 @@
 //! Search Service Library - exposes API routes for integration into other services
 
 pub mod access;
+pub mod adapters;
 pub mod admission;
 pub mod agent_session;
 pub mod content;

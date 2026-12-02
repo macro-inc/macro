@@ -14,5 +14,3 @@ pub use suggestions_inbound as inbound;
 
 /// The outbound adapters behind the core's ports: storage, queues and external clients (`suggestions_outbound`).
 pub use suggestions_outbound as outbound;
-
-pub mod swagger;

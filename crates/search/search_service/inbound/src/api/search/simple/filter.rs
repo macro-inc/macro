@@ -8,6 +8,7 @@ use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use search_service_core::access::{
     AccessFacts, CalendarScope, CallScope, ItemAllowlist, SearchInbox,
 };
+use search_service_core::adapters::SearchAdapters;
 use search_types::calendar_event::CalendarEventSearchScope;
 use uuid::Uuid;
 
@@ -26,12 +27,12 @@ mod test;
 
 /// The access facts of one request: the service's stores, and the set of
 /// calendar events the request searches.
-pub(super) struct RequestAccessFacts<'a> {
-    pub ctx: &'a SearchHandlerState,
+pub(super) struct RequestAccessFacts<'a, Adapters: SearchAdapters> {
+    pub ctx: &'a SearchHandlerState<Adapters>,
     pub calendar_event_scope: CalendarEventSearchScope,
 }
 
-impl AccessFacts for RequestAccessFacts<'_> {
+impl<Adapters: SearchAdapters> AccessFacts for RequestAccessFacts<'_, Adapters> {
     type Error = SearchError;
 
     async fn documents(

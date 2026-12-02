@@ -7,7 +7,9 @@
 
 use document_sync_router_core::envelope;
 use document_sync_router_core::models::{ConnectionId, DocId, DownstreamFailure, Event};
-use document_sync_router_core::ports::{Downstream, DownstreamFactory, EdgeSink, QueuedFrame};
+use document_sync_router_core::ports::{
+    Downstream, DownstreamDialer, DownstreamFactory, EdgeSink, QueuedFrame,
+};
 use futures::{SinkExt, StreamExt};
 use opentelemetry::trace::TraceContextExt;
 use std::sync::Arc;
@@ -32,6 +34,44 @@ const DOWNSTREAM_BYTE_BUDGET: usize = 8 * 1024 * 1024;
 /// Keep the upstream (and its Durable Object) alive, mirroring the ping the
 /// browser used to send on its direct per-document socket.
 const UPSTREAM_PING_INTERVAL: Duration = Duration::from_secs(30);
+
+/// Dials the Durable Object sync service at one origin for every client
+/// connection.
+#[derive(Clone)]
+pub struct DoDialer {
+    base_url: Url,
+}
+
+impl DoDialer {
+    /// Validate the upstream origin once at service startup.
+    pub fn new(base_url: Url) -> anyhow::Result<Self> {
+        anyhow::ensure!(
+            matches!(base_url.scheme(), "http" | "https")
+                && base_url.has_host()
+                && base_url.path() == "/"
+                && base_url.query().is_none()
+                && base_url.fragment().is_none()
+                && base_url.username().is_empty()
+                && base_url.password().is_none(),
+            "sync service URL must be an HTTP(S) origin",
+        );
+        Ok(Self { base_url })
+    }
+}
+
+impl DownstreamDialer for DoDialer {
+    type Factory<Sink: EdgeSink> = DoDownstreamFactory<Sink>;
+
+    fn factory<Sink: EdgeSink>(
+        &self,
+        sink: Arc<Sink>,
+        events: mpsc::Sender<Event>,
+        cancel: CancellationToken,
+        tasks: TaskTracker,
+    ) -> DoDownstreamFactory<Sink> {
+        DoDownstreamFactory::new(self.base_url.clone(), sink, events, cancel, tasks)
+    }
+}
 
 /// Dials `{base_url}/document/{doc}/connect?token=…&traceparent=…`.
 pub struct DoDownstreamFactory<Sink: EdgeSink> {

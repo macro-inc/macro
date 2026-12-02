@@ -16,10 +16,8 @@ use hosted_runtimes::domain::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
-use teams::domain::{
-    model::{SeatPrices, TeamRole},
-    team_repo::TeamRepository,
-};
+use teams::domain::{model::TeamRole, team_repo::TeamRepository};
+use teams::outbound::sdk::SeatPrices;
 
 #[derive(Clone)]
 pub struct StripeBillingReader<Teams, Computers> {

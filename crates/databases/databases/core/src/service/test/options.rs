@@ -2,7 +2,7 @@
 //! column's options, what each one checks, and who may change an option of a
 //! property shared beyond the database.
 
-use properties::TagColor;
+use properties_core::TagColor;
 
 use super::*;
 

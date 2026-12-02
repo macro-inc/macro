@@ -2,6 +2,7 @@ use crate::api::search::simple::SearchError;
 use indexmap::IndexMap;
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::{EntityReference, EntityType};
+use search_service_core::adapters::SearchAdapters;
 use search_types::project::{
     ProjectSearchResponseItem, ProjectSearchResponseItemWithMetadata, ProjectSearchResult,
 };
@@ -14,8 +15,8 @@ use crate::api::context::SearchHandlerState;
 
 /// Enriches project search results with metadata
 #[tracing::instrument(skip(ctx, user_id, results), err)]
-pub(in crate::api::search) async fn enrich_projects(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn enrich_projects<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     results: Vec<opensearch_client::search::model::SearchHit>,
 ) -> Result<Vec<ProjectSearchResponseItemWithMetadata>, SearchError> {

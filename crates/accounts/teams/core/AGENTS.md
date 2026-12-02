@@ -17,8 +17,8 @@ The `ports` feature enables `domain_notice` and `team_service`; models and
 repository/service traits remain available without defaults. Stripe-bearing
 types take the pure `StripeTypes` provider parameter. Only dev dependencies
 bind the exact SDK for existing pure tests through the private core-local
-`src/sdk_domain.rs` binding. The facade and adapters retain their shared
-public compatibility aliases; no provider call belongs here.
+`src/sdk_domain.rs` and `src/sdk_service.rs` bindings. The production
+bindings live in `teams_outbound::sdk`; no provider call belongs here.
 
 With `ports`, `team_service::TeamServiceBuilderTypes` names the concrete
 outputs of the four port-replacing builders through `WithContactsEnqueuer`,

@@ -15,6 +15,8 @@ mod sharing;
 mod storage;
 #[cfg(test)]
 mod test;
+#[cfg(any(test, feature = "test-utils"))]
+mod test_access;
 mod transfer;
 mod undo;
 mod views;

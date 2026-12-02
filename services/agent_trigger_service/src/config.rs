@@ -62,7 +62,7 @@ impl Config {
 
     /// Loads configuration from the process environment.
     pub fn from_env() -> anyhow::Result<Self> {
-        let enforcement = ai_usage::config::load_ai_usage_enforcement()
+        let enforcement = ai_usage::outbound::config::load_ai_usage_enforcement()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
         let mut config = macro_config::ConfigLoader::load::<Self>()
             .context("failed to load agent trigger service config")?;

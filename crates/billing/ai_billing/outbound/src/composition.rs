@@ -2,16 +2,16 @@
 //! Stripe: quota admission, the usage recorder that asks the
 //! authentication service to settle, and operator credit grants.
 
-use crate::domain::TeamSeats;
 use crate::{
-    AiAdmissionService, AiPricing, AiUsageBilling, AiUsageEnforcement, BillingAdmissionService,
-    domain::{BillingServiceImpl, ports::NoOpSettlementTrigger},
-    outbound::{
-        HttpPaymentGateway, HttpSettlementTrigger, NoOpPaymentGateway, PgBillingRepo,
-        PgUsageReader, RolesTeamsEntitlementSource, SettlingUsageRecorder,
-    },
+    HttpPaymentGateway, HttpSettlementTrigger, NoOpPaymentGateway, PgBillingRepo, PgUsageReader,
+    RolesTeamsEntitlementSource, SettlingUsageRecorder,
 };
-use ai_usage::UsageRecorder;
+use ai_billing_core::TeamSeats;
+use ai_billing_core::{
+    AiAdmissionService, AiPricing, AiUsageBilling, BillingAdmissionService, BillingServiceImpl,
+    ports::NoOpSettlementTrigger,
+};
+use ai_usage::{AiUsageEnforcement, UsageRecorder};
 use authentication_service_client::AuthServiceClient;
 use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
 use sqlx::PgPool;
@@ -92,7 +92,7 @@ fn pg_roles(pool: &PgPool) -> PgRoles {
     )
 }
 
-/// Postgres-backed [`crate::domain::EntitlementSource`]: plans from roles,
+/// Postgres-backed [`ai_billing_core::EntitlementSource`]: plans from roles,
 /// seats from the host's team-membership adapter.
 #[cfg(feature = "pg-admission")]
 pub type PgEntitlementSource<T> = RolesTeamsEntitlementSource<PgRoles, T>;
@@ -107,15 +107,15 @@ pub fn pg_entitlement_source<T: TeamSeats>(pool: PgPool, teams: T) -> PgEntitlem
 /// Postgres-backed [`CreditGrantService`] for operator tools.
 #[cfg(feature = "pg-admission")]
 pub type PgCreditGrantService<T> =
-    crate::domain::CreditGrantService<PgEntitlementSource<T>, crate::outbound::PgCreditGrantRepo>;
+    ai_billing_core::CreditGrantService<PgEntitlementSource<T>, crate::PgCreditGrantRepo>;
 
 /// Compose credit grants over one database pool. Needs no pricing or Stripe:
 /// the grant only books ledger credit, and the next settlement uses it.
 #[cfg(feature = "pg-admission")]
 pub fn pg_credit_grant_service<T: TeamSeats>(pool: PgPool, teams: T) -> PgCreditGrantService<T> {
-    crate::domain::CreditGrantService::new(
+    ai_billing_core::CreditGrantService::new(
         pg_entitlement_source(pool.clone(), teams),
-        crate::outbound::PgCreditGrantRepo::new(pool),
+        crate::PgCreditGrantRepo::new(pool),
     )
 }
 
@@ -231,5 +231,8 @@ where
             AiUsageBilling::Enabled,
         )),
     };
-    ai_usage::with_tracking(analytics, ai_usage::pg_tracking(pool))
+    ai_usage::with_tracking(
+        analytics,
+        ai_usage::outbound::composition::pg_tracking(pool),
+    )
 }

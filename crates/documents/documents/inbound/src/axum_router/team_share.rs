@@ -2,6 +2,7 @@
 
 use crate::axum_router::DocumentRejection;
 use axum::{Json, extract::State};
+use documents_core::adapters::DocumentAdapters;
 use entity_access::domain::ports::EntityAccessService;
 use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
 use macro_authorization::MacroAuthorizationService;
@@ -36,8 +37,9 @@ pub async fn get_team_share_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
 ) -> Result<Json<DocumentTeamShareResponse>, DocumentRejection<DocumentError>> {
     let result: Result<_, DocumentError> = async {
@@ -79,8 +81,9 @@ pub async fn set_team_share_handler<
     T: DocumentService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
     Json(request): Json<SetDocumentTeamShareRequest>,
 ) -> Result<Json<DocumentTeamShareResponse>, DocumentRejection<DocumentError>> {

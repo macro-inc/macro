@@ -14,6 +14,7 @@ outbound = ["ports"]
 ports = ["dep:entity_access_core", "dep:tracing"]
 view_rows = ["ports"]
 postgres = ["outbound"]
+test-utils = ["ports"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -43,29 +44,6 @@ utoipa = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
-macro_event_broker = { workspace = true, default-features = false }
-activity = { workspace = true, features = ["outbound"] }
-anyhow = { workspace = true }
-entity_access_db_utils = { workspace = true }
-entity_access_outbound = { workspace = true, default-features = true }
-macro_db_migrator = { workspace = true }
-share_permission_db_utils = { workspace = true }
-sqlx = { workspace = true }
-entity_access = { workspace = true }
 model_owner = { workspace = true }
-properties = { workspace = true, features = ["outbound"] }
+properties_core = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-
-# The private inverse-replay test compiles the canonical Outbound providers in
-# Core under test + postgres + gateway. Shear misses their cross-package
-# #[path] and include! references. Each dependency below is used by that test.
-[package.metadata.cargo-shear]
-ignored = [
-  "activity",
-  "anyhow",
-  "entity_access",
-  "entity_access_db_utils",
-  "entity_access_outbound",
-  "macro_event_broker",
-  "share_permission_db_utils",
-]

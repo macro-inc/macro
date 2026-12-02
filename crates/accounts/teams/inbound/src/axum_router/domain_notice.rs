@@ -15,7 +15,7 @@ use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use rootcause::Report;
 
-use crate::sdk_domain::domain_notice::{DomainNoticeError, DomainNoticeService};
+use teams_core::domain_notice::{DomainNoticeError, DomainNoticeService};
 
 /// Router state for the domain notice endpoint.
 pub struct DomainNoticeRouterState<D, Eas, Auth> {

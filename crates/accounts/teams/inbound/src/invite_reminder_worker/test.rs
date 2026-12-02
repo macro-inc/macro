@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use super::*;
-use crate::sdk_domain::{
+use teams_core::{
     model::TeamError,
     team_service::invite_reminders::{INVITE_REMINDER_BATCH, InviteReminderReport},
 };

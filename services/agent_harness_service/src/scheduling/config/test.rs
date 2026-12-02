@@ -87,7 +87,7 @@ fn ai_usage_enforcement_defaults_off_and_requires_a_boolean() {
 
 #[test]
 fn settlement_requests_require_billing_enabled() {
-    use ai_billing::composition::SettlementRoute;
+    use ai_billing::outbound::composition::SettlementRoute;
 
     // The key is always required; billing off sends no settlement requests.
     let config: Config = serde_json::from_value(config_values()).unwrap();

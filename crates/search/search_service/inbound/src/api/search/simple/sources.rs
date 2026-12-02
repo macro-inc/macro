@@ -6,6 +6,7 @@ use item_filters::{ChannelFilters, CrmCompanyFilters};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use opensearch_client::search::unified::UnifiedChatSearchArgs;
 use search_cursor_types::{SearchCursorOption, SearchMethodCursor};
+use search_service_core::adapters::SearchAdapters;
 use search_service_core::names::{CrmSearch, NameIndex, NameMatch};
 use search_service_core::unified_page::SourcePage;
 use shared_types::user::UserContext;
@@ -15,11 +16,13 @@ use crate::api::search::crm_company;
 use crate::api::search::simple::{SearchError, simple_channel, simple_chat};
 
 /// The service's name stores for chats and channels, in Postgres.
-pub(super) struct StoreNameSources<'a>(pub &'a SearchHandlerState);
+pub(super) struct StoreNameSources<'a, Adapters: SearchAdapters>(
+    pub &'a SearchHandlerState<Adapters>,
+);
 
 /// The caller's CRM companies, through CRM's own service.
-pub(super) struct RequestCrm<'a> {
-    pub ctx: &'a SearchHandlerState,
+pub(super) struct RequestCrm<'a, Adapters: SearchAdapters> {
+    pub ctx: &'a SearchHandlerState<Adapters>,
     pub user_context: &'a UserContext,
 }
 
@@ -32,7 +35,7 @@ fn page(
     SourcePage { hits, next }
 }
 
-impl NameIndex for StoreNameSources<'_> {
+impl<Adapters: SearchAdapters> NameIndex for StoreNameSources<'_, Adapters> {
     type Error = SearchError;
 
     async fn chat_names(
@@ -84,7 +87,7 @@ impl NameIndex for StoreNameSources<'_> {
     }
 }
 
-impl CrmSearch for RequestCrm<'_> {
+impl<Adapters: SearchAdapters> CrmSearch for RequestCrm<'_, Adapters> {
     type Access = CrmTeamReceipt<MemberTeamRole>;
     type Error = SearchError;
 
