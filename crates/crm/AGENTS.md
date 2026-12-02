@@ -64,12 +64,16 @@ tools/HTTP/GraphQL surfaces over them.
   never a lock cycle. Every outcome of that race is typed: an import that
   loses to the deletion (its team row, reservation foreign key or receipt
   gone, or a further address's team) is `ImportTeamChanged`; one that
-  commits first stands, and an imported deal reports its reserved row
-  without reading the pipeline back. A lock timeout or deadlock (55P03,
-  40P01) on the import statements wrapped for it (the member locks and
-  stamps, the deal's team, pipeline and receipt locks, and completion's
-  locks and update) is `Contended`; other import statements fail as
-  storage errors.
+  commits first stands. An imported deal reports its reserved row without
+  reading the pipeline back; an imported pipeline is read back, and a miss
+  there is `ImportTeamChanged` once its team is gone, else `NotFound` (or
+  `Unavailable` for the workflow's view, by the receipt). Contact
+  completion reads its receipt, and a contact update the contact, only
+  after the team row. A lock timeout or deadlock (55P03,
+  40P01) on the import statements wrapped for it (the member locks, the
+  company, contact and pipeline stamps, the deal's team, pipeline and
+  receipt locks, and completion's locks and update) is `Contended`; other
+  import statements, the deal's stamp among them, fail as storage errors.
   A made receipt is resolved as a
   replay before this call's input is validated; otherwise the request is
   reserved with a fresh UUIDv7 record id and the record's own transaction
