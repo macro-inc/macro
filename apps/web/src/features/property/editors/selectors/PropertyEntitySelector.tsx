@@ -43,6 +43,7 @@ import {
   Show,
 } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
+import { createTaskDependencyEditAccess } from '../../queries/task-dependency-edit-access';
 import {
   createEntityCreationOffer,
   EntityCreationRow,
@@ -272,6 +273,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   const emailSearchEnabled = () =>
     needsEmailSearch() && validateSearchServiceText(search().trim());
   const hasMore = () =>
+    (props.config.requireTaskEdit && eligibility?.hasMore()) ||
     quickAccess.hasMore() ||
     (contactSearchEnabled() && serverContacts.hasMore()) ||
     (companySearchEnabled() && serverCompanies.hasMore()) ||
@@ -279,12 +281,15 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       (emailsQuery.hasNextPage ||
         (emailSearchEnabled() && emailSearchQuery.hasNextPage)));
   const isLoadingMore = () =>
+    (props.config.requireTaskEdit && eligibility?.loadingMore()) ||
     quickAccess.isLoadingMore() ||
     (contactSearchEnabled() && serverContacts.isLoadingMore()) ||
     (companySearchEnabled() && serverCompanies.isLoadingMore()) ||
     (needsEmailSearch() &&
       (emailsQuery.isFetchingNextPage || emailSearchQuery.isFetchingNextPage));
   const paginationError = () => {
+    if (props.config.requireTaskEdit && eligibility?.error())
+      return eligibility?.error();
     const quickAccessError = quickAccess.error();
     if (quickAccessError) return quickAccessError;
     const contactError = contactSearchEnabled()
@@ -300,6 +305,10 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     return emailSearchEnabled() ? emailSearchQuery.error : undefined;
   };
   const loadNextPages = async () => {
+    if (props.config.requireTaskEdit && eligibility?.hasMore()) {
+      await eligibility?.loadMore();
+      return;
+    }
     const requests: Promise<unknown>[] = [];
     if (quickAccess.hasMore() && !quickAccess.isLoadingMore()) {
       requests.push(quickAccess.loadMore());
@@ -333,8 +342,9 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     await Promise.all(requests);
   };
 
-  const isLoadingEntities = createMemo(() => {
+  const isLoadingEntities = () => {
     if (props.config.users) return false;
+    if (props.config.requireTaskEdit && eligibility?.pending()) return true;
     if (needsEmailSearch()) {
       return (
         emailsQuery.isLoading ||
@@ -347,7 +357,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     return (
       isQuickAccessLoading() || contactSearchPending() || companySearchPending()
     );
-  });
+  };
 
   // An explicit user pool replaces Quick Access options.
   const scopedUserEntities = createMemo(() => {
@@ -566,42 +576,25 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     return preserveOrderedWindow(localResults, personal, (entity) => entity.id);
   });
 
-  // Sort entities with selected items first when not searching. Self is
-  // already pinned to the top within `filteredEntities`; this layers
-  // selected-first on top of that ordering.
-  // Inspect only the current picker window. The authorization source batches
-  // exact IDs and publishes only answers from the same account and generation.
-  createEffect(
-    on(
-      () => [
-        props.config.eligibility?.scope(),
-        filteredEntities()
-          .map((entity) => entity.id)
-          .join(','),
-      ],
-      () => {
-        const eligibility = props.config.eligibility;
-        if (eligibility) {
-          fireAndForget(
-            eligibility.check(filteredEntities().map((entity) => entity.id)),
-            'property-picker'
-          );
-        }
-      }
-    )
-  );
+  // Authorization follows the picker page, not every task in Quick Access.
+  const eligibility = props.config.requireTaskEdit
+    ? createTaskDependencyEditAccess(
+        () => filteredEntities().map((entity) => entity.id),
+        () => true
+      )
+    : undefined;
+
+  // Selected rows stay first without dropping retained, inaccessible references.
   const selectableEntities = createMemo(() =>
-    props.config.eligibility
+    props.config.requireTaskEdit
       ? filteredEntities().filter((entity) =>
-          props.config.eligibility?.isEligible(entity.id)
+          eligibility?.isEligible(entity.id)
         )
       : filteredEntities()
   );
   const selectablePool = createMemo(() =>
-    props.config.eligibility
-      ? entities().filter((entity) =>
-          props.config.eligibility?.isEligible(entity.id)
-        )
+    props.config.requireTaskEdit
+      ? entities().filter((entity) => eligibility?.isEligible(entity.id))
       : entities()
   );
   const sortedEntities = useSelectedFirst({
@@ -616,8 +609,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     const entityType = getEntityType(entity);
     if (
       !entityType ||
-      (props.config.eligibility &&
-        !props.config.eligibility.isEligible(entity.id))
+      (props.config.requireTaskEdit && !eligibility?.isEligible(entity.id))
     )
       return;
     const newSelected = new Set(props.selectedOptions());
@@ -737,6 +729,9 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   const retryPages = () =>
     fireAndForget(
       Promise.all([
+        props.config.requireTaskEdit && eligibility?.error()
+          ? eligibility?.retry()
+          : undefined,
         quickAccess.error() ? quickAccess.retry() : undefined,
         contactSearchEnabled() && serverContacts.error()
           ? serverContacts.retry()

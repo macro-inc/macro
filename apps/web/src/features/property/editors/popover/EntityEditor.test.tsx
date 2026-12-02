@@ -1,3 +1,4 @@
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import {
   cleanup,
@@ -7,6 +8,7 @@ import {
   waitFor,
 } from '@solidjs/testing-library';
 import { Dropdown } from '@ui';
+import { CombinedError, createClient, type Exchange } from '@urql/core';
 import {
   createRoot,
   createSignal,
@@ -23,6 +25,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { filter, fromPromise, mergeMap, pipe } from 'wonka';
 import { SYSTEM_PROPERTY_IDS } from '../../constants';
 import { PropertiesProvider } from '../../context/PropertiesContext';
 import {
@@ -41,11 +44,15 @@ const TEAM = ['macro|alice@example.com', 'macro|teammate@example.com'];
 const team = vi.hoisted(() => ({ members: [] as string[] | null }));
 const taskAccess = vi.hoisted(() => ({
   tasks: [] as { id: string; name: string }[],
+  client: undefined as ReturnType<typeof createClient> | undefined,
   query: vi.fn(),
   account: (): string => 'macro|alice@example.com',
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
-  getGraphqlSoupClient: () => ({ query: taskAccess.query }),
+  getGraphqlSoupClient: () => {
+    if (!taskAccess.client) throw new Error('Missing picker test client');
+    return taskAccess.client;
+  },
 }));
 
 // jsdom has no layout, so the virtualized list would render no rows.
@@ -312,6 +319,7 @@ function setup(
 beforeAll(() => {
   // A key press puts the list in keyboard mode, which scrolls its row into view.
   Element.prototype.scrollIntoView = vi.fn();
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 });
 
 beforeEach(() => {
@@ -319,6 +327,27 @@ beforeEach(() => {
   taskAccess.tasks = [];
   taskAccess.query.mockReset();
   taskAccess.account = () => 'macro|alice@example.com';
+  const exchange: Exchange = () => (operations) =>
+    pipe(
+      operations,
+      filter((operation) => operation.kind === 'query'),
+      mergeMap((operation) =>
+        fromPromise(
+          (async () => ({
+            ...(await taskAccess
+              .query(operation.query, operation.variables, operation.context)
+              .toPromise()),
+            operation,
+            stale: false,
+            hasNext: false,
+          }))()
+        )
+      )
+    );
+  taskAccess.client = createClient({
+    url: 'https://example.test/graphql',
+    exchanges: [exchange],
+  });
 });
 
 afterEach(() => {
@@ -996,7 +1025,9 @@ describe('task dependency eligibility', () => {
     }));
     setup({ entityType: 'TASK', blockId: 'task-self' }, blocking);
     await waitFor(() => expect(taskAccess.query).toHaveBeenCalledOnce());
-    setAccount('account-two');
+    await cacheSessionGeneration.transition(async () => {
+      setAccount('account-two');
+    });
     await waitFor(() => expect(taskAccess.query).toHaveBeenCalledTimes(2));
     answers[0]({
       data: {
@@ -1040,22 +1071,27 @@ describe('task dependency eligibility', () => {
 
   it('rejects the first account answer after an A to B to A switch', async () => {
     const [account, setAccount] = createSignal('account-one');
+    taskAccess.account = account;
     const answers: ((value: unknown) => void)[] = [];
     taskAccess.query.mockImplementation(() => ({
       toPromise: () => new Promise((resolve) => answers.push(resolve)),
     }));
     const state = createRoot((dispose) => ({
-      access: createTaskDependencyEditAccess(account),
+      access: createTaskDependencyEditAccess(
+        () => ['task-edit'],
+        () => true
+      ),
       dispose,
     }));
     try {
-      const first = state.access.check(['task-edit']);
       await waitFor(() => expect(taskAccess.query).toHaveBeenCalledOnce());
-      setAccount('account-two');
-      const second = state.access.check(['task-edit']);
+      await cacheSessionGeneration.transition(async () => {
+        setAccount('account-two');
+      });
       await waitFor(() => expect(taskAccess.query).toHaveBeenCalledTimes(2));
-      setAccount('account-one');
-      const third = state.access.check(['task-edit']);
+      await cacheSessionGeneration.transition(async () => {
+        setAccount('account-one');
+      });
       await waitFor(() => expect(taskAccess.query).toHaveBeenCalledTimes(3));
       const allowed = {
         data: {
@@ -1076,26 +1112,28 @@ describe('task dependency eligibility', () => {
         },
       };
       answers[0](allowed);
-      await first;
+      await Promise.resolve();
       expect(state.access.isEligible('task-edit')).toBe(false);
       answers[1](allowed);
-      await second;
+      await Promise.resolve();
       expect(state.access.isEligible('task-edit')).toBe(false);
       answers[2](allowed);
-      await third;
+      await waitFor(() =>
+        expect(state.access.isEligible('task-edit')).toBe(true)
+      );
       expect(state.access.isEligible('task-edit')).toBe(true);
     } finally {
       state.dispose();
     }
   });
 
-  it('retries one transient eligibility failure without changing the picker window', async () => {
+  it('uses the normal Retry action after an eligibility failure', async () => {
     taskAccess.tasks = [{ id: 'task-edit', name: 'Editable' }];
     taskAccess.query
       .mockReturnValueOnce({
-        toPromise: async () => {
-          throw new Error('offline');
-        },
+        toPromise: async () => ({
+          error: new CombinedError({ networkError: new Error('offline') }),
+        }),
       })
       .mockReturnValue({
         toPromise: async () => ({
@@ -1118,11 +1156,70 @@ describe('task dependency eligibility', () => {
         }),
       });
     setup({ entityType: 'TASK', blockId: 'task-self' }, blocking);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Retry options' })
+    );
     expect(await screen.findByText('Editable')).toBeTruthy();
     expect(taskAccess.query).toHaveBeenCalledTimes(2);
   });
 
-  it('serializes bounded exact-ID batches and discards a previous generation', async () => {
+  it.each([500, 1000])(
+    'reads one 50-task picker page from %i cached tasks',
+    async (count) => {
+      const tasks = Array.from(
+        { length: count },
+        (_, index) => `task-${index}`
+      );
+      const [ids, setIds] = createSignal(tasks);
+      taskAccess.query.mockImplementation(() => {
+        const offset = (taskAccess.query.mock.calls.length - 1) * 50;
+        return {
+          toPromise: async () => ({
+            data: {
+              user: {
+                id: 'viewer',
+                soup: {
+                  items: tasks.slice(offset, offset + 50).map((id, index) => ({
+                    __typename: 'GraphqlSoupDocument',
+                    id,
+                    viewerPermission: {
+                      __typename: 'GraphqlAccessLevelPermission',
+                      accessLevel: index === 0 ? 'VIEW' : 'EDIT',
+                    },
+                  })),
+                },
+              },
+            },
+          }),
+        };
+      });
+      const state = createRoot((dispose) => ({
+        access: createTaskDependencyEditAccess(ids, () => true),
+        dispose,
+      }));
+      try {
+        await waitFor(() =>
+          expect(state.access.isEligible('task-49')).toBe(true)
+        );
+        expect(state.access.isEligible('task-0')).toBe(false);
+        expect(state.access.isEligible('task-50')).toBe(false);
+        expect(taskAccess.query).toHaveBeenCalledOnce();
+        expect(taskAccess.query.mock.calls[0][1].input.initial.limit).toBe(50);
+        setIds([...tasks]);
+        expect(taskAccess.query).toHaveBeenCalledOnce();
+        await state.access.loadMore();
+        expect(taskAccess.query).toHaveBeenCalledTimes(2);
+        expect(taskAccess.query.mock.calls[1][1].input.initial.limit).toBe(50);
+        expect(state.access.isEligible('task-99')).toBe(true);
+        expect(state.access.isEligible('task-49')).toBe(true);
+        expect(state.access.isEligible('task-100')).toBe(false);
+      } finally {
+        state.dispose();
+      }
+    }
+  );
+
+  it('reads the current page once and discards a previous generation', async () => {
     const { cacheSessionGeneration } = await import(
       '@graphql-cache/session-generation'
     );
@@ -1140,9 +1237,9 @@ describe('task dependency eligibility', () => {
     setup({ entityType: 'TASK', blockId: 'task-self' }, blocking);
     await waitFor(() => expect(taskAccess.query).toHaveBeenCalledOnce());
     answers[0]({ data: { user: { soup: { items: [] } } } });
-    await waitFor(() => expect(taskAccess.query).toHaveBeenCalledTimes(2));
+    expect(taskAccess.query).toHaveBeenCalledOnce();
     for (const [, variables] of taskAccess.query.mock.calls) {
-      expect(variables.input.initial.limit).toBeLessThanOrEqual(32);
+      expect(variables.input.initial.limit).toBe(40);
       expect(variables.input.initial.limit).toBeGreaterThan(0);
     }
     await cacheSessionGeneration.transition(async () => {});

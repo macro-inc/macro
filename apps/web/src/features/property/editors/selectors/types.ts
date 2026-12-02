@@ -49,12 +49,8 @@ export type EntitySelectorConfig = {
   emptyMessage?: string;
   specificEntityType?: EntityType | EntityType[] | null;
   selfFilter?: { entityType: EntityType; blockId?: string };
-  /** Optional account-scoped authorization for task rows; unknown rows stay hidden. */
-  eligibility?: {
-    scope: Accessor<string>;
-    check: (ids: readonly string[]) => Promise<void>;
-    isEligible: (id: string) => boolean;
-  };
+  /** Blocking can select only dependents with fresh Edit or Owner permission. */
+  requireTaskEdit?: boolean;
   /** Entities already linked to the destination are not selectable again. */
   excludedIds?: Accessor<ReadonlySet<string>>;
   /** Explicit pool for USER pickers (e.g. company owner → team members);

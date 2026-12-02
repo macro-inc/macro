@@ -1,140 +1,77 @@
-import { catchToResult } from '@core/util/result';
-import { cacheSessionGeneration } from '@graphql-cache/session-generation';
-import { Telemetry } from '@macro-inc/observability';
+import { createUrqlInfiniteQuery } from '@app/lib/urql-solid/create-urql-infinite-query';
+import { usePending } from '@app/observability/flow';
 import { buildGraphqlEntitiesSoupInput } from '@queries/soup/graphql/entity-input';
-import { TaskDependencyAccessDocument } from '@service-storage/graphql/generated/graphql';
+import {
+  TaskDependencyAccessDocument,
+  type TaskDependencyAccessQuery,
+  type TaskDependencyAccessQueryVariables,
+} from '@service-storage/graphql/generated/graphql';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
-import { type Accessor, createMemo, createSignal, onCleanup } from 'solid-js';
+import { type Accessor, createMemo } from 'solid-js';
+import { NIL } from 'uuid';
 
-const ACCESS_BATCH_SIZE = 32;
+const PAGE_SIZE = 50;
 
-/** Reads only displayed task IDs; absence and failures never grant access. */
+/** One permission-bearing read per picker page; the query owns cancellation and retries. */
 export function createTaskDependencyEditAccess(
-  account: Accessor<string | undefined>
+  taskIds: Accessor<readonly string[]>,
+  enabled: Accessor<boolean>
 ) {
-  const [baseline, setBaseline] = createSignal(0);
-  const stopBaseline = cacheSessionGeneration.onBaseline(() =>
-    setBaseline((value) => value + 1)
-  );
-  let revision = 0;
-  const scope = createMemo(() => {
-    baseline();
-    revision += 1;
-    return JSON.stringify([
-      account(),
-      cacheSessionGeneration.state().epoch,
-      revision,
-    ]);
-  });
-  const [answer, setAnswer] = createSignal({
-    scope: '',
-    permissions: {} as Record<string, boolean>,
-  });
-  let pendingScope = '';
-  let pending = new Set<string>();
-  let disposed = false;
-  let queue = { scope: '', tail: Promise.resolve() };
-  onCleanup(() => {
-    disposed = true;
-    stopBaseline();
-  });
-
-  const isEditable = (id: string) =>
-    answer().scope === scope() && answer().permissions[id] === true;
-
-  const check = async (ids: readonly string[]) => {
-    const requestedScope = scope();
-    const generation = cacheSessionGeneration.capture();
-    const isCurrent = () =>
-      !disposed &&
-      scope() === requestedScope &&
-      cacheSessionGeneration.isCurrent(generation);
-    if (!account() || !cacheSessionGeneration.isCurrent(generation)) return;
-    if (pendingScope !== requestedScope) {
-      pendingScope = requestedScope;
-      pending = new Set<string>();
-    }
-    const known = answer().scope === requestedScope ? answer().permissions : {};
-    const missing = [...new Set(ids)].filter(
-      (id) => !Object.hasOwn(known, id) && !pending.has(id)
-    );
-    for (const id of missing) pending.add(id);
-
-    if (missing.length === 0) return;
-    if (queue.scope !== requestedScope) {
-      queue = { scope: requestedScope, tail: Promise.resolve() };
-    }
-    const previous = queue.tail;
-    let finish: () => void = () => {};
-    queue.tail = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    const trace = Telemetry.captureContext();
-
-    // Serialize overlapping windows in this picker and account snapshot.
-    // A new account gets a separate queue instead of waiting for stale reads.
-    try {
-      await previous;
-      for (
-        let offset = 0;
-        offset < missing.length;
-        offset += ACCESS_BATCH_SIZE
-      ) {
-        if (!isCurrent()) return;
-        const batch = missing.slice(offset, offset + ACCESS_BATCH_SIZE);
+  const ids = createMemo(() => [...new Set(taskIds())]);
+  const query = createUrqlInfiniteQuery<
+    TaskDependencyAccessQuery,
+    TaskDependencyAccessQueryVariables,
+    number
+  >(() => {
+    const tasks = ids();
+    return {
+      query: TaskDependencyAccessDocument,
+      client: getGraphqlSoupClient(),
+      enabled: enabled() && tasks.length > 0,
+      initialPageParam: 0,
+      variables: (offset) => {
+        const page = tasks.slice(offset, offset + PAGE_SIZE);
+        // A paused empty query still needs a valid, nonmatching identity.
         const input = buildGraphqlEntitiesSoupInput(
-          batch.map((entityId) => ({ entityType: 'DOCUMENT', entityId }))
+          (page.length ? page : [NIL]).map((entityId) => ({
+            entityType: 'DOCUMENT',
+            entityId,
+          }))
         );
-        if (!input) continue;
-        // Retry once so a transient read failure does not leave editable choices hidden.
-        for (let attempt = 0; attempt < 2; attempt += 1) {
-          if (!isCurrent()) return;
-          const result = await catchToResult(() =>
-            trace.run(() =>
-              getGraphqlSoupClient()
-                .query(
-                  TaskDependencyAccessDocument,
-                  { input },
-                  { requestPolicy: 'network-only' }
-                )
-                .toPromise()
-            )
-          );
-          if (!isCurrent()) return;
-          if (result.isErr() || result.value.error || !result.value.data?.user)
-            continue;
-
-          const permissions: Record<string, boolean> = {};
-          for (const id of batch) permissions[id] = false;
-          for (const item of result.value.data.user.soup.items) {
-            if (
-              item.__typename !== 'GraphqlSoupDocument' ||
-              !Object.hasOwn(permissions, item.id)
-            )
-              continue;
-            permissions[item.id] =
-              item.viewerPermission?.__typename ===
-                'GraphqlAccessLevelPermission' &&
-              (item.viewerPermission.accessLevel === 'EDIT' ||
-                item.viewerPermission.accessLevel === 'OWNER');
-          }
-          setAnswer((answer) => ({
-            scope: requestedScope,
-            permissions: {
-              ...(answer.scope === requestedScope ? answer.permissions : {}),
-              ...permissions,
-            },
-          }));
-          break;
-        }
-      }
-    } finally {
-      if (pendingScope === requestedScope) {
-        for (const id of missing) pending.delete(id);
-      }
-      finish();
-    }
+        if (!input) throw new Error('Missing task picker page input');
+        return { input };
+      },
+      getNextPageParam: (_page, _pages, offset) =>
+        offset + PAGE_SIZE < tasks.length ? offset + PAGE_SIZE : undefined,
+      requestPolicy: 'network-only',
+      keepPreviousData: false,
+    };
+  });
+  usePending('tasks.dependencies.picker', () => enabled() && query.isLoading);
+  const editable = createMemo(
+    () =>
+      new Set(
+        (query.data?.pages ?? []).flatMap((page) =>
+          page.user.soup.items.flatMap((item) =>
+            item.__typename === 'GraphqlSoupDocument' &&
+            item.viewerPermission?.__typename ===
+              'GraphqlAccessLevelPermission' &&
+            (item.viewerPermission.accessLevel === 'EDIT' ||
+              item.viewerPermission.accessLevel === 'OWNER')
+              ? [item.id]
+              : []
+          )
+        )
+      )
+  );
+  return {
+    isEligible: (id: string) => editable().has(id),
+    pending: () => query.isLoading,
+    hasMore: () => query.hasNextPage,
+    loadingMore: () => query.isFetchingNextPage,
+    loadMore: () => query.fetchNextPage(),
+    error: () => query.error,
+    retry: () =>
+      query.isFetchNextPageError ? query.fetchNextPage() : query.refetch(),
   };
-
-  return { scope, check, isEligible: isEditable };
 }

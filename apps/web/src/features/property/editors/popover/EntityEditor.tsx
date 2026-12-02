@@ -25,7 +25,6 @@ import {
 } from 'solid-js';
 import { useProperty } from '../../core/context';
 import { useAgentAssignees } from '../../queries/agent-assignees';
-import { createTaskDependencyEditAccess } from '../../queries/task-dependency-edit-access';
 import type { EntityProperty, PropertyApiValues } from '../../types';
 import { isEntityProperty } from '../../utils';
 import { useQuickAccessEntities } from '../selectors/entityUtils';
@@ -157,10 +156,6 @@ function EntityEditorSelector(
   const agents = useAgentAssignees(() => isAssignees);
   const team = useTeamMembers(() => isCompanyOwner || isAssignees);
   const viewerId = useUserId();
-  const eligibility =
-    property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.BLOCKING
-      ? createTaskDependencyEditAccess(viewerId)
-      : undefined;
   const { items: people } = useQuickAccessEntities(() => 'USER');
   const users = createMemo(() => {
     if (!isAssignees) return team.users();
@@ -224,7 +219,8 @@ function EntityEditorSelector(
             specificEntityType:
               props.entityPicker?.entityTypes ?? property.specificEntityType,
             selfFilter: props.selfFilter,
-            eligibility,
+            requireTaskEdit:
+              property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.BLOCKING,
             users: isCompanyOwner || isAssignees ? users : undefined,
             fillHeight: props.fillHeight,
             creation,
