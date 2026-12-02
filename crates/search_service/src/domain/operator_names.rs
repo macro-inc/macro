@@ -1,8 +1,9 @@
 //! Resolves the names typed into search operators to what the caller can
 //! search: `tag:` to their tag options, `inbox:` to the inboxes they read,
 //! `in:#` to the channels they are in, and a person's name after `from:`,
-//! `assignee:` or `author:` to the people it names in their directory. Each
-//! read runs only when a search typed a name it resolves.
+//! `assignee:` or `author:` to the people it names in their directory, and
+//! `me` as an event's organizer to the addresses of the caller's own inboxes.
+//! Each read runs only when a search typed a name it resolves.
 
 use std::future::Future;
 
@@ -47,6 +48,8 @@ pub trait SearchPeopleNames: Send + Sync + 'static {
 pub(crate) struct InboxAddress {
     pub link_id: Uuid,
     pub address: String,
+    /// The caller's own inbox, not one delegated to them.
+    pub own: bool,
 }
 
 /// The reads behind [`OperatorNamesService`].
@@ -89,6 +92,9 @@ pub(crate) struct TypedNames {
     pub inboxes: Vec<String>,
     pub channels: Vec<String>,
     pub people: Vec<String>,
+    /// `me` named an event's organizer, who organizes from one of the
+    /// caller's own inboxes.
+    pub own_addresses: bool,
 }
 
 impl TypedNames {
@@ -97,6 +103,7 @@ impl TypedNames {
             && self.inboxes.is_empty()
             && self.channels.is_empty()
             && self.people.is_empty()
+            && !self.own_addresses
     }
 }
 
@@ -108,6 +115,7 @@ pub(crate) struct NamedIds {
     inboxes: Vec<(String, Vec<Uuid>)>,
     channels: Vec<(String, Vec<Uuid>)>,
     people: Vec<(String, Vec<String>)>,
+    own_addresses: Vec<String>,
 }
 
 fn ids_named<'a, T>(named: &'a [(String, Vec<T>)], name: &str) -> &'a [T] {
@@ -138,6 +146,12 @@ impl NamedIds {
     pub(crate) fn people(&self, name: &str) -> &[String] {
         ids_named(&self.people, name)
     }
+
+    /// The lowercased addresses of the caller's own inboxes, when the search
+    /// asked for them.
+    pub(crate) fn own_addresses(&self) -> &[String] {
+        &self.own_addresses
+    }
 }
 
 #[cfg(test)]
@@ -153,12 +167,21 @@ impl NamedIds {
             inboxes,
             channels,
             people: Vec::new(),
+            own_addresses: Vec::new(),
         }
     }
 
     /// These names with `people` resolved too, lowercased.
     pub(crate) fn with_people(self, people: Vec<(String, Vec<String>)>) -> Self {
         Self { people, ..self }
+    }
+
+    /// These names with the caller's own inbox addresses, lowercased.
+    pub(crate) fn with_own_addresses(self, own_addresses: Vec<String>) -> Self {
+        Self {
+            own_addresses,
+            ..self
+        }
     }
 }
 
@@ -199,6 +222,7 @@ impl<S: OperatorNameSource> OperatorNamesService<S> {
             search.inbox_names = names.inboxes.len(),
             search.channel_names = names.channels.len(),
             search.people_names = names.people.len(),
+            search.own_addresses = names.own_addresses,
             search.people_names_failed = tracing::field::Empty,
         ),
         err
@@ -232,24 +256,34 @@ impl<S: OperatorNameSource> OperatorNamesService<S> {
                     .collect(),
             )
         };
+        // `inbox:` and an organizer `me` read the caller's inboxes once.
         let inboxes = async {
-            if inbox_names.is_empty() {
-                return Ok(Vec::new());
+            if inbox_names.is_empty() && !names.own_addresses {
+                return Ok((Vec::new(), Vec::new()));
             }
             let inboxes = self.0.inboxes(user).await?;
-            Ok::<_, Report>(
-                inbox_names
+            let named = inbox_names
+                .iter()
+                .map(|address| {
+                    let ids = inboxes
+                        .iter()
+                        .filter(|inbox| inbox.address.to_lowercase() == *address)
+                        .map(|inbox| inbox.link_id)
+                        .collect();
+                    (address.clone(), ids)
+                })
+                .collect();
+            let own_addresses = if names.own_addresses {
+                let own: Vec<String> = inboxes
                     .iter()
-                    .map(|address| {
-                        let ids = inboxes
-                            .iter()
-                            .filter(|inbox| inbox.address.to_lowercase() == *address)
-                            .map(|inbox| inbox.link_id)
-                            .collect();
-                        (address.clone(), ids)
-                    })
-                    .collect(),
-            )
+                    .filter(|inbox| inbox.own)
+                    .map(|inbox| inbox.address.to_lowercase())
+                    .collect();
+                distinct(&own)
+            } else {
+                Vec::new()
+            };
+            Ok::<_, Report>((named, own_addresses))
         };
         let channels = async {
             let mut named = Vec::with_capacity(channel_names.len());
@@ -288,12 +322,14 @@ impl<S: OperatorNameSource> OperatorNamesService<S> {
             Ok::<_, Report>(named)
         };
 
-        let (tags, inboxes, channels, people) = tokio::try_join!(tags, inboxes, channels, people)?;
+        let (tags, (inboxes, own_addresses), channels, people) =
+            tokio::try_join!(tags, inboxes, channels, people)?;
         Ok(NamedIds {
             tags,
             inboxes,
             channels,
             people,
+            own_addresses,
         })
     }
 }

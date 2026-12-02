@@ -96,6 +96,7 @@ async fn names_resolve_ignoring_case() {
         inboxes: vec![InboxAddress {
             link_id: Uuid::from_u128(10),
             address: "Ana@Example.com".to_string(),
+            own: false,
         }],
         channels: vec![("Launch".to_string(), Uuid::from_u128(20))],
         ..FakeNames::default()
@@ -219,4 +220,56 @@ async fn a_name_whose_read_fails_names_nobody_and_the_rest_still_resolve() {
 
     assert!(named.people("unreadable").is_empty());
     assert_eq!(named.people("ana"), ["macro|ana@example.com"]);
+}
+
+#[tokio::test]
+async fn an_organizer_me_is_every_address_of_the_callers_own_inboxes() {
+    let inbox = |id, address: &str, own| InboxAddress {
+        link_id: Uuid::from_u128(id),
+        address: address.to_string(),
+        own,
+    };
+    let service = OperatorNamesService(FakeNames {
+        inboxes: vec![
+            inbox(1, "Viewer@Example.com", true),
+            inbox(2, "viewer@outlook.example", true),
+            inbox(3, "boss@example.com", false),
+        ],
+        ..FakeNames::default()
+    });
+    let names = TypedNames {
+        own_addresses: true,
+        ..TypedNames::default()
+    };
+    assert!(!names.is_empty());
+
+    let named = service.resolve(&viewer(), &names).await.unwrap();
+
+    assert_eq!(
+        named.own_addresses(),
+        ["viewer@example.com", "viewer@outlook.example"],
+        "a delegated inbox is someone else's"
+    );
+    assert_eq!(service.0.reads(), ["inboxes"]);
+}
+
+#[tokio::test]
+async fn own_addresses_are_read_only_when_the_search_asks_for_them() {
+    let service = OperatorNamesService(FakeNames {
+        inboxes: vec![InboxAddress {
+            link_id: Uuid::from_u128(1),
+            address: "viewer@example.com".to_string(),
+            own: true,
+        }],
+        ..FakeNames::default()
+    });
+    let names = TypedNames {
+        inboxes: vec!["viewer@example.com".to_string()],
+        ..TypedNames::default()
+    };
+
+    let named = service.resolve(&viewer(), &names).await.unwrap();
+
+    assert!(named.own_addresses().is_empty());
+    assert_eq!(named.inbox("viewer@example.com"), [Uuid::from_u128(1)]);
 }

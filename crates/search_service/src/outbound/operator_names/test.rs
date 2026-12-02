@@ -141,6 +141,7 @@ async fn names_resolve_to_the_viewers_own_tags_and_inboxes(pool: PgPool) {
         ],
         channels: Vec::new(),
         people: Vec::new(),
+        own_addresses: true,
     };
 
     let named = service.resolve(&viewer(), &names).await.unwrap();
@@ -157,6 +158,11 @@ async fn names_resolve_to_the_viewers_own_tags_and_inboxes(pool: PgPool) {
     assert!(
         named.inbox("ana@example.com").is_empty(),
         "an inbox the viewer doesn't read"
+    );
+    assert_eq!(
+        named.own_addresses(),
+        ["viewer@example.com".to_string()],
+        "the viewer's own inbox, by its address in lower case"
     );
 }
 
