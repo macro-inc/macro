@@ -132,9 +132,9 @@ personal subscribers and team owners/admins. Allocation and access policy live i
 recurring prices, quantities, upcoming invoice amounts and owning-domain facts.
 Computer billing facts retain canonical `ComputerId` and `ComputerName` until
 the response renderer emits their UUID and string wire values.
-Match provider items to recorded computer IDs or price IDs and label them from
-the stored catalog entry and resources. Never infer an existing computer size
-from the current price table.
+Match provider items to recorded computer IDs or price IDs and label them with
+the stored computer name. Never infer an existing computer's resources from
+the current price table.
 Every member seat is a human seat row. Comped computers appear as
 zero rows, and unmatched or ambiguous provider quantities remain `other` rather
 than invented per-account charges. Unsupported interval/price shapes have no
