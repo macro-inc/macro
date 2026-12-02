@@ -100,7 +100,7 @@ Keep the drop primitive's readiness hook inside the existing `MarkdownShell.onCo
 From `apps/web`:
 
 - `bun run test --project app src/features/agents-view`
-- New-conversation composer in a browser, backend-free (real `NewChatPage` and @ menu, mocked catalogs): `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/path/to/chrome bunx playwright test --config src/features/agents-view/browser-test/playwright.config.ts`. Mention chips render empty there; the started-prompt log shows the mention markup.
+- New-conversation composer in a browser, backend-free (real `NewChatPage` and @ menu, mocked catalogs): `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/path/to/chrome bunx playwright test --config src/features/agents-view/browser-test/playwright.config.ts`. Mention chips render empty there; the started-prompt log shows the mention markup. `thinking-card.html` mounts `UnifiedModelSelector` with empty vs advertised effort.
 - `bun run test --project app src/lib/i18n`
 - `bun run type-check`
 
