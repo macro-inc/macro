@@ -1,0 +1,747 @@
+packages/agent-language/test/corpus/accept/top-level-return.js
+  s_2cfcb1a95fcc4e::t_af7360b152a289 3-6
+  s_2cc1efcb175ac5::t_49aece5e6639da 1-2
+packages/agent-language/test/corpus/accept/literals.js
+  s_2cfcb1a95fcc4e::t_af7360b152a289 7
+  s_2cc1efcb175ac5::t_d059f89ee4475f 1-6
+packages/agent-language/test/corpus/accept/throw.js
+  s_2cfcb1a95fcc4e::t_af7360b152a289 9-12
+  s_2cc1efcb175ac5::t_952f216158c420 1-8
+packages/agent-language/test/corpus/analyze/refuse-handle-compared.js
+  s_2cfcb1a95fcc4e::t_af7360b152a289 2
+  s_2cc1efcb175ac5::t_0394f00889178d 1
+packages/agent-language/test/corpus/README.md
+  s_2cfcb1a95fcc4e::t_9b244167575882 1-37
+packages/agent-language/test/corpus/reject/f2-name-compared.js
+  s_2cfcb1a95fcc4e::t_af7360b152a289 3
+  s_2cc1efcb175ac5::t_97f12887e37351 1-2
+packages/agent-language/test/corpus/accept/for-of-break-continue.js
+  s_2cfcb1a95fcc4e::t_af7360b152a289 5-20
+  s_2cc1efcb175ac5::t_78cf80ece37681 1-4
+packages/agent-language/test/corpus/accept/array-data-methods.js
+  s_2cfcb1a95fcc4e::t_af7360b152a289 4-25
+  s_2cc1efcb175ac5::t_5f564f71394e64 1-3
+packages/agent-language/test/corpus/AMBIGUITIES.md
+  s_2cfcb1a95fcc4e::t_01ccf9a2650a5c 1-206
+packages/agent-language/test/corpus/accept/operators.js
+  s_2cfcb1a95fcc4e::t_af7360b152a289 5-12
+  s_2cc1efcb175ac5::t_f4129a7f6ea571 1-4
+packages/agent-language/test/corpus/accept/asi-and-comments.js
+  s_2cc1efcb175ac5::t_319da7e2136c3d 1-6
+packages/agent-language/test/corpus/accept/async-arrow-in-map.js
+  s_2cc1efcb175ac5::t_09b5ecde3f513a 1-9
+packages/agent-language/test/corpus/accept/await-in-parens-chain.js
+  s_2cc1efcb175ac5::t_6b7b31d3a29777 1-2
+packages/agent-language/test/corpus/accept/blocks-and-sibling-scopes.js
+  s_2cc1efcb175ac5::t_f4eb7991a71f08 1-16
+packages/agent-language/test/corpus/accept/builtins.js
+  s_2cc1efcb175ac5::t_8ad27792beaf8b 1-26
+packages/agent-language/test/corpus/accept/computed-access-on-data.js
+  s_2cc1efcb175ac5::t_96c6e988acb55d 1-7
+packages/agent-language/test/corpus/accept/destructuring-patterns.js
+  s_2cc1efcb175ac5::t_6c420ac8221067 1-13
+packages/agent-language/test/corpus/accept/empty-program.js
+  s_2cc1efcb175ac5::t_705465915b0c98 1
+packages/agent-language/test/corpus/accept/fan-out-ids.js
+  s_2cc1efcb175ac5::t_6dd17dedd1d3b5 1-4
+packages/agent-language/test/corpus/accept/handle-props-and-selectors.js
+  s_2cc1efcb175ac5::t_62ee296c396f25 1-6
+packages/agent-language/test/corpus/accept/handles-in-sdk-arguments.js
+  s_2cc1efcb175ac5::t_b295b245dbb769 1-7
+packages/agent-language/test/corpus/accept/handles-map-promise-all.js
+  s_2cc1efcb175ac5::t_e245d404ae0b89 1-5
+packages/agent-language/test/corpus/accept/if-else-chain.js
+  s_2cc1efcb175ac5::t_073f8b58227456 1-14
+packages/agent-language/test/corpus/accept/let-assignment-operators.js
+  s_2cc1efcb175ac5::t_0787f42fdc2f16 1-18
+packages/agent-language/test/corpus/accept/named-function-alias.js
+  s_2cc1efcb175ac5::t_d71d1cb5c2694d 1-9
+packages/agent-language/test/corpus/accept/named-functions.js
+  s_2cc1efcb175ac5::t_72d7c5722a9072 1-13
+packages/agent-language/test/corpus/accept/object-and-array-literals.js
+  s_2cc1efcb175ac5::t_43332117821b85 1-7
+packages/agent-language/test/corpus/accept/optional-chaining-on-data.js
+  s_2cc1efcb175ac5::t_dc78ea7207ffb2 1-9
+packages/agent-language/test/corpus/accept/parenthesized-callee.js
+  s_2cc1efcb175ac5::t_d26e59d26727ac 1-5
+packages/agent-language/test/corpus/accept/sdk-chain.js
+  s_2cc1efcb175ac5::t_a0bb32088c39e0 1-3
+packages/agent-language/test/corpus/accept/string-data-methods.js
+  s_2cc1efcb175ac5::t_75c04c3a3b687c 1-25
+packages/agent-language/test/corpus/accept/templates.js
+  s_2cc1efcb175ac5::t_434827de91d279 1-9
+packages/agent-language/test/corpus/accept/try-catch.js
+  s_2cc1efcb175ac5::t_0ef6b4c3c65527 1-13
+packages/agent-language/test/corpus/accept/unicode-identifiers.js
+  s_2cc1efcb175ac5::t_544cc99c164737 1-6
+packages/agent-language/test/corpus/analyze/array-join-is-not-channel-join.js
+  s_2cc1efcb175ac5::t_36bea56bb03954 1-4
+packages/agent-language/test/corpus/analyze/calls-in-every-branch.js
+  s_2cc1efcb175ac5::t_efb3d7a15bcf02 1-20
+packages/agent-language/test/corpus/analyze/catch-binding-is-data.js
+  s_2cc1efcb175ac5::t_08eafa9e6a03d3 1-7
+packages/agent-language/test/corpus/analyze/channel-join.js
+  s_2cc1efcb175ac5::t_9957e5d1ad2cfa 1-2
+packages/agent-language/test/corpus/analyze/code-in-comments-and-strings.js
+  s_2cc1efcb175ac5::t_91513dc68c4100 1-7
+packages/agent-language/test/corpus/analyze/computed-access-on-data-is-fine.js
+  s_2cc1efcb175ac5::t_67986af6146ee7 1-6
+packages/agent-language/test/corpus/analyze/deep-handle-chain.js
+  s_2cc1efcb175ac5::t_eece40dd92246c 1-2
+packages/agent-language/test/corpus/analyze/dm-on-namespace-and-user.js
+  s_2cc1efcb175ac5::t_e3fba884734522 1-3
+packages/agent-language/test/corpus/analyze/function-called-only-in-dead-branch.js
+  s_2cc1efcb175ac5::t_437df81c9ba78d 1-6
+packages/agent-language/test/corpus/analyze/function-handle-param-returns-data.js
+  s_2cc1efcb175ac5::t_dd0475e7b1fdb2 1-6
+packages/agent-language/test/corpus/analyze/function-param-and-root-calls.js
+  s_2cc1efcb175ac5::t_3cb911ffdc141e 1-6
+packages/agent-language/test/corpus/analyze/function-resolved-through-caller.js
+  s_2cc1efcb175ac5::t_4647ff7c4aa1f3 1-9
+packages/agent-language/test/corpus/analyze/function-returns-promise-of-handle.js
+  s_2cc1efcb175ac5::t_8b441d662a6cdb 1-3
+packages/agent-language/test/corpus/analyze/function-two-types-through-two-levels.js
+  s_2cc1efcb175ac5::t_74515ebf2a5031 1-9
+packages/agent-language/test/corpus/analyze/handles-inside-sdk-arguments.js
+  s_2cc1efcb175ac5::t_005e67da4aed6c 1-7
+packages/agent-language/test/corpus/analyze/handles-length-and-block-map.js
+  s_2cc1efcb175ac5::t_b3bd89370d7cce 1-9
+packages/agent-language/test/corpus/analyze/inherited-methods-report-declaring-type.js
+  s_2cc1efcb175ac5::t_3b00da4ea308a6 1-4
+packages/agent-language/test/corpus/analyze/inherited-sync-method-and-prop.js
+  s_2cc1efcb175ac5::t_d66073fec92ae7 1-4
+packages/agent-language/test/corpus/analyze/map-arrow-passes-handle-to-function.js
+  s_2cc1efcb175ac5::t_dfa566f0a2e7fd 1-5
+packages/agent-language/test/corpus/analyze/message-flow.js
+  s_2cc1efcb175ac5::t_53b35a71761bc9 1-3
+packages/agent-language/test/corpus/analyze/mixed-passed-back-to-sdk.js
+  s_2cc1efcb175ac5::t_cf13fcfa29ab44 1-6
+packages/agent-language/test/corpus/analyze/parenthesized-callee.js
+  s_2cc1efcb175ac5::t_4727ecf8505fbc 1-5
+packages/agent-language/test/corpus/analyze/promise-all-handles-then-map.js
+  s_2cc1efcb175ac5::t_5a20fceea82294 1-6
+packages/agent-language/test/corpus/analyze/promise-all-over-ids-gives-handles.js
+  s_2cc1efcb175ac5::t_6dff224c92beba 1-5
+packages/agent-language/test/corpus/analyze/promise-all-tuple-of-data.js
+  s_2cc1efcb175ac5::t_1e61671f3407d8 1-7
+packages/agent-language/test/corpus/analyze/refuse-array-method-name-on-handle.js
+  s_2cc1efcb175ac5::t_48975cc9e118ca 1-2
+packages/agent-language/test/corpus/analyze/refuse-arrow-inside-sdk-arg.js
+  s_2cc1efcb175ac5::t_66fc82ff6ea606 1-2
+packages/agent-language/test/corpus/analyze/refuse-arrow-to-sdk.js
+  s_2cc1efcb175ac5::t_32333e9cc87508 1-2
+packages/agent-language/test/corpus/analyze/refuse-arrow-to-user-function.js
+  s_2cc1efcb175ac5::t_354bcbfd5396c8 1-3
+packages/agent-language/test/corpus/analyze/refuse-async-foreach.js
+  s_2cc1efcb175ac5::t_fa1a3ebf4ba647 1-5
+packages/agent-language/test/corpus/analyze/refuse-await-sync-data-method.js
+  s_2cc1efcb175ac5::t_c10be203fd3ed3 1-2
+packages/agent-language/test/corpus/analyze/refuse-await-sync-selector.js
+  s_2cc1efcb175ac5::t_3a04aa737e7b6c 1-2
+packages/agent-language/test/corpus/analyze/refuse-call-parameter.js
+  s_2cc1efcb175ac5::t_3a377487d40e1b 1-3
+packages/agent-language/test/corpus/analyze/refuse-computed-handle-callee.js
+  s_2cc1efcb175ac5::t_6d5d28795b2403 1-3
+packages/agent-language/test/corpus/analyze/refuse-computed-method-on-root.js
+  s_2cc1efcb175ac5::t_54d439299e09bf 1-2
+packages/agent-language/test/corpus/analyze/refuse-computed-namespace-on-root.js
+  s_2cc1efcb175ac5::t_45d92ad72f23c6 1-2
+packages/agent-language/test/corpus/analyze/refuse-computed-prop-on-handle.js
+  s_2cc1efcb175ac5::t_0343c3d4c189e5 1-2
+packages/agent-language/test/corpus/analyze/refuse-constructor-on-handle-method.js
+  s_2cc1efcb175ac5::t_6126bb484e93ee 1-2
+packages/agent-language/test/corpus/analyze/refuse-constructor-on-namespace.js
+  s_2cc1efcb175ac5::t_68f29dd87ccc8b 1-2
+packages/agent-language/test/corpus/analyze/refuse-copy-returns-document-not-task.js
+  s_2cc1efcb175ac5::t_7a7625b00088a2 1-2
+packages/agent-language/test/corpus/analyze/refuse-data-arrow-param-handle-method.js
+  s_2cc1efcb175ac5::t_98268c42a7924d 1-3
+packages/agent-language/test/corpus/analyze/refuse-data-param-handle-method.js
+  s_2cc1efcb175ac5::t_82f75514fe6876 1-5
+packages/agent-language/test/corpus/analyze/refuse-escaped-then.js
+  s_2cc1efcb175ac5::t_9a8afed74f77c3 1-2
+packages/agent-language/test/corpus/analyze/refuse-eval.js
+  s_2cc1efcb175ac5::t_73207a71adda13 1-2
+packages/agent-language/test/corpus/analyze/refuse-floating-async-function-call.js
+  s_2cc1efcb175ac5::t_0c7ba2cb2e0ce3 1-5
+packages/agent-language/test/corpus/analyze/refuse-floating-map-of-promises.js
+  s_2cc1efcb175ac5::t_54ae1332b659b4 1-3
+packages/agent-language/test/corpus/analyze/refuse-floating-sdk-call.js
+  s_2cc1efcb175ac5::t_d79b18137f5b02 1-2
+packages/agent-language/test/corpus/analyze/refuse-function-constructor-computed-callee.js
+  s_2cc1efcb175ac5::t_5e78ca11bfb2c2 1-3
+packages/agent-language/test/corpus/analyze/refuse-function-constructor-from-data-called.js
+  s_2cc1efcb175ac5::t_f222d7d3593d52 1-4
+packages/agent-language/test/corpus/analyze/refuse-globalthis.js
+  s_2cc1efcb175ac5::t_686e998bfa98f0 1-2
+packages/agent-language/test/corpus/analyze/refuse-handle-bound-by-const.js
+  s_2cc1efcb175ac5::t_e4b2d57ab532c3 1-3
+packages/agent-language/test/corpus/analyze/refuse-handle-bound-by-let-assignment.js
+  s_2cc1efcb175ac5::t_cad4060923e9bd 1-3
+packages/agent-language/test/corpus/analyze/refuse-handle-bound-by-logical-assignment.js
+  s_2cc1efcb175ac5::t_6d080eb197eeb7 1-3
+packages/agent-language/test/corpus/analyze/refuse-handle-in-array-literal.js
+  s_2cc1efcb175ac5::t_b78ad6764e856a 1-2
+packages/agent-language/test/corpus/analyze/refuse-handle-in-logical-or.js
+  s_2cc1efcb175ac5::t_99844b13a9252a 1-3
+packages/agent-language/test/corpus/analyze/refuse-handle-in-object-arg-to-function.js
+  s_2cc1efcb175ac5::t_c5273e52c6e857 1-5
+packages/agent-language/test/corpus/analyze/refuse-handle-in-object-literal.js
+  s_2cc1efcb175ac5::t_498f2d343e8ab0 1-3
+packages/agent-language/test/corpus/analyze/refuse-handle-in-template.js
+  s_2cc1efcb175ac5::t_5b5601292fdadf 1-2
+packages/agent-language/test/corpus/analyze/refuse-handle-in-ternary.js
+  s_2cc1efcb175ac5::t_108eb08af7f7d1 1-3
+packages/agent-language/test/corpus/analyze/refuse-handle-method-on-namespace.js
+  s_2cc1efcb175ac5::t_f48e1fad023e12 1-2
+packages/agent-language/test/corpus/analyze/refuse-handle-method-read-without-call.js
+  s_2cc1efcb175ac5::t_0ea94ce7ad4df0 1-3
+packages/agent-language/test/corpus/analyze/refuse-handle-object-destructured.js
+  s_2cc1efcb175ac5::t_42fe053f689a0c 1-2
+packages/agent-language/test/corpus/analyze/refuse-handle-pushed-into-data.js
+  s_2cc1efcb175ac5::t_81f4d8c465afaf 1-3
+packages/agent-language/test/corpus/analyze/refuse-handle-returned-from-async-function.js
+  s_2cc1efcb175ac5::t_10a24e85fa06c0 1-3
+packages/agent-language/test/corpus/analyze/refuse-handle-returned-from-function.js
+  s_2cc1efcb175ac5::t_4b8e8f6e3f6a79 1-3
+packages/agent-language/test/corpus/analyze/refuse-handle-returned-from-program.js
+  s_2cc1efcb175ac5::t_e1e0c942f36496 1-2
+packages/agent-language/test/corpus/analyze/refuse-handle-thrown-and-caught.js
+  s_2cc1efcb175ac5::t_87eb4f64d861b3 1-6
+packages/agent-language/test/corpus/analyze/refuse-handle-to-builtin.js
+  s_2cc1efcb175ac5::t_000c04213fd2be 1-2
+packages/agent-language/test/corpus/analyze/refuse-handle-typeof.js
+  s_2cc1efcb175ac5::t_47d4c78a2a89d8 1-2
+packages/agent-language/test/corpus/analyze/refuse-handle-unknown-method.js
+  s_2cc1efcb175ac5::t_dfe8aa6fd5bb83 1-2
+packages/agent-language/test/corpus/analyze/refuse-handle-unknown-prop.js
+  s_2cc1efcb175ac5::t_7a98a5ec202925 1-2
+packages/agent-language/test/corpus/analyze/refuse-handles-array-destructured.js
+  s_2cc1efcb175ac5::t_e255b04a078b5f 1-2
+packages/agent-language/test/corpus/analyze/refuse-handles-bound-by-const.js
+  s_2cc1efcb175ac5::t_fe34c337c0a18b 1-2
+packages/agent-language/test/corpus/analyze/refuse-handles-filter-binds-handle.js
+  s_2cc1efcb175ac5::t_437e0012d596a2 1-2
+packages/agent-language/test/corpus/analyze/refuse-handles-for-of.js
+  s_2cc1efcb175ac5::t_62c81638da0dcc 1-4
+packages/agent-language/test/corpus/analyze/refuse-handles-receiver-of-data-method.js
+  s_2cc1efcb175ac5::t_17275bb8001b46 1-2
+packages/agent-language/test/corpus/analyze/refuse-homoglyph-namespace.js
+  s_2cc1efcb175ac5::t_ad3d71bf9a8f9e 1-2
+packages/agent-language/test/corpus/analyze/refuse-iife.js
+  s_2cc1efcb175ac5::t_7a7f4b87efe4a4 1-4
+packages/agent-language/test/corpus/analyze/refuse-index-into-handles.js
+  s_2cc1efcb175ac5::t_68057e599e8f1b 1-2
+packages/agent-language/test/corpus/analyze/refuse-index-into-mixed.js
+  s_2cc1efcb175ac5::t_5168a484f4481b 1-2
+packages/agent-language/test/corpus/analyze/refuse-map-arrow-param-rebound.js
+  s_2cc1efcb175ac5::t_b642d6f940f3a8 1-7
+packages/agent-language/test/corpus/analyze/refuse-method-alias-called.js
+  s_2cc1efcb175ac5::t_085710871ac150 1-3
+packages/agent-language/test/corpus/analyze/refuse-method-as-map-callback.js
+  s_2cc1efcb175ac5::t_8381519e791e9e 1-3
+packages/agent-language/test/corpus/analyze/refuse-method-passed-to-sdk.js
+  s_2cc1efcb175ac5::t_7f5bbc81fa006d 1-2
+packages/agent-language/test/corpus/analyze/refuse-method-read-without-call.js
+  s_2cc1efcb175ac5::t_d048cafd7b4594 1-3
+packages/agent-language/test/corpus/analyze/refuse-mixed-bound.js
+  s_2cc1efcb175ac5::t_578c3114c83aaf 1-2
+packages/agent-language/test/corpus/analyze/refuse-mixed-for-of.js
+  s_2cc1efcb175ac5::t_39a0f3b0e32155 1-4
+packages/agent-language/test/corpus/analyze/refuse-mixed-map.js
+  s_2cc1efcb175ac5::t_fcc1acf9b4a4f8 1-2
+packages/agent-language/test/corpus/analyze/refuse-namespace-alias.js
+  s_2cc1efcb175ac5::t_c7238f6db37c1d 1-3
+packages/agent-language/test/corpus/analyze/refuse-namespace-called.js
+  s_2cc1efcb175ac5::t_a38e3d70a7b3c2 1-2
+packages/agent-language/test/corpus/analyze/refuse-namespace-in-conditional.js
+  s_2cc1efcb175ac5::t_16b832a68f0021 1-3
+packages/agent-language/test/corpus/analyze/refuse-namespace-passed-to-function.js
+  s_2cc1efcb175ac5::t_df42821ab720e7 1-5
+packages/agent-language/test/corpus/analyze/refuse-namespace-spread.js
+  s_2cc1efcb175ac5::t_88b279eeeea771 1-2
+packages/agent-language/test/corpus/analyze/refuse-namespace-to-builtin.js
+  s_2cc1efcb175ac5::t_20b03838790aa1 1-2
+packages/agent-language/test/corpus/analyze/refuse-object-prototype-name-on-handle.js
+  s_2cc1efcb175ac5::t_0fd7db437ee192 1-2
+packages/agent-language/test/corpus/analyze/refuse-object-prototype-name-on-namespace.js
+  s_2cc1efcb175ac5::t_36f3aa94f0222f 1-2
+packages/agent-language/test/corpus/analyze/refuse-object-prototype-name-on-root.js
+  s_2cc1efcb175ac5::t_4eee1345afb2b5 1-2
+packages/agent-language/test/corpus/analyze/refuse-optional-on-handle.js
+  s_2cc1efcb175ac5::t_817b954413b4d3 1-2
+packages/agent-language/test/corpus/analyze/refuse-optional-on-root-chain.js
+  s_2cc1efcb175ac5::t_742e61861e0a3e 1-2
+packages/agent-language/test/corpus/analyze/refuse-promise-all-data-array.js
+  s_2cc1efcb175ac5::t_cba94e43def6eb 1-3
+packages/agent-language/test/corpus/analyze/refuse-promise-all-handle-element.js
+  s_2cc1efcb175ac5::t_9b2540b7d8d135 1-2
+packages/agent-language/test/corpus/analyze/refuse-promise-all-handles-destructured.js
+  s_2cc1efcb175ac5::t_8ca83e78e3bd1a 1-2
+packages/agent-language/test/corpus/analyze/refuse-promise-all-map-returns-data.js
+  s_2cc1efcb175ac5::t_9db8e6f50a09e1 1-3
+packages/agent-language/test/corpus/analyze/refuse-promise-all-mixed-types-map.js
+  s_2cc1efcb175ac5::t_97eb4dd9fbf605 1-4
+packages/agent-language/test/corpus/analyze/refuse-promise-all-non-promise-element.js
+  s_2cc1efcb175ac5::t_2adfa99ad46898 1-2
+packages/agent-language/test/corpus/analyze/refuse-promise-bound-by-const.js
+  s_2cc1efcb175ac5::t_2a2d07837bcd50 1-3
+packages/agent-language/test/corpus/analyze/refuse-promise-from-foreach-arrow.js
+  s_2cc1efcb175ac5::t_e0322830d07ac5 1-3
+packages/agent-language/test/corpus/analyze/refuse-promise-in-sdk-arg.js
+  s_2cc1efcb175ac5::t_a22087b6720d72 1-2
+packages/agent-language/test/corpus/analyze/refuse-promise-in-template.js
+  s_2cc1efcb175ac5::t_2dfc89eb751db3 1-2
+packages/agent-language/test/corpus/analyze/refuse-promise-thrown.js
+  s_2cc1efcb175ac5::t_16dc5d1d839bc9 1-2
+packages/agent-language/test/corpus/analyze/refuse-proto-key-in-sdk-arg.js
+  s_2cc1efcb175ac5::t_e37b2b4f56bf9e 1-2
+packages/agent-language/test/corpus/analyze/refuse-prototype-pollution.js
+  s_2cc1efcb175ac5::t_dbd5696d5989c8 1-4
+packages/agent-language/test/corpus/analyze/refuse-root-destructured.js
+  s_2cc1efcb175ac5::t_57c3dfec05d30e 1-3
+packages/agent-language/test/corpus/analyze/refuse-root-passed-to-function.js
+  s_2cc1efcb175ac5::t_a310f723acee73 1-5
+packages/agent-language/test/corpus/analyze/refuse-sequence-callee.js
+  s_2cc1efcb175ac5::t_558d88d7b0e41a 1-2
+packages/agent-language/test/corpus/analyze/refuse-set-prototype-of.js
+  s_2cc1efcb175ac5::t_4e980d2c473ec6 1-2
+packages/agent-language/test/corpus/analyze/refuse-shadow-promise.js
+  s_2cc1efcb175ac5::t_c1202f3577b292 1-2
+packages/agent-language/test/corpus/analyze/refuse-shadow-root-escaped.js
+  s_2cc1efcb175ac5::t_72925d641b397a 1-2
+packages/agent-language/test/corpus/analyze/refuse-shadow-root-param.js
+  s_2cc1efcb175ac5::t_0ec52cd689100e 1-5
+packages/agent-language/test/corpus/analyze/refuse-shadow-root.js
+  s_2cc1efcb175ac5::t_0daa6f52985ad8 1-3
+packages/agent-language/test/corpus/analyze/refuse-stringify-replacer.js
+  s_2cc1efcb175ac5::t_337eaada304182 1-2
+packages/agent-language/test/corpus/analyze/refuse-task-method-on-document.js
+  s_2cc1efcb175ac5::t_d68c6fa5d87463 1-2
+packages/agent-language/test/corpus/analyze/refuse-then-on-selector.js
+  s_2cc1efcb175ac5::t_d0f469db6c8214 1-2
+packages/agent-language/test/corpus/analyze/refuse-thenable-awaited.js
+  s_2cc1efcb175ac5::t_fd7953e7fcccc7 1-2
+packages/agent-language/test/corpus/analyze/refuse-tojson-in-sdk-arg.js
+  s_2cc1efcb175ac5::t_79a8fd577744dc 1-2
+packages/agent-language/test/corpus/analyze/refuse-tostring-on-handle.js
+  s_2cc1efcb175ac5::t_6911c3aac95c84 1-2
+packages/agent-language/test/corpus/analyze/refuse-unknown-method.js
+  s_2cc1efcb175ac5::t_47e0f565c7b80c 1-2
+packages/agent-language/test/corpus/analyze/refuse-unknown-namespace.js
+  s_2cc1efcb175ac5::t_a3020f9cbc69a9 1-2
+packages/agent-language/test/corpus/analyze/refuse-unused-function-handle-param.js
+  s_2cc1efcb175ac5::t_d8e9d2f2570a99 1-5
+packages/agent-language/test/corpus/analyze/refuse-valueof-hook.js
+  s_2cc1efcb175ac5::t_1439ecea651012 1-2
+packages/agent-language/test/corpus/analyze/same-function-task-and-document.js
+  s_2cc1efcb175ac5::t_dce94d8b08dd53 1-5
+packages/agent-language/test/corpus/analyze/same-function-two-handle-types.js
+  s_2cc1efcb175ac5::t_649738d8fe0cde 1-6
+packages/agent-language/test/corpus/analyze/sdk-data-in-templates-and-builtins.js
+  s_2cc1efcb175ac5::t_81898c4cc15812 1-4
+packages/agent-language/test/corpus/analyze/spec-alias-in-function.js
+  s_2cc1efcb175ac5::t_9199f571531a71 1-9
+packages/agent-language/test/corpus/analyze/spec-await-in-parens.js
+  s_2cc1efcb175ac5::t_74f22c51217756 1-2
+packages/agent-language/test/corpus/analyze/spec-create-and-set-status.js
+  s_2cc1efcb175ac5::t_1c56f665f4b3de 1-3
+packages/agent-language/test/corpus/analyze/spec-fan-out-ids.js
+  s_2cc1efcb175ac5::t_a7feabe957f17d 1-4
+packages/agent-language/test/corpus/analyze/spec-handles-map.js
+  s_2cc1efcb175ac5::t_dc088cecdffc19 1-5
+packages/agent-language/test/corpus/analyze/sync-selector-chain.js
+  s_2cc1efcb175ac5::t_2986c5356b722c 1-4
+packages/agent-language/test/corpus/analyze/unicode-escapes-in-chain.js
+  s_2cc1efcb175ac5::t_18e7bd1800d052 1-3
+packages/agent-language/test/corpus/analyze/unused-function-still-reported.js
+  s_2cc1efcb175ac5::t_84daf6f235d6a1 1-5
+packages/agent-language/test/corpus/reject/b1-array-from.js
+  s_2cc1efcb175ac5::t_982d27f9c0f451 1-2
+packages/agent-language/test/corpus/reject/b1-builtin-method-read.js
+  s_2cc1efcb175ac5::t_df0928db121980 1-2
+packages/agent-language/test/corpus/reject/b1-builtin-object-read.js
+  s_2cc1efcb175ac5::t_36ba6201ab323c 1-2
+packages/agent-language/test/corpus/reject/b1-builtin-passed.js
+  s_2cc1efcb175ac5::t_f1170929e29fae 1-2
+packages/agent-language/test/corpus/reject/b1-date-called.js
+  s_2cc1efcb175ac5::t_ca17860b1fe809 1-2
+packages/agent-language/test/corpus/reject/b1-date-parse.js
+  s_2cc1efcb175ac5::t_6d541e6aa4ac1d 1-2
+packages/agent-language/test/corpus/reject/b1-math-random.js
+  s_2cc1efcb175ac5::t_99d5e083f36e44 1-2
+packages/agent-language/test/corpus/reject/b1-object-assign.js
+  s_2cc1efcb175ac5::t_117ec3d028de70 1-2
+packages/agent-language/test/corpus/reject/b1-object-define-property.js
+  s_2cc1efcb175ac5::t_7c0583f91b714c 1-3
+packages/agent-language/test/corpus/reject/b1-promise-all-read.js
+  s_2cc1efcb175ac5::t_35366d8bce2d4e 1-2
+packages/agent-language/test/corpus/reject/b1-promise-resolve.js
+  s_2cc1efcb175ac5::t_a54aab24a50191 1-2
+packages/agent-language/test/corpus/reject/b1-set-prototype-of.js
+  s_2cc1efcb175ac5::t_26adb965bc2b1b 1-2
+packages/agent-language/test/corpus/reject/b1-stringify-replacer-array.js
+  s_2cc1efcb175ac5::t_3db04b4556e358 1-2
+packages/agent-language/test/corpus/reject/b1-stringify-replacer-arrow.js
+  s_2cc1efcb175ac5::t_2befba28c09c2d 1-2
+packages/agent-language/test/corpus/reject/b2-callback-not-arrow.js
+  s_2cc1efcb175ac5::t_7e0a3729ddc0c9 1-3
+packages/agent-language/test/corpus/reject/b2-has-own-property.js
+  s_2cc1efcb175ac5::t_cdc7667f319c21 1-3
+packages/agent-language/test/corpus/reject/b2-length-called.js
+  s_2cc1efcb175ac5::t_92ddd40429be39 1-2
+packages/agent-language/test/corpus/reject/b2-match.js
+  s_2cc1efcb175ac5::t_18b702929d01b6 1-2
+packages/agent-language/test/corpus/reject/b2-number-method.js
+  s_2cc1efcb175ac5::t_7ae693e0f9f3f1 1-2
+packages/agent-language/test/corpus/reject/b2-replaceall-arrow.js
+  s_2cc1efcb175ac5::t_2a6dc254c5697e 1-2
+packages/agent-language/test/corpus/reject/b2-replaceall-identifier.js
+  s_2cc1efcb175ac5::t_9374b37fbe0f7e 1-3
+packages/agent-language/test/corpus/reject/b2-splice.js
+  s_2cc1efcb175ac5::t_63715c8f4bf08e 1-3
+packages/agent-language/test/corpus/reject/b2-unlisted-date-method.js
+  s_2cc1efcb175ac5::t_5253f0d1de5d7e 1-2
+packages/agent-language/test/corpus/reject/b2-unlisted-string-method.js
+  s_2cc1efcb175ac5::t_a07314501568fc 1-2
+packages/agent-language/test/corpus/reject/b3-new-array.js
+  s_2cc1efcb175ac5::t_95949ada1c35cf 1-2
+packages/agent-language/test/corpus/reject/b3-new-promise.js
+  s_2cc1efcb175ac5::t_7dc5b0f0c5f1e9 1-2
+packages/agent-language/test/corpus/reject/b3-new-string.js
+  s_2cc1efcb175ac5::t_d0becbb7e79058 1-2
+packages/agent-language/test/corpus/reject/d1-apply-member.js
+  s_2cc1efcb175ac5::t_b19fb0b25de4a5 1-3
+packages/agent-language/test/corpus/reject/d1-arguments-key.js
+  s_2cc1efcb175ac5::t_968777cb3197ba 1-2
+packages/agent-language/test/corpus/reject/d1-bind-member.js
+  s_2cc1efcb175ac5::t_7ab9c11f8e3ff4 1-3
+packages/agent-language/test/corpus/reject/d1-caller-member.js
+  s_2cc1efcb175ac5::t_9e1a2aba11d1c7 1-3
+packages/agent-language/test/corpus/reject/d1-constructor-escaped-member.js
+  s_2cc1efcb175ac5::t_597f982611f9b0 1-2
+packages/agent-language/test/corpus/reject/d1-constructor-escaped-string-key.js
+  s_2cc1efcb175ac5::t_f5ae9cf6cfa414 1-2
+packages/agent-language/test/corpus/reject/d1-constructor-member.js
+  s_2cc1efcb175ac5::t_0c7cc18152596a 1-2
+packages/agent-language/test/corpus/reject/d1-constructor-string-key.js
+  s_2cc1efcb175ac5::t_724bc853c951a0 1-2
+packages/agent-language/test/corpus/reject/d1-define-getter.js
+  s_2cc1efcb175ac5::t_9c9e62a09d39f4 1-3
+packages/agent-language/test/corpus/reject/d1-destructure-constructor.js
+  s_2cc1efcb175ac5::t_6169441b6c79eb 1-2
+packages/agent-language/test/corpus/reject/d1-proto-key.js
+  s_2cc1efcb175ac5::t_6c627c3c5e20d3 1-2
+packages/agent-language/test/corpus/reject/d1-proto-string-key.js
+  s_2cc1efcb175ac5::t_596f6109305f5b 1-2
+packages/agent-language/test/corpus/reject/d1-prototype-member.js
+  s_2cc1efcb175ac5::t_09ff2c823b2542 1-3
+packages/agent-language/test/corpus/reject/d1-then-key.js
+  s_2cc1efcb175ac5::t_5ded027dd183e7 1-2
+packages/agent-language/test/corpus/reject/d1-then-on-selector.js
+  s_2cc1efcb175ac5::t_71d70ce0bfd566 1-2
+packages/agent-language/test/corpus/reject/d1-then-shorthand.js
+  s_2cc1efcb175ac5::t_22bcd4f3497780 1-3
+packages/agent-language/test/corpus/reject/d1-tojson-key.js
+  s_2cc1efcb175ac5::t_5d410ba9df4f2a 1-2
+packages/agent-language/test/corpus/reject/d1-tostring-key.js
+  s_2cc1efcb175ac5::t_55b4fbd7b90a4c 1-2
+packages/agent-language/test/corpus/reject/d1-valueof-in-template.js
+  s_2cc1efcb175ac5::t_6a178ad78f9082 1-2
+packages/agent-language/test/corpus/reject/d3-array-hole.js
+  s_2cc1efcb175ac5::t_b1f147281419df 1-2
+packages/agent-language/test/corpus/reject/d3-computed-key.js
+  s_2cc1efcb175ac5::t_875f85e371b931 1-3
+packages/agent-language/test/corpus/reject/d3-getter.js
+  s_2cc1efcb175ac5::t_6ba755a57f282d 1-2
+packages/agent-language/test/corpus/reject/d3-method.js
+  s_2cc1efcb175ac5::t_baf528c50a5dc5 1-2
+packages/agent-language/test/corpus/reject/d3-setter.js
+  s_2cc1efcb175ac5::t_bcb9ad5d5717b7 1-2
+packages/agent-language/test/corpus/reject/d4-computed-callee.js
+  s_2cc1efcb175ac5::t_976892ef9a431c 1-3
+packages/agent-language/test/corpus/reject/d4-computed-handle-callee.js
+  s_2cc1efcb175ac5::t_a094eb42df409e 1-3
+packages/agent-language/test/corpus/reject/d4-function-constructor-via-data.js
+  s_2cc1efcb175ac5::t_8de4a6c9df1d7a 1-4
+packages/agent-language/test/corpus/reject/d4-optional-call.js
+  s_2cc1efcb175ac5::t_3b169cc1238650 1-2
+packages/agent-language/test/corpus/reject/d4-string-literal-callee.js
+  s_2cc1efcb175ac5::t_21e5cf222bcac5 1-2
+packages/agent-language/test/corpus/reject/f1-function-in-block.js
+  s_2cc1efcb175ac5::t_f8157ab40b9497 1-4
+packages/agent-language/test/corpus/reject/f1-function-in-function.js
+  s_2cc1efcb175ac5::t_efa92a430d594a 1-5
+packages/agent-language/test/corpus/reject/f1-let-function.js
+  s_2cc1efcb175ac5::t_0f4224da44c5da 1-2
+packages/agent-language/test/corpus/reject/f2-calls-later-function.js
+  s_2cc1efcb175ac5::t_da76b48968f8ae 1-3
+packages/agent-language/test/corpus/reject/f2-name-read.js
+  s_2cc1efcb175ac5::t_807646aa2433d9 1-3
+packages/agent-language/test/corpus/reject/f2-name-returned.js
+  s_2cc1efcb175ac5::t_f47b377918b2f7 1-3
+packages/agent-language/test/corpus/reject/f2-recursion.js
+  s_2cc1efcb175ac5::t_e758c9cf952ba0 1-2
+packages/agent-language/test/corpus/reject/f2-typeof-name.js
+  s_2cc1efcb175ac5::t_171b30b7e14fba 1-3
+packages/agent-language/test/corpus/reject/f3-arrow-in-array.js
+  s_2cc1efcb175ac5::t_c7637e4a4360e7 1-2
+packages/agent-language/test/corpus/reject/f3-arrow-in-conditional-argument.js
+  s_2cc1efcb175ac5::t_64d9738ebfd305 1-3
+packages/agent-language/test/corpus/reject/f3-arrow-in-object.js
+  s_2cc1efcb175ac5::t_bed4bb7ff8a438 1-2
+packages/agent-language/test/corpus/reject/f3-arrow-in-template.js
+  s_2cc1efcb175ac5::t_349cd1af02d38e 1-2
+packages/agent-language/test/corpus/reject/f3-arrow-returned.js
+  s_2cc1efcb175ac5::t_f3186897989c7a 1-2
+packages/agent-language/test/corpus/reject/f3-arrow-to-named-function.js
+  s_2cc1efcb175ac5::t_5d7f67c37b829e 1-3
+packages/agent-language/test/corpus/reject/f3-arrow-to-promise-all.js
+  s_2cc1efcb175ac5::t_c79c9355899722 1-2
+packages/agent-language/test/corpus/reject/f3-arrow-to-sdk.js
+  s_2cc1efcb175ac5::t_53737213572f33 1-2
+packages/agent-language/test/corpus/reject/f4-array-param-in-callback.js
+  s_2cc1efcb175ac5::t_eb55eb0584c31c 1-2
+packages/agent-language/test/corpus/reject/f4-default-param.js
+  s_2cc1efcb175ac5::t_6cee8fd0aa3cec 1-2
+packages/agent-language/test/corpus/reject/f4-object-param.js
+  s_2cc1efcb175ac5::t_065b5a1a3dffeb 1-2
+packages/agent-language/test/corpus/reject/f4-rest-param.js
+  s_2cc1efcb175ac5::t_7b65bd7e2f4a4c 1-2
+packages/agent-language/test/corpus/reject/g-async-function-expression.js
+  s_2cc1efcb175ac5::t_a9acf2ea2a565d 1-4
+packages/agent-language/test/corpus/reject/g-bigint.js
+  s_2cc1efcb175ac5::t_fda4d3d96ff2aa 1-2
+packages/agent-language/test/corpus/reject/g-bitwise-not.js
+  s_2cc1efcb175ac5::t_da7aa0c4040678 1-2
+packages/agent-language/test/corpus/reject/g-bitwise.js
+  s_2cc1efcb175ac5::t_f7eaf034a21e7c 1-2
+packages/agent-language/test/corpus/reject/g-c-style-for.js
+  s_2cc1efcb175ac5::t_3f928257f7851e 1-3
+packages/agent-language/test/corpus/reject/g-class.js
+  s_2cc1efcb175ac5::t_4beae21f6b4793 1-2
+packages/agent-language/test/corpus/reject/g-conditional-call-statement.js
+  s_2cc1efcb175ac5::t_75f90a4d2120cd 1-3
+packages/agent-language/test/corpus/reject/g-debugger.js
+  s_2cc1efcb175ac5::t_e9b85110754906 1-2
+packages/agent-language/test/corpus/reject/g-delete.js
+  s_2cc1efcb175ac5::t_dd45fed2297afe 1-3
+packages/agent-language/test/corpus/reject/g-destructuring-assignment.js
+  s_2cc1efcb175ac5::t_afc7ac2d125f90 1-4
+packages/agent-language/test/corpus/reject/g-directive.js
+  s_2cc1efcb175ac5::t_58b15aafccb8ec 1-2
+packages/agent-language/test/corpus/reject/g-do-while.js
+  s_2cc1efcb175ac5::t_fea254fc77c8c1 1-5
+packages/agent-language/test/corpus/reject/g-dynamic-import.js
+  s_2cc1efcb175ac5::t_1e71c1c583954f 1-2
+packages/agent-language/test/corpus/reject/g-else-without-block.js
+  s_2cc1efcb175ac5::t_e047f3bfda0420 1-5
+packages/agent-language/test/corpus/reject/g-empty-statement.js
+  s_2cc1efcb175ac5::t_1e71cf25a4bd52 1-2
+packages/agent-language/test/corpus/reject/g-exponent-assignment.js
+  s_2cc1efcb175ac5::t_910cef0515479f 1-3
+packages/agent-language/test/corpus/reject/g-export.js
+  s_2cc1efcb175ac5::t_907a2cb056fbd2 1-2
+packages/agent-language/test/corpus/reject/g-expression-statement-binary.js
+  s_2cc1efcb175ac5::t_0fb838c194936b 1-2
+packages/agent-language/test/corpus/reject/g-expression-statement-identifier.js
+  s_2cc1efcb175ac5::t_c6475495f46dac 1-3
+packages/agent-language/test/corpus/reject/g-finally.js
+  s_2cc1efcb175ac5::t_12ab73f37d39ca 1-8
+packages/agent-language/test/corpus/reject/g-for-await.js
+  s_2cc1efcb175ac5::t_3da5421024123d 1-3
+packages/agent-language/test/corpus/reject/g-for-in.js
+  s_2cc1efcb175ac5::t_f9c9418931ee75 1-3
+packages/agent-language/test/corpus/reject/g-for-of-let.js
+  s_2cc1efcb175ac5::t_b9abe5830d1cf7 1-3
+packages/agent-language/test/corpus/reject/g-function-declaration.js
+  s_2cc1efcb175ac5::t_34dde99de5ac15 1-2
+packages/agent-language/test/corpus/reject/g-function-expression.js
+  s_2cc1efcb175ac5::t_2db3b0eb7b44e4 1-4
+packages/agent-language/test/corpus/reject/g-if-without-block.js
+  s_2cc1efcb175ac5::t_b7fe005db5b4fe 1-3
+packages/agent-language/test/corpus/reject/g-import-meta.js
+  s_2cc1efcb175ac5::t_98518388f61bfb 1-2
+packages/agent-language/test/corpus/reject/g-import.js
+  s_2cc1efcb175ac5::t_064d9c66bbe317 1-2
+packages/agent-language/test/corpus/reject/g-in.js
+  s_2cc1efcb175ac5::t_4b1669408e31f9 1-2
+packages/agent-language/test/corpus/reject/g-instanceof.js
+  s_2cc1efcb175ac5::t_4833c196f9b21c 1-2
+packages/agent-language/test/corpus/reject/g-label.js
+  s_2cc1efcb175ac5::t_810fbf25e9625e 1-4
+packages/agent-language/test/corpus/reject/g-let-without-initializer.js
+  s_2cc1efcb175ac5::t_8f00e1773e14ea 1-2
+packages/agent-language/test/corpus/reject/g-logical-call-statement.js
+  s_2cc1efcb175ac5::t_d2e6256b9073b0 1-3
+packages/agent-language/test/corpus/reject/g-loose-equality.js
+  s_2cc1efcb175ac5::t_dc842184373421 1-3
+packages/agent-language/test/corpus/reject/g-loose-inequality.js
+  s_2cc1efcb175ac5::t_7fe4eb08fc57e3 1-3
+packages/agent-language/test/corpus/reject/g-nested-pattern.js
+  s_2cc1efcb175ac5::t_375ac3ce67aa33 1-3
+packages/agent-language/test/corpus/reject/g-pattern-default.js
+  s_2cc1efcb175ac5::t_d2233392e05337 1-3
+packages/agent-language/test/corpus/reject/g-pattern-hole.js
+  s_2cc1efcb175ac5::t_e05e70a5c9e02b 1-3
+packages/agent-language/test/corpus/reject/g-pattern-rest.js
+  s_2cc1efcb175ac5::t_e87dc719211a9a 1-3
+packages/agent-language/test/corpus/reject/g-regex.js
+  s_2cc1efcb175ac5::t_0fbec093f8facd 1-2
+packages/agent-language/test/corpus/reject/g-sequence.js
+  s_2cc1efcb175ac5::t_09914489723601 1-2
+packages/agent-language/test/corpus/reject/g-shift.js
+  s_2cc1efcb175ac5::t_0c86a7da4b136f 1-2
+packages/agent-language/test/corpus/reject/g-spread-in-call.js
+  s_2cc1efcb175ac5::t_be938ef9c38867 1-3
+packages/agent-language/test/corpus/reject/g-switch.js
+  s_2cc1efcb175ac5::t_626e4b5d2741df 1-6
+packages/agent-language/test/corpus/reject/g-tagged-template.js
+  s_2cc1efcb175ac5::t_cff91ba74fddf6 1-2
+packages/agent-language/test/corpus/reject/g-this.js
+  s_2cc1efcb175ac5::t_d32ac17fc06e9d 1-2
+packages/agent-language/test/corpus/reject/g-two-declarators.js
+  s_2cc1efcb175ac5::t_db24a8f3c6dadf 1-2
+packages/agent-language/test/corpus/reject/g-var.js
+  s_2cc1efcb175ac5::t_7f4378beaf9926 1-2
+packages/agent-language/test/corpus/reject/g-void.js
+  s_2cc1efcb175ac5::t_d283ad1ab74a6b 1-2
+packages/agent-language/test/corpus/reject/g-while.js
+  s_2cc1efcb175ac5::t_550541e9938921 1-5
+packages/agent-language/test/corpus/reject/parse-await-in-sync-function.js
+  s_2cc1efcb175ac5::t_3ed50108bbbb34 1-4
+packages/agent-language/test/corpus/reject/parse-break-outside-loop.js
+  s_2cc1efcb175ac5::t_bcf7c7de9e3cb7 1-5
+packages/agent-language/test/corpus/reject/parse-continue-in-nested-arrow.js
+  s_2cc1efcb175ac5::t_a208f1612f22ac 1-6
+packages/agent-language/test/corpus/reject/parse-duplicate-params.js
+  s_2cc1efcb175ac5::t_9e78cac43def8f 1-2
+packages/agent-language/test/corpus/reject/parse-escaped-keyword.js
+  s_2cc1efcb175ac5::t_bd531b42ba1c20 1-2
+packages/agent-language/test/corpus/reject/parse-html-close-comment.js
+  s_2cc1efcb175ac5::t_5c821e59e1c7ce 1-4
+packages/agent-language/test/corpus/reject/parse-html-open-comment.js
+  s_2cc1efcb175ac5::t_77b761ee0fa767 1-4
+packages/agent-language/test/corpus/reject/parse-legacy-octal.js
+  s_2cc1efcb175ac5::t_2c248ccd00e5aa 1-2
+packages/agent-language/test/corpus/reject/parse-private-name.js
+  s_2cc1efcb175ac5::t_b4fa273db05c0c 1-3
+packages/agent-language/test/corpus/reject/parse-redeclaration.js
+  s_2cc1efcb175ac5::t_a993c36a7c1e3b 1-3
+packages/agent-language/test/corpus/reject/parse-syntax-error.js
+  s_2cc1efcb175ac5::t_002e57d79ceba3 1-2
+packages/agent-language/test/corpus/reject/parse-with.js
+  s_2cc1efcb175ac5::t_684627f9bbf2a9 1-4
+packages/agent-language/test/corpus/reject/s1-arguments.js
+  s_2cc1efcb175ac5::t_9405b5e8a98746 1-2
+packages/agent-language/test/corpus/reject/s1-eval.js
+  s_2cc1efcb175ac5::t_024d08f25b25ec 1-2
+packages/agent-language/test/corpus/reject/s1-function-constructor.js
+  s_2cc1efcb175ac5::t_2688185b7c7844 1-2
+packages/agent-language/test/corpus/reject/s1-globalthis.js
+  s_2cc1efcb175ac5::t_88793082a7d227 1-2
+packages/agent-language/test/corpus/reject/s1-reflect.js
+  s_2cc1efcb175ac5::t_9ddecc644e9c61 1-2
+packages/agent-language/test/corpus/reject/s1-require.js
+  s_2cc1efcb175ac5::t_5797ba813d3068 1-2
+packages/agent-language/test/corpus/reject/s1-symbol.js
+  s_2cc1efcb175ac5::t_f131449a74f4b1 1-2
+packages/agent-language/test/corpus/reject/s1-undeclared-assignment.js
+  s_2cc1efcb175ac5::t_aa868db1781454 1-2
+packages/agent-language/test/corpus/reject/s2-arrow-param-shadows.js
+  s_2cc1efcb175ac5::t_89030e8d302c12 1-3
+packages/agent-language/test/corpus/reject/s2-catch-shadows-builtin.js
+  s_2cc1efcb175ac5::t_6e22af2b05f345 1-6
+packages/agent-language/test/corpus/reject/s2-for-of-shadows.js
+  s_2cc1efcb175ac5::t_3e786fda2c8667 1-5
+packages/agent-language/test/corpus/reject/s2-param-shadows-outer.js
+  s_2cc1efcb175ac5::t_605180cbb3fb44 1-3
+packages/agent-language/test/corpus/reject/s2-rebind-undefined.js
+  s_2cc1efcb175ac5::t_0dc1f840c3c167 1-2
+packages/agent-language/test/corpus/reject/s2-shadow-builtin.js
+  s_2cc1efcb175ac5::t_4df2c4ad946ce8 1-2
+packages/agent-language/test/corpus/reject/s2-shadow-in-block.js
+  s_2cc1efcb175ac5::t_1ee9cf5d49921c 1-5
+packages/agent-language/test/corpus/reject/s2-shadow-root-escaped.js
+  s_2cc1efcb175ac5::t_50469f2721fe53 1-2
+packages/agent-language/test/corpus/reject/s2-shadow-root.js
+  s_2cc1efcb175ac5::t_7bf6e82723456d 1-2
+packages/agent-language/test/corpus/reject/s3-function-reads-later-const.js
+  s_2cc1efcb175ac5::t_0cae9f5fa47999 1-3
+packages/agent-language/test/corpus/reject/s3-own-initializer.js
+  s_2cc1efcb175ac5::t_bce2012961945b 1-2
+packages/agent-language/test/corpus/reject/s3-use-before-declaration.js
+  s_2cc1efcb175ac5::t_e7bd69b8ebd38a 1-3
+packages/agent-language/test/corpus/reject/s4-assign-catch-binding.js
+  s_2cc1efcb175ac5::t_b2eae946875623 1-6
+packages/agent-language/test/corpus/reject/s4-assign-const.js
+  s_2cc1efcb175ac5::t_73ca375ce6c088 1-3
+packages/agent-language/test/corpus/reject/s4-assign-loop-variable.js
+  s_2cc1efcb175ac5::t_934aa6061bb796 1-4
+packages/agent-language/test/corpus/reject/s4-assign-param.js
+  s_2cc1efcb175ac5::t_0f4369571c2a00 1-5
+packages/agent-language/test/corpus/reject/s4-update-const.js
+  s_2cc1efcb175ac5::t_1898ab3aa2b7f3 1-3
+packages/agent-language/test/corpus/reject/s5-computed-member-assignment.js
+  s_2cc1efcb175ac5::t_4617ee5b8c24a7 1-4
+packages/agent-language/test/corpus/reject/s5-member-assignment.js
+  s_2cc1efcb175ac5::t_49e4431996df1b 1-3
+packages/agent-language/test/corpus/reject/s5-member-compound-assignment.js
+  s_2cc1efcb175ac5::t_331a6505ac6acb 1-3
+packages/agent-language/test/corpus/reject/s5-member-update.js
+  s_2cc1efcb175ac5::t_d8fa43166e9750 1-3
+packages/agent-language/test/corpus/reject/s5-prototype-pollution.js
+  s_2cc1efcb175ac5::t_e7497780d5c140 1-4
+packages/agent-language/test/corpus/reject/s6-computed-method-on-root-chain.js
+  s_2cc1efcb175ac5::t_d3e0cff88c965b 1-2
+packages/agent-language/test/corpus/reject/s6-computed-on-root.js
+  s_2cc1efcb175ac5::t_28e825f9951efa 1-2
+packages/agent-language/test/corpus/reject/s6-optional-on-root-chain.js
+  s_2cc1efcb175ac5::t_1d61ca10631ad8 1-2
+packages/agent-language/test/corpus/reject/s6-root-alone.js
+  s_2cc1efcb175ac5::t_50714111986158 1-2
+packages/agent-language/test/corpus/reject/s6-root-as-argument.js
+  s_2cc1efcb175ac5::t_a8b8571c5b421d 1-3
+packages/agent-language/test/corpus/reject/s6-root-called.js
+  s_2cc1efcb175ac5::t_6652c950e23fc3 1-2
+packages/agent-language/test/corpus/reject/s6-root-destructured.js
+  s_2cc1efcb175ac5::t_cdf320b0b2acbc 1-2
+packages/agent-language/test/corpus/reject/s6-root-in-array.js
+  s_2cc1efcb175ac5::t_7c884735cb07ea 1-2
+packages/agent-language/test/corpus/reject/s6-typeof-root.js
+  s_2cc1efcb175ac5::t_3dc8560527ba68 1-2
+packages/agent-language/test/corpus/reject/s8-call-call-result.js
+  s_2cc1efcb175ac5::t_fd4cc665f84324 1-3
+packages/agent-language/test/corpus/reject/s8-call-const.js
+  s_2cc1efcb175ac5::t_5f9bf99530f777 1-3
+packages/agent-language/test/corpus/reject/s8-call-let.js
+  s_2cc1efcb175ac5::t_7a3180fd51edce 1-3
+packages/agent-language/test/corpus/reject/s8-call-parameter.js
+  s_2cc1efcb175ac5::t_0e77a8656e3056 1-3
+packages/agent-language/test/corpus/reject/s8-iife.js
+  s_2cc1efcb175ac5::t_4a133541fb5ee5 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8d1a5ec589c743779fd56ab4d07c4cb5fd571aaf",
+  "prompts": {},
+  "sessions": {
+    "s_2cc1efcb175ac5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4fe3c6ba-0925-4c53-b672-33d68ef5d1a5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_2cfcb1a95fcc4e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e09c6672-b196-4b6c-a8a8-3439375e6874",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

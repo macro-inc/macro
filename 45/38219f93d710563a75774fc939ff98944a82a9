@@ -1,0 +1,29 @@
+crates/agent_harness/src/domain/service/test.rs
+  s_6a805052959ec1::t_a5c020e74dad86 435-437,443
+crates/agent_harness/src/domain/service/test/followers.rs
+  s_389b86c870e89d::t_1950def99e3707 138-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4538219f93d710563a75774fc939ff98944a82a9",
+  "prompts": {},
+  "sessions": {
+    "s_389b86c870e89d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ff3ab5ec-1544-4908-8dff-d58039a2bb53",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    },
+    "s_6a805052959ec1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e88e9e56-87bc-467f-95a4-4798baf3b583",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+apps/web/src/macrocn/stories/curated/universal-input/Drafts.story.tsx
+  s_38e8ed7528fd23::t_33f74b040f701d 1-280
+apps/web/src/macrocn/families/universal-input.tsx
+  s_38e8ed7528fd23::t_af4a22ebb4b0bd 1-123,126-129,136-150,153-169
+  s_38e8ed7528fd23::t_0a4745517f1311 130-135
+  s_38e8ed7528fd23::t_067b16557a106b 124-125,151-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3f5eca3d59419dcead7535f5b3410fdf1b6e27eb",
+  "prompts": {},
+  "sessions": {
+    "s_38e8ed7528fd23": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7fa7051c-cb21-412c-90fe-b0cba69bd8ff",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

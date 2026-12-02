@@ -1,0 +1,538 @@
+packages/macrobot/behavior/context/config.ts
+  s_08afab2c9d3fa2::t_6fb38029d440e8 1-87
+packages/macrobot/behavior/prompt/charter/owner.md
+  s_08afab2c9d3fa2::t_2c754d37c9dee1 1-10
+packages/macrobot/behavior/context/index.ts
+  s_08afab2c9d3fa2::t_6f604dfa334702 1-424
+packages/macrobot/behavior/events/handlers/later.ts
+  s_08afab2c9d3fa2::t_7d95809973a010 1-576
+packages/macrobot/behavior/agent/guards/index.ts
+  s_08afab2c9d3fa2::t_6b66bb552e8b47 1-21
+packages/macrobot/behavior/capabilities/jobs/digest.ts
+  s_08afab2c9d3fa2::t_1c0258b6a266e1 1-626
+packages/macrobot/behavior/prompt/charter.ts
+  s_08afab2c9d3fa2::t_2c754d37c9dee1 1,5-27,31,34-41,51
+  s_08afab2c9d3fa2::t_602583e432f71b 2-4,28-30,32-33,42-50
+packages/macrobot/behavior/capabilities/later/test/later.test.ts
+  s_08afab2c9d3fa2::t_ece0f9ae9f1ec5 216,479
+  s_08afab2c9d3fa2::t_8a31448ac1b297 434,465-466,509-510,816-817
+  s_08afab2c9d3fa2::t_e3535508bdf02f 1-215,217-433,435-464,467-478,480-508,511-815,818-850
+packages/macrobot/.gitignore
+  s_08afab2c9d3fa2::t_aaed6b990ddea5 6-8,12
+  s_08afab2c9d3fa2::t_0baa243c51cb21 1-5,9-11,13
+packages/macrobot/behavior/context/test/children.test.ts
+  s_08afab2c9d3fa2::t_6984cb9e4dd59e 1-65
+packages/macrobot/behavior/context/test/relay.test.ts
+  s_08afab2c9d3fa2::t_a154b025f6b566 1-261
+packages/macrobot/agent.example.json
+  s_08afab2c9d3fa2::t_aaed6b990ddea5 1-7
+packages/macrobot/behavior/events/handlers/heartbeat.ts
+  s_08afab2c9d3fa2::t_806d19cfccb414 1-173
+packages/macrobot/AGENT.md
+  s_08afab2c9d3fa2::t_0baa243c51cb21 1-3
+packages/macrobot/behavior/capabilities/later/context.ts
+  s_08afab2c9d3fa2::t_8befc3766a68a8 1-108
+packages/macrobot/behavior/agent/guards/no-email.ts
+  s_08afab2c9d3fa2::t_f8eeb43c65b4bb 1-49
+packages/macrobot/behavior/agent/status.ts
+  s_08afab2c9d3fa2::t_a077e86b7631a3 1-105
+packages/macrobot/bin/guard-hook
+  s_08afab2c9d3fa2::t_0baa243c51cb21 1-34
+packages/macrobot/behavior/capabilities/identity/introduce.md
+  s_08afab2c9d3fa2::t_acdf88bfce9db7 1
+packages/macrobot/behavior/capabilities/browser/guidance.md
+  s_08afab2c9d3fa2::t_2c754d37c9dee1 1-10
+packages/macrobot/tsconfig.json
+  s_08afab2c9d3fa2::t_e030f492a7445e 1-22
+packages/macrobot/behavior/prompt/charter/macro.md
+  s_08afab2c9d3fa2::t_2c754d37c9dee1 1-13
+packages/macrobot/behavior/agent/claude.ts
+  s_08afab2c9d3fa2::t_073b38128b203a 127,159-160,396-402
+  s_08afab2c9d3fa2::t_2328ac6dbf2c95 1-126,128-158,161-395,403-405
+packages/macrobot/capabilities/README.md
+  s_08afab2c9d3fa2::t_aaed6b990ddea5 5-6,10,12
+  s_08afab2c9d3fa2::t_0baa243c51cb21 1-4,7-9,11,13-24
+packages/macrobot/behavior/capabilities/heartbeat/test/land.test.ts
+  s_08afab2c9d3fa2::t_ece0f9ae9f1ec5 1-480
+packages/macrobot/behavior/capabilities/heartbeat/config.ts
+  s_08afab2c9d3fa2::t_1e2d92042e659d 1-72
+packages/macrobot/SCAFFOLD.md
+  s_08afab2c9d3fa2::t_b6054618d4726a 1-197,199-213
+  s_08afab2c9d3fa2::t_33555362d001c2 198
+packages/macrobot/behavior/capabilities/heartbeat/context.ts
+  s_08afab2c9d3fa2::t_a077e86b7631a3 1-140
+packages/macrobot/behavior/capabilities/owner/failed.md
+  s_08afab2c9d3fa2::t_a83f025be2aaf4 1
+packages/macrobot/behavior/agent/guards/test/no-email.test.ts
+  s_08afab2c9d3fa2::t_ece0f9ae9f1ec5 1-96
+packages/macrobot/behavior/capabilities/browser/test/chromium.test.ts
+  s_08afab2c9d3fa2::t_52de8d7e10921c 1-502
+packages/macrobot/behavior/capabilities/identity/test/identity.test.ts
+  s_08afab2c9d3fa2::t_ece0f9ae9f1ec5 1-213
+packages/macrobot/behavior/capabilities/identity/unknown.md
+  s_08afab2c9d3fa2::t_456e014d033ea6 8
+  s_08afab2c9d3fa2::t_acdf88bfce9db7 1-7,9-11
+packages/macrobot/behavior/capabilities/owner/parked.md
+  s_08afab2c9d3fa2::t_a83f025be2aaf4 1
+packages/macrobot/behavior/context/children.ts
+  s_08afab2c9d3fa2::t_fac9b1ad11b82f 1-72
+packages/macrobot/behavior/context/settings.ts
+  s_08afab2c9d3fa2::t_6fb38029d440e8 1-45
+packages/macrobot/behavior/events/handlers/inbox.ts
+  s_08afab2c9d3fa2::t_4781a55770909c 1-15,21-126,128-132,136-140
+  s_08afab2c9d3fa2::t_0e34584686d6a4 16-20,127,133-135
+packages/macrobot/behavior/prompt/charter/intro.md
+  s_08afab2c9d3fa2::t_2c754d37c9dee1 1-14
+packages/macrobot/behavior/context/telemetry.ts
+  s_08afab2c9d3fa2::t_fac9b1ad11b82f 1-12
+packages/macrobot/behavior/prompt/charter/self.md
+  s_08afab2c9d3fa2::t_2c754d37c9dee1 1-28
+packages/macrobot/behavior/capabilities/owner/reply.md
+  s_08afab2c9d3fa2::t_a83f025be2aaf4 1-11
+packages/macrobot/behavior/index.ts
+  s_08afab2c9d3fa2::t_602583e432f71b 33,134-138
+  s_08afab2c9d3fa2::t_ed14f8696993ea 14,139-144
+  s_08afab2c9d3fa2::t_0e34584686d6a4 1-13,15-32,34-133,145-158
+packages/macrobot/behavior/context/relay.ts
+  s_08afab2c9d3fa2::t_4689f0e7c64dae 1-195
+packages/macrobot/behavior/capabilities/heartbeat/live.ts
+  s_08afab2c9d3fa2::t_1e2d92042e659d 212-214
+  s_08afab2c9d3fa2::t_806d19cfccb414 1-211,215-351
+packages/macrobot/behavior/capabilities/later/index.ts
+  s_08afab2c9d3fa2::t_8befc3766a68a8 1-373
+packages/macrobot/behavior/capabilities/browser/attributes.ts
+  s_08afab2c9d3fa2::t_3d7672cc6f3af6 1,5-49
+  s_08afab2c9d3fa2::t_939f5155d3237a 2-4
+packages/macrobot/behavior/context/startup.ts
+  s_08afab2c9d3fa2::t_315962c06977db 1-239
+packages/macrobot/behavior/prompt/charter/trust.md
+  s_08afab2c9d3fa2::t_2c754d37c9dee1 1-17
+packages/macrobot/behavior/agent/guards/reply-run.ts
+  s_08afab2c9d3fa2::t_6b66bb552e8b47 1-26,29-129,137-154
+  s_08afab2c9d3fa2::t_16243103062bf5 27-28,130-136
+packages/macrobot/behavior/agent/test/reply-run.test.ts
+  s_08afab2c9d3fa2::t_ece0f9ae9f1ec5 1-97
+packages/macrobot/behavior/capabilities/identity/seeded.md
+  s_08afab2c9d3fa2::t_acdf88bfce9db7 1-3
+packages/macrobot/behavior/capabilities/later/handed.md
+  s_08afab2c9d3fa2::t_8befc3766a68a8 1-5
+packages/macrobot/behavior/events/handlers/identity.ts
+  s_08afab2c9d3fa2::t_602583e432f71b 1-66
+packages/macrobot/behavior/capabilities/identity/index.ts
+  s_08afab2c9d3fa2::t_acdf88bfce9db7 1-108
+packages/macrobot/behavior/prompt/charter/memory.md
+  s_08afab2c9d3fa2::t_2c754d37c9dee1 1-12
+packages/macrobot/behavior/capabilities/jobs/names.ts
+  s_08afab2c9d3fa2::t_9325fe7e957ee7 1-12
+packages/macrobot/behavior/capabilities/heartbeat/test/handlers.test.ts
+  s_08afab2c9d3fa2::t_52de8d7e10921c 1-381,384,387-429
+  s_08afab2c9d3fa2::t_ece0f9ae9f1ec5 382-383,385-386
+packages/macrobot/behavior/contracts.ts
+  s_08afab2c9d3fa2::t_7d95809973a010 1-32
+packages/macrobot/behavior/capabilities/heartbeat/land.ts
+  s_08afab2c9d3fa2::t_1e2d92042e659d 1-462
+packages/macrobot/package.json
+  s_08afab2c9d3fa2::t_3b772cf4561fe3 1-19,21-28
+  s_08afab2c9d3fa2::t_ed14f8696993ea 20
+packages/macrobot/behavior/capabilities/owner/prompt.ts
+  s_08afab2c9d3fa2::t_a83f025be2aaf4 1-30
+packages/macrobot/behavior/agent/gate.ts
+  s_08afab2c9d3fa2::t_a077e86b7631a3 1-141
+packages/macrobot/behavior/capabilities/owner/conversation.ts
+  s_08afab2c9d3fa2::t_7995b3ef441087 1-135
+packages/macrobot/behavior/capabilities/later/report.md
+  s_08afab2c9d3fa2::t_8befc3766a68a8 1
+packages/macrobot/behavior/prompt/charter/running.md
+  s_08afab2c9d3fa2::t_2c754d37c9dee1 1-22
+packages/macrobot/behavior/agent/profile.ts
+  s_08afab2c9d3fa2::t_073b38128b203a 1-29
+packages/macrobot/behavior/capabilities/browser/browse.ts
+  s_08afab2c9d3fa2::t_939f5155d3237a 5
+  s_08afab2c9d3fa2::t_3d7672cc6f3af6 1-4,6-417
+packages/macrobot/bin/agent
+  s_08afab2c9d3fa2::t_0baa243c51cb21 1-4
+packages/macrobot/AGENTS.md
+  s_08afab2c9d3fa2::t_056724e82f4e84 1-54
+packages/macrobot/ARCHITECTURE.md
+  s_08afab2c9d3fa2::t_811b2944faacda 1-195
+packages/macrobot/CLAUDE.md
+  s_08afab2c9d3fa2::t_f9139fc3812f52 1
+packages/macrobot/ENGINEERING.md
+  s_08afab2c9d3fa2::t_5a0f96eaa08eac 1-62
+packages/macrobot/PROMPTS.md
+  s_08afab2c9d3fa2::t_902e121d114a7d 1-436
+packages/macrobot/behavior/agent/budget.ts
+  s_08afab2c9d3fa2::t_d59eca3a43abe7 1-181
+packages/macrobot/behavior/agent/guard.ts
+  s_08afab2c9d3fa2::t_bba1fe3f5bc6b5 1-57
+packages/macrobot/behavior/agent/guards/browser.ts
+  s_08afab2c9d3fa2::t_9c02ba5606741c 1-122
+packages/macrobot/behavior/agent/guards/config.ts
+  s_08afab2c9d3fa2::t_052e69c3ea29c0 1-12
+packages/macrobot/behavior/agent/guards/gh-identity.ts
+  s_08afab2c9d3fa2::t_e1572fd2a53a4d 1-45
+packages/macrobot/behavior/agent/guards/git-identity.ts
+  s_08afab2c9d3fa2::t_88157c62142d05 1-163
+packages/macrobot/behavior/agent/guards/path.ts
+  s_08afab2c9d3fa2::t_9de3a277f1c170 1-60
+packages/macrobot/behavior/agent/guards/session.ts
+  s_08afab2c9d3fa2::t_c485638e04216d 1-73
+packages/macrobot/behavior/agent/guards/shell.ts
+  s_08afab2c9d3fa2::t_43b61a3ed14d93 1-419
+packages/macrobot/behavior/agent/guards/test/browser.test.ts
+  s_08afab2c9d3fa2::t_c3b67144999922 1-184
+packages/macrobot/behavior/agent/guards/test/gh-identity.test.ts
+  s_08afab2c9d3fa2::t_7ecd9f5de4bd40 1-68
+packages/macrobot/behavior/agent/guards/test/git-identity.test.ts
+  s_08afab2c9d3fa2::t_7a052962df04de 1-150
+packages/macrobot/behavior/agent/guards/test/path.test.ts
+  s_08afab2c9d3fa2::t_b376866e755c1f 1-53
+packages/macrobot/behavior/agent/guards/test/shell.test.ts
+  s_08afab2c9d3fa2::t_5077d3af2b21fc 1-206
+packages/macrobot/behavior/agent/test/budget.test.ts
+  s_08afab2c9d3fa2::t_d69a46f5324c03 1-179
+packages/macrobot/behavior/agent/test/claude.test.ts
+  s_80b1c67b0eba8a::t_6e1609f80097b3 1-294
+packages/macrobot/behavior/agent/test/profile.test.ts
+  s_08afab2c9d3fa2::t_af2e14f1f39e58 1-20
+packages/macrobot/behavior/agent/wakes.ts
+  s_08afab2c9d3fa2::t_a3842ea830944f 1-29
+packages/macrobot/behavior/capabilities/browser/DESIGN.md
+  s_08afab2c9d3fa2::t_9edd45fbc0e8a9 1-83
+packages/macrobot/behavior/capabilities/browser/bridge.ts
+  s_08afab2c9d3fa2::t_9b1a5aaceae101 1-193
+packages/macrobot/behavior/capabilities/browser/config.ts
+  s_08afab2c9d3fa2::t_4c7f982a4a7cce 1-52
+packages/macrobot/behavior/capabilities/browser/context.ts
+  s_08afab2c9d3fa2::t_abfbaed9335bc8 1-176
+packages/macrobot/behavior/capabilities/browser/driver.ts
+  s_08afab2c9d3fa2::t_c5927192c8fda2 1-143
+packages/macrobot/behavior/capabilities/browser/files.ts
+  s_08afab2c9d3fa2::t_8d4ebd3d9b7009 1-115
+packages/macrobot/behavior/capabilities/browser/index.ts
+  s_08afab2c9d3fa2::t_b61314631efe36 1-211
+packages/macrobot/behavior/capabilities/browser/prompt.md
+  s_08afab2c9d3fa2::t_470609071a2925 1-15
+packages/macrobot/behavior/capabilities/browser/session.ts
+  s_08afab2c9d3fa2::t_4e6820c534c0c1 1-634
+packages/macrobot/behavior/capabilities/browser/test/bridge.test.ts
+  s_08afab2c9d3fa2::t_7057d2a2bd1aee 1-264
+packages/macrobot/behavior/capabilities/browser/test/browse.test.ts
+  s_08afab2c9d3fa2::t_eda812143adcf6 1-286
+packages/macrobot/behavior/capabilities/browser/test/config.test.ts
+  s_08afab2c9d3fa2::t_8400338c5c087b 1-23
+packages/macrobot/behavior/capabilities/browser/test/driver.test.ts
+  s_08afab2c9d3fa2::t_d0377651a2e27f 1-117
+packages/macrobot/behavior/capabilities/heartbeat/collect.ts
+  s_08afab2c9d3fa2::t_52e3a273873a0f 1-63
+packages/macrobot/behavior/capabilities/heartbeat/commit.ts
+  s_08afab2c9d3fa2::t_ca90ab2063ea54 1-206
+packages/macrobot/behavior/capabilities/heartbeat/committer.ts
+  s_08afab2c9d3fa2::t_ef31119755e468 1-241
+packages/macrobot/behavior/capabilities/heartbeat/guard.ts
+  s_08afab2c9d3fa2::t_ab8853de9195ae 1-29
+packages/macrobot/behavior/capabilities/heartbeat/index.ts
+  s_08afab2c9d3fa2::t_b21d6176c56e10 1-410
+packages/macrobot/behavior/capabilities/heartbeat/prompt.ts
+  s_08afab2c9d3fa2::t_3d7ec9796d3a3c 1-22
+packages/macrobot/behavior/capabilities/heartbeat/prune.ts
+  s_08afab2c9d3fa2::t_bb8d73c299f725 1-178
+packages/macrobot/behavior/capabilities/heartbeat/repository.md
+  s_08afab2c9d3fa2::t_ca420e4caf8f22 1-3
+packages/macrobot/behavior/capabilities/heartbeat/repository.ts
+  s_08afab2c9d3fa2::t_fe30f56b4a7dac 1-73
+packages/macrobot/behavior/capabilities/heartbeat/restart.ts
+  s_08afab2c9d3fa2::t_66d9ebcbaab2c6 1-70
+packages/macrobot/behavior/capabilities/heartbeat/schedules.ts
+  s_08afab2c9d3fa2::t_47815c1986d1fb 1-93
+packages/macrobot/behavior/capabilities/heartbeat/state.ts
+  s_08afab2c9d3fa2::t_8e51f47782fee3 1-46
+packages/macrobot/behavior/capabilities/heartbeat/test/collect.test.ts
+  s_08afab2c9d3fa2::t_ff6b94e59a1614 1-53
+packages/macrobot/behavior/capabilities/heartbeat/test/commit.test.ts
+  s_08afab2c9d3fa2::t_c432046b9c89a4 1-243
+packages/macrobot/behavior/capabilities/heartbeat/test/committer.test.ts
+  s_08afab2c9d3fa2::t_7e584a69e4e069 1-278
+packages/macrobot/behavior/capabilities/heartbeat/test/github.test.ts
+  s_08afab2c9d3fa2::t_ea3ec9757aa8f4 1-9
+packages/macrobot/behavior/capabilities/heartbeat/test/landing.test.ts
+  s_08afab2c9d3fa2::t_c53b37c6eea5df 1-26
+packages/macrobot/behavior/capabilities/heartbeat/test/prune.test.ts
+  s_08afab2c9d3fa2::t_08e8f92c076347 1-128
+packages/macrobot/behavior/capabilities/heartbeat/test/restart.test.ts
+  s_08afab2c9d3fa2::t_6e4b20258bf8b8 1-79
+packages/macrobot/behavior/capabilities/heartbeat/test/rules.test.ts
+  s_08afab2c9d3fa2::t_7b10982653320d 1-81
+packages/macrobot/behavior/capabilities/heartbeat/test/sandbox.ts
+  s_08afab2c9d3fa2::t_e52018e96b5453 1-152
+packages/macrobot/behavior/capabilities/heartbeat/test/schedules.test.ts
+  s_08afab2c9d3fa2::t_22d240ff2cd6c5 1-82
+packages/macrobot/behavior/capabilities/heartbeat/test/state.test.ts
+  s_08afab2c9d3fa2::t_0a2557f64a772b 1-23
+packages/macrobot/behavior/capabilities/heartbeat/test/tick.test.ts
+  s_08afab2c9d3fa2::t_56122330af1a7c 1-248
+packages/macrobot/behavior/capabilities/heartbeat/tick.md
+  s_08afab2c9d3fa2::t_74265232d87b5e 1-7
+packages/macrobot/behavior/capabilities/heartbeat/tick.ts
+  s_08afab2c9d3fa2::t_2b59182e31c198 1-214
+packages/macrobot/behavior/capabilities/identity/known.md
+  s_08afab2c9d3fa2::t_4b62292e60475c 1-5
+packages/macrobot/behavior/capabilities/identity/name-question.md
+  s_08afab2c9d3fa2::t_07a0a1ddabe990 1
+packages/macrobot/behavior/capabilities/identity/named.md
+  s_08afab2c9d3fa2::t_da85d98ac63032 1
+packages/macrobot/behavior/capabilities/identity/prompt.ts
+  s_08afab2c9d3fa2::t_40d85d602016cb 1-34
+packages/macrobot/behavior/capabilities/identity/seeded-job.md
+  s_08afab2c9d3fa2::t_41a58ff4a7ae12 1-5
+packages/macrobot/behavior/capabilities/identity/seeded-personality.md
+  s_08afab2c9d3fa2::t_65b81d419674e3 1-5
+packages/macrobot/behavior/capabilities/identity/unnamed.md
+  s_08afab2c9d3fa2::t_ae4f33c6ad9bab 1
+packages/macrobot/behavior/capabilities/jobs/reports.ts
+  s_08afab2c9d3fa2::t_13d07d9744ff4a 1-112
+packages/macrobot/behavior/capabilities/jobs/store.ts
+  s_08afab2c9d3fa2::t_4ae957d438f2c4 1-113
+packages/macrobot/behavior/capabilities/jobs/test/digest.test.ts
+  s_08afab2c9d3fa2::t_3682d1fc9f1f54 1-426
+packages/macrobot/behavior/capabilities/jobs/test/lifecycle.test.ts
+  s_08afab2c9d3fa2::t_ace0e4c0dcdac7 1-39
+packages/macrobot/behavior/capabilities/later/no-report.md
+  s_08afab2c9d3fa2::t_c5b686326edfea 1
+packages/macrobot/behavior/capabilities/later/task.md
+  s_08afab2c9d3fa2::t_2719fdbf20e06a 1-7
+packages/macrobot/behavior/capabilities/owner/context.ts
+  s_80b1c67b0eba8a::t_671b996c910d8b 1-98
+packages/macrobot/behavior/capabilities/owner/index.ts
+  s_80b1c67b0eba8a::t_4ae7d84936cf92 1-46
+packages/macrobot/behavior/capabilities/tools/config.ts
+  s_08afab2c9d3fa2::t_fef6efe0416a39 1-21
+packages/macrobot/behavior/capabilities/tools/context.ts
+  s_08afab2c9d3fa2::t_765f32d9159cb1 1-17
+packages/macrobot/behavior/capabilities/tools/index.ts
+  s_08afab2c9d3fa2::t_cf664a78f5e77c 1-186
+packages/macrobot/behavior/capabilities/tools/secrets.ts
+  s_08afab2c9d3fa2::t_93a341e315fdd2 1-63
+packages/macrobot/behavior/capabilities/tools/test/capabilities.test.ts
+  s_08afab2c9d3fa2::t_939488abf24cc1 1-145
+packages/macrobot/behavior/capabilities/tools/test/tools.test.ts
+  s_08afab2c9d3fa2::t_37c30bb4ddd242 1-15
+packages/macrobot/behavior/capabilities/tools/totp.ts
+  s_08afab2c9d3fa2::t_db801fc7646e93 1-43
+packages/macrobot/behavior/context/addresses.ts
+  s_e2d6609c3e16b5::t_dd4aefbfb8a9c6 1-99
+packages/macrobot/behavior/context/credentials.ts
+  s_08afab2c9d3fa2::t_36280d2a0509e2 1-35
+packages/macrobot/behavior/context/disk.ts
+  s_08afab2c9d3fa2::t_fce520462db434 1-66
+packages/macrobot/behavior/context/identity.ts
+  s_08afab2c9d3fa2::t_ca4b00d98bc5c4 1-65
+packages/macrobot/behavior/context/log.ts
+  s_08afab2c9d3fa2::t_c1558ef8cf1e1b 1-35
+packages/macrobot/behavior/context/own.ts
+  s_08afab2c9d3fa2::t_d99d3bd8763871 1-92
+packages/macrobot/behavior/context/shell.ts
+  s_08afab2c9d3fa2::t_7d9f69b8c5db53 1-53
+packages/macrobot/behavior/context/state.ts
+  s_08afab2c9d3fa2::t_9e24c94a19042c 1-67
+packages/macrobot/behavior/context/stream.ts
+  s_08afab2c9d3fa2::t_b117a06d1e968c 1-82
+packages/macrobot/behavior/context/test/disk.test.ts
+  s_08afab2c9d3fa2::t_a2d5a9da68965f 1-33
+packages/macrobot/behavior/context/test/fakes.ts
+  s_08afab2c9d3fa2::t_7d9ab48386f3c5 1-61
+packages/macrobot/behavior/context/test/identity.test.ts
+  s_08afab2c9d3fa2::t_705b0fee2eea1a 1-45
+packages/macrobot/behavior/context/test/own.test.ts
+  s_08afab2c9d3fa2::t_a323a13f8e0e10 1-76
+packages/macrobot/behavior/events/handlers/failures.ts
+  s_08afab2c9d3fa2::t_163fffa82365c8 1-31
+packages/macrobot/behavior/events/handlers/lifecycle.ts
+  s_08afab2c9d3fa2::t_507f1c570a3d05 1-77
+packages/macrobot/behavior/events/handlers/outcome.ts
+  s_08afab2c9d3fa2::t_094565cbf3a54b 1-55
+packages/macrobot/behavior/events/handlers/prompt.ts
+  s_08afab2c9d3fa2::t_3b74986b9a3a17 1-37
+packages/macrobot/behavior/prompt/charter/who.md
+  s_08afab2c9d3fa2::t_8843eca9f7c687 1-10
+packages/macrobot/behavior/prompt/fill.ts
+  s_08afab2c9d3fa2::t_c82b26cebbda0c 1-22
+packages/macrobot/behavior/prompt/markdown.d.ts
+  s_08afab2c9d3fa2::t_0f2e6117b2a9b6 1-5
+packages/macrobot/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_08afab2c9d3fa2::t_2073c926253ee9 1-364
+packages/macrobot/behavior/prompt/test/prompts.test.ts
+  s_80b1c67b0eba8a::t_ea884b00490f4e 1-106
+packages/macrobot/behavior/prompt/test/sections.test.ts
+  s_08afab2c9d3fa2::t_236e4cdfaaa75b 1-72
+packages/macrobot/biome.jsonc
+  s_08afab2c9d3fa2::t_552e7f176c740a 1-11
+packages/macrobot/bun.lock
+  s_08afab2c9d3fa2::t_c77bef5222a109 1-291
+packages/macrobot/bunfig.toml
+  s_08afab2c9d3fa2::t_f20bbcd548bf3f 1-5
+packages/macrobot/cli.ts
+  s_80b1c67b0eba8a::t_ac57e9acce30e4 1-231
+packages/macrobot/index.ts
+  s_80b1c67b0eba8a::t_36dd14d10a1e98 1-320
+packages/macrobot/test/invoke.ts
+  s_08afab2c9d3fa2::t_65aa51e20da855 1-74
+packages/macrobot/vendor/muppet/AGENTS.md
+  s_08afab2c9d3fa2::t_798e0900dc125f 1-102
+packages/macrobot/vendor/muppet/DESIGN.md
+  s_08afab2c9d3fa2::t_248113c971380f 1-229
+packages/macrobot/vendor/muppet/STYLE.md
+  s_08afab2c9d3fa2::t_942be8a36b4116 1-7
+packages/macrobot/vendor/muppet/agents/claude-code.ts
+  s_08afab2c9d3fa2::t_9db757686dabae 1-79
+packages/macrobot/vendor/muppet/agents/code-tools.ts
+  s_08afab2c9d3fa2::t_92fdcf24833f11 1-10
+packages/macrobot/vendor/muppet/biome.jsonc
+  s_08afab2c9d3fa2::t_3af48ff02b474b 1-11
+packages/macrobot/vendor/muppet/bunfig.toml
+  s_08afab2c9d3fa2::t_56995765a4af83 1-5
+packages/macrobot/vendor/muppet/core/agent.ts
+  s_08afab2c9d3fa2::t_aa7d0c3bb604a8 1-31
+packages/macrobot/vendor/muppet/core/behavior.ts
+  s_08afab2c9d3fa2::t_c06a391a9e9b0e 1-389
+packages/macrobot/vendor/muppet/core/capability.ts
+  s_08afab2c9d3fa2::t_df0d2af5fcd264 1-130
+packages/macrobot/vendor/muppet/core/code.ts
+  s_08afab2c9d3fa2::t_cb3a3c19cda615 1-249
+packages/macrobot/vendor/muppet/core/error.ts
+  s_08afab2c9d3fa2::t_863985c8dc12b8 1-20
+packages/macrobot/vendor/muppet/core/event.ts
+  s_08afab2c9d3fa2::t_be0e02bea32d11 1-138
+packages/macrobot/vendor/muppet/core/hook.ts
+  s_08afab2c9d3fa2::t_32a41aab6cae3c 1-86
+packages/macrobot/vendor/muppet/core/maintenance.ts
+  s_08afab2c9d3fa2::t_b2d97cc49f8b68 1-132
+packages/macrobot/vendor/muppet/core/prompt.ts
+  s_08afab2c9d3fa2::t_d7834f96821383 1-34
+packages/macrobot/vendor/muppet/core/runtime.ts
+  s_08afab2c9d3fa2::t_c58e68bbcef571 1-18
+packages/macrobot/vendor/muppet/core/state.ts
+  s_08afab2c9d3fa2::t_9e2b1566e3fec3 1-18
+packages/macrobot/vendor/muppet/core/test/behavior.test.ts
+  s_08afab2c9d3fa2::t_f0e2956616d9c3 1-127
+packages/macrobot/vendor/muppet/core/test/capability.test.ts
+  s_08afab2c9d3fa2::t_be31b6531c682a 1-91
+packages/macrobot/vendor/muppet/core/test/code.test.ts
+  s_08afab2c9d3fa2::t_428db9c9cbe650 1-172
+packages/macrobot/vendor/muppet/core/test/error.test.ts
+  s_08afab2c9d3fa2::t_e68f9d1466eba1 1-39
+packages/macrobot/vendor/muppet/core/test/event.test.ts
+  s_08afab2c9d3fa2::t_93b4b146b6db7d 1-168
+packages/macrobot/vendor/muppet/core/test/maintenance.test.ts
+  s_08afab2c9d3fa2::t_ff9a1e083bdb11 1-95
+packages/macrobot/vendor/muppet/host/maintenance.ts
+  s_08afab2c9d3fa2::t_ff5aa59d40b080 1-97
+packages/macrobot/vendor/muppet/internal/schedule-acknowledgement.ts
+  s_08afab2c9d3fa2::t_ff40ad37794821 1-20
+packages/macrobot/vendor/muppet/package.json
+  s_08afab2c9d3fa2::t_2455cad35f0eb6 1-26
+packages/macrobot/vendor/muppet/runtimes/parallel.ts
+  s_08afab2c9d3fa2::t_060e4f7cc3ad2e 1-37
+packages/macrobot/vendor/muppet/runtimes/pieces.ts
+  s_08afab2c9d3fa2::t_4ce231ea7f90e0 1-153
+packages/macrobot/vendor/muppet/runtimes/simple.ts
+  s_08afab2c9d3fa2::t_3c84f1831119bb 1-45
+packages/macrobot/vendor/muppet/runtimes/test/parallel.test.ts
+  s_08afab2c9d3fa2::t_9d297c6c4ddba4 1-92
+packages/macrobot/vendor/muppet/runtimes/test/scripts.ts
+  s_08afab2c9d3fa2::t_9137fc6d5368e1 1-14
+packages/macrobot/vendor/muppet/runtimes/test/simple.test.ts
+  s_08afab2c9d3fa2::t_80d50cce5c7c3b 1-223
+packages/macrobot/vendor/muppet/tsconfig.json
+  s_08afab2c9d3fa2::t_8f9af060fd46d7 1-21
+packages/macrobot/vendor/muppet/utilities/boot/index.ts
+  s_08afab2c9d3fa2::t_590b69cbabede1 1-234
+packages/macrobot/vendor/muppet/utilities/boot/test/boot.test.ts
+  s_08afab2c9d3fa2::t_fe5bef79b84e5a 1-225
+packages/macrobot/vendor/muppet/utilities/browser/index.ts
+  s_08afab2c9d3fa2::t_e4f3059535aec9 1-135
+packages/macrobot/vendor/muppet/utilities/browser/tab.ts
+  s_08afab2c9d3fa2::t_03a4d2bafa1bc8 1-98
+packages/macrobot/vendor/muppet/utilities/browser/test/browser.test.ts
+  s_08afab2c9d3fa2::t_df843cc605a43f 1-50
+packages/macrobot/vendor/muppet/utilities/credentials/env-file.ts
+  s_08afab2c9d3fa2::t_23b06663d38e34 1-125
+packages/macrobot/vendor/muppet/utilities/credentials/index.ts
+  s_08afab2c9d3fa2::t_828e86ad9c5ab4 1-43
+packages/macrobot/vendor/muppet/utilities/credentials/sops.ts
+  s_08afab2c9d3fa2::t_efc4bd6fcf6610 1-77
+packages/macrobot/vendor/muppet/utilities/credentials/test/credentials.test.ts
+  s_08afab2c9d3fa2::t_74443e1da0904b 1-95
+packages/macrobot/vendor/muppet/utilities/credentials/test/env-file.test.ts
+  s_08afab2c9d3fa2::t_85d4c944789193 1-103
+packages/macrobot/vendor/muppet/utilities/failures/index.ts
+  s_08afab2c9d3fa2::t_f57b0c6681319f 1-107
+packages/macrobot/vendor/muppet/utilities/failures/test/failures.test.ts
+  s_08afab2c9d3fa2::t_6807db56ff9c1e 1-118
+packages/macrobot/vendor/muppet/utilities/schedules/due.ts
+  s_08afab2c9d3fa2::t_cfd0e62a52368e 1-192
+packages/macrobot/vendor/muppet/utilities/schedules/index.ts
+  s_08afab2c9d3fa2::t_300e481b0db544 1-91
+packages/macrobot/vendor/muppet/utilities/schedules/rrule.ts
+  s_08afab2c9d3fa2::t_fe0980edaffeda 1-223
+packages/macrobot/vendor/muppet/utilities/schedules/schedule.ts
+  s_08afab2c9d3fa2::t_3127ba25287204 1-96
+packages/macrobot/vendor/muppet/utilities/schedules/scheduler.ts
+  s_08afab2c9d3fa2::t_9159ee3afb037c 1-307
+packages/macrobot/vendor/muppet/utilities/schedules/schedules.ts
+  s_08afab2c9d3fa2::t_cf54868b2f474c 1-55
+packages/macrobot/vendor/muppet/utilities/schedules/store.ts
+  s_08afab2c9d3fa2::t_a436e6b1ea0047 1-51
+packages/macrobot/vendor/muppet/utilities/schedules/test/due.test.ts
+  s_08afab2c9d3fa2::t_02e2c0e22a3381 1-89
+packages/macrobot/vendor/muppet/utilities/schedules/test/rrule.test.ts
+  s_08afab2c9d3fa2::t_7272c20ce57ded 1-65
+packages/macrobot/vendor/muppet/utilities/schedules/test/scheduler.test.ts
+  s_08afab2c9d3fa2::t_70748bb27c8e3a 1-280
+packages/macrobot/vendor/muppet/utilities/scripts/index.ts
+  s_08afab2c9d3fa2::t_a2dd0ffd43e140 1-271
+packages/macrobot/vendor/muppet/utilities/scripts/test/agent/greeting.ts
+  s_08afab2c9d3fa2::t_7f31008b5cf6f9 1-27
+packages/macrobot/vendor/muppet/utilities/scripts/test/scripts.test.ts
+  s_08afab2c9d3fa2::t_adc54f8592b812 1-182
+packages/macrobot/vendor/muppet/utilities/time/index.ts
+  s_08afab2c9d3fa2::t_2745a066f09e1b 1-104
+packages/macrobot/vendor/muppet/utilities/time/test/runtime.test.ts
+  s_08afab2c9d3fa2::t_2787a3f37ef9b7 1-27
+packages/macrobot/vendor/muppet/utilities/time/test/time.test.ts
+  s_08afab2c9d3fa2::t_f48842836d7e30 1-36
+packages/macrobot/behavior/context/test/startup.test.ts
+  s_08afab2c9d3fa2::t_32a184db51d3a8 1-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cd878c4a9edbd12187bcf297fdb063fec4cb053f",
+  "prompts": {},
+  "sessions": {
+    "s_08afab2c9d3fa2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eab05e91-7c02-4dec-b42a-60686077c3a0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_80b1c67b0eba8a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "48fbd4a2-aa35-4058-b7b6-4279ca71cc54",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e2d6609c3e16b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b152770-060a-47ad-bcb2-722db37ff213",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

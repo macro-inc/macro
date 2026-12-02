@@ -1,0 +1,21 @@
+apps/web/src/features/channel/Call/tests/livekit-js-call-controller.test.ts
+  s_2bf1c03b5a9346::t_2d58c30419fa8e 128-146
+apps/web/src/features/channel/Call/LivekitJsCallController.ts
+  s_2bf1c03b5a9346::t_9f5a4bfea5b7a7 11,59-105,285-287
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f6e662f3d16905f91253727ad282e5acbd7ec38d",
+  "prompts": {},
+  "sessions": {
+    "s_2bf1c03b5a9346": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f5c86a36-22dd-469f-946c-8b6dd84ef2c3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

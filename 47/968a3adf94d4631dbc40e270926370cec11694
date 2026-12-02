@@ -1,0 +1,19 @@
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_9c2af36e890c9b::t_d7f9be57701931 286,332-336,340,1042-1043
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "47968a3adf94d4631dbc40e270926370cec11694",
+  "prompts": {},
+  "sessions": {
+    "s_9c2af36e890c9b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5c8892d8-1d46-442f-b03f-784a448dea7f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

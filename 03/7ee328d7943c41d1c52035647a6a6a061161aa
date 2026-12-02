@@ -1,0 +1,21 @@
+packages/agent-language/GRAMMAR.md
+  s_0f6b55f3050857::t_bb3db6c8104072 1,5,7-10,12-15,17,19,31,38,94,130
+packages/agent-language/RULES.md
+  s_0f6b55f3050857::t_bb3db6c8104072 1-359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "037ee328d7943c41d1c52035647a6a6a061161aa",
+  "prompts": {},
+  "sessions": {
+    "s_0f6b55f3050857": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7db8d260-b3b7-4024-936c-2e2b5e3b17a2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

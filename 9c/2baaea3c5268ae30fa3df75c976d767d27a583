@@ -1,0 +1,19 @@
+apps/web/src/features/universal-input/browser-test/composer.browser.e2e.ts
+  s_541f504a62fbac::t_c7fe9516e6cf08 437-439
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9c2baaea3c5268ae30fa3df75c976d767d27a583",
+  "prompts": {},
+  "sessions": {
+    "s_541f504a62fbac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aede6b6d-dc18-4fb6-a5cd-276df1098b7e",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

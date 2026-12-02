@@ -1,0 +1,23 @@
+docs/agent-guide/settings.md
+  s_2bd55908c4edba::t_8faa8c2624ac88 213-222
+apps/web/AGENTS.md
+  s_2bd55908c4edba::t_1624c22041311c 503-508,1706
+docs/agent-guide/calls.md
+  s_2bd55908c4edba::t_52973404c39ba1 535-537,822-829,833-863,866-871
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a8238a2f1a3318c7c08ab1530e839766e4eb56aa",
+  "prompts": {},
+  "sessions": {
+    "s_2bd55908c4edba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db5ea08f-f96b-4741-9b5b-cd5851b2a78b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

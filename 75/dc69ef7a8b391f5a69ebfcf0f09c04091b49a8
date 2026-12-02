@@ -1,0 +1,29 @@
+apps/web/src/lib/queries/email/email-send-dispatcher.ts
+  s_e39780e9b629f4::t_565507d3aba244 122-127
+  s_e39780e9b629f4::t_f0ea2cffff650d 168-170
+docs/agent-guide/email.md
+  s_e39780e9b629f4::t_b2f4ba70a913e1 1571-1572
+apps/web/src/lib/queries/email/email-send-dispatcher.test.ts
+  s_e39780e9b629f4::t_ebe074211404a6 229-261
+apps/web/src/features/email-compose/queued-send-status.tsx
+  s_e39780e9b629f4::t_6b7b24bde2dbaa 259-262
+apps/web/src/features/email-compose/queued-send-status.test.tsx
+  s_e39780e9b629f4::t_0e0423410df235 174-186,188-194
+  s_e39780e9b629f4::t_4c7de1b8b6527a 187,195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "75dc69ef7a8b391f5a69ebfcf0f09c04091b49a8",
+  "prompts": {},
+  "sessions": {
+    "s_e39780e9b629f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f4935f7-e43f-4f9d-88cd-712cf5d92f73",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
