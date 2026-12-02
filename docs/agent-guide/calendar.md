@@ -1019,7 +1019,9 @@ tall and a short window (`?guests=add` or `?guests=forward`, with
 `?contacts=late` delivering the picker's contacts on
 `window.calendarPreview.deliverContacts()`) and their phone sheets. With `?addresses=long` it
 checks that a named guest's address and an address-only guest's address, neither with a space,
-wrap inside the popover and the phone drawer. CI runs it (`just test-calendar-details-browser`
+wrap inside the popover and the phone drawer. With `?grid` a selectable week sits under the
+event, and a click on empty time with either editor open closes only the editor, the next only
+the details, and the third starts an event. CI runs it (`just test-calendar-details-browser`
 in `apps/web`) when calendar details or the calendar queries change; its `preview-adapters.tsx`
 stands in for those queries, so give it every export and callback argument the components use.
 

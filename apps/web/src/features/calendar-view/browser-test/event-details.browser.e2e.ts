@@ -258,8 +258,6 @@ test.describe('desktop guest editors', () => {
             .getByRole('listitem');
           const slot = await emptyTime(page);
 
-          // Each click on empty time closes one layer; only then does a
-          // click start an event.
           await page.mouse.click(slot.x, slot.y);
           await expect(dialog).toBeHidden();
           await expect(details).toBeVisible();
