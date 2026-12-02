@@ -279,8 +279,8 @@ export function NewChatPage(props: {
     const models = selectedCatalog.models();
     if (models.some((option) => option.id === model)) return model;
 
-    // With no model remembered, the unified composer starts Macro on Auto
-    // where the plan offers it.
+    // With no remembered model on offer, the unified composer starts Macro on
+    // Auto where the plan offers it.
     const autoModel =
       unified() && !custom
         ? models.find((option) => isAutoModel(option.id))
@@ -362,7 +362,9 @@ export function NewChatPage(props: {
   const coding = () => mode() === 'code';
   /**
    * The unified composer on Auto: Macro on its Auto model, where the backend
-   * also picks Chat or Code for each prompt.
+   * also picks Chat or Code for each prompt. False until Macro's models have
+   * loaded: a prompt sent before then goes to Macro on the server's default
+   * model, as it does with the mode switch.
    */
   const auto = () =>
     unified() &&

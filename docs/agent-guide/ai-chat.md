@@ -655,8 +655,10 @@ the shimmer.
   usual coding agent is selected, the greeting reads "What should we build?", and the
   repository row opens below the composer.
   **Auto** is the picker's first row, and where the plan offers it the default
-  when no model is remembered; a remembered model or the last-used custom agent still
-  wins. While a coding agent can start, its row reads "Picks chat or code and the
+  when no remembered model is on offer; a remembered model the plan still offers, or
+  the last-used custom agent, still wins. A prompt sent before Macro's models have
+  loaded goes to Macro on the server's default model, as without the flag.
+  While a coding agent can start, its row reads "Picks chat or code and the
   model for you", and on send the
   input is briefly blocked (“Choosing Chat or Code…”) while `POST /agent-mode-choice` on the
   agent harness asks Cloudflare's Clef Flash whether the prompt needs a coding agent. Code
