@@ -618,7 +618,8 @@ describe.each(['legacy', 'controller'] as const)(
       const { setItems, focused, soup } = await trashed();
 
       clickUndo();
-      // Pressing Undo took focus out of the list; the row is not back yet.
+      // Pressing Undo from the keyboard took focus out of the list; the row is
+      // not back yet.
       expect(mocks.restoreFocus).toHaveBeenCalledTimes(1);
       expect(focused()).toBe('next');
 
@@ -628,7 +629,7 @@ describe.each(['legacy', 'controller'] as const)(
       expect(soup.focus.id()).toBeDefined();
     });
 
-    it('keeps a click on Undo from taking the keyboard out of the list', async () => {
+    it('asks the notice to keep the keyboard where it is on a click of Undo', async () => {
       await trashed();
       expect(undoAction().keepFocus).toBe(true);
     });

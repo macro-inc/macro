@@ -81,7 +81,8 @@ function reportTrashedEmails(
 }
 
 /**
- * Undo hands the keyboard back to the list (pressing it took focus out), and
+ * Undo hands the keyboard back to the list (pressing it from the keyboard took
+ * focus out), and
  * the list's focus back to the row it was on before the Trash, once that row
  * is listed again, unless the list or the keyboard was moved on meanwhile.
  */
