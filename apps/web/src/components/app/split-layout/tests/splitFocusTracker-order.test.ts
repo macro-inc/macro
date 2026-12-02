@@ -143,13 +143,14 @@ it('keeps a new split active when the press that opened it is seen late', () => 
   expect(view.manager.activeSplitId()).toBe(view.secondId);
 });
 
-it('still activates the split focus moves into well after an activation', () => {
+it('still activates the split the person moves focus into after an activation', () => {
   const view = mountSplits();
   view.manager.activateSplit(view.secondId);
-
-  // The person moves into the first split a moment later.
-  focus.changedAt = view.manager.lastActivatedAt() + 200;
   vi.advanceTimersByTime(LATE_MS);
+
+  // A moment later the person tabs into the first split.
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+  focus.changedAt = performance.now() + 1;
   focus.set(view.row);
   vi.advanceTimersByTime(SETTLE_MS);
 
@@ -283,4 +284,52 @@ it('keeps the split an open activated after the press', () => {
   vi.advanceTimersByTime(SETTLE_MS);
 
   expect(view.manager.activeSplitId()).toBe(thirdId);
+});
+
+it('keeps the new split active when the old list puts focus back on its row', () => {
+  const view = mountSplits();
+  // The press opens the row's item in the second split.
+  press(view.row);
+  vi.advanceTimersByTime(5);
+  view.manager.activateSplit(view.secondId);
+
+  // The list re-renders and puts focus back on its row, well past the settle
+  // window, with no press or key since the activation.
+  focus.changedAt = view.manager.lastActivatedAt() + 150;
+  vi.advanceTimersByTime(LATE_MS);
+  focus.set(view.row);
+  vi.advanceTimersByTime(SETTLE_MS);
+
+  expect(view.manager.activeSplitId()).toBe(view.secondId);
+});
+
+it('activates the split whose iframe takes focus, whose press it never hears', () => {
+  const view = mountSplits();
+  const frame = document.createElement('iframe');
+  view.row.parentElement?.append(frame);
+  view.manager.activateSplit(view.secondId);
+  vi.advanceTimersByTime(LATE_MS);
+
+  focus.changedAt = performance.now() + 1;
+  focus.set(frame);
+  vi.advanceTimersByTime(SETTLE_MS);
+
+  expect(view.manager.activeSplitId()).toBe(view.firstId);
+});
+
+it('activates the split focus moves to once the active split has closed', () => {
+  const view = mountSplits('/home/~/channels/~/tasks');
+  const thirdId = view.thirdId;
+  if (!thirdId) throw new Error('expected a third split');
+  view.manager.activateSplit(thirdId);
+  vi.advanceTimersByTime(LATE_MS);
+
+  // Closed by the app, with no press or key from the person.
+  view.manager.removeSplit(thirdId);
+  vi.advanceTimersByTime(LATE_MS);
+  focus.changedAt = performance.now() + 1;
+  focus.set(view.row);
+  vi.advanceTimersByTime(SETTLE_MS);
+
+  expect(view.manager.activeSplitId()).toBe(view.firstId);
 });
