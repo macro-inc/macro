@@ -153,6 +153,10 @@ fn each_suite_is_bisected_from_its_own_reports() {
         cloud.contains("postgres") && cloud.contains("redis"),
         "{cloud}"
     );
+    // Its own remote sccache, and no code-mode assets from a remote cache.
+    assert!(cloud.contains("--cache_name main-guard"), "{cloud}");
+    assert!(!cloud.contains("--cache_name sccache-ci"), "{cloud}");
+    assert!(cloud.contains("CODE_MODE_ASSETS_LOCAL: 'true'"), "{cloud}");
     // Each probe starts on an empty Postgres.
     assert!(cloud.contains("DROP DATABASE"), "{cloud}");
 }

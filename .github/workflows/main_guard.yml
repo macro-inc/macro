@@ -3288,7 +3288,7 @@ jobs:
           set -euo pipefail
           env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
           trap 'rm -f "$env_file"' EXIT
-          if nsc cache sccache setup --cache_name sccache-ci > "$env_file"; then
+          if nsc cache sccache setup --cache_name main-guard > "$env_file"; then
             # Register credential values as masked BEFORE exporting: GitHub only
             # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
             # ~24h Namespace workspace token (registry + cache write) — printed
@@ -3382,6 +3382,8 @@ jobs:
           else
             echo "::warning::Could not save code-mode assets to the remote cache"
           fi
+        env:
+          CODE_MODE_ASSETS_LOCAL: 'true'
       - name: configure postgres for concurrent tests
         run: |
           postgres_container="$(docker ps --format '{{.ID}} {{.Image}}' | awk '$2 == "pgvector/pgvector:pg14" { print $1; exit }')"
@@ -5066,7 +5068,7 @@ jobs:
           set -euo pipefail
           env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
           trap 'rm -f "$env_file"' EXIT
-          if nsc cache sccache setup --cache_name sccache-ci > "$env_file"; then
+          if nsc cache sccache setup --cache_name main-guard > "$env_file"; then
             # Register credential values as masked BEFORE exporting: GitHub only
             # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
             # ~24h Namespace workspace token (registry + cache write) — printed
@@ -5110,8 +5112,10 @@ jobs:
             exit 0
           fi
 
-          # Forks have no remote cache credentials.
-          if [ -z "${SCCACHE_WEBDAV_ENDPOINT:-}" ]; then
+          # Forks have no remote cache credentials. `Main Tests` on `main` sets
+          # CODE_MODE_ASSETS_LOCAL: its verdict takes nothing from a cache pull requests
+          # write, and its own volume keeps the store path.
+          if [ -z "${SCCACHE_WEBDAV_ENDPOINT:-}" ] || [ -n "${CODE_MODE_ASSETS_LOCAL:-}" ]; then
             nix build --no-link --print-build-logs .#code-mode-assets
             exit 0
           fi
@@ -5158,6 +5162,8 @@ jobs:
           else
             echo "::warning::Could not save code-mode assets to the remote cache"
           fi
+        env:
+          CODE_MODE_ASSETS_LOCAL: 'true'
       - name: configure postgres for concurrent tests
         run: |
           postgres_container="$(docker ps --format '{{.ID}} {{.Image}}' | awk '$2 == "pgvector/pgvector:pg14" { print $1; exit }')"

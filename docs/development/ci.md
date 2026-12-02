@@ -162,8 +162,8 @@ It needs, set by a repository admin:
 
 The find and propose jobs check out `main` without credentials, hold no
 secret, and mount no volume pull request jobs write: their runners have the
-`main-guard` cache tag. The workspace suite's jobs share the Rust compile
-cache (sccache) with `PR CI`, as `Main Tests` and the release builds do.
+`main-guard` cache tag, and the workspace suite's jobs a remote sccache of
+the same name and code-mode assets built on that volume.
 The agent job holds only the agent's key. Only the report job holds
 `MAIN_GUARD_TOKEN`, and it runs no code from the repository. `Start the
 main guard` needs `actions: write` to dispatch.

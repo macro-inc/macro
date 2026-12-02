@@ -70,7 +70,8 @@ pub(crate) const RED_INPUT: &str = "red_sha";
 pub(crate) const GREEN_INPUT: &str = "green_sha";
 pub(crate) const RUN_INPUT: &str = "run_id";
 
-/// The cache tag of the find and propose jobs' runners: a volume only they write.
+/// The cache tag of the find and propose jobs' runners, and the name of
+/// their remote sccache: caches only they write.
 const CACHE_TAG: &str = "main-guard";
 
 /// Who the guard's commits are by.
@@ -315,9 +316,11 @@ fn suite_job(suite: &Suite, name: String) -> Job {
             .add_step(steps::mount_cache_volume())
             .add_step(steps::setup_nix())
             .add_step(steps::setup_dev_shell().timeout_minutes(vars::DEV_SHELL_TIMEOUT_MINUTES))
-            .add_step(steps::configure_namespace_sccache(vars::CI_SCCACHE_NAME))
+            // Its own remote sccache, and code-mode assets built on its own
+            // volume: nothing a pull request job writes.
+            .add_step(steps::configure_namespace_sccache(CACHE_TAG))
             .add_step(steps::start_sccache_server())
-            .add_step(steps::code_mode_assets())
+            .add_step(steps::code_mode_assets().add_env(("CODE_MODE_ASSETS_LOCAL", "true")))
             .add_step(configure_postgres()),
     }
 }
