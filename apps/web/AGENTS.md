@@ -1,7 +1,7 @@
 ## Development Commands
 
 - Use `bun` as the package manager and script runner (`bun run build`, `bunx tsc`).
-- `bun run test`: run tests 
+- `bun run test`: run tests. It gives every project a 15 s test timeout (`--testTimeout`, since projects don't inherit the root config's): a test that imports a module graph in its body loads it two to three times slower when the module cache is cold, which it is on CI after each lockfile change. Don't add per-test timeouts for slow imports; a `beforeAll` that imports a large graph sets its own hook timeout (the CLI can't), sized for a cold cache.
 - `bun run test` keeps a module cache in `.cache/vitest-modules` that keeps resolved import paths across a rename: delete that directory when tests fail with `Cannot find module` naming a file's old path.
 - `bun run check`: check generated entity catalogs, cache contracts, TypeScript, and Biome; `bun run check-entity-icons` runs the catalog guard and generator regression tests.
 - Forward `CacheHost.people` through the app's retiring host, resolving the current host on each call even for captured methods; retired reads return unsupported and context writes reject rather than acknowledge discarded publication.
