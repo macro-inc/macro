@@ -86,7 +86,13 @@ export type SearchPageOptions = SearchOptions & { cursor?: string };
 
 type Hit = UnifiedSearchResponseItem;
 
-type Entry<Kind extends Hit['type'], Type extends string, Entity> = {
+/** `Kind` is the hit's own camelCase `type`, which differs from `Type` only
+ * for multi-word kinds. */
+type Entry<
+  Type extends string,
+  Entity,
+  Kind extends Hit['type'] = Extract<Type, Hit['type']>,
+> = {
   type: Type;
   /** A handle to the matching item, for reads and mutations; nothing is fetched yet. */
   entity: Entity;
@@ -96,21 +102,25 @@ type Entry<Kind extends Hit['type'], Type extends string, Entity> = {
   tags: WorkspaceTag[];
 };
 
-/** One match, discriminated by `type`. */
+/**
+ * One match, discriminated by `type`. `type` is snake_case, as in
+ * `result.type === 'channel_message'`, `'calendar_event'` or
+ * `'agent_session'`; only `result.hit.type` is camelCase.
+ */
 export type SearchResult =
-  | Entry<'document', 'document', Document>
-  | Entry<'email', 'email', EmailThread>
-  | Entry<'channel', 'channel', Channel>
-  | (Entry<'channelMessage', 'channel_message', Message> & {
+  | Entry<'document', Document>
+  | Entry<'email', EmailThread>
+  | Entry<'channel', Channel>
+  | (Entry<'channel_message', Message, 'channelMessage'> & {
       /** The channel the message was posted in. */
       channel: Channel;
     })
-  | Entry<'project', 'project', Project>
-  | Entry<'call', 'call', CallRecord>
-  | Entry<'calendarEvent', 'calendar_event', CalendarEvent>
-  | Entry<'agentSession', 'agent_session', AgentSession>
-  | Entry<'chat', 'chat', Chat>
-  | Entry<'company', 'company', Company>;
+  | Entry<'project', Project>
+  | Entry<'call', CallRecord>
+  | Entry<'calendar_event', CalendarEvent, 'calendarEvent'>
+  | Entry<'agent_session', AgentSession, 'agentSession'>
+  | Entry<'chat', Chat>
+  | Entry<'company', Company>;
 
 /** A bounded page. A cursor means more results exist, not an exact total count. */
 export type SearchPage = {
