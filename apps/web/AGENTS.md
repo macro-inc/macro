@@ -1428,10 +1428,14 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   refreshes (`suspendSessionRefresh`, which waits for one under way) and
   closes the Soup websockets (`closeGraphqlSoupWebSockets`), whose reconnects
   refresh: a refresh landing after `POST /logout` cleared the cookies would
-  write the signed-out account's back. `endServerSession` checks the logout's
-  result and, on a 401 from an auth service that predates optional-auth
-  logout, refreshes once (`refreshSessionForSignOut`) and retries. A sign-out
-  that throws resumes refreshes.
+  write the signed-out account's back. `useLogout` refreshes a stale session
+  before the push unregister, which can outlast its time box and could not
+  refresh on a late 401 once refreshes are suspended. `endServerSession`
+  checks the logout's result and, on a 401 from an auth service that
+  predates optional-auth logout, refreshes once (`refreshSessionForSignOut`)
+  and retries. A sign-out that fails resumes refreshes once both the local
+  clear and the server sign-out have settled; its Soup websockets stay closed
+  until the page reloads.
 - The Soup websockets are keyed on the signed-in account, like the connection
   gateway's: `setGraphqlSoupSessionAccount` terminates them when a login
   reports another account than the last one (through a pending login too), so

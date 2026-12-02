@@ -96,6 +96,7 @@ vi.mock('@service-auth/client', async () => {
 vi.mock('./session-refresh', async () => {
   const { ok } = await import('neverthrow');
   return {
+    ensureFreshSession: vi.fn(async () => ok(undefined)),
     suspendSessionRefresh: vi.fn(async () => {}),
     resumeSessionRefresh: vi.fn(),
     refreshSessionForSignOut: vi.fn(async () => ok(undefined)),
@@ -131,7 +132,9 @@ import {
   signOutDevice,
   useLogout,
 } from './logout';
+import { unregisterPushRegistrationsForLogout } from './push-registration-lifecycle';
 import {
+  ensureFreshSession,
   refreshSessionForSignOut,
   resumeSessionRefresh,
   suspendSessionRefresh,
@@ -529,6 +532,41 @@ describe('signing the device out of the server', () => {
     }
   });
 
+  it('refreshes a stale session before unregistering push, and suspends refreshes only after', async () => {
+    client.current = new QueryClient();
+    const order: string[] = [];
+    vi.mocked(ensureFreshSession).mockImplementationOnce(async () => {
+      order.push('refresh');
+      return ok(undefined);
+    });
+    vi.mocked(unregisterPushRegistrationsForLogout).mockImplementationOnce(
+      async () => {
+        order.push('unregister push');
+      }
+    );
+    vi.mocked(suspendSessionRefresh).mockImplementationOnce(async () => {
+      order.push('suspend refresh');
+    });
+    const location = { hash: '#/home', reload: vi.fn() };
+    vi.stubGlobal('window', {
+      location,
+      history: { replaceState: vi.fn() },
+    });
+    const { logout, dispose } = createRoot((dispose) => ({
+      logout: useLogout(),
+      dispose,
+    }));
+    try {
+      await logout();
+      expect(order).toEqual(['refresh', 'unregister push', 'suspend refresh']);
+    } finally {
+      dispose();
+      vi.unstubAllGlobals();
+      vi.mocked(authServiceClient.logout).mockClear();
+      client.current.clear();
+    }
+  });
+
   it('refreshes once and retries when an older auth service answers 401', async () => {
     vi.mocked(authServiceClient.logout)
       .mockImplementationOnce(async () => unauthorized())
@@ -560,6 +598,33 @@ describe('signing the device out of the server', () => {
     } finally {
       vi.mocked(authServiceClient.logout).mockClear();
       vi.mocked(refreshSessionForSignOut).mockClear();
+    }
+  });
+
+  it('resumes refreshes only after the server sign-out settles, when the local clear fails', async () => {
+    const order: string[] = [];
+    const serverDone = Promise.withResolvers<void>();
+    vi.mocked(clearRegisteredCaches).mockImplementationOnce(async () => {
+      throw new Error('wipe failed');
+    });
+    vi.mocked(authServiceClient.logout).mockImplementationOnce(async () => {
+      await serverDone.promise;
+      order.push('server logout');
+      return ok({});
+    });
+    vi.mocked(resumeSessionRefresh).mockImplementationOnce(() => {
+      order.push('resume');
+    });
+    try {
+      const signingOut = signOutDevice();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(order).toEqual([]);
+      serverDone.resolve();
+      await expect(signingOut).rejects.toThrow('wipe failed');
+      expect(order).toEqual(['server logout', 'resume']);
+    } finally {
+      vi.mocked(authServiceClient.logout).mockClear();
+      vi.mocked(resumeSessionRefresh).mockClear();
     }
   });
 

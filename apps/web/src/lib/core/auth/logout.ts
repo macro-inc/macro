@@ -46,6 +46,7 @@ import { getOwner } from 'solid-js';
 import { clearComposerStorage } from './clear-composer-storage';
 import { unregisterPushRegistrationsForLogout } from './push-registration-lifecycle';
 import {
+  ensureFreshSession,
   refreshSessionForSignOut,
   resumeSessionRefresh,
   suspendSessionRefresh,
@@ -213,14 +214,25 @@ export function endServerSession(): Promise<void> {
  * the signed-out account's back.
  */
 export async function signOutDevice(): Promise<void> {
+  let results: PromiseSettledResult<void>[];
   try {
     await suspendSessionRefresh();
     closeGraphqlSoupWebSockets();
-    await Promise.all([clearLocalAuthSession(), endServerSession()]);
+    // Both settle before anything resumes: a refresh let through while the
+    // server is still signing out would land after it.
+    results = await Promise.allSettled([
+      clearLocalAuthSession(),
+      endServerSession(),
+    ]);
   } catch (error) {
-    // Still signed in: let the session refresh again.
     resumeSessionRefresh();
     throw error;
+  }
+  const failed = results.find((result) => result.status === 'rejected');
+  if (failed) {
+    // Still signed in here: let the session refresh again.
+    resumeSessionRefresh();
+    throw failed.reason;
   }
 }
 
@@ -278,6 +290,10 @@ export function useLogout() {
     )
       return;
     clearPostLoginRedirect();
+    // Refresh first if the access token is stale: the unregister below may
+    // outlast its time box, and once signing out suspends refreshes, a late
+    // 401 could no longer refresh and retry, leaving this device registered.
+    await raceTimeout(ensureFreshSession(), 3000);
     // Must run before the session is torn down — the unregister call is
     // authenticated. Time-boxed so a hung request can't block logout.
     await raceTimeout(unregisterPushRegistrationsForLogout(), 3000);
