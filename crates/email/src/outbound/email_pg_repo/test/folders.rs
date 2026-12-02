@@ -26,10 +26,11 @@ async fn gmail_folder_restore_refreshes_all_mail_before_provider_sync(
     let owner = MacroUserIdStr::parse_from_str("macro|mail@example.com")?.into_owned();
     let link = uuid::uuid!("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
 
-    // Restoring from Trash takes TRASH off and nothing else. Not spam is a
-    // move from Spam to the inbox, as Gmail's own button makes it: INBOX
-    // goes on before SPAM comes off.
-    let trash_writes: &[ExpectedWrite] = &[(&[], &["TRASH"])];
+    // Restoring from Trash and Not spam are moves to the inbox, as Gmail's
+    // own buttons make them: INBOX goes on before TRASH or SPAM comes off.
+    // Gmail took INBOX away as the mail went to Trash, so taking TRASH off
+    // alone would leave it archived.
+    let trash_writes: &[ExpectedWrite] = &[(&["INBOX"], &[]), (&[], &["TRASH"])];
     let spam_writes: &[ExpectedWrite] = &[(&["INBOX"], &[]), (&[], &["SPAM"])];
     for (thread, message, provider_id, folder, action, date, in_inbox, labels, expected_writes) in [
         (
@@ -39,8 +40,8 @@ async fn gmail_folder_restore_refreshes_all_mail_before_provider_sync(
             PreviewViewStandardLabel::Trash,
             MailboxAction::Trashed(false),
             Utc.with_ymd_and_hms(2025, 6, 3, 0, 0, 0).unwrap(),
-            false,
-            &["Label_Work"][..],
+            true,
+            &["INBOX", "Label_Work"][..],
             trash_writes,
         ),
         (
@@ -524,5 +525,235 @@ async fn outlook_mailbox_states_report_the_messages_they_change(
     // Both are already read: nothing to change.
     assert_eq!(change(MailboxAction::Read(true)).await?, 0);
     assert_eq!(change(MailboxAction::Archived(true)).await?, 2);
+    Ok(())
+}
+
+/// Search leaves out an Outlook thread trashed in Macro before the
+/// projection worker publishes the trash, as it leaves out a Gmail thread
+/// whose latest message carries TRASH, and brings it back on a restore.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../fixtures",
+        scripts("email_dynamic_query", "email_outlook_threads", "email_all_mail")
+    )
+)]
+async fn outlook_trash_leaves_search_before_its_projection_runs(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use crate::domain::models::mailbox_action::MailboxAction;
+
+    let service = super::thread_unread::service(pool.clone());
+    // `email_all_mail` gives the Outlook inbox this owner.
+    let owner = MacroUserIdStr::parse_from_str("macro|mail@example.com")?.into_owned();
+    let link = uuid::uuid!("0a000000-0000-0000-0000-000000000001");
+    let thread = uuid::uuid!("0a000000-0000-0000-0000-0000000000a1");
+    let message = uuid::uuid!("0a000000-0000-0000-0000-0000000000b1");
+    let searchable = async || -> anyhow::Result<bool> {
+        Ok(
+            email_db_client::user_history::get_thread_summary_info(&pool, &[link], &[thread])
+                .await?
+                .contains_key(&thread),
+        )
+    };
+    let unprojected = async || -> anyhow::Result<i64> {
+        Ok(sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM email_projection_outbox WHERE link_id = $1 AND payload->>'thread_id' = $2::text",
+        )
+        .bind(link)
+        .bind(thread)
+        .fetch_one(&pool)
+        .await?)
+    };
+    assert!(searchable().await?);
+
+    service
+        .change_thread_mailbox_state_impl(owner.clone(), thread, MailboxAction::Trashed(true))
+        .await?;
+    assert_eq!(unprojected().await?, 1);
+    assert!(!searchable().await?);
+
+    // Outlook confirms the move: the pending trash gives way to the folder.
+    sqlx::query("DELETE FROM email_pending_mailbox_state WHERE message_id = $1")
+        .bind(message)
+        .execute(&pool)
+        .await?;
+    sqlx::query(
+        "UPDATE email_messages SET mailbox_state = mailbox_state || '{\"in_inbox\":false,\"in_trash\":true}' WHERE id = $1",
+    )
+    .bind(message)
+    .execute(&pool)
+    .await?;
+    assert!(!searchable().await?);
+
+    service
+        .change_thread_mailbox_state_impl(owner, thread, MailboxAction::Trashed(false))
+        .await?;
+    assert!(searchable().await?);
+    Ok(())
+}
+
+/// As with Not spam, mail the user sent leaves Trash without going to the
+/// inbox, even addressed to themselves.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../fixtures",
+        scripts(
+            "email_dynamic_query",
+            "email_outlook_threads",
+            "email_all_mail",
+            "email_folders"
+        )
+    )
+)]
+async fn gmail_restore_from_trash_keeps_own_sent_mail_out_of_the_inbox(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use super::thread_archive::{RecordingEnqueuer, service_with_enqueuer};
+    use crate::domain::models::mailbox_action::MailboxAction;
+
+    let enqueuer = RecordingEnqueuer::default();
+    let service = service_with_enqueuer(pool.clone(), enqueuer.clone());
+    let owner = MacroUserIdStr::parse_from_str("macro|mail@example.com")?.into_owned();
+    let link = uuid::uuid!("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    let thread = uuid::uuid!("0b000000-0000-0000-0000-000000000101");
+    let message = uuid::uuid!("0c000000-0000-0000-0000-000000000101");
+    let provider_id = "all-mail-message-1-1".to_string();
+    let recompute = async || -> anyhow::Result<()> {
+        let mut tx = pool.begin().await?;
+        super::super::thread::update_thread_metadata(&mut tx, thread, link).await?;
+        tx.commit().await?;
+        Ok(())
+    };
+    // Trash, then Gmail's sync dropping INBOX as the message gains TRASH.
+    let trash_at_gmail = async || -> anyhow::Result<()> {
+        service
+            .change_thread_mailbox_state_impl(owner.clone(), thread, MailboxAction::Trashed(true))
+            .await?;
+        service
+            .email_repo
+            .delete_message_labels_batch(&[message], "INBOX", link)
+            .await?;
+        recompute().await?;
+        enqueuer.0.lock().unwrap().clear();
+        Ok(())
+    };
+    let inbox_visible = async || -> anyhow::Result<bool> {
+        Ok(service
+            .email_repo
+            .thread_by_id(thread)
+            .await?
+            .unwrap()
+            .inbox_visible)
+    };
+
+    sqlx::query!(
+        "UPDATE email_messages SET is_sent = true WHERE id = $1",
+        message
+    )
+    .execute(&pool)
+    .await?;
+    service
+        .email_repo
+        .insert_message_labels_batch(&[message], "INBOX", link)
+        .await?;
+    recompute().await?;
+    trash_at_gmail().await?;
+    service
+        .change_thread_mailbox_state_impl(owner.clone(), thread, MailboxAction::Trashed(false))
+        .await?;
+    assert!(!inbox_visible().await?);
+    assert_eq!(
+        *enqueuer.0.lock().unwrap(),
+        [(
+            link,
+            vec![(message, provider_id)],
+            vec![],
+            vec!["TRASH".to_string()]
+        )]
+    );
+    Ok(())
+}
+
+/// Trash takes the thread out of the inbox in Macro at once, as Gmail does
+/// at Gmail, so an Undo made before Gmail's sync arrives still has an INBOX
+/// write to send and brings the thread back to the inbox, not to Archived.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../fixtures",
+        scripts(
+            "email_dynamic_query",
+            "email_outlook_threads",
+            "email_all_mail",
+            "email_folders"
+        )
+    )
+)]
+async fn gmail_trash_and_an_early_undo_move_the_thread_out_of_and_back_to_the_inbox(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use super::thread_archive::{RecordingEnqueuer, service_with_enqueuer};
+    use crate::domain::models::mailbox_action::MailboxAction;
+
+    let enqueuer = RecordingEnqueuer::default();
+    let service = service_with_enqueuer(pool.clone(), enqueuer.clone());
+    let owner = MacroUserIdStr::parse_from_str("macro|mail@example.com")?.into_owned();
+    let link = uuid::uuid!("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    let thread = uuid::uuid!("0b000000-0000-0000-0000-000000000101");
+    let message = uuid::uuid!("0c000000-0000-0000-0000-000000000101");
+    let write = |add: &[&str], remove: &[&str]| {
+        (
+            link,
+            vec![(message, "all-mail-message-1-1".to_string())],
+            add.iter().map(|l| l.to_string()).collect::<Vec<_>>(),
+            remove.iter().map(|l| l.to_string()).collect::<Vec<_>>(),
+        )
+    };
+    let state = async || -> anyhow::Result<(bool, Vec<String>)> {
+        let visible = service
+            .email_repo
+            .thread_by_id(thread)
+            .await?
+            .unwrap()
+            .inbox_visible;
+        let labels = service
+            .email_repo
+            .labels_by_message_ids(&[message], Some(&owner))
+            .await?;
+        let mut labels: Vec<_> = labels[&message]
+            .iter()
+            .map(|l| l.provider_label_id.clone())
+            .collect();
+        labels.sort_unstable();
+        Ok((visible, labels))
+    };
+    service
+        .email_repo
+        .insert_message_labels_batch(&[message], "INBOX", link)
+        .await?;
+    let mut tx = pool.begin().await?;
+    super::super::thread::update_thread_metadata(&mut tx, thread, link).await?;
+    tx.commit().await?;
+
+    service
+        .change_thread_mailbox_state_impl(owner.clone(), thread, MailboxAction::Trashed(true))
+        .await?;
+    assert_eq!(state().await?, (false, vec!["TRASH".to_string()]));
+    assert_eq!(
+        *enqueuer.0.lock().unwrap(),
+        [write(&["TRASH"], &[]), write(&[], &["INBOX"])]
+    );
+
+    enqueuer.0.lock().unwrap().clear();
+    service
+        .change_thread_mailbox_state_impl(owner.clone(), thread, MailboxAction::Trashed(false))
+        .await?;
+    assert_eq!(state().await?, (true, vec!["INBOX".to_string()]));
+    assert_eq!(
+        *enqueuer.0.lock().unwrap(),
+        [write(&["INBOX"], &[]), write(&[], &["TRASH"])]
+    );
     Ok(())
 }

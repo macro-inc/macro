@@ -6,7 +6,9 @@ use crm::domain::{
     auth::CrmTeamReceipt,
     model::CrmError,
     pipeline_workflows::*,
-    pipelines::{PipelineError, PipelineRecordType, PipelineServiceImpl, PipelineSharing},
+    pipelines::{
+        PipelineError, PipelineRecordType, PipelineService, PipelineServiceImpl, PipelineSharing,
+    },
     service::CrmServiceImpl,
     stages::*,
 };
@@ -20,7 +22,7 @@ use databases::outbound::{
 };
 use databases::wiring::{PgDatabasesService, build_service};
 use entity_access::{
-    domain::{models::*, service::EntityAccessServiceImpl},
+    domain::{models::*, ports::EntityAccessService, service::EntityAccessServiceImpl},
     outbound::PgAccessRepository,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -1113,6 +1115,12 @@ mod http;
 #[path = "pipeline_workflows/member_access.rs"]
 mod member_access;
 
+#[path = "pipeline_workflows/imports.rs"]
+mod imports;
+
+#[path = "pipeline_workflows/record_imports.rs"]
+mod record_imports;
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn imported_entries_do_not_add_per_row_history_but_manual_entries_do(pool: PgPool) {
     let Fixture {
@@ -1181,6 +1189,12 @@ async fn contact_import_keeps_the_bot_actor_and_one_creation_summary(pool: PgPoo
         acme,
         ..
     } = fixture(&pool).await;
+    let owner = viewer(OWNER);
+    let team = access.get_user_team(&owner.user_id).await.unwrap().unwrap();
+    let request = crm::domain::import_requests::ImportRequest {
+        team_id: team.team_id,
+        id: Uuid::now_v7(),
+    };
     let imports =
         crm::domain::record_import::CrmRecordImports::new(crm, access, Arc::new(workflows));
     let contact = imports
@@ -1192,9 +1206,11 @@ async fn contact_import_keeps_the_bot_actor_and_one_creation_summary(pool: PgPoo
                 "secondary@example.com".to_owned(),
             ],
             Some(acme),
+            request,
         )
         .await
         .unwrap();
+    let contact = contact.record().expect("the import creates its contact");
     let events: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT actor_id, subject_id, action FROM activity_events WHERE entity_type = 'crm_contact' AND entity_id = $1",
     ).bind(contact.to_string()).fetch_all(&pool).await.unwrap();

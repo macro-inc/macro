@@ -3,10 +3,12 @@
 #[cfg(test)]
 mod test;
 
+mod create_as;
 mod email_policy_api;
 mod email_policy_preview;
 mod email_policy_work;
 mod email_privacy;
+pub use create_as::ImportContactParent;
 
 use crate::domain::{
     auth::{CrmCompanyReceipt, CrmContactReceipt, CrmTeamReceipt},
@@ -14,6 +16,7 @@ use crate::domain::{
     company_domains::{CompanyDomainEditor, CompanyDomainUpdate},
     company_metadata_resolver::{CompanyMetadataResolver, DomainResolution},
     generic_email_domains::{is_generic_email_domain, is_personal_email_domain},
+    import_requests::{ImportRecordKind, ImportRequest, ImportedRecord},
     model::{
         CrmBlockedDomain, CrmCompanyContactsPage, CrmCompanyContactsQuery, CrmCompanyForSoup,
         CrmCompanyWithContacts, CrmContact, CrmContactDetail, CrmError, CrmScopePrecheck,
@@ -546,6 +549,75 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         request_id: Option<uuid::Uuid>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
+    /// Create a company for another CRM's import `request`, or return what
+    /// the request made before (its merge survivor), or
+    /// [`ImportedRecord::Unavailable`] once that was deleted. A caller no
+    /// longer in the request's team is refused.
+    fn import_company(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        name: &str,
+        domain: Option<&str>,
+    ) -> impl Future<Output = Result<ImportedRecord, CrmError>> + Send {
+        let _ = (access, request, name, domain);
+        async { Err(import_unsupported()) }
+    }
+
+    /// Create a contact for another CRM's import `request`, as
+    /// [`Self::import_company`] does. With `completed` false the create stays
+    /// unfinished (its further addresses follow) until
+    /// [`Self::complete_import`]; a repeat returns the contact and whether it
+    /// is finished.
+    fn import_contact(
+        &self,
+        parent: ImportContactParent<'_>,
+        request: ImportRequest,
+        name: &str,
+        email: Option<&str>,
+        completed: bool,
+    ) -> impl Future<Output = Result<ImportedRecord, CrmError>> + Send {
+        let _ = (parent, request, name, email, completed);
+        async { Err(import_unsupported()) }
+    }
+
+    /// What an import `request` made of a company or contact, when it made
+    /// one: the record now (its merge survivor) and whether its create
+    /// finished, or [`ImportedRecord::Unavailable`] once deleted; `None` when
+    /// it made nothing yet.
+    fn imported_record(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        kind: ImportRecordKind,
+    ) -> impl Future<Output = Result<Option<ImportedRecord>, CrmError>> + Send {
+        let _ = (access, request, kind);
+        async { Err(import_unsupported()) }
+    }
+
+    /// [`Self::imported_record`] without a membership check of its own, for
+    /// a replay within a call whose check already ran: a refusal of that
+    /// call keeps its one classification instead of a second read's.
+    fn replayed_record(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        kind: ImportRecordKind,
+    ) -> impl Future<Output = Result<Option<ImportedRecord>, CrmError>> + Send {
+        let _ = (access, request, kind);
+        async { Err(import_unsupported()) }
+    }
+
+    /// Mark an import `request`'s create finished.
+    fn complete_import(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send {
+        let _ = (access, request);
+        async { Err(import_unsupported()) }
+    }
+
     /// The domains the caller's team keeps out of email sync. Any team
     /// member may read.
     fn list_blocked_domains(
@@ -566,6 +638,11 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         domain: &str,
         blocked: bool,
     ) -> impl Future<Output = Result<String, CrmError>> + Send;
+}
+
+/// What a CRM service without import support answers an import create.
+fn import_unsupported() -> CrmError {
+    CrmError::InvalidRequest("This CRM does not take imports.".into())
 }
 
 fn manual_create_id(
@@ -1093,6 +1170,7 @@ where
                 Utc::now(),
                 manual_create_id(access.team_id(), "company", request_id),
                 attribution,
+                None,
             )
             .await
     }
@@ -1126,6 +1204,7 @@ where
                 include_hidden,
                 manual_create_id(team_id, "contact", request_id),
                 attribution,
+                None,
             )
             .await
     }
@@ -1703,6 +1782,7 @@ where
                     Utc::now(),
                     id,
                     attribution,
+                    None,
                 )
                 .await;
         };
@@ -1718,8 +1798,57 @@ where
                 Utc::now(),
                 id,
                 attribution,
+                None,
             )
             .await
+    }
+
+    async fn import_company(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        name: &str,
+        domain: Option<&str>,
+    ) -> Result<ImportedRecord, CrmError> {
+        self.import_company_as(access, request, name, domain).await
+    }
+
+    async fn import_contact(
+        &self,
+        parent: ImportContactParent<'_>,
+        request: ImportRequest,
+        name: &str,
+        email: Option<&str>,
+        completed: bool,
+    ) -> Result<ImportedRecord, CrmError> {
+        self.import_contact_as(parent, request, name, email, completed)
+            .await
+    }
+
+    async fn imported_record(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        kind: ImportRecordKind,
+    ) -> Result<Option<ImportedRecord>, CrmError> {
+        self.imported_record_as(access, request, kind).await
+    }
+
+    async fn replayed_record(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        kind: ImportRecordKind,
+    ) -> Result<Option<ImportedRecord>, CrmError> {
+        self.replayed_record_as(access, request, kind).await
+    }
+
+    async fn complete_import(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+    ) -> Result<(), CrmError> {
+        self.complete_import_as(access, request).await
     }
 
     #[tracing::instrument(skip(self, access), err)]

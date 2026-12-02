@@ -134,6 +134,32 @@ impl std::fmt::Debug for GeminiReplay {
 struct ReplayResponse {
     digest: [u8; 32],
     parts: Vec<Part>,
+    /// The response cut after each of its calls but the last part. Rig rolls a
+    /// response back to a call the turn can't run (an unknown or unloaded
+    /// tool) and sends only that much of it when it asks again. Only this
+    /// turn's own requests carry a cut, so [`GeminiReplaySession::complete`]
+    /// drops them.
+    #[serde(skip)]
+    cuts: Vec<Cut>,
+}
+
+/// A response's first `parts` parts, and the digest of their visible content.
+#[derive(Clone, Eq, PartialEq)]
+struct Cut {
+    digest: [u8; 32],
+    parts: usize,
+}
+
+impl ReplayResponse {
+    /// The layouts a model message may restore from: the whole response,
+    /// then each cut, each with its digest.
+    fn layouts(&self) -> impl Iterator<Item = (&[u8; 32], &[Part])> {
+        std::iter::once((&self.digest, self.parts.as_slice())).chain(
+            self.cuts
+                .iter()
+                .filter_map(|cut| Some((&cut.digest, self.parts.get(..cut.parts)?))),
+        )
+    }
 }
 
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
@@ -375,6 +401,11 @@ impl GeminiReplaySession {
         let model = state.model.clone()?;
         let mut responses = state.current.clone();
         responses.extend(state.pending.as_ref().map(|(response, _)| response.clone()));
+        // Later turns hold this state in memory too, and only this turn's
+        // own requests may carry a cut.
+        for response in &mut responses {
+            response.cuts.clear();
+        }
         if responses.is_empty() {
             return None;
         }
@@ -495,23 +526,22 @@ fn restore_message(
     let digest = digest(&visible_parts(&parts)?)?;
     let start = *cursor;
     for (position, replay) in candidates.iter().enumerate().skip(start) {
-        if replay.digest != digest {
-            continue;
+        for (_, layout) in replay.layouts().filter(|(cut, _)| **cut == digest) {
+            let mut restored = parts.clone();
+            let mut next = messages.get(index + 1).cloned();
+            let Some(sent) = restore(&mut restored, layout) else {
+                continue;
+            };
+            if restore_result_ids(next.as_mut(), &sent, layout).is_none() {
+                continue;
+            }
+            messages[index]["parts"] = Value::Array(restored);
+            if let Some(next) = next {
+                messages[index + 1] = next;
+            }
+            *cursor = position + 1;
+            return Some(());
         }
-        let mut restored = parts.clone();
-        let mut next = messages.get(index + 1).cloned();
-        let Some(sent) = restore(&mut restored, replay) else {
-            continue;
-        };
-        if restore_result_ids(next.as_mut(), &sent, &replay.parts).is_none() {
-            continue;
-        }
-        messages[index]["parts"] = Value::Array(restored);
-        if let Some(next) = next {
-            messages[index + 1] = next;
-        }
-        *cursor = position + 1;
-        return Some(());
     }
     None
 }
@@ -520,7 +550,9 @@ fn capture_parts(parts: &[Value]) -> Option<(ReplayResponse, Vec<CapturedCall>)>
     let mut layout = Vec::new();
     let mut calls = Vec::new();
     let mut ids = HashSet::new();
-    for part in parts {
+    // Where each call ends, in `parts` and in `layout`.
+    let mut call_ends = Vec::new();
+    for (position, part) in parts.iter().enumerate() {
         let signature = match part.get("thoughtSignature") {
             Some(value) => Some(value.as_str().filter(|text| !text.is_empty())?.to_owned()),
             None => None,
@@ -551,6 +583,7 @@ fn capture_parts(parts: &[Value]) -> Option<(ReplayResponse, Vec<CapturedCall>)>
                 args: call["args"].clone(),
             });
             layout.push(Part::Call { id, signature });
+            call_ends.push((position + 1, layout.len()));
         } else {
             return None;
         }
@@ -559,10 +592,21 @@ fn capture_parts(parts: &[Value]) -> Option<(ReplayResponse, Vec<CapturedCall>)>
     if visible.0.is_empty() && visible.1.is_empty() {
         return None;
     }
+    let cuts = call_ends
+        .into_iter()
+        .filter(|(_, kept)| *kept < layout.len())
+        .map(|(end, kept)| {
+            Some(Cut {
+                digest: digest(&visible_parts(parts.get(..end)?)?)?,
+                parts: kept,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
     Some((
         ReplayResponse {
             digest: digest(&visible)?,
             parts: layout,
+            cuts,
         },
         calls,
     ))
@@ -600,9 +644,10 @@ fn digest(visible: &(String, Vec<Value>)) -> Option<[u8; 32]> {
     Some(Sha256::digest(serde_json::to_vec(visible).ok()?).into())
 }
 
-/// Restore a model message's original parts and signatures. Returns the call
-/// IDs the request carried, in order, so its results can be renamed.
-fn restore(parts: &mut Vec<Value>, replay: &ReplayResponse) -> Option<Vec<SentCall>> {
+/// Restore a model message's original parts and signatures from `layout`.
+/// Returns the call IDs the request carried, in order, so its results can be
+/// renamed.
+fn restore(parts: &mut Vec<Value>, layout: &[Part]) -> Option<Vec<SentCall>> {
     let (text, calls) = visible_parts(parts)?;
     let sent: Vec<_> = parts
         .iter()
@@ -614,9 +659,9 @@ fn restore(parts: &mut Vec<Value>, replay: &ReplayResponse) -> Option<Vec<SentCa
     }
     let mut remaining = text.as_str();
     let mut sent = sent.into_iter();
-    let mut restored = Vec::with_capacity(replay.parts.len());
+    let mut restored = Vec::with_capacity(layout.len());
     let mut sent_ids = Vec::new();
-    for part in &replay.parts {
+    for part in layout {
         let (mut value, signature) = match part {
             Part::Text { bytes, signature } => {
                 let (text, rest) = remaining.split_at_checked(*bytes)?;

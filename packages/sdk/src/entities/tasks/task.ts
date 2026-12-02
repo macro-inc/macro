@@ -2,7 +2,7 @@ import type { PropertyInput } from '../../../generated/storage/types.gen';
 import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { rejectUnknownOptions } from '../../utils/options';
-import { Document } from '../documents/document';
+import { Document, searchHitDetail } from '../documents/document';
 import type { Initiative } from '../initiatives/initiative';
 import type { Project } from '../projects/project';
 import { PropertyDefinition } from '../properties/property-definition';
@@ -334,7 +334,8 @@ export class Task extends Document {
   /**
    * Start your timer on this task, first stopping and saving any timer you
    * have running, on this task too (`stopped`); check `macro.time.timer()`
-   * first. Needs edit access. A running timer past 8 hours throws
+   * first. One that ran under half a minute is dropped without an entry.
+   * Needs edit access. A running timer past 8 hours throws
    * `TimerOverLimitError` instead, naming that timer to resolve first.
    *
    * @write
@@ -356,7 +357,8 @@ export class Task extends Document {
   static search = entitySearch({
     filters: { document_filters: { sub_types: ['task'], task_filters: {} } },
     type: 'document',
-    make: (client, hit) => new Task(client, hit.document_id),
+    make: (client, hit) =>
+      new Task(client, hit.document_id).withListed(searchHitDetail(hit)),
   });
 }
 

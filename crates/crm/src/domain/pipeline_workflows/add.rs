@@ -1,6 +1,7 @@
 //! Shared entry creation with explicit import history suppression.
 
 use super::*;
+use futures::FutureExt;
 
 impl<Pipelines, Crm, Access> PipelineWorkflowServiceImpl<Pipelines, Crm, Access>
 where
@@ -53,6 +54,7 @@ where
             };
             let (results, version) = self
                 .apply(receipt, viewer, OpBatch::from(vec![op]), record_activity)
+                .boxed()
                 .await?;
             let added = results
                 .into_iter()

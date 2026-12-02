@@ -1,5 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { useComputerOffersQuery } from '@queries/computers/computers';
+import { useComputerOfferQuery } from '@queries/computers/computers';
 import {
   openAgentDirectMessage,
   openBilling,
@@ -20,7 +20,7 @@ export function InviteAgentPanel(props: {
   /** The agent was added; the dialog closes. */
   onInvited: () => void;
 }) {
-  const offers = useComputerOffersQuery(() => true);
+  const offer = useComputerOfferQuery(() => true);
   // What was typed before Update card took the admin to Billing.
   const draft = createAgentInviteDraft(props.teamId);
   const add = useAddTeamAgent({
@@ -34,26 +34,24 @@ export function InviteAgentPanel(props: {
 
   return (
     <InviteAgentForm
-      offers={offers.isSuccess ? offers.data : undefined}
-      offersFailed={offers.isError}
-      onRetryOffers={() => fireAndForget(offers.refetch(), 'team-agent.offers')}
+      offer={offer.isSuccess ? offer.data : undefined}
+      offerUpdatedAt={offer.dataUpdatedAt}
+      offerFailed={offer.isError}
+      onRetryOffer={() => fireAndForget(offer.refetch(), 'team-agent.offer')}
       state={add.state()}
       purchaseKey={add.purchaseKey()}
       initialName={draft.initial?.name}
-      initialSize={draft.initial?.size}
       onCancel={() => {
         draft.forget();
         props.onCancel();
       }}
-      onSubmit={(request, size) =>
-        fireAndForget(add.add(request, size), 'team-agent.add')
-      }
+      onSubmit={(request) => fireAndForget(add.add(request), 'team-agent.add')}
       onRetryStart={(agent) =>
         fireAndForget(add.retry(agent), 'team-agent.add')
       }
       onEdit={add.edit}
-      onBilling={({ name, size }) => {
-        draft.save(name, size);
+      onBilling={(name) => {
+        draft.save(name);
         props.onCancel();
         openBilling();
       }}

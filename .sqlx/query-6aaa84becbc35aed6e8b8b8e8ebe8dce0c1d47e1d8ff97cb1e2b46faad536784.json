@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH written AS (\n                INSERT INTO team_agent_activity AS stored (user_id, line, kind, updated_at)\n                VALUES ($1, $2, $3, now())\n                ON CONFLICT (user_id) DO UPDATE\n                SET line = EXCLUDED.line, kind = EXCLUDED.kind, updated_at = EXCLUDED.updated_at\n                WHERE (stored.line, stored.kind) IS DISTINCT FROM (EXCLUDED.line, EXCLUDED.kind)\n                RETURNING user_id, line, kind, updated_at\n            )\n            SELECT written.line, written.kind AS \"kind: ActivityKind\", written.updated_at\n            FROM written\n            CROSS JOIN LATERAL pg_notify(\n                $4,\n                json_build_object(\n                    'user_id', written.user_id,\n                    'activity', json_build_object(\n                        'line', written.line,\n                        'kind', written.kind,\n                        'at', written.updated_at\n                    ),\n                    'traceparent', $5::text\n                )::text\n            ) AS notified\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "line",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind: ActivityKind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6aaa84becbc35aed6e8b8b8e8ebe8dce0c1d47e1d8ff97cb1e2b46faad536784"
+}

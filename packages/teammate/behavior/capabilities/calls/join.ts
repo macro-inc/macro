@@ -1,7 +1,7 @@
 /**
  * The agent in one call: the process `bin/agent joinCall '<json>'` runs.
  * Room audio goes to a LiveKit AgentSession (VAD, STT, turns, interruptions,
- * TTS, playout) with one Claude Code session as its brain, and out on the
+ * TTS, playout) with one Pi session as its brain, and out on the
  * agent's track. Everything lands in the call's log directory: its events from t=0,
  * and a WAV per voice.
  *
@@ -12,7 +12,7 @@
 import type { Room } from '@livekit/rtc-node';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
-import type { Trace } from '../../agent/claude.ts';
+import type { Trace } from '../../agent/trace.ts';
 import type { Disk } from '../../context/disk.ts';
 import { ringMs } from './arbiter.ts';
 import { type Brain, type BrainNeeds, uninvitedNote } from './brain.ts';
