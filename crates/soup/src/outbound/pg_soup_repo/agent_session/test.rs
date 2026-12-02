@@ -27,6 +27,7 @@ fn persisted_row_metadata_survives_property_enrichment() {
         thread_id: None,
         source: "user".to_owned(),
         visibility: "listed".to_owned(),
+        owner_follows: false,
         archived_by: None,
         archived_at: None,
         status: "event".to_owned(),
@@ -916,4 +917,95 @@ async fn a_session_pin_to_the_nil_id_runs_no_statement() {
     .await
     .expect("a nil session pin must not reach the database");
     assert!(page.is_empty());
+}
+
+/// Each session's id with its `owner_follows`, in page order.
+fn owner_follows(items: &[SoupItem<()>]) -> Vec<(Uuid, bool)> {
+    items
+        .iter()
+        .map(|item| match item {
+            SoupItem::AgentSession(session) => (session.id, session.owner_follows),
+            other => panic!("unexpected soup item {other:?}"),
+        })
+        .collect()
+}
+
+/// `owner_follows` says whether the session's owner follows it, the same for
+/// every viewer and on every read: a list page, a cursor naming the id
+/// (GraphQL `agentSession`), and `by_ids` (Soup patch hydration). Someone
+/// else following it changes nothing.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn owner_follows_says_whether_the_owner_follows_on_every_read(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let fixture = seed(&pool).await?;
+    let session = fixture.shared;
+    let entities = [EntityType::AgentSession.with_entity_string(session.to_string())];
+    let reads = |viewer: &'static str| {
+        let pool = pool.clone();
+        let entities = entities.clone();
+        async move {
+            let listed = cursor_soup(
+                &pool,
+                request(viewer, Some(Expr::val(AgentSessionLiteral::Include))),
+            )
+            .await?;
+            let named = cursor_soup(
+                &pool,
+                request(viewer, Some(Expr::val(AgentSessionLiteral::Id(session)))),
+            )
+            .await?;
+            let by_id = by_ids(
+                &pool,
+                AdvancedSortParams {
+                    entities: &entities,
+                    user_id: MacroUserIdStr::parse_from_str(viewer)?,
+                },
+            )
+            .await?;
+            let in_list: Vec<_> = owner_follows(&listed)
+                .into_iter()
+                .filter(|(id, _)| *id == session)
+                .collect();
+            anyhow::Ok([in_list, owner_follows(&named), owner_follows(&by_id)])
+        }
+    };
+    let everywhere = |follows: bool| {
+        [
+            vec![(session, follows)],
+            vec![(session, follows)],
+            vec![(session, follows)],
+        ]
+    };
+
+    sqlx::query!(
+        "INSERT INTO agent_session_follower (agent_session_id, user_id) VALUES ($1, $2)",
+        session,
+        MEMBER,
+    )
+    .execute(&pool)
+    .await?;
+    for viewer in [OWNER, MEMBER] {
+        assert_eq!(
+            reads(viewer).await?,
+            everywhere(false),
+            "another person's follow is not the owner's, for {viewer}"
+        );
+    }
+
+    sqlx::query!(
+        "INSERT INTO agent_session_follower (agent_session_id, user_id) VALUES ($1, $2)",
+        session,
+        OWNER,
+    )
+    .execute(&pool)
+    .await?;
+    for viewer in [OWNER, MEMBER] {
+        assert_eq!(
+            reads(viewer).await?,
+            everywhere(true),
+            "the owner's follow reads the same for {viewer}"
+        );
+    }
+    Ok(())
 }
