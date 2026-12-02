@@ -1459,6 +1459,26 @@ describe('desktop Agents favorites', () => {
     ).toBe('');
   });
 
+  it('restores the next occurrence selected by an action after deletion', async () => {
+    const { setSaved, setRows } = setup();
+    setSaved(favorites);
+    const row = within(
+      screen.getByRole('navigation', { name: 'Favorites' })
+    ).getByRole('button', { name: 'Fix build' });
+    fireEvent.contextMenu(row);
+    row.focus();
+    setRows(
+      conversations.filter((conversation) => conversation.id !== 'working')
+    );
+    setSaved([favorites[1]]);
+    setActiveScope('global');
+    await actionLists.at(-1)?.restoreFocus?.('conversation:chat:chat');
+    expect(document.activeElement).toBe(
+      within(
+        screen.getByRole('navigation', { name: 'Conversations' })
+      ).getByRole('button', { name: 'Plan launch' })
+    );
+  });
   it('loads history only when navigating near the end of expanded Conversations', async () => {
     const { setSaved, loadMore } = setup({ hasNextPage: true });
     setSaved(favorites);

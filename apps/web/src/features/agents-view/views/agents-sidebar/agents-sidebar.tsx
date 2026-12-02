@@ -200,9 +200,9 @@ export function DesktopAgentsSidebar(props: DesktopAgentsSidebarProps) {
     getEntity: (row) => row.conversation,
     restoreFocus: (id) => {
       // Restore the same occurrence when a favorite also has an ordinary row.
-      const focused = controller.focus.item();
-      if (focused && (!id || focused.conversation.id === id)) {
-        const button = document.getElementById(rowDomId(focused.key));
+      const row = controller.items.get(id ?? '') ?? controller.focus.item();
+      if (row && (!id || row.key === id || row.conversation.id === id)) {
+        const button = document.getElementById(rowDomId(row.key));
         if (button) {
           button.focus({ preventScroll: true });
           return;
