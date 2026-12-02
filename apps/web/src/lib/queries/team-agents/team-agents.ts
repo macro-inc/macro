@@ -1,3 +1,4 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import {
@@ -89,7 +90,10 @@ async function invalidateAfterAgentChange(teamId: string) {
   // The agent is a team member with its own computer on the subscription,
   // and that computer is one of the team's harnesses. The offer it may have
   // changed reloads behind the answer, so a refusal shows at once.
-  void queryClient.invalidateQueries({ queryKey: computerKeys.offer.queryKey });
+  fireAndForget(
+    queryClient.invalidateQueries({ queryKey: computerKeys.offer.queryKey }),
+    'team-agent.add'
+  );
   await Promise.all([
     queryClient.invalidateQueries({
       queryKey: teamAgentKeys.list(teamId).queryKey,
