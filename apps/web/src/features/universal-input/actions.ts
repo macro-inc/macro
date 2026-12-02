@@ -267,8 +267,12 @@ export function createInputActions(
   // A task retried unchanged goes out under the id its last send used, so a
   // retry after a lost response returns the task that send made. An edited
   // retry goes out under a new id: the server would return the earlier task
-  // for the old one and drop the edits.
-  const taskSends = new Map<string, { payload: string; id: string }>();
+  // for the old one and drop the edits. An id the server refused as taken
+  // (`CONFLICT`) is spent: its next send gets a new one.
+  const taskSends = new Map<
+    string,
+    { payload: string | undefined; id: string }
+  >();
   const taskSendId = (submissionId: string, payload: string) => {
     const last = taskSends.get(submissionId);
     const id =
@@ -426,7 +430,11 @@ export function createInputActions(
           Object.entries(properties),
           definitions,
           (p) => history.mutate(p),
-          { id }
+          {
+            id,
+            onIdSpent: () =>
+              taskSends.set(input.id, { payload: undefined, id }),
+          }
         );
         if (!created) throw new Error('Could not create the task');
         taskSends.delete(input.id);

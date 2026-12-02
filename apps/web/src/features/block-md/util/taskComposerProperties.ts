@@ -191,6 +191,12 @@ export async function createTaskWithProperties(
     onMutate?: () => void;
     /** The server made the task, before history and project follow-up work. */
     onCreated?: (task: CreatedTask) => void;
+    /**
+     * The server refused the id (`CONFLICT`): it names no live task of this
+     * person's, and a resend under it would be refused again, so a resend
+     * needs a new id.
+     */
+    onIdSpent?: () => void;
   }
 ): Promise<CreatedTask | null> {
   options?.onMutate?.();
@@ -207,6 +213,8 @@ export async function createTaskWithProperties(
   fireAndForget(invalidateUserQuota(), 'create-entity');
 
   if (result.isErr()) {
+    if (result.error.kind === 'refused' && result.error.code === 'CONFLICT')
+      options?.onIdSpent?.();
     if (options?.showFailureToast !== false)
       toast.failure('Failed to create Task');
     return null;

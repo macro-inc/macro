@@ -691,3 +691,24 @@ it('keeps a message source through composer edits and the task create payload', 
     dispose();
   }
 });
+
+it('reports an id the server refused as taken, and only that refusal', async () => {
+  const refusals = [
+    { kind: 'refused', code: 'CONFLICT', message: 'taken' },
+    { kind: 'refused', code: 'INVALID', message: 'bad' },
+    { kind: 'failed', error: new Error('offline') },
+  ];
+  const spent = refusals.map(() => vi.fn());
+  for (const [index, refusal] of refusals.entries()) {
+    mock.create.mockResolvedValueOnce(err(refusal));
+    expect(
+      await createTaskWithProperties('Draft', '', [], new Map(), vi.fn(), {
+        showFailureToast: false,
+        onIdSpent: spent[index],
+      })
+    ).toBeNull();
+  }
+  expect(spent.map((onIdSpent) => onIdSpent.mock.calls.length)).toEqual([
+    1, 0, 0,
+  ]);
+});

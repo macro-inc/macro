@@ -71,6 +71,41 @@ export function clearTaskSubmission(userId: string, id: string) {
   localStorage.removeItem(taskSubmissionDraftStorage(userId, id).storageKey);
 }
 
+/**
+ * Keep a recovery copy under `toId` instead of `fromId`, for an id the server
+ * refused (`CONFLICT`): sending it again would be refused again. Returns
+ * whether a copy moved.
+ */
+export function moveTaskSubmission(
+  userId: string,
+  fromId: string,
+  toId: string
+): boolean {
+  try {
+    const parsed = taskSubmissionSchema.safeParse(
+      JSON.parse(localStorage.getItem(storageKey(userId, fromId)) ?? 'null')
+    );
+    if (!parsed.success) return false;
+    localStorage.setItem(
+      storageKey(userId, toId),
+      JSON.stringify({ ...parsed.data, id: toId })
+    );
+    const editing = localStorage.getItem(
+      taskSubmissionDraftStorage(userId, fromId).storageKey
+    );
+    if (editing !== null)
+      localStorage.setItem(
+        taskSubmissionDraftStorage(userId, toId).storageKey,
+        editing
+      );
+    clearTaskSubmission(userId, fromId);
+    return true;
+  } catch (error) {
+    console.warn('Failed to move a refused task draft:', error);
+    return false;
+  }
+}
+
 /** Recovery lists exclude live attempts but retain durable input after an unconfirmed result. */
 export function createTaskSubmissionList(
   client: QueryClient,

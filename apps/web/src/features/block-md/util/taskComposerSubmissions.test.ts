@@ -11,9 +11,11 @@ import {
 import {
   createTaskSubmissionList,
   loadTaskSubmissions,
+  moveTaskSubmission,
   resendsSubmission,
   submitTaskDraft,
   type TaskComposerSubmission,
+  taskSubmissionDraftStorage,
 } from './taskComposerSubmissions';
 
 let client: QueryClient;
@@ -144,6 +146,31 @@ it('retains failed input without restoring over a newer draft', async () => {
   await pending;
   expect(loadTaskSubmissions('alice')).toHaveLength(1);
   expect(loadTaskComposerDraft()?.title).toBe('Newer input');
+});
+
+it('moves a refused draft and its edits to a new id', async () => {
+  await submitTaskDraft(client, submission, async () => null);
+  localStorage.setItem(
+    taskSubmissionDraftStorage('alice', 'first').storageKey,
+    'edited'
+  );
+
+  expect(moveTaskSubmission('alice', 'first', 'second')).toBe(true);
+
+  expect(loadTaskSubmissions('alice')).toEqual([
+    { ...submission, id: 'second' },
+  ]);
+  expect(
+    localStorage.getItem(
+      taskSubmissionDraftStorage('alice', 'second').storageKey
+    )
+  ).toBe('edited');
+  expect(
+    localStorage.getItem(
+      taskSubmissionDraftStorage('alice', 'first').storageKey
+    )
+  ).toBeNull();
+  expect(moveTaskSubmission('alice', 'first', 'third')).toBe(false);
 });
 
 it('does not resend the same pending submission from another composer', async () => {

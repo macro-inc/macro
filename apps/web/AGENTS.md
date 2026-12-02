@@ -1649,8 +1649,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   queue after a reload, a recovered draft) only because that id makes it
   idempotent: the server returns the task the first send made. Reuse the id only
   for an unchanged resend; an edited one gets a new id, or the server returns
-  the earlier task and drops the edits. A create the cache queues resolves when
-  its queue sends it, not at admission.
+  the earlier task and drops the edits. A `CONFLICT` refusal spends the id
+  (`onIdSpent`): the next send, never an automatic one, gets a new id. A create
+  the cache queues resolves when its queue sends it, not at admission.
 - Task composer submissions retain an account/context-scoped local copy until
   the create response confirms success; never clear newer composer input from a
   late callback. Keep recovery copies through restarts and remove them on

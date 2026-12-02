@@ -18,6 +18,7 @@ import {
 import {
   clearTaskSubmission,
   createTaskSubmissionList,
+  moveTaskSubmission,
   resendsSubmission,
   submitTaskDraft,
   taskSubmissionDraftStorage,
@@ -598,6 +599,9 @@ export function createTaskComposer(
     };
     let pendingSplit: ReturnType<typeof host.openPendingTask> | undefined;
     let started = false;
+    // Where the recovery copy waits: under the id sent, or under a new one
+    // when the server refused that id as taken.
+    let recoveryId = id;
     let createdTask: Awaited<ReturnType<typeof createTaskWithProperties>> =
       null;
     try {
@@ -626,6 +630,10 @@ export function createTaskComposer(
               pinnedPropertyDefinitionIds,
               showFailureToast: false,
               onCreated: confirm,
+              onIdSpent: () => {
+                const next = taskCreateId();
+                if (moveTaskSubmission(draftOwner, id, next)) recoveryId = next;
+              },
               onMutate: () => {
                 discardSavedDraft();
                 if (keepOpen) {
@@ -663,10 +671,14 @@ export function createTaskComposer(
       pendingSplit?.cancel();
       toast.failure('Task creation was not confirmed', {
         subtext:
-          recovered && !replaysSend
-            ? 'Your draft is saved on this device. An earlier send may have created it: check Tasks before sending it again.'
-            : 'Your draft is saved on this device. Sending it again will not make a second task.',
-        actions: [{ label: 'Recover draft', onClick: () => recoverDraft(id) }],
+          recoveryId !== id
+            ? 'Your draft is saved on this device. The task was not created.'
+            : recovered && !replaysSend
+              ? 'Your draft is saved on this device. An earlier send may have created it: check Tasks before sending it again.'
+              : 'Your draft is saved on this device. Sending it again will not make a second task.',
+        actions: [
+          { label: 'Recover draft', onClick: () => recoverDraft(recoveryId) },
+        ],
       });
       return;
     }

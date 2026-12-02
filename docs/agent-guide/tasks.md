@@ -1363,11 +1363,16 @@ choice and that id on this device. Pending submissions do not expire and survive
 an app restart. Reopen the same task composer context and choose **Recover:
 <title>** to continue an unconfirmed draft; **Clear Draft** (**Clear** on
 touch) discards that recovered copy. Explicit logout removes these
-account-scoped copies. Sending a recovered draft again unchanged cannot make a
-second task: the server returns the task the first send made under the same id.
-An edited recovered draft goes out under a new id, so its edits are kept; if the
-first send did land, that makes a second task, and the failure toast says to
-check Tasks. Offline, a create waits in the mutation queue and finishes when the
+account-scoped copies. Sending a recovered draft again unchanged under its
+UUIDv7 id cannot make a second task: the server returns the task the first send
+made under that id. An edited recovered draft, or one saved before ids were
+UUIDv7, goes out under a new id, so its edits are kept; if the first send did
+land, that makes a second task, and the failure toast says to check Tasks before
+sending it again. A create the server refuses with `CONFLICT` made no task of
+this person's under its id (an earlier send under it failed, or someone else
+holds it), and the id is spent: the composer moves the saved copy to a new id,
+the toast says the task was not created, and the universal input sends its next
+attempt under a new id. Offline, a create waits in the mutation queue and finishes when the
 queue sends it. A
 submission still in flight cannot be recovered or submitted again. Recovered
 drafts create one task at a time.

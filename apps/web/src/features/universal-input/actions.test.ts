@@ -584,6 +584,21 @@ describe('destination adapters', () => {
     const ids = mocks.task.mock.calls.map(([, , , , , options]) => options?.id);
     expect(ids).toEqual(['retry-id', 'retry-id', 'task']);
   });
+  it('sends a task again under a new id once the server refuses its id', async () => {
+    mocks.task
+      .mockImplementationOnce(async (...args) => {
+        args[5]?.onIdSpent?.();
+        return null;
+      })
+      .mockResolvedValueOnce({ documentId: 'task' });
+    const submission = input('task');
+    await withActions(submission, async (actions) => {
+      await expect(actions.submit(submission)).rejects.toThrow();
+      await actions.submit(submission);
+    });
+    const ids = mocks.task.mock.calls.map(([, , , , , options]) => options?.id);
+    expect(ids).toEqual(['retry-id', 'task']);
+  });
   it('retries a failed save under the same draft handle', async () => {
     mocks.saveEmail.mockRejectedValueOnce(new Error('offline'));
     const submission = input('email');
