@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO in_progress_user_link (id, macro_user_id, linked_email, identity_link_created, refused_at) VALUES ($1, $2, 'refused@example.com', true, now())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b2ab8975248b5281b6a5c3ff4556e96444d52f3e7e79018ea5a9c40778dfe94b"
+}

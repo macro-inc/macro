@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH account AS (\n            INSERT INTO provider_accounts (id, provider, external_account_id)\n            VALUES ($3, 'claude', 'sha256:0123456789abcdef0123456789abcdef')\n            RETURNING id\n        )\n        INSERT INTO harness_account_logins\n            (id, harness_id, provider_account_id, provider, signed_in_by, signed_in_at, expires_at)\n        SELECT $1, $2, account.id, 'claude', 'macro|owner@example.com',\n               '2026-11-01T12:00:00Z', '2026-11-20T12:00:00Z'\n        FROM account\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6f04d1f35b99c1755d6c2528a5ff4769fe499cc2bd8146ac3d4684d752feaed2"
+}

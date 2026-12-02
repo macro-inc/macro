@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, 'buyer@example.com', 'buyer@example.com', 'stripe_buyer')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fed904e85bdced703bd6c55c4722d59c98f6b9c2939feb124c9af12578a5b05a"
+}

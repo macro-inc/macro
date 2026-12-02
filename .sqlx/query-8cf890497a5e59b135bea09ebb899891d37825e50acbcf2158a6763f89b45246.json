@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO hosted_runtime_timer (computer_id, kind, fire_at) VALUES ($1, 'billing_ends', $2), ($1, 'restart_due', $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8cf890497a5e59b135bea09ebb899891d37825e50acbcf2158a6763f89b45246"
+}

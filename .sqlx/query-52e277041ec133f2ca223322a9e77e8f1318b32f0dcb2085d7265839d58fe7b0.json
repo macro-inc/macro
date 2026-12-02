@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT pg_terminate_backend(pid) AS \"terminated!\"\n        FROM pg_stat_activity\n        WHERE datname = current_database()\n          AND query LIKE 'LISTEN %team_agent_activity_changed%'\n          AND pid <> pg_backend_pid()\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "terminated!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "52e277041ec133f2ca223322a9e77e8f1318b32f0dcb2085d7265839d58fe7b0"
+}

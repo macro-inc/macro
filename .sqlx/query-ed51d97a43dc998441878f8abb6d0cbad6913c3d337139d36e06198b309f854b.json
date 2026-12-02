@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO hosted_runtime_effect (computer_id, worker, effect, run_after) VALUES ($1, 'agents', '{\"effect\":\"undo_agent_invite\"}', $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ed51d97a43dc998441878f8abb6d0cbad6913c3d337139d36e06198b309f854b"
+}

@@ -81,12 +81,12 @@ fn no_room_is_its_own_refusal() {
 }
 
 #[test]
-fn a_declined_card_is_its_own_refusal() {
+fn a_team_on_a_trial_is_told_why() {
     assert!(matches!(
-        purchase_error(ComputerError::Billing(
-            hosted_runtimes::domain::ports::BillingError::PaymentFailed
+        purchase_error(ComputerError::PaidPlan(
+            hosted_runtimes::domain::ports::PaidPlanError::TeamOnTrial
         )),
-        TeamAgentError::PaymentDeclined
+        TeamAgentError::ComputerUnavailable(message) if message.contains("trial")
     ));
 }
 

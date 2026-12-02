@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO hosted_runtime_host\n            (id, name, awake_capacity_units, sold_capacity_units, endpoint,\n             server_certificate_pem, max_concurrent_starts)\n        VALUES ($1, 'microvm-1', 0, 0, 'https://10.0.0.2:8443', 'pinned', 8)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "97587f6f3fe07721769f95ce1a9f67b13691d1eaf142e7e876e87d15841298b4"
+}

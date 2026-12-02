@@ -3,7 +3,7 @@ use super::*;
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn offers_use_free_sold_units(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     // 32 GB: 4 awake units, sold 3x.
     host(&repo, "capacity-test", 32, 0, 3).await;
     assert!(!sold_out(&repo, 4).await);
@@ -17,7 +17,7 @@ async fn offers_use_free_sold_units(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn reserve_skips_hosts_too_small_to_wake_the_size(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     // 31 GB, 7 reserved: 3 awake units, sold 3x. An XL needs 4 awake units.
     let small = host(&repo, "runtime-dev-1", 31, 7, 3).await;
     let mut xl = standard(1);
@@ -39,7 +39,7 @@ async fn reserve_skips_hosts_too_small_to_wake_the_size(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn concurrent_purchases_share_the_sold_unit_limit(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     host(&repo, "capacity-test", 24, 0, 3).await;
     let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(4));
     let mut purchases = Vec::new();
@@ -69,7 +69,7 @@ async fn concurrent_purchases_share_the_sold_unit_limit(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn allocation_counts_what_reserve_counts(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     // 24 GB: 3 awake units, sold 3x.
     let host = host(&repo, "capacity-test", 24, 0, 3).await;
 
@@ -81,11 +81,11 @@ async fn allocation_counts_what_reserve_counts(pool: PgPool) {
     let mut large = standard(3);
     large.resources.memory_gib = MemoryGib::new(16);
     let large = reserve(&repo, large).await;
-    repo.convert_reservation(large.id, active(3), now())
+    repo.convert_reservation(large.id, now())
         .await
         .unwrap()
         .unwrap();
-    // Charge never landed.
+    // Dropped before it was converted.
     let refused = reserve(&repo, standard(4)).await;
     assert!(repo.delete_reservation(refused.id).await.unwrap());
     // Released.
@@ -107,7 +107,7 @@ async fn allocation_counts_what_reserve_counts(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_pending_reservation_counts_toward_allocation(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     let host = host(&repo, "capacity-test", 24, 0, 3).await;
 
     reserve(&repo, standard(1)).await;

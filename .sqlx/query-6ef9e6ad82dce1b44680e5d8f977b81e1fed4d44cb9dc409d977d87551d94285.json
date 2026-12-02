@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO hosted_runtime_host (id, name, awake_capacity_units, sold_capacity_units, endpoint)\n        VALUES ($1, 'half', 0, 0, 'https://10.0.0.3:8443')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6ef9e6ad82dce1b44680e5d8f977b81e1fed4d44cb9dc409d977d87551d94285"
+}

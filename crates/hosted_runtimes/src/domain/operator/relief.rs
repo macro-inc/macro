@@ -248,24 +248,6 @@ where
             return;
         }
 
-        // Awake: running a process and not hibernated, whether or not the
-        // host could read its memory. Kept for billing; idempotent.
-        let awake: Vec<ComputerId> = guests
-            .iter()
-            .filter(|guest| {
-                !guest.hibernated
-                    && (guest.cpu_usage_microseconds.is_some()
-                        || guest.private_memory_bytes.is_some())
-            })
-            .map(|guest| guest.computer_id)
-            .collect();
-        if !awake.is_empty()
-            && let Err(error) = UsageHistory::record_awake(&self.repo, sampled_at, &awake).await
-        {
-            tracing::warn!(host_id = %host, error = ?error, "could not keep awake minutes; the next pass retries");
-            return;
-        }
-
         let samples: Vec<UsageSample> = guests
             .iter()
             .filter(|guest| !guest.hibernated)

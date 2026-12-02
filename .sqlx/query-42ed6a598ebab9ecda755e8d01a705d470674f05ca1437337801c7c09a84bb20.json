@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"User\" WHERE id = 'macro|buyer@example.com'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "42ed6a598ebab9ecda755e8d01a705d470674f05ca1437337801c7c09a84bb20"
+}

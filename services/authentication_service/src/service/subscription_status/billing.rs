@@ -1,8 +1,19 @@
 //! Provider-backed recurring subscription and upcoming invoice presentation.
 
 use chrono::{DateTime, Utc};
-use hosted_runtimes::domain::models::{BillingInterval, ComputerStatusKind};
 use teams::domain::model::SeatPlan;
+
+/// How often a subscription bills.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum BillingInterval {
+    /// Monthly billing.
+    Month,
+    /// Annual billing.
+    Year,
+}
 
 /// Actual current recurring items and the provider's next invoice preview.
 #[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
@@ -38,13 +49,11 @@ pub struct SubscriptionSeatTotal {
 pub enum SubscriptionBillingLineKind {
     /// A human account's seat.
     HumanSeat,
-    /// An identified team's computer.
-    Computer,
-    /// A provider item that cannot be attributed to a known seat or computer.
+    /// A provider item that cannot be attributed to a known seat.
     Other,
 }
 
-/// An allocated provider item or an explicitly included computer.
+/// An allocated provider item.
 #[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SubscriptionBillingLineItem {
@@ -58,14 +67,8 @@ pub struct SubscriptionBillingLineItem {
     pub unit_amount: Option<i64>,
     /// Current recurring amount for this allocated quantity, in minor units.
     pub amount: i64,
-    /// Identified computer, absent for aggregate or unattributed items.
-    pub computer_id: Option<uuid::Uuid>,
     /// Entity name or provider item description.
     pub name: String,
-    /// Computer status supplied by its owning service.
-    pub status: Option<ComputerStatusKind>,
-    /// Included without a subscription charge.
-    pub included: bool,
 }
 
 /// Provider-confirmed next invoice, including its adjustments and credits.

@@ -25,7 +25,7 @@ use clap::Parser;
 use hosted_runtimes::domain::enrollment::{DeviceSecret, Enrollment};
 use hosted_runtimes::domain::ids::{ComputerId, HostId, PairingId};
 use hosted_runtimes::domain::image::{GuestImage, GuestImages};
-use hosted_runtimes::domain::lifecycle::{Billing, BillingPolicy, Context, provision};
+use hosted_runtimes::domain::lifecycle::{Context, provision};
 use hosted_runtimes::domain::models::{Computer, ComputerName, ControlPlaneId};
 use hosted_runtimes::domain::ports::{Fleet, FleetError, GuestProcess};
 use hosted_runtimes::outbound::firecracker_fleet::{
@@ -89,9 +89,6 @@ async fn main() -> Result<(), rootcause::Report> {
     let now = Utc::now();
     let host = HostId::new(Uuid::now_v7());
     let (state, _) = provision(
-        Billing::Comped {
-            reason: "fleet smoke test".to_owned(),
-        },
         hosted_runtimes::domain::setup::SetupTimeline::started(now),
         None,
         false,
@@ -100,7 +97,6 @@ async fn main() -> Result<(), rootcause::Report> {
             enrollment_generation: Default::default(),
             now,
             host_has_room: true,
-            policy: BillingPolicy::from_days(14, 7)?,
         },
     );
     let computer = Computer {
@@ -115,9 +111,6 @@ async fn main() -> Result<(), rootcause::Report> {
         catalog_entry: hosted_runtimes::domain::spec::CatalogEntryId::try_new(
             "smoke@2026-11".to_owned(),
         )?,
-        funding: hosted_runtimes::domain::models::Funding::Comped {
-            reason: "fleet smoke test".to_owned(),
-        },
         host,
         state,
         harness_id: None,

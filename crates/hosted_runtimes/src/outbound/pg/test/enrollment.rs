@@ -4,7 +4,7 @@ use crate::domain::enrollment::EnrollmentGeneration;
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn generations_and_create_outbox_never_persist_issuance_material(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     host(&repo, "fixture-host", 31, 7, 3).await;
     let computer = bought(&repo, 1).await;
     assert_eq!(computer.enrollment_generation, EnrollmentGeneration::new(1));
@@ -17,7 +17,7 @@ async fn generations_and_create_outbox_never_persist_issuance_material(pool: PgP
     // A rolled-back recreation reserves no generation.
     let mut tx = pool.begin().await.unwrap();
     let Some(Applied::Changed(recreated)) =
-        PgComputerRepo::apply_locked(&mut tx, computer.id, &Event::InstanceLost, now(), policy())
+        PgComputerRepo::apply_locked(&mut tx, computer.id, &Event::InstanceLost, now())
             .await
             .unwrap()
     else {
@@ -54,7 +54,7 @@ async fn generations_and_create_outbox_never_persist_issuance_material(pool: PgP
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn enrollment_guard_uses_the_claim_transaction_namespace(pool: PgPool) {
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let id = ComputerId::new_from_uuid(Uuid::from_u128(1));
     let guard = repo.lock_enrollment(id).await.unwrap();
     let mut claim = pool.begin().await.unwrap();
