@@ -15,6 +15,8 @@ export type UnifiedModelSelectorState = {
   suggestedModels: CatalogModelOption[];
   suggestedDisabled?: boolean;
   suggestedSelected?: boolean;
+  /** List Auto above the agents: it is what a new conversation starts on. */
+  autoFirst?: boolean;
   agent?: RosterAgent;
   modelKept?: boolean;
   onKeepModel?: (keep: boolean) => void;
