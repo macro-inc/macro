@@ -22,13 +22,11 @@ const files = () => {
     acked: undefined as Ack | undefined,
     interrupted: undefined as string | undefined,
     resumed: undefined as string | undefined,
-    gate: false,
   };
   const ports: ScreenPorts = {
     config: {
       advisory: 'advisory',
       drive: 'drive',
-      gate: 'gate',
       acked: 'acked',
       interrupted: 'interrupted',
       resumed: 'resumed',
@@ -50,9 +48,6 @@ const files = () => {
       state.resumed = driveId;
     },
     resumesItself: async (driveId) => state.resumed === driveId,
-    announceGate: async () => {
-      state.gate = true;
-    },
   };
   return { state, ports };
 };
@@ -60,7 +55,7 @@ const files = () => {
 const noSleep = { sleep: async () => undefined };
 
 describe('the computer source', () => {
-  test('says the runtime keeps the gate, and delivers a take-over again when a restart cut its handling short', async () => {
+  test('delivers a take-over again when a restart cut its handling short', async () => {
     const { state, ports } = files();
     state.advisory = 'human:d1:1';
     state.drive = record;
@@ -73,7 +68,6 @@ describe('the computer source', () => {
       kind: 'controlTaken',
       driveId: 'd1',
     });
-    expect(state.gate).toBe(true);
     // The process stops before its handlers finish: nothing is acknowledged.
     expect(state.acked).toBe(undefined);
 

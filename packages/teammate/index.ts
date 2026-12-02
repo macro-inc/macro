@@ -233,7 +233,7 @@ const claudeSandbox = {
 
 /** Who drives the screen: desktop calls wait for the agent's turn, and their spans record it. */
 const screen = browserPorts(base).driving;
-/** The times a take-over froze this process (an older harness), for the desktop calls it froze mid-way. */
+/** The times this process was stopped, for the desktop calls a stop caught mid-way. */
 const stops = processStops({ now: () => performance.now() });
 setInterval(stops.tick, 1_000).unref();
 

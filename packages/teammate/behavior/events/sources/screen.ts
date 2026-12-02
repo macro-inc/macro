@@ -24,7 +24,6 @@ async function* controls({
   screen,
   clock,
 }: Needs): AsyncGenerator<ControlEvent> {
-  await screen.announceGate();
   for (;;) {
     const event = nextEvent(await screen.observe(), await screen.acked());
     if (event === undefined) {

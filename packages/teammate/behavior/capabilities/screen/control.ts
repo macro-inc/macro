@@ -57,12 +57,10 @@ export type Observed = {
   readonly now: string;
 };
 
-/** A drive id from older harnesses, which wrote `human` alone. */
-export const unknownDrive = 'unknown';
-
 /**
- * Whether a person drives and which drive, from the advisory:
- * `human:<driveId>:<takenAtMs>`, or `human` alone from older harnesses.
+ * Whether a person drives and which drive, from the advisory
+ * (`human:<driveId>:<takenAtMs>`). One without a drive id names no drive
+ * the agent could react to.
  */
 export const advisedDrive = (
   advisory: string | undefined
@@ -115,7 +113,8 @@ export const nextEvent = (
   const advised = advisedDrive(observed.advisory);
   if (!advised.driving)
     return ack?.phase === 'taken' ? returned(observed, ack.driveId) : undefined;
-  const driveId = advised.driveId ?? observed.drive?.driveId ?? unknownDrive;
+  const driveId = advised.driveId;
+  if (driveId === undefined) return undefined;
   if (ack?.driveId === driveId) return undefined;
   if (ack?.phase === 'taken') return returned(observed, ack.driveId);
   return taken(observed, driveId);

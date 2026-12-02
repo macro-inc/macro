@@ -5,8 +5,7 @@
  * solver doesn't start while the owner does.
  *
  * The owner's take-over is the harness's advisory file
- * (`$HOME/state/screen-driver`: `human:<driveId>:<takenAtMs>`, or `human`
- * from older harnesses). Only the agent's computer use pauses: a refused
+ * (`$HOME/state/screen-driver`: `human:<driveId>:<takenAtMs>`). Only the agent's computer use pauses: a refused
  * step is recorded (`capabilities/screen`), so the hand-back can wake the
  * agent to carry on. The solver's lease is a
  * file of the agent's own, made exclusively, so two solves never overlap.
@@ -16,7 +15,7 @@ import { dirname } from 'node:path';
 
 export type Driver =
   | { readonly kind: 'agent' }
-  /** A person drives; `driveId` from the advisory, absent from older harnesses. */
+  /** A person drives; `driveId` from the advisory (absent if it names none). */
   | { readonly kind: 'owner'; readonly driveId?: string }
   | { readonly kind: 'solver'; readonly solveId: string };
 

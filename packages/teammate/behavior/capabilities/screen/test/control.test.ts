@@ -25,7 +25,7 @@ const observed = (
 });
 
 describe('advisedDrive', () => {
-  test('reads the drive from the advisory, and none from older harnesses or nobody', () => {
+  test('reads the drive from the advisory, and none when it names none or nobody drives', () => {
     expect(advisedDrive('human:d1:1796140800000\n')).toEqual({
       driving: true,
       driveId: 'd1',
@@ -109,16 +109,7 @@ describe('nextEvent', () => {
     });
   });
 
-  test("an older harness's bare advisory is still a take-over, named by the record if it has one", () => {
-    expect(nextEvent(observed('human', record), undefined)).toMatchObject({
-      kind: 'controlTaken',
-      driveId: 'd1',
-    });
-    expect(nextEvent(observed('human'), undefined)).toMatchObject({
-      kind: 'controlTaken',
-      driveId: 'unknown',
-      driver: { name: null },
-      at: now,
-    });
+  test('an advisory without a drive id names no drive to react to', () => {
+    expect(nextEvent(observed('human', record), undefined)).toBe(undefined);
   });
 });

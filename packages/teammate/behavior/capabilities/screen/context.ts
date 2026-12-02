@@ -8,7 +8,7 @@ import { isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import { jsonLine } from '../../context/disk.ts';
 import type { Base } from '../../context/index.ts';
-import { gateVersion, type ScreenConfig, screenConfig } from './config.ts';
+import { type ScreenConfig, screenConfig } from './config.ts';
 import { Ack, DriveRecord, type Observed } from './control.ts';
 
 export type ScreenPorts = {
@@ -28,8 +28,6 @@ export type ScreenPorts = {
   readonly resumedBy: (driveId: string) => Promise<void>;
   /** Whether a running job carries on from `driveId` by itself. */
   readonly resumesItself: (driveId: string) => Promise<boolean>;
-  /** Says this runtime keeps the gate (`gateVersion`). */
-  readonly announceGate: () => Promise<void>;
 };
 
 /** A file's JSON as `schema`, or undefined when it's missing or isn't that. */
@@ -75,7 +73,6 @@ const makePorts = (base: Base): ScreenPorts => {
     },
     resumesItself: async (driveId) =>
       parsed(Interrupted, await disk.read(config.resumed))?.driveId === driveId,
-    announceGate: () => disk.write(config.gate, `${gateVersion}\n`),
   };
 };
 
