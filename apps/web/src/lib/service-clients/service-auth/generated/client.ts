@@ -7161,8 +7161,9 @@ export const getTeamAgentMailbox = async (
 };
 
 /**
- * @summary A page of the agent's mail, newest first, with one-line previews; empty
-until the agent first uses email. Requires a team admin or owner.
+ * @summary A page of the agent's mail, newest first, 50 at most, with one-line
+previews; empty until the agent first uses email. Requires a team admin
+or owner.
  */
 export type listTeamAgentMailResponse200 = {
   data: TeamAgentMailPage;

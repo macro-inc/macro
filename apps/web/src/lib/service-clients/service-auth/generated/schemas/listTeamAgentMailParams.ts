@@ -10,9 +10,4 @@ export type ListTeamAgentMailParams = {
    * The previous page's `nextCursor`.
    */
   cursor?: string;
-  /**
-   * 1 to 50; 20 when absent.
-   * @minimum 0
-   */
-  limit?: number;
 };

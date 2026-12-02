@@ -25,7 +25,7 @@ export interface TeamAgentMailSummary {
   from: string;
   /** The provider's id. */
   id: string;
-  /** The body's start on one line, at most [`PREVIEW_CHARS`] characters. */
+  /** The body's first line, at most 160 characters; `null` without one. */
   preview?: TeamAgentMailSummaryPreview;
   /** Subject line. */
   subject: string;

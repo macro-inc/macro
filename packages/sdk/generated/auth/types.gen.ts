@@ -2664,7 +2664,7 @@ export type TeamAgentMailSummary = {
      */
     id: string;
     /**
-     * The body's start on one line, at most [`PREVIEW_CHARS`] characters.
+     * The body's first line, at most 160 characters; `null` without one.
      */
     preview?: string | null;
     /**
@@ -5698,10 +5698,6 @@ export type ListTeamAgentMailData = {
          * The previous page's `nextCursor`.
          */
         cursor?: string;
-        /**
-         * 1 to 50; 20 when absent.
-         */
-        limit?: number;
     };
     url: '/team_agents/{agent_user_id}/mailbox/messages';
 };

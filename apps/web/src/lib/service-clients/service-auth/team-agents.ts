@@ -138,12 +138,11 @@ export const teamAgentsClient = {
    */
   mailbox: (agentUserId: string) =>
     fetchWithToken<TeamAgentMailbox>(mailboxUrl(agentUserId)),
-  /** A page of the agent's mail, newest first. */
+  /** A page of the agent's mail, newest first, 50 at most. */
   mail: (agentUserId: string, cursor?: string) => {
-    const query = new URLSearchParams({ limit: '20' });
-    if (cursor) query.set('cursor', cursor);
+    const query = cursor ? `?${new URLSearchParams({ cursor })}` : '';
     return fetchWithToken<TeamAgentMailPage>(
-      `${mailboxUrl(agentUserId)}/messages?${query}`
+      `${mailboxUrl(agentUserId)}/messages${query}`
     );
   },
   /** One message of the agent's mail, its body included. */

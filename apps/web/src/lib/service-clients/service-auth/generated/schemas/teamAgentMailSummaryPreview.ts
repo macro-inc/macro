@@ -6,6 +6,6 @@
  */
 
 /**
- * The body's start on one line, at most [`PREVIEW_CHARS`] characters.
+ * The body's first line, at most 160 characters; `null` without one.
  */
 export type TeamAgentMailSummaryPreview = string | null;

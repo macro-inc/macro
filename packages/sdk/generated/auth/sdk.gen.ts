@@ -1156,8 +1156,9 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * A page of the agent's mail, newest first, with one-line previews; empty
-     * until the agent first uses email. Requires a team admin or owner.
+     * A page of the agent's mail, newest first, 50 at most, with one-line
+     * previews; empty until the agent first uses email. Requires a team admin
+     * or owner.
      */
     public listTeamAgentMail<ThrowOnError extends boolean = false>(options: Options<ListTeamAgentMailData, ThrowOnError>): RequestResult<ListTeamAgentMailResponses, ListTeamAgentMailErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListTeamAgentMailResponses, ListTeamAgentMailErrors, ThrowOnError>({ url: '/team_agents/{agent_user_id}/mailbox/messages', ...options });

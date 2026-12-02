@@ -6189,7 +6189,7 @@
     "/team_agents/{agent_user_id}/mailbox/messages": {
       "get": {
         "tags": ["team-agents"],
-        "summary": "A page of the agent's mail, newest first, with one-line previews; empty\nuntil the agent first uses email. Requires a team admin or owner.",
+        "summary": "A page of the agent's mail, newest first, 50 at most, with one-line\npreviews; empty until the agent first uses email. Requires a team admin\nor owner.",
         "operationId": "list_team_agent_mail",
         "parameters": [
           {
@@ -6208,17 +6208,6 @@
             "required": false,
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "description": "1 to 50; 20 when absent.",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
             }
           }
         ],
@@ -11566,7 +11555,7 @@
           },
           "preview": {
             "type": ["string", "null"],
-            "description": "The body's start on one line, at most [`PREVIEW_CHARS`] characters."
+            "description": "The body's first line, at most 160 characters; `null` without one."
           },
           "subject": {
             "type": "string",
