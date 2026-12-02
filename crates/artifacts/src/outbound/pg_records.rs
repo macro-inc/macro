@@ -1,5 +1,6 @@
 //! `artifacts`, `team_artifact_settings` and `artifact_reports` in Postgres.
 
+mod gallery;
 #[cfg(test)]
 mod test;
 
@@ -13,7 +14,7 @@ use sqlx::PgPool;
 
 use crate::domain::error::ArtifactError;
 use crate::domain::models::{
-    NewReport, OpenReport, PublicLinkFacts, TeamArtifactSettings, VersionNumber,
+    NewReport, OpenReport, PublicLinkFacts, RemixOrigin, TeamArtifactSettings, VersionNumber,
 };
 use crate::domain::ports::{ArtifactPolicies, ArtifactRecords, ArtifactReports, Attached};
 
@@ -108,15 +109,50 @@ impl ArtifactRecords for PgArtifactRecords {
         Ok(Some(channel_id))
     }
 
-    async fn insert(&self, document_id: &str) -> Result<(), ArtifactError> {
+    async fn insert(
+        &self,
+        document_id: &str,
+        remixed_from: Option<&RemixOrigin>,
+    ) -> Result<(), ArtifactError> {
+        let version = remixed_from
+            .map(|origin| i32::try_from(origin.version))
+            .transpose()
+            .map_err(internal)?;
         sqlx::query!(
-            "INSERT INTO artifacts (document_id) VALUES ($1) ON CONFLICT (document_id) DO NOTHING",
+            r#"
+            INSERT INTO artifacts (document_id, remixed_from_document_id, remixed_from_version)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (document_id) DO NOTHING
+            "#,
             document_id,
+            remixed_from.and_then(|origin| origin.document_id.as_deref()),
+            version,
         )
         .execute(&self.pool)
         .await
         .map_err(internal)?;
         Ok(())
+    }
+
+    async fn remix_origin(&self, document_id: &str) -> Result<Option<RemixOrigin>, ArtifactError> {
+        let row = sqlx::query!(
+            r#"
+            SELECT remixed_from_document_id, remixed_from_version AS "remixed_from_version!"
+            FROM artifacts
+            WHERE document_id = $1 AND remixed_from_version IS NOT NULL
+            "#,
+            document_id,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(internal)?;
+        row.map(|row| {
+            Ok(RemixOrigin {
+                document_id: row.remixed_from_document_id,
+                version: VersionNumber::try_from(row.remixed_from_version).map_err(internal)?,
+            })
+        })
+        .transpose()
     }
 
     async fn database(&self, document_id: &str) -> Result<Option<uuid::Uuid>, ArtifactError> {

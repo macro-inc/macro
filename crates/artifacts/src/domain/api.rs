@@ -13,8 +13,8 @@ use models_permissions::share_permission::access_level::{
 use crate::domain::error::ArtifactError;
 use crate::domain::models::{
     Artifact, ArtifactVersion, ArtifactView, Audience, CreateArtifact, FileContent, OpenReport,
-    PageInput, ReportDecision, ServedFile, TeamArtifactSettings, VersionNumber, VersionSummary,
-    VisitorView,
+    PageInput, RemixArtifact, ReportDecision, ServedFile, TeamArtifactSettings, VersionNumber,
+    VersionSummary, VisitorView,
 };
 use crate::domain::origins::ContentOrigins;
 
@@ -56,6 +56,19 @@ pub trait ArtifactsApi: Send + Sync + 'static {
     fn artifact(
         &self,
         receipt: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> impl Future<Output = Result<Artifact, ArtifactError>> + Send;
+
+    /// Remix the receipt's artifact for `principal`, who must be the
+    /// receipt's caller: a new artifact they own, link sharing off, whose
+    /// version 1 is the current version's files and declarations. Its own
+    /// database, when the original keeps one, is an empty copy of that one's
+    /// structure. Approvals, data, consents and sharing do not come over.
+    fn remix(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+        principal: &CreationPrincipal,
+        request: RemixArtifact,
+        now: DateTime<Utc>,
     ) -> impl Future<Output = Result<Artifact, ArtifactError>> + Send;
 
     /// The artifact's versions, newest first.

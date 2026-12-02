@@ -9,7 +9,8 @@ its own inside Macro's frame document; the runtime's server side (a page's
 credential, viewer consent and rail pins); its own database (row changes at
 "Can use"); shared reads; and public links (the visitor's view, the team
 switch, reports); and refreshes (a page asking a routine its owner approved
-to run now). Hosted by `services/document_storage_service`; the web
+to run now); remix (a new artifact from another's current version) and the
+team gallery. Hosted by `services/document_storage_service`; the web
 block is
 `apps/web/src/features/block-artifact`. Architecture:
 [docs/architecture/artifacts.md](../../docs/architecture/artifacts.md).
@@ -18,7 +19,12 @@ block is
 
 - `src/domain/service.rs`: the use cases (`ArtifactsApi` in `domain/api.rs`);
   `service/database.rs` chooses and writes an artifact's own database,
-  `service/public.rs` serves public links, reports and the team switch.
+  `service/public.rs` serves public links, reports and the team switch,
+  `service/remix.rs` remixes.
+- `src/domain/gallery/`: the team gallery (listing, which shares with the
+  owner's team, and the team's list); `src/outbound/pg_records/gallery.rs`,
+  `src/inbound/gallery_router.rs`. DSS implements `GalleryShares` over the
+  documents domain.
 - `src/domain/manifest.rs`: what a version may hold, and the declarations
   refused until their phase lands (model calls).
 - `src/domain/token.rs`: the content token (one version, one viewer, minutes).
@@ -120,6 +126,13 @@ block is
 - Who gets their own view and who is a visitor is one rule,
   `runtime_service::page_level`: the credential route and `audience` (which
   `POST /view` and the public page use) both call it.
+- Listing in the gallery shares the artifact with the owner's team: keep it
+  person-only and for the recorded owner, record a share the listing made
+  (`gallery_team_share`) before making it, and on unlisting remove only that
+  share, only while it is still View.
+- A remix copies files into its own prefix (`ArtifactObjects::copy`) and its
+  database as structure only; never let it point at the original's bytes or
+  rows, and remove its document and database when any step fails.
 - A refresh request passes the routine nothing and never runs it for a
   visitor; check `enabled` and the pinned revision before every run (a paused
   routine still runs by hand). Approving, revoking and the preview are

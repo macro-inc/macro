@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use bot_id::BotId;
+use databases::domain::duplicate::{DatabaseDuplicateService, DuplicateContents};
 use databases::domain::models::{AppliedOps, CreateDatabase, DatabaseError, OpBatch, Viewer};
 use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowWrites, DatabasesService};
 use entity_access::domain::models::{EntityAccessReceipt, EntityType, RequiredPermission};
@@ -32,7 +33,7 @@ pub struct ServiceDatabases<D>(pub Arc<D>);
 
 impl<D> ArtifactDatabases for ServiceDatabases<D>
 where
-    D: DatabasesService + DatabaseRowWrites + DatabaseMetadataReads,
+    D: DatabasesService + DatabaseRowWrites + DatabaseMetadataReads + DatabaseDuplicateService,
 {
     async fn create(
         &self,
@@ -50,6 +51,26 @@ where
             })
             .await?;
         Ok(database.id.into_uuid())
+    }
+
+    async fn duplicate_structure(
+        &self,
+        source: uuid::Uuid,
+        owner: &MacroUserIdStr<'static>,
+        acting_bot: Option<BotId>,
+        name: &str,
+    ) -> Result<uuid::Uuid, ArtifactError> {
+        let copy = self
+            .0
+            .duplicate_database(
+                internal_receipt::<ViewAccessLevel>(source),
+                owner.clone(),
+                acting_bot,
+                Some(name.to_owned()),
+                DuplicateContents::Structure,
+            )
+            .await?;
+        Ok(copy.id.into_uuid())
     }
 
     async fn owner_of(&self, database_id: uuid::Uuid) -> Result<Option<String>, ArtifactError> {

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT gallery, gallery_team_share FROM artifacts WHERE document_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "gallery",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "gallery_team_share",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "9383a781f6c9aedefa83e2994791457016e6a80feda6452c02a8706cbc4ae04d"
+}

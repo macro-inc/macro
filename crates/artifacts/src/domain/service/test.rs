@@ -7,13 +7,18 @@ use entity_access::domain::models::{BotReceiptScope, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;
-use crate::domain::models::{Declares, NewReport, PublicLinkFacts, RuntimeVersion, Scene};
+use crate::domain::models::{
+    Declares, NewReport, PublicLinkFacts, RemixOrigin, RuntimeVersion, Scene,
+};
 use crate::domain::ports::Attached;
 
 mod data;
 mod public;
+mod remix;
 
 const DOCUMENT: &str = "0190f5a0-0000-7000-8000-000000000001";
+/// The second artifact a fake creates: a remix of the first.
+const REMIX: &str = "0190f5a0-0000-7000-8000-000000000002";
 
 #[derive(Default)]
 struct FakeVersions(Mutex<Vec<ArtifactVersion>>);
@@ -110,12 +115,29 @@ impl ArtifactObjects for FakeObjects {
             .map(bytes::Bytes::from)
             .ok_or(ArtifactError::NotFound)
     }
+
+    async fn copy(
+        &self,
+        from_document_id: &str,
+        to_document_id: &str,
+        sha256: &str,
+    ) -> Result<(), ArtifactError> {
+        let mut objects = self.0.lock().unwrap();
+        let bytes = objects
+            .get(&(from_document_id.to_owned(), sha256.to_owned()))
+            .cloned()
+            .ok_or(ArtifactError::NotFound)?;
+        objects.insert((to_document_id.to_owned(), sha256.to_owned()), bytes);
+        Ok(())
+    }
 }
 
-/// Artifact documents, all owned by Ava.
+/// Artifact documents, owned by Ava unless someone else made them. The first
+/// is `DOCUMENT`, the second `REMIX`.
 #[derive(Default)]
 struct FakeDocuments {
     documents: Mutex<HashMap<String, String>>,
+    owners: Mutex<HashMap<String, MacroUserIdStr<'static>>>,
     discarded: Mutex<Vec<String>>,
     trashed: Mutex<Vec<String>>,
     links_turned_off: Mutex<Vec<String>>,
@@ -126,18 +148,26 @@ struct FakeDocuments {
 impl ArtifactDocuments for FakeDocuments {
     async fn create(
         &self,
-        _principal: &CreationPrincipal,
+        principal: &CreationPrincipal,
         name: &str,
         _project_id: Option<uuid::Uuid>,
     ) -> Result<ArtifactDocument, ArtifactError> {
-        self.documents
+        let mut documents = self.documents.lock().unwrap();
+        let document_id = if documents.contains_key(DOCUMENT) {
+            REMIX
+        } else {
+            DOCUMENT
+        };
+        documents.insert(document_id.to_owned(), name.to_owned());
+        let owner = principal.user().cloned().unwrap_or_else(ava);
+        self.owners
             .lock()
             .unwrap()
-            .insert(DOCUMENT.to_owned(), name.to_owned());
+            .insert(document_id.to_owned(), owner.clone());
         Ok(ArtifactDocument {
-            document_id: DOCUMENT.to_owned(),
+            document_id: document_id.to_owned(),
             name: name.to_owned(),
-            owner: Some(ava()),
+            owner: Some(owner),
             trashed: false,
         })
     }
@@ -162,7 +192,14 @@ impl ArtifactDocuments for FakeDocuments {
             .map(|name| ArtifactDocument {
                 document_id: document_id.to_owned(),
                 name: name.clone(),
-                owner: Some(ava()),
+                owner: Some(
+                    self.owners
+                        .lock()
+                        .unwrap()
+                        .get(document_id)
+                        .cloned()
+                        .unwrap_or_else(ava),
+                ),
                 trashed,
             }))
     }
@@ -199,6 +236,7 @@ impl ArtifactDocuments for FakeDocuments {
 #[derive(Default)]
 struct FakeRecords {
     databases: Mutex<HashMap<String, Option<uuid::Uuid>>>,
+    remix_origins: Mutex<HashMap<String, RemixOrigin>>,
     public_links: Mutex<HashMap<String, PublicLinkFacts>>,
     teams: Mutex<HashMap<uuid::Uuid, TeamArtifactSettings>>,
     owner_teams: Mutex<HashMap<String, uuid::Uuid>>,
@@ -216,13 +254,27 @@ impl ArtifactRecords for FakeRecords {
         Ok(None)
     }
 
-    async fn insert(&self, document_id: &str) -> Result<(), ArtifactError> {
+    async fn insert(
+        &self,
+        document_id: &str,
+        remixed_from: Option<&RemixOrigin>,
+    ) -> Result<(), ArtifactError> {
         self.databases
             .lock()
             .unwrap()
             .entry(document_id.to_owned())
             .or_default();
+        if let Some(origin) = remixed_from {
+            self.remix_origins
+                .lock()
+                .unwrap()
+                .insert(document_id.to_owned(), origin.clone());
+        }
         Ok(())
+    }
+
+    async fn remix_origin(&self, document_id: &str) -> Result<Option<RemixOrigin>, ArtifactError> {
+        Ok(self.remix_origins.lock().unwrap().get(document_id).cloned())
     }
 
     async fn database(&self, document_id: &str) -> Result<Option<uuid::Uuid>, ArtifactError> {
@@ -358,6 +410,8 @@ impl ArtifactReports for FakeRecords {
 struct FakeDatabases {
     owners: Mutex<HashMap<uuid::Uuid, String>>,
     created: Mutex<Vec<uuid::Uuid>>,
+    /// Structure copies: the source and the copy.
+    duplicated: Mutex<Vec<(uuid::Uuid, uuid::Uuid)>>,
     discarded: Mutex<Vec<uuid::Uuid>>,
     writes: Mutex<Vec<(uuid::Uuid, String, usize)>>,
 }
@@ -375,6 +429,22 @@ impl ArtifactDatabases for FakeDatabases {
             .unwrap()
             .insert(id, owner.as_ref().to_owned());
         self.created.lock().unwrap().push(id);
+        Ok(id)
+    }
+
+    async fn duplicate_structure(
+        &self,
+        source: uuid::Uuid,
+        owner: &MacroUserIdStr<'static>,
+        _acting_bot: Option<BotId>,
+        _name: &str,
+    ) -> Result<uuid::Uuid, ArtifactError> {
+        let id = uuid::Uuid::now_v7();
+        self.owners
+            .lock()
+            .unwrap()
+            .insert(id, owner.as_ref().to_owned());
+        self.duplicated.lock().unwrap().push((source, id));
         Ok(id)
     }
 

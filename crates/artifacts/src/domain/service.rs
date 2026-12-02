@@ -3,6 +3,7 @@
 
 mod database;
 mod public;
+mod remix;
 #[cfg(test)]
 mod test;
 
@@ -26,8 +27,8 @@ use crate::domain::error::ArtifactError;
 use crate::domain::manifest::{self, INDEX};
 use crate::domain::models::{
     Artifact, ArtifactVersion, ArtifactView, Audience, CreateArtifact, DatabaseDeclaration,
-    FileContent, FileSource, OpenReport, PageInput, Publisher, ReportDecision, ServedFile,
-    StoredFile, TeamArtifactSettings, VersionNumber, VersionSummary, VisitorView,
+    FileContent, FileSource, OpenReport, PageInput, Publisher, RemixArtifact, ReportDecision,
+    ServedFile, StoredFile, TeamArtifactSettings, VersionNumber, VersionSummary, VisitorView,
 };
 use crate::domain::origins::ContentOrigins;
 use crate::domain::policy;
@@ -403,7 +404,7 @@ where
         let mut page = request.page;
         let mut created_database = None;
         let saved = async {
-            self.records.insert(&document.document_id).await?;
+            self.records.insert(&document.document_id, None).await?;
             created_database = self
                 .resolve_database(&document, &mut page.declares, &publisher)
                 .await?;
@@ -421,6 +422,7 @@ where
                     database_id: declared_database_id(&current),
                     document_id: document.document_id,
                     name: document.name,
+                    remixed_from: None,
                     current,
                 })
             }
@@ -560,12 +562,39 @@ where
         let document = self.document(&receipt.entity().entity_id).await?;
         let current = self.current(&document.document_id).await?;
         let database_id = self.records.database(&document.document_id).await?;
+        let remixed_from = self.records.remix_origin(&document.document_id).await?;
         Ok(Artifact {
             document_id: document.document_id,
             name: document.name,
             database_id,
+            remixed_from,
             current,
         })
+    }
+
+    /// Remix the receipt's artifact for `principal`: a new artifact they own,
+    /// link sharing off, with the current version's files and declarations
+    /// as its version 1.
+    #[tracing::instrument(
+        name = "artifact.remix",
+        skip_all,
+        fields(
+            source_id = %receipt.entity().entity_id,
+            version = tracing::field::Empty,
+            document_id = tracing::field::Empty,
+            origin_session = ?request.origin_session,
+            shared_channel = tracing::field::Empty,
+        ),
+        err
+    )]
+    async fn remix(
+        &self,
+        receipt: &EntityAccessReceipt<ViewAccessLevel>,
+        principal: &CreationPrincipal,
+        request: RemixArtifact,
+        now: DateTime<Utc>,
+    ) -> Result<Artifact, ArtifactError> {
+        self.remix_artifact(receipt, principal, request, now).await
     }
 
     /// The artifact's versions, newest first.

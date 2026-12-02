@@ -36,6 +36,7 @@ outbound = [
   "dep:aws-sdk-s3",
   "dep:entity_access_db_utils",
   "dep:feature_flags",
+  "dep:model_entity",
   "dep:rate_limit",
   "dep:share_permission_db_utils",
   "dep:sqlx",
@@ -67,6 +68,7 @@ macro_authorization = { path = "../macro_authorization", optional = true, defaul
 macro_user_id = { path = "../macro_user_id" }
 model = { path = "../model", optional = true }
 model-error-response = { path = "../model-error-response", optional = true }
+model_entity = { package = "model-entity", path = "../model-entity", optional = true }
 model_owner = { path = "../model_owner" }
 models_permissions = { path = "../models_permissions" }
 rate_limit = { path = "../rate_limit", optional = true }

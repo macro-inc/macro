@@ -1,0 +1,163 @@
+//! Remix: a new artifact for whoever remixes, from the current version.
+
+use super::*;
+use crate::domain::models::{RemixArtifact, SharedReadDeclaration};
+
+fn ben() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from("macro|ben@example.com".to_owned()).unwrap()
+}
+
+/// Ben's View receipt on the original.
+fn ben_views() -> EntityAccessReceipt<ViewAccessLevel> {
+    EntityAccessReceipt::dangerously_assert_authenticated_user(ben(), DOCUMENT, EntityType::Document)
+}
+
+fn remix_request() -> RemixArtifact {
+    RemixArtifact {
+        name: None,
+        origin_session: None,
+    }
+}
+
+#[tokio::test]
+async fn a_remix_copies_the_current_version_for_whoever_remixes_it() {
+    let service = service_with(true);
+    created(&service).await;
+    let mut second = page(&[("index.html", "<p>two</p>"), ("app.js", "go()")]);
+    second.declares.shared.insert(
+        "quotas".to_owned(),
+        SharedReadDeclaration {
+            saved_query: uuid::Uuid::now_v7(),
+        },
+    );
+    let original = service.publish(&edit(), 1, second, now()).await.unwrap();
+
+    let remix = service
+        .remix(
+            &ben_views(),
+            &CreationPrincipal::BotForUser {
+                bot: BotId::TEST_A,
+                user: ben(),
+            },
+            remix_request(),
+            now(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(remix.document_id, REMIX);
+    assert_eq!(remix.name, "Pipeline remix");
+    assert_eq!(
+        remix.remixed_from,
+        Some(RemixOrigin {
+            document_id: Some(DOCUMENT.to_owned()),
+            version: 2,
+        })
+    );
+    assert_eq!(remix.current.number, 1);
+    assert_eq!(remix.current.files, original.files);
+    assert_eq!(remix.current.declares, original.declares);
+    assert_eq!(remix.current.publisher.user_id, ben());
+    assert_eq!(remix.current.publisher.bot_id, Some(BotId::TEST_A));
+    assert_eq!(
+        remix.current.message.as_deref(),
+        Some("Remixed from Pipeline version 2")
+    );
+    // The bytes are the remix's own, so it serves without the original.
+    for file in remix.current.files.values() {
+        assert!(service.objects.get(REMIX, &file.sha256).await.is_ok());
+    }
+    assert_eq!(
+        service.documents.get(REMIX).await.unwrap().unwrap().owner,
+        Some(ben())
+    );
+}
+
+#[tokio::test]
+async fn a_remix_gets_an_empty_copy_of_the_database_the_original_keeps() {
+    let service = service_with(true);
+    created(&service).await;
+    let mut second = page(&[("index.html", "<p>two</p>")]);
+    second.declares.database = Some(DatabaseDeclaration::Own(true));
+    service.publish(&edit(), 1, second, now()).await.unwrap();
+    let kept = service.records.database(DOCUMENT).await.unwrap().unwrap();
+
+    let remix = service
+        .remix(&ben_views(), &CreationPrincipal::User(ben()), remix_request(), now())
+        .await
+        .unwrap();
+
+    let duplicated = service.databases.duplicated.lock().unwrap().clone();
+    assert_eq!(duplicated.len(), 1);
+    let (source, copy) = duplicated[0];
+    assert_eq!(source, kept);
+    assert_eq!(remix.database_id, Some(copy));
+    assert_eq!(
+        remix.current.declares.database,
+        Some(DatabaseDeclaration::Id(copy))
+    );
+    assert_eq!(
+        service.databases.owners.lock().unwrap()[&copy],
+        ben().as_ref()
+    );
+    assert_eq!(
+        service.records.database(DOCUMENT).await.unwrap(),
+        Some(kept),
+        "the original keeps its own"
+    );
+}
+
+#[tokio::test]
+async fn a_remix_that_fails_leaves_no_document_or_database() {
+    let service = service_with(true);
+    created(&service).await;
+    let mut second = page(&[("index.html", "<p>two</p>")]);
+    second.declares.database = Some(DatabaseDeclaration::Own(true));
+    let original = service.publish(&edit(), 1, second, now()).await.unwrap();
+    // The original's bytes are gone, so copying them fails after the
+    // database is made.
+    service.objects.0.lock().unwrap().retain(|(document_id, sha256), _| {
+        document_id != DOCUMENT || *sha256 != original.files["index.html"].sha256
+    });
+
+    let result = service
+        .remix(&ben_views(), &CreationPrincipal::User(ben()), remix_request(), now())
+        .await;
+
+    assert!(matches!(result, Err(ArtifactError::NotFound)));
+    assert_eq!(
+        *service.documents.discarded.lock().unwrap(),
+        vec![REMIX.to_owned()]
+    );
+    let duplicated = service.databases.duplicated.lock().unwrap().clone();
+    assert_eq!(
+        *service.databases.discarded.lock().unwrap(),
+        vec![duplicated[0].1]
+    );
+}
+
+#[tokio::test]
+async fn a_trashed_artifact_is_not_remixed() {
+    let service = service_with(true);
+    created(&service).await;
+    service
+        .documents
+        .trashed
+        .lock()
+        .unwrap()
+        .push(DOCUMENT.to_owned());
+
+    let result = service
+        .remix(&ben_views(), &CreationPrincipal::User(ben()), remix_request(), now())
+        .await;
+
+    assert!(matches!(result, Err(ArtifactError::NotFound)));
+    assert!(!service.documents.documents.lock().unwrap().contains_key(REMIX));
+}
+
+#[test]
+fn a_long_name_is_cut_short_to_fit_its_remix_suffix() {
+    let name = super::super::remix::remix_name(&"a".repeat(200));
+    assert_eq!(name.chars().count(), 200);
+    assert!(name.ends_with(" remix"));
+}

@@ -63,6 +63,16 @@ impl ArtifactsApi for OnePage {
         unreachable!("the content router only serves")
     }
 
+    async fn remix(
+        &self,
+        _: &EntityAccessReceipt<ViewAccessLevel>,
+        _: &CreationPrincipal,
+        _: crate::domain::models::RemixArtifact,
+        _: chrono::DateTime<Utc>,
+    ) -> Result<Artifact, ArtifactError> {
+        unreachable!("the content router only serves")
+    }
+
     async fn versions(
         &self,
         _: &EntityAccessReceipt<ViewAccessLevel>,

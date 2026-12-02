@@ -11,8 +11,8 @@ use models_permissions::share_permission::access_level::AccessLevel;
 
 use crate::domain::error::ArtifactError;
 use crate::domain::models::{
-    ArtifactVersion, NewReport, OpenReport, PublicLinkFacts, TeamArtifactSettings, VersionNumber,
-    VersionSummary,
+    ArtifactVersion, NewReport, OpenReport, PublicLinkFacts, RemixOrigin, TeamArtifactSettings,
+    VersionNumber, VersionSummary,
 };
 
 /// Told of every version saved, after it is stored: shared reads tell the
@@ -96,6 +96,16 @@ pub trait ArtifactObjects: Send + Sync + 'static {
         document_id: &str,
         sha256: &str,
     ) -> impl Future<Output = Result<bytes::Bytes, ArtifactError>> + Send;
+
+    /// Store the bytes `from_document_id` stores as `sha256` for
+    /// `to_document_id` too, as a remix copies its files. Copying the same
+    /// content again is harmless.
+    fn copy(
+        &self,
+        from_document_id: &str,
+        to_document_id: &str,
+        sha256: &str,
+    ) -> impl Future<Output = Result<(), ArtifactError>> + Send;
 }
 
 /// The document an artifact is.
@@ -167,8 +177,19 @@ pub enum Attached {
 /// The `artifacts` table: one row per artifact, for what a document does not
 /// hold.
 pub trait ArtifactRecords: Send + Sync + 'static {
-    /// Record a new artifact. Recording one again changes nothing.
-    fn insert(&self, document_id: &str) -> impl Future<Output = Result<(), ArtifactError>> + Send;
+    /// Record a new artifact, and the artifact and version it was remixed
+    /// from when it is a remix. Recording one again changes nothing.
+    fn insert(
+        &self,
+        document_id: &str,
+        remixed_from: Option<&RemixOrigin>,
+    ) -> impl Future<Output = Result<(), ArtifactError>> + Send;
+
+    /// Where `document_id` was remixed from, when it is a remix.
+    fn remix_origin(
+        &self,
+        document_id: &str,
+    ) -> impl Future<Output = Result<Option<RemixOrigin>, ArtifactError>> + Send;
 
     /// Share new artifact `document_id` at "Can use" with the channel agent
     /// session `session_id` was started in, and return that channel. A
@@ -264,6 +285,18 @@ pub trait ArtifactDatabases: Send + Sync + 'static {
     /// bot acts. Returns its id.
     fn create(
         &self,
+        owner: &MacroUserIdStr<'static>,
+        acting_bot: Option<BotId>,
+        name: &str,
+    ) -> impl Future<Output = Result<uuid::Uuid, ArtifactError>> + Send;
+
+    /// Create a database for `owner` shaped like `source`: its tables,
+    /// columns, options and views, with no rows. `acting_bot` is the bot
+    /// acting for the owner, if any. Returns its id. The caller has decided
+    /// the owner may read `source`'s structure.
+    fn duplicate_structure(
+        &self,
+        source: uuid::Uuid,
         owner: &MacroUserIdStr<'static>,
         acting_bot: Option<BotId>,
         name: &str,

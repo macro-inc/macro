@@ -3,6 +3,7 @@
 pub mod api;
 pub mod assets;
 pub mod error;
+pub mod gallery;
 pub mod manifest;
 pub mod models;
 pub mod origins;

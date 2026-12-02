@@ -177,6 +177,7 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/call/guest-chat/{id}/messages/{id}/reactions"),
     ("POST", "/documents/{id}/comments/text"),
     ("PUT", "/documents/{id}/team_share"),
+    ("PUT", "/artifacts/{id}/gallery"),
     ("PUT", "/crm/pipelines/{id}/sharing"),
     ("PUT", "/passwords/teams/{id}/items/{id}/share"),
     (

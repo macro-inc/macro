@@ -479,6 +479,9 @@ fn api_router(state: ApiContext) -> Router {
                 .merge(artifacts::inbound::refresh_router::refresh_router(
                     state.refresh_state.clone(),
                 ))
+                .merge(artifacts::inbound::gallery_router::gallery_router(
+                    state.gallery_state.clone(),
+                ))
                 .merge(artifacts::inbound::runtime_router::runtime_router(
                     state.artifact_runtime_state.clone(),
                 )),

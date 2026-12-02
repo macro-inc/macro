@@ -813,6 +813,21 @@ pub(crate) type ArtifactServiceType = artifacts::domain::service::ArtifactServic
     (Arc<SharedReadsServiceType>, Arc<RefreshServiceType>),
 >;
 
+/// The team gallery: listings in Postgres, team shares through the
+/// documents domain.
+pub(crate) type GalleryServiceType = artifacts::domain::gallery::service::GalleryService<
+    artifacts::outbound::pg_records::PgArtifactRecords,
+    crate::outbound::artifacts::DssArtifactDocuments,
+>;
+
+/// The `/artifacts/gallery` and `/artifacts/{id}/gallery` routes' state.
+pub(crate) type DssGalleryState = artifacts::inbound::gallery_router::GalleryRouterState<
+    GalleryServiceType,
+    crate::outbound::artifacts::DssArtifactDocuments,
+    EntityAccessService,
+    AuthorizationService,
+>;
+
 /// Refreshes: routine grants in Postgres, routines read and run through the
 /// scheduled-action service as their owner, owners told as for shared reads.
 pub(crate) type RefreshServiceType = artifacts::domain::refresh::service::RefreshService<
@@ -1208,6 +1223,7 @@ pub(crate) struct ApiContext {
     pub shared_reads_state: DssSharedReadsState,
     /// The `/artifacts/{id}/refresh` routes.
     pub refresh_state: DssRefreshState,
+    pub gallery_state: DssGalleryState,
     pub database_starter_state: DssDatabaseStarterState,
     pub collab_surface_state: DssCollabSurfaceState,
     pub foreign_entity_state: DssForeignEntityState,

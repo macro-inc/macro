@@ -92,4 +92,30 @@ impl ArtifactObjects for S3ArtifactObjects {
             .into_bytes();
         Ok(bytes)
     }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn copy(
+        &self,
+        from_document_id: &str,
+        to_document_id: &str,
+        sha256: &str,
+    ) -> Result<(), ArtifactError> {
+        // A server-side copy: the bytes, their type and their checksum come
+        // over without leaving S3.
+        self.client
+            .copy_object()
+            .bucket(&self.bucket)
+            .copy_source(format!(
+                "{}/{}",
+                self.bucket,
+                object_key(from_document_id, sha256)
+            ))
+            .key(object_key(to_document_id, sha256))
+            .send()
+            .await
+            .map_err(|error| {
+                ArtifactError::Internal(anyhow::anyhow!("copy artifact file: {error:?}"))
+            })?;
+        Ok(())
+    }
 }

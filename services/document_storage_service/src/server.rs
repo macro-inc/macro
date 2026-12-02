@@ -2330,6 +2330,15 @@ async fn run_server() -> anyhow::Result<()> {
         limiter: Arc::new(call_public_rate_limiter.clone()),
         audience: artifacts_state.service.clone(),
     };
+    let gallery_state = artifacts::inbound::gallery_router::GalleryRouterState {
+        service: Arc::new(artifacts::domain::gallery::service::GalleryService::new(
+            artifacts::outbound::pg_records::PgArtifactRecords::new(db.clone()),
+            artifact_documents.clone(),
+        )),
+        documents: Arc::new(artifact_documents.clone()),
+        access_service: entity_access_service.clone(),
+        authorization_state: authorization_state.clone(),
+    };
     // A page's requests carry a credential the authentication service signs
     // after the artifact's own access check; credentials are limited per
     // artifact and viewer in Redis, shared by every DSS process.
@@ -3170,6 +3179,7 @@ async fn run_server() -> anyhow::Result<()> {
         artifact_runtime_state,
         shared_reads_state,
         refresh_state,
+        gallery_state,
         database_starter_state: databases::inbound::starter_router::DatabaseStarterRouterState::new(
             Arc::new(databases::domain::starter::DatabaseStarterServiceImpl::new(
                 databases::outbound::pg_starter::PgDatabaseStarterRepo::new(

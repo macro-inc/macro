@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use agent_correlation::scope::ArtifactScope;
 use artifacts::domain::error::ArtifactError;
+use artifacts::domain::gallery::ports::GalleryShares;
 use artifacts::domain::origins::ContentOrigins;
 use artifacts::domain::ports::{ArtifactDocument, ArtifactDocuments};
 use artifacts::domain::runtime_models::{CredentialScope, IssuedCredential};
@@ -26,7 +27,9 @@ use model::document::DocumentBasic;
 use model::document::FileType;
 use model_owner::CreationPrincipal;
 use models_permissions::share_permission::UpdateSharePermissionRequestV2;
-use models_permissions::share_permission::access_level::AccessLevel;
+use models_permissions::share_permission::access_level::{
+    AccessLevel, EditAccessLevel, OwnerAccessLevel,
+};
 
 use crate::api::context::DocumentService;
 
@@ -148,6 +151,60 @@ impl ArtifactDocuments for DssArtifactDocuments {
             )
             .await
             .map_err(artifact_error)
+    }
+}
+
+impl GalleryShares for DssArtifactDocuments {
+    async fn set_team_share(
+        &self,
+        receipt: &EntityAccessReceipt<OwnerAccessLevel>,
+        level: Option<AccessLevel>,
+    ) -> Result<(), ArtifactError> {
+        // The documents domain's own sharing edit, made with the owner's
+        // receipt: it checks again that they are the recorded owner and
+        // writes the team share and its grant together.
+        let document_id = &receipt.entity().entity_id;
+        let document = self
+            .load(document_id)
+            .await?
+            .ok_or(ArtifactError::NotFound)?;
+        let receipt = receipt
+            .clone()
+            .try_into_requirement::<EditAccessLevel>()
+            .map_err(|_| ArtifactError::NotGalleryOwner)?;
+        self.documents
+            .edit_document(
+                receipt,
+                document,
+                EditDocumentServiceArgs {
+                    document_name: None,
+                    project_id: None,
+                    share_permission: Some(UpdateSharePermissionRequestV2 {
+                        link_share: None,
+                        link_share_access_level: None,
+                        team_share_access_level: Some(level),
+                        channel_share_permissions: None,
+                    }),
+                    file_type: None,
+                },
+            )
+            .await
+            .map_err(|error| match error {
+                // A scoped agent session, or a caller who is not the
+                // recorded owner after all.
+                DocumentError::Unauthorized | DocumentError::Forbidden(_) => {
+                    ArtifactError::NotGalleryOwner
+                }
+                other => artifact_error(other),
+            })
+    }
+
+    async fn openable(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_ids: &[String],
+    ) -> Result<HashSet<String>, ArtifactError> {
+        self.access.openable(user, document_ids).await
     }
 }
 
