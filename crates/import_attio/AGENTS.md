@@ -35,7 +35,9 @@ belong to `import`; credentials belong to `connectors`.
   from `AttioRead` on `api.attio.com`. Inventory never writes to Attio.
 - Reads and their docs: `GET /v2/self` (identify; `active: false` is
   `NeedsReauth`), `GET /v2/objects`, `GET /v2/workspace_members`,
-  `GET /v2/objects/{object}/attributes`,
+  `GET /v2/objects/{object}/attributes?show_archived=true` (archived ones
+  are listed so an archive mid-read cannot shift the offset pages, then
+  skipped),
   `GET /v2/objects/deals/attributes/stage/statuses?show_archived=true`,
   `POST /v2/objects/{object}/records/query` with `{limit, offset, sorts,
   filter}`.

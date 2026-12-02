@@ -161,7 +161,7 @@ fn every_read_is_a_fixed_request_on_attios_api() {
         }
         .url()
         .unwrap(),
-        "https://api.attio.com/v2/objects/people/attributes?limit=100&offset=0"
+        "https://api.attio.com/v2/objects/people/attributes?show_archived=true&limit=100&offset=0"
     );
 }
 

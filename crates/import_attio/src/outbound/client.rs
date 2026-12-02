@@ -139,7 +139,10 @@ impl AttioRead {
             Self::WorkspaceMembers => url.set_path("/v2/workspace_members"),
             Self::Attributes { object, offset } => {
                 url.set_path(&format!("/v2/objects/{}/attributes", object.slug()));
+                // Archived attributes are listed too, so archiving one
+                // mid-read cannot shift the next page; they are skipped.
                 url.query_pairs_mut()
+                    .append_pair("show_archived", "true")
                     .append_pair("limit", &ATTRIBUTE_PAGE.to_string())
                     .append_pair("offset", &offset.to_string());
             }
@@ -547,7 +550,7 @@ impl<S: ApiConnectionsService> Read<S> {
                         "Attio's attributes answer repeated an attribute already read".into(),
                     ));
                 }
-                if !attribute.is_system_attribute {
+                if !attribute.is_system_attribute && !attribute.is_archived {
                     slugs.push(attribute.api_slug);
                 }
             }

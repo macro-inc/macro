@@ -128,6 +128,7 @@ pub(super) struct WireAttribute {
     pub id: WireAttributeId,
     pub api_slug: String,
     pub is_system_attribute: bool,
+    pub is_archived: bool,
 }
 
 #[derive(Debug, Deserialize)]
