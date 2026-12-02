@@ -618,10 +618,13 @@ placeholders retain diagonal stripes.
 
 Shift-click on content links requests a new split wherever splits are supported,
 including mentions, references, folder links, and list rows with a linked preview.
-The new split stays active with the keyboard: the split focus tracker lets only a
-focus change made after the latest activation claim it, so the press's own focus
-in the list, however late it is handled, doesn't take activation back
-(`tests/splitFocusTracker-order.test.ts`).
+The new split stays active with the keyboard: the split focus tracker lets only
+focus the person moves claim activation, a focus change more than 90 ms after the
+latest activation that follows a press or key after it. So the press's own focus
+in the list, however late it is handled, and a list putting focus back on its row
+as it re-renders, don't take activation back. Focus that lands on an iframe
+(whose press only the iframe hears), or that follows the active split's close,
+still claims it (`tests/splitFocusTracker-order.test.ts`).
 A plain click in a split that isn't active makes it active, also when the open
 replaces the clicked row, as Tasks and Mail lists do: the tracker remembers the
 split a press lands in, and when focus then falls to the page within a second,
