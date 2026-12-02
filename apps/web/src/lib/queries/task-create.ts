@@ -38,7 +38,9 @@ import {
   getGraphqlSoupCacheHost,
   getGraphqlSoupClient,
 } from '../service-clients/service-storage/graphql-soup';
+import { queryAccountSession } from './auth/account-scope';
 import { cachedUserId } from './auth/cached-user-id';
+import { whileWaitHolds } from './properties/catalog/settle';
 import { observePropertyMutationSettlements } from './properties/graphql/mutation-settlements';
 import {
   apiValuesToGraphqlPropertyValue,
@@ -324,6 +326,8 @@ export function createTask(
         span.error(failure.kind === 'failed' ? failure.error : failure.message);
         return err(failure);
       };
+      // A queued create's wait ends with this login, or with its cache.
+      const session = queryAccountSession();
       const now = new Date();
       const record = optimisticTaskRecord(task, cachedUserId() ?? '', now);
       const host = getGraphqlSoupCacheHost();
@@ -347,7 +351,10 @@ export function createTask(
         if (disposition?.kind === 'queued') {
           span.setAttr('task.create_queued', true);
           try {
-            await settlements.waitForCommit(disposition.transactionId);
+            await whileWaitHolds(
+              { session, host, when: 'before the task was sent' },
+              () => settlements.waitForCommit(disposition.transactionId)
+            );
           } catch (error: unknown) {
             return fail({
               kind: 'failed',

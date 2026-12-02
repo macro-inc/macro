@@ -104,7 +104,7 @@ const belongsElsewhere = (session: number) =>
   queryAccountSession() !== session || !graphqlSoupSessionActive();
 
 /** What a write's wait depends on: its login, and the cache holding it. */
-type WaitScope = {
+export type WaitScope = {
   session: number;
   /** The cache the write is queued on; omitted when none holds it. */
   host?: CacheHost;
@@ -150,7 +150,7 @@ function waitEnded({
  * session ends belongs to the old login; one the cache reported before it
  * stopped still stands.
  */
-async function whileWaitHolds<T>(
+export async function whileWaitHolds<T>(
   scope: WaitScope,
   work: (signal: AbortSignal) => Promise<T>
 ): Promise<T> {

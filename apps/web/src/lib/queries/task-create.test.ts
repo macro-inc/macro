@@ -21,6 +21,7 @@ vi.mock('@graphql-cache/index', async (importOriginal) => ({
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => ({}),
   getGraphqlSoupCacheHost: () => mock.cacheHost.current,
+  graphqlSoupSessionActive: () => true,
 }));
 vi.mock('./properties/graphql/mutation-settlements', () => ({
   observePropertyMutationSettlements: () => ({
@@ -199,6 +200,19 @@ describe('createTask', () => {
       kind: 'failed',
     });
     expect(mock.refetch).not.toHaveBeenCalled();
+    expect(mock.dispose).toHaveBeenCalledOnce();
+  });
+
+  it('stops waiting for a queued create once its cache stops', async () => {
+    answer({}, { kind: 'queued', transactionId: 'tx' });
+    // The retired cache never reports the write.
+    mock.waitForCommit.mockReturnValue(new Promise(() => {}));
+    mock.cacheHost.current = { disabled: true };
+    const failure = (await createTask(task()))._unsafeUnwrapErr();
+    expect(failure).toMatchObject({ kind: 'failed' });
+    expect(failure.kind === 'failed' && failure.error.message).toBe(
+      'The cache stopped before the task was sent'
+    );
     expect(mock.dispose).toHaveBeenCalledOnce();
   });
 
