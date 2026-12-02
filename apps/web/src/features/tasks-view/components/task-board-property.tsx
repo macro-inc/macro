@@ -1,4 +1,7 @@
-import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
+import {
+  resolveTaskStatusId,
+  TaskStatusIcon,
+} from '@core/component/TaskStatusIcon';
 import { UserIcon } from '@core/component/UserIcon';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
@@ -177,7 +180,9 @@ export function TaskBoardProperty(props: {
                       taskId={props.taskId}
                       disabled={
                         !props.blocked ||
-                        !isOpenStatus(getSelectValues(shown())[0])
+                        !isOpenStatus(
+                          resolveTaskStatusId(getSelectValues(shown())[0])
+                        )
                       }
                       class="size-3 shrink-0"
                     >

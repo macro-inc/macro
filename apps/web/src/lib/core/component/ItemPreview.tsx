@@ -42,7 +42,7 @@ import {
 } from './EntityIcon';
 import { ICON_SIZE_CLASSES } from './entity-icon-sizes';
 import { HoverCard } from './HoverCard';
-import { TaskStatusIcon } from './TaskStatusIcon';
+import { resolveTaskStatusId, TaskStatusIcon } from './TaskStatusIcon';
 
 export function useItemPreviewData(
   entity: Accessor<ItemEntity>,
@@ -159,8 +159,7 @@ export function useItemPreviewData(
           taskId={entity().id}
           disabled={
             !blocked() ||
-            !isOpenStatus(statusId()) ||
-            (!statusId() && completed())
+            !isOpenStatus(resolveTaskStatusId(statusId(), completed()))
           }
           class={cn(
             ICON_SIZE_CLASSES[layout.size ?? 'xs'],

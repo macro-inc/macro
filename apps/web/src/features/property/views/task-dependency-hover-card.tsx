@@ -1,20 +1,41 @@
 import { usePending } from '@app/observability/flow';
 import BlockedByIcon from '@icon/system/regular/task-blocked-by.svg';
 import { cn } from '@ui/utils/classname';
-import { createSignal, type ParentProps } from 'solid-js';
+import { children, createSignal, type ParentProps, Show } from 'solid-js';
 import { PropertyTooltip } from '../extractors/PropertyTooltip';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import { createTaskDependencyModel } from '../queries/task-dependencies';
 import { withApiValues } from '../utils/transforms';
 
-/** Badge hovers reuse the property card; list rows start no reads before hover intent. */
-export function TaskDependencyHoverCard(
-  props: ParentProps<{ taskId: string; class?: string; disabled?: boolean }>
-) {
+type TaskDependencyHoverProps = ParentProps<{
+  taskId: string;
+  class?: string;
+  disabled?: boolean;
+}>;
+
+const triggerClass = (className?: string) =>
+  cn('inline-flex size-full shrink-0 items-center overflow-visible', className);
+
+/** Disabled badges own no dependency model and require new hover intent when enabled. */
+export function TaskDependencyHoverCard(props: TaskDependencyHoverProps) {
+  const trigger = children(() => props.children);
+  return (
+    <Show
+      when={!props.disabled}
+      fallback={<span class={triggerClass(props.class)}>{trigger()}</span>}
+    >
+      <TaskDependencyHoverContent taskId={props.taskId} class={props.class}>
+        {trigger()}
+      </TaskDependencyHoverContent>
+    </Show>
+  );
+}
+
+function TaskDependencyHoverContent(props: TaskDependencyHoverProps) {
   const [activated, setActivated] = createSignal(false);
   const [requested, setRequested] = createSignal(false);
   const model = createTaskDependencyModel(
-    () => (activated() && !props.disabled ? props.taskId : ''),
+    () => (activated() ? props.taskId : ''),
     'blockers'
   );
   usePending('tasks.dependencies.hover', () => activated() && model.pending());
@@ -36,10 +57,7 @@ export function TaskDependencyHoverCard(
   };
   return (
     <span
-      class={cn(
-        'inline-flex size-full shrink-0 items-center overflow-visible',
-        props.class
-      )}
+      class={triggerClass(props.class)}
       onPointerLeave={() => {
         if (model.blockers().length === 0) setRequested(false);
       }}
@@ -60,15 +78,13 @@ export function TaskDependencyHoverCard(
           />
         }
         taskMembers={model.blockers()}
-        open={!props.disabled && requested() && model.blockers().length > 0}
+        open={requested() && model.blockers().length > 0}
         onOpenChange={(open) => {
-          if (open && !props.disabled) setActivated(true);
+          if (open) setActivated(true);
           setRequested(open);
         }}
         disabled={
-          props.disabled ||
-          !!model.error() ||
-          (!!model.state() && model.blockers().length === 0)
+          !!model.error() || (!!model.state() && model.blockers().length === 0)
         }
       >
         {props.children}

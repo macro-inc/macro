@@ -59,7 +59,7 @@ vi.mock('@property/hooks', () => ({
 vi.mock('@queries/properties/entity', () => ({
   useBulkSaveEntityPropertiesMutation: () => ({ mutateAsync: save }),
 }));
-vi.mock('@queries/properties/graphql/task-dependency-source', () => ({
+vi.mock('@property/queries/task-dependencies', () => ({
   createTaskDependencyQuery: () => ({
     data: {
       taskDependencies: {

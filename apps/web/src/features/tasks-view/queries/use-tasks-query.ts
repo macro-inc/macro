@@ -24,9 +24,9 @@ import {
 } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PROPERTY_OPTION_IDS } from '@property/identifiers';
+import { createTaskDependencyStatesSource } from '@property/queries/task-dependencies';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
-import { createTaskDependencyStatesSource } from '@queries/properties/graphql/task-dependency-source';
 import { createGroupedSoupQueries } from '@queries/soup/grouped/create-grouped-soup-queries';
 import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';

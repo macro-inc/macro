@@ -4,7 +4,7 @@ import type {
 } from '@entity/types/entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PROPERTY_OPTION_IDS } from '@property/identifiers';
-import type { createTaskDependencyStatesSource } from '@queries/properties/graphql/task-dependency-source';
+import type { createTaskDependencyStatesSource } from '@property/queries/task-dependencies';
 import type { GroupedSoupPaging } from '@queries/soup/graphql/create-grouped-soup-live-query';
 import type { CreateGroupedSoupQueriesArgs } from '@queries/soup/grouped/create-grouped-soup-queries';
 import type { SoupItemsInput } from '@queries/soup/items';
@@ -25,7 +25,7 @@ const fixture = vi.hoisted(() => ({
     | ReturnType<typeof createTaskDependencyStatesSource>
     | undefined,
 }));
-vi.mock('@queries/properties/graphql/task-dependency-source', () => ({
+vi.mock('@property/queries/task-dependencies', () => ({
   createTaskDependencyStatesSource: () =>
     fixture.dependencies ?? {
       states: () => new Map(),

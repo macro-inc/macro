@@ -13,7 +13,7 @@ vi.mock('@service-storage/graphql-soup', () => ({
   },
 }));
 
-import { createTaskDependencyStatesSource } from './task-dependency-source';
+import { createTaskDependencyStatesSource } from '@property/queries/task-dependencies';
 
 it('loads 1001 task facts in three requests and releases facts when the search closes', async () => {
   const requests: string[][] = [];

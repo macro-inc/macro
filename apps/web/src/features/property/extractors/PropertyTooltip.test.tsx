@@ -2,7 +2,10 @@
  * @vitest-environment jsdom
  */
 
-import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
+import {
+  resolveTaskStatusId,
+  TaskStatusIcon,
+} from '@core/component/TaskStatusIcon';
 import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
 import { createSignal } from 'solid-js';
@@ -68,6 +71,7 @@ vi.mock('@property/hooks/usePropertyEntityDisplay', () => ({
 const dependencies = vi.hoisted(() => ({
   empty: false,
   count: 1,
+  models: 0,
   ready: undefined as (() => boolean) | undefined,
   taskId: undefined as (() => string) | undefined,
 }));
@@ -90,35 +94,43 @@ const blocking: EntityProperty = {
   displayName: 'Blocking',
   value: [{ entity_id: 'dependent', entity_type: 'TASK' }],
 };
-vi.mock('../queries/task-dependencies', () => ({
-  createTaskDependencyModel: (taskId: () => string) => {
-    dependencies.taskId = taskId;
-    return {
-      properties: () =>
-        taskId() && (dependencies.ready?.() ?? true)
-          ? [blockedBy, blocking]
-          : [],
-      state: () =>
-        taskId() && (dependencies.ready?.() ?? true)
-          ? { isBlocked: true }
-          : undefined,
-      blockers: () =>
-        taskId() && (dependencies.ready?.() ?? true) && !dependencies.empty
-          ? Array.from({ length: dependencies.count }, (_, index) => ({
-              id: index === 0 ? 'prerequisite' : `prerequisite-${index}`,
-              visible: true,
-            }))
-          : [],
-      blocking: () =>
-        taskId() && !dependencies.empty
-          ? [{ id: 'dependent', visible: true }]
-          : [],
-      statusId: () => undefined,
-      pending: () => false,
-      error: () => undefined,
-    };
-  },
-}));
+vi.mock('../queries/task-dependencies', async () => {
+  const { onCleanup } = await import('solid-js');
+  return {
+    createTaskDependencyModel: (taskId: () => string) => {
+      dependencies.models += 1;
+      dependencies.taskId = taskId;
+      onCleanup(() => {
+        dependencies.models -= 1;
+        if (dependencies.taskId === taskId) dependencies.taskId = undefined;
+      });
+      return {
+        properties: () =>
+          taskId() && (dependencies.ready?.() ?? true)
+            ? [blockedBy, blocking]
+            : [],
+        state: () =>
+          taskId() && (dependencies.ready?.() ?? true)
+            ? { isBlocked: true }
+            : undefined,
+        blockers: () =>
+          taskId() && (dependencies.ready?.() ?? true) && !dependencies.empty
+            ? Array.from({ length: dependencies.count }, (_, index) => ({
+                id: index === 0 ? 'prerequisite' : `prerequisite-${index}`,
+                visible: true,
+              }))
+            : [],
+        blocking: () =>
+          taskId() && !dependencies.empty
+            ? [{ id: 'dependent', visible: true }]
+            : [],
+        statusId: () => undefined,
+        pending: () => false,
+        error: () => undefined,
+      };
+    },
+  };
+});
 vi.mock('@queries/preview', () => ({
   useItemPreview: (entity: () => { id: string }) => [
     () => ({
@@ -246,9 +258,9 @@ it('defers badge dependency reads until hover and never opens an empty property 
       <span>Blocked status</span>
     </TaskDependencyHoverCard>
   ));
-  expect(dependencies.taskId?.()).toBe('');
+  expect(dependencies.taskId?.() ?? '').toBe('');
   await user.hover(screen.getByRole('link', { name: 'Blocked status' }));
-  expect(dependencies.taskId?.()).toBe('');
+  expect(dependencies.taskId?.() ?? '').toBe('');
   await waitFor(() => expect(dependencies.taskId?.()).toBe('current-task'));
   expect(screen.queryByText('Blocked by')).toBeNull();
   expect(screen.queryByText('No Blocked by set')).toBeNull();
@@ -259,18 +271,23 @@ it('composes status hover content without reading dependencies for unblocked or 
   vi.useFakeTimers();
   const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
   const [blocked, setBlocked] = createSignal(false);
-  const [statusId, setStatusId] = createSignal<string>(
+  const [statusId, setStatusId] = createSignal<string | undefined>(
     PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS
   );
+  const [completed, setCompleted] = createSignal(false);
   render(() => (
     <TaskDependencyHoverCard
       taskId="current-task"
-      disabled={!blocked() || !isOpenStatus(statusId())}
+      disabled={
+        !blocked() ||
+        !isOpenStatus(resolveTaskStatusId(statusId(), completed()))
+      }
       class="size-3"
     >
       <TaskStatusIcon
         statusId={statusId()}
         blocked={blocked()}
+        completed={completed()}
         size="fill"
         badgeSize="sm"
       />
@@ -279,23 +296,46 @@ it('composes status hover content without reading dependencies for unblocked or 
   const icon = screen.getByRole('img');
   await user.hover(icon);
   await vi.advanceTimersByTimeAsync(300);
-  expect(dependencies.taskId?.()).toBe('');
+  expect(dependencies.taskId?.() ?? '').toBe('');
   await user.unhover(icon);
+  expect(dependencies.models).toBe(0);
   setBlocked(true);
-  expect(dependencies.taskId?.()).toBe('');
+  expect(dependencies.models).toBe(1);
+  expect(dependencies.taskId?.() ?? '').toBe('');
   await user.hover(icon);
   await vi.advanceTimersByTimeAsync(300);
   expect(dependencies.taskId?.()).toBe('current-task');
 
   setStatusId(PROPERTY_OPTION_IDS.STATUS.COMPLETED);
+  expect(dependencies.models).toBe(0);
+  expect(dependencies.taskId?.() ?? '').toBe('');
+  setStatusId(PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS);
+  expect(dependencies.taskId?.() ?? '').toBe('');
   await user.unhover(icon);
   await user.hover(icon);
   await vi.advanceTimersByTimeAsync(300);
-  expect(dependencies.taskId?.()).toBe('');
+  expect(dependencies.taskId?.()).toBe('current-task');
+  setStatusId(PROPERTY_OPTION_IDS.STATUS.COMPLETED);
+  expect(dependencies.taskId?.() ?? '').toBe('');
   expect(screen.queryByText('Prerequisite')).toBeNull();
   setStatusId(PROPERTY_OPTION_IDS.STATUS.CANCELED);
   await vi.advanceTimersByTimeAsync(300);
-  expect(dependencies.taskId?.()).toBe('');
+  expect(dependencies.taskId?.() ?? '').toBe('');
+
+  setStatusId('unknown-status');
+  setCompleted(true);
+  await user.unhover(icon);
+  await user.hover(icon);
+  await vi.advanceTimersByTimeAsync(300);
+  expect(dependencies.taskId?.() ?? '').toBe('');
+
+  setStatusId(undefined);
+  expect(dependencies.models).toBe(0);
+  setStatusId(PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS);
+  await user.unhover(icon);
+  await user.hover(icon);
+  await vi.advanceTimersByTimeAsync(300);
+  expect(dependencies.taskId?.()).toBe('current-task');
 });
 it('does not start badge reads when the pointer leaves before shared hover intent', async () => {
   vi.useFakeTimers();
@@ -308,10 +348,10 @@ it('does not start badge reads when the pointer leaves before shared hover inten
   const trigger = screen.getByRole('link', { name: 'Quick pass' });
   await user.hover(trigger);
   await vi.advanceTimersByTimeAsync(249);
-  expect(dependencies.taskId?.()).toBe('');
+  expect(dependencies.taskId?.() ?? '').toBe('');
   await user.unhover(trigger);
   await vi.advanceTimersByTimeAsync(300);
-  expect(dependencies.taskId?.()).toBe('');
+  expect(dependencies.taskId?.() ?? '').toBe('');
   vi.useRealTimers();
 });
 

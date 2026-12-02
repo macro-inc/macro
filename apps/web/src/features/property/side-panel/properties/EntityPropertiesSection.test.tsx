@@ -6,7 +6,7 @@ vi.mock('../../views/task-dependency-hover-card', () => ({
 vi.mock('../../views/task-dependency-pills', () => ({
   TaskDependencyPills: () => null,
 }));
-vi.mock('@queries/properties/graphql/task-dependency-source', () => ({
+vi.mock('@property/queries/task-dependencies', () => ({
   createTaskDependencyQuery: () => ({ data: undefined }),
 }));
 

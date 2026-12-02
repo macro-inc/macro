@@ -47,6 +47,13 @@ const STATUS_ICONS: Record<
   },
 };
 
+export function resolveTaskStatusId(statusId?: string, completed?: boolean) {
+  if (statusId && Object.hasOwn(STATUS_ICONS, statusId)) return statusId;
+  return completed
+    ? PROPERTY_OPTION_IDS.STATUS.COMPLETED
+    : PROPERTY_OPTION_IDS.STATUS.NOT_STARTED;
+}
+
 /** Task identity reflects its live status, including lightweight preview seeds. */
 export function TaskStatusIcon(
   props: Omit<EntityIconProps, 'targetType' | 'shared'> & {
@@ -59,13 +66,7 @@ export function TaskStatusIcon(
     decorative?: boolean;
   }
 ) {
-  const statusId = () => {
-    const id = props.statusId;
-    if (id && Object.hasOwn(STATUS_ICONS, id)) return id;
-    return props.completed
-      ? PROPERTY_OPTION_IDS.STATUS.COMPLETED
-      : PROPERTY_OPTION_IDS.STATUS.NOT_STARTED;
-  };
+  const statusId = () => resolveTaskStatusId(props.statusId, props.completed);
   const status = () => STATUS_ICONS[statusId()];
   const showBadge = () =>
     props.blocked &&

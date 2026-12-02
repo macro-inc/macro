@@ -75,7 +75,7 @@ import {
   TaskPropertiesPreview,
   TaskPropertiesPreviewProvider,
 } from './TaskPropertiesPreview';
-import { TaskStatusIcon } from './TaskStatusIcon';
+import { resolveTaskStatusId, TaskStatusIcon } from './TaskStatusIcon';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -345,6 +345,48 @@ describe('task preview data ownership', () => {
       view.unmount();
     }
   });
+  it.each([
+    { badgeSize: 'xs' as const, box: 8, mark: 6 },
+    { badgeSize: 'sm' as const, box: 9, mark: 7 },
+    { badgeSize: 'md' as const, box: 11, mark: 8 },
+  ])(
+    'keeps $badgeSize badge size and caller icon class independent of the glyph',
+    ({ badgeSize, box, mark }) => {
+      const view = render(() => (
+        <span class="size-4 text-current">
+          <TaskStatusIcon
+            statusId={PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS}
+            blocked
+            size="fill"
+            badgeSize={badgeSize}
+            class="text-current"
+          />
+        </span>
+      ));
+      const icon = view.getByRole('img');
+      expect(icon.parentElement?.classList.contains('text-current')).toBe(true);
+      expect(icon.parentElement?.classList.contains('w-full')).toBe(true);
+      expect(icon.querySelector('svg')?.classList.contains('size-full')).toBe(
+        true
+      );
+      const badge = icon.querySelector('svg + span');
+      expect(badge?.getAttribute('style')).toContain(`width: ${box}px`);
+      expect(badge?.querySelector('svg')?.getAttribute('style')).toContain(
+        `width: ${mark}px`
+      );
+      view.unmount();
+    }
+  );
+
+  it('resolves hover eligibility against the same status as the icon', () => {
+    expect(resolveTaskStatusId('unknown', true)).toBe(
+      PROPERTY_OPTION_IDS.STATUS.COMPLETED
+    );
+    expect(
+      resolveTaskStatusId(PROPERTY_OPTION_IDS.STATUS.IN_REVIEW, true)
+    ).toBe(PROPERTY_OPTION_IDS.STATUS.IN_REVIEW);
+  });
+
   it('follows recognized status through terminal and reopened updates before completion hints', () => {
     const [statusId, setStatusId] = createSignal<string | undefined>(
       PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS

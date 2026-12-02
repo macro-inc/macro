@@ -1,5 +1,8 @@
 import { t } from '@app/lib/i18n';
-import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
+import {
+  resolveTaskStatusId,
+  TaskStatusIcon,
+} from '@core/component/TaskStatusIcon';
 import { Match, Switch } from 'solid-js';
 import type { PropertySaveFn } from '../core/context';
 import { isOpenStatus } from '../core/task-dependencies';
@@ -55,8 +58,9 @@ export function PropertyIconControl(props: {
                       taskId={props.taskId ?? ''}
                       disabled={
                         !props.blocked ||
-                        !isOpenStatus(statusId()) ||
-                        (!statusId() && props.completed)
+                        !isOpenStatus(
+                          resolveTaskStatusId(statusId(), props.completed)
+                        )
                       }
                       class="size-4"
                     >

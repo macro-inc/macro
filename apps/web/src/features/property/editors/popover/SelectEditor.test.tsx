@@ -32,7 +32,7 @@ const taskFacts = vi.hoisted(() => ({
   prevent: true,
 }));
 
-vi.mock('@queries/properties/graphql/task-dependency-source', () => ({
+vi.mock('@property/queries/task-dependencies', () => ({
   createTaskDependencyQuery: () => ({
     data: { taskDependencies: { isBlocked: taskFacts.blocked } },
   }),

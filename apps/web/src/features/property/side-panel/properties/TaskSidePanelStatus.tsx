@@ -1,7 +1,10 @@
-import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
+import {
+  resolveTaskStatusId,
+  TaskStatusIcon,
+} from '@core/component/TaskStatusIcon';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { Property } from '@property';
-import { createTaskDependencyQuery } from '@queries/properties/graphql/task-dependency-source';
+import { createTaskDependencyQuery } from '@property/queries/task-dependencies';
 import { isOpenStatus } from '../../core/task-dependencies';
 import { SYSTEM_PROPERTY_IDS } from '../../identifiers';
 import type { PropertyApiValues, Property as PropertyValue } from '../../types';
@@ -19,7 +22,7 @@ export function TaskSidePanelStatusIcon(props: {
   return (
     <TaskDependencyHoverCard
       taskId={props.taskId}
-      disabled={!blocked() || !isOpenStatus(statusId())}
+      disabled={!blocked() || !isOpenStatus(resolveTaskStatusId(statusId()))}
       class="size-3 shrink-0 touch:size-4"
     >
       <TaskStatusIcon

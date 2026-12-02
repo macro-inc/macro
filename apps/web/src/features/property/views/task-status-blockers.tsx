@@ -3,11 +3,11 @@ import { useFlow } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
 import RemoveIcon from '@icon/system/regular/x.svg';
 import { useEntityProperties } from '@property/hooks';
-import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import {
   createTaskDependencyQuery,
   createTaskDependencyStatesSource,
-} from '@queries/properties/graphql/task-dependency-source';
+} from '@property/queries/task-dependencies';
+import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { Button } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { TaskReference } from '../component/TaskReference';

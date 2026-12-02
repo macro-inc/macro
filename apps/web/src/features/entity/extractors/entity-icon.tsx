@@ -5,7 +5,10 @@ import {
   type EntityIconProps as CoreEntityIconProps,
   getEntityIconType,
 } from '@core/component/EntityIcon';
-import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
+import {
+  resolveTaskStatusId,
+  TaskStatusIcon,
+} from '@core/component/TaskStatusIcon';
 import { isOpenStatus } from '@property/core/task-dependencies';
 import { TaskDependencyHoverCard } from '@property/views/task-dependency-hover-card';
 import type { StreamEvent } from '@service-connection/generated/schemas';
@@ -73,9 +76,12 @@ export function EntityIcon(props: EntityIconProps) {
             taskId={entity().id}
             disabled={
               !entity().isBlocked ||
-              !isOpenStatus(getTaskStatusOptionId(entity())) ||
-              (!getTaskStatusOptionId(entity()) &&
-                entity().subType.is_completed)
+              !isOpenStatus(
+                resolveTaskStatusId(
+                  getTaskStatusOptionId(entity()),
+                  entity().subType.is_completed
+                )
+              )
             }
             class={props.class}
           >
@@ -86,6 +92,7 @@ export function EntityIcon(props: EntityIconProps) {
               size="fill"
               weight={props.weight}
               theme={props.theme}
+              class={props.class}
             />
           </TaskDependencyHoverCard>
         )}

@@ -1,8 +1,8 @@
 import { t } from '@app/lib/i18n';
 import { useFlow } from '@app/observability/flow';
 import { usePropertyEditor } from '@property/hooks/usePropertyEditor';
+import { createTaskDependencyQuery } from '@property/queries/task-dependencies';
 import { selectablePropertyOptions } from '@property/utils/select-options';
-import { createTaskDependencyQuery } from '@queries/properties/graphql/task-dependency-source';
 import {
   useAddPropertyOptionMutation,
   usePropertyOptionsQuery,
