@@ -68,7 +68,7 @@ realtime appearance events do not re-ingest history.
 
 - `outbound/resources.rs` reads child-task completion from stored status
   categories, including hidden selections. Initiative completion remains tied
-  to the builtin Completed option. Missing task metadata stays incomplete.
+  to the builtin Completed option. Missing metadata or non-singleton task selections stay incomplete.
 
 ## Related
 

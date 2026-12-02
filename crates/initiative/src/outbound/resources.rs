@@ -298,9 +298,8 @@ impl<P: PropertiesService, S: SystemPropertiesService, A: EntityAccessService> I
                                 Some(SystemPropertyKey::Status),
                                 Some(PropertyValue::SelectOption(options)),
                             ) => {
-                                snapshot.status = options.first().copied();
-                                snapshot.completed = status_is_completed(
-                                    snapshot.status,
+                                (snapshot.status, snapshot.completed) = status_snapshot(
+                                    &options,
                                     key.entity_type,
                                     property.options.as_deref(),
                                 );
@@ -336,20 +335,25 @@ impl<P: PropertiesService, S: SystemPropertiesService, A: EntityAccessService> I
 
 /// Project status remains restricted to its builtin; task progress follows the
 /// selected status's category, including retained hidden selections.
-fn status_is_completed(
-    status: Option<uuid::Uuid>,
+fn status_snapshot(
+    selected: &[uuid::Uuid],
     entity_type: EntityType,
     options: Option<&[PropertyOption]>,
-) -> bool {
+) -> (Option<uuid::Uuid>, bool) {
     if entity_type != EntityType::Document {
-        return status == Some(StatusOption::COMPLETED_UUID);
+        let status = selected.first().copied();
+        return (status, status == Some(StatusOption::COMPLETED_UUID));
     }
-    options
+    let [status] = selected else {
+        return (None, false);
+    };
+    let completed = options
         .unwrap_or_default()
         .iter()
-        .find(|option| Some(option.id) == status)
+        .find(|option| option.id == *status)
         .and_then(|option| option.status_metadata.as_ref())
-        .is_some_and(|metadata| metadata.category.is_completed())
+        .is_some_and(|metadata| metadata.category.is_completed());
+    (Some(*status), completed)
 }
 
 /// Rejected values are the caller's to fix; anything else is an internal failure.
@@ -395,21 +399,47 @@ mod test {
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
         };
-        assert!(status_is_completed(
-            Some(id),
-            EntityType::Document,
-            Some(&[option.clone()])
-        ));
-        assert!(!status_is_completed(
-            Some(id),
-            EntityType::Initiative,
-            Some(&[option])
-        ));
-        assert!(!status_is_completed(Some(id), EntityType::Document, None));
-        assert!(status_is_completed(
-            Some(StatusOption::COMPLETED_UUID),
-            EntityType::Initiative,
-            None,
-        ));
+        assert_eq!(
+            status_snapshot(
+                &[id],
+                EntityType::Document,
+                Some(std::slice::from_ref(&option))
+            ),
+            (Some(id), true)
+        );
+        assert_eq!(
+            status_snapshot(
+                &[id],
+                EntityType::Initiative,
+                Some(std::slice::from_ref(&option))
+            ),
+            (Some(id), false)
+        );
+        assert_eq!(
+            status_snapshot(&[id], EntityType::Document, None),
+            (Some(id), false)
+        );
+        assert_eq!(
+            status_snapshot(
+                &[StatusOption::COMPLETED_UUID],
+                EntityType::Initiative,
+                None
+            ),
+            (Some(StatusOption::COMPLETED_UUID), true)
+        );
+        for selection in [
+            vec![],
+            vec![id, id],
+            vec![id, StatusOption::NOT_STARTED_UUID],
+        ] {
+            assert_eq!(
+                status_snapshot(
+                    &selection,
+                    EntityType::Document,
+                    Some(std::slice::from_ref(&option))
+                ),
+                (None, false)
+            );
+        }
     }
 }
