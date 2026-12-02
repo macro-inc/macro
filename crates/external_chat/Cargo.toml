@@ -10,9 +10,8 @@ default = []
 ports = [
   "dep:async-trait",
   "dep:entity_access",
-  "dep:image",
   "dep:macro_user_id",
-  "dep:nom",
+  "dep:media_shape",
   "dep:rootcause",
   "dep:sha2",
   "entity_access/ports",
@@ -46,12 +45,11 @@ axum = { workspace = true, features = ["multipart"], optional = true }
 chrono = { workspace = true }
 entity_access = { path = "../entity_access", default-features = false, optional = true }
 entity_access_db_utils = { path = "../entity_access_db_utils", optional = true }
-image = { workspace = true, optional = true }
 macro_authorization = { path = "../macro_authorization", default-features = false, features = ["axum"], optional = true }
 macro_user_id = { path = "../macro_user_id", optional = true }
+media_shape = { path = "../media_shape", optional = true }
 model-entity = { path = "../model-entity" }
 models_permissions = { path = "../models_permissions" }
-nom = { workspace = true, optional = true }
 opentelemetry = { workspace = true, features = ["trace"], optional = true }
 rootcause = { workspace = true, optional = true }
 serde = { workspace = true }
@@ -68,4 +66,5 @@ uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
+image = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
