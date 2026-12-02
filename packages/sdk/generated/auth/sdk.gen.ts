@@ -1140,8 +1140,7 @@ export class Sdk extends HeyApiClient {
 
     /**
      * What the agent cost in a UTC month, per day: model usage at provider
-     * cost, in cents. The computer fields are `null` until its awake time is
-     * metered. Requires a team admin or owner.
+     * cost, in cents. Requires a team admin or owner.
      */
     public getTeamAgentCosts<ThrowOnError extends boolean = false>(options: Options<GetTeamAgentCostsData, ThrowOnError>): RequestResult<GetTeamAgentCostsResponses, GetTeamAgentCostsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetTeamAgentCostsResponses, GetTeamAgentCostsErrors, ThrowOnError>({ url: '/team_agents/{agent_user_id}/costs', ...options });

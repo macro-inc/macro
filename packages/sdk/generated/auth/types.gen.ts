@@ -2497,15 +2497,6 @@ export type TeamAgent = {
  */
 export type TeamAgentCostDay = {
     /**
-     * The computer's cost that day; not measured yet, always `null`.
-     */
-    computerCostCents?: number | null;
-    /**
-     * Minutes the computer was awake that day; not measured yet, always
-     * `null`.
-     */
-    computerMinutes?: number | null;
-    /**
      * The UTC day.
      */
     date: string;
@@ -2519,15 +2510,6 @@ export type TeamAgentCostDay = {
  * What an agent cost in one month.
  */
 export type TeamAgentCosts = {
-    /**
-     * The computer's cost over the month; not measured yet, always `null`.
-     */
-    computerCostCents?: number | null;
-    /**
-     * The computer's awake minutes over the month; not measured yet, always
-     * `null`.
-     */
-    computerMinutes?: number | null;
     /**
      * Always `usd`.
      */
