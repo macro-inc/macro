@@ -69,6 +69,9 @@ vi.mock('@app/lib/tauri/notification', () => ({
 vi.mock('@app/signal/splitLayout', () => ({
   globalSplitManager: () => undefined,
 }));
+vi.mock('@components/app/useDockBadge', () => ({
+  useDockBadge: () => {},
+}));
 vi.mock('@components/app/useReactiveFavicon', () => ({
   useReactiveFavicon: () => {},
 }));
