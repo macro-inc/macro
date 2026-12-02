@@ -212,8 +212,8 @@ impl<B: BotFacts + 'static> SubRoutines for PgScheduledActionRepo<B> {
         .transpose()
     }
 
-    async fn record_spawning_run(&self, id: &Uuid, run: &Uuid) -> Result<()> {
-        sqlx::query!(
+    async fn record_spawning_run(&self, id: &Uuid, run: &Uuid) -> Result<bool> {
+        let recorded = sqlx::query!(
             r#"
             UPDATE scheduled_action
             SET created_by_run_id = $2
@@ -226,7 +226,7 @@ impl<B: BotFacts + 'static> SubRoutines for PgScheduledActionRepo<B> {
         )
         .execute(&self.pool)
         .await?;
-        Ok(())
+        Ok(recorded.rows_affected() > 0)
     }
 
     async fn detach(&self, id: &Uuid) -> Result<Option<ScheduledAction>> {

@@ -329,13 +329,26 @@ async fn recording_a_spawning_run_moves_only_a_sub_routines_run(pool: PgPool) {
         .unwrap();
     let later: Uuid = "0199a000-0000-7000-8000-000000000002".parse().unwrap();
 
-    repo.record_spawning_run(&child.id.unwrap(), &later)
-        .await
-        .unwrap();
-    // A routine without a parent has no run to move.
-    repo.record_spawning_run(&parent.id.unwrap(), &later)
-        .await
-        .unwrap();
+    assert!(
+        repo.record_spawning_run(&child.id.unwrap(), &later)
+            .await
+            .unwrap()
+    );
+    // The same run again records nothing new.
+    assert!(
+        !repo
+            .record_spawning_run(&child.id.unwrap(), &later)
+            .await
+            .unwrap()
+    );
+    // A routine without a parent (one detached since it was read) has no run
+    // to move.
+    assert!(
+        !repo
+            .record_spawning_run(&parent.id.unwrap(), &later)
+            .await
+            .unwrap()
+    );
 
     let stored = repo.get_action(&child.id.unwrap()).await.unwrap().unwrap();
     assert_eq!(stored.sub_routine.unwrap().created_by_run_id, later);

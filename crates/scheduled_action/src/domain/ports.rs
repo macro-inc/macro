@@ -244,9 +244,13 @@ pub trait SubRoutines: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<ScheduledAction>>> + Send;
 
     /// Record `run` as the run that last spawned sub-routine `id`, without
-    /// touching its configuration. Nothing for a routine with no parent.
-    fn record_spawning_run(&self, id: &Uuid, run: &Uuid)
-    -> impl Future<Output = Result<()>> + Send;
+    /// touching its configuration. False when nothing was recorded: it has no
+    /// parent (detached since it was read), or `run` is recorded already.
+    fn record_spawning_run(
+        &self,
+        id: &Uuid,
+        run: &Uuid,
+    ) -> impl Future<Output = Result<bool>> + Send;
 
     /// Make a sub-routine a top-level routine: it forgets its parent, the run
     /// that created it and its key. `None` when it has no parent.

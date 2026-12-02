@@ -254,12 +254,23 @@ where
         let mut updated = self.replace_one(existing, input, paused_by_parent).await?;
         // A spawn records its run, so that run's retry is known as one. Its
         // own write: a spawn that changes nothing else writes no revision.
+        let spawned_before = updated
+            .sub_routine
+            .as_ref()
+            .is_some_and(|link| link.created_by_run_id != run.run_id);
         if respawn.is_some()
-            && let (Some(id), Some(link)) = (updated.id, &mut updated.sub_routine)
-            && link.created_by_run_id != run.run_id
+            && spawned_before
+            && let Some(id) = updated.id
         {
-            self.repo.record_spawning_run(&id, &run.run_id).await?;
-            link.created_by_run_id = run.run_id;
+            if self.repo.record_spawning_run(&id, &run.run_id).await? {
+                if let Some(link) = &mut updated.sub_routine {
+                    link.created_by_run_id = run.run_id;
+                }
+            } else if let Some(stored) = self.repo.get_action(&id).await? {
+                // Detached (or spawned by this run) since the replace: answer
+                // with the row as it is, not with a link it no longer has.
+                updated = stored;
+            }
         }
         Ok(SavedAction::Updated(updated))
     }
