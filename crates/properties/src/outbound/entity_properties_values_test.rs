@@ -12,6 +12,96 @@ use uuid::Uuid;
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("properties"))
 )]
+async fn task_status_reads_preserve_unresolved_and_ambiguous_selections(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use models_properties::shared::task_status::BuiltinTaskStatus;
+    let status = BuiltinTaskStatus::DEFINITION_UUID;
+    let completed = BuiltinTaskStatus::COMPLETED_UUID;
+    let unknown = Uuid::from_u128(0x12345678_0000_0000_0000_000000000099);
+    let priority = Uuid::parse_str("11111111-1111-1111-1111-111111111111")?;
+    let low = Uuid::parse_str("10111111-1111-1111-1111-111111111111")?;
+    let cases = [
+        (EntityType::Task, status, vec![completed], vec![completed]),
+        (EntityType::Task, status, vec![unknown], vec![unknown]),
+        (
+            EntityType::Task,
+            status,
+            vec![completed, unknown],
+            vec![completed, unknown],
+        ),
+        (
+            EntityType::Task,
+            status,
+            vec![unknown, completed],
+            vec![unknown, completed],
+        ),
+        (
+            EntityType::Task,
+            status,
+            vec![completed, completed],
+            vec![completed, completed],
+        ),
+        (EntityType::Task, status, vec![], vec![]),
+        (
+            EntityType::Document,
+            status,
+            vec![completed, unknown],
+            vec![completed, unknown],
+        ),
+        (
+            EntityType::Initiative,
+            status,
+            vec![completed, unknown],
+            vec![completed],
+        ),
+        (
+            EntityType::Task,
+            priority,
+            vec![low, unknown, low],
+            vec![low],
+        ),
+    ];
+    for (entity_type, definition, selected, expected) in cases {
+        let entity_id = Uuid::now_v7().to_string();
+        sqlx::query!(
+            "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values) VALUES ($1, $2, $3, $4, $5)",
+            Uuid::now_v7(),
+            &entity_id,
+            entity_type as EntityType,
+            definition,
+            serde_json::json!({"type": "SelectOption", "value": selected}),
+        )
+        .execute(&pool)
+        .await?;
+        let expected = Some(PropertyValue::SelectOption(expected));
+        let single = entity_properties_get_query::get_entity_properties_values(
+            &pool,
+            &entity_id,
+            entity_type,
+        )
+        .await?;
+        assert_eq!(single[0].value, expected);
+        let refs = [EntityReference::new(entity_id.clone(), entity_type)];
+        let bulk =
+            entity_properties_get_query::get_bulk_entity_properties_values(&pool, &refs).await?;
+        assert_eq!(bulk[&entity_id][0].value, expected);
+        let filtered = entity_properties_get_query::get_bulk_entity_properties_values_filtered(
+            &pool,
+            &refs,
+            &[definition],
+            None,
+        )
+        .await?;
+        assert_eq!(filtered[&entity_id][0].value, expected);
+    }
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("properties"))
+)]
 async fn get_entity_properties_values_sorted(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let properties = entity_properties_get_query::get_entity_properties_values(
         &pool,

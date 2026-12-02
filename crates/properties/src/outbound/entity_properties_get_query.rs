@@ -9,6 +9,7 @@ use models_properties::service::entity_property_with_definition::EntityPropertyW
 use models_properties::service::property_definition::PropertyDefinition;
 use models_properties::service::property_option::PropertyOptionValue;
 use models_properties::service::property_value::PropertyValue;
+use models_properties::shared::task_status::BuiltinTaskStatus;
 use models_properties::{DataType, EntityPropertyReference, EntityReference, EntityType};
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
@@ -263,11 +264,21 @@ fn sort_properties_by_display_name(properties: &mut [EntityPropertyWithDefinitio
     });
 }
 
-/// Validates and cleans select option values by deduplicating and filtering invalid IDs
+/// Cleans ordinary select values while retaining task Status selections losslessly.
 fn validate_and_clean_select_option_value(
     property: &mut EntityPropertyWithDefinition,
     options: &[models_properties::service::property_option::PropertyOption],
 ) {
+    // Cleaning can turn [completed, unknown] into a valid completed selection.
+    // Preserve unknown IDs, duplicates, and ordering for tolerant task readers.
+    if property.definition.id == BuiltinTaskStatus::DEFINITION_UUID
+        && matches!(
+            property.property.entity_type,
+            EntityType::Task | EntityType::Document
+        )
+    {
+        return;
+    }
     let Some(PropertyValue::SelectOption(option_ids)) = &property.value else {
         return;
     };
