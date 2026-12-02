@@ -9,9 +9,9 @@ export function movesOnWithout(
   list: EntityActionListState,
   entityIds: ReadonlySet<string>
 ): boolean {
-  if (!list.openEntity) return true;
-  const open = list.openEntity.id();
-  return open !== undefined && entityIds.has(open);
+  const open = list.openEntity?.();
+  if (!open) return true;
+  return open.id !== undefined && entityIds.has(open.id);
 }
 
 /**
@@ -27,7 +27,7 @@ export function stayOnOpenEntity(
   const focused =
     focusedId === undefined ? undefined : list.items.get(focusedId);
   if (focused && entityIds.has(focused.original.id)) {
-    list.openEntity?.refocus();
+    list.openEntity?.()?.refocus();
   }
   if ([...entityIds].some((id) => list.items.get(id)?.isSelected())) {
     list.selection.clear();

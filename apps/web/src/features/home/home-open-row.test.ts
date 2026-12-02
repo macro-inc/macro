@@ -1,6 +1,6 @@
 import { createListController } from '@app/components/list';
 import type { EntityData } from '@entity';
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
 // The real module reaches the query clients, which open websockets under jsdom.
@@ -23,86 +23,126 @@ const rows = names.map((id) => ({
 }));
 const rowKey = (id: string) => `notification-${id}`;
 
-/** Home's list with its open row wired as HomeList wires it. */
+/**
+ * Home's list and its open row. The helpers make the calls HomeList makes:
+ * `preview` as a row opens, `navigate` as a keyboard move schedules its
+ * delayed preview, `focusActionRow` as a menu or swipe takes focus.
+ */
 function createHomeList() {
+  const [hasPreview, setHasPreview] = createSignal(true);
   const list = createListController({
     items: () => rows,
     getKey: (row) => row.key,
     selection: { getKey: (row) => row.entity.id },
   });
-  const focusedEntityId = () => list.focus.result()?.item.entity.id;
-  const openRow = createHomeOpenRow(focusedEntityId);
+  const openRow = createHomeOpenRow({
+    hasPreview,
+    focusedEntityId: () => list.focus.result()?.item.entity.id,
+    focusEntityRow: (entityId) =>
+      list.focus.set(rowKey(entityId), { reason: 'programmatic' }),
+  });
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => row.entity,
-    openEntity: {
-      id: openRow.id,
-      refocus: () => {
-        const row = rows.find((row) => row.entity.id === openRow.id());
-        if (row) list.focus.set(row.key, { reason: 'programmatic' });
-      },
-    },
+    openEntity: openRow.openEntity,
   });
   const preview = (id: string) => {
     list.focus.set(rowKey(id), { reason: 'pointer' });
+    openRow.previewed(id);
+  };
+  const navigate = (id: string) => {
+    list.focus.set(rowKey(id), { reason: 'keyboard' });
     openRow.previewed(id);
   };
   const focusActionRow = (id: string) => {
     openRow.pin();
     list.focus.set(rowKey(id), { reason: 'pointer', force: true });
   };
-  return { list, openRow, actionState, preview, focusActionRow };
+  const openId = () => openRow.openEntity()?.id;
+  return {
+    list,
+    openRow,
+    actionState,
+    setHasPreview,
+    preview,
+    navigate,
+    focusActionRow,
+    openId,
+  };
 }
 
 describe('createHomeOpenRow', () => {
-  it('stays on the previewed entity while focus moves without a preview', () => {
+  it('stays on the previewed entity while an action moves focus', () => {
     createRoot((dispose) => {
-      const { list, openRow, preview, focusActionRow } = createHomeList();
+      const { openRow, preview, focusActionRow, openId } = createHomeList();
 
       preview('yew');
-      list.focus.set(rowKey('teak'), { reason: 'keyboard' });
-      expect(openRow.id()).toBe('yew');
-
       focusActionRow('spruce');
-      expect(openRow.id()).toBe('yew');
+      expect(openId()).toBe('yew');
 
       openRow.previewed(undefined);
-      expect(openRow.id()).toBeUndefined();
+      expect(openId()).toBeUndefined();
       dispose();
     });
   });
 
   it('follows focus until Home previews, and pins it before an action moves focus', () => {
     createRoot((dispose) => {
-      const { list, openRow, focusActionRow } = createHomeList();
+      const { list, focusActionRow, openId } = createHomeList();
 
       list.focus.set(rowKey('yew'), { reason: 'restore' });
-      expect(openRow.id()).toBe('yew');
+      expect(openId()).toBe('yew');
 
       focusActionRow('teak');
-      expect(openRow.id()).toBe('yew');
+      expect(openId()).toBe('yew');
       dispose();
     });
   });
 
-  it("keeps the preview a delayed arrow-key preview opened under a row's menu", () => {
+  it('shows nothing open without a preview, and pins nothing then', () => {
     createRoot((dispose) => {
-      const { list, openRow, actionState, preview, focusActionRow } =
+      const { list, actionState, setHasPreview, focusActionRow, openId } =
+        createHomeList();
+
+      setHasPreview(false);
+      list.focus.set(rowKey('yew'), { reason: 'keyboard' });
+      focusActionRow('teak');
+      expect(openId()).toBeUndefined();
+      expect(movesOnWithout(actionState, new Set(['spruce']))).toBe(true);
+
+      setHasPreview(true);
+      expect(openId()).toBe('teak');
+      dispose();
+    });
+  });
+
+  it('moves on when a keyboard move is marked done before its preview lands', () => {
+    createRoot((dispose) => {
+      const { actionState, preview, navigate } = createHomeList();
+
+      preview('yew');
+      navigate('teak');
+      expect(movesOnWithout(actionState, new Set(['teak']))).toBe(true);
+      expect(movesOnWithout(actionState, new Set(['yew']))).toBe(false);
+      dispose();
+    });
+  });
+
+  it("keeps a keyboard move's preview when a row's menu marks another row done", () => {
+    createRoot((dispose) => {
+      const { list, actionState, preview, navigate, focusActionRow } =
         createHomeList();
 
       preview('yew');
-      // An arrow key focuses Teak; its preview follows a moment later, after
-      // Spruce's menu has taken focus.
-      list.focus.set(rowKey('teak'), { reason: 'keyboard' });
+      // An arrow key focuses Teak; its preview is still on its way when
+      // Spruce's menu takes focus.
+      navigate('teak');
       focusActionRow('spruce');
-      openRow.previewed('teak');
 
       const marked = new Set(['spruce']);
       expect(movesOnWithout(actionState, marked)).toBe(false);
       stayOnOpenEntity(actionState, marked);
       expect(list.focus.key()).toBe(rowKey('teak'));
-
-      expect(movesOnWithout(actionState, new Set(['teak']))).toBe(true);
       dispose();
     });
   });
@@ -116,6 +156,7 @@ describe('createHomeOpenRow', () => {
       focusActionRow('teak');
       stayOnOpenEntity(actionState, new Set(['teak']));
       expect(list.selection.isSelected(rowKey('spruce'))).toBe(true);
+      expect(list.focus.key()).toBe(rowKey('yew'));
 
       stayOnOpenEntity(actionState, new Set(['spruce']));
       expect(list.selection.isSelected(rowKey('spruce'))).toBe(false);

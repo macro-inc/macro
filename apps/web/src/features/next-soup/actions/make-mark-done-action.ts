@@ -91,11 +91,14 @@ type MarkDoneVariables = {
   /** Navigates the view back to the marked entity on undo, when marking done
    *  navigated away to the next item. */
   navigateBack?: () => void;
+  /** Undo leaves focus where it is: the done left the list on the entity it
+   *  shows open. */
+  keepFocusOnUndo?: boolean;
 };
 
 type MarkDoneExecuteOpts = Pick<
   MarkDoneVariables,
-  'silent' | 'onUndoHandle' | 'navigateBack'
+  'silent' | 'onUndoHandle' | 'navigateBack' | 'keepFocusOnUndo'
 >;
 
 type MarkDoneExecuteWithSoupOpts = MarkDoneExecuteOpts & {
@@ -105,8 +108,19 @@ type MarkDoneExecuteWithSoupOpts = MarkDoneExecuteOpts & {
 
 type ToastVariables = Pick<
   MarkDoneVariables,
-  'entities' | 'restoreFocus' | 'silent' | 'onUndoHandle' | 'navigateBack'
+  | 'entities'
+  | 'restoreFocus'
+  | 'silent'
+  | 'onUndoHandle'
+  | 'navigateBack'
+  | 'keepFocusOnUndo'
 >;
+
+/** Undo hands the keyboard back to the list, unless the done kept it open. */
+function refocusListAfterUndo(variables: ToastVariables) {
+  if (variables.keepFocusOnUndo) return;
+  fireAndForget(restoreSoupFocus(variables.entities[0]?.id), 'next-soup');
+}
 
 type DelegatedMarkDoneVariables = ToastVariables & {
   prepared: PreparedMarkDone;
@@ -211,14 +225,13 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
     variables: MarkDoneVariables,
     context: MarkDoneContext
   ) => {
-    const firstEntityId = variables.entities[0]?.id;
     let disposed = false;
     const notice = createMarkedDoneNotice(() => undoFromNotice(handle));
     const dismiss = notice.dismiss;
     const restoreFocus = () => {
       dismiss();
       variables.restoreFocus?.();
-      fireAndForget(restoreSoupFocus(firstEntityId), 'next-soup');
+      refocusListAfterUndo(variables);
       variables.navigateBack?.();
     };
     const showToast = () => {
@@ -322,7 +335,6 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
     variables: DelegatedMarkDoneVariables,
     context: DelegatedMarkDoneContext
   ) => {
-    const firstEntityId = variables.entities[0]?.id;
     const count = variables.entities.length;
     let disposed = false;
     const notice = createMarkedDoneNotice(() => undoFromNotice(handle));
@@ -366,7 +378,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
       redoAppliesAtOnce: true,
       onUndone: () => {
         variables.restoreFocus?.();
-        fireAndForget(restoreSoupFocus(firstEntityId), 'next-soup');
+        refocusListAfterUndo(variables);
         variables.navigateBack?.();
       },
       onRedone: showToast,
@@ -475,6 +487,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
         silent: opts?.silent,
         onUndoHandle: opts?.onUndoHandle,
         navigateBack: opts?.navigateBack,
+        keepFocusOnUndo: opts?.keepFocusOnUndo,
       });
       return;
     }
@@ -531,6 +544,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
       silent: opts?.silent,
       onUndoHandle: opts?.onUndoHandle,
       navigateBack: opts?.navigateBack,
+      keepFocusOnUndo: opts?.keepFocusOnUndo,
     });
   };
 
@@ -605,7 +619,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
       // undo all stay where they are.
       stayOnOpenEntity(soup, markedEntityIds);
       try {
-        await execute(targets, undefined, opts);
+        await execute(targets, undefined, { ...opts, keepFocusOnUndo: true });
       } finally {
         unfoldKept();
       }

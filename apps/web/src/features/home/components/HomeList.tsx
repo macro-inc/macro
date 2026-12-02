@@ -100,6 +100,13 @@ type HomeListProps = {
   onPreviewActivate?: () => void;
 };
 
+// A runtime opens in Settings → Machines; it has no preview.
+function previewable(entity: WithNotification<EntityData> | undefined) {
+  return entity?.type === 'harness' || entity?.type === 'team'
+    ? undefined
+    : entity;
+}
+
 /**
  * Home's tutorial entry, a sidebar item like the rail's rows under it. Touch
  * devices show no tutorials.
@@ -234,11 +241,7 @@ export function HomeList(props: HomeListProps) {
     options?: { activate?: boolean }
   ) {
     if (entity) markRowNotificationsSeenOnOpen(entity, notificationSource);
-    // A runtime opens in Settings → Machines; it has no preview.
-    const previewed =
-      entity?.type === 'harness' || entity?.type === 'team'
-        ? undefined
-        : entity;
+    const previewed = previewable(entity);
     openRow.previewed(previewed?.id);
     props.onPreviewEntityChange(previewed, options);
   }
@@ -335,7 +338,18 @@ export function HomeList(props: HomeListProps) {
     const row = list.focus.result()?.item;
     return row?.kind === 'entity' ? row.entity : undefined;
   };
-  const openRow = createHomeOpenRow(() => focusedEntity()?.id);
+  const openRow = createHomeOpenRow({
+    hasPreview: () => props.hasPreview,
+    focusedEntityId: () => focusedEntity()?.id,
+    focusEntityRow: (entityId) => {
+      const row = rows().find(
+        (row) => row.kind === 'entity' && row.entity.id === entityId
+      );
+      if (!row) return;
+      list.focus.set(row.id, { reason: 'programmatic', force: true });
+      listRoot()?.focus({ preventScroll: true });
+    },
+  });
 
   const createActionNavigationHandler = ():
     | EntityActionNavigationHandler
@@ -392,19 +406,7 @@ export function HomeList(props: HomeListProps) {
 
       listRoot()?.focus();
     },
-    openEntity: {
-      id: () => (props.hasPreview ? openRow.id() : focusedEntity()?.id),
-      refocus: () => {
-        const id = openRow.id();
-        if (id === undefined) return;
-        const row = rows().find(
-          (row) => row.kind === 'entity' && row.entity.id === id
-        );
-        if (!row) return;
-        list.focus.set(row.id, { reason: 'programmatic', force: true });
-        listRoot()?.focus({ preventScroll: true });
-      },
-    },
+    openEntity: openRow.openEntity,
   });
 
   const listInteractions = useListInteractions({
@@ -418,6 +420,8 @@ export function HomeList(props: HomeListProps) {
 
         const row = event.result?.item;
         if (inlinePreviewLayout() && row?.kind === 'entity') {
+          // Its preview follows in a moment; actions treat it as open now.
+          openRow.previewed(previewable(row.entity)?.id);
           previewAfterNavigation(row.entity);
         }
 

@@ -33,6 +33,13 @@ export type EntityActionNavigationHandler = (
   event: EntityActionNavigationEvent
 ) => void;
 
+export type OpenEntity = {
+  /** Undefined while what the list shows open isn't one of its rows. */
+  id: string | undefined;
+  /** Focuses the open entity's row again, without scrolling the list. */
+  refocus: () => void;
+};
+
 /** Soup list capabilities used by entity actions. */
 export type EntityActionListState = {
   focus: Pick<SoupState['focus'], 'id' | 'index' | 'set'>;
@@ -48,16 +55,12 @@ export type EntityActionListState = {
   /** Lists that can keep rows in place while an action changes their sort. */
   positions?: Pick<SoupState['positions'], 'hold'>;
   /**
-   * The entity a list shows open, for a list whose focus can leave it: Home's
-   * preview stays while a row's menu or a swipe focuses the row it acts on.
-   * An action that takes rows away moves the list on only when it takes this
-   * entity.
+   * The entity a list shows open, while it shows one, for a list whose focus
+   * can leave it: Home's preview stays while a row's menu or a swipe focuses
+   * the row it acts on. An action that takes rows away moves the list on only
+   * when it takes this entity; with nothing open it moves on from focus.
    */
-  openEntity?: {
-    id: () => string | undefined;
-    /** Focuses the open entity's row again, without scrolling the list. */
-    refocus: () => void;
-  };
+  openEntity?: () => OpenEntity | undefined;
 };
 
 export type EntityActionListFocusTarget = {

@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   })),
   toNotificationEntityRef: vi.fn(),
   mutationOptionsFactory: vi.fn(),
+  delegatedOptionsFactory: vi.fn(),
   pushUndo: vi.fn(
     (_entry: {
       undo: () => Promise<void>;
@@ -85,7 +86,10 @@ vi.mock('@tanstack/solid-query', () => ({
   useMutation: (optionsFactory: () => unknown) => {
     const entity = mocks.entityMutationNext;
     mocks.entityMutationNext = !entity;
-    if (!entity) return { mutateAsync: mocks.delegatedMutateAsync };
+    if (!entity) {
+      mocks.delegatedOptionsFactory.mockImplementation(optionsFactory);
+      return { mutateAsync: mocks.delegatedMutateAsync };
+    }
     mocks.mutationOptionsFactory.mockImplementation(optionsFactory);
     return { mutateAsync: mocks.mutateAsync };
   },
@@ -117,6 +121,7 @@ vi.mock('@app/features/next-soup/utils', () => ({
   restoreSoupFocus: vi.fn(),
 }));
 
+import { restoreSoupFocus } from '@app/features/next-soup/utils';
 import { toEntityActionListState } from './entity-action-context';
 import {
   canExecuteMarkDoneOnView,
@@ -535,9 +540,9 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
 
   /**
    * A list like Home's with Yew open, after a row's menu has focused the row
-   * it opened on.
+   * it opened on. Without a preview, Home shows nothing open.
    */
-  function createOpenRowList(menuRow: string) {
+  function createOpenRowList(menuRow: string, { preview = true } = {}) {
     const controller = createListController({
       items: () => rows,
       getKey: (entity) => entity.id,
@@ -548,7 +553,7 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
     const list = toEntityActionListState({
       controller,
       getEntity: (entity) => entity,
-      openEntity: { id: () => 'yew', refocus },
+      openEntity: () => (preview ? { id: 'yew', refocus } : undefined),
     });
     controller.focus.set(menuRow, { reason: 'pointer', force: true });
     return { controller, list, refocus };
@@ -558,7 +563,25 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
     mocks.mutateAsync.mock.calls[0]?.[0] as {
       restoreFocus?: () => void;
       navigateBack?: () => void;
+      keepFocusOnUndo?: boolean;
     };
+
+  /** Runs the mocked mutation's lifecycle, then undoes it from the stack. */
+  async function commitThenUndo() {
+    const mutationOptions = mocks.mutationOptionsFactory() as {
+      onMutate: (input: ReturnType<typeof variables>) => unknown;
+      mutationFn: (input: ReturnType<typeof variables>) => Promise<void>;
+      onSuccess: (
+        data: void,
+        input: ReturnType<typeof variables>,
+        context: unknown
+      ) => void;
+    };
+    const context = mutationOptions.onMutate(variables());
+    await mutationOptions.mutationFn(variables());
+    mutationOptions.onSuccess(undefined, variables(), context);
+    await mocks.pushUndo.mock.calls.at(-1)?.[0].undo();
+  }
 
   it('leaves the open row, its preview and undo when the done takes another row', async () => {
     await createRoot(async (dispose) => {
@@ -573,6 +596,34 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
       expect(controller.focus.key()).toBe('yew');
       expect(variables().restoreFocus).toBeUndefined();
       expect(variables().navigateBack).toBeUndefined();
+
+      vi.mocked(restoreSoupFocus).mockClear();
+      await commitThenUndo();
+      expect(restoreSoupFocus).not.toHaveBeenCalled();
+      expect(controller.focus.key()).toBe('yew');
+      disposeAction();
+      dispose();
+    });
+  });
+
+  it('moves on past a selection as before while Home shows no preview', async () => {
+    await createRoot(async (dispose) => {
+      const { controller, list, refocus } = createOpenRowList('yew', {
+        preview: false,
+      });
+      controller.selection.select('teak');
+      const onNavigate = vi.fn();
+      const { action, dispose: disposeAction } = createAction();
+
+      await action.executeWithSoup([rows[1]], list, onNavigate);
+
+      expect(refocus).not.toHaveBeenCalled();
+      expect(controller.focus.key()).toBe('spruce');
+      expect(controller.selection.isSelected('teak')).toBe(false);
+      expect(onNavigate).toHaveBeenCalledWith({
+        actionId: 'mark-done',
+        entity: rows[2],
+      });
       disposeAction();
       dispose();
     });
@@ -593,6 +644,10 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
       expect(refocus).not.toHaveBeenCalled();
       expect(controller.focus.key()).toBe('teak');
       expect(variables().navigateBack).toBeTypeOf('function');
+
+      vi.mocked(restoreSoupFocus).mockClear();
+      await commitThenUndo();
+      expect(restoreSoupFocus).toHaveBeenCalledWith('yew');
       disposeAction();
       dispose();
     });
@@ -620,8 +675,18 @@ describe('makeMarkDoneAction on a list that shows a row open', () => {
         expect.objectContaining({
           restoreFocus: undefined,
           navigateBack: undefined,
+          keepFocusOnUndo: true,
         })
       );
+
+      const delegatedOptions = mocks.delegatedOptionsFactory() as {
+        onMutate: (input: unknown) => unknown;
+      };
+      delegatedOptions.onMutate(mocks.delegatedMutateAsync.mock.calls[0]?.[0]);
+      vi.mocked(restoreSoupFocus).mockClear();
+      mocks.pushUndo.mock.calls.at(-1)?.[0].onUndone?.();
+      expect(restoreSoupFocus).not.toHaveBeenCalled();
+      expect(controller.focus.key()).toBe('yew');
       disposeAction();
       dispose();
     });
