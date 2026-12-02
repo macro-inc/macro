@@ -370,9 +370,13 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   (`Max-Age=0`). It revokes the refresh token from its cookie
   (`revoke_refresh_token`; a failure is logged, the sign-out still succeeds)
   only beside an access token FusionAuth issued, expired or not, so made-up
-  cookies cost no FusionAuth call. A browser `Origin` that
-  `macro_cors::is_allowed_origin` refuses gets 403, so another site can't sign
-  a visitor out. The span records `logout.refresh_token` (`absent`,
+  cookies cost no FusionAuth call. A browser `Origin` gets 403 unless
+  `macro_cors::is_allowed_origin` allows it, it is one of the native webviews'
+  (`tauri://localhost`, `http(s)://tauri.localhost`: the native HTTP plugin
+  sends it, and Android and Windows use https), or it names the request's own
+  host (a local stack's proxy, a tunnel), so another site can't sign a
+  visitor out. Any signed-in account can still make one FusionAuth call per
+  request with a made-up refresh cookie: the route has no rate limit. The span records `logout.refresh_token` (`absent`,
   `unverified`, `revoked`, `revoke_failed`), never the token.
 - When the FusionAuth JWT populate lambda fails (its `fetch` to
   `/webhooks/user/jwt` times out after 2 s or gets a non-200), FusionAuth still

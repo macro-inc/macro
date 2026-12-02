@@ -36,17 +36,39 @@ fn removal(mut cookie: Cookie<'static>) -> Cookie<'static> {
     cookie
 }
 
+/// The origins of Macro's own webviews, which the native HTTP plugin sends as
+/// `Origin`: iOS and macOS (WKWebView), macOS on CEF, and Android and Windows,
+/// which serve the app over https.
+const NATIVE_APP_ORIGINS: [&str; 3] = [
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+];
+
 /// A browser request from a page that may not call this service: cross-site
 /// forgery. Without this, any site could sign a visitor out with a form post,
 /// since clearing cookies needs no valid access token. Browsers send `Origin`
-/// on every POST; native clients send none.
+/// on every POST. Allowed: Macro's web origins (`macro_cors`), its native
+/// webviews, and a page served from this request's own host (a local stack's
+/// proxy or a tunnel to it).
 fn forged_origin(headers: &HeaderMap) -> bool {
-    headers
-        .get(header::ORIGIN)
-        .is_some_and(|origin| match origin.to_str() {
-            Ok(origin) => !macro_cors::is_allowed_origin(origin),
-            Err(_) => true,
-        })
+    let Some(origin) = headers.get(header::ORIGIN) else {
+        return false;
+    };
+    let Ok(origin) = origin.to_str() else {
+        return true;
+    };
+    if macro_cors::is_allowed_origin(origin) || NATIVE_APP_ORIGINS.contains(&origin) {
+        return false;
+    }
+    let authority = origin
+        .strip_prefix("https://")
+        .or_else(|| origin.strip_prefix("http://"));
+    let same_host = headers
+        .get(header::HOST)
+        .and_then(|host| host.to_str().ok())
+        .is_some_and(|host| authority == Some(host));
+    !same_host
 }
 
 /// Whether the request's access token cookie was issued by FusionAuth for

@@ -63,10 +63,27 @@ async fn post_logout(fusionauth: &MockServer, cookies: &[String]) -> (StatusCode
     post_logout_from(fusionauth, cookies, None).await
 }
 
+async fn post_logout_at(
+    fusionauth: &MockServer,
+    origin: Option<&str>,
+    host: &str,
+) -> (StatusCode, Vec<String>) {
+    post_logout_with(fusionauth, &[], origin, Some(host)).await
+}
+
 async fn post_logout_from(
     fusionauth: &MockServer,
     cookies: &[String],
     origin: Option<&str>,
+) -> (StatusCode, Vec<String>) {
+    post_logout_with(fusionauth, cookies, origin, None).await
+}
+
+async fn post_logout_with(
+    fusionauth: &MockServer,
+    cookies: &[String],
+    origin: Option<&str>,
+    host: Option<&str>,
 ) -> (StatusCode, Vec<String>) {
     let auth_client = FusionAuthClient::new(
         "api-key".into(),
@@ -83,6 +100,9 @@ async fn post_logout_from(
     }
     if let Some(origin) = origin {
         request = request.header(header::ORIGIN, origin);
+    }
+    if let Some(host) = host {
+        request = request.header(header::HOST, host);
     }
     let response = Router::new()
         .route("/logout", post(handler))
@@ -211,4 +231,43 @@ async fn a_page_outside_macro_cannot_sign_anyone_out() {
         post_logout_from(&fusionauth, &cookies, Some("https://macro.com")).await;
     assert_eq!(status, StatusCode::OK);
     assert_clears_session_cookies(&set_cookies);
+}
+
+#[tokio::test]
+async fn macro_apps_and_same_host_pages_can_sign_out() {
+    let fusionauth = fusionauth(ResponseTemplate::new(200), 0).await;
+
+    // The native HTTP plugin sends each webview's origin: iOS and macOS
+    // (WKWebView), macOS on CEF, Android and Windows.
+    for origin in [
+        "tauri://localhost",
+        "http://tauri.localhost",
+        "https://tauri.localhost",
+        "https://dev.macro.com",
+        "https://pr-1.preview.macro.com",
+        "http://localhost:3000",
+    ] {
+        let (status, set_cookies) = post_logout_from(&fusionauth, &[], Some(origin)).await;
+        assert_eq!(status, StatusCode::OK, "{origin}");
+        assert_clears_session_cookies(&set_cookies);
+    }
+
+    // A local stack's proxy or a tunnel serves the app and the API from one host.
+    for (origin, host) in [
+        ("http://localhost:8090", "localhost:8090"),
+        (
+            "https://example.trycloudflare.com",
+            "example.trycloudflare.com",
+        ),
+    ] {
+        let (status, _) = post_logout_at(&fusionauth, Some(origin), host).await;
+        assert_eq!(status, StatusCode::OK, "{origin}");
+    }
+    let (status, _) = post_logout_at(
+        &fusionauth,
+        Some("https://elsewhere.example"),
+        "localhost:8090",
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }
