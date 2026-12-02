@@ -541,6 +541,7 @@ const DOCUMENT_BODY = {
         properties: {
           definition_id: { type: 'keyword' },
           values: { type: 'keyword' },
+          status_category: { type: 'keyword' },
           number_value: { type: 'double' },
           date_value: { type: 'date' },
         },

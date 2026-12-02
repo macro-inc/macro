@@ -62,6 +62,30 @@ test('the documents index gains the email attachment flag in place', () => {
   });
 });
 
+test('task status categories gain an exact keyword mapping in place', () => {
+  const spec = INDEX_SPECS.find((spec) => spec.aliasName === 'documents');
+  if (!spec) throw new Error('no documents index spec');
+  const { mappings } = spec.body as {
+    mappings: {
+      properties: Record<string, unknown> & {
+        properties: { type: string; properties: Record<string, unknown> };
+      };
+    };
+  };
+  const nested = mappings.properties.properties;
+  expect(nested.properties.status_category).toEqual({ type: 'keyword' });
+  const { status_category: _, ...existing } = nested.properties;
+  const plan = planMappingConvergence({
+    desired: mappings.properties,
+    live: {
+      ...mappings.properties,
+      properties: { ...nested, properties: existing },
+    },
+  });
+  expect(plan.missingPaths).toEqual(['properties.status_category']);
+  expect(plan.conflictPaths).toEqual([]);
+  expect(plan.updates).toEqual({ properties: nested });
+});
 describe('planCreateIndex', () => {
   test('fresh env — index missing, alias free → create with alias', () => {
     const plan = planCreateIndex({

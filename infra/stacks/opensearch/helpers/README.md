@@ -115,6 +115,21 @@ field matches nothing. From the mapping on, new and edited messages are found
 by their links; earlier ones gain them when search-processing backfills their
 channels (`POST /internal/backfill/channels`).
 
+## Task status categories
+
+The documents index stores `properties.status_category` as an exact `keyword`
+inside the existing nested property entries. This keeps category predicates
+paired with the same `definition_id`; exact status selections continue using
+`properties.values`.
+
+Apply the additive mapping before deploying category-indexing consumers.
+`create_indices.ts` converges the field on an existing documents index without
+an alias swap. Existing documents need the search-processing document backfill
+to populate the category from authoritative property metadata before category
+filters are enabled. Updating a mapping alone does not index an old source
+field. Keep unknown categories absent rather than deriving them from labels.
+Deployment does not run these provisioning or backfill operations automatically.
+
 ## Manual provisioning
 
 Provision indices and aliases manually using the canonical declarations in
