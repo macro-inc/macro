@@ -110,6 +110,7 @@ export function AgentScreenScope(props: {
     setContainerSize: setSize,
     driverName: () => session.store.server?.driver?.name ?? undefined,
     retry: () => session.retry(),
+    close: undefined,
     turnOn: () => undefined,
   });
 }

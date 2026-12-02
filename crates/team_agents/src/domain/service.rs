@@ -16,16 +16,17 @@ use tracing::Instrument as _;
 use uuid::Uuid;
 
 use super::models::{
-    AGENT_EMAIL_DOMAIN, AgentName, AgentReady, ComputerId, ComputerPurchase, CreateTeamAgent,
-    CreatedAccount, MAX_PROFILE_CHARS, NewAgentAccount, PersonaSeed, PurchaseKey, TeamAgent,
-    TeamAgentError, TeamAgentInvite, TeamAgentRecord, TeamAgentStatus, TeamAgents,
+    AGENT_EMAIL_DOMAIN, AgentName, AgentReady, ComputerId, ComputerPurchase, ComputerState,
+    CreateTeamAgent, CreatedAccount, MAX_PROFILE_CHARS, NewAgentAccount, PersonaSeed, PurchaseKey,
+    TeamAgent, TeamAgentError, TeamAgentInvite, TeamAgentRecord, TeamAgentStatus, TeamAgents,
 };
 use super::ports::{
-    AgentApiKeys, AgentMailboxes, AgentReadyNotices, AgentRepos, Computers, EnrollmentEnvironment,
-    TeamAgentRepository, TeamAgentService, TeamMembership,
+    AgentApiKeys, AgentConnections, AgentMailboxes, AgentReadyNotices, AgentRepos, Computers,
+    EnrollmentEnvironment, TeamAgentRepository, TeamAgentService, TeamMembership,
 };
 use super::voice::AgentVoice;
 
+mod removal;
 #[cfg(test)]
 mod test;
 
@@ -66,6 +67,7 @@ pub struct TeamAgentServiceImpl<
     Flags,
     Notices,
     Mailboxes,
+    Connections,
 > {
     repository: Repository,
     membership: Membership,
@@ -79,10 +81,23 @@ pub struct TeamAgentServiceImpl<
     notices: Notices,
     /// The agent's email mailbox, deleted when the agent is removed.
     mailboxes: Mailboxes,
+    /// The agent's connected apps, revoked when the agent is removed.
+    connections: Connections,
     environment: Box<dyn EnrollmentEnvironment>,
 }
 
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
+impl<
+    Repository,
+    Membership,
+    ApiKeys,
+    Repos,
+    Computer,
+    Creators,
+    Flags,
+    Notices,
+    Mailboxes,
+    Connections,
+>
     TeamAgentServiceImpl<
         Repository,
         Membership,
@@ -93,6 +108,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices,
         Flags,
         Notices,
         Mailboxes,
+        Connections,
     >
 {
     /// Build the service. Without `flags`, agent teammates stay off.
@@ -110,6 +126,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices,
         flags: Option<Flags>,
         notices: Notices,
         mailboxes: Mailboxes,
+        connections: Connections,
         environment: impl EnrollmentEnvironment,
     ) -> Self {
         Self {
@@ -122,6 +139,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices,
             flags,
             notices,
             mailboxes,
+            connections,
             environment: Box::new(environment),
         }
     }
@@ -248,7 +266,18 @@ struct Undo {
     repo: bool,
 }
 
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
+impl<
+    Repository,
+    Membership,
+    ApiKeys,
+    Repos,
+    Computer,
+    Creators,
+    Flags,
+    Notices,
+    Mailboxes,
+    Connections,
+>
     TeamAgentServiceImpl<
         Repository,
         Membership,
@@ -259,6 +288,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices,
         Flags,
         Notices,
         Mailboxes,
+        Connections,
     >
 where
     Repository: TeamAgentRepository,
@@ -270,6 +300,7 @@ where
     Creators: agent_credentials::AgentCreators + 'static,
     Flags: FeatureFlags + 'static,
     Mailboxes: AgentMailboxes,
+    Connections: AgentConnections,
 {
     #[tracing::instrument(name = "team_agents.ensure_enabled", skip_all, err)]
     async fn ensure_enabled(&self, caller: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
@@ -321,64 +352,6 @@ where
             .inspect_err(|error| {
                 tracing::error!(error = ?error, "could not delete a partly invited agent's account");
             });
-    }
-
-    /// Delete the agent's email mailbox and its mail, best effort: removing
-    /// the agent goes on if email_service fails, and the failure is on the
-    /// span and in the log. A re-added agent gets a fresh mailbox.
-    #[tracing::instrument(name = "team_agents.release_mailbox", skip_all, fields(outcome))]
-    async fn release_mailbox(&self, agent: &MacroUserIdStr<'_>) {
-        let outcome = match self.mailboxes.release(agent).await {
-            Ok(()) => "released",
-            Err(error) => {
-                tracing::warn!(error = ?error, "could not delete a removed agent's mailbox");
-                "failed"
-            }
-        };
-        tracing::Span::current().record("outcome", outcome);
-    }
-
-    /// Take back an agent whose computer was released after failing its
-    /// first start, as removing it does but with no admin and no computer to
-    /// release (the lifecycle released it): revoke its keys, delete its repository, take it off the
-    /// team and delete its seat. Its account stays, since it may already own
-    /// docs or threads. Each step is idempotent and the seat goes last, so a
-    /// retry after a failed step finds the agent and finishes; an agent
-    /// already taken back, or on another team, is done.
-    #[tracing::instrument(
-        name = "team_agents.undo_invite",
-        skip_all,
-        fields(team_id = %team_id, agent_user_id = %agent_credentials::telemetry_id(agent.as_ref())),
-        err
-    )]
-    pub async fn undo_invite(
-        &self,
-        team_id: Uuid,
-        agent: &MacroUserIdStr<'_>,
-    ) -> Result<(), TeamAgentError> {
-        let Some(record) = self
-            .repository
-            .get(agent)
-            .await
-            .map_err(TeamAgentError::internal)?
-            .filter(|record| record.team_id == team_id)
-        else {
-            return Ok(());
-        };
-        self.api_keys.revoke_all(&record.user_id).await?;
-        self.release_mailbox(&record.user_id).await;
-        self.repos.delete(&record.user_id).await?;
-        let removed_by = record
-            .created_by
-            .clone()
-            .unwrap_or_else(|| record.user_id.clone());
-        self.membership
-            .take_back_agent(team_id, &record.user_id, removed_by)
-            .await?;
-        self.repository
-            .remove_seat(&record.user_id)
-            .await
-            .map_err(TeamAgentError::internal)
     }
 
     /// Everything before the purchase, recording each step in `undo`.
@@ -570,8 +543,18 @@ where
     }
 }
 
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
-    TeamAgentService
+impl<
+    Repository,
+    Membership,
+    ApiKeys,
+    Repos,
+    Computer,
+    Creators,
+    Flags,
+    Notices,
+    Mailboxes,
+    Connections,
+> TeamAgentService
     for TeamAgentServiceImpl<
         Repository,
         Membership,
@@ -582,6 +565,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices,
         Flags,
         Notices,
         Mailboxes,
+        Connections,
     >
 where
     Repository: TeamAgentRepository,
@@ -593,6 +577,7 @@ where
     Creators: agent_credentials::AgentCreators + 'static,
     Flags: FeatureFlags + 'static,
     Mailboxes: AgentMailboxes,
+    Connections: AgentConnections,
 {
     #[tracing::instrument(
         name = "team_agents.create",
@@ -651,35 +636,21 @@ where
     ) -> Result<(), TeamAgentError> {
         // Not gated: an admin can always remove an agent, so its computer
         // stops billing even after the rollout is turned off.
-        let team_id = team_id(&receipt)?;
-        let record = self.team_record(&receipt, agent).await?;
+        self.remove(receipt, agent).await
+    }
 
-        // The computer goes first, so nothing keeps running as the agent.
-        // A purchase still confirming refuses here, before anything else.
-        if let Some(computer_id) = self
-            .computers
-            .computer_for_agent(team_id, &record.user_id)
-            .await?
-        {
-            self.computers.release(team_id, computer_id).await?;
-        }
-        self.api_keys.revoke_all(&record.user_id).await?;
-        self.release_mailbox(&record.user_id).await;
-        // Issuing a fresh token voids the one a lost guest might hold; the
-        // repository itself stays.
-        self.repos
-            .create(&record.user_id, team_id, &record.persona_seed)
-            .await?;
-        self.membership
-            .remove_agent(receipt, &record.user_id)
-            .await?;
-        // Deactivate, never delete: the account keeps what it owns (docs
-        // shared with the team, threads, routines). Without its seat nothing
-        // admits it as an agent.
-        self.repository
-            .remove_seat(&record.user_id)
-            .await
-            .map_err(TeamAgentError::internal)
+    #[tracing::instrument(
+        name = "team_agents.finish_removal",
+        skip_all,
+        fields(team_id = %team_id, agent_user_id = %agent_credentials::telemetry_id(agent.as_ref()), seated),
+        err
+    )]
+    async fn finish_removal(
+        &self,
+        team_id: Uuid,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<(), TeamAgentError> {
+        self.finish(team_id, agent).await
     }
 
     #[tracing::instrument(
@@ -818,6 +789,22 @@ where
             })?
             .ok_or(AgentEnrollmentError::NotFound)?;
 
+        // A computer being removed may still redial before the seat goes:
+        // no fresh key or repository for it, or they would outlive the
+        // removal.
+        let state = self
+            .computers
+            .state(record.team_id, computer_id)
+            .await
+            .map_err(|error| {
+                tracing::error!(error = ?error, "could not read the computer's state");
+                AgentEnrollmentError::IssuanceFailed
+            })?;
+        if state == ComputerState::Released {
+            tracing::info!("the computer is released; enrolling without its agent");
+            return Ok(None);
+        }
+
         // With the rollout off for the agent's creator (as its brain checks
         // it), the computer enrolls as a plain one: no fresh key or repo
         // token, no agent environment, so the agent doesn't start.
@@ -888,8 +875,18 @@ where
 
 /// hosted_runtimes takes back the agent of a computer released after a failed
 /// first start through here.
-impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices, Mailboxes>
-    hosted_runtimes::domain::ports::AgentInvites
+impl<
+    Repository,
+    Membership,
+    ApiKeys,
+    Repos,
+    Computer,
+    Creators,
+    Flags,
+    Notices,
+    Mailboxes,
+    Connections,
+> hosted_runtimes::domain::ports::AgentInvites
     for TeamAgentServiceImpl<
         Repository,
         Membership,
@@ -900,6 +897,7 @@ impl<Repository, Membership, ApiKeys, Repos, Computer, Creators, Flags, Notices,
         Flags,
         Notices,
         Mailboxes,
+        Connections,
     >
 where
     Repository: TeamAgentRepository,
@@ -911,6 +909,7 @@ where
     Flags: FeatureFlags + 'static,
     Notices: AgentReadyNotices,
     Mailboxes: AgentMailboxes,
+    Connections: AgentConnections,
 {
     type Err = TeamAgentError;
 

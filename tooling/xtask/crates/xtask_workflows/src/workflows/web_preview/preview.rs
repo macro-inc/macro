@@ -1,13 +1,13 @@
-//! Preview deployment, as the last steps of the web `Build` job: the bundle that
+//! Preview deployment, as the last steps of the `Build` job: the bundle that
 //! job already built is the preview. Deploys to
 //! `<branch>-<nanoid>-preview.macro.com`, built identically to dev.macro.com
 //! (MODE=development, points at dev services).
 //!
-//! These steps must NOT block a merge, so each continues on error and the
-//! `CI gate` doesn't see them fail. A `[no preview]` marker in the PR title opts
-//! out without skipping CI.
+//! A failed step fails the job: the run exists only to deploy the preview.
+//! The deploy steps run only while the run's commit is the PR's head, so a
+//! re-run of an older commit never replaces a newer preview.
 
-use gh_workflow::expr::typed::{Bool, Expr, StepHandle, StepOutput, Str, github};
+use gh_workflow::expr::typed::{Flag, StepHandle, StepOutput, Str, github};
 use gh_workflow::{Env, Run, Step, Use};
 
 use crate::workflows::actions::AwsActionsConfigureAwsCredentials;
@@ -15,7 +15,6 @@ use crate::workflows::vars;
 
 const PREVIEW_BUCKET: &str = "macro-preview-assets-dev";
 
-const CREDENTIALS: StepHandle<()> = StepHandle::new("preview-credentials", ());
 struct PreviewIdOutputs {
     /// The preview's id, read by the later steps' scripts.
     id: StepOutput<Str>,
@@ -27,28 +26,18 @@ const PREVIEW_ID: StepHandle<PreviewIdOutputs> = StepHandle::new(
         id: StepOutput::new("preview-id", "id"),
     },
 );
-const BUCKET_CHECK: StepHandle<()> = StepHandle::new("preview-bucket", ());
-const DEPLOY: StepHandle<()> = StepHandle::new("preview-deploy", ());
 
-/// A fork has no credentials to deploy with, and a change that can't alter the
-/// bundle has nothing new to show.
-fn wanted() -> Expr<Bool> {
-    super::PATH_CHECK
-        .outputs
-        .web_artifact_changed
-        .read()
-        .is_set()
-        .and(
-            !github()
-                .event::<Str>("pull_request.title")
-                .contains("[no preview]"),
-        )
-        .and(
-            github()
-                .event::<Str>("pull_request.head.repo.full_name")
-                .eq(github().repository()),
-        )
+struct HeadOutputs {
+    /// Whether the run's commit is still the PR's head.
+    current: StepOutput<Flag>,
 }
+
+const HEAD: StepHandle<HeadOutputs> = StepHandle::new(
+    "head",
+    HeadOutputs {
+        current: StepOutput::new("head", "current"),
+    },
+);
 
 /// Env for the build step, so the bundle can serve as the preview.
 pub fn build_env() -> [Env; 2] {
@@ -58,31 +47,43 @@ pub fn build_env() -> [Env; 2] {
     ]
 }
 
-/// Every deploy step with its gate, in order. A step that continues on error
-/// still leaves `success()` true, so later steps check the steps they need.
-pub fn steps() -> (Step<Use>, Vec<Step<Run>>) {
-    let gate = |after_outcome: Expr<Str>| wanted().and(after_outcome.eq("success"));
-    let credentials = configure_aws_credentials()
-        .id(CREDENTIALS.id())
-        .if_condition(wanted())
-        .continue_on_error(true);
+/// The head check, then every deploy step, in order, each run only while the
+/// run's commit is the PR's head.
+pub fn steps() -> (Step<Run>, Step<Use>, Vec<Step<Run>>) {
+    let current = || HEAD.outputs.current.read().is_set();
+    let credentials = configure_aws_credentials().if_condition(current());
     let rest = vec![
-        (get_or_create_preview_id(), gate(CREDENTIALS.outcome())),
-        (
-            validate_bucket_name().id(BUCKET_CHECK.id()),
-            gate(PREVIEW_ID.outcome()),
-        ),
-        (deploy_to_s3().id(DEPLOY.id()), gate(BUCKET_CHECK.outcome())),
-        (comment_on_pr(), gate(DEPLOY.outcome())),
+        get_or_create_preview_id(),
+        validate_bucket_name(),
+        deploy_to_s3(),
+        comment_on_pr(),
     ]
     .into_iter()
-    .map(|(step, condition)| {
+    .map(|step| {
         step.add_env(("PREVIEW_BUCKET", PREVIEW_BUCKET))
-            .if_condition(condition)
-            .continue_on_error(true)
+            .if_condition(current())
     })
     .collect();
-    (credentials, rest)
+    (check_head(), credentials, rest)
+}
+
+/// Whether the PR still has the run's commit: a newer push has its own run,
+/// which deploys it.
+fn check_head() -> Step<Run> {
+    Step::new("Check the PR still has this commit")
+        .run(indoc::indoc! {r#"
+            head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
+            if [[ "$head" == "$HEAD_SHA" ]]; then
+              echo "current=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::notice::The PR moved on to ${head:0:10}, whose own run deploys it; not deploying ${HEAD_SHA:0:10}"
+              echo "current=false" >> "$GITHUB_OUTPUT"
+            fi
+        "#})
+        .id(HEAD.id())
+        .add_env(("GH_TOKEN", github().token()))
+        .add_env(pr_number_env())
+        .add_env(("HEAD_SHA", github().event::<Str>("pull_request.head.sha")))
 }
 
 fn configure_aws_credentials() -> Step<Use> {

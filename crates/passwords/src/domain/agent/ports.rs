@@ -23,8 +23,9 @@ pub trait AgentDirectory: Send + Sync {
 #[async_trait::async_trait]
 pub trait AgentAvailability: Send + Sync {
     /// The user's own snapshot enables both the Passwords and agent-vault keys.
-    /// Evaluated for the agent on agent routes and for the reviewer on human
-    /// review routes; never inherited from another account.
+    /// Evaluated for the agent's responsible human on agent routes (targeting
+    /// never matches an agent's account) and for the reviewer on human review
+    /// routes.
     async fn agent_vault_enabled(&self, user: &MacroUserIdStr<'_>) -> bool;
     /// Provider configuration is present. Never performs provider I/O.
     fn provider_configured(&self) -> bool;

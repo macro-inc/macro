@@ -21,6 +21,8 @@ use team_agents::domain::{
     ports::AgentMailboxes,
 };
 
+use crate::outbound::internal_cleanup::InternalCleanup;
+
 #[cfg(test)]
 mod test;
 
@@ -28,9 +30,10 @@ mod test;
 /// before it answers.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Deletes agent mailboxes through email_service.
+/// Deletes and reads agent mailboxes through email_service.
 #[derive(Clone)]
 pub struct EmailServiceAgentMailboxes {
+    cleanup: InternalCleanup,
     client: reqwest::Client,
     base_url: String,
     internal_key: String,
@@ -41,6 +44,13 @@ impl EmailServiceAgentMailboxes {
     /// fleet-wide internal key.
     pub fn new(base_url: &EmailServiceUrl, internal_key: String) -> Result<Self, Report> {
         Ok(Self {
+            cleanup: InternalCleanup::new(
+                "email_service",
+                base_url.as_str(),
+                "agent-mailboxes",
+                internal_key.clone(),
+                REQUEST_TIMEOUT,
+            )?,
             client: reqwest::Client::builder()
                 .timeout(REQUEST_TIMEOUT)
                 .redirect(reqwest::redirect::Policy::none())
@@ -54,33 +64,7 @@ impl EmailServiceAgentMailboxes {
     /// without one is success.
     #[tracing::instrument(name = "agent_mailbox.release_request", skip_all, err)]
     pub async fn release(&self, agent: &MacroUserIdStr<'_>) -> Result<(), Report> {
-        let url = format!(
-            "{}/internal/agent-mailboxes/user/{}",
-            self.base_url,
-            urlencoding::encode(agent.as_ref())
-        );
-        let mut trace_headers = reqwest::header::HeaderMap::new();
-        macro_tower_layers::inject_trace_headers(&mut trace_headers);
-        let response = self
-            .client
-            .delete(url)
-            .headers(trace_headers)
-            .header(INTERNAL_API_KEY_HEADER, &self.internal_key)
-            .send()
-            .await
-            // The URL carries the agent's user id, an email: keep it out of
-            // the error, which is logged.
-            .map_err(reqwest::Error::without_url)
-            .context("email_service unreachable")?;
-
-        let status = response.status();
-        if status != reqwest::StatusCode::NO_CONTENT {
-            return Err(
-                rootcause::report!("email_service did not delete the agent mailbox")
-                    .attach(format!("status: {status}")),
-            );
-        }
-        Ok(())
+        self.cleanup.delete(agent).await
     }
 }
 

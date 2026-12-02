@@ -6,7 +6,7 @@ use std::sync::Arc;
 use ai_usage::UsageRecorder;
 use ai_usage::financial::RunId;
 use bytes::Bytes;
-use tracing::Span;
+use tracing::{Instrument, Span};
 
 use super::metering::UsageMeter;
 use super::models::BrainModel;
@@ -47,7 +47,7 @@ pub struct BrainAnswer {
 
 /// The gateway for one provider.
 pub struct BrainGateway<Wire, Callers, Notices: ScreenNotices> {
-    wire: Wire,
+    wire: Arc<Wire>,
     callers: Callers,
     notices: Arc<Notices>,
     recorder: Arc<dyn UsageRecorder>,
@@ -70,7 +70,7 @@ where
         tasks: tokio_util::task::TaskTracker,
     ) -> Self {
         Self {
-            wire,
+            wire: Arc::new(wire),
             callers,
             notices,
             recorder,
@@ -123,7 +123,7 @@ where
         let run = invocation
             .and_then(|id| RunId::try_from(id).ok())
             .unwrap_or_default();
-        let mut meter = UsageMeter::begin(
+        let meter = UsageMeter::begin(
             self.recorder.clone(),
             &caller,
             checked.model,
@@ -133,81 +133,41 @@ where
         )
         .await;
 
-        let answer = self
-            .wire
-            .forward(ProviderCall {
-                model: checked.model,
-                operation: checked.operation,
-                body,
-            })
-            .await;
-        let answer = match answer {
-            Ok(answer) => answer,
-            Err(error) => {
-                tracing::warn!(error = ?error, "a brain call could not reach its provider");
-                meter.usage().broke();
-                if let Some(carried) = carried {
-                    carried.settle(false).await;
-                }
-                return Err(Rejection::UPSTREAM_UNREACHABLE);
-            }
-        };
-        meter.answered(answer.request_id.as_deref());
-
-        let success = (200..300).contains(&answer.status);
-        // A refused request took no notices.
-        if !success && checked.model.keeps_thoughts_private() {
-            if let Some(carried) = carried {
-                carried.settle(false).await;
-            }
-            // Read for the journal, then dropped: its words stay here.
-            let _ =
-                stream::buffered::<Notices>(answer.body, meter, None, &self.tasks, span.clone())
-                    .await;
-            let retry_after = answer
-                .retry_after
-                .as_deref()
-                .and_then(|seconds| seconds.trim().parse().ok())
-                .map(std::time::Duration::from_secs);
-            return Err(Rejection::provider_refused(answer.status, retry_after));
-        }
-        let carried = match carried {
-            Some(carried) if !success => {
-                carried.settle(false).await;
-                None
-            }
-            carried => carried,
-        };
-
-        let event_stream = answer
-            .content_type
-            .as_deref()
-            .is_some_and(|value| value.starts_with("text/event-stream"));
-        // Recorded once the answer can be passed on: a whole answer that
-        // breaks is the inbound adapter's 503 instead.
-        let body = if event_stream {
-            record_answer(span, answer.status);
-            stream::streamed(
-                answer.body,
-                meter,
-                carried,
-                &self.tasks,
-                span.clone(),
-                success,
-            )
-        } else {
-            let body =
-                stream::buffered(answer.body, meter, carried, &self.tasks, span.clone()).await?;
-            record_answer(span, answer.status);
-            body
-        };
-        Ok(BrainAnswer {
-            status: answer.status,
-            content_type: answer.content_type,
-            request_id: answer.request_id,
-            retry_after: answer.retry_after,
+        let call = ProviderCall {
+            model: checked.model,
+            operation: checked.operation,
             body,
-        })
+        };
+        // The provider's answer is read on a task of `tasks`, so a caller
+        // that hangs up before it came still has its usage metered.
+        let (answered, reply) = tokio::sync::oneshot::channel();
+        let wire = self.wire.clone();
+        let tasks = self.tasks.clone();
+        let answer_span = span.clone();
+        self.tasks.spawn(
+            async move {
+                let mut answered = answered;
+                let work = answer(wire, call, meter, carried, tasks, answer_span.clone());
+                tokio::pin!(work);
+                let answer = tokio::select! {
+                    answer = &mut work => answer,
+                    () = answered.closed() => {
+                        answer_span.record("brain.caller", "hung_up");
+                        if tokio::time::timeout(stream::DRAIN_TIMEOUT, work).await.is_err() {
+                            tracing::warn!(
+                                "a brain answer outlived its drain after the caller hung up"
+                            );
+                        }
+                        return;
+                    }
+                };
+                // A caller gone by now drops the answer; a stream's pump
+                // then drains it.
+                let _ = answered.send(answer);
+            }
+            .instrument(span.clone()),
+        );
+        reply.await.unwrap_or(Err(Rejection::UPSTREAM_UNREACHABLE))
     }
 
     /// Claim the agent's notices and put them in the request. A failed read
@@ -244,6 +204,76 @@ where
         span.record("brain.notices", frames.len());
         Some(carried)
     }
+}
+
+/// Forward `call` and pass its answer on, metered by `meter`, with the
+/// notices it `carried`.
+async fn answer<Wire: ProviderWire, Notices: ScreenNotices>(
+    wire: Arc<Wire>,
+    call: ProviderCall,
+    mut meter: UsageMeter,
+    carried: Option<Carried<Notices>>,
+    tasks: tokio_util::task::TaskTracker,
+    span: Span,
+) -> Result<BrainAnswer, Rejection> {
+    let private = call.model.keeps_thoughts_private();
+    let answer = match wire.forward(call).await {
+        Ok(answer) => answer,
+        Err(error) => {
+            tracing::warn!(error = ?error, "a brain call could not reach its provider");
+            meter.usage().broke();
+            if let Some(carried) = carried {
+                carried.settle(false).await;
+            }
+            return Err(Rejection::UPSTREAM_UNREACHABLE);
+        }
+    };
+    meter.answered(answer.request_id.as_deref());
+
+    let success = (200..300).contains(&answer.status);
+    // A refused request took no notices.
+    if !success && private {
+        if let Some(carried) = carried {
+            carried.settle(false).await;
+        }
+        // Read for the journal, then dropped: its words stay here.
+        let _ = stream::buffered::<Notices>(answer.body, meter, None, &tasks, span.clone()).await;
+        let retry_after = answer
+            .retry_after
+            .as_deref()
+            .and_then(|seconds| seconds.trim().parse().ok())
+            .map(std::time::Duration::from_secs);
+        return Err(Rejection::provider_refused(answer.status, retry_after));
+    }
+    let carried = match carried {
+        Some(carried) if !success => {
+            carried.settle(false).await;
+            None
+        }
+        carried => carried,
+    };
+
+    let event_stream = answer
+        .content_type
+        .as_deref()
+        .is_some_and(|value| value.starts_with("text/event-stream"));
+    // Recorded once the answer can be passed on: a whole answer that
+    // breaks is the inbound adapter's 503 instead.
+    let body = if event_stream {
+        record_answer(&span, answer.status);
+        stream::streamed(answer.body, meter, carried, &tasks, span, success)
+    } else {
+        let body = stream::buffered(answer.body, meter, carried, &tasks, span.clone()).await?;
+        record_answer(&span, answer.status);
+        body
+    };
+    Ok(BrainAnswer {
+        status: answer.status,
+        content_type: answer.content_type,
+        request_id: answer.request_id,
+        retry_after: answer.retry_after,
+        body,
+    })
 }
 
 /// The provider's status and what it means for the call, on its span.

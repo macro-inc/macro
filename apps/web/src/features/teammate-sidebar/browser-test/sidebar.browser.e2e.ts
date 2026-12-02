@@ -129,14 +129,14 @@ test('Access approves a waiting request and lists channels', async ({
   expect(errors).toEqual([]);
 });
 
-test('Costs shows the month to date per day, computer n/a', async ({
-  page,
-}) => {
+test('Costs shows the month to date per day', async ({ page }) => {
   const { errors, sidebar } = await open(page, 'pane=costs');
   await expect(sidebar.locator('[data-teammate-costs-total]')).toContainText(
     '$'
   );
-  await expect(sidebar.getByText('n/a')).toBeVisible();
+  await expect(
+    sidebar.getByRole('list', { name: 'Per day' }).getByRole('listitem').first()
+  ).toBeVisible();
   await shot(page, 'costs');
   expect(errors).toEqual([]);
 });

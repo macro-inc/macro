@@ -69,6 +69,7 @@ const OPENAI_REFUSED_FIELDS: &[&str] = &["previous_response_id", "conversation",
 const OPENAI_FUNCTION_TOOL: &str = "function";
 /// An input item OpenAI resolves from a stored response.
 const OPENAI_ITEM_REFERENCE: &str = "item_reference";
+const ITEM_REFERENCE_REFUSAL: &str = "item references are not available; send each item whole";
 /// A reasoning input item, resolved by id unless it carries its content.
 const OPENAI_REASONING_ITEM: &str = "reasoning";
 /// A file uploaded to Macro's OpenAI account.
@@ -149,18 +150,8 @@ fn openai_responses(
     if let Some(Value::Array(items)) = body.get("input") {
         openai_input(items)?;
     }
-    if let Some(tools) = body.get("tools").filter(|tools| set(tools)) {
-        let tools = tools
-            .as_array()
-            .ok_or(Rejection::invalid("`tools` must be an array"))?;
-        if tools
-            .iter()
-            .any(|tool| tool.get("type").and_then(Value::as_str) != Some(OPENAI_FUNCTION_TOOL))
-        {
-            return Err(Rejection::invalid(
-                "only `function` tools are available; hosted tools are not",
-            ));
-        }
+    if let Some(tools) = body.get("tools") {
+        openai_function_tools(tools)?;
     }
     match body.get("service_tier") {
         None | Some(Value::Null) => {}
@@ -186,6 +177,26 @@ fn openai_responses(
         body,
         streaming,
     })
+}
+
+/// Refuse a `tools` list that declares anything but the brain's own
+/// functions, wherever it is declared.
+fn openai_function_tools(tools: &Value) -> Result<(), Rejection> {
+    if !set(tools) {
+        return Ok(());
+    }
+    let tools = tools
+        .as_array()
+        .ok_or(Rejection::invalid("`tools` must be an array"))?;
+    if tools
+        .iter()
+        .any(|tool| tool.get("type").and_then(Value::as_str) != Some(OPENAI_FUNCTION_TOOL))
+    {
+        return Err(Rejection::invalid(
+            "only `function` tools are available; hosted tools are not",
+        ));
+    }
+    Ok(())
 }
 
 fn gemini(
@@ -313,17 +324,21 @@ fn gemini_parts(contents: &[Value]) -> Result<(), Rejection> {
 }
 
 /// Refuse input items OpenAI would resolve from state stored on Macro's
-/// account rather than from the request: a reference to a stored item, a
-/// reasoning item without its encrypted content (OpenAI looks it up by id),
-/// and any uploaded file (`file_id`), anywhere in the input.
+/// account rather than from the request: a reference to a stored item
+/// (named, or an untyped item that is not a message), a reasoning item
+/// without its encrypted content (OpenAI looks it up by id), and any
+/// uploaded file (`file_id`), anywhere in the input. Tools an input item
+/// adds are held to the same rule as the request's own.
 fn openai_input(items: &[Value]) -> Result<(), Rejection> {
     for item in items {
+        if let Some(tools) = item.get("tools") {
+            openai_function_tools(tools)?;
+        }
+        let untyped_reference = item.get("type").is_none_or(Value::is_null)
+            && item.get("role").is_none_or(Value::is_null);
         match item.get("type").and_then(Value::as_str) {
-            Some(OPENAI_ITEM_REFERENCE) => {
-                return Err(Rejection::invalid(
-                    "item references are not available; send each item whole",
-                ));
-            }
+            Some(OPENAI_ITEM_REFERENCE) => return Err(Rejection::invalid(ITEM_REFERENCE_REFUSAL)),
+            _ if untyped_reference => return Err(Rejection::invalid(ITEM_REFERENCE_REFUSAL)),
             Some(OPENAI_REASONING_ITEM)
                 if item
                     .get("encrypted_content")

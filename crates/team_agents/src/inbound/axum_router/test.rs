@@ -31,6 +31,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use tower::ServiceExt;
 
 const USER_ID: &str = "macro|admin@example.com";
+const INTERNAL_KEY: &str = "internal-key";
 const TEAM_ID: uuid::Uuid = uuid::Uuid::from_u128(42);
 
 /// Counts every call and answers it with `NotFound`, so a request the route
@@ -62,6 +63,13 @@ impl TeamAgentService for Reached {
     async fn delete(
         &self,
         _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<(), TeamAgentError> {
+        self.reached()
+    }
+    async fn finish_removal(
+        &self,
+        _: uuid::Uuid,
         _: &MacroUserIdStr<'_>,
     ) -> Result<(), TeamAgentError> {
         self.reached()
@@ -136,9 +144,12 @@ impl MacroAuthorizationService for FakeAuthorization {
 
     async fn authorize_internal(
         &self,
-        _: &str,
+        key: &str,
         _: InternalIdentityClaims,
     ) -> Result<Option<UserContext>, Report<MacroAuthorizationError>> {
+        if key == INTERNAL_KEY {
+            return Ok(None);
+        }
         Err(Report::new(MacroAuthorizationError::InvalidCredentials))
     }
 }
@@ -501,4 +512,47 @@ async fn a_malformed_month_is_a_bad_request_before_the_service() {
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     assert_eq!(service.0.load(Ordering::SeqCst), 0);
+}
+
+/// Finishing a removal is for operators only: a team owner's own credential
+/// never reaches the service, the internal key does.
+#[tokio::test]
+async fn only_an_internal_caller_finishes_a_removal() {
+    let service = Arc::new(Reached::default());
+    let internal = agent_enrollment_router(AgentEnrollmentRouterState {
+        service: service.clone(),
+        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+    });
+    let path = format!(
+        "/team_agent_removal/{TEAM_ID}/{}",
+        "macro|ada-1@agents.macro.invalid"
+            .replace('|', "%7C")
+            .replace('@', "%40")
+    );
+
+    let as_owner = internal
+        .clone()
+        .oneshot(
+            Request::delete(&path)
+                .header(header::AUTHORIZATION, "Bearer valid")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(as_owner.status().is_client_error());
+    assert_eq!(service.0.load(Ordering::SeqCst), 0);
+
+    let as_internal = internal
+        .oneshot(
+            Request::delete(&path)
+                .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    // Reached answers every call with not found.
+    assert_eq!(as_internal.status(), StatusCode::NOT_FOUND);
+    assert_eq!(service.0.load(Ordering::SeqCst), 1);
 }
