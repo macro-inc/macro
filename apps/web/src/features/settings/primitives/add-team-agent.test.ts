@@ -129,3 +129,32 @@ it('finishes Add even when the agent id cannot be hashed', async () => {
   expect(mocks.attributes.get('add.outcome')).toBe('online');
   expect(mocks.attributes.has('agent.user_id')).toBe(false);
 });
+
+it('reads an agent taken back during the first wait as a declined card, with a new purchase key', async () => {
+  mocks.mutateAsync.mockResolvedValue(AGENT);
+  // The invite answered before the charge; the card was refused, so the
+  // computer was released and the agent taken back.
+  mocks.fetchTeamAgents.mockResolvedValue({ agents: [] });
+  const onAdded = vi.fn();
+
+  const { state, keyBefore, keyAfter } = await createRoot(async (dispose) => {
+    const hook = useAddTeamAgent({ teamId: () => 'team-1', onAdded });
+    const keyBefore = hook.purchaseKey();
+    await hook.add(
+      { name: 'Sam Rivera', purchaseKey: keyBefore, size: 'standard' },
+      'standard'
+    );
+    const result = {
+      state: hook.state(),
+      keyBefore,
+      keyAfter: hook.purchaseKey(),
+    };
+    dispose();
+    return result;
+  });
+
+  expect(onAdded).not.toHaveBeenCalled();
+  expect(state).toEqual({ kind: 'declined' });
+  expect(keyAfter).not.toBe(keyBefore);
+  expect(mocks.attributes.get('add.outcome')).toBe('gone');
+});

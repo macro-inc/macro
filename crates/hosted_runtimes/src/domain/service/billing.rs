@@ -573,6 +573,11 @@ impl<
             .await
             .map_err(internal)?;
         let count = effects.len();
+        // A full batch may have left due effects, a just-queued charge among
+        // them, behind it: run the next pass at once rather than at the tick.
+        if count >= BILLING_BATCH as usize {
+            self.billing_wake.notify_one();
+        }
         for pending in effects {
             let effect_id = pending.id;
             // One effect's storage failure never stops the batch or the

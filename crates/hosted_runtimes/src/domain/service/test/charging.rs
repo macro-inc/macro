@@ -1,7 +1,8 @@
 //! A charged purchase answers once its charge has an outcome, with the
 //! computer already provisioning: 200 when charged, 402 when refused (the
 //! computer released and never listed), 202 when unknown, which the
-//! billing worker settles.
+//! billing worker settles. An agent teammate's purchase answers 202 at
+//! once and leaves the charge to the billing worker.
 
 use super::*;
 use crate::domain::lifecycle::{Charger, Event, Failure, LandedCharge, Rejected, SetupOutcome};
@@ -315,9 +316,68 @@ async fn a_second_failed_first_start_while_charging_refunds_a_landed_charge() {
     );
 }
 
+fn agent() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from("macro|agent@example.com".to_owned()).unwrap()
+}
+
+/// An agent teammate's invite answers without waiting on the subscription
+/// update: the computer provisions, its charge queued for the billing
+/// worker, which is woken at once.
 #[tokio::test]
-async fn an_agent_purchase_refused_by_the_card_answers_payment_failed() {
+async fn an_agent_purchase_answers_before_its_charge() {
     let (service, _clock) = moving_service(
+        FakeRepo {
+            sold_units: 9,
+            ..FakeRepo::default()
+        },
+        FakeBilling::default(),
+    );
+    let service = service.with_rollout(super::rollout::enabled_rollout());
+    let wake = service.billing_wake();
+
+    let purchase = service
+        .purchase_for_agent(standard_purchase("invite-1"), agent())
+        .await
+        .unwrap();
+
+    let Purchase::Confirming(computer_id) = purchase else {
+        panic!("expected a confirming purchase, got {purchase:?}");
+    };
+    assert_eq!(billing_of(&service, computer_id), charging(Charger::Worker));
+    assert!(service.billing.adds.lock().unwrap().is_empty());
+    assert!(
+        effects_of(&service.repo, computer_id).contains(&Effect::Charge),
+        "{:?}",
+        effects_of(&service.repo, computer_id)
+    );
+    tokio::time::timeout(std::time::Duration::ZERO, wake.notified())
+        .await
+        .expect("the billing worker is woken");
+
+    service.run_billing_effects().await.unwrap();
+
+    assert!(matches!(
+        billing_of(&service, computer_id),
+        BillingState::Active { .. }
+    ));
+    assert_eq!(
+        service
+            .billing
+            .adds
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|add| add.key.clone())
+            .collect::<Vec<_>>(),
+        vec![format!("computer-add:{computer_id}")]
+    );
+}
+
+/// The invite has answered by the time the card refuses, so the refusal
+/// releases the computer, takes the agent back and tells the buyer.
+#[tokio::test]
+async fn an_agent_purchase_refused_by_the_card_takes_the_agent_back() {
+    let (service, clock) = moving_service(
         FakeRepo {
             sold_units: 9,
             ..FakeRepo::default()
@@ -327,51 +387,37 @@ async fn an_agent_purchase_refused_by_the_card_answers_payment_failed() {
             ..FakeBilling::default()
         },
     );
-
     let service = service.with_rollout(super::rollout::enabled_rollout());
-    let result = service
-        .purchase_for_agent(
-            standard_purchase("invite-1"),
-            MacroUserIdStr::try_from("macro|agent@example.com".to_owned()).unwrap(),
-        )
-        .await;
 
+    let computer_id = service
+        .purchase_for_agent(standard_purchase("invite-1"), agent())
+        .await
+        .unwrap()
+        .computer_id();
+    service.run_billing_effects().await.unwrap();
+
+    let declined = service.repo.computers.lock().unwrap()[&computer_id]
+        .state
+        .clone();
+    assert!(declined.declined());
+    assert!(!declined.awaiting_agent);
+    let effects = effects_of(&service.repo, computer_id);
     assert!(
-        matches!(
-            result,
-            Err(ComputerError::Billing(BillingError::PaymentFailed))
-        ),
-        "{result:?}"
-    );
-    let computers = service.repo.computers.lock().unwrap();
-    let [declined] = computers.values().collect::<Vec<_>>()[..] else {
-        panic!("expected one released computer");
-    };
-    assert!(declined.state.declined());
-    assert!(!declined.state.awaiting_agent);
-    drop(computers);
-    // Its caller undoes the invite on the 402; the lifecycle also queues the
-    // take-back (the agent may hold its credentials if macrod had connected)
-    // in case that request dies. Nothing more is handed out.
-    let effects = effects_of(&service.repo, declined_id(&service));
-    assert!(effects.contains(&Effect::UndoAgentInvite), "{effects:?}");
-    assert!(
-        !effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::DeliverAgent)),
+        effects.ends_with(&[
+            Effect::Destroy { host: HOST },
+            Effect::RevokeHarness,
+            Effect::UndoAgentInvite,
+            Effect::NotifySetup {
+                outcome: SetupOutcome::Failed {
+                    failure: Failure::Payment,
+                    failed_at: clock.now(),
+                },
+            },
+        ]),
         "{effects:?}"
     );
-}
-
-fn declined_id(service: &Service) -> ComputerId {
-    *service
-        .repo
-        .computers
-        .lock()
-        .unwrap()
-        .keys()
-        .next()
-        .unwrap()
+    assert!(service.billing.charges().is_empty());
+    assert!(service.list(TEAM).await.unwrap().is_empty());
 }
 
 /// A purchase right after a release on the same subscription: the release's

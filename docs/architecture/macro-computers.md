@@ -280,13 +280,20 @@ attempt, so a busy database never fails a computer or abandons a removal.
   applies `ChargeSucceeded{item}` (`Active`) → `Ready` (200). A definite
   refusal applies `ChargeFailed{seen: ByBuyer}`: released (Destroy +
   RevokeHarness, `EndsAt{now}`, `Failure::Payment`, units freed), no setup
-  notice, and the typed error (402 for a decline) whose caller undoes what it
-  set up (team_agents' invite). An unknown outcome applies `ChargeUnsettled`
+  notice, and the typed error (402 for a decline). An unknown outcome applies `ChargeUnsettled`
   (`charger: Worker`, `Effect::Charge`) → `Confirming` (202); the billing
   worker replays the same key and settles it for good on its last attempt
   (`settle_computer_add`), and a refusal found then is `ChargeFailed{seen:
   Later}`, which notifies `Failed{Payment}` and queues `UndoAgentInvite`. The
-  takeover timer does the same for a request that died part way. While
+  takeover timer does the same for a request that died part way. An agent
+  teammate's purchase (`purchase_for_agent`) does not wait on Stripe: it
+  converts with `charger: Worker`, which queues `Effect::Charge` in the same
+  transaction, wakes the billing worker (`ComputerService::billing_wake`,
+  beside its 10 s tick) and answers `Confirming` (the invite answers in a few
+  hundred milliseconds instead of after the ~2.5 s invoice). The worker's
+  charge (span `computer.billing.charge`) is never abandoned; a refusal is
+  `ChargeFailed{seen: Later}`, so the computer is released, the agent taken
+  back and the inviter shown the `Failed{Payment}` setup notice. While
   charging, cancel/undo/restore are `Rejected::PaymentPending` (409), an
   agent's credentials do not wait (`DeliverAgent` comes on macrod's connect,
   so the agent starts while Stripe invoices, and may report online and greet

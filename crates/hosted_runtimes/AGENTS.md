@@ -207,6 +207,10 @@ read it before changing behaviour.
   `Rejected::PaymentPending`, releases queue `Effect::SettleCharge`, and
   `TimerKind::ChargeUnsettled` (`CHARGE_TAKEOVER`) hands a charge the request
   never answered to the billing worker (`Effect::Charge`, never abandoned).
+  An agent teammate's purchase skips the request's charge: it converts with
+  `Charger::Worker` (`provision` queues `Effect::Charge`), wakes the billing
+  worker through `ComputerService::billing_wake`, and answers `Confirming`;
+  a refusal then is `DeclineSeen::Later`.
   A billing effect turned away by `BillingError::ChangeInFlight` (another
   change to the subscription still settling, e.g. a release's item removal)
   is deferred `CHANGE_IN_FLIGHT_RETRY` (`ComputerRepo::defer_effect`), not
