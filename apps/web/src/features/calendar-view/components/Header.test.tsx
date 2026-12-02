@@ -346,7 +346,6 @@ describe('calendar headers', () => {
     vi.stubGlobal('scrollTo', vi.fn());
     state.date = new Date(2025, 10, 30);
     state.showWeekends = false;
-    document.documentElement.setAttribute('data-touch-device', 'false');
     render(() => <Header presentation="workspace" />);
     expect(screen.getByRole('heading', { name: 'December 2025' })).toBeTruthy();
 
@@ -358,6 +357,16 @@ describe('calendar headers', () => {
         .getByRole('button', { name: 'Choose month' })
         .getAttribute('data-month')
     ).toBe(new Date(2025, 11, 1).toDateString());
+  });
+
+  it('lands a chosen month whose 1st is a hidden Saturday on a week that shows it', async () => {
+    vi.stubGlobal('scrollTo', vi.fn());
+    state.date = new Date(2026, 6, 1);
+    state.showWeekends = false;
+    render(() => <Header presentation="workspace" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose month' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'August 2026' }));
+    expect(state.navigateToDate).toHaveBeenCalledWith(new Date(2026, 7, 3));
   });
 
   it('renders the touch month island with navigation and search', () => {

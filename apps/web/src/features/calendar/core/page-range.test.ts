@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarPeriodView, CalendarWeekStart } from '../types';
-import { calendarTitleDate } from './page-range';
+import { calendarMonthTarget, calendarTitleDate } from './page-range';
 
 function titleDay(
   date: Date,
@@ -51,5 +51,27 @@ describe('calendar title date', () => {
       sunday.toDateString()
     );
     expect(titleDay(sunday, 'agenda', 0, false)).toBe(sunday.toDateString());
+  });
+});
+
+describe('calendar month target', () => {
+  it('moves a chosen month off a hidden weekend onto a weekday of that month', () => {
+    expect(
+      calendarMonthTarget(new Date(2026, 7, 1), 'timeGridWeek', false)
+    ).toEqual(new Date(2026, 7, 3));
+    expect(
+      calendarMonthTarget(new Date(2026, 1, 28), 'timeGridWeek', false)
+    ).toEqual(new Date(2026, 1, 27));
+  });
+
+  it('keeps the day when it is shown, in Month, and in Agenda', () => {
+    const saturday = new Date(2026, 7, 1);
+    expect(calendarMonthTarget(saturday, 'timeGridWeek', true)).toBe(saturday);
+    expect(calendarMonthTarget(saturday, 'dayGridMonth', false)).toBe(saturday);
+    expect(calendarMonthTarget(saturday, 'agenda', false)).toBe(saturday);
+    const wednesday = new Date(2026, 6, 1);
+    expect(calendarMonthTarget(wednesday, 'timeGridWeek', false)).toEqual(
+      wednesday
+    );
   });
 });

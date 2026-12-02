@@ -10,7 +10,10 @@ import { MonthYearPickerPopover } from '@app/features/calendar/components/month-
 import { PeriodSelector } from '@app/features/calendar/components/PeriodSelector';
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
 import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
-import { calendarTitleDate } from '@app/features/calendar/core/page-range';
+import {
+  calendarMonthTarget,
+  calendarTitleDate,
+} from '@app/features/calendar/core/page-range';
 import { useCalendarHotkeys } from '@app/features/calendar/hooks/use-calendar-hotkeys';
 import { useCalendarSearchUiFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { createLocalToday } from '@app/features/calendar/primitives/create-local-today';
@@ -164,6 +167,14 @@ export function Header(props: {
       interaction.end();
     }
   };
+  const chooseMonth = (date: Date) =>
+    selectDate(
+      calendarMonthTarget(
+        date,
+        navigation.periodView(),
+        calendarView.displaySettings.showWeekends
+      )
+    );
   useCalendarHotkeys({
     scopeId: panel.splitHotkeyScope,
     changeView: navigation.changeView,
@@ -320,7 +331,10 @@ export function Header(props: {
         <TouchHeader>
           <TouchHeaderLeft>
             <HeaderIsland class="min-w-0 shrink px-1">
-              <MonthDrawer month={currentDate()} />
+              <MonthDrawer
+                month={currentDate()}
+                showWeekends={calendarView.displaySettings.showWeekends}
+              />
             </HeaderIsland>
           </TouchHeaderLeft>
 
@@ -395,7 +409,7 @@ export function Header(props: {
                 onOpenChange={(open) =>
                   setMonthPicker({ open, focusGoToDate: false })
                 }
-                onChange={selectDate}
+                onChange={chooseMonth}
                 onGoToDate={selectDate}
                 showGoToDateHotkey
                 triggerSize="md"

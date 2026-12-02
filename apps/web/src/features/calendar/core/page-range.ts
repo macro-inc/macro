@@ -2,6 +2,7 @@ import {
   addDays,
   clamp,
   endOfMonth,
+  isSameMonth,
   isWeekend,
   startOfDay,
   startOfMonth,
@@ -88,6 +89,21 @@ export function calendarTitleDate(
     phone: false,
   });
   return clamp(date, { start, end: addDays(end, -1) });
+}
+
+/** A chosen month's day moved off a hidden weekend onto a weekday of that month, so a time grid lands on a page that shows the month. */
+export function calendarMonthTarget(
+  date: Date,
+  view: CalendarPeriodView,
+  showWeekends: boolean
+) {
+  if (showWeekends || view === 'dayGridMonth' || view === 'agenda') return date;
+  let target = date;
+  while (isWeekend(target)) target = addDays(target, 1);
+  if (isSameMonth(target, date)) return target;
+  target = date;
+  while (isWeekend(target)) target = addDays(target, -1);
+  return target;
 }
 
 export function calendarPageDateInfo(

@@ -150,7 +150,8 @@ including meetings in progress, rather than a separate unanswered-invitation lis
   The phone month island and its wheels name the desktop title's month: the
   month of the date the calendar is on, not a week's first day. With weekends
   hidden, a Day, 3 days or Week page on a weekend takes the nearest day it
-  shows instead.
+  shows instead, and a month chosen on desktop or the wheels lands on a
+  weekday of that month rather than a hidden weekend.
   Week navigation preserves that date's week of the month.
 - The app's Settings shortcut remains available from desktop composer text fields.
 - Pointer and touch focus do not add calendar, composer, or sheet focus rings.
