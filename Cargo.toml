@@ -370,6 +370,7 @@ members = [
   "crates/platform/stream",
   "crates/platform/stream/core",
   "crates/platform/stream/outbound",
+  "crates/platform/test_visibility",
   "crates/platform/upstream_error",
   "crates/platform/user_events",
   "crates/platform/worker_rs_otel",
@@ -1216,6 +1217,7 @@ macro_cache_client = { path = "crates/clients/macro_cache_client", default-featu
 macro_config = { path = "crates/platform/macro_config" }
 macro_config_derive = { path = "crates/platform/macro_config_derive" }
 macro_cors = { path = "crates/platform/macro_cors" }
+test_visibility = { path = "crates/platform/test_visibility" }
 macro_db_client = { path = "crates/macro_db_client", default-features = false }
 macro_db_migrator = { path = "crates/macro_db_migrator" }
 macro_entrypoint = { path = "crates/platform/macro_entrypoint" }
