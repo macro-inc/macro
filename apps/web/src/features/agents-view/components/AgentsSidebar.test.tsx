@@ -15,7 +15,15 @@ import {
   within,
 } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import {
   type ConversationFilters,
   EMPTY_CONVERSATION_FILTERS,
@@ -771,6 +779,8 @@ describe.each(['home', 'sidebar'] as const)('%s agent rows', (surface) => {
 
   it('grows a second line only while there is something to show on it', () => {
     const { view, setEntity } = setup();
+    // The activity store outlives the test; leave no line behind on failure.
+    onTestFinished(() => publishSessionActivity('coding-session', null));
     const row = () =>
       view.container.querySelector('[data-agent-session-row="coding-session"]');
     const twoLines = () => row()?.classList.contains('min-h-12');
