@@ -9,6 +9,7 @@ import {
   clippedHeaderControls,
   expectAccountInitials,
   expectAccountName,
+  expectHomeEmpty,
   expectRows,
   nativeHttpReachable,
   selectTab,
@@ -497,6 +498,9 @@ try {
     'the restored window'
   );
   console.log('PASS: Calendar header fits 440px to 320px windows');
+  // Home loads its (empty) feed online, so it has something to keep offline.
+  await expectHomeEmpty(browser, { offline: false });
+  console.log('PASS: Home shows its empty feed online');
   // The offline checks below select Email's views.
   await browser.$('button[aria-label="Email"]').click();
   await browser
@@ -516,6 +520,15 @@ try {
   );
   // Native storage still works with the API listener gone.
   await assertNativeRecords(browser);
+  if (!matrixMode) {
+    // Home keeps the feed it last showed instead of a load error.
+    await expectHomeEmpty(browser, { offline: true });
+    console.log('PASS: offline Home keeps its last feed');
+    await browser.$('button[aria-label="Email"]').click();
+    await browser
+      .$('[aria-label="Search email"]')
+      .waitForDisplayed({ timeout: 30_000 });
+  }
   if (matrixMode) {
     await browser.setTimeout({ script: 120_000 });
     const preview = await browser.executeAsync(
@@ -631,6 +644,8 @@ try {
     await settings.execute((element) => element.click());
     await expectAccountName(browser, { first: 'Offline', last: 'Fixture' });
     console.log('PASS: offline reload keeps the account name');
+    await expectHomeEmpty(browser, { offline: true });
+    console.log("PASS: offline reload keeps Home's last feed");
   } else {
     console.log(
       'PASS: disconnected API with native cache reads (filter regression not run)'
