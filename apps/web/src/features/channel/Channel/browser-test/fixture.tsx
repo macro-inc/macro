@@ -31,6 +31,11 @@ declare global {
      * loaded around another message than the one the snapshot was taken in).
      */
     reopenChannel: (window?: { first: number; last: number }) => void;
+    /**
+     * Shows the image of a message at the given height, as an image without
+     * stored dimensions that has just loaded.
+     */
+    loadImage: (id: string, height: number) => void;
   }
 }
 
@@ -40,6 +45,9 @@ function Fixture() {
   window.setPaneWidth = setWidth;
   const [open, setOpen] = createSignal(true);
   const [keys, setKeys] = createSignal(allKeys);
+  const [images, setImages] = createSignal<Record<string, number>>({});
+  window.loadImage = (id, height) =>
+    setImages((loaded) => ({ ...loaded, [id]: height }));
   let snapshot: ThreadListScrollSnapshot | undefined;
   let initialPosition: ThreadListInitialPosition = { type: 'latest' };
   window.reopenChannel = (window) => {
@@ -66,6 +74,9 @@ function Fixture() {
             {(item) => (
               <div data-message={item.id} style={{ padding: '8px 0' }}>
                 <strong>{item.id}</strong> {text.get(item.id)}
+                <Show when={images()[item.id]}>
+                  {(height) => <div style={{ height: `${height()}px` }} />}
+                </Show>
               </div>
             )}
           </ThreadList>

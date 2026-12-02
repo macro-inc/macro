@@ -671,13 +671,11 @@ export function ThreadList(props: ThreadListProps) {
     if (measuringRewrap || !instance.itemSizeCache.has(item.key))
       return item.start < offset;
     // The core skips remeasurement corrections while scrolling backward.
-    // WebKit's counter-translation makes these safe: a late-loading image
-    // above the viewport must preserve the reading anchor in either direction.
-    return (
-      item.end <= offset &&
-      (scrollCompensation !== undefined ||
-        instance.scrollDirection !== 'backward')
-    );
+    // Without one, an image loading above the viewport as the reader scrolls
+    // up pushes the messages in view down by its height. Correct in either
+    // direction: Chromium keeps applying wheel and fling deltas after the
+    // write, and WebKit's counter-translation keeps its momentum.
+    return item.end <= offset;
   };
 
   const shortListOffset = () =>

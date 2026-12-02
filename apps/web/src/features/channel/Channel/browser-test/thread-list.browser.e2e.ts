@@ -1,5 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
 
+declare global {
+  interface Window {
+    loadedImage?: string;
+    frameShifts: number[];
+  }
+}
+
 /** The first message whose top is inside the scroller, with that top's offset. */
 const readingAnchor = (page: Page) =>
   page.evaluate(() => {
@@ -143,4 +150,80 @@ test('a pane that narrows at the latest message stays at the latest message', as
   await setPaneWidth(page, '50%');
   expect(await distanceFromBottom(page)).toBeLessThanOrEqual(1);
   await expect(page.locator('[data-message="message-199"]')).toBeInViewport();
+});
+
+/**
+ * Scrolls up through the list as a mouse wheel does, a few pixels a frame,
+ * and on the gesture's tenth scroll event loads the image of a mounted
+ * message well above the viewport. Returns how far the message being read
+ * moved on screen in each frame.
+ */
+const scrollUpWhileImageLoads = async (page: Page, imageHeight: number) => {
+  await page.evaluate((imageHeight) => {
+    const scroller = document.querySelector('[data-channel-scroll]');
+    if (!scroller) throw new Error('No scroller');
+    const topOf = (row: Element) =>
+      row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    let scrolls = 0;
+    scroller.addEventListener('scroll', function load() {
+      scrolls += 1;
+      if (scrolls < 10) return;
+      scroller.removeEventListener('scroll', load);
+      const [above] = [
+        ...document.querySelectorAll<HTMLElement>('[data-message]'),
+      ]
+        .filter((row) => topOf(row) + row.offsetHeight < -100)
+        .sort((a, b) => topOf(b) - topOf(a));
+      if (!above?.dataset.message) throw new Error('No message above');
+      window.loadImage(above.dataset.message, imageHeight);
+      window.loadedImage = above.dataset.message;
+    });
+    const read =
+      [...document.querySelectorAll<HTMLElement>('[data-message]')].find(
+        (row) => topOf(row) >= 0
+      )?.dataset.message ?? '';
+    window.frameShifts = [];
+    let last: number | undefined;
+    const frame = () => {
+      const row = document.querySelector(`[data-message="${read}"]`);
+      if (!row) return;
+      const top = topOf(row);
+      if (last !== undefined) window.frameShifts.push(top - last);
+      last = top;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }, imageHeight);
+  const cdp = await page.context().newCDPSession(page);
+  const box = await page.locator('[data-channel-scroll]').boundingBox();
+  if (!box) throw new Error('No scroller box');
+  await cdp.send('Input.synthesizeScrollGesture', {
+    x: box.x + box.width / 2,
+    y: box.y + box.height / 2,
+    yDistance: 400,
+    speed: 400,
+    gestureSourceType: 'mouse',
+  });
+  await settle(page);
+  return page.evaluate(() => ({
+    loaded: window.loadedImage,
+    shifts: window.frameShifts,
+  }));
+};
+
+test('an image loading above the viewport while scrolling up does not move the message being read', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('[data-message="message-199"]')).toBeVisible();
+
+  const { loaded, shifts } = await scrollUpWhileImageLoads(page, 240);
+
+  expect(loaded).toBeDefined();
+  // The whole gesture moved the message, a few pixels a frame; the image
+  // is 240 tall.
+  expect(shifts.reduce((total, shift) => total + shift, 0)).toBeGreaterThan(
+    300
+  );
+  expect(Math.max(...shifts.map(Math.abs))).toBeLessThan(40);
 });
