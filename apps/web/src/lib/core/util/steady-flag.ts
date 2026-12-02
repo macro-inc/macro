@@ -1,4 +1,10 @@
-import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createSignal,
+  onCleanup,
+  untrack,
+} from 'solid-js';
 
 /** A steadied view of a transient state, for status text that must not flash.
  * It turns on only after `source` has stayed on for `delay`, and once on it
@@ -43,7 +49,7 @@ export function createSteadyFlag(
     }
     schedule(
       () => setSteady(false),
-      opening?.() ? 0 : hold - (Date.now() - shownAt)
+      opening && untrack(opening) ? 0 : hold - (Date.now() - shownAt)
     );
   });
   onCleanup(() => clearTimeout(timer));

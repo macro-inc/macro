@@ -26,7 +26,8 @@ vi.mock('../CommandItem', () => ({
   CommandItem: () => <div role="option" aria-selected="false" />,
 }));
 
-/** How long after a fade starts its first frame runs, as on a busy thread. */
+/** How long after a fade starts its first frame lays the line out, as on a
+ * busy thread. */
 let firstFrameAfter = 0;
 /** How long after a fade starts the main thread sees it start, held at its
  * start until then. Chromium plays it on the compositor from its first frame,
@@ -100,6 +101,22 @@ class FakeAnimation {
   }
 }
 
+/** Reports an observed element's size on the fade's first frame. */
+class FakeResizeObserver {
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  constructor(private readonly callback: ResizeObserverCallback) {}
+  observe() {
+    this.timer = setTimeout(
+      () => this.callback([], this as unknown as ResizeObserver),
+      firstFrameAfter
+    );
+  }
+  unobserve() {}
+  disconnect() {
+    clearTimeout(this.timer);
+  }
+}
+
 const ROW = { type: 'command', id: 'row' } as unknown as CommandMenuItem;
 const LINE = 'Searching…';
 
@@ -126,9 +143,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   firstFrameAfter = 0;
   startSeenAfter = 0;
-  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
-    setTimeout(() => callback(Date.now()), firstFrameAfter)
-  );
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver);
   Element.prototype.animate = function (
     _keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
     options?: number | KeyframeAnimationOptions
@@ -272,6 +287,22 @@ it('waits out the delay again for the next search after the line faded back', as
   expect(lineShown()).toBe(true);
 });
 
+it('waits out the delay again for the next search after a painted line faded back', async () => {
+  firstFrameAfter = 16;
+  const results = renderResults();
+  await vi.advanceTimersByTimeAsync(341);
+  results.setSearching(false);
+  await vi.advanceTimersByTimeAsync(80);
+
+  results.setSearching(true);
+  for (let step = 0; step < 6; step++) {
+    expect(lineShown()).toBe(false);
+    await vi.advanceTimersByTimeAsync(49);
+  }
+  await vi.advanceTimersByTimeAsync(10);
+  expect(lineShown()).toBe(true);
+});
+
 it('holds a line whose fade ran on screen, though the busy thread has not yet seen it start', async () => {
   firstFrameAfter = 16;
   startSeenAfter = 400;
@@ -289,12 +320,33 @@ it('holds a line whose fade ran on screen, though the busy thread has not yet se
   expect(lineShown()).toBe(false);
 });
 
-it('removes the line at once when the answer lands in a hidden tab', async () => {
+it('waits out the delay again for the next search after an answer in a hidden tab', async () => {
   const results = renderResults();
   await vi.advanceTimersByTimeAsync(461);
+  // New rows first, so the line's effect runs before the flag's on the answer.
+  results.setItems([ROW]);
 
-  // Faded in, it would hold on timers a background tab throttles, and could
-  // still be there on return.
+  Object.defineProperty(document, 'hidden', {
+    configurable: true,
+    value: true,
+  });
+  results.setSearching(false);
+  await vi.advanceTimersByTimeAsync(50);
+  Reflect.deleteProperty(document, 'hidden');
+
+  results.setSearching(true);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(lineShown()).toBe(false);
+  await vi.advanceTimersByTimeAsync(300);
+  expect(lineShown()).toBe(true);
+});
+
+it('removes the line at once when the answer lands in a hidden tab', async () => {
+  const results = renderResults();
+  await vi.advanceTimersByTimeAsync(341);
+
+  // Turned around, its fade would wait on frames a hidden tab may never run,
+  // and could still be there on return.
   Object.defineProperty(document, 'hidden', {
     configurable: true,
     value: true,

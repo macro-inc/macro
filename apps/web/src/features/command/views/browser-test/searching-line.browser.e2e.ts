@@ -155,6 +155,45 @@ test('a late first frame never lets the line fade in after the answer', async ({
   expect(errors).toEqual([]);
 });
 
+test('a slow first frame never lets the line fade in after the answer', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+
+  // The line's first frame does 200 ms of work before it paints and the fade
+  // starts, as right after a return to the tab; the answer lands just after
+  // that frame.
+  const shownAt = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const observer = new MutationObserver(() => {
+          if (!document.querySelector('[role="listbox"] p[role="status"]'))
+            return;
+          observer.disconnect();
+          const shownAt = performance.now();
+          requestAnimationFrame(() => {
+            const until = performance.now() + 200;
+            while (performance.now() < until) {
+              // Busy inside the frame.
+            }
+            setTimeout(() => {
+              window.setSearching(false);
+              resolve(shownAt);
+            }, 0);
+          });
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+        window.setSearching(true);
+      })
+  );
+  await expect(page.getByText('Searching…')).toHaveCount(0);
+
+  // Held, it would fade in after the answer and stay half a second.
+  const frames = await page.evaluate(() => window.lineFrames);
+  expect(frames.every((frame) => frame.at - shownAt < 400)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('a line whose fade ran on screen holds, though a busy thread had not seen it start', async ({
   page,
 }) => {

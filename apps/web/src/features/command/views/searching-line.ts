@@ -7,6 +7,7 @@ export const SEARCHING_LINE_FADE_MS = 150;
 const fades = () =>
   typeof Element !== 'undefined' &&
   typeof Element.prototype.animate === 'function' &&
+  typeof ResizeObserver === 'function' &&
   !(
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -38,8 +39,16 @@ export function createSearchingLine(
   const motion = fades();
   const [present, setPresent] = createSignal(false);
   // The direction is kept here: `playbackRate` reads the old rate until the
-  // frame after it changes. `since` is when the fade's first frame ran.
-  let fade: { animation: Animation; out: boolean; since?: number } | undefined;
+  // frame after it changes. `since` is when the frame the fade started on had
+  // laid the line out, `frame` what reports it.
+  let fade:
+    | {
+        animation: Animation;
+        out: boolean;
+        frame: ResizeObserver;
+        since?: number;
+      }
+    | undefined;
   // Whether the line is still fading in, timed from the frame its fade started
   // on. The fade plays on the compositor from that frame, while a busy main
   // thread can report it not started yet, so neither the time `animate()` was
@@ -47,17 +56,18 @@ export function createSearchingLine(
   const fadingIn = () =>
     fade?.since === undefined ||
     Date.now() - fade.since < SEARCHING_LINE_FADE_MS;
-  // With the fade, a search answered while it fades in drops the flag at once,
-  // so the next search waits out the delay again instead of bringing the line
-  // back.
+  // A search answered while the line fades in, or in a hidden tab, drops the
+  // flag at once, as the line goes then too, so the next search waits out the
+  // delay again instead of bringing the line back.
   const steady = createSteadyFlag(
     searching,
     undefined,
     undefined,
-    motion ? fadingIn : undefined
+    () => document.hidden || (motion && fadingIn())
   );
   const remove = () => {
     fade?.animation.cancel();
+    fade?.frame.disconnect();
     fade = undefined;
     setPresent(false);
   };
@@ -105,14 +115,22 @@ export function createSearchingLine(
         easing: 'ease-in',
         fill: 'both',
       });
-      const current: NonNullable<typeof fade> = { animation, out: false };
-      fade = current;
-      // The fade starts on the next frame, which runs this first.
-      requestAnimationFrame(() => {
+      // The fade starts on the next frame, which reports the line's size once
+      // style and layout are done, just before it paints.
+      const frame = new ResizeObserver(() => {
+        frame.disconnect();
         current.since = Date.now();
       });
+      const current: NonNullable<typeof fade> = {
+        animation,
+        out: false,
+        frame,
+      };
+      fade = current;
+      frame.observe(element);
       animation.onfinish = () => {
         if (fade !== current || !current.out) return;
+        frame.disconnect();
         fade = undefined;
         setPresent(false);
       };
