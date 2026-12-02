@@ -321,12 +321,16 @@ test('ArrowDown past the last suggestion in Search for goes on to the results', 
     exact: true,
   });
   await expect(rows.getByRole('option')).toHaveCount(8);
+  // The search already names documents, so no row offers them again.
+  await expect(
+    rows.getByRole('option', { name: 'type:doc', exact: true })
+  ).toHaveCount(0);
 
   for (let press = 0; press < 8; press++) {
     await page.keyboard.press('ArrowDown');
   }
   await expect(rows.getByRole('option', { selected: true })).toHaveText(
-    'type:calendar'
+    'type:markdown'
   );
   await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
 
