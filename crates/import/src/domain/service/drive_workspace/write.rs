@@ -294,8 +294,8 @@ where
 
     /// Settle `row` on copy `id`, publishing it first when `publish` (it is
     /// Pending), in one transaction fenced on this write's attempt
-    /// ([`NotionRunRepo::publish_drive_copy`]); then remove the copies it
-    /// replaced (`superseded`), fenced the same way. `false` when the copy
+    /// ([`NotionRunRepo::publish_drive_copy`]); then resolve the copies it
+    /// replaced (`superseded`: trashed or kept), fenced the same way. `false` when the copy
     /// could not be settled as it stands. A superseded attempt stops the
     /// write and changes nothing.
     async fn publish_copy(
@@ -469,7 +469,7 @@ where
     /// Reserve `copy`'s generation for this write before creating it
     /// ([`NotionRunRepo::reserve_drive_copy`], fenced on the attempt). A
     /// generation reserved before belongs to an earlier attempt, which may
-    /// still create it, so this write takes the next one and removes the
+    /// still create it, so this write takes the next one and resolves the
     /// earlier one once its own copy is published. A generation this write
     /// already reserved (a filing retried in a private twin) is kept, with
     /// the fingerprint of where it is filed now.

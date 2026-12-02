@@ -308,3 +308,90 @@ async fn nothing_changes_when_the_callers_transaction_rolls_back(pool: PgPool) {
             .trashed
     );
 }
+
+/// The owner trashes a stale copy, with a pin and a history entry, while
+/// the import trashes it too: neither deadlocks the other, and the copy is
+/// trashed once, by the owner. The owner's delete runs `soft_delete_document`'s
+/// statements in its order (pins, history, then the document), held open
+/// after the history while the import's trash starts.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("documents_test_data"))
+)]
+async fn the_owner_and_the_import_trashing_one_copy_never_deadlock(pool: PgPool) {
+    let owner = user(&pool, OWNER_ID).await;
+    let copy = pending_file(&pool, &owner, false).await;
+    let key = copy.to_string();
+    sqlx::query!(
+        r#"INSERT INTO "Pin" ("userId", "pinnedItemId", "pinnedItemType", "pinIndex") VALUES ($1, $2, 'document', 0)"#,
+        owner,
+        key,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO "UserHistory" ("userId", "itemId", "itemType") VALUES ($1, $2, 'document')"#,
+        owner,
+        key,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let mut by_owner = begin(&pool).await;
+    sqlx::query!(
+        r#"DELETE FROM "Pin" WHERE "pinnedItemId" = $1 AND "pinnedItemType" = 'document'"#,
+        key,
+    )
+    .execute(&mut *by_owner)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"DELETE FROM "UserHistory" WHERE "itemId" = $1 AND "itemType" = 'document'"#,
+        key,
+    )
+    .execute(&mut *by_owner)
+    .await
+    .unwrap();
+
+    let import = tokio::spawn({
+        let pool = pool.clone();
+        let owner = owner.clone();
+        async move {
+            let mut transaction = pool.begin().await?;
+            let outcome = trash_copy(
+                &mut transaction,
+                copy,
+                &owner,
+                "Launch plan",
+                None,
+                &content_sha(IMPORTED),
+            )
+            .await?;
+            transaction.commit().await?;
+            Ok::<_, ImportCopyError>(outcome)
+        }
+    });
+    let finished = sqlx::query!(
+        r#"UPDATE "Document" SET "deletedAt" = NOW() WHERE id = $1"#,
+        key
+    )
+    .execute(&mut *by_owner)
+    .await;
+    assert!(finished.is_ok(), "the owner's delete: {finished:?}");
+    by_owner.commit().await.unwrap();
+
+    let outcome = import.await.unwrap();
+    assert!(
+        matches!(outcome, Ok(CopyRemoval::Touched)),
+        "the import found it trashed: {outcome:?}"
+    );
+    assert!(
+        test_support::read(&pool, copy)
+            .await
+            .unwrap()
+            .unwrap()
+            .trashed
+    );
+}

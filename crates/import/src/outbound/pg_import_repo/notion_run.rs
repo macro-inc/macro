@@ -1615,7 +1615,7 @@ async fn stale_candidates(
     .await?)
 }
 
-/// Mark a stale copy resolved: removed, or `kept` as the owner's. A
+/// Mark a stale copy resolved: trashed, or `kept` as the owner's. A
 /// generation marker stays (its generation stays taken) with its
 /// fingerprint cleared, plus a `stale_copy_kept` marker when kept; a
 /// carried-over `stale_copy` marker goes, or becomes `stale_copy_kept`.

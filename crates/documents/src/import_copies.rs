@@ -110,10 +110,12 @@ pub fn content_sha(bytes: &[u8]) -> String {
 /// whose [`content_sha`] is `content`. Nothing else of it changes: its
 /// versions, annotations, comments and stored content stay, so the owner
 /// can restore it whole, and the trash's expiry purges it like any trashed
-/// document. Saving a file (`save_document`) adds a version under the
-/// document's row lock, which this takes first, so a save either lands
-/// before the check (and keeps the copy) or waits and saves into the
-/// trashed copy. A Doc is never trashed: its body lives in sync-service,
+/// document. It locks the copy's pins and history entries, then the
+/// document row, the order the owner's own delete writes them in, so the
+/// two never deadlock: whichever goes second finds the copy trashed (and
+/// this leaves it alone). Saving a file (`save_document`) adds a version
+/// under the document's row lock, so a save either lands before the check
+/// (and keeps the copy) or waits and saves into the trashed copy. A Doc is never trashed: its body lives in sync-service,
 /// which can be edited while the row is Pending. A binary may be Ready: the
 /// upload finalizer makes it so. The caller decides the copy is stale.
 #[tracing::instrument(skip(transaction, owner, name, content), fields(document_id = %id), err)]
@@ -126,6 +128,20 @@ pub async fn trash_copy(
     content: &str,
 ) -> Result<CopyRemoval, ImportCopyError> {
     let key = id.to_string();
+    // The owner's own delete changes the pins, then the history, then the
+    // document: lock in that order, so the two never wait on each other.
+    sqlx::query!(
+        r#"SELECT 1 AS "one!" FROM "Pin" WHERE "pinnedItemId" = $1 AND "pinnedItemType" = 'document' FOR UPDATE"#,
+        key,
+    )
+    .fetch_all(&mut **transaction)
+    .await?;
+    sqlx::query!(
+        r#"SELECT 1 AS "one!" FROM "UserHistory" WHERE "itemId" = $1 AND "itemType" = 'document' FOR UPDATE"#,
+        key,
+    )
+    .fetch_all(&mut **transaction)
+    .await?;
     let locked = sqlx::query_scalar!(
         r#"SELECT 1 AS "one!" FROM "Document" WHERE id = $1 FOR UPDATE"#,
         key,
