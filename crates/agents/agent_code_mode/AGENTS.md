@@ -164,6 +164,9 @@ longer delivery state.
   database configuration and `SQLX_OFFLINE` unset.
 - The review toolset test builds every review tool through shared provider schema
   validation.
+- `tests/entity_route_evaluation.rs` measures routing against the real Jev
+  (ignored; needs `TYPESAFE_API_KEY`). It lives in the facade because it needs
+  the outbound Jev client, which the core may not depend on.
 - The SDK catalog and operation labels come from `crates/agents/code_mode_assets`,
   generated from the public SDK at build time; change the SDK or
   `packages/code-mode-sdk`, never a generated file.

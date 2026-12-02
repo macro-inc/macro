@@ -49,5 +49,5 @@ the turn keeps what the other calls ranked.
 - What an entity is for: its `@routing` sentence.
 - Which entities direct hosts and MCP carry inline: `GuideHost` and
   `mcp_guides` in `crates/agents/agent_code_mode/core/src/documentation.rs`.
-- Measure routing with `entity_route_evaluation` (ignored test in
-  `agent_code_mode`; needs `TYPESAFE_API_KEY`).
+- Measure routing with `entity_route_evaluation` (ignored integration test
+  in `crates/agents/agent_code_mode/tests/`; needs `TYPESAFE_API_KEY`).

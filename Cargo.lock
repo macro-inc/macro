@@ -521,10 +521,16 @@ dependencies = [
  "agent_code_mode_core",
  "agent_code_mode_inbound",
  "agent_code_mode_outbound",
+ "async-trait",
+ "cognition_core",
+ "jev_classifier",
+ "macro_user_id",
  "rootcause",
  "specta",
  "specta-serde",
  "specta-typescript",
+ "tokio",
+ "tokio-util",
  "workspace-hack",
 ]
 
@@ -551,8 +557,6 @@ dependencies = [
  "futures",
  "genai_telemetry",
  "import_core",
- "jev_classifier_core",
- "jev_classifier_outbound",
  "lazy-regex",
  "macro_user_id",
  "macro_uuid",
@@ -5254,17 +5258,23 @@ dependencies = [
 name = "brain_gateway"
 version = "0.1.0"
 dependencies = [
+ "brain_gateway_core",
+ "brain_gateway_inbound",
+ "brain_gateway_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "brain_gateway_core"
+version = "0.1.0"
+dependencies = [
  "agent_loop",
- "ai_usage",
- "axum",
- "axum-extra",
+ "ai_usage_core",
  "bytes",
  "chrono",
  "futures",
  "lazy-regex",
- "macro_tower_layers",
  "macro_user_id",
- "reqwest 0.13.4",
  "rootcause",
  "serde_json",
  "strum 0.27.2",
@@ -5272,9 +5282,42 @@ dependencies = [
  "tokio",
  "tokio-stream",
  "tokio-util",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "brain_gateway_inbound"
+version = "0.1.0"
+dependencies = [
+ "ai_usage_core",
+ "axum",
+ "axum-extra",
+ "brain_gateway_core",
+ "brain_gateway_outbound",
+ "futures",
+ "macro_tower_layers",
+ "macro_user_id",
+ "rootcause",
+ "serde_json",
+ "tokio",
+ "tokio-util",
  "tower 0.5.3",
  "tracing",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "brain_gateway_outbound"
+version = "0.1.0"
+dependencies = [
+ "brain_gateway_core",
+ "futures",
+ "reqwest 0.13.4",
+ "rootcause",
+ "thiserror 2.0.18",
  "workspace-hack",
 ]
 

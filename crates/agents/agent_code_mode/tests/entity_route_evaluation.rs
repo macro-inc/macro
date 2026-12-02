@@ -1,18 +1,25 @@
 //! Routes evaluation prompts through the real Jev over every SDK entity's
 //! routing sentence, and reports how often the expected entities load.
 //!
+//! It ranks through `documentation_for_task`, the DescribeCodeTools path,
+//! which asks Jev the same questions as a turn's routing.
+//!
 //! ```text
 //! doppler run --project agent-harness-service --config dev -- \
-//!   cargo test -p agent_code_mode --lib entity_route_evaluation -- --ignored --nocapture
+//!   cargo test -p agent_code_mode --test entity_route_evaluation -- --ignored --nocapture
 //! ```
 
-use super::*;
+use agent_code_mode::domain::{SelectionStatus, documentation_for_task, sdk_documentation};
 use async_trait::async_trait;
 use cognition_core::{
-    DecisionRequest, DecisionResponse, GenerateObjectRequest, GenerateObjectResponse,
+    Cognition, DecisionRequest, DecisionResponse, GenerateObjectRequest, GenerateObjectResponse,
 };
-use jev_classifier_core::{JevProvider as _, YesNoQuestion};
+use jev_classifier::domain::{JevProvider as _, YesNoQuestion};
+use jev_classifier::outbound::{SystemOneJev, TypesafeApiKey};
+use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
+use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
 
 /// Each prompt and the entities it should load.
 const PROMPTS: &[(&str, &[&str])] = &[
@@ -104,7 +111,7 @@ const LOADED: usize = 4;
 /// The real Jev behind the cognition port, counting its calls and the input
 /// tokens they bill.
 struct RealJev {
-    jev: jev_classifier_outbound::SystemOneJev,
+    jev: SystemOneJev,
     calls: std::sync::atomic::AtomicU64,
     input_tokens: std::sync::atomic::AtomicU64,
 }
@@ -158,12 +165,10 @@ impl Cognition for RealJev {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "calls TypeSafe's Jev; needs TYPESAFE_API_KEY"]
 async fn entity_route_evaluation() {
-    let key = jev_classifier_outbound::TypesafeApiKey::new().expect("TYPESAFE_API_KEY is set");
+    let key = TypesafeApiKey::new().expect("TYPESAFE_API_KEY is set");
     let jev = Arc::new(RealJev {
-        jev: jev_classifier_outbound::SystemOneJev::typesafe(
-            key.value().expect("TYPESAFE_API_KEY is set"),
-        )
-        .expect("a valid TypeSafe key"),
+        jev: SystemOneJev::typesafe(key.value().expect("TYPESAFE_API_KEY is set"))
+            .expect("a valid TypeSafe key"),
         calls: std::sync::atomic::AtomicU64::new(0),
         input_tokens: std::sync::atomic::AtomicU64::new(0),
     });
@@ -174,18 +179,9 @@ async fn entity_route_evaluation() {
         (0, 0, 0, 0, 0);
     for (prompt, expected) in PROMPTS {
         for run in 0..RUNS {
-            let ranking = rank_entities(
-                &owner,
-                RoutingRequest {
-                    latest: prompt,
-                    previous: None,
-                },
-                docs,
-                Some(&cognition),
-                Duration::from_secs(5),
-                &CancellationToken::new(),
-            )
-            .await;
+            let ranking =
+                documentation_for_task(&owner, prompt, Some(&cognition), &CancellationToken::new())
+                    .await;
             assert_eq!(ranking.status, SelectionStatus::Selected, "{prompt}");
             let loaded: Vec<&str> = ranking
                 .entities
