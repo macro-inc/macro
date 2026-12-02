@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CHAT_MAX_HEIGHT,
   EMBED_DEFAULT_HEIGHT,
   EMBED_MAX_HEIGHT,
   EMBED_MIN_HEIGHT,
@@ -21,6 +22,12 @@ describe('embed height', () => {
     expect(fitEmbedHeight(0)).toBe(EMBED_MIN_HEIGHT);
     expect(fitEmbedHeight(50_000)).toBe(EMBED_MAX_HEIGHT);
     expect(fitEmbedHeight(Number.POSITIVE_INFINITY)).toBe(EMBED_DEFAULT_HEIGHT);
+  });
+
+  it('bounds a page in a conversation lower, and never above the default', () => {
+    expect(fitEmbedHeight(5000, CHAT_MAX_HEIGHT)).toBe(CHAT_MAX_HEIGHT);
+    expect(fitEmbedHeight(400, CHAT_MAX_HEIGHT)).toBe(400);
+    expect(fitEmbedHeight(undefined, 200)).toBe(200);
   });
 
   it('treats a saved pixel height as resized by hand', () => {
