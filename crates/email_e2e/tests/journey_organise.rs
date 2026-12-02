@@ -357,7 +357,7 @@ async fn outlook_not_junk_returns_to_the_inbox() -> Result<(), Report> {
 /// Spam and Trash for a selection: `setEmailThreadFolderStates` moves two of
 /// three threads into Spam and back out, then into Trash and back out. Each
 /// move answers one acknowledgement per thread, with the thread it changed
-/// as `effect`; the provider files both messages where Macro lists them, and
+/// as `effect`, out of the inbox after a move in and back after a move out; the provider files both messages where Macro lists them, and
 /// the third thread stays in the inbox throughout.
 ///
 /// When it fails, a bulk move to Spam or Trash reaches only some of the
@@ -376,7 +376,7 @@ async fn spam_and_trash_for_several_threads_at_once(provider: Provider) -> Resul
         let data = ada
             .graphql(
                 "mutation($input: SetEmailThreadFolderStatesInput!) { \
-                 setEmailThreadFolderStates(input: $input) { threadId error effect { id } } }",
+                 setEmailThreadFolderStates(input: $input) { threadId error effect { id inboxVisible } } }",
                 &json!({ "input": { "threadIds": [first, second], "field": field, "value": value } }),
             )
             .await?;
@@ -397,6 +397,10 @@ async fn spam_and_trash_for_several_threads_at_once(provider: Provider) -> Resul
             assert_eq!(
                 outcome["effect"]["id"], outcome["threadId"],
                 "the outcome's effect is not the thread it moved: {data}"
+            );
+            assert_eq!(
+                outcome["effect"]["inboxVisible"], !value,
+                "the outcome's effect does not show where the move left the thread: {data}"
             );
         }
         Ok(())

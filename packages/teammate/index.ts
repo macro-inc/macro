@@ -133,7 +133,22 @@ const check = (): Promise<Checker> => {
 const load = loader({
   directory: base.config.scripts,
   script: { file: base.config.scriptType, name: 'Script' },
-  check: async (files) => (await check()).check(files),
+  // The type check of one script: with the checker's build, most of a
+  // script's start, so it is a span of its own.
+  check: (files) =>
+    trace('agent.capability_script.check', async (span) => {
+      const errors = (await check()).check(files);
+      span.set(
+        'agent.script_check.outcome',
+        errors === undefined ? 'passed' : 'type_errors'
+      );
+      if (errors !== undefined)
+        span.set(
+          'agent.script_check.errors',
+          errors.match(/error TS\d+/g)?.length ?? 0
+        );
+      return errors;
+    }),
   id: () => crypto.randomUUID(),
   write: async (path, text) => {
     await Bun.write(path, text);
@@ -304,7 +319,12 @@ export const assistant = (): Promise<Assistant> => {
         load: (path) => import(path),
       }),
       restart,
-      wakeIds
+      wakeIds,
+      // So the Macro computer it runs on is awake for its schedules.
+      async (at) =>
+        (await base.macro()).me.setNextScheduledWake(
+          at === null ? undefined : new Date(at)
+        )
     ))();
   return assembled;
 };

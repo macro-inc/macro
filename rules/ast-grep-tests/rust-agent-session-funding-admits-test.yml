@@ -1,0 +1,19 @@
+id: rust-agent-session-funding-admits
+valid:
+  - |
+    async fn open(funding: &SessionFunding, user: &User) {
+        funding.admit(Some(bot), user, AiFeature::AgentSession).await;
+    }
+  - |
+    async fn choose(admission: &dyn AiAdmissionService, user: &User) {
+        admission.admit(user, AiFeature::AgentModeChoice).await;
+    }
+invalid:
+  - |
+    async fn open(admission: &dyn AiAdmissionService, user: &User) {
+        admission.admit(user, AiFeature::AgentSession).await;
+    }
+  - |
+    async fn run(admission: &dyn AiAdmissionService, user: &User) {
+        self.admission.admit(user, ai_usage::AiFeature::NonBillableAgentSession).await;
+    }

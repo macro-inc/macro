@@ -2171,6 +2171,78 @@ colors, or absent glows. Wait for the tiles to sharpen after zooming. The
 fixture preserves imported text outlines, but
 its substitute fonts do not verify the appearance of newly edited text.
 
+## Videos
+
+Uploaded video files (`mp4`, `mov`, `webm`, `mkv`, and the other types in
+`block-video/core/video.ts`) open in the `video` block
+(`/app/video/<documentId>`) and in Drive's detail pane, as a review player
+rather than the browser's own controls. There is nothing to create: upload a
+file. A type the browser cannot play shows "This video format can’t be played
+here" in place of the player; Download stays in the header.
+
+- **Player** (`video-player`): the frame (`video-frame`) plays and pauses on
+  click. With the player focused: Space plays and pauses, the left and right
+  arrow keys move five seconds, `,` and `.` step one frame back and forward,
+  and `f` goes full screen. The control row (`video-controls`) has the same
+  actions, the clock, playback speed, mute, and on desktop a volume level
+  (`video-volume`; touch devices use their own volume keys).
+- **Timeline** (`video-timeline`): the scrubber, with a mark
+  (`video-timeline-marker`) at every moment that has open comments. Comments
+  too close together to mark apart share one mark, which shows their count.
+  Hovering a mark names the time, the author, and the comment; clicking it
+  pauses on that moment and opens the thread (`data-open="true"`).
+- **Comments panel** (`video-comments-panel`): a card beside the player, laid
+  out like a saved call's recording and transcript, or under the player in a
+  pane narrower than 1108px and on touch. On desktop **Comments** in the
+  header, after Download (`video-comments-header-toggle`), and the comments
+  button in the control row (`video-comments-toggle`, labelled with the open
+  count) hide and show it; touch always shows it. **Open** and **Resolved**
+  switch the list. Each thread
+  (`video-comment`) shows its moment (`video-comment-time`; clicking it goes
+  there and opens the thread) or **Whole video**, a **Region** tag when it is
+  about part of the frame, and Resolve or Reopen (`video-comment-resolve`),
+  above the shared message thread (replies, reactions, edit, delete, copy
+  link). The open thread, and the one playback is at for a few seconds, are
+  highlighted like the transcript's current line.
+- **Commenting.** The discussion composer at the bottom of the panel (the
+  channel composer every Discussion uses) writes at the playhead: the chip
+  above it (`video-draft-moment`) reads **At 0:42** and follows playback. Typing pauses the video so the comment lands on the frame
+  being described. Press the chip to comment on the **Whole video** instead.
+  Post with Enter.
+- **Regions.** On desktop, pause and drag on the frame to mark the part a
+  comment is about; on touch, press **Mark a region** (`video-draft-region`)
+  first, then drag (`video-region-hint` shows until then, with Cancel).
+  Choosing the tool moves focus to the player, where Escape also cancels; once
+  focus is elsewhere, use Cancel. The chip turns into **Region marked**; pressing it removes
+  the region. The region stays on the frame it was drawn on even if playback
+  moves before posting. Regions (`video-region`) show on the frame while
+  playback is at their thread and while the thread is open; clicking one (or
+  Enter on it) opens its thread. Opening a thread from the timeline or the
+  frame shows the comments again if they were hidden.
+- A copied comment link (`?comment_id=`) or a comment notification pauses on
+  the comment's moment and opens its thread, switching to **Resolved** when
+  it is resolved.
+- Viewers without comment access see the comments and the timeline marks but
+  no composer, Resolve, or region drawing.
+
+In the app, a thread at a moment is a document discussion whose root carries a
+`video` thread anchor (`timeMs`, and `region` as fractions of the frame); a
+root with no anchor is a comment on the whole video. Verify a comment was
+saved by reloading: a comment at a moment has its mark back on the timeline,
+and a comment on the whole video is back in the panel under **Whole video**
+(it has no mark).
+
+To verify the player without a backend, use the browser fixture (the real
+player over a bundled clip, with comments kept in memory):
+
+```sh
+cd apps/web
+bunx playwright test --config src/features/block-video/browser-test/playwright.config.ts
+```
+
+See `apps/web/src/features/block-video/browser-test/README.md` for its query
+parameters and `window.videoFixture`.
+
 ## Photoshop editor
 
 Uploaded `.psd` and `.psb` files open in the `psd` block

@@ -217,6 +217,15 @@ split, and an already open project is focused instead of opened again), and the
 caret changes the project. Hovering the name turns its icon into an arrow. People
 who can't edit the task get the name alone, so they can still open the project.
 An empty or unavailable project keeps the plain pill, and composers never split it.
+Every picker that changes a task's Project (the task composer on desktop and
+touch, the pill beneath a task title, the Properties side panel, board cards)
+ends with a create row below the list. With nothing typed it reads **New
+project** and opens the project composer in a dialog (a drawer on phones); the
+dialog stays open until the server creates the project, which then becomes the
+task's project, and a failure keeps the draft with the reason. A typed name no
+listed project has reads **Create project “<name>”**: the project is created at
+once, shared with the team, and selected. The row and bulk **Set project** menus
+list existing projects only.
 Other single-value entity rows in the Properties side panel, such as Parent Task
 or a custom property holding one contact, company, document or project, split
 the same way: click the name to open the item (shift-click for a new split; an
@@ -510,8 +519,10 @@ is timed each of them shows the live count and stops it. The running timer
 shows in the desktop rail (a card with Stop and log, Open task, Discard) and
 above the phone dock (`timer` float region; the name opens the task, the square
 stops it), on every screen, and its count shows beside the task on its row,
-board card and pill. Stopping saves an entry and toasts "Logged 42m on …" with
-Edit; starting on another task stops and saves the first and toasts what it
+board card and pill. Stopping saves an entry rounded to the nearest minute and
+toasts "Logged 42m on …" with Edit; a timer stopped under half a minute saves
+nothing (as a discard does) and toasts "Nothing logged on …: under 30
+seconds", and a switch away from one drops it without a toast; starting on another task stops and saves the first and toasts what it
 saved with Undo (discard the new timer, restart the first from its original
 start, then delete the entry it saved; if that delete fails, the restarted
 timer is discarded so the entry stays the one record). A timer past eight
@@ -524,6 +535,18 @@ the app says nothing (no failure, and no saved-entry toast or Undo, since the
 reply that held them is lost). Other sessions of the same person
 re-read on the gateway's `time_tracking_changed`, and every session re-reads
 when its live connection comes back.
+
+Every surface counts from the timer's stored start, from its first paint: on
+opening the task, after a reload, in a second tab or split, and when a hidden
+tab shows again. The count corrects for the device's clock only with the
+server's time in this page's own replies, timed from halfway through the
+request, never with a copy the cache hands out again later (another tab's
+reply, a re-read after the page was hidden), which would move the count back
+by that copy's age, nor with a reply slower than ten seconds (its request
+waited out a frozen page). Until the server has answered this page's read of
+the running timer, a task's Start is disabled and the phone title menu leaves
+its Start row out, since a cached copy can miss a timer started elsewhere;
+Stop stays available. Before any copy is read, no count shows.
 
 To test the over-limit dialog, start a timer through the API with `startedAt`
 nine hours back (the start accepts any time in the last 24 hours), then stop it

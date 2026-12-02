@@ -29,9 +29,11 @@ operators, the search service's (`type:task`, `status:in_progress`,
 `in:<name>`, `from:me`, an address or a name) and Mail's (`subject:`, `is:unread`,
 `in:inbox`); `OR`, in any case, between two of the same operator joins them,
 and a repeated `type:`, `status:` or `priority:` joins as alternatives
-(`type:task type:doc`). `type:` also takes plurals and the Search view's
-names (`tasks`, `documents`, `mail`) and Drive's file types (`type:pdf`,
-`type:md`, `type:video`, `type:snippet`), which narrow to documents of that
+(`type:task type:doc`). `type:` also takes plurals, the Search view's names
+(`tasks`, `documents`, `mail`), `event(s)` and `meeting(s)` for calendar
+events (offered by the name being typed: `type:mee` offers `type:meeting`)
+and Drive's file types (`type:pdf`, `type:md`, `type:video`,
+`type:snippet`), which narrow to documents of that
 file type; one beside `type:task`, `snippet` or `skill` sends nothing
 (`typesConflict`). `status:` takes the shown names (`status:in progress`,
 `status:In Review`) and `done`, `todo`, `open`. A tag or channel name with
@@ -68,10 +70,13 @@ closes them, and they come back when focus returns to the field. In the Search
 view that ArrowDown lands on the first result, as Mail's field does (the list's
 go-to-first, `TOKENS.entity.jump.home`), and stays in the field when there is
 none (with suggestions open, they stay open). When Best Matches change as
-results arrive, focus goes back to the top row only while it is still on the row
-the list put it on and the keyboard isn't in the list (`createFirstRowFocus` in
-`soup-view/first-row-focus.ts`); a row the person arrowed to (the first one
-included) or pointed to keeps it. In the
+results arrive, or once a new search's rows land led by another item (the last
+search's rows stay on screen while it loads, so its top row took the focus
+when the search changed), focus goes back to the top row only while it is still
+on the row the list put it on and the keyboard isn't in the list
+(`createFirstRowFocus` and its `regroupOn` in `soup-view/first-row-focus.ts`); a
+row the person arrowed to (the first one included) or pointed to keeps it, and
+rows that reorder later, as live rows do, leave the focus on its item. In the
 Command K **Search for** field the open rows take these keys before its
 results and its Escape, which closes the rows rather than the menu; in find in
 a channel the rows keep the arrows and the find bar steps matches only once
@@ -137,6 +142,49 @@ does, unless the search is of email alone. Opening Search on a tag writes
 `tag:`, a Command K category writes `type:`, the universal input writes its extracted
 filters as operators, and clicking a tag on a Search result adds `tag:`.
 
+A typed search that lists nothing shows `No results for "…"` with what was
+typed, never the empty-field copy (`soup-view/search-empty-state.tsx`). An
+operator that names no tag, channel or inbox, a person's name after `from:`,
+`assignee:` or `author:` that names nobody, or an address still being typed
+after `assignee:` or `author:` (`pine@`, which says it isn't an address), says
+`No <kind> named "…"` and offers the closest known name as `Did you mean …?`:
+a name starting with what was typed, then one holding it (three letters or
+more), then one about one letter in four off; people come from the recipient
+source. The empty state asks the contacts "named by" resolver (each name's
+`namedPeopleQueryOptions` read, the rule the search service applies) about
+every person's name in the search, beside a word or not and as many as the
+search resolves, so a name that names someone is never called missing; a name
+whose read failed, or past that cap, is not called missing either. A sender in
+a search that reaches mail is left to Mail, which also meets senders outside
+the directory by the From's name. A token the field bound to an id reads as what it stands for,
+and a person on their way to `me` names nothing yet. Pressing `Did you mean …?`
+rewrites that token and puts the cursor back at the end of the field. While a
+kind's names are still loading (the lookup's `pending`, or a person's name
+still being asked), nothing of that kind is named missing and the state keeps
+its usual hint. Minus words alone, a sender search with no
+word (`type:channel from:ana@example.com`), or an operator still being typed alone, say what they
+wait for. While the next search waits out its debounce
+and loads, the Search view keeps the last search's service results under a
+`Searching…` row at the top of the list (`keepRowsWhileSearching` on the
+shared search state); other views drop them as before.
+
+A result with content hits folds them behind `Show N matches` under its name
+(`Show N more matches` where a host shows the first). A row click or Enter
+opens it at its first hit (`getRowClickFallbackLocation`), as clicking that
+hit does. A hosted detail (a Drive document on desktop, a call, a review)
+opened at a location goes to the router with `allowDuplicate`, so when a split
+already shows it (`findOpenView`) the row opens it without the hit and that
+split is reused where it is; other opens hand the hit to the split holding the
+result through the router's claim. Shift and a clicked hit keep their
+location, and Enter passes an email's one hit as before. Email rows keep their
+own rule, and channel messages and threads keep their own message target. Of
+the kinds Drive files (chats, folders, databases, forms, and documents other
+than tasks; `FILED_TYPES`), a result at
+no folder shows `My Files` or `Shared with me` only when another listed result
+of those kinds and its name lives elsewhere (`rootsOfRepeatedNames`, through
+the entity row's `RootLocationProvider`, which only Search supplies and only
+the wide row reads); none show until the viewer is known.
+
 `Best Matches` are the three best name matches, listed before the search service
 answers: one-to-one DMs whose person matches first, then by how well the name
 matches (whole name, first word, start of a word, inside a word), with group
@@ -170,7 +218,9 @@ its operator at the end of the field (`from:`, `type:`, `tag:`, `newer_than:`)
 and lists its suggestions in place of the results; Date offers spans and a
 picked date, and Unread toggles `is:unread`. Once the text sets an operator, its
 pill shows the value (You, Tasks, a tag, Last 7 days) and tapping it again edits
-it. Each starter row reads and updates its own Search history entry, including
+it. Types the search joins as alternatives (`type:task OR type:meeting`) are
+each named on the Type pill (Tasks or Calendar), and tapping it keeps them and
+starts another `type:`, as the field keeps every type typed. Each starter row reads and updates its own Search history entry, including
 while another entry is in front. Name results follow `type:` alone; any other
 operator, Mail's among them, lists full text, which sends operators beside a
 word to the search service and lists operators alone through the feed. Typed

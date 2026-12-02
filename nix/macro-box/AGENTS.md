@@ -109,8 +109,13 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
 - `nix build .#macro-box-harnessd` → the harnessd binary (and
   `.#macro-box-macrod` → macrod) the images bake in.
 - `nix build .#macro-box-claude-agent-acp` → the ACP adapter npm prefix.
-- `nix build .#macro-agent-runtime` → the agent's `node_modules` and the
-  `bun.lock` it was installed from.
+- `nix build .#macro-agent-runtime` → the agent's `node_modules`, the
+  `bun.lock` it was installed from, and `transpiler-cache`: Bun's output for
+  the large files the runtime's start (and its script checker's TypeScript)
+  loads, built with the agent's Bun (`_agent-bun.nix`) by loading the start,
+  which must stop at exit 78 without a workspace. `start-agent` points
+  `BUN_RUNTIME_TRANSPILER_CACHE_PATH` at the selected runtime's, so a first
+  start doesn't transpile them, and exits 78 if the runtime has none.
 - `nix build .#macro-box-computer-use-linux` → the computer-use MCP server.
 - `nix build .#nixosConfigurations.macro-box.config.system.build.toplevel` →
   the system closure, without packing the image.
@@ -356,7 +361,10 @@ and restores every computer from that snapshot. Contract with the host:
 - Until then nothing that needs `/home` runs: those units are wanted by
   `macro-home.target`, Docker starts only from its socket and requires
   `home.mount`, and macro does not linger. `macro-prewarm` reads their
-  programs into the page cache so the snapshot holds them.
+  programs into the page cache so the snapshot holds them, and loads the
+  agent runtime's start once (as nobody, no environment, exit 78) so Bun
+  and the files it reads are cached too; any other exit fails the unit, and
+  so the golden boot.
 - `firecracker-guest-agent.service` (root, from boot, also in the golden
   boot) runs the host's programs over vsock port 1024
   (`services/firecracker_guest_agent`). The host snapshots the golden boot once
@@ -450,6 +458,16 @@ existing credentials: no new pairing and no Claude login.
   ships with the image. A compatible dev teammate can select a versioned
   runtime bundle. A harness deploy changes only the seeded starter agent
   (`docs/runbooks/firecracker-computers-rollout.md`).
+- `main` releases each new `.#macro-agent-runtime` derivation at the next
+  patch of `packages/teammate`'s major.minor; a change to the starter's
+  dependency fields or the teammate's `muppetApi` needs a new major (PR
+  check `teammate runtime version`). `docNames` in `_agent-runtime.nix`
+  keeps package docs out of the runtime. Keep the release workflow's
+  `PATHS` (`tooling/xtask/crates/xtask_workflows/src/workflows/teammate_runtime_release.rs`)
+  in step with its filesets and `docNames`.
+  Never delete or edit a release record or `contracts/<major>.json` in the
+  bucket: the release's patch search assumes contiguous patches, and S3
+  can't tell a missing key from a denied one without list permission.
 - After `packages/teammate/bun.lock` changes, update `outputHash` in
   `_agent-runtime.nix` from the fetch derivation's reported `got:` hash.
 - To upgrade computer-use-linux, change `version` in

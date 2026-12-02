@@ -16,6 +16,37 @@ use sqlx::PgPool;
 #[cfg(test)]
 mod test;
 
+/// Whether removing a hosted row needs its grant revoked first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Revocation {
+    /// A person removing a connection: a provider that won't revoke never
+    /// strands the row, which goes anyway.
+    BestEffort,
+    /// Closing an account: a grant that won't go keeps its row, so a repeat
+    /// can revoke it.
+    Required,
+}
+
+impl Revocation {
+    /// What a revocation's outcome means for removing its row: an error
+    /// only when revoking is required, and a warning otherwise. `grant`
+    /// names the kind of grant in that warning.
+    pub(crate) fn settle(
+        self,
+        revoked: Result<(), Report>,
+        grant: &'static str,
+    ) -> Result<(), Report> {
+        match (revoked, self) {
+            (Ok(()), _) => Ok(()),
+            (Err(error), Self::Required) => Err(error),
+            (Err(error), Self::BestEffort) => {
+                tracing::warn!(error = ?error, grant, "failed to revoke a grant; removing its row anyway");
+                Ok(())
+            }
+        }
+    }
+}
+
 /// Which hosted provider holds a row's grant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Provider {
