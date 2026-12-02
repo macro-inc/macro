@@ -283,11 +283,14 @@ async fn measure_turns(model: &str) {
         };
         // Stands in for `select_documentation`, which picks different SDK
         // references for each request.
-        let sdk_docs = format!(
-            "\n<macro_sdk>\nTurn {index} reference.\n{}</macro_sdk>",
-            "documents.search(query) returns an async iterator of documents.\n"
-                .repeat(60 * (index + 1))
-        );
+        let sdk_docs = agent_code_mode::domain::SelectedDocumentation {
+            catalog: None,
+            entities: vec![format!(
+                "Turn {index} reference.\n{}",
+                "documents.search(query) returns an async iterator of documents.\n"
+                    .repeat(60 * (index + 1))
+            )],
+        };
         let system_prompt = system_prompt(
             &native.prompt,
             session_id,
