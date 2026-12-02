@@ -1163,7 +1163,7 @@ export function NotificationsView(props: NotificationsViewProps) {
       </div>
       <InboxClearMenu
         unreadOnly={filters.filters().status === 'unread'}
-        isShown={filters.isShown}
+        filteredKinds={filters.filters().selectedCategories}
         onClear={clear}
       />
     </>
@@ -1189,7 +1189,7 @@ export function NotificationsView(props: NotificationsViewProps) {
                   <InboxFilterDrawer {...filterControls} />
                   <InboxClearDrawer
                     unreadOnly={filters.filters().status === 'unread'}
-                    isShown={filters.isShown}
+                    filteredKinds={filters.filters().selectedCategories}
                     onClear={clear}
                   />
                 </>

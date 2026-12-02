@@ -5,3 +5,5 @@ pub mod domain;
 pub mod inbound;
 pub mod outbound;
 mod telemetry;
+#[cfg(test)]
+mod test_spans;

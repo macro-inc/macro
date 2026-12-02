@@ -47,7 +47,7 @@ export const computerAttributes = {
   driver: 'computer.driver',
   /** Who drives when a call that ran ends: it differs from `driver` when a take-over began or ended meanwhile. */
   driverEnd: 'computer.driver_end',
-  /** The agent's process was stopped while the call ran (a take-over freezes it), so the screen may have changed under it. */
+  /** The agent's process was stopped while the call ran (its event loop stood still), so the screen may have changed under it. */
   paused: 'computer.paused',
 } as const;
 
@@ -127,11 +127,10 @@ export const driverReadTimeoutMs = 2_000;
 export const stopThresholdMs = 5_000;
 
 /**
- * Counts the times this process was stopped (a take-over freezes the agent's
- * unit), from a timer that ticks about every second: a tick that comes over
- * `thresholdMs` late followed a stop. A stop not yet ticked over (the call
- * that ends right after a thaw) already counts. An event loop blocked that
- * long counts too; a take-over's freeze is far the likelier cause.
+ * Counts the times this process was stopped (suspended, or its event loop
+ * blocked), from a timer that ticks about every second: a tick that comes
+ * over `thresholdMs` late followed a stop. A stop not yet ticked over (the
+ * call that ends right after it) already counts.
  */
 export const processStops = ({
   now,
@@ -169,12 +168,15 @@ export const desktopActions = ({
   trace,
   driver,
   stopped = () => 0,
+  ownerRefused = async () => undefined,
   parent,
   driverTimeoutMs = driverReadTimeoutMs,
 }: {
   readonly trace: Trace;
   /** Who drives the screen now. */
   readonly driver: () => Promise<ScreenDriver>;
+  /** A desktop call was refused because the owner drives: the hand-back wakes the agent to carry on. */
+  readonly ownerRefused?: () => Promise<void>;
   /** How long a read of who drives may take before it counts as unknown. */
   readonly driverTimeoutMs?: number;
   /** How many times the agent's process was stopped so far (`processStops`). */
@@ -275,6 +277,8 @@ export const desktopActions = ({
           // The wake ended (settle) while who drives was read: it never runs.
           const reason = open.has(toolUseId) ? refusal?.reason : wakeEnded;
           if (refusal !== undefined) finish(toolUseId, refusal.outcome);
+          if (guarded === undefined && driving === 'owner')
+            await ownerRefused().catch(() => undefined);
           decided.resolve(reason);
           await record(action, driving, ended.promise, reason === undefined);
         })()
