@@ -16,6 +16,7 @@ import {
 } from '@service-storage/graphql-soup';
 import type { Client } from '@urql/core';
 import { NIL as NIL_UUID } from 'uuid';
+import { forgetAgentSessionLog } from './log';
 
 const changedSessions = new Set<string>();
 let pending: Promise<void> | undefined;
@@ -105,6 +106,19 @@ export function refreshMissedAgentSessionLists(): Promise<void> {
       }
     }
   });
+}
+
+/** Apply a gateway hard delete even while Soup updates are unavailable. */
+export async function retireAgentSessionFromLists(
+  sessionId: string
+): Promise<void> {
+  if (getGraphqlCacheHost()) {
+    await forgetAgentSessionLog(sessionId);
+  } else {
+    await refreshActiveGraphqlSoupQueries({
+      where: inputCanIncludeAgentSessions,
+    });
+  }
 }
 
 /**

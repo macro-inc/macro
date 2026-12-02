@@ -71,7 +71,7 @@ impl<Repo: AgentSessionRepo, Access: EntityAccessService, Subscriptions: Session
         candidates.insert(session.owner_id.to_string());
         let session_id = id.to_string();
         let session_id = session_id.as_str();
-        authorize_viewers(candidates, |user| async move {
+        authorize_viewers(candidates, |user: MacroUserIdStr<'static>| async move {
             self.access
                 .generate_entity_access_receipt::<ViewAccessLevel>(
                     &user,
@@ -99,7 +99,7 @@ where
             .into_iter()
             .filter_map(|id| MacroUserIdStr::try_from(id).ok()),
     )
-    .map(|user| {
+    .map(|user: MacroUserIdStr<'static>| {
         let check = authorize(user.clone());
         async move {
             match check.await {
@@ -114,7 +114,7 @@ where
         }
     })
     .buffer_unordered(VIEWER_CHECKS_IN_FLIGHT)
-    .try_filter_map(|viewer| async move { Ok(viewer) })
+    .try_filter_map(|viewer: Option<MacroUserIdStr<'static>>| async move { Ok(viewer) })
     .try_collect()
     .await
 }

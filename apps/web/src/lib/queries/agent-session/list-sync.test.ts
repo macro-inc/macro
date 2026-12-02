@@ -124,6 +124,28 @@ it('reads the primary row for gateway events from a harness without Soup deliver
   expect(mocks.graphql).not.toHaveBeenCalled();
 });
 
+it('retires the normalized session when the gateway reports a hard delete', async () => {
+  const deleteRecords = vi.fn(async () => {});
+  mocks.host.mockReturnValue({ deleteRecords });
+
+  const event = { agentSessionId: 'session', deleted: true };
+  await handleAgentSessionUpdated(event);
+
+  expect(deleteRecords).toHaveBeenCalledWith([
+    'GraphqlSoupAgentSession:session',
+  ]);
+  expect(mocks.row).not.toHaveBeenCalled();
+});
+
+it('refreshes cache-off lists when the gateway reports a hard delete', async () => {
+  mocks.host.mockReturnValue(undefined);
+
+  await handleAgentSessionUpdated({ agentSessionId: 'session', deleted: true });
+
+  expect(mocks.graphql).toHaveBeenCalledOnce();
+  expect(mocks.row).not.toHaveBeenCalled();
+});
+
 it('selects updated session rows and deletions without replacing their ranked scores', () => {
   const subscription = print(SoupUpdatesDocument);
   expect(subscription).toContain('...SoupAgentSessionFields');

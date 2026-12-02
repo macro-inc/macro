@@ -122,6 +122,9 @@ pub struct AgentSessionLogEventEntry {
 pub struct AgentSessionUpdatedEvent {
     /// Changed session.
     pub agent_session_id: Uuid,
+    /// A committed hard delete that retires this session's cached row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deleted: Option<bool>,
 }
 
 /// User-facing metadata changed for an agent session.
@@ -366,6 +369,7 @@ where
                 "agent_session_updated",
                 AgentSessionUpdatedEvent {
                     agent_session_id: session.as_uuid(),
+                    deleted: None,
                 },
                 &recipients,
             )
@@ -390,6 +394,7 @@ where
         }
         let payload = serde_json::to_value(AgentSessionUpdatedEvent {
             agent_session_id: session.as_uuid(),
+            deleted: None,
         })
         .map_err(|error| rootcause::report!(error))?;
         self.client
@@ -450,6 +455,7 @@ where
             "agent_session_updated",
             AgentSessionUpdatedEvent {
                 agent_session_id: session.as_uuid(),
+                deleted: Some(true),
             },
             &viewers,
         )

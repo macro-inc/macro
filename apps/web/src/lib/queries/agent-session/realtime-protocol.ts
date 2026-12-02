@@ -66,7 +66,10 @@ export type AgentSessionQueueEvent = {
 
 /** A persisted session changed; consumers reload its current metadata. */
 export const AGENT_SESSION_UPDATED_EVENT = 'agent_session_updated';
-export type AgentSessionUpdatedEvent = { agentSessionId: string };
+export type AgentSessionUpdatedEvent = {
+  agentSessionId: string;
+  deleted?: boolean;
+};
 
 /**
  * A session's captured changes moved: a capture started, landed, or failed.

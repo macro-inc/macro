@@ -73,4 +73,5 @@ async fn session_signal_refreshes_gateway_clients_after_deletion() {
     let sent = requests.try_recv().expect("gateway received deletion");
     assert_eq!(sent["message_type"], "agent_session_updated");
     assert_eq!(sent["message"]["agentSessionId"], session.to_string());
+    assert_eq!(sent["message"]["deleted"], true);
 }
