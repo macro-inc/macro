@@ -453,3 +453,36 @@ test('failed bulk items alert only when they last, on complete buckets', () => {
   // from recovering every 5 minutes.
   expect(failed?.inputs.evaluationDelay).toBe(420);
 });
+
+test('OpenBao pages prod for an outage, never dev, and waits for snapshots to run', () => {
+  const openbao = monitors().filter((r) => r.name.startsWith('openbao-'));
+  expect(openbao.map((r) => r.name).sort()).toEqual([
+    'openbao-audit-failure-dev',
+    'openbao-audit-failure-prod',
+    'openbao-autopilot-unhealthy-dev',
+    'openbao-autopilot-unhealthy-prod',
+    'openbao-failure-tolerance-dev',
+    'openbao-failure-tolerance-prod',
+    'openbao-jwt-sign-errors-dev',
+    'openbao-jwt-sign-errors-prod',
+    'openbao-leader-churn-dev',
+    'openbao-leader-churn-prod',
+    'openbao-raft-commit-latency-dev',
+    'openbao-raft-commit-latency-prod',
+    'openbao-sealed-dev',
+    'openbao-sealed-prod',
+  ]);
+  const sealed = openbao.find((r) => r.name === 'openbao-sealed-prod');
+  expect(sealed?.inputs.query).toBe(
+    'max(last_5m):min:vault.core.unsealed{service:openbao-prod} by {host} < 1'
+  );
+  expect(sealed?.inputs.message).toContain('@webhook-goalert{{/is_alert}}');
+  for (const dev of openbao.filter((r) => r.name.endsWith('-dev'))) {
+    expect(handles(dev.inputs.message)).toEqual([]);
+  }
+  expect(
+    openbao.find((r) => r.name === 'openbao-leader-churn-prod')?.inputs.query
+  ).toBe(
+    'logs("service:openbao-prod \\"acquired lock, enabling active operation\\"").index("*").rollup("count").last("1h") > 2'
+  );
+});

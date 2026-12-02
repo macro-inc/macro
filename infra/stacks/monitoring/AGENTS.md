@@ -70,6 +70,13 @@ From `infra/`:
   abandoned` (authentication-service) and `computer needs an operator`
   (agent-harness-service) that `crates/hosted_runtimes` writes; its header is
   the message and field contract. Renaming either message silences its monitor.
+- `monitors/openbao.ts` reads the `openbao-<env>` log group's lines (OpenBao's
+  `acquired lock, enabling active operation` and the snapshot job's
+  `openbao raft snapshot saved`), DSS's `KMS refused to sign the OpenBao login
+  JWT` warning, and OpenBao's `vault.*` telemetry, which nothing ships yet;
+  its header is the contract. Declare the snapshot age monitor
+  (`SNAPSHOTS_DEPLOYED`) only once that environment's snapshots run: it alerts
+  on silence.
 - `monitors/stripe-inbox.ts` reads the logs `stripe inbox cursor
   dead-lettered`, `stripe inbox dead cursors`, `stripe inbox backlog` and
   `stripe audit mismatch` that

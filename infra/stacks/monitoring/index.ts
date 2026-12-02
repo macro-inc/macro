@@ -30,6 +30,7 @@ import './monitors/harness-presence';
 import './monitors/harness-runtimes';
 import './monitors/macrodb';
 import './monitors/oauth';
+import './monitors/openbao';
 import './monitors/outlook-sync';
 import './monitors/queues';
 import './monitors/redis';
