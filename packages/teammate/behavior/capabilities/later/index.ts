@@ -11,7 +11,7 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
-import { passthrough, type Trace } from '../../agent/claude.ts';
+import { passthrough, type Trace } from '../../agent/trace.ts';
 import type { Acknowledged, Work, WorkRequest } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
 import type { Committer } from '../heartbeat/committer.ts';
