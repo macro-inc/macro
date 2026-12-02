@@ -10,12 +10,6 @@ const TEAM: Uuid = Uuid::from_u128(7);
 const WITH_ADA: Uuid = Uuid::from_u128(1);
 const WITH_GRACE: Uuid = Uuid::from_u128(2);
 
-fn agent() -> MacroUserIdStr<'static> {
-    MacroUserIdStr::parse_from_str("macro|bot@agents.macro.invalid")
-        .unwrap()
-        .into_owned()
-}
-
 #[derive(Debug, thiserror::Error)]
 #[error("fake failure")]
 struct FakeError;
@@ -87,7 +81,7 @@ impl ActivityAudience for FakeAudience {
         Ok(self.viewers.iter().map(|(channel, _)| *channel).collect())
     }
 
-    async fn viewers(&self, channel: Uuid) -> Result<Vec<String>, FakeError> {
+    async fn viewers(&self, channel: Uuid) -> Result<Vec<MacroUserIdStr<'static>>, FakeError> {
         let (_, viewers) = self
             .viewers
             .iter()
@@ -95,7 +89,12 @@ impl ActivityAudience for FakeAudience {
             .unwrap();
         viewers
             .as_ref()
-            .map(|viewers| viewers.iter().map(|viewer| (*viewer).to_owned()).collect())
+            .map(|viewers| {
+                viewers
+                    .iter()
+                    .map(|viewer| MacroUserIdStr::parse_from_str(viewer).unwrap().into_owned())
+                    .collect()
+            })
             .ok_or(FakeError)
     }
 
@@ -133,11 +132,14 @@ fn a_line_is_trimmed_and_holds_at_most_eighty_characters_without_control_charact
 
 #[test]
 fn a_stored_line_round_trips_through_its_notification() {
+    let agent = MacroUserIdStr::parse_from_str("macro|bot@agents.macro.invalid")
+        .unwrap()
+        .into_owned();
     let change: ActivityChange = serde_json::from_str(
         r#"{"user_id":"macro|bot@agents.macro.invalid","activity":{"line":"Reading the inbox","kind":"working","at":"2026-12-01T18:04:18.123456+00:00"}}"#,
     )
     .unwrap();
-    assert_eq!(change.user_id, agent());
+    assert_eq!(change.user_id, agent);
     assert_eq!(change.activity.line.as_str(), "Reading the inbox");
     assert_eq!(change.activity.kind, ActivityKind::Working);
     assert_eq!(
@@ -152,6 +154,9 @@ fn a_stored_line_round_trips_through_its_notification() {
 
 #[tokio::test]
 async fn asking_who_watches_writes_nothing() {
+    let agent = MacroUserIdStr::parse_from_str("macro|bot@agents.macro.invalid")
+        .unwrap()
+        .into_owned();
     let reports = ActivityReports::new(
         FakeStore::default(),
         FakeAudience {
@@ -162,7 +167,7 @@ async fn asking_who_watches_writes_nothing() {
 
     let reported = reports
         .report(
-            &agent(),
+            &agent,
             TEAM,
             ActivityReport {
                 line: None,
@@ -181,12 +186,15 @@ async fn asking_who_watches_writes_nothing() {
     );
     assert!(reported.watching.watched());
     assert!(!reported.changed);
-    assert_eq!(reports.store.read(&agent()).await.unwrap(), None);
+    assert_eq!(reports.store.read(&agent).await.unwrap(), None);
 }
 
 #[tokio::test]
 async fn a_changed_line_is_pushed_to_the_people_viewing_a_direct_message_and_the_same_line_is_not()
 {
+    let agent = MacroUserIdStr::parse_from_str("macro|bot@agents.macro.invalid")
+        .unwrap()
+        .into_owned();
     let reports = ActivityReports::new(
         FakeStore::default(),
         FakeAudience {
@@ -209,11 +217,8 @@ async fn a_changed_line_is_pushed_to_the_people_viewing_a_direct_message_and_the
         kind: ActivityKind::Working,
     };
 
-    let first = reports
-        .report(&agent(), TEAM, report.clone())
-        .await
-        .unwrap();
-    let again = reports.report(&agent(), TEAM, report).await.unwrap();
+    let first = reports.report(&agent, TEAM, report.clone()).await.unwrap();
+    let again = reports.report(&agent, TEAM, report).await.unwrap();
 
     assert_eq!(
         first,
@@ -249,9 +254,13 @@ async fn a_changed_line_is_pushed_to_the_people_viewing_a_direct_message_and_the
     assert_eq!(
         pushed,
         vec![vec![DmPush {
-            users: vec!["macro|ada@example.com".to_owned()],
+            users: vec![
+                MacroUserIdStr::parse_from_str("macro|ada@example.com")
+                    .unwrap()
+                    .into_owned(),
+            ],
             activity: DmActivity {
-                team_agent_id: agent(),
+                team_agent_id: agent.clone(),
                 channel_id: WITH_ADA,
                 activity: Activity {
                     line: ActivityLine::try_new("Reading the inbox").unwrap(),
@@ -277,6 +286,9 @@ async fn a_changed_line_is_pushed_to_the_people_viewing_a_direct_message_and_the
 
 #[tokio::test]
 async fn a_direct_message_only_the_agent_views_or_whose_viewers_cannot_be_read_is_unwatched() {
+    let agent = MacroUserIdStr::parse_from_str("macro|bot@agents.macro.invalid")
+        .unwrap()
+        .into_owned();
     let reports = ActivityReports::new(
         FakeStore::default(),
         FakeAudience {
@@ -291,7 +303,7 @@ async fn a_direct_message_only_the_agent_views_or_whose_viewers_cannot_be_read_i
 
     let reported = reports
         .report(
-            &agent(),
+            &agent,
             TEAM,
             ActivityReport {
                 line: Some(ActivityLine::try_new("Idle").unwrap()),
@@ -322,6 +334,9 @@ async fn a_direct_message_only_the_agent_views_or_whose_viewers_cannot_be_read_i
 
 #[tokio::test(start_paused = true)]
 async fn unchanged_reports_reuse_who_watched_for_a_moment_and_direct_messages_for_a_minute() {
+    let agent = MacroUserIdStr::parse_from_str("macro|bot@agents.macro.invalid")
+        .unwrap()
+        .into_owned();
     let reports = ActivityReports::new(
         FakeStore::default(),
         FakeAudience {
@@ -335,15 +350,15 @@ async fn unchanged_reports_reuse_who_watched_for_a_moment_and_direct_messages_fo
         kind: ActivityKind::Working,
     };
 
-    let first = reports.report(&agent(), TEAM, ask.clone()).await.unwrap();
-    let soon = reports.report(&agent(), TEAM, ask.clone()).await.unwrap();
+    let first = reports.report(&agent, TEAM, ask.clone()).await.unwrap();
+    let soon = reports.report(&agent, TEAM, ask.clone()).await.unwrap();
     tokio::time::advance(WATCHING_REUSED_FOR).await;
-    let later = reports.report(&agent(), TEAM, ask.clone()).await.unwrap();
+    let later = reports.report(&agent, TEAM, ask.clone()).await.unwrap();
     tokio::time::advance(DIRECT_MESSAGES_KEPT_FOR).await;
-    let much_later = reports.report(&agent(), TEAM, ask).await.unwrap();
+    let much_later = reports.report(&agent, TEAM, ask).await.unwrap();
     let changed = reports
         .report(
-            &agent(),
+            &agent,
             TEAM,
             ActivityReport {
                 line: Some(ActivityLine::try_new("Reading the inbox").unwrap()),

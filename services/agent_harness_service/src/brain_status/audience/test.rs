@@ -15,10 +15,6 @@ const AGENT: &str = "macro|bot@agents.macro.invalid";
 const TEAM: Uuid = Uuid::from_u128(0x33);
 const WITH_ADA: Uuid = Uuid::from_u128(0xd1);
 
-fn agent() -> MacroUserIdStr<'static> {
-    MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned()
-}
-
 /// The agent, its seat, and a 1:1 direct message with Ada.
 async fn agent_with_a_dm(pool: &PgPool) {
     let admin = Uuid::from_u128(0x11);
@@ -130,17 +126,6 @@ async fn watched_computer(pool: &PgPool) {
     .unwrap();
 }
 
-fn audience(pool: &PgPool, gateway: &MockServer) -> HarnessActivityAudience<PgChannelsRepo> {
-    HarnessActivityAudience::new(
-        pool.clone(),
-        PgChannelsRepo::new(pool.clone()),
-        Arc::new(ConnectionGatewayClient::new(
-            "internal".to_owned(),
-            gateway.uri(),
-        )),
-    )
-}
-
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_changed_line_reaches_the_people_viewing_its_dm_and_never_the_agent(pool: PgPool) {
     agent_with_a_dm(&pool).await;
@@ -160,14 +145,22 @@ async fn a_changed_line_reaches_the_people_viewing_its_dm_and_never_the_agent(po
         .expect(1)
         .mount(&gateway)
         .await;
+    let agent = MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned();
     let reports = ActivityReports::new(
         PgActivityStore::new(pool.clone()),
-        audience(&pool, &gateway),
+        HarnessActivityAudience::new(
+            pool.clone(),
+            PgChannelsRepo::new(pool.clone()),
+            Arc::new(ConnectionGatewayClient::new(
+                "internal".to_owned(),
+                gateway.uri(),
+            )),
+        ),
     );
 
     let reported = reports
         .report(
-            &agent(),
+            &agent,
             TEAM,
             ActivityReport {
                 line: Some(ActivityLine::try_new("Reading the inbox").unwrap()),
@@ -188,7 +181,7 @@ async fn a_changed_line_reaches_the_people_viewing_its_dm_and_never_the_agent(po
         .find(|request| request.url.path() == "/message/batch_send_unique")
         .unwrap();
     let at = PgActivityStore::new(pool.clone())
-        .read(&agent())
+        .read(&agent)
         .await
         .unwrap()
         .unwrap()
@@ -224,14 +217,22 @@ async fn a_dm_only_the_agent_tracks_is_unwatched_and_a_fresh_socket_watches_the_
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([AGENT])))
         .mount(&gateway)
         .await;
-    let audience = audience(&pool, &gateway);
-    assert!(!audience.screen_watched(TEAM, &agent()).await.unwrap());
+    let agent = MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned();
+    let audience = HarnessActivityAudience::new(
+        pool.clone(),
+        PgChannelsRepo::new(pool.clone()),
+        Arc::new(ConnectionGatewayClient::new(
+            "internal".to_owned(),
+            gateway.uri(),
+        )),
+    );
+    assert!(!audience.screen_watched(TEAM, &agent).await.unwrap());
     watched_computer(&pool).await;
     let reports = ActivityReports::new(PgActivityStore::new(pool.clone()), audience);
 
     let reported = reports
         .report(
-            &agent(),
+            &agent,
             TEAM,
             ActivityReport {
                 line: None,

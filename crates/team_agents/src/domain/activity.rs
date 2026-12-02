@@ -208,7 +208,7 @@ pub struct DmActivity {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DmPush {
     /// The direct message's viewers, the agent left out.
-    pub users: Vec<String>,
+    pub users: Vec<MacroUserIdStr<'static>>,
     /// What they get.
     pub activity: DmActivity,
 }
@@ -281,8 +281,10 @@ pub trait ActivityAudience: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<Uuid>, Self::Err>> + Send;
 
     /// The users who have the direct message open now.
-    fn viewers(&self, channel: Uuid)
-    -> impl Future<Output = Result<Vec<String>, Self::Err>> + Send;
+    fn viewers(
+        &self,
+        channel: Uuid,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Self::Err>> + Send;
 
     /// Push the changed line to every direct message's viewers, in one
     /// call.
@@ -294,9 +296,9 @@ pub struct ActivityReports<Store, Audience> {
     store: Store,
     audience: Audience,
     /// Per agent: who watched at the last report that looked, and when.
-    watching: Mutex<HashMap<String, (Instant, Watching)>>,
+    watching: Mutex<HashMap<MacroUserIdStr<'static>, (Instant, Watching)>>,
     /// Per agent: its 1:1 direct messages, and when they were read.
-    direct_messages: Mutex<HashMap<String, (Instant, Vec<Uuid>)>>,
+    direct_messages: Mutex<HashMap<MacroUserIdStr<'static>, (Instant, Vec<Uuid>)>>,
 }
 
 impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Audience> {
@@ -354,10 +356,11 @@ impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Au
             .iter()
             .map(|channel| self.viewers_besides(*channel, agent))
             .collect();
-        let viewed: Vec<(Uuid, Option<Vec<String>>)> = futures::stream::iter(lookups)
-            .buffer_unordered(VIEWER_LOOKUPS_IN_FLIGHT)
-            .collect()
-            .await;
+        let viewed: Vec<(Uuid, Option<Vec<MacroUserIdStr<'static>>>)> =
+            futures::stream::iter(lookups)
+                .buffer_unordered(VIEWER_LOOKUPS_IN_FLIGHT)
+                .collect()
+                .await;
 
         let mut reported = Reported {
             watching: Watching { screen, dm: false },
@@ -418,7 +421,7 @@ impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Au
     /// memberships, the reports come every few seconds.
     async fn direct_messages(
         &self,
-        agent: &MacroUserIdStr<'_>,
+        agent: &MacroUserIdStr<'static>,
     ) -> Result<Vec<Uuid>, ActivityError> {
         if let Some(channels) = recent(&self.direct_messages, agent, DIRECT_MESSAGES_KEPT_FOR) {
             return Ok(channels);
@@ -445,12 +448,12 @@ impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Au
         &self,
         channel: Uuid,
         agent: &MacroUserIdStr<'_>,
-    ) -> (Uuid, Option<Vec<String>>) {
+    ) -> (Uuid, Option<Vec<MacroUserIdStr<'static>>>) {
         let viewers = match self.audience.viewers(channel).await {
             Ok(viewers) => Some(
                 viewers
                     .into_iter()
-                    .filter(|viewer| viewer != agent.as_ref())
+                    .filter(|viewer| viewer != agent)
                     .collect(),
             ),
             Err(error) => {
@@ -464,20 +467,20 @@ impl<Store: ActivityStore, Audience: ActivityAudience> ActivityReports<Store, Au
 
 /// The agent's entry in `kept` if it is younger than `fresh_for`.
 fn recent<Value: Clone>(
-    kept: &Mutex<HashMap<String, (Instant, Value)>>,
-    agent: &MacroUserIdStr<'_>,
+    kept: &Mutex<HashMap<MacroUserIdStr<'static>, (Instant, Value)>>,
+    agent: &MacroUserIdStr<'static>,
     fresh_for: Duration,
 ) -> Option<Value> {
     let kept = kept.lock().ok()?;
-    let (at, value) = kept.get(agent.as_ref())?;
+    let (at, value) = kept.get(agent)?;
     (at.elapsed() < fresh_for).then(|| value.clone())
 }
 
 /// Keep `value` for the agent, dropping every entry older than `fresh_for`
 /// so agents that stopped reporting don't pile up.
 fn remember<Value>(
-    kept: &Mutex<HashMap<String, (Instant, Value)>>,
-    agent: &MacroUserIdStr<'_>,
+    kept: &Mutex<HashMap<MacroUserIdStr<'static>, (Instant, Value)>>,
+    agent: &MacroUserIdStr<'static>,
     value: Value,
     fresh_for: Duration,
 ) {
@@ -485,7 +488,7 @@ fn remember<Value>(
         return;
     };
     kept.retain(|_, (at, _)| at.elapsed() < fresh_for);
-    kept.insert(agent.as_ref().to_owned(), (Instant::now(), value));
+    kept.insert(agent.clone(), (Instant::now(), value));
 }
 
 /// The current line and its changes, for the screen viewer.

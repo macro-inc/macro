@@ -39,8 +39,12 @@ pub(crate) enum AudienceError {
     DirectMessages(rootcause::Report),
     #[error("could not encode the pushed line")]
     Encode(#[source] serde_json::Error),
-    #[error("the connection gateway failed: {0}")]
-    Gateway(String),
+    #[error("the connection gateway failed")]
+    Gateway(#[source] anyhow::Error),
+    /// The gateway named a viewer that isn't a user id; the value is not
+    /// repeated.
+    #[error("the connection gateway named a malformed viewer")]
+    MalformedViewer,
 }
 
 /// The audience this process reads; `Dms` are the channels' 1:1 direct
@@ -100,11 +104,18 @@ impl<Dms: OneToOneDms> ActivityAudience for HarnessActivityAudience<Dms> {
             })
     }
 
-    async fn viewers(&self, channel: Uuid) -> Result<Vec<String>, AudienceError> {
-        self.gateway
+    async fn viewers(&self, channel: Uuid) -> Result<Vec<MacroUserIdStr<'static>>, AudienceError> {
+        let viewers = self
+            .gateway
             .track_entity_users(EntityType::Channel.with_entity_string(channel.to_string()))
             .await
-            .map_err(|error| AudienceError::Gateway(error.to_string()))
+            .map_err(AudienceError::Gateway)?;
+        viewers
+            .into_iter()
+            .map(|viewer| {
+                MacroUserIdStr::try_from(viewer).map_err(|_| AudienceError::MalformedViewer)
+            })
+            .collect()
     }
 
     async fn push(&self, pushes: Vec<DmPush>) -> Result<(), AudienceError> {
@@ -114,7 +125,7 @@ impl<Dms: OneToOneDms> ActivityAudience for HarnessActivityAudience<Dms> {
             for user in push.users {
                 messages.push(UniqueMessage {
                     message_content: content.clone(),
-                    entity: EntityType::User.with_entity_string(user),
+                    entity: EntityType::User.with_entity_string(user.into()),
                     message_type: DM_ACTIVITY_MESSAGE.to_owned(),
                 });
             }
@@ -122,7 +133,7 @@ impl<Dms: OneToOneDms> ActivityAudience for HarnessActivityAudience<Dms> {
         self.gateway
             .batch_send_unique_messages(messages)
             .await
-            .map_err(|error| AudienceError::Gateway(error.to_string()))?;
+            .map_err(AudienceError::Gateway)?;
         Ok(())
     }
 }

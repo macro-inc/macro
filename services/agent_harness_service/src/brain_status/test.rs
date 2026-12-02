@@ -85,8 +85,12 @@ impl ActivityAudience for AdaViewsTheDm {
         Ok(vec![WITH_ADA])
     }
 
-    async fn viewers(&self, _channel: Uuid) -> Result<Vec<String>, FakeError> {
-        Ok(vec!["macro|ada@example.com".to_owned()])
+    async fn viewers(&self, _channel: Uuid) -> Result<Vec<MacroUserIdStr<'static>>, FakeError> {
+        Ok(vec![
+            MacroUserIdStr::parse_from_str("macro|ada@example.com")
+                .unwrap()
+                .into_owned(),
+        ])
     }
 
     async fn push(&self, _pushes: Vec<DmPush>) -> Result<(), FakeError> {
