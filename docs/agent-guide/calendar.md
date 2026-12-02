@@ -823,8 +823,8 @@ into the checkbox rows. Desktop/phone coverage uses the production filters and
 query/lookup state over stand-in services in
 `src/lib/core/internal/browser-test/playwright.config.ts`. Filter selections apply immediately, and only these filters
 mark the filter button, not Exact mode. Search opens a calendar-search hint
-until at least three characters are entered; searches show skeleton rows while
-loading. Empty results show an illustrated empty state. Result titles show a calendar-color
+while the field is empty and searches from the first character, as every
+search does; searches show skeleton rows while loading. Empty results show an illustrated empty state. Result titles show a calendar-color
 swatch when the event is loaded in the visible range, falling back to the
 default calendar color otherwise. A result shows its location after the
 date/time when available. Each result offers at most one rounded Join action:
