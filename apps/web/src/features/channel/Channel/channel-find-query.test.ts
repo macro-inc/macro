@@ -198,6 +198,12 @@ describe('channelMembersTyped', () => {
     expect(emails('zed')).toEqual([]);
   });
 
+  it('offers only addresses that start with an address being typed', () => {
+    expect(emails('ana@')).toEqual(['ana@example.com']);
+    expect(emails('lima@')).toEqual([]);
+    expect(emails('ana@ex')).toEqual(['ana@example.com']);
+  });
+
   it('leaves out the viewer while me offers them, and offers them by name otherwise', () => {
     expect(emails('', 'macro|BO@example.com')).toEqual([
       'ana@example.com',
