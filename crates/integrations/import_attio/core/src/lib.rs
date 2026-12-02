@@ -1,5 +1,5 @@
 #![deny(missing_docs)]
-//! Read-only Attio CRM inventory for the reviewed importer in `crates/import`,
+//! Read-only Attio CRM inventory for the reviewed importer in `crates/integrations/import`,
 //! read through Attio's REST v2 API on the user's connected Attio app.
 //!
 //! An Attio workspace's CRM records, read once for a reviewed import.

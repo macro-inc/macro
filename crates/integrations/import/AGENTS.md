@@ -579,7 +579,7 @@ planning, writing and the report are shared in
 `domain/service/crm_workspace.rs` + `plan`, parameterized by the source's
 `CrmKinds`. The host registers an
 `import_hubspot::domain::HubspotConnections` reader with `with_hubspot`, an
-`import_attio::domain::AttioConnections` reader with `with_attio`, and the
+`import_attio_core::AttioConnections` reader with `with_attio`, and the
 one `CrmImportWriter` (`ai_tools::CrmRecordWriter`,
 over `crm::domain::record_import`) with `with_crm_writer`; hosts without them
 answer "not available".

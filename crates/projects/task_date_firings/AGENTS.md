@@ -36,7 +36,7 @@ the due-date notification after it.
 
 ## Boundaries
 
-- Depends on: `properties` (events only), `models_properties`,
+- Depends on: `properties` (events only), `properties_types`,
   `system_properties`, `kafka_util`, `macro_event_broker`.
 - Used by: `services/agent_harness_service` (composes the consumer, the
   sweeper, `CurrentTasks` over documents and properties, `OwnerZones` over the
