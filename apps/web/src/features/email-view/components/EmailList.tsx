@@ -349,7 +349,10 @@ export function EmailList(props: EmailListProps) {
   const followInPane = debounce((entity: EntityData | undefined) => {
     if (!props.pane || entity?.type !== 'email') return;
     props.pane.focusReader(undefined);
-    openThread({ id: entity.id, fallbackName: entity.name }, { replace: true });
+    openThread(
+      { id: entity.id, fallbackName: entity.name },
+      { replace: true, keepActive: true }
+    );
   }, 60);
   onCleanup(() => followInPane.clear());
   // The row the cursor was on before its latest move, read when an action
