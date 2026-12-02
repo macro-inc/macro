@@ -30,11 +30,23 @@ async fn document_search_reads_its_author() {
     .unwrap()
     .map(WithSearchExtraction::new);
     let fallback = WithSearchExtraction::new(AgentFieldExtractor::new(recorder));
-    for (text, author) in [
-        ("search documents from julia", "julia"),
-        ("search documents from Person A", "Person A"),
-        ("search for documents from Person B", "Person B"),
-        ("find documents from Person C", "Person C"),
+    let mut misses = vec![];
+    for (text, author, query) in [
+        ("search documents from julia", "julia", None),
+        ("search documents from Person A", "Person A", None),
+        ("search for documents from Person B", "Person B", None),
+        ("find documents from Person C", "Person C", None),
+        ("find all the documents from Person A", "Person A", None),
+        (
+            "show me documents written by Person A last week",
+            "Person A",
+            None,
+        ),
+        (
+            "find all the budget documents from Person A",
+            "Person A",
+            Some("budget"),
+        ),
     ] {
         let input = ExtractInputRequest {
             text: text.into(),
@@ -67,9 +79,45 @@ async fn document_search_reads_its_author() {
             else {
                 panic!("{source}: expected document search");
             };
-            assert_eq!(fields.query, None, "{source} {text}: {fields:?}");
-            assert_eq!(fields.author, [author], "{source} {text}");
+            if fields.query.as_deref() != query || fields.author != [author] {
+                misses.push(format!("{source} {text}: {fields:?}"));
+            }
         }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+}
+
+#[test]
+fn document_search_examples_are_answers_sent_only_to_document_searches() {
+    use crate::domain::search::{DocumentSearchSuggestions, SearchType};
+    let examples: Vec<_> = include_str!("../../prompts/search_document_examples.txt")
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    assert!(!examples.is_empty());
+    for line in &examples {
+        let (draft, answer) = line.split_once(" -> ").expect(line);
+        serde_json::from_str::<DocumentSearchSuggestions>(answer).expect(line);
+        // The live tests' names never appear, so examples cannot teach them their answers.
+        for name in ["Person A", "Person B", "Person C", "sam", "julia"] {
+            assert!(!draft.contains(name), "{line}");
+        }
+    }
+    assert_eq!(
+        search_turns(SearchType::DocumentOrFile).len(),
+        examples.len() * 2
+    );
+    for other in [
+        SearchType::All,
+        SearchType::Channels,
+        SearchType::Task,
+        SearchType::Email,
+        SearchType::Calls,
+        SearchType::Folders,
+        SearchType::Agent,
+        SearchType::Calendar,
+    ] {
+        assert!(search_turns(other).is_empty(), "{other:?}");
     }
 }
 

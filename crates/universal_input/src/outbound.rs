@@ -67,6 +67,7 @@ impl AgentFieldExtractor {
         input: &ExtractInputRequest,
         schema: Value,
         guidance: &str,
+        mut turns: Vec<Message>,
         usage: UsageContext,
     ) -> Result<Value, InputError> {
         let system = format!(
@@ -74,10 +75,11 @@ impl AgentFieldExtractor {
             FIELD_EXTRACTION_GUIDANCE, guidance, schema
         );
         let prompt = json!({"draft": input.text, "intent": input.intent, "property_definitions": input.property_definitions}).to_string();
+        turns.push(Message::user(prompt));
         let result = complete_with_history_and_params(
             EXTRACTION_MODEL,
             &system,
-            vec![Message::user(prompt)],
+            turns,
             Some(json!({"reasoning_effort": "none", "temperature": 0,
                 "response_format": {"type": "json_schema", "json_schema": {
                     "name": "UniversalInputFields", "strict": true, "schema": schema
@@ -107,8 +109,14 @@ impl FieldExtractor for AgentFieldExtractor {
         );
         decode_suggestions(
             input.intent,
-            self.complete(input, schema, input.intent.extraction_guidance(), usage)
-                .await?,
+            self.complete(
+                input,
+                schema,
+                input.intent.extraction_guidance(),
+                vec![],
+                usage,
+            )
+            .await?,
         )
     }
 }
@@ -126,6 +134,7 @@ impl crate::domain::search::SearchExtractor for AgentFieldExtractor {
                 input,
                 schema,
                 include_str!("../prompts/typed_search_scope_prompt.txt"),
+                vec![],
                 usage,
             )
             .await?;
@@ -158,9 +167,34 @@ impl crate::domain::search::SearchExtractor for AgentFieldExtractor {
                 search_type.guidance(&field).ok_or(InputError::Extraction)?
             ));
         }
-        let fields = self.complete(input, schema, &guidance, usage).await?;
+        let fields = self
+            .complete(input, schema, &guidance, search_turns(search_type), usage)
+            .await?;
         decode_search(input, search_type, fields)
     }
+}
+
+/// Worked document searches, sent to the fallback model as earlier turns. It
+/// ignores examples written into its instructions and then keeps the request
+/// ("all the documents", "budget docs", "last week") in the query; answered
+/// turns are what it follows.
+fn search_turns(search_type: crate::domain::search::SearchType) -> Vec<Message> {
+    if search_type != crate::domain::search::SearchType::DocumentOrFile {
+        return vec![];
+    }
+    include_str!("../prompts/search_document_examples.txt")
+        .lines()
+        .filter_map(|line| line.split_once(" -> "))
+        .flat_map(|(draft, answer)| {
+            [
+                Message::user(
+                    json!({"draft": draft, "intent": InputIntent::Search, "property_definitions": []})
+                        .to_string(),
+                ),
+                Message::assistant(answer),
+            ]
+        })
+        .collect()
 }
 
 fn search_schema(

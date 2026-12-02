@@ -67,6 +67,10 @@ the due date read from an email thread for Focus.
   Task-creation properties and task-search options use supplied catalogs. Search
   type selection receives no task catalog; only Task field extraction receives
   task options, so unrelated metadata cannot influence another type.
+- The fallback model follows answered examples, not examples written into its
+  instructions. Worked document searches in `prompts/search_document_examples.txt`
+  reach it as earlier turns (`search_turns`); keep their names out of the live
+  tests' drafts, which the examples test enforces.
 - Keep all public API documented; the crate denies missing documentation.
 
 ## Observability
