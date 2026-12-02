@@ -12,10 +12,17 @@ import {
   focusRow,
   openThreadId,
   rowIds,
+  watchRowIds,
 } from './harness/list';
 import { notice } from './harness/send';
 import type { Provider } from './harness/stack';
-import { holdOperation, refuseOperation } from './harness/states-list';
+import {
+  holdOperation,
+  refuseOperation,
+  sidebarTab,
+} from './harness/states-list';
+import { threadMessages } from './harness/thread';
+import { replyAtGmail } from './harness/ways-list-more';
 import { confirmed, did, saw } from './ledger/record';
 
 const from = 'Grace <grace@example.com>';
@@ -68,6 +75,66 @@ async function delayProvider(
 }
 
 const PROVIDERS: Provider[] = ['GMAIL', 'OUTLOOK'];
+
+/**
+ * Moves the thread to Trash from the list on screen, waits for the mailbox to
+ * hold it there, then presses Undo with the restore held unanswered and
+ * reloads, so the list reads its tab from the server, which no longer lists
+ * the thread. Returns the held restore and every set of rows shown since.
+ */
+async function undoConfirmedTrash(
+  page: Page,
+  mailbox: Mailbox,
+  provider: Provider,
+  thread: { id: string; subject: string },
+  tab?: string
+) {
+  const threadId = thread.id;
+  await focusRow(page, threadId);
+  await page.keyboard.press('Shift+Digit3');
+  await expect(row(page, threadId)).toHaveCount(0);
+  const moved = notice(page, 'Moved to Trash');
+  await moved.hover();
+  await expect
+    .poll(async () =>
+      (await mailbox.providerMessages()).some(
+        (message) =>
+          message.subject === thread.subject &&
+          message.labels.includes(trashFolder(provider))
+      )
+    )
+    .toBe(true);
+  const restore = await holdOperation(
+    page,
+    'SetEmailThreadFolderStates',
+    (body) => body.includes('"value":false')
+  );
+  await moved.getByRole('button', { name: 'Undo' }).click();
+  did('AL-414');
+  await expect.poll(() => rowIds(page)).toContain(threadId);
+
+  await page.reload();
+  if (tab) await sidebarTab(page, tab);
+  const shown = await watchRowIds(page);
+  await expect
+    .poll(() => catchUpFinished(page), { timeout: 60_000 })
+    .toBe(true);
+  await expect.poll(() => rowIds(page)).toContain(threadId);
+  expect(restore.count()).toBeGreaterThan(0);
+  return { restore, shown };
+}
+
+/** Whether the thread, once listed, stayed in every set of rows since. */
+async function stayedListed(
+  shown: () => Promise<string[][]>,
+  threadId: string
+): Promise<boolean> {
+  const sets = await shown();
+  const first = sets.findIndex((rows) => rows.includes(threadId));
+  return (
+    first >= 0 && sets.slice(first).every((rows) => rows.includes(threadId))
+  );
+}
 
 for (const provider of PROVIDERS) {
   test.describe(`a thread's state in ${provider === 'GMAIL' ? 'a Gmail' : 'an Outlook'} inbox`, () => {
@@ -237,6 +304,67 @@ for (const provider of PROVIDERS) {
       await expect.poll(() => rowIds(page)).not.toContain(agenda.id);
     });
 
+    // When this fails, Undo of a Trash the mailbox has already confirmed lists
+    // the thread only while a server page still does, so a fresh read of
+    // Inbox takes it away again until the restore is answered.
+    test('Undo of a confirmed Trash keeps the thread listed through a fresh read of Inbox', async ({
+      page,
+      mailbox,
+    }) => {
+      await mailbox.deliver({ from, subject: 'Agenda', text: 'About Agenda.' });
+      await mailbox.deliver({ from, subject: 'Minutes', text: 'Attached.' });
+      const agenda = await mailbox.synced('Agenda');
+      await mailbox.synced('Minutes');
+
+      await mailbox.open();
+      await expect
+        .poll(() => catchUpFinished(page), { timeout: 60_000 })
+        .toBe(true);
+      const { restore, shown } = await undoConfirmedTrash(
+        page,
+        mailbox,
+        provider,
+        { id: agenda.id, subject: 'Agenda' }
+      );
+      expect(await stayedListed(shown, agenda.id)).toBe(true);
+      await restore.release();
+      await expect
+        .poll(async () => (await held(mailbox, 'Agenda'))?.inInbox)
+        .toBe(true);
+    });
+
+    // When this fails, Undo of a Trash from All mail of a thread out of the
+    // inbox lists it only while a server page still does.
+    test('Undo of a confirmed Trash keeps an archived thread in All mail through a fresh read', async ({
+      page,
+      mailbox,
+    }) => {
+      await mailbox.deliver({ from, subject: 'Agenda', text: 'About Agenda.' });
+      await mailbox.deliver({ from, subject: 'Minutes', text: 'Attached.' });
+      const agenda = await mailbox.synced('Agenda');
+      await mailbox.synced('Minutes');
+
+      await mailbox.open();
+      await expect
+        .poll(() => catchUpFinished(page), { timeout: 60_000 })
+        .toBe(true);
+      await focusRow(page, agenda.id);
+      await page.keyboard.press('e');
+      await expect
+        .poll(async () => (await held(mailbox, 'Agenda'))?.inInbox)
+        .toBe(false);
+      await sidebarTab(page, 'All mail');
+      const { restore, shown } = await undoConfirmedTrash(
+        page,
+        mailbox,
+        provider,
+        { id: agenda.id, subject: 'Agenda' },
+        'All mail'
+      );
+      expect(await stayedListed(shown, agenda.id)).toBe(true);
+      await restore.release();
+    });
+
     // When this fails, a block the mailbox has not confirmed yet looks
     // finished: Settings › Email says nothing about the change in progress.
     test('Settings names a sender block that waits for the mailbox', async ({
@@ -293,6 +421,55 @@ for (const provider of PROVIDERS) {
     });
   });
 }
+
+test.describe('a thread the owner replied to, in a Gmail inbox', () => {
+  test.use({ provider: 'GMAIL' });
+  test.beforeEach(({ page }) => loadAppSteadily(page));
+
+  // When this fails, Undo of a confirmed Trash of a thread the owner replied
+  // to lists it in Sent only while a server page still does.
+  test('Undo of a confirmed Trash keeps a replied thread in Sent through a fresh read', async ({
+    page,
+    mailbox,
+  }) => {
+    await mailbox.deliver({
+      from,
+      subject: 'Agenda',
+      text: 'About Agenda.',
+      messageId: 'agenda-1@example.com',
+    });
+    await mailbox.deliver({ from, subject: 'Minutes', text: 'Attached.' });
+    const agenda = await mailbox.synced('Agenda');
+    await mailbox.synced('Minutes');
+    await replyAtGmail(mailbox, {
+      inReplyTo: 'agenda-1@example.com',
+      to: 'grace@example.com',
+      subject: 'Re: Agenda',
+      text: 'Thanks.',
+    });
+    await expect
+      .poll(async () =>
+        (await threadMessages(mailbox, agenda.id)).map(({ is_sent }) => is_sent)
+      )
+      .toEqual([false, true]);
+
+    await mailbox.open();
+    await expect
+      .poll(() => catchUpFinished(page), { timeout: 60_000 })
+      .toBe(true);
+    await sidebarTab(page, 'Sent');
+    await expect.poll(() => rowIds(page)).toContain(agenda.id);
+    const { restore, shown } = await undoConfirmedTrash(
+      page,
+      mailbox,
+      'GMAIL',
+      { id: agenda.id, subject: 'Agenda' },
+      'Sent'
+    );
+    expect(await stayedListed(shown, agenda.id)).toBe(true);
+    await restore.release();
+  });
+});
 
 test.describe('a change the Outlook mailbox has not confirmed', () => {
   test.use({ provider: 'OUTLOOK' });
