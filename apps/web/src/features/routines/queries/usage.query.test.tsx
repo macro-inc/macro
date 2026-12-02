@@ -11,7 +11,7 @@ import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UsageRead } from '../context/usage';
 import { NO_USAGE, type UsageWindow } from '../core/usage';
-import { createRoutineUsage } from './usage';
+import { createRoutinesUsage, createRoutineUsage } from './usage';
 
 const PERIOD_START = '2026-11-15T00:00:00.000Z';
 
@@ -228,5 +228,82 @@ describe('a run’s usage read', () => {
       // A failed read is tried once more.
       { timeout: 4000 }
     );
+  });
+});
+
+describe('the routines list’s usage read', () => {
+  const ids = Array.from({ length: 51 }, (_, index) =>
+    `routine-${String(index).padStart(2, '0')}`
+  );
+
+  it('keeps showing a routine’s amount while a changed list reads again', async () => {
+    const later = deferred<unknown>();
+    mocks.listRoutinesUsage
+      .mockResolvedValueOnce(
+        ok({
+          routines: [{ routineId: 'routine-a', ...spent(7), partial: false }],
+        })
+      )
+      .mockReturnValueOnce(later.promise);
+    const [listed, setListed] = createSignal(['routine-a']);
+    let usage!: ReturnType<typeof createRoutinesUsage>;
+    render(() => (
+      <QueryClientProvider client={client}>
+        {(() => {
+          usage = createRoutinesUsage(listed);
+          return null;
+        })()}
+      </QueryClientProvider>
+    ));
+    await waitFor(() => expect(usage.routine('routine-a').status).toBe('ready'));
+
+    setListed(['routine-a', 'routine-b']);
+    expect(usage.routine('routine-a').status).toBe('ready');
+    expect(usage.routine('routine-b').status).toBe('pending');
+    later.resolve(
+      ok({
+        routines: [{ routineId: 'routine-b', ...spent(3), partial: false }],
+      })
+    );
+    await waitFor(() => expect(usage.routine('routine-b').status).toBe('ready'));
+    // The new read says routine-a spent nothing now.
+    expect(usage.routine('routine-a')).toEqual({ status: 'ready', value: null });
+  });
+
+  it('keeps one page’s amounts when the other page fails, and retries only it', async () => {
+    mocks.listRoutinesUsage.mockImplementation(
+      async ({ routineIds }: { routineIds: string[] }) =>
+        routineIds.includes('routine-50')
+          ? err([{ name: 'Error', code: 'SERVER_ERROR', message: '500' }])
+          : ok({
+              routines: routineIds.map((routineId) => ({
+                routineId,
+                ...spent(7),
+                partial: false,
+              })),
+            })
+    );
+    let usage!: ReturnType<typeof createRoutinesUsage>;
+    render(() => (
+      <QueryClientProvider client={client}>
+        {(() => {
+          usage = createRoutinesUsage(() => ids);
+          return null;
+        })()}
+      </QueryClientProvider>
+    ));
+    await waitFor(
+      () => expect(usage.routine('routine-50').status).toBe('unavailable'),
+      // A failed read is tried once more.
+      { timeout: 4000 }
+    );
+    const first = usage.routine('routine-00');
+    expect(
+      first.status === 'ready' ? first.value?.countedCostMicros : null
+    ).toBe(7);
+    const calls = mocks.listRoutinesUsage.mock.calls.map(
+      ([args]) => (args as { routineIds: string[] }).routineIds.length
+    );
+    expect(calls.sort()).toEqual([1, 1, 50]);
   });
 });

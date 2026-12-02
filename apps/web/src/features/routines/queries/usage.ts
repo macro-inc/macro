@@ -7,11 +7,7 @@ import type {
   RunUsage,
 } from '@service-scheduled-action/generated/schemas';
 import { AsyncBatcher } from '@tanstack/pacer';
-import {
-  keepPreviousData,
-  queryOptions,
-  useQuery,
-} from '@tanstack/solid-query';
+import { queryOptions, useQuery } from '@tanstack/solid-query';
 import { addDays, startOfDay } from 'date-fns';
 import { type Accessor, createMemo, untrack } from 'solid-js';
 import type { RoutinesUsage, RoutineUsage, UsageRead } from '../context/usage';
@@ -170,25 +166,21 @@ async function readRoutinesUsage(
   routineIds: readonly string[],
   since: string
 ): Promise<Record<string, ListedRoutineUsage>> {
-  const pages = await Promise.all(
-    chunks(routineIds, MAX_ROUTINES_PER_READ).map((page) =>
-      throwOnErr(
-        async () =>
-          await scheduledActionClient.listRoutinesUsage({
-            routineIds: page,
-            since,
-          })
-      )
-    )
+  const page = await throwOnErr(
+    async () =>
+      await scheduledActionClient.listRoutinesUsage({
+        routineIds: [...routineIds],
+        since,
+      })
   );
   return Object.fromEntries(
-    pages.flatMap((page) =>
-      page.routines.map((routine) => [routine.routineId, routine])
-    )
+    page.routines.map((routine) => [routine.routineId, routine])
   );
 }
 
-// Cached past unmount; closes over plain ids only.
+// One read of at most 50 routines, cached past unmount; closes over plain
+// ids only. Each is cached and retried on its own, so one failing leaves
+// the others' amounts.
 function routinesUsageQueryOptions(
   routineIds: readonly string[],
   since: string
@@ -197,7 +189,6 @@ function routinesUsageQueryOptions(
     queryKey: scheduledActionKeys.routinesUsage({ routineIds, since }).queryKey,
     enabled: routineIds.length > 0,
     queryFn: () => readRoutinesUsage(routineIds, since),
-    placeholderData: keepPreviousData,
     staleTime: USAGE_STALE_TIME,
     retry: 1,
   });
@@ -276,24 +267,55 @@ export function createRoutineUsage(routineId: Accessor<string>): RoutineUsage {
   };
 }
 
+type ListPage = {
+  ids: ReadonlySet<string>;
+  read: () => UsageRead<Record<string, ListedRoutineUsage>>;
+  /** What the last pages read for these routines, while this one loads. */
+  previous: Record<string, ListedRoutineUsage>;
+};
+
+/** What a page read, or what it carries over while it loads. */
+function pageAmounts(page: ListPage): Record<string, ListedRoutineUsage> {
+  const read = page.read();
+  return read.status === 'ready' ? read.value : page.previous;
+}
+
 /** The production `RoutinesUsage`: the last 30 days of each listed routine. */
 export function createRoutinesUsage(
   routineIds: Accessor<readonly string[]>
 ): RoutinesUsage {
   const plan = createUsagePlan();
-  const query = useQuery(() =>
-    routinesUsageQueryOptions(
-      [...routineIds()].sort((a, b) => a.localeCompare(b)),
-      // Midnight keeps the key, and the window, the same all day.
-      addDays(startOfDay(new Date()), 1 - LIST_DAYS).toISOString()
-    )
-  );
+  // One query per page of 50, made afresh when the ids change: an observer
+  // switched to a new key keeps reporting the old key's data.
+  const pages = createMemo<ListPage[]>((last) => {
+    const ids = [...routineIds()].sort((a, b) => a.localeCompare(b));
+    // Midnight keeps the key, and the window, the same all day.
+    const since = addDays(startOfDay(new Date()), 1 - LIST_DAYS).toISOString();
+    return untrack(() => {
+      // Amounts already shown stay while the new pages load.
+      const previous = Object.assign({}, ...(last ?? []).map(pageAmounts));
+      return chunks(ids, MAX_ROUTINES_PER_READ).map((page) => {
+        const query = useQuery(() => routinesUsageQueryOptions(page, since));
+        return {
+          ids: new Set(page),
+          read: () => usageRead(query),
+          previous,
+        };
+      });
+    });
+  });
   return {
     unit: plan.unit,
     routine(id) {
-      const read = usageRead(query);
-      if (read.status !== 'ready') return read;
-      return { status: 'ready', value: read.value[id] ?? null };
+      const page = pages().find((each) => each.ids.has(id));
+      if (!page) return { status: 'ready', value: null };
+      const read = page.read();
+      if (read.status === 'ready')
+        return { status: 'ready', value: read.value[id] ?? null };
+      const shown = page.previous[id];
+      return read.status === 'pending' && shown
+        ? { status: 'ready', value: shown }
+        : read;
     },
   };
 }
