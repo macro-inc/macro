@@ -48,43 +48,49 @@ function Section(props: { name: string; children: JSX.Element }) {
 
 function Fixture() {
   return (
-    <div class="flex flex-col gap-4 p-4" style={{ width: 'min(100%, 900px)' }}>
-      <Section name="unsized-image">
-        <MediaGrid
-          variant="message"
-          items={[item('image', 'banner-1600x400.png')]}
-          onOpen={() => {}}
-        />
-      </Section>
-      <Section name="unsized-gallery">
-        <MediaGrid
-          variant="message"
-          items={[
-            item('image', 'poster-400x1200.png'),
-            item('image', 'square-300x300.png'),
-          ]}
-          onOpen={() => {}}
-        />
-      </Section>
-      <Section name="unsized-video">
-        <MediaGrid
-          variant="message"
-          items={[item('video', 'clip-640x360.webm')]}
-          onOpen={() => {}}
-        />
-      </Section>
-      <Section name="sized-video">
-        <MediaGrid
-          variant="message"
-          items={[
-            item('video', 'clip-640x360.webm', { width: 640, height: 360 }),
-          ]}
-          onOpen={() => {}}
-        />
-      </Section>
-      <Section name="mentioned-image">
-        <MentionedImages content={MENTION} />
-      </Section>
+    // The app styles keep the page from scrolling, so this scrolls instead.
+    <div class="h-dvh overflow-y-auto">
+      <div
+        class="flex flex-col gap-4 p-4"
+        style={{ width: 'min(100%, 900px)' }}
+      >
+        <Section name="unsized-image">
+          <MediaGrid
+            variant="message"
+            items={[item('image', 'banner-1600x400.png')]}
+            onOpen={() => {}}
+          />
+        </Section>
+        <Section name="unsized-gallery">
+          <MediaGrid
+            variant="message"
+            items={[
+              item('image', 'poster-400x1200.png'),
+              item('image', 'square-300x300.png'),
+            ]}
+            onOpen={() => {}}
+          />
+        </Section>
+        <Section name="unsized-video">
+          <MediaGrid
+            variant="message"
+            items={[item('video', 'clip-640x360.webm')]}
+            onOpen={() => {}}
+          />
+        </Section>
+        <Section name="sized-video">
+          <MediaGrid
+            variant="message"
+            items={[
+              item('video', 'clip-480x360.webm', { width: 480, height: 360 }),
+            ]}
+            onOpen={() => {}}
+          />
+        </Section>
+        <Section name="mentioned-image">
+          <MentionedImages content={MENTION} />
+        </Section>
+      </div>
     </div>
   );
 }

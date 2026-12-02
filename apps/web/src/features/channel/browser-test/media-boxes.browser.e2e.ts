@@ -8,7 +8,7 @@ test.setTimeout(90_000);
 // later must already hold its final box then: an image or video stored
 // without a size, a video's metadata, a mentioned image's preview, its
 // signed URL and its bytes may each arrive after, and none may change the
-// height of what holds it.
+// size of what holds it (nor may playing a video inline).
 
 /** Holds every file the page asks for until the test releases it. */
 async function holdFiles(page: Page) {
@@ -44,6 +44,20 @@ async function height(page: Page, section: string): Promise<number> {
   if (!box) throw new Error(`${section} is not rendered`);
   return box.height;
 }
+
+/** The section's height and the width its boxes span. */
+const size = (page: Page, section: string) =>
+  page.locator(`[data-section="${section}"]`).evaluate((root) => {
+    const rects = [...root.querySelectorAll('*')].map((each) =>
+      each.getBoundingClientRect()
+    );
+    return {
+      width:
+        Math.max(...rects.map((rect) => rect.right)) -
+        Math.min(...rects.map((rect) => rect.left)),
+      height: root.getBoundingClientRect().height,
+    };
+  });
 
 /** How far the section's widest box reaches past its right edge, in px. */
 const overflow = (page: Page, section: string) =>
@@ -97,8 +111,8 @@ for (const width of [1300, 390]) {
           page.locator(`[data-section="${section}"] img`).first()
         ).toBeAttached();
       }
-      const single = await height(page, 'unsized-image');
-      const gallery = await height(page, 'unsized-gallery');
+      const single = await size(page, 'unsized-image');
+      const gallery = await size(page, 'unsized-gallery');
 
       await files.release('banner-1600x400.png');
       await files.release('poster-400x1200.png');
@@ -106,8 +120,8 @@ for (const width of [1300, 390]) {
       await expect.poll(() => loadedImages(page, 'unsized-image')).toBe(1);
       await expect.poll(() => loadedImages(page, 'unsized-gallery')).toBe(2);
 
-      expect(await height(page, 'unsized-image')).toBe(single);
-      expect(await height(page, 'unsized-gallery')).toBe(gallery);
+      expect(await size(page, 'unsized-image')).toEqual(single);
+      expect(await size(page, 'unsized-gallery')).toEqual(gallery);
       expect(await overflow(page, 'unsized-image')).toBe(0);
       expect(await overflow(page, 'unsized-gallery')).toBe(0);
     });
@@ -122,24 +136,43 @@ for (const width of [1300, 390]) {
           page.locator(`[data-section="${section}"] video`)
         ).toBeAttached();
       }
-      const unsized = await height(page, 'unsized-video');
-      const sized = await height(page, 'sized-video');
+      const unsized = await size(page, 'unsized-video');
+      const sized = await size(page, 'sized-video');
 
       await files.release('clip-640x360.webm');
+      await files.release('clip-480x360.webm');
       await expect
         .poll(() => videosWithMetadata(page, 'unsized-video'))
         .toBe(1);
       await expect.poll(() => videosWithMetadata(page, 'sized-video')).toBe(1);
 
-      expect(await height(page, 'unsized-video')).toBe(unsized);
-      expect(await height(page, 'sized-video')).toBe(sized);
+      expect(await size(page, 'unsized-video')).toEqual(unsized);
+      expect(await size(page, 'sized-video')).toEqual(sized);
       expect(await overflow(page, 'unsized-video')).toBe(0);
       expect(await overflow(page, 'sized-video')).toBe(0);
-      // A video stored with its size takes that shape; 640x360 is 16:9.
-      const frame = await page
-        .locator('[data-section="sized-video"] video')
-        .boundingBox();
-      expect(frame && Math.round((frame.width / frame.height) * 9)).toBe(16);
+      // A video stored with its size takes that shape (4:3), one without
+      // takes 16:9.
+      const aspect = async (section: string) => {
+        const frame = await page
+          .locator(`[data-section="${section}"] video`)
+          .boundingBox();
+        return frame && Math.round((frame.width / frame.height) * 100) / 100;
+      };
+      expect(await aspect('sized-video')).toBe(1.33);
+      expect(await aspect('unsized-video')).toBe(1.78);
+
+      // Playing inline swaps the preview for a player in the same box.
+      await page
+        .locator('[data-section="unsized-video"]')
+        .getByRole('button', { name: 'Play inline' })
+        .click();
+      await expect(
+        page.locator('[data-section="unsized-video"] video[controls]')
+      ).toBeAttached();
+      await expect
+        .poll(() => videosWithMetadata(page, 'unsized-video'))
+        .toBe(1);
+      expect(await size(page, 'unsized-video')).toEqual(unsized);
     });
 
     test('a mentioned image keeps its card from the first frame to its image', async ({
@@ -152,12 +185,12 @@ for (const width of [1300, 390]) {
       await expect
         .poll(() => height(page, 'mentioned-image'), { timeout: 30_000 })
         .toBeGreaterThan(0);
-      const before = await height(page, 'mentioned-image');
+      const before = await size(page, 'mentioned-image');
 
       await page.evaluate(() =>
         (window as { releasePreviews?: () => void }).releasePreviews?.()
       );
-      expect(await height(page, 'mentioned-image'), 'preview').toBe(before);
+      expect(await size(page, 'mentioned-image'), 'preview').toEqual(before);
 
       await page.evaluate(() =>
         (window as { releaseUrls?: () => void }).releaseUrls?.()
@@ -165,11 +198,11 @@ for (const width of [1300, 390]) {
       await expect(
         page.locator('[data-section="mentioned-image"] img')
       ).toBeAttached();
-      expect(await height(page, 'mentioned-image'), 'signed URL').toBe(before);
+      expect(await size(page, 'mentioned-image'), 'signed URL').toEqual(before);
 
       await files.release('photo-1200x800.png');
       await expect.poll(() => loadedImages(page, 'mentioned-image')).toBe(1);
-      expect(await height(page, 'mentioned-image'), 'image').toBe(before);
+      expect(await size(page, 'mentioned-image'), 'image').toEqual(before);
       expect(await overflow(page, 'mentioned-image')).toBe(0);
     });
   });

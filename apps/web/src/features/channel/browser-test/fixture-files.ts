@@ -1,6 +1,7 @@
 // Files the channel's browser fixtures serve: plain PNGs of the size their
-// name gives (`banner-1600x400.png`), an SVG without a size, and a short
-// 640x360 VP8 video (`clip-640x360.webm`, two grey frames).
+// name gives (`banner-1600x400.png`), an SVG without a size, and two short
+// VP8 videos of two grey frames each, 16:9 (`clip-640x360.webm`) and 4:3
+// (`clip-480x360.webm`).
 import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
@@ -43,11 +44,12 @@ function png(width: number, height: number): Buffer {
 const SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="8" y="8" width="48" height="48" rx="12" fill="#888"/></svg>';
 
-const VIDEO = new URL('./media-boxes/clip-640x360.webm', import.meta.url);
+const VIDEOS = new Set(['clip-640x360.webm', 'clip-480x360.webm']);
 
 export function file(id: string): { body: Buffer; contentType: string } {
-  if (id.endsWith('.webm')) {
-    return { body: readFileSync(VIDEO), contentType: 'video/webm' };
+  if (VIDEOS.has(id)) {
+    const video = new URL(`./${id}`, import.meta.url);
+    return { body: readFileSync(video), contentType: 'video/webm' };
   }
   if (id.endsWith('.svg')) {
     return { body: Buffer.from(SVG), contentType: 'image/svg+xml' };
