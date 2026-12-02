@@ -37,8 +37,8 @@ import type { AgentsMode } from '../../core/mode';
 import type { AgentsPage } from '../../core/pages';
 import type { AgentConversationEntity } from '../../core/recent-conversations';
 import { createConversationList } from '../../primitives/conversation-list';
-import type { AgentRosterSource } from '../../queries/agent-roster-source';
 import { useFavoriteConversationIdentities } from '../../primitives/favorite-conversations';
+import type { AgentRosterSource } from '../../queries/agent-roster-source';
 import { ConversationContextMenu } from '../shared/conversation-context-menu/conversation-context-menu';
 import { ConversationRow } from '../shared/conversation-row/conversation-row';
 import {

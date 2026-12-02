@@ -572,8 +572,8 @@ the shimmer.
   you, Favorites, Open PRs) do not stop pagination from filling Conversations,
   even when their sections are collapsed.
   The section stays hidden when empty.
-  With `enable-personified-agents` (a prototype, off by default), an **Agents**
-  section leads the desktop sidebar, above Waiting on you: one row per saved
+  With `enable-personified-agents` (a prototype, on in dev builds and PR
+  previews), an **Agents** section leads the desktop sidebar, above Waiting on you: one row per saved
   agent (the viewer's own and the team's; Macro and Cursor are not listed) with
   its picture, name, and one line from its newest conversation, most recently
   active agent first. The badge on the picture sums that agent's loaded
@@ -583,7 +583,8 @@ the shimmer.
   agent's direct message in the main pane (`/app/agents/dm/<channel id>`), with
   the sidebar still on the left and the row selected: the same channel view as
   in Chat, with its header and one-line input. Five agents show before an **N more**
-  row, which expands in place to every agent while the sidebar content scrolls;
+  row, which expands in place to every agent while the sidebar content scrolls,
+  its **Show fewer** row pinned to the sidebar's bottom;
   sidebar search filters agents by name and hides the section when none match.
   The header's **+** and the empty row open the **New agent** dialog: a banner
   and face with **Color** swatches and a **Background type** switch (Waves,

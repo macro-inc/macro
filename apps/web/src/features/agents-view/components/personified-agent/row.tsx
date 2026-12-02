@@ -64,8 +64,11 @@ export function PersonifiedAgentRow(props: {
         />
         <Tooltip.Portal>
           <Tooltip.Content>
-            <span class="block font-medium">{props.name}</span>
-            <span class="block">{props.line}</span>
+            {/* The tooltip surface lays its children in a row; name above line. */}
+            <span class="flex max-w-72 flex-col items-start gap-0.5 text-left">
+              <span class="font-medium text-ink">{props.name}</span>
+              <span>{props.line}</span>
+            </span>
           </Tooltip.Content>
         </Tooltip.Portal>
       </Tooltip.Root>

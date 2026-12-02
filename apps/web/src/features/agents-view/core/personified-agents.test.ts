@@ -10,6 +10,7 @@ import {
   matchAgents,
   orderAgentsByActivity,
   personifiedAgents,
+  plainMessageLine,
 } from './personified-agents';
 import { buildAgentRoster, type PersistedAgentLike } from './roster';
 
@@ -337,5 +338,21 @@ describe('direct messages', () => {
         latest: { text: 'hi', at: 700, fromAgent: false },
       })
     ).toBe(700);
+  });
+});
+
+describe('plainMessageLine', () => {
+  it('reads a Markdown reply as one plain line', () => {
+    expect(
+      plainMessageLine(
+        'Three open items:\n\n1. **Pricing** page `copy`\n- see [the brief](https://example.com)\n> _quoted_'
+      )
+    ).toBe('Three open items: Pricing page copy see the brief quoted');
+  });
+
+  it('keeps underscores and asterisks inside words', () => {
+    expect(plainMessageLine('rename snake_case_name to 2*3*4')).toBe(
+      'rename snake_case_name to 2*3*4'
+    );
   });
 });

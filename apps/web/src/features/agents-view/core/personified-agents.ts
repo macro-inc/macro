@@ -1,3 +1,4 @@
+import { markdownToPlainText } from '@macro-inc/lexical-core/utils/parsers';
 import type { ConversationState } from './conversation-state';
 import type { RosterAgent } from './roster';
 import type { SessionStatus } from './session-status';
@@ -134,8 +135,31 @@ export function agentDmLine(
   if (!latest?.fromAgent) return undefined;
   if (latest.at < (conversations[0]?.updatedAt ?? 0)) return undefined;
 
-  const line = latest.text.replace(/\s+/g, ' ').trim();
+  const line = plainMessageLine(latest.text);
   return line || undefined;
+}
+
+/**
+ * A message's Markdown as one line of plain text for a row: mentions and
+ * other Macro nodes read as their names, and inline formatting, list and
+ * heading markers, and link targets are dropped.
+ */
+export function plainMessageLine(markdown: string): string {
+  return markdownToPlainText(markdown)
+    .split('\n')
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, '')
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/(\*\*|__|~~)(\S(?:.*?\S)?)\1/g, '$2')
+        .replace(/(^|[^\w*])\*(\S(?:.*?\S)?)\*(?![\w*])/g, '$1$2')
+        .replace(/(^|\W)_(\S(?:.*?\S)?)_(?!\w)/g, '$1$2')
+        .replace(/`([^`]*)`/g, '$1')
+    )
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**

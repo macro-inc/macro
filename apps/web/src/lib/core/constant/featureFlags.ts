@@ -857,12 +857,13 @@ export const enableAgentWork = defineFlag({
 
 /**
  * Prototype: the viewer's agents as people at the top of the desktop Agents
- * sidebar. Stays off in dev while the design is reviewed; turn it on locally
- * with VITE_ENABLE_PERSONIFIED_AGENTS=true.
+ * sidebar, each opening its direct message. On in dev builds (local, dev and
+ * PR previews) so the design can be reviewed there; PostHog decides elsewhere.
  */
 export const enablePersonifiedAgents = defineFlag({
   key: 'enable-personified-agents',
   env: 'ENABLE_PERSONIFIED_AGENTS',
+  default: onInDev,
 });
 
 export const enableAgentUpdates = defineFlag({

@@ -302,7 +302,17 @@ export function PersonifiedAgentsSection(props: PersonifiedAgentsSectionProps) {
           <Show when={settled() && matching().length > AGENT_ROW_LIMIT}>
             <ViewSidebar.Item
               aria-expanded={expanded()}
-              onClick={() => setExpanded((value) => !value)}
+              // Unfolded, the toggle stays at the bottom of the sidebar while
+              // the agents scroll past it, so Show fewer is always in reach.
+              class={cn(expanded() && 'sticky bottom-0 z-10 bg-panel')}
+              onClick={(event) => {
+                const folding = expanded();
+                setExpanded(!folding);
+                // Folding leaves the sidebar scrolled past rows that are gone;
+                // bring the section back to the toggle.
+                if (folding)
+                  event.currentTarget.scrollIntoView({ block: 'nearest' });
+              }}
               data-personified-agents-more=""
             >
               <span class="flex w-[42px] shrink-0 items-center justify-center text-ink-extra-muted">
