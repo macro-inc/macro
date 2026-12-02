@@ -198,10 +198,28 @@ describe('channelMembersTyped', () => {
     expect(emails('zed')).toEqual([]);
   });
 
-  it('leaves out the viewer, whom me offers', () => {
+  it('leaves out the viewer while me offers them, and offers them by name otherwise', () => {
     expect(emails('', 'macro|BO@example.com')).toEqual([
       'ana@example.com',
       'lin@example.com',
     ]);
+    expect(emails('b', 'macro|BO@example.com')).toEqual(['bo@example.com']);
+    expect(emails('chen', 'macro|BO@example.com')).toEqual(['bo@example.com']);
+    expect(emails('l', 'macro|BO@example.com')).toEqual([
+      'ana@example.com',
+      'lin@example.com',
+    ]);
+    const mia = {
+      id: 'macro|mia@example.com',
+      email: 'mia@example.com',
+      name: 'Mia Park',
+    };
+    const offered = (typed: string) =>
+      channelMembersTyped([...MEMBERS, mia], typed, mia.id).map(
+        (person) => person.email
+      );
+    expect(offered('m')).toEqual([]);
+    expect(offered('mi')).toEqual(['mia@example.com']);
+    expect(offered('park')).toEqual(['mia@example.com']);
   });
 });

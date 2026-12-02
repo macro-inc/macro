@@ -90,6 +90,16 @@ export const bootstrapResponses = new Map<
   ['GET /dss/calendar-events', { body: CALENDAR_OCCURRENCES }],
   // The fixture user has saved no booking settings.
   ['GET /calendar/scheduling/settings', { body: {}, status: 404 }],
+  // A stored zone, so the app has none to fill in, and no prompt to change it.
+  [
+    'GET /calendar/time-zone',
+    {
+      body: {
+        askToUpdate: false,
+        timeZone: { timeZone: 'UTC', source: 'setting' },
+      },
+    },
+  ],
   ['GET /contacts/contacts', { body: { contacts: [] } }],
   ['GET /dss/bots', { body: [] }],
   ['GET /dss/agents', { body: [] }],

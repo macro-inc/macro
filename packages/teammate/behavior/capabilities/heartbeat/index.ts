@@ -68,17 +68,23 @@ export const heartbeatCheck = async (
 };
 
 /**
- * Trim your logs and histories to their limits, and drop old per-run files.
+ * Trim your logs and histories to their limits, drop old per-run files, and
+ * fold old failure records and wake digests into your daily rollup.
  *
  * Your heartbeat does this on every tick. Per-run logs and recordings
  * older than `keep.logDays` go; `.jsonl` logs keep their newest
  * `keep.logLines` and a channel's history its newest `keep.historyLines`
- * (both trimmed only at twice the cap). The limits are in your config.
+ * (both trimmed only at twice the cap); a day of failures or wakes older
+ * than `keep.detailDays` becomes a line a kind in
+ * `state/memory/telemetry/daily.jsonl`. The limits are in your config.
  */
 export const prune = (
   context: Needs
-): Promise<{ readonly removed: number; readonly trimmed: number }> =>
-  pruneNow(context);
+): Promise<{
+  readonly removed: number;
+  readonly trimmed: number;
+  readonly rolled: number;
+}> => pruneNow(context);
 
 /** `value` trimmed, refusing one that is empty: a blank message or branch is a mistake, never a choice. */
 const filled = (value: string, what: string): string => {
@@ -91,9 +97,10 @@ const filled = (value: string, what: string): string => {
  * Commit everything changed in your own repository, then pull its remote's
  * main with --rebase and push.
  *
- * This happens by itself after every wake and on every heartbeat tick, so you
- * rarely need it: use it when a change must be in history before something
- * else reads it, or to take in what your owner pushed. Only main is pulled
+ * For your own changes use git's `commit` and `push`, a step at a time with
+ * a message saying what changed and why. This commits everything under one
+ * message, and also runs by itself after every wake and on every heartbeat
+ * tick: use it to take in what your owner pushed. Only main is pulled
  * and pushed. Results: clean (nothing to commit or push), committed (local
  * only: no remote, or not on main), pushed, commit-failed (it stays staged),
  * pull-failed and push-failed (retried by the next commit), rebase-conflict
