@@ -69,7 +69,7 @@ email_utils = { workspace = true }
 entity_access_core = { workspace = true, default-features = false }
 entity_access_management_core = { workspace = true, default-features = false, features = ["ports"] }
 entity_kind = { workspace = true }
-entity_mutation = { workspace = true }
+entity_mutation_core = { workspace = true }
 filter_ast = { workspace = true }
 frecency_core = { workspace = true }
 futures = { workspace = true }
