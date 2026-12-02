@@ -281,6 +281,36 @@ async fn rejects_an_oversized_description() {
 }
 
 #[tokio::test]
+async fn a_routine_started_with_inputs_is_not_shared() {
+    let actions = service(false);
+    let templates = templates(&actions);
+    let id = actions
+        .create_action(
+            &CreationPrincipal::User(user()),
+            ActionConfiguration {
+                task: serde_json::json!({
+                    "steps": [{ "type": "agent", "model": "model", "instructions": "Check the thread" }],
+                    "inputs": [{ "name": "threadId", "type": "text", "value": "t1" }],
+                }),
+                ..configuration(false)
+            },
+        )
+        .await
+        .unwrap()
+        .id
+        .unwrap();
+
+    let error = templates
+        .share_template(owner_receipt(user(), id), share_input())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<TemplateInputError>(),
+        Some(&TemplateInputError::StartedWithInputs)
+    );
+}
+
+#[tokio::test]
 async fn disabled_missing_or_failed_flags_block_templates_but_preserve_routines_and_unsharing() {
     for evaluation in [
         None,

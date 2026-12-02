@@ -121,6 +121,10 @@ pub enum TemplateInputError {
     DescriptionTooLong,
     #[error("a template can have at most 100 variables")]
     TooManyVariables,
+    #[error(
+        "a routine another routine started with its own inputs can't be shared; share the routine that defines it"
+    )]
+    StartedWithInputs,
 }
 
 impl ShareRoutineTemplate {
@@ -130,6 +134,16 @@ impl ShareRoutineTemplate {
         }
         if self.variables.len() > MAX_VARIABLES {
             return Err(TemplateInputError::TooManyVariables.into());
+        }
+        // Its inputs are the values one spawn gave it (a thread, a person),
+        // which mean nothing to anyone else and no variable can replace.
+        if action
+            .task
+            .get("inputs")
+            .and_then(Value::as_array)
+            .is_some_and(|inputs| !inputs.is_empty())
+        {
+            return Err(TemplateInputError::StartedWithInputs.into());
         }
         // Writing as its owner is the owner's choice alone; whoever activates
         // the template starts attributed to the agent and opts in themselves.
