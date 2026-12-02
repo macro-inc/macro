@@ -28,6 +28,7 @@ import {
 import type { MarkDoneDelegate, PreparedMarkDone } from './mark-done-delegate';
 import { createMarkedDoneNotice } from './marked-done-notice';
 import { movesOnWithout, stayOnOpenEntity } from './open-entity';
+import { focusRestoredRow } from './restore-row-focus';
 
 // Valid list views where the mark done should be allowed to run
 const VALID_MARK_DONE_LIST_VIEWS: `${ListView}-${string}`[] = [
@@ -634,7 +635,11 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
     }
 
     const restoreFocus = focusedIdBeforeMarkDone
-      ? () => soup.focus.set(focusedIdBeforeMarkDone)
+      ? () =>
+          fireAndForget(
+            focusRestoredRow(soup, focusedIdBeforeMarkDone),
+            'next-soup'
+          )
       : undefined;
 
     soup.selection.clear();
