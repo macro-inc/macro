@@ -42,6 +42,17 @@ export function createFirstRowFocus(options: {
     regrouped,
     /** Puts the focus back on the first row each time `regroups` regroup it. */
     regroupOn: (regroups: FirstRowRegroups) => {
+      // Once the focus leaves the row it was put on, the person has moved
+      // it: even back to that row, it is theirs, not placed.
+      createEffect(
+        on(
+          options.focusedId,
+          (focused) => {
+            if (focused !== placed) placed = undefined;
+          },
+          { defer: true }
+        )
+      );
       createEffect(
         on(
           regroups.featuredIds,
