@@ -10,13 +10,13 @@ entity kind generically.
 
 ## Start here
 
-- `src/capability.rs`: the per-capability traits (`RenameEntity`,
+- `core/src/capability.rs`: the per-capability traits (`RenameEntity`,
   `MoveEntity`, `TrashEntity`, `RestoreEntity`, `DuplicateEntity`,
   `DeleteEntityPermanently`, `UpdateEntitySharePolicy`) — implemented by each
   entity domain crate, not by anything here.
-- `src/models.rs`: shared request/effect/error types
+- `core/src/models.rs`: shared request/effect/error types
   (`EntityMutationEffect`, `EntityMutationErrorCode`).
-- `src/ports.rs`: `EntityMutationService`, the router-facing port.
+- `core/src/ports.rs`: `EntityMutationService`, the router-facing port.
 
 ## Scope
 
@@ -36,7 +36,7 @@ entity kind generically.
 
 ## Recipes
 
-- Add a capability: a trait in `src/capability.rs` (with an associated
+- Add a capability: a trait in `core/src/capability.rs` (with an associated
   `Receipt: RequiredPermission`) → export it from `src/lib.rs` → implement it
   in each entity domain crate that supports it.
 

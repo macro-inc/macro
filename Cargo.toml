@@ -618,6 +618,7 @@ members = [
   "tooling/teammate_dm_backfill",
   "tooling/xtask",
   "tooling/xtask/crates/*",
+  "crates/entities/entity_mutation/core",
 ]
 
 [workspace.dependencies]
@@ -1221,6 +1222,7 @@ entity_access_outbound = { path = "crates/entities/entity_access/outbound", defa
 entity_basic_types = { path = "crates/types/entity_basic_types" }
 entity_kind = { path = "crates/types/entity_kind" }
 entity_mutation = { path = "crates/entities/entity_mutation" }
+entity_mutation_core = { path = "crates/entities/entity_mutation/core", default-features = false }
 entity_registry = { path = "crates/entities/entity_registry" }
 entity_registry_core = { path = "crates/entities/entity_registry/core", default-features = false }
 entity_registry_db_utils = { path = "crates/entities/entity_registry_db_utils" }

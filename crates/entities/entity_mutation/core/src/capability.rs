@@ -18,7 +18,8 @@ use entity_kind::Entity;
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::UpdateSharePermissionRequestV2;
 
-use crate::{EntityMutationEffect, EntityMutationErrorCode};
+use crate::models::EntityMutationEffect;
+use crate::models::EntityMutationErrorCode;
 
 /// Rename an entity's user-visible display name.
 pub trait RenameEntity {

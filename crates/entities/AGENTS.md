@@ -24,6 +24,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`entity_access_management/core`](entity_access_management/core/AGENTS.md) (package `entity_access_management_core`) | Part of `entity_access_management`: the domain: models, ports and services. No I/O. |
 | [`entity_access_management/outbound`](entity_access_management/outbound/AGENTS.md) (package `entity_access_management_outbound`) | Part of `entity_access_management`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`entity_mutation`](entity_mutation/AGENTS.md) | Shared infrastructure used across every entity-owning feature: the canonical mutation vocabulary (`rename`, `move`, `trash`, `restore`, `duplicate`, `permanently … |
+| [`entity_mutation/core`](entity_mutation/core/AGENTS.md) (package `entity_mutation_core`) | Part of `entity_mutation`: the domain: models, ports and services. No I/O. |
 | [`entity_registry`](entity_registry/AGENTS.md) | Shared infrastructure used across every owned-entity feature: the owning crate for the `entity` table, recording one owner per in-scope resource, plus the owner-grant … |
 | [`entity_registry/core`](entity_registry/core/AGENTS.md) (package `entity_registry_core`) | Part of `entity_registry`: the domain: models, ports and services. No I/O. |
 | [`entity_registry/inbound`](entity_registry/inbound/AGENTS.md) (package `entity_registry_inbound`) | Part of `entity_registry`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

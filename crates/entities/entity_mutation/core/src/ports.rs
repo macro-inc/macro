@@ -3,10 +3,13 @@ use std::future::Future;
 use entity_kind::{Entity, EntityAppearance};
 use rootcause::report;
 
-use crate::{
-    DuplicateEntityRequest, EntityMutationActor, EntityMutationErrorCode, MoveEntityRequest,
-    RenameEntityRequest, UpdateEntitySharePolicyRequest, models::EntityMutationSuccess,
-};
+use crate::models::DuplicateEntityRequest;
+use crate::models::EntityMutationActor;
+use crate::models::EntityMutationErrorCode;
+use crate::models::EntityMutationSuccess;
+use crate::models::MoveEntityRequest;
+use crate::models::RenameEntityRequest;
+use crate::models::UpdateEntitySharePolicyRequest;
 
 /// Result of one entity mutation, including ordered cache-visible effects.
 pub type MutateEntitiesResult = Result<EntityMutationSuccess, EntityMutationErrorCode>;
