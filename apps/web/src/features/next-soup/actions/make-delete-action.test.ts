@@ -694,6 +694,27 @@ describe.each(['legacy', 'controller'] as const)(
       await vi.waitFor(() => expect(focused()).toBe('trashed'));
     });
 
+    it('moves the cursor past every trashed row when the Trash hides them at once', async () => {
+      const live = liveListState(
+        adapter,
+        listed('top', 'trashed', 'second', 'next'),
+        'trashed'
+      );
+      // Mail hides the rows a Trash takes out before it returns.
+      mocks.trashEmails.mockImplementationOnce(() => {
+        live.setItems(listed('top', 'next'));
+        return { done: new Promise(() => {}), undo: vi.fn() };
+      });
+      await makeDeleteAction({ userId: () => ME }).executeWithSoup(
+        listed('trashed', 'second'),
+        live.soup
+      );
+      const id = live.soup.focus.id();
+      expect(
+        id === undefined ? undefined : live.soup.items.get(id)?.original.id
+      ).toBe('next');
+    });
+
     it('asks the notice to keep the keyboard where it is on a click of Undo', async () => {
       await trashed();
       expect(undoAction().keepFocus).toBe(true);
