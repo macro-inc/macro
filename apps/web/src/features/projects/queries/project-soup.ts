@@ -3,6 +3,7 @@ import { createUrqlInfiniteQuery } from '@app/lib/urql-solid';
 import { createPagedNetworkRevalidation } from '@app/lib/urql-solid/paged-network-revalidation';
 import { isResponseFreeNetworkError } from '@core/util/request-error';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import { registerActivityRevalidator } from '@queries/activity/push-registry';
 import {
   registerActiveGraphqlSoupQuery,
   registerGraphqlSoupRevalidations,
@@ -25,7 +26,6 @@ import { readEntityAppearance } from '../../entity-appearance/core/appearance';
 import type { ProjectRow, ProjectsSource } from '../context/projects-context';
 import type { ProjectFilters } from '../core/project';
 import { projectProperties } from './project-properties';
-import { registerProjectRevalidation } from './project-revalidation';
 
 // An unknown record type names no record, so the query matches nothing.
 const NIL_RECORD_ID = '00000000-0000-0000-0000-000000000000';
@@ -190,24 +190,7 @@ export function createProjectSoupSource(
     const result = await query.refetch({ requestPolicy: 'network-only' });
     if (result.error) throw result.error;
   };
-  registerProjectRevalidation(
-    client,
-    enabled,
-    refresh,
-    ({ updated, deleted }) => {
-      // Updated covers projects entering the list as well as changed rows.
-      if (updated.size > 0) return true;
-      return (
-        query.data?.pages.some((page) =>
-          page.user.soup?.items.some(
-            (item) =>
-              item.__typename === 'GraphqlSoupInitiative' &&
-              deleted.has(item.id)
-          )
-        ) ?? false
-      );
-    }
-  );
+  onCleanup(registerActivityRevalidator({ client, refresh }));
   onCleanup(registerActiveGraphqlSoupQuery({ isEnabled: enabled, refresh }));
   onCleanup(
     registerGraphqlSoupRevalidations(() => {

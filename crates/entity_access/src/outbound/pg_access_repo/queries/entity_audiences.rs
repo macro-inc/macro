@@ -1,4 +1,4 @@
-//! Audiences of many entities of one type, resolved from their `entity_access` grants.
+//! Audiences of many entities of one type, resolved from their grants and link shares.
 
 #[cfg(test)]
 mod test;
@@ -110,6 +110,34 @@ pub async fn get_entity_audiences(
         let sources = sources_by_entity.entry(grant.entity_id).or_default();
         if let Some(source) = source {
             sources.insert(source);
+        }
+    }
+
+    if entity_type == EntityType::Initiative {
+        // Match Soup's initiative/by_ids.sql. A team link names the owner's
+        // current team even when no entity_access grant names that team.
+        let team_links = sqlx::query!(
+            r#"
+            SELECT requested.id AS "entity_id!", links.team_id AS "team_id!"
+            FROM unnest($1::uuid[]) AS requested(id)
+            CROSS JOIN LATERAL (
+                SELECT owner_team.team_id
+                FROM initiative i
+                JOIN "SharePermission" sp ON sp.id = i.share_permission_id
+                JOIN team_user owner_team ON owner_team.user_id = i.owner_user_id
+                WHERE i.id = requested.id AND sp."linkShare" = 'TEAM'
+                OFFSET 0
+            ) links
+            "#,
+            entity_ids,
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        for link in team_links {
+            sources_by_entity
+                .entry(link.entity_id)
+                .or_default()
+                .insert(GrantSource::Team(link.team_id));
         }
     }
 

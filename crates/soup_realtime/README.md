@@ -10,4 +10,4 @@ The Soup topic carries `Patch<(MacroUserIdStr<'static>, Entity<'static>)>` and i
 
 A task completing or reopening refreshes its current initiative. A database
 or pipeline cell write identifies the old and new projects in its committed
-journal, and the consumer sends each affected project to its own audience.
+journal, and the consumer sends each affected project to its own audience, including viewers authorized by a team link.

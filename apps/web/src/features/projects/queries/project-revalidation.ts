@@ -4,10 +4,6 @@ import {
 } from '@queries/activity/push-registry';
 import { queryClient } from '@queries/client';
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
-import {
-  refreshInitiativePatchReaders,
-  registerInitiativePatchReader,
-} from '@queries/soup/graphql/initiative-patch-revalidation';
 import { soupKeys } from '@queries/soup/keys';
 import { createTrailingRefetch } from '@queries/trailing-refetch';
 import {
@@ -31,7 +27,6 @@ export async function refreshProjectQueries(
   await Promise.all([
     refreshActiveGraphqlSoupQueries(),
     revalidateActivityQueries(client, null),
-    refreshInitiativePatchReaders(client, null),
     !host || host.disabled
       ? cache.invalidateQueries({ queryKey: soupKeys._def })
       : cache.invalidateQueries({ queryKey: soupKeys.search._def }),
@@ -41,48 +36,24 @@ export async function refreshProjectQueries(
 /** Read mounted projects again after a write that changes the rows naming
  * them, such as a Projects cell; their lists keep their own reads. */
 export function refreshProjectReferences(client = getGraphqlSoupClient()) {
-  return Promise.all([
-    revalidateActivityQueries(client, null),
-    refreshInitiativePatchReaders(client, null),
-  ]);
+  return revalidateActivityQueries(client, null);
 }
 
 /**
- * Detail, references and list reads fill their extra edges from an authorized
- * query when an Initiative Soup patch names them. Clients without the Soup
- * stream still follow activity. Identity can use the normalized row directly.
+ * Reads a mounted project again whenever the activity registry revalidates:
+ * an activity push, the Soup websocket connecting or reconnecting, or one of
+ * the app's own project writes (`refreshProjectQueries`). Nothing reads it on
+ * a timer or on focus, so a share, unshare or membership change reaches an
+ * open project only with one of those or a reopen.
  */
 export function registerProjectRevalidation(
   client: () => Client,
   enabled: () => boolean,
-  refetch: () => Promise<unknown>,
-  matchesPatch?: Parameters<typeof registerInitiativePatchReader>[0]['matches']
+  refetch: () => Promise<unknown>
 ) {
   let disposed = false;
   const refresh = createTrailingRefetch(() => !disposed && enabled(), refetch);
-  const hasSoup = () => {
-    const host = getGraphqlSoupCacheHost();
-    return Boolean(host && !host.disabled);
-  };
-  onCleanup(
-    registerActivityRevalidator({
-      client,
-      refresh: () => {
-        if (!matchesPatch || !hasSoup()) return refresh();
-      },
-    })
-  );
-  if (matchesPatch) {
-    onCleanup(
-      registerInitiativePatchReader({
-        client,
-        matches: matchesPatch,
-        refresh: () => {
-          if (hasSoup()) return refresh();
-        },
-      })
-    );
-  }
+  onCleanup(registerActivityRevalidator({ client, refresh }));
   onCleanup(() => {
     disposed = true;
   });

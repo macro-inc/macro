@@ -1,19 +1,12 @@
-import { refreshInitiativePatchReaders } from '@queries/soup/graphql/initiative-patch-revalidation';
-import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
 import type { Client } from '@urql/core';
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const activity = vi.hoisted(() => ({
-  refresh: undefined as
-    | ((ids?: ReadonlySet<string>) => Promise<void>)
-    | undefined,
-  hasCache: true,
+  refresh: undefined as (() => Promise<void>) | undefined,
 }));
 vi.mock('@queries/activity/push-registry', () => ({
-  registerActivityRevalidator: (entry: {
-    refresh: (ids?: ReadonlySet<string>) => Promise<void>;
-  }) => {
+  registerActivityRevalidator: (entry: { refresh: () => Promise<void> }) => {
     activity.refresh = entry.refresh;
     return () => {
       activity.refresh = undefined;
@@ -26,7 +19,7 @@ vi.mock('@queries/soup/graphql/active-queries', () => ({
   refreshActiveGraphqlSoupQueries: async () => {},
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
-  getGraphqlSoupCacheHost: () => (activity.hasCache ? {} : undefined),
+  getGraphqlSoupCacheHost: () => undefined,
   getGraphqlSoupClient: () => {
     throw new Error('The test must inject a client');
   },
@@ -39,7 +32,6 @@ let visibility: DocumentVisibilityState = 'visible';
 beforeEach(() => {
   vi.useFakeTimers();
   visibility = 'visible';
-  activity.hasCache = true;
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(
     () => visibility
   );
@@ -56,8 +48,7 @@ function setVisibility(value: DocumentVisibilityState) {
 }
 
 /** A project read that stays in flight until the test answers it. */
-function register(enabled = () => true, projectId?: string) {
-  const client = {} as Client;
+function register(enabled = () => true) {
   const answers: (() => void)[] = [];
   const read = vi.fn(
     () =>
@@ -66,22 +57,14 @@ function register(enabled = () => true, projectId?: string) {
       })
   );
   const dispose = createRoot((dispose) => {
-    registerProjectRevalidation(
-      () => client,
-      enabled,
-      read,
-      projectId
-        ? ({ updated, deleted }) =>
-            updated.has(projectId) || deleted.has(projectId)
-        : undefined
-    );
+    registerProjectRevalidation(() => ({}) as Client, enabled, read);
     return dispose;
   });
   const answer = async () => {
     for (const resolve of answers.splice(0)) resolve();
     await vi.advanceTimersByTimeAsync(0);
   };
-  return { read, answer, dispose, client };
+  return { read, answer, dispose };
 }
 
 it('sends no read 30 s, or any time, after the last one', async () => {
@@ -165,46 +148,9 @@ it('drops a queued read when disposed during the one in flight', async () => {
   expect(read).toHaveBeenCalledOnce();
 });
 
-it('reads project edges only for their Soup key while the cache is live', async () => {
-  const { read, answer, dispose, client } = register(() => true, 'project');
-  const otherKey = {
-    __typename: 'GraphqlCacheDeletion',
-    graphqlTypeName: 'GraphqlSoupInitiative',
-    entityId: 'other-project',
-  } as const;
-  const thisKey = {
-    __typename: 'GraphqlCacheDeletion',
-    graphqlTypeName: 'GraphqlSoupInitiative',
-    entityId: 'project',
-  } as const;
-  const updated = {
-    __typename: 'SoupUpdated',
-    item: { __typename: 'GraphqlSoupInitiative', id: 'project' },
-  } as SoupUpdatesSubscription['soupUpdates'][number];
-
-  await activity.refresh?.(new Set(['project']));
-  await refreshInitiativePatchReaders(client, [otherKey]);
-  await refreshInitiativePatchReaders({} as Client, [updated]);
-  expect(read).not.toHaveBeenCalled();
-
-  const update = refreshInitiativePatchReaders(client, [updated, updated]);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(read).toHaveBeenCalledOnce();
-  const deletion = refreshInitiativePatchReaders(client, [thisKey]);
-  await answer();
-  expect(read).toHaveBeenCalledTimes(2);
-  await answer();
-  await Promise.all([update, deletion]);
-
-  dispose();
-  await refreshInitiativePatchReaders(client, [thisKey]);
-  expect(read).toHaveBeenCalledTimes(2);
-});
-
-it('keeps the activity fallback without a Soup cache', async () => {
-  activity.hasCache = false;
-  const { read, answer, dispose } = register(() => true, 'project');
-  const pushed = activity.refresh?.(new Set(['task']));
+it('refreshes references from Activity when a database lifecycle event has no Soup patch', async () => {
+  const { read, answer, dispose } = register();
+  const pushed = activity.refresh?.();
   await vi.advanceTimersByTimeAsync(0);
   expect(read).toHaveBeenCalledOnce();
   await answer();

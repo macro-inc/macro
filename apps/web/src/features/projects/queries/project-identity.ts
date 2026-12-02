@@ -169,18 +169,8 @@ function createAuthorizedProjectQuery<
       ...options,
       context: { ...options.context, ...authorization().requestContext() },
     });
-  registerProjectRevalidation(
-    client,
-    active,
-    () =>
-      refetch({
-        requestPolicy:
-          operationName === 'Initiative' ? 'network-only' : 'cache-and-network',
-      }),
-    operationName === 'Initiative'
-      ? ({ updated, deleted }) =>
-          updated.has(scope().projectId) || deleted.has(scope().projectId)
-      : undefined
+  registerProjectRevalidation(client, active, () =>
+    refetch({ requestPolicy: 'cache-and-network' })
   );
   let recoveredScope: ReturnType<typeof scope> | undefined;
   createEffect(() => {
