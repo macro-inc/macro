@@ -5,6 +5,7 @@ use crate::domain::model::{Author, FailureNotice, FoldedMessage, MessagePart, St
 use agent_client_protocol::RawJsonRpcParams;
 use agent_client_protocol::schema::v1::{Error, PromptRequest, RequestId};
 use agent_runtime_protocol::domain::action::AgentActionId;
+use agent_runtime_protocol::domain::turn::failure_message;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use non_empty::NonEmpty;
@@ -87,6 +88,10 @@ impl FoldState {
         user_id: Option<MacroUserIdStr<'static>>,
         logged_at: Option<DateTime<Utc>>,
     ) -> Vec<Changed> {
+        if self.reopen_resent_turn(prompt_id) {
+            return Vec::new();
+        }
+
         // A speculative prompt behind a stop is the queue head, dispatching
         // once the cancel lands. The turn it follows can only end one way,
         // so that end is predicted here rather than leaving the turn open
@@ -226,6 +231,92 @@ impl FoldState {
         closed.into_iter().chain(changed).collect()
     }
 
+    /// The unanswered turn a prompt sent again under `action` reopens, with
+    /// where its reply sits so far; `None` when a prompt under `action`
+    /// would open a new turn.
+    ///
+    /// When a prompt's delivery fails, the session closes, and the harness
+    /// reconnects and sends the same action under the same id. The log holds
+    /// both sends, and the disconnect between them closed the first send's
+    /// turn without an answer. They are still one request: the person asked
+    /// once, so the transcript shows the question once and the reply answers
+    /// it in that turn. The harness reads the same answer through
+    /// [`FoldMachineImpl::turn_for_prompt`](super::FoldMachineImpl::turn_for_prompt)
+    /// before it sends, so the turn it reports is the turn the reply lands in.
+    ///
+    /// Only an action id identifies a resend: it is unique, while a runtime's
+    /// own request ids restart with every connection. And only while that
+    /// turn is the latest and was never answered: a turn after it, or a stop
+    /// reason on its reply, makes the prompt something new. A prompt that
+    /// rendered no user message has nothing to find and opens a new turn.
+    pub(super) fn resent_turn(&self, action: AgentActionId) -> Option<(TurnId, Option<usize>)> {
+        if self.turn.is_some() {
+            return None;
+        }
+        let turn = self
+            .messages
+            .iter()
+            .rev()
+            .find(|message| matches!(message.author, Author::User { .. }))
+            .filter(|message| message.request_id == Some(action))
+            .map(|message| message.id)?;
+        if self.turns_opened.checked_sub(1) != Some(turn.0) {
+            return None;
+        }
+        let agent = self
+            .messages
+            .iter()
+            .position(|message| message.id == turn && matches!(message.author, Author::Agent));
+        let answered = agent
+            .and_then(|agent| self.messages.get(agent))
+            .is_some_and(|reply| reply.stop.is_some());
+        (!answered).then_some((turn, agent))
+    }
+
+    /// Take a prompt sent again as the one it repeats, reopening the turn the
+    /// first send opened (see [`Self::resent_turn`]). Whether it did.
+    fn reopen_resent_turn(&mut self, prompt_id: &RequestId) -> bool {
+        let Some(action) = AgentActionId::from_request_id(prompt_id) else {
+            return false;
+        };
+        if let Some(open) = &self.turn {
+            // Logged again while its turn is still open: already where it
+            // belongs.
+            return open.prompt_id.as_ref() == Some(prompt_id);
+        }
+        let Some((turn, agent)) = self.resent_turn(action) else {
+            return false;
+        };
+        // The first send already recorded whether it was a system turn.
+        let action = action.to_string();
+        let system_turn = self
+            .metadata
+            .notifications
+            .iter()
+            .any(|event| event.action_id == action && event.system_turn);
+        let plan_position = agent
+            .and_then(|agent| self.messages.get(agent))
+            .and_then(|reply| {
+                reply
+                    .parts
+                    .iter()
+                    .rposition(|part| matches!(part, MessagePart::Plan { .. }))
+            });
+        self.turn = Some(Turn {
+            id: turn,
+            notification: system_turn,
+            noop_buffer: String::new(),
+            pending_thought: String::new(),
+            can_noop: system_turn && agent.is_none(),
+            prompt_pending: self.speculative,
+            stop_requested: false,
+            prompt_id: Some(prompt_id.clone()),
+            agent,
+            plan_position,
+        });
+        true
+    }
+
     /// Handle the response to `session/prompt`: close the turn.
     pub(super) fn end_turn(
         &mut self,
@@ -295,7 +386,7 @@ impl FoldState {
             None => self.mint_agent_message(turn.id),
         };
         self.messages[agent].stop = Some(StopReason::Failed {
-            message: error.message.clone(),
+            message: failure_message(&error.message, error.data.as_ref()),
             notice: FailureNotice::from_error_data(error.data.as_ref()),
         });
         self.messages[agent].posted_at = self.finished_at(logged_at);

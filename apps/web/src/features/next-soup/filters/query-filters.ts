@@ -1,6 +1,6 @@
-import { soupItemMatchesTagFilter } from '@app/constants/list-views';
+import { entityMatchesTagFilter } from '@app/constants/list-views';
+import type { EntityData } from '@entity';
 import type { SoupBody, SoupItemsQueryFilters } from '@queries/soup/items';
-import type { SoupApiItem } from '@service-storage/generated/schemas';
 import { match } from 'ts-pattern';
 import { defineQueryFilters } from './filter-store/compile';
 import {
@@ -75,95 +75,111 @@ function isCallAttendanceFilteredOut(
   return isAttendedFilteredOut(attendedFilter, itemAttended);
 }
 
+/** The opt-in rule the server applies to initiatives and agent sessions. */
+function optsInOwned(
+  optedIn: boolean,
+  ids: string[] | undefined,
+  owners: string[] | undefined,
+  entity: { id: string; ownerId?: string | null }
+): boolean {
+  return (
+    optedIn &&
+    !isIdFilteredOut(ids, entity.id) &&
+    !isValueFilteredOut(owners, entity.ownerId)
+  );
+}
+
 // TODO: this only supports the subset of soup filters needed for cache matching.
-export function filterSoupItemByRequestBody(
-  item: SoupApiItem,
+export function filterEntityByRequestBody(
+  entity: EntityData,
   body: SoupBody
 ): boolean {
-  return match(item)
+  return match(entity)
     .with(
-      { tag: 'document' },
-      ({ data }) =>
-        !isIdFilteredOut(body.document_filters?.document_ids, data.id) &&
-        !isValueFilteredOut(body.document_filters?.owners, data.ownerId) &&
+      { type: 'document' },
+      (document) =>
+        !isIdFilteredOut(body.document_filters?.document_ids, document.id) &&
+        !isValueFilteredOut(body.document_filters?.owners, document.ownerId) &&
         !isValueFilteredOut(
           body.document_filters?.sub_types,
-          data.subType?.type
+          document.subType?.type
         )
     )
     .with(
-      { tag: 'chat' },
-      ({ data }) => !isIdFilteredOut(body.chat_filters?.chat_ids, data.id)
+      { type: 'chat' },
+      (chat) => !isIdFilteredOut(body.chat_filters?.chat_ids, chat.id)
     )
     .with(
-      { tag: 'channel' },
-      ({ data }) =>
-        !isIdFilteredOut(body.channel_filters?.channel_ids, data.channel.id) &&
+      { type: 'channel' },
+      (channel) =>
+        !isIdFilteredOut(body.channel_filters?.channel_ids, channel.id) &&
         !isAnyValueFilteredOut(body.channel_filters?.thread_ids, [
-          data.latest_message?.thread_id,
-          data.latest_non_thread_message?.thread_id,
+          channel.latestMessage?.threadId,
+          channel.latestRootMessage?.threadId,
         ])
     )
     .with(
-      { tag: 'channelThread' },
-      ({ data }) =>
-        !isIdFilteredOut(body.channel_thread_filters?.thread_ids, data.id) &&
+      { type: 'channel_thread' },
+      (thread) =>
+        !isIdFilteredOut(body.channel_thread_filters?.thread_ids, thread.id) &&
         !isIdFilteredOut(
           body.channel_thread_filters?.channel_ids,
-          data.channel_id
+          thread.channelId
         ) &&
         !isValueFilteredOut(
           body.channel_thread_filters?.root_sender_ids,
-          data.sender_id
+          thread.senderId
         )
     )
     .with(
-      { tag: 'project' },
-      ({ data }) => !isIdFilteredOut(body.project_filters?.project_ids, data.id)
+      { type: 'project' },
+      (folder) => !isIdFilteredOut(body.project_filters?.project_ids, folder.id)
     )
     .with(
-      { tag: 'emailThread' },
-      ({ data }) =>
-        !isIdFilteredOut(body.email_filters?.email_thread_ids, data.id)
+      { type: 'email' },
+      (email) =>
+        !isIdFilteredOut(body.email_filters?.email_thread_ids, email.id)
     )
     .with(
-      { tag: 'call' },
-      ({ data }) =>
-        !isIdFilteredOut(body.call_filters?.call_ids, data.callId) &&
+      { type: 'call' },
+      (call) =>
+        !isIdFilteredOut(body.call_filters?.call_ids, call.id) &&
         !isCallAttendanceFilteredOut(
           body.call_filters?.status,
           body.call_filters?.attended,
-          data.status,
-          data.attended
+          call.status,
+          call.attended
         )
     )
     .with(
-      { tag: 'crmCompany' },
-      ({ data }) =>
-        !isIdFilteredOut(body.crm_company_filters?.company_ids, data.id)
+      { type: 'crm_company' },
+      (company) =>
+        !isIdFilteredOut(body.crm_company_filters?.company_ids, company.id)
     )
     .with(
-      { tag: 'foreignEntity' },
-      ({ data }) =>
-        !isIdFilteredOut(body.foreign_entity_filters?.ids, data.id) &&
+      { type: 'foreign' },
+      (foreign) =>
+        !isIdFilteredOut(body.foreign_entity_filters?.ids, foreign.id) &&
         !isIdFilteredOut(
           body.foreign_entity_filters?.foreign_entity_ids,
-          data.foreignEntityId
+          foreign.foreignId
         ) &&
         !isValueFilteredOut(
           body.foreign_entity_filters?.foreign_entity_sources,
-          data.foreignEntitySource
+          foreign.foreignSource === 'unknown'
+            ? foreign.rawForeignSource
+            : foreign.foreignSource
         )
     )
     .with(
-      { tag: 'calendarEvent' },
-      ({ data }) =>
+      { type: 'calendar_event' },
+      (event) =>
         !isIdFilteredOut(
           body.calendar_event_filters?.calendar_event_ids,
-          data.id
+          event.id
         )
     )
-    .with({ tag: 'initiative' }, ({ data }) => {
+    .with({ type: 'initiative' }, (initiative) => {
       const filters = body.initiative_filters;
       // Match the server's opt-in rule; cached projects never leak into tasks
       // or folders when an older Soup caller has no initiative filter.
@@ -175,13 +191,14 @@ export function filterSoupItemByRequestBody(
         (filters?.due_after !== undefined && filters.due_after !== null) ||
         (filters?.due_before !== undefined && filters.due_before !== null) ||
         Boolean(filters?.notification_filters?.states?.length);
-      return (
-        optedIn &&
-        !isIdFilteredOut(filters?.initiative_ids, data.id) &&
-        !isValueFilteredOut(filters?.owners, data.ownerId)
+      return optsInOwned(
+        optedIn,
+        filters?.initiative_ids,
+        filters?.owners,
+        initiative
       );
     })
-    .with({ tag: 'agentSession' }, ({ data }) => {
+    .with({ type: 'agent_session' }, (session) => {
       const filters = body.agent_session_filters;
       // Agent sessions are opt-in on the server: a body that neither includes
       // them nor names ids or owners returns none.
@@ -189,30 +206,28 @@ export function filterSoupItemByRequestBody(
         filters?.include === true ||
         Boolean(filters?.ids?.length) ||
         Boolean(filters?.owners?.length);
-      return (
-        optedIn &&
-        !isIdFilteredOut(filters?.ids, data.id) &&
-        !isValueFilteredOut(filters?.owners, data.ownerId)
-      );
+      return optsInOwned(optedIn, filters?.ids, filters?.owners, session);
     })
     .with(
-      { tag: 'databaseRow' },
-      { tag: 'crmContact' },
-      { tag: 'harness' },
-      { tag: 'team' },
-      () => {
-        // These partitions are opt-in through the filter AST only.
-        return false;
-      }
+      { type: 'channel_message' },
+      { type: 'crm_contact' },
+      { type: 'database' },
+      { type: 'form' },
+      { type: 'harness' },
+      { type: 'team' },
+      { type: 'routine' },
+      // These partitions are opt-in through the filter AST only, or no Soup
+      // row maps to them.
+      () => false
     )
     .exhaustive(() => false);
 }
 
 /**
  * Map a filter-store {@link Query}'s `include` clause onto the request-body
- * filter shape {@link filterSoupItemByRequestBody} understands. Only the id and
+ * filter shape {@link filterEntityByRequestBody} understands. Only the id and
  * scoping fields that matcher reads are mapped; everything else is left off (see
- * {@link soupItemMatchesQuery}).
+ * {@link entityMatchesQuery}).
  */
 function queryIncludeToRequestBody(query: Query): SoupBody {
   const include = query.include ?? {};
@@ -253,28 +268,28 @@ function queryIncludeToRequestBody(query: Query): SoupBody {
 }
 
 /**
- * Whether a soup item satisfies a filter-store {@link Query}, mirroring the
+ * Whether a mapped Soup row satisfies a filter-store {@link Query}, mirroring the
  * include-side entity/id/owner scoping the server AST enforces. Used to gate
  * optimistic and websocket cache inserts for queries that drive a list from a
  * raw `Query` (e.g. the dynamic-UI `list` widget) rather than a soup view.
  *
  * The query is first run through {@link defineQueryFilters}, which nil-fills the
- * id filters of every entity type the query never references — so an item whose
+ * id filters of every entity type the query never references — so a row whose
  * type is out of scope (e.g. a newly created task inserted into an email-scoped
  * widget) carries a real id against a `[NIL_UUID]` filter and is rejected, the
  * same way the server would never return it. An active tag filter is enforced
- * too, reusing {@link soupItemMatchesTagFilter} (the same gate the soup view
- * applies), so a newly created untagged item never leaks into a tag-scoped list.
+ * too, reusing {@link entityMatchesTagFilter} (the same gate the soup view
+ * applies), so a newly created untagged row never leaks into a tag-scoped list.
  *
  * Refinements the server also applies but this does not — non-tag
  * properties, date ranges, seen/done, importance, `documentWhere`, `emailView`,
- * and every `exclude` clause — are treated permissively: a matching item is
+ * and every `exclude` clause — are treated permissively: a matching row is
  * never rejected for them, so inserts that DO belong still appear optimistically.
  */
-export function soupItemMatchesQuery(item: SoupApiItem, query: Query): boolean {
+export function entityMatchesQuery(entity: EntityData, query: Query): boolean {
   if (
-    !filterSoupItemByRequestBody(
-      item,
+    !filterEntityByRequestBody(
+      entity,
       queryIncludeToRequestBody(defineQueryFilters(query))
     )
   ) {
@@ -284,8 +299,8 @@ export function soupItemMatchesQuery(item: SoupApiItem, query: Query): boolean {
   const tagOptionIds = (query.include?.tagFilters ?? []).map((t) => t.value);
   return (
     tagOptionIds.length === 0 ||
-    soupItemMatchesTagFilter(
-      item,
+    entityMatchesTagFilter(
+      entity,
       tagOptionIds,
       query.include?.tagFilterMode ?? 'any'
     )
@@ -293,24 +308,24 @@ export function soupItemMatchesQuery(item: SoupApiItem, query: Query): boolean {
 }
 
 /**
- * Whether a soup item belongs to a given project, mirroring the parent/project
- * scoping the folder-contents soup query sends to the server: `projectId` on
- * documents and chats, `parentId` on child projects. Used to gate optimistic
- * and websocket cache inserts into a folder view so an entity created or opened
- * outside the folder never flashes into its contents before the server refetch
- * corrects it.
+ * Whether a mapped Soup row belongs to a given project, mirroring the
+ * parent/project scoping the folder-contents soup query sends to the server:
+ * `projectId` on documents, chats and child folders (a folder entity names its
+ * parent folder `projectId`). Used to gate optimistic and websocket cache
+ * inserts into a folder view so an entity created or opened outside the folder
+ * never flashes into its contents before the server refetch corrects it.
  *
- * Types whose soup item carries no project (emails, channels, calls, …) stay
- * permissive — membership can't be decided from the item, and an insert that
- * does belong should still appear optimistically.
+ * Types that carry no project (emails, channels, calls, …) stay permissive —
+ * membership can't be decided from the row, and an insert that does belong
+ * should still appear optimistically.
  */
-export function soupItemMatchesProjectMembership(
-  item: SoupApiItem,
+export function entityMatchesProjectMembership(
+  entity: EntityData,
   projectId: string
 ): boolean {
-  return match(item)
-    .with({ tag: 'document' }, ({ data }) => data.projectId === projectId)
-    .with({ tag: 'chat' }, ({ data }) => data.projectId === projectId)
-    .with({ tag: 'project' }, ({ data }) => data.parentId === projectId)
-    .otherwise(() => true);
+  return entity.type === 'document' ||
+    entity.type === 'chat' ||
+    entity.type === 'project'
+    ? entity.projectId === projectId
+    : true;
 }

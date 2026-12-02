@@ -25,7 +25,8 @@ is in `infra/k8s/observability/cluster`.
 ## The service page
 
 Pick an environment and a service at the top; **Endpoint** narrows the page to
-some of what the service serves.
+some of what the service serves. Health, Requests and Endpoints open with the
+page; every row below them is collapsed and queries only once you open it.
 
 - **Health**: requests per second, share of HTTP requests answered 5xx, share of spans with
   status ERROR, and p50/p95/p99 over the time range.

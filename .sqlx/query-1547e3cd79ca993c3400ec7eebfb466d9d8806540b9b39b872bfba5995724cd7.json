@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO email_sync_streams (id,link_id,generation,kind,scope_id,next_run_at)\n            SELECT s.id,$1,$2,'mail_folder',s.scope_id,now() - make_interval(secs => s.lead)\n            FROM unnest($3::uuid[],$4::text[],$5::float8[]) AS s(id,scope_id,lead)\n            ON CONFLICT (link_id,generation,kind,scope_id) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "UuidArray",
+        "TextArray",
+        "Float8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1547e3cd79ca993c3400ec7eebfb466d9d8806540b9b39b872bfba5995724cd7"
+}

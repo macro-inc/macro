@@ -9,7 +9,9 @@ use uuid::Uuid;
 
 use super::{ImportEntityDbRow, PgImportRepo, decode_error_kind, run_status_strings};
 use crate::domain::models::{ImportEntity, ImportSource, RunStatus, ScanCounts, TeamClaim};
-use crate::domain::ports::{NotionPlanRepo, PlanRow, Result, UnreviewableRun};
+use crate::domain::ports::{
+    ImportError, NotionPlanRepo, PlanRow, Result, ReviewedApproval, UnreviewableRun,
+};
 use std::str::FromStr;
 
 #[cfg(test)]
@@ -363,62 +365,112 @@ impl NotionPlanRepo for PgImportRepo {
         source: ImportSource,
         review_id: Uuid,
     ) -> Result<RunStatus> {
-        // `prior` is the row as it was before this statement, which says
-        // whether the write started from a ready plan or a failed write.
-        let started = sqlx::query_scalar!(
+        // The fence's connection goes back to the pool before the refusal
+        // reads the run on another, so refusals never wait on each other.
+        let fenced = {
+            let mut connection = self.pool.acquire().await?;
+            fence_reviewed_write(&mut connection, user, source, review_id).await?
+        };
+        match fenced {
+            Some(from) => Ok(from),
+            None => Err(self.write_refusal(user, source).await),
+        }
+    }
+
+    #[tracing::instrument(
+        skip(self, user, approval),
+        fields(
+            shared = approval.shared.len(),
+            personal = approval.personal.len(),
+            discard = approval.discard.len(),
+            claim = approval.claim.len()
+        ),
+        err
+    )]
+    async fn approve_reviewed_write(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        review_id: Uuid,
+        approval: &ReviewedApproval,
+    ) -> Result<RunStatus> {
+        let mut transaction = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *transaction)
+            .await?;
+        let Some(from) = fence_reviewed_write(&mut transaction, user, source, review_id).await?
+        else {
+            transaction.rollback().await?;
+            return Err(self.write_refusal(user, source).await);
+        };
+        // A run whose rows alone name the review (presented before runs
+        // recorded it) records it with the approval, so a write stopped
+        // before its job is saved resumes from these committed claims. Only
+        // here: Notion's standalone fence precedes its saved choices, so its
+        // adopted run must still be given up.
+        sqlx::query!(
             r#"
-            UPDATE import_run AS run
-            SET status = 'importing', error = NULL, error_kind = NULL, updated_at = NOW(),
-                lease_owner = NULL, lease_expires_at = NULL, adoptions = 0,
-                write_review_id = $3
-            FROM import_run AS prior
-            WHERE prior.user_id = run.user_id AND prior.source = run.source
-              AND run.user_id = $1 AND run.source = $2
-              AND ((run.status = 'ready'
-                    AND (run.review_id = $3
-                         OR (run.review_id IS NULL AND EXISTS (
-                             SELECT 1 FROM import_entity AS entity
-                             WHERE entity.review_id = $3 AND entity.user_id = $1
-                               AND entity.source = $2 AND entity.status = 'staged'
-                         ))))
-                   -- A failed write, retried by the review it admitted, once
-                   -- no earlier writer can still hold the run.
-                   OR (run.status = 'failed' AND run.write_review_id = $3
-                       AND (run.lease_expires_at IS NULL OR run.lease_expires_at < NOW())))
-            RETURNING prior.status::text AS "status!"
+            UPDATE import_run SET review_id = $3
+            WHERE user_id = $1 AND source = $2 AND review_id IS NULL
             "#,
             user.as_ref(),
             source.as_ref(),
             review_id,
         )
-        .fetch_optional(&self.pool)
+        .execute(&mut *transaction)
         .await?;
-        if let Some(from) = started {
-            return RunStatus::from_str(&from)
-                .map_err(|_| anyhow::anyhow!("unknown run status: {from}").into());
-        }
-        // Nothing moved: say why, from the run as it is now.
-        let run = sqlx::query!(
-            r#"SELECT status::text AS "status!", error_kind FROM import_run WHERE user_id = $1 AND source = $2"#,
+        // Only this review's staged rows: a row another plan took, or one
+        // already written, is not this approval's to change.
+        sqlx::query!(
+            r#"
+            UPDATE import_entity
+            SET metadata = jsonb_set(metadata, '{plan,shared}', to_jsonb(id = ANY($4::uuid[]))),
+                updated_at = NOW()
+            WHERE user_id = $1 AND source = $2 AND review_id = $3 AND status = 'staged'
+              AND metadata->'plan' IS NOT NULL
+              AND (id = ANY($4::uuid[]) OR id = ANY($5::uuid[]))
+            "#,
             user.as_ref(),
             source.as_ref(),
+            review_id,
+            &approval.shared,
+            &approval.personal,
         )
-        .fetch_optional(&self.pool)
-        .await?
-        .ok_or(UnreviewableRun::Missing)?;
-        let status = RunStatus::from_str(&run.status)
-            .map_err(|_| anyhow::anyhow!("unknown run status: {}", run.status))?;
-        let error_kind = decode_error_kind(run.error_kind);
-        let refusal = match status {
-            RunStatus::Running => UnreviewableRun::StillPlanning,
-            RunStatus::Ready => UnreviewableRun::PresentedElsewhere,
-            RunStatus::Failed
-            | RunStatus::Importing
-            | RunStatus::Completed
-            | RunStatus::Dismissed => UnreviewableRun::of(status, error_kind)
-                .ok_or_else(|| anyhow::anyhow!("a {} run refused a write", run.status))?,
-        };
-        Err(refusal.into())
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query!(
+            r#"
+            UPDATE import_entity
+            SET status = 'discarded', updated_at = NOW()
+            WHERE user_id = $1 AND source = $2 AND review_id = $3 AND status = 'staged'
+              AND id = ANY($4::uuid[])
+            "#,
+            user.as_ref(),
+            source.as_ref(),
+            review_id,
+            &approval.discard,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        // Team claims are taken per object while writing, so one failed
+        // claimant does not hold up unrelated rows.
+        sqlx::query!(
+            r#"
+            UPDATE import_entity
+            SET status = 'importing', last_error = NULL, waiting_on = NULL, team_id = NULL,
+                updated_at = NOW()
+            WHERE user_id = $1 AND source = $2 AND review_id = $3 AND status = 'staged'
+              AND id = ANY($4::uuid[])
+            "#,
+            user.as_ref(),
+            source.as_ref(),
+            review_id,
+            &approval.claim,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+        Ok(from)
     }
 
     #[tracing::instrument(skip(self, user, error), err)]
@@ -475,6 +527,28 @@ impl NotionPlanRepo for PgImportRepo {
         Ok(result.rows_affected() > 0)
     }
 
+    #[tracing::instrument(skip(self, user, warnings), fields(warnings = warnings.len()), err)]
+    async fn set_plan_warnings(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        warnings: &[String],
+    ) -> Result<bool> {
+        let result = sqlx::query!(
+            r#"
+            UPDATE import_run
+            SET plan_warnings = $3
+            WHERE user_id = $1 AND source = $2 AND status = 'running'
+            "#,
+            user.as_ref(),
+            source.as_ref(),
+            serde_json::to_value(warnings)?,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
     #[tracing::instrument(skip(self, foreign_ids, user), fields(objects = foreign_ids.len()), err)]
     async fn team_copies(
         &self,
@@ -520,6 +594,60 @@ impl NotionPlanRepo for PgImportRepo {
                     WHERE source = 'hubspot'
                       -- Same leading-key bound as Jira, over the HubSpot team index.
                       AND source = ANY(ARRAY(SELECT 'hubspot'::text))
+                      AND foreign_id = ANY($2::text[])
+                      AND status IN ('importing', 'imported')
+                      AND user_id <> $1
+                      AND team_id IS NOT NULL
+                      AND team_id = (SELECT team_id FROM team_user WHERE user_id = $1)
+                "#,
+                user.as_ref(), foreign_ids,
+            ).fetch_all(&mut *transaction).await?,
+            ImportSource::Attio => sqlx::query_as!(
+                ImportEntityDbRow,
+                r#"
+                    SELECT id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,
+                           initiator, metadata, entity_id, entity_type, last_error, waiting_on, created_at,
+                           updated_at
+                    FROM import_entity
+                    WHERE source = 'attio'
+                      -- Same leading-key bound as Jira, over the Attio team index.
+                      AND source = ANY(ARRAY(SELECT 'attio'::text))
+                      AND foreign_id = ANY($2::text[])
+                      AND status IN ('importing', 'imported')
+                      AND user_id <> $1
+                      AND team_id IS NOT NULL
+                      AND team_id = (SELECT team_id FROM team_user WHERE user_id = $1)
+                "#,
+                user.as_ref(), foreign_ids,
+            ).fetch_all(&mut *transaction).await?,
+            ImportSource::Asana => sqlx::query_as!(
+                ImportEntityDbRow,
+                r#"
+                    SELECT id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,
+                           initiator, metadata, entity_id, entity_type, last_error, waiting_on, created_at,
+                           updated_at
+                    FROM import_entity
+                    WHERE source = 'asana'
+                      -- Same leading-key bound as Jira, over the Asana team index.
+                      AND source = ANY(ARRAY(SELECT 'asana'::text))
+                      AND foreign_id = ANY($2::text[])
+                      AND status IN ('importing', 'imported')
+                      AND user_id <> $1
+                      AND team_id IS NOT NULL
+                      AND team_id = (SELECT team_id FROM team_user WHERE user_id = $1)
+                "#,
+                user.as_ref(), foreign_ids,
+            ).fetch_all(&mut *transaction).await?,
+            ImportSource::Clickup => sqlx::query_as!(
+                ImportEntityDbRow,
+                r#"
+                    SELECT id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,
+                           initiator, metadata, entity_id, entity_type, last_error, waiting_on, created_at,
+                           updated_at
+                    FROM import_entity
+                    WHERE source = 'clickup'
+                      -- Same leading-key bound as Jira, over the ClickUp team index.
+                      AND source = ANY(ARRAY(SELECT 'clickup'::text))
                       AND foreign_id = ANY($2::text[])
                       AND status IN ('importing', 'imported')
                       AND user_id <> $1
@@ -799,4 +927,87 @@ async fn claim_own(
     .execute(&mut **transaction)
     .await?;
     Ok(())
+}
+
+/// Move the run to `importing` for `review_id` when that review may start
+/// its write (see `NotionPlanRepo::start_reviewed_write`). Returns the status
+/// the write started from, or `None` when nothing moved.
+async fn fence_reviewed_write(
+    connection: &mut sqlx::PgConnection,
+    user: &MacroUserIdStr<'static>,
+    source: ImportSource,
+    review_id: Uuid,
+) -> Result<Option<RunStatus>> {
+    // `prior` is the row as it was before this statement, which says
+    // whether the write started from a ready plan or a failed write.
+    let started = sqlx::query_scalar!(
+        r#"
+        UPDATE import_run AS run
+        SET status = 'importing', error = NULL, error_kind = NULL, updated_at = NOW(),
+            lease_owner = NULL, lease_expires_at = NULL, adoptions = 0,
+            write_review_id = $3
+        FROM import_run AS prior
+        WHERE prior.user_id = run.user_id AND prior.source = run.source
+          AND run.user_id = $1 AND run.source = $2
+          AND ((run.status = 'ready'
+                AND (run.review_id = $3
+                     OR (run.review_id IS NULL AND EXISTS (
+                         SELECT 1 FROM import_entity AS entity
+                         WHERE entity.review_id = $3 AND entity.user_id = $1
+                           AND entity.source = $2 AND entity.status = 'staged'
+                     ))))
+               -- A failed write, retried by the review it admitted, once
+               -- no earlier writer can still hold the run.
+               OR (run.status = 'failed' AND run.write_review_id = $3
+                   AND (run.lease_expires_at IS NULL OR run.lease_expires_at < NOW())))
+        RETURNING prior.status::text AS "status!"
+        "#,
+        user.as_ref(),
+        source.as_ref(),
+        review_id,
+    )
+    .fetch_optional(&mut *connection)
+    .await?;
+    started
+        .map(|from| {
+            RunStatus::from_str(&from)
+                .map_err(|_| anyhow::anyhow!("unknown run status: {from}").into())
+        })
+        .transpose()
+}
+
+impl PgImportRepo {
+    /// Why the run refused to start a write, from the run as it is now.
+    async fn write_refusal(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+    ) -> ImportError {
+        let explain = async {
+            let run = sqlx::query!(
+                r#"SELECT status::text AS "status!", error_kind FROM import_run WHERE user_id = $1 AND source = $2"#,
+                user.as_ref(),
+                source.as_ref(),
+            )
+            .fetch_optional(&self.pool)
+            .await?
+            .ok_or(UnreviewableRun::Missing)?;
+            let status = RunStatus::from_str(&run.status)
+                .map_err(|_| anyhow::anyhow!("unknown run status: {}", run.status))?;
+            let error_kind = decode_error_kind(run.error_kind);
+            let refusal = match status {
+                RunStatus::Running => UnreviewableRun::StillPlanning,
+                RunStatus::Ready => UnreviewableRun::PresentedElsewhere,
+                RunStatus::Failed
+                | RunStatus::Importing
+                | RunStatus::Completed
+                | RunStatus::Dismissed => UnreviewableRun::of(status, error_kind)
+                    .ok_or_else(|| anyhow::anyhow!("a {} run refused a write", run.status))?,
+            };
+            Ok::<ImportError, ImportError>(refusal.into())
+        };
+        match explain.await {
+            Ok(refusal) | Err(refusal) => refusal,
+        }
+    }
 }

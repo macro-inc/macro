@@ -155,6 +155,10 @@ pub(crate) enum GraphqlScheduledActionEventName {
     TaskPriorityChanged,
     /// A task property changed.
     TaskPropertyChanged,
+    /// A task's due date arrived.
+    TaskDue,
+    /// A task's start date arrived.
+    TaskStarting,
     /// A new email was received.
     EmailMessageReceived,
     /// An email thread gained a Gmail label or Outlook category.
@@ -187,6 +191,8 @@ impl From<EventName> for GraphqlScheduledActionEventName {
             EventName::TaskStatusChanged => Self::TaskStatusChanged,
             EventName::TaskPriorityChanged => Self::TaskPriorityChanged,
             EventName::TaskPropertyChanged => Self::TaskPropertyChanged,
+            EventName::TaskDue => Self::TaskDue,
+            EventName::TaskStarting => Self::TaskStarting,
             EventName::EmailMessageReceived => Self::EmailMessageReceived,
             EventName::EmailLabeled => Self::EmailLabeled,
             EventName::ChannelCreated => Self::ChannelCreated,

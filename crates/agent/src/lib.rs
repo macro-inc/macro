@@ -32,9 +32,13 @@ pub use error::AgentError;
 pub use hook::{FinishedUserTool, PendingUserTool, UserToolFinisher};
 pub use model::gemini::{GEMINI_4_CARBON, GEMINI_4_NEON, Gemini4Client, requires_gemini_4_client};
 pub use model::gemini_replay::{
-    Gemini4Replay, Gemini4ReplaySession, MAX_GEMINI_4_SESSION_REPLAY_BYTES,
+    GeminiReplay, GeminiReplayApplied, GeminiReplaySession, GeminiReplayStart,
+    MAX_GEMINI_SESSION_REPLAY_BYTES, MAX_GEMINI_TURN_REPLAY_BYTES, is_gemini_model,
 };
-pub use model::metering::{MeteringContext, MeteringError, ProviderSupport, WireProtocol};
+pub use model::metering::{
+    MeteringContext, MeteringError, PricedCall, ProviderSupport, WireProtocol, price_call,
+};
+pub use model::metering_http::passthrough::PassthroughUsage;
 pub use model::{ModelSpeed, PredefinedModel, ReasoningEffort};
 pub use stream::{
     ChatCompletionStream, McpInfo, StreamPart, ToolCall, ToolCallStart, ToolResponse, Usage,

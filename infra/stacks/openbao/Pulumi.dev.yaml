@@ -1,3 +1,11 @@
 config:
   aws:region: us-east-1
+  # The default provider (the workflow's `main` profile) must be the main account.
+  aws:allowedAccountIds:
+    - "569036502058"
   openbao:deployRoleArn: arn:aws:iam::169344408001:role/openbao-deploy/openbao-deploy-dev
+  # The account vault (vault.ts, topology.ts). Prod differs only in these values.
+  openbao:hostname: openbao-dev.macro-internal.com
+  openbao:instanceType: t3.small
+  openbao:nodeCount: 3
+  openbao:vpcCidr: 10.89.0.0/16

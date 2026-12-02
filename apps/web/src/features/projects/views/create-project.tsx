@@ -11,9 +11,10 @@ import { isDateProperty } from '@property/utils';
 import { type DateField, dateFieldOf } from '@property/utils/start-due';
 import { Button, EntityComposer, ToggleSwitch } from '@ui';
 import { $getRoot } from 'lexical';
-import { For, onMount, Show } from 'solid-js';
+import { createMemo, For, onMount, Show } from 'solid-js';
 import { ProjectDescriptionComposer } from '../components/project-description-composer';
 import { useProjectsContext } from '../context/projects-context';
+import { PROJECT_NAME_ATTRIBUTE } from '../new-project-name-focus';
 import {
   createProjectComposer,
   type ProjectComposerDraft,
@@ -56,7 +57,7 @@ export function CreateProject(props: {
     const property = due && drafted(due);
     return property && isDateProperty(property) ? property : undefined;
   };
-  const pills = () => {
+  const offeredPills = createMemo(() => {
     const shown = definitions.properties();
     if (!startDateEnabled()) return shown;
     const due = shown.findIndex(
@@ -69,7 +70,22 @@ export function CreateProject(props: {
       buildStartDateDefaultProperty(),
       ...shown.slice(due),
     ];
-  };
+  });
+  // A draft can start with values the composer has no pill for, such as the
+  // customer a project is created from; they follow the other pills.
+  const draftOnlyPills = createMemo(() => {
+    const offered = offeredPills().map(
+      (property) => property.propertyDefinitionId
+    );
+    return [...composer.drafts().values()]
+      .map((draft) => draft.property)
+      .filter(
+        (property) =>
+          !offered.includes(property.propertyDefinitionId) &&
+          property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.START_DATE
+      );
+  });
+  const pills = () => [...offeredPills(), ...draftOnlyPills()];
   const datesEditor = (field: DateField) =>
     startDueEditorFor({
       field,
@@ -139,13 +155,7 @@ export function CreateProject(props: {
               </Button>
             </Show>
           </div>
-          <Show
-            when={
-              composer.name() ||
-              composer.description().trim() ||
-              composer.drafts().size > 0
-            }
-          >
+          <Show when={composer.edited()}>
             <Button
               tabIndex={-1}
               tooltip="Clear Draft"
@@ -179,6 +189,7 @@ export function CreateProject(props: {
               ref={titleInput}
               autofocus
               aria-label="Project name"
+              {...{ [PROJECT_NAME_ATTRIBUTE]: '' }}
               placeholder="Project name"
               class="ph-no-capture w-full min-w-0 text-xl/7 font-medium outline-none bg-transparent placeholder:text-ink-placeholder"
               value={composer.name()}

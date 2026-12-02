@@ -17,6 +17,9 @@ members = [
   "crates/agent_credentials",
   "crates/agent_git",
   "crates/team_agents",
+  "crates/agent_wake",
+  "crates/teammate_billing",
+  "crates/teammate_work_log",
   "crates/agent_mailbox",
   "crates/agent_mailbox_fake_vendor",
   "crates/routines",
@@ -41,6 +44,7 @@ members = [
   "crates/ai_usage",
   "crates/attention_feed",
   "crates/bot_id",
+  "crates/brain_gateway",
   "crates/bot_token",
   "crates/bots",
   "crates/broadcast",
@@ -70,6 +74,7 @@ members = [
   "crates/jev",
   "crates/universal_input",
   "crates/database_sql",
+  "crates/database_syncs",
   "crates/database_webhooks",
   "crates/databases",
   "crates/databases_sql",
@@ -121,6 +126,7 @@ members = [
   "crates/computer_id",
   "crates/computer_screen",
   "crates/pairing_id",
+  "crates/computer_wake_client",
   "crates/harness_id",
   "crates/harness_token",
   "crates/harnessd",
@@ -137,7 +143,10 @@ members = [
   "crates/import_tracker",
   "crates/import_linear",
   "crates/import_hubspot",
+  "crates/import_attio",
+  "crates/import_clickup",
   "crates/import_jira",
+  "crates/import_asana",
   "crates/initiative",
   "crates/initiative_description",
   "crates/item_filter_index",
@@ -234,6 +243,7 @@ members = [
   "services/organization_retention_handler",
   "services/organization_retention_trigger",
   "crates/scheduled_action",
+  "crates/task_date_firings",
   "services/search_freshness_probe",
   "services/search_processing_service",
   "services/search_upload_handler",
@@ -403,7 +413,7 @@ livekit-protocol = "0.7.2"
 log = "0.4.26"
 logos = "0.16"
 lol_html = "2.4.0"
-loro = "=1.17.1"
+loro = "=1.19.1"
 lru = "0.16"
 md-5 = "0.10.6"
 merge = "0.2.0"

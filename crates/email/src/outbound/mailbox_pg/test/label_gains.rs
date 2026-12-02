@@ -66,6 +66,7 @@ impl Mailbox {
             unfinished_claims: 0,
             notification: None,
             from_notification: false,
+            claim: self.lease.claim,
         };
         let mut message = snapshot(self.link, provider_id.as_str(), Default::default(), version);
         message.tags = categories.iter().map(|name| (*name).to_owned()).collect();

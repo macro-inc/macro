@@ -9,6 +9,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { queryReadyGate } from '@queries/gate';
 import { storageServiceClient } from '@service-storage/client';
+import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import type { DatabaseView } from '@service-storage/generated/schemas/databaseView';
 import { useQueryClient } from '@tanstack/solid-query';
 import { Button } from '@ui';
@@ -28,6 +29,11 @@ import {
   DatabaseTextEditor,
   DatabaseTextValue,
 } from '../block-database/database-mentions';
+import { DatabasePageRecords } from '../block-database/database-page-controls';
+import {
+  createDatabaseProjectNavigation,
+  refreshReferencedProjects,
+} from '../block-database/navigation-adapter';
 import { DatabaseToolbar } from '../database/components/database-toolbar';
 import { DatabaseProvider, useDatabase } from '../database/context/database';
 import type { CardMove } from '../database/core/board-moves';
@@ -49,6 +55,7 @@ import type { DatabaseRecordsActions } from '../database/views/database-records-
 import { CrmListSkeleton } from './components/list-state';
 import { StageRequirementsDialog } from './components/stage-requirements-dialog';
 import { isTrackedPipeline, type Pipeline } from './core/pipeline';
+import { PipelineRecordMentionValue } from './pipeline-record-mention';
 import { createPipelineApi } from './queries/pipeline-data';
 import {
   createPipelineViews,
@@ -118,6 +125,7 @@ function PipelineRecords(props: {
   onOpenRecord?(record: { type: 'company' | 'contact'; id: string }): void;
 }) {
   const deps = { storage: storageServiceClient, client: useQueryClient() };
+  const openProjectMention = createDatabaseProjectNavigation();
   const tableQuery = usePipelineTableQuery(deps, props.pipeline);
   const views = createPipelineViews(deps, props.pipeline);
   const storedViews = () =>
@@ -174,6 +182,11 @@ function PipelineRecords(props: {
   };
   const canEdit = () =>
     props.pipeline.grant === 'owner' || props.pipeline.grant === 'edit';
+  // A new entry names a record, which a proven CRM denial can't reach.
+  const canAddRecords = () =>
+    canEdit() && isTrackedPipeline(props.pipeline) && crmAccessAllowed();
+  const recordEntityType = () =>
+    props.pipeline.recordType === 'company' ? 'COMPANY' : 'CONTACT';
   const api = createPipelineApi(storageServiceClient, props.pipeline);
   const [composing, setComposing] =
     createSignal<Record<string, DatabaseCellValue>>();
@@ -186,50 +199,67 @@ function PipelineRecords(props: {
         capabilities={{ editRows: canEdit(), editColumns: canEdit() }}
       >
         <PipelineRefresh />
-        <DatabaseRecords
-          contentClass="mx-4 mb-4 mt-1 rounded-xl border border-edge-muted touch:m-0 touch:rounded-none touch:border-0"
-          view={view()}
-          stored={!!selectedView()}
-          onViewChange={changeView}
-          onClearConstraints={() =>
-            changeView({ query: { ...view().query, filter: null } })
-          }
-          boardPositions={boardPositions}
-          onComposeRecord={
-            isTrackedPipeline(props.pipeline) ? setComposing : undefined
-          }
-          renderTextEditor={(editor) => <DatabaseTextEditor {...editor} />}
-          renderTextValue={(value) => <DatabaseTextValue value={value} />}
-          renderLinkValue={(url) => <DatabaseLinkValue url={url} />}
-          renderMentionPicker={(picker) => (
-            <DatabaseMentionPicker {...picker} />
-          )}
-          renderMentionValue={(id, entityType) => (
-            <DatabaseMentionValue id={id} entityType={entityType} />
-          )}
-          onOpenTitleMention={(id, entityType) => {
-            if (entityType === 'COMPANY')
-              props.onOpenRecord?.({ type: 'company', id });
-            else if (entityType === 'CONTACT')
-              props.onOpenRecord?.({ type: 'contact', id });
-          }}
-          renderToolbar={(actions) => (
-            <PipelineToolbar
-              views={views}
-              storedViews={storedViews()}
-              view={view()}
-              selectedViewId={selectedView()?.id}
-              canEdit={canEdit()}
-              pipeline={props.pipeline}
-              composing={composing()}
-              onCompose={setComposing}
-              onSelectView={setSelectedViewId}
-              onChangeView={changeView}
-              actions={actions}
-              pipelineActions={props.actions}
-            />
-          )}
-        />
+        <DatabasePageRecords>
+          <DatabaseRecords
+            contentClass="mx-4 mb-4 mt-1 rounded-xl border border-edge-muted touch:m-0 touch:rounded-none touch:border-0"
+            view={view()}
+            stored={!!selectedView()}
+            onViewChange={changeView}
+            onClearConstraints={() =>
+              changeView({ query: { ...view().query, filter: null } })
+            }
+            boardPositions={boardPositions}
+            onComposeRecord={canAddRecords() ? setComposing : undefined}
+            renderTextEditor={(editor) => <DatabaseTextEditor {...editor} />}
+            renderTextValue={(value) => <DatabaseTextValue value={value} />}
+            renderLinkValue={(url) => <DatabaseLinkValue url={url} />}
+            renderMentionPicker={(picker) => (
+              <DatabaseMentionPicker {...picker} />
+            )}
+            renderMentionValue={(id, entityType) => (
+              <Show
+                when={
+                  isTrackedPipeline(props.pipeline) &&
+                  entityType === recordEntityType()
+                }
+                fallback={
+                  <DatabaseMentionValue id={id} entityType={entityType} />
+                }
+              >
+                <PipelineRecordMentionValue
+                  pipelineId={props.pipeline.id}
+                  id={id}
+                  entityType={recordEntityType()}
+                />
+              </Show>
+            )}
+            onOpenProjectMention={openProjectMention}
+            onProjectReferencesChanged={refreshReferencedProjects}
+            onOpenTitleMention={(id, entityType) => {
+              if (entityType === 'COMPANY')
+                props.onOpenRecord?.({ type: 'company', id });
+              else if (entityType === 'CONTACT')
+                props.onOpenRecord?.({ type: 'contact', id });
+            }}
+            renderToolbar={(actions) => (
+              <PipelineToolbar
+                views={views}
+                storedViews={storedViews()}
+                view={view()}
+                selectedViewId={selectedView()?.id}
+                canEdit={canEdit()}
+                canAddRecords={canAddRecords()}
+                pipeline={props.pipeline}
+                composing={composing()}
+                onCompose={setComposing}
+                onSelectView={setSelectedViewId}
+                onChangeView={changeView}
+                actions={actions}
+                pipelineActions={props.actions}
+              />
+            )}
+          />
+        </DatabasePageRecords>
       </DatabaseProvider>
     </StaticMarkdownContext>
   );
@@ -242,6 +272,8 @@ function PipelineToolbar(props: {
   view: DatabaseView;
   selectedViewId: string | undefined;
   canEdit: boolean;
+  /** Whether Add deal or Add contact may open its form. */
+  canAddRecords: boolean;
   pipeline: Pipeline;
   /** The new record's starting values while its form is open. */
   composing: Record<string, DatabaseCellValue> | undefined;
@@ -350,16 +382,18 @@ function PipelineToolbar(props: {
                 onClose={() => setConfiguring(false)}
               />
             </Show>
-            <Button variant="secondary" onClick={() => props.onCompose({})}>
-              <PlusIcon class="size-4" />
-              {props.pipeline.recordType === 'company'
-                ? 'Add deal'
-                : 'Add contact'}
-            </Button>
+            <Show when={props.canAddRecords}>
+              <Button variant="secondary" onClick={() => props.onCompose({})}>
+                <PlusIcon class="size-4" />
+                {props.pipeline.recordType === 'company'
+                  ? 'Add deal'
+                  : 'Add contact'}
+              </Button>
+            </Show>
           </Show>
           <Show when={tracked()}>
             {(pipeline) => (
-              <Show when={props.canEdit && props.composing} keyed>
+              <Show when={props.canAddRecords && props.composing} keyed>
                 {(initialValues) => (
                   <AddPipelineRecordDialog
                     pipeline={pipeline()}

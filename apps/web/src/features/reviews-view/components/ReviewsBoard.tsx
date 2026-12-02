@@ -24,8 +24,6 @@ import {
 } from '@entity/composed/list-entity/foreign';
 import { PrAgentSessionsChip } from '@entity/views/PrAgentSessionsChip';
 import { ContextMenu } from '@kobalte/core/context-menu';
-import { queryClient } from '@queries/client';
-import { soupKeys } from '@queries/soup/keys';
 import { useSetGithubPullRequestDraftMutation } from '@queries/storage/pr-draft';
 import { useMergeGithubPullRequestMutation } from '@queries/storage/pr-merge';
 import { Button } from '@ui/components/Button';
@@ -190,9 +188,6 @@ export function ReviewsBoard(props: {
       updateSet(review.id, false);
     }
     toast.success(`${ACTION_COPY[action].done} ${prDisplayName(target)}`);
-    // The routes patch the stored pull request first, so the list refetch
-    // already sees the change.
-    queryClient.invalidateQueries({ queryKey: soupKeys.astItems._def });
     return true;
   };
 

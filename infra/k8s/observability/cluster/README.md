@@ -32,6 +32,7 @@ modules/*.nix ──nix run .#render──▶ manifests/prod/ (committed) ──
 | `query-gateway` | `observability` | nginx between Grafana's datasources and the backends: only query endpoints and methods pass, and Grafana's alert state history push. |
 | `alloy-ingest` | `observability` | Three Alloys, one per zone, running the host's `nixos/ingest.alloy`: check the OTLP token, send logs to Loki, metrics to Mimir and traces to the sampler. |
 | `derived-metrics` | `observability` | Two Alloys that compute the metrics Datadog derives from spans and write them to Mimir ("Derived metrics"). |
+| `cloudwatch-metrics` | `observability` | One Alloy that copies prod CloudWatch metrics the dashboards read into Mimir: today the SLO load balancer counts ("CloudWatch metrics"). |
 | `alloy-sampler` | `observability` | Three Alloys that each see whole traces: count span metrics and service graphs, keep or drop each trace, send the kept ones to Tempo ("Trace sampling" below). |
 
 Charts are pinned in `charts/<repo>/<chart>/default.nix` (version and hash).
@@ -47,6 +48,7 @@ Run from this directory.
 | `nix run .#validate` | Validates the manifests strictly with kubeconform: core kinds against the Kubernetes schemas for the cluster's version, custom resources against the CRDs being installed. |
 | `nix run .#kind-smoke` | Bootstraps the pushed branch onto a throwaway kind cluster and waits for the applications. Every application must sync and be healthy except those that need AWS: `aws-load-balancer-controller` (VPC lookup), `external-secrets` (the ClusterSecretStore), `loki`, `tempo` and `mimir` (gp3 volumes and S3), and `grafana`, `edge`, `alloy-ingest` and `query-gateway` (their secrets); `edge` may also stay unsynced (its TargetGroupBindings need the controller's webhook). Pass `--delete` to remove the cluster afterwards. |
 | `nix run .#bootstrap -- --context <ctx>` | The one-time bootstrap below. |
+| `nix run .#backfill-alb` | Copies past SLO load balancer counts from CloudWatch into Mimir ("CloudWatch metrics"). |
 
 ## Bootstrap (once, after the cluster exists)
 
@@ -133,6 +135,7 @@ DNS record and certificate from `../aws/` settings `hosts.argocd`) → the edge
   | `external-secrets` | `external-secrets` | read `observability/prod` and Grafana's RDS-managed database secret |
   | `observability` | `loki`, `tempo`, `mimir` | read and write their own bucket (below) |
   | `observability` | `grafana` | CloudWatch read, `sns:Publish` on the alerts topic |
+  | `observability` | `cloudwatch-metrics` | CloudWatch metrics and resource tags read in us-east-1 |
 
 ## Backends
 
@@ -175,7 +178,10 @@ two stay the same while both run; CI re-checks the render when it changes.
   component.
 - **Tempo** uses tempo-distributed 2.26.2 (Tempo 2.10), the last chart with
   the classic ingesters; later charts run Tempo 3, whose write path needs
-  Kafka.
+  Kafka. Reads go through a hand-written memcached (`tempo-memcached`, its
+  own service account) holding blocks' bloom filters and parquet footers and
+  the query frontend's per-block search and tag results; Tempo falls back to
+  S3 when it is down.
 - **Mimir** is a hand-written StatefulSet with `-target=all`, because the
   mimir-distributed chart has no monolithic mode. It takes Prometheus remote
   write at `/api/v1/push` (Prometheus took it at `/api/v1/write`) and serves
@@ -191,8 +197,14 @@ two stay the same while both run; CI re-checks the render when it changes.
   first and last written in a range.
 
 The node Alloy sends its metrics to Mimir and its logs to Loki, and scrapes
-the backends' own `/metrics`: `macro.alloyNode`, set in
-`modules/backends/default.nix`.
+the backends', Alloy's and Grafana's own `/metrics` (`job="observability/<name>"`):
+`macro.alloyNode`, set in `modules/backends/default.nix`. Grafana logs every
+request (`router_logging`); in those lines the node Alloy replaces the
+signed-in user's email and drops the referer's query string. The `Grafana
+performance` dashboard (`/d/grafana-performance`) reads both: latency by
+handler, datasource and plugin from the metrics, and by dashboard from the
+request log's `referer`. The edge answers 404 on `/metrics`, which Grafana
+serves without sign-in.
 
 ## Adding a component
 
@@ -265,6 +277,51 @@ alloy-ingest ── tap: spans and logs some metric reads, before sampling ─�
   any one metric at 50k series (`max_global_series_per_metric`), so a metric
   stops growing at its cap but several together can still fill the total: watch
   `cortex_ingester_memory_series` when a sender is added.
+
+## CloudWatch metrics
+
+The SLO and on-call dashboards need prod's load balancer counts per target
+group: requests, target 5xx, responses and responses within each service's
+latency bound. Asking CloudWatch for them on every view took 210 CloudWatch
+queries a load of both (150 for SLOs, 60 for On call), so
+`modules/cloudwatch-metrics/` copies them into Mimir once, for the dashboards
+to sum there:
+
+```
+CloudWatch (us-east-1) ── GetMetricData, every 150 s ──▶ cloudwatch-metrics (Alloy) ── remote write ──▶ Mimir
+```
+
+- What is copied, and what it is called in Mimir, is `albMetrics` in the host
+  stack's `grafana-provisioning/slo/default.nix`; the target groups and bounds
+  are `slo/objectives.nix`. `alloy.nix` turns them into the Alloy
+  configuration.
+- One sample per target group per 5-minute bucket, stamped with the bucket's
+  start: query with `sum_over_time`, never `rate` or `increase`. A bucket is
+  read once it is five minutes old, so the newest sample is 10 to 15 minutes
+  behind; an instant query without a range finds nothing.
+- Its Pod Identity association (`../aws/`) must exist before the pod starts:
+  a pod started without it gets no credentials until it is recreated
+  (`kubectl --context observability -n observability rollout restart
+  deployment/cloudwatch-metrics`).
+- One replica, replaced rather than rolled: two would write each bucket twice.
+  After a restart it writes nothing for about 15 minutes (Alloy sends only
+  samples newer than its start), and nothing it missed.
+- `nix run .#backfill-alb` writes the same series for a past period (default
+  29 days) through Mimir's 30-day out-of-order window. Run it after a service
+  is added, a target group moves or a latency bound changes, or to fill a gap.
+  It needs AWS credentials that read CloudWatch in us-east-1 and the `observability`
+  kube context. It writes only the buckets Mimir doesn't have, up to half an
+  hour ago: Mimir would take a second, different value for an old bucket and
+  refuse one for a series' newest. Samples older than 13 hours may show in
+  queries, and count as already there, only once Mimir has cut and uploaded
+  them, up to about three hours later: run one backfill at a time, and not
+  twice for the same period within that time.
+- CloudWatch lists a metric up to 15 minutes after its first datapoint, and
+  drops it after two weeks without one. A target group's first 5xx in two weeks
+  can miss its first 10 to 15 minutes, which stay missing from Mimir until a
+  backfill covers them.
+- The alert rules still read CloudWatch (`slo/default.nix`, `rule`).
+- Cost: about 70 metrics a scrape, $12 a month of GetMetricData.
 
 ## Grafana, the edge and ingest
 
@@ -649,7 +706,7 @@ deletes; anything else, stop here.
    kubectl --context observability -n observability get configmap tempo-config -o yaml | grep 'bucket:'
    for w in statefulset/loki statefulset/tempo-ingester statefulset/tempo-metrics-generator \
      deployment/tempo-compactor deployment/tempo-querier deployment/tempo-query-frontend \
-     deployment/tempo-distributor; do
+     deployment/tempo-distributor deployment/tempo-memcached; do
      kubectl --context observability -n observability rollout status "$w"
    done
    ```
