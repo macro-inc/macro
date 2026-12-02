@@ -68,11 +68,7 @@ function FaceEditor(props: {
   };
 
   return (
-    <Panel
-      depth={2}
-      class="rounded-xl text-ink"
-      data-teammate-face-dialog
-    >
+    <Panel depth={2} class="rounded-xl text-ink" data-teammate-face-dialog>
       <Panel.Header class="gap-1 px-2">
         <Dialog.CloseButton
           as={Button}
