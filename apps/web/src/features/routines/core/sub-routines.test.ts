@@ -148,6 +148,22 @@ describe('inlineSubRoutines', () => {
     ]);
   });
 
+  it('reads the prompt of the create’s own Ask AI step', () => {
+    const source = `
+      await macro.routines.create({
+        name: 'Nudge',
+        trigger: { type: 'once', at },
+        steps: [
+          { type: 'code', title: 'Look', source: '{ instructions: "no" }' },
+          { type: 'agent', instructions: 'Nudge the sender.' },
+        ],
+      });
+    `;
+    expect(inlineSubRoutines(source)).toEqual([
+      { name: 'Nudge', trigger: 'once', instructions: 'Nudge the sender.' },
+    ]);
+  });
+
   it('skips a create whose argument never closes', () => {
     expect(inlineSubRoutines('macro.routines.create({ name: "x"')).toEqual([]);
   });

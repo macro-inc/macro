@@ -74,6 +74,7 @@ function renderRoutine(options: {
     stepsFromWire(options.steps)!
   );
   const [subRoutines, setSubRoutines] = createSignal(options.subRoutines);
+  const [problems, setProblems] = createSignal(options.subRoutineProblems);
   render(() => (
     <RoutineSteps
       steps={steps()}
@@ -82,11 +83,25 @@ function renderRoutine(options: {
       defaultTarget={{ kind: 'model', model: 'm' }}
       slots={slots}
       subRoutines={subRoutines()}
-      subRoutineProblems={options.subRoutineProblems}
+      subRoutineProblems={problems()}
+      onSubRoutineProblemsChange={setProblems}
       onSubRoutinesChange={setSubRoutines}
     />
   ));
-  return subRoutines;
+  return Object.assign(subRoutines, { problems });
+}
+
+function openStepMenu(name: string, index: number) {
+  const trigger = definition(name).getAllByRole('button', {
+    name: 'Step actions',
+    hidden: true,
+  })[index]!;
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: 'Enter' });
+}
+
+function menuItem(name: string) {
+  return screen.getByRole('menuitem', { name, hidden: true });
 }
 
 function definition(name: string) {
@@ -180,8 +195,8 @@ describe('a routine’s sub-routines', () => {
     });
   });
 
-  it('shows drafting’s problems on the sub-routine step they belong to', () => {
-    renderRoutine({
+  it('shows drafting’s problems on the sub-routine step they belong to, and drops them with it', () => {
+    const rendered = renderRoutine({
       steps: [spawnStep],
       subRoutines: [checkReplies],
       subRoutineProblems: [
@@ -190,6 +205,14 @@ describe('a routine’s sub-routines', () => {
     });
     const check = definition('Check for replies');
     expect(check.getByRole('alert').textContent).toContain('TS2339 here');
+
+    // Deleting the step that failed takes its problems, which held the
+    // save back, with it.
+    openStepMenu('Check for replies', 0);
+    fireEvent.keyDown(menuItem('Delete step'), { key: 'Enter' });
+    expect(rendered()?.[0]?.steps).toHaveLength(1);
+    expect(rendered.problems()).toEqual([]);
+    expect(check.queryByRole('alert')).toBeNull();
   });
 
   it('keeps a sub-routine’s last step and its one Ask AI step', () => {
@@ -197,23 +220,13 @@ describe('a routine’s sub-routines', () => {
       steps: [spawnStep],
       subRoutines: [checkReplies],
     });
-    const openStepMenu = (index: number) => {
-      const trigger = definition('Check for replies').getAllByRole('button', {
-        name: 'Step actions',
-        hidden: true,
-      })[index]!;
-      trigger.focus();
-      fireEvent.keyDown(trigger, { key: 'Enter' });
-    };
-    const item = (name: string) =>
-      screen.getByRole('menuitem', { name, hidden: true });
-    openStepMenu(1);
-    expect(item('Duplicate').getAttribute('aria-disabled')).toBe('true');
-    fireEvent.keyDown(item('Delete step'), { key: 'Enter' });
+    openStepMenu('Check for replies', 1);
+    expect(menuItem('Duplicate').getAttribute('aria-disabled')).toBe('true');
+    fireEvent.keyDown(menuItem('Delete step'), { key: 'Enter' });
     expect(subRoutines()?.[0]?.steps).toHaveLength(1);
 
-    openStepMenu(0);
-    expect(item('Delete step').getAttribute('aria-disabled')).toBe('true');
+    openStepMenu('Check for replies', 0);
+    expect(menuItem('Delete step').getAttribute('aria-disabled')).toBe('true');
   });
 
   it('reads a routine a step creates inline, to read only', () => {

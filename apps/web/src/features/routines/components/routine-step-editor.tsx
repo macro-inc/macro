@@ -62,6 +62,7 @@ export function RoutineSteps(
     /** Drafting's type-checker problems on sub-routines' steps. */
     subRoutineProblems?: StepProblem[];
     onSubRoutinesChange?(subRoutines: RoutineSubRoutine[]): void;
+    onSubRoutineProblemsChange?(problems: StepProblem[]): void;
   }
 ) {
   const definitions = () => props.subRoutines ?? [];
@@ -78,6 +79,15 @@ export function RoutineSteps(
           )}
           slots={props.slots}
           defaultTarget={props.defaultTarget}
+          onProblemsChange={(problems) => {
+            const all = props.subRoutineProblems ?? [];
+            const others = all.filter(
+              (item) => item.sub_routine !== definition.id
+            );
+            // Nothing to drop or keep: most edits.
+            if (!problems.length && others.length === all.length) return;
+            props.onSubRoutineProblemsChange?.([...others, ...problems]);
+          }}
           onPatch={(patch) => {
             // By id, onto the definition as it is now: an icon picked after
             // a rename keeps the new name.

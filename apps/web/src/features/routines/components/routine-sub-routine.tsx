@@ -48,6 +48,18 @@ function withProblems(
   });
 }
 
+/**
+ * The problems its steps still carry, at their places now: they follow a
+ * step that moves and leave with one that is deleted.
+ */
+function problemsOf(steps: StepDraft[], id: string): StepProblem[] {
+  return steps.flatMap((step, index) =>
+    step.kind === 'code' && step.problems?.length
+      ? [{ index, sub_routine: id, problems: step.problems }]
+      : []
+  );
+}
+
 /** What starts it, in a pill: "Once · dynamic time". */
 function startLabel(start: SubRoutineStart): string {
   return match(start)
@@ -130,6 +142,8 @@ export function SubRoutineDefinition(props: {
   problems?: StepProblem[];
   /** Applies a change to this definition as it stands when the change lands. */
   onPatch(patch: Partial<RoutineSubRoutine>): void;
+  /** The problems still on its steps after they change, by their new index. */
+  onProblemsChange?(problems: StepProblem[]): void;
   slots: RoutineStepSlots;
   defaultTarget: RoutineTarget;
 }) {
@@ -241,6 +255,7 @@ export function SubRoutineDefinition(props: {
             onChange={(next) => {
               setSteps(next);
               props.onPatch({ steps: stepsToWire(next) });
+              props.onProblemsChange?.(problemsOf(next, props.definition.id));
             }}
           />
         </StepsProvider>

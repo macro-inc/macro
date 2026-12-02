@@ -229,6 +229,40 @@ function stringField(literal: string, key: string): string | undefined {
   );
 }
 
+/**
+ * The instructions of the Ask AI step in a create's own `steps: [...]`, read
+ * at that step's own level. `own` is `literal` with its nested parts blanked.
+ */
+function agentInstructions(literal: string, own: string): string | undefined {
+  const stepsAt = /\bsteps\s*:\s*\[/.exec(own);
+  if (!stepsAt) return undefined;
+  const start = stepsAt.index + stepsAt[0].length;
+  let depth = 0;
+  let quote: string | undefined;
+  for (let at = start; at < literal.length; at++) {
+    const char = literal[at];
+    if (quote) {
+      if (char === '\\') at++;
+      else if (char === quote) quote = undefined;
+      continue;
+    }
+    if (char === '"' || char === "'" || char === '`') quote = char;
+    else if (char === '[' || char === '(') depth++;
+    else if ((char === ']' || char === ')') && depth-- === 0) return undefined;
+    else if (char === '{' && depth === 0) {
+      const step = objectLiteral(literal, at);
+      if (!step) return undefined;
+      const fields = ownFields(step);
+      if (/\btype\s*:\s*['"`]agent['"`]/.test(fields)) {
+        const found = stringField(fields, 'instructions');
+        if (found) return found;
+      }
+      at += step.length - 1;
+    }
+  }
+  return undefined;
+}
+
 /** Routines a code step's source creates inline, in the order it calls them. */
 export function inlineSubRoutines(code: string): InlineSubRoutine[] {
   const source = withoutComments(code);
@@ -250,7 +284,8 @@ export function inlineSubRoutines(code: string): InlineSubRoutine[] {
     const instructions =
       stringField(own, 'userPrompt') ??
       stringField(own, 'instructions') ??
-      stringField(own, 'prompt');
+      stringField(own, 'prompt') ??
+      agentInstructions(literal, own);
     found.push({
       ...(name ? { name } : {}),
       ...(trigger ? { trigger } : {}),
