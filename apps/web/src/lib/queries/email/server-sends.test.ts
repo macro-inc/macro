@@ -1,8 +1,10 @@
+import { Telemetry } from '@macro-inc/observability';
 import { readPendingEmailSends } from '@service-storage/email-send';
 import type { PendingEmailSendsQuery } from '@service-storage/graphql/generated/graphql';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { readEmailSendIntents, watchEmailSends } from './send-queue';
 import {
+  loadMoreServerEmailSends,
   refreshServerEmailSends,
   serverEmailSends,
   serverEmailSendsError,
@@ -23,9 +25,11 @@ function openGateway() {
   }
 }
 
-function receiveGatewayFrame(type: string) {
+function receiveGatewayFrame(type: string, traceparent?: string) {
   for (const [event, listener] of gateway.addEventListener.mock.calls) {
-    if (event === 'message') listener(gateway, { data: { type, data: '{}' } });
+    if (event === 'message') {
+      listener(gateway, { data: { type, data: '{}', trace: { traceparent } } });
+    }
   }
 }
 
@@ -165,17 +169,106 @@ it('discards an in-flight status response after sign-out', async () => {
   expect(serverEmailSends()).toEqual([]);
 });
 
-it('does one baseline read and stays idle until a server status event', async () => {
+it('uses a push before the idle recovery deadline', async () => {
   vi.mocked(readPendingEmailSends).mockResolvedValue(nothingPending);
   setServerSendSession('owner');
-  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  await vi.advanceTimersByTimeAsync(4 * 60_000);
   expect(reads()).toBe(1);
 
   vi.mocked(readPendingEmailSends).mockResolvedValue(pending);
+  const remoteContext = vi.spyOn(Telemetry, 'remoteContext');
+  const traceparent = '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01';
+  receiveGatewayFrame('pending_email_sends_changed', traceparent);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(remoteContext).toHaveBeenCalledWith(traceparent);
+  expect(reads()).toBe(2);
+  expect(serverEmailSends()).toEqual(pending.pendingEmailSends.attempts);
+});
+
+it('recovers silent relay outages before and after seeing a push', async () => {
+  vi.mocked(readPendingEmailSends).mockResolvedValue(nothingPending);
+  setServerSendSession('owner');
+  await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
+  expect(reads()).toBe(1);
+
+  vi.mocked(readPendingEmailSends).mockResolvedValue(withStatus('FAILED'));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(serverEmailSends()).toEqual(
+    withStatus('FAILED').pendingEmailSends.attempts
+  );
+
+  vi.mocked(readPendingEmailSends).mockResolvedValue(nothingPending);
   receiveGatewayFrame('pending_email_sends_changed');
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(serverEmailSends()).toEqual([]);
+
+  vi.mocked(readPendingEmailSends).mockResolvedValue(
+    withStatus('DELIVERY_UNCONFIRMED')
+  );
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(serverEmailSends()).toEqual(
+    withStatus('DELIVERY_UNCONFIRMED').pendingEmailSends.attempts
+  );
+});
+
+it('catches up a missed push on visibility after the recovery deadline', async () => {
+  vi.mocked(readPendingEmailSends).mockResolvedValue(nothingPending);
+  setServerSendSession('owner');
+  await vi.advanceTimersByTimeAsync(60_000);
+  show('hidden');
+
+  vi.mocked(readPendingEmailSends).mockResolvedValue(pending);
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(reads()).toBe(1);
+
+  show('visible');
   await vi.advanceTimersByTimeAsync(0);
   expect(reads()).toBe(2);
   expect(serverEmailSends()).toEqual(pending.pendingEmailSends.attempts);
+});
+
+it('retries a failed idle baseline without a gateway event', async () => {
+  vi.mocked(readPendingEmailSends).mockRejectedValueOnce(
+    new Error('failed baseline')
+  );
+  vi.mocked(readPendingEmailSends).mockResolvedValue(nothingPending);
+  setServerSendSession('owner');
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(reads()).toBe(2);
+  expect(serverEmailSendsError()).toBeUndefined();
+});
+
+it('groups delivery bursts before reading requested pages', async () => {
+  vi.mocked(readPendingEmailSends).mockImplementation(async (after) =>
+    after
+      ? nothingPending
+      : {
+          ...pending,
+          pendingEmailSends: {
+            ...pending.pendingEmailSends,
+            nextCursor: 'more',
+          },
+        }
+  );
+  setServerSendSession('owner');
+  await vi.advanceTimersByTimeAsync(0);
+  await loadMoreServerEmailSends();
+  expect(reads()).toBe(3);
+
+  receiveGatewayFrame('pending_email_sends_changed');
+  await vi.advanceTimersByTimeAsync(300);
+  receiveGatewayFrame('pending_email_sends_changed');
+  await vi.advanceTimersByTimeAsync(300);
+  receiveGatewayFrame('pending_email_sends_changed');
+  expect(reads()).toBe(3);
+  await vi.advanceTimersByTimeAsync(400);
+  expect(reads()).toBe(5);
+  expect(
+    vi
+      .mocked(readPendingEmailSends)
+      .mock.calls.slice(-2)
+      .map(([cursor]) => cursor)
+  ).toEqual([undefined, 'more']);
 });
 
 it.each([
@@ -322,6 +415,7 @@ it('reads after a push that arrived during an in-flight read', async () => {
 
   receiveGatewayFrame('pending_email_sends_changed');
   receiveGatewayFrame('pending_email_sends_changed');
+  await vi.advanceTimersByTimeAsync(1_000);
   slow.resolve(pending);
   await vi.advanceTimersByTimeAsync(0);
   expect(reads()).toBe(2);

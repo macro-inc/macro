@@ -61,10 +61,10 @@ async fn send_change(
     owner: MacroUserIdStr<'_>,
 ) -> anyhow::Result<()> {
     gateway
-        .send_message(
-            EntityType::User.with_entity_str(owner.as_ref()),
+        .batch_send_message(
             CHANNEL.into(),
             serde_json::json!({}),
+            vec![EntityType::User.with_entity_str(owner.as_ref())],
         )
         .await?;
     Ok(())

@@ -1,6 +1,7 @@
 import { anyAbortSignal } from '@core/util/abort-signal';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { WebsocketEvent } from '@macro-inc/collaboration/websocket';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import {
   type ConnectionGatewayWebsocket,
   type FromWebsocketMessage,
@@ -42,7 +43,9 @@ export const loadMoreServerEmailSends = async () => {
 };
 
 const MOVING_POLL_MS = 10_000;
-const MAX_TIMER_MS = 2_147_483_647;
+// The relay can miss commits while the gateway socket stays open.
+const RECOVERY_POLL_MS = 5 * 60_000;
+const PUSH_REFRESH_WINDOW_MS = 1_000;
 
 function fallbackDelay(rows: ServerEmailSend[], now: number) {
   let delay = Infinity;
@@ -64,14 +67,18 @@ function fallbackDelay(rows: ServerEmailSend[], now: number) {
 function createServerSendObserver(accountId: string) {
   let disposed = false;
   let needsRefresh = false;
+  let recoverAt = Date.now() + RECOVERY_POLL_MS;
   let journalRead = 0;
   let localSends: number | undefined;
   let pages = 1;
   let running: Promise<void> | undefined;
   let rerun: Promise<void> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let pushTimer: ReturnType<typeof setTimeout> | undefined;
+  let pushTraceparent: string | undefined;
+  let rerunTraceparent: string | undefined;
   let controller: AbortController | undefined;
-  async function load() {
+  async function load(span?: Span) {
     try {
       if (navigator.onLine === false) {
         needsRefresh = true;
@@ -86,7 +93,8 @@ function createServerSendObserver(accountId: string) {
       const collected = new Map<string, ServerEmailSend>();
       let after: string | undefined;
       for (let page = 0; page < pages; page++) {
-        const result = await readPendingEmailSends(after, signal);
+        const read = () => readPendingEmailSends(after, signal);
+        const result = await (span ? span.run(read) : read());
         if (disposed || result.id !== accountId) return;
         for (const row of result.pendingEmailSends.attempts)
           collected.set(`${row.linkId}:${row.attempt.attemptId}`, row);
@@ -105,23 +113,34 @@ function createServerSendObserver(accountId: string) {
         );
     } finally {
       running = undefined;
+      recoverAt = Date.now() + RECOVERY_POLL_MS;
       scheduleFallback();
     }
   }
   /** Resolves after a read that started after this call, so callers see their change. */
-  async function refresh(): Promise<void> {
+  async function refresh(traceparent?: string): Promise<void> {
     if (disposed) return;
     if (running) {
+      rerunTraceparent = traceparent ?? rerunTraceparent;
       rerun ??= (async () => {
         await running;
+        const parent = rerunTraceparent;
         rerun = undefined;
-        await refresh();
+        rerunTraceparent = undefined;
+        await refresh(parent);
       })();
       return rerun;
     }
     if (timer !== undefined) clearTimeout(timer);
     // Defer load so its synchronous early-return cannot race this assignment.
-    running = Promise.resolve().then(load);
+    running = Promise.resolve().then(() => {
+      if (traceparent) {
+        return Telemetry.remoteContext(traceparent).run(() =>
+          Telemetry.span('email.pending_sends.refresh', load)
+        );
+      }
+      return load();
+    });
     return running;
   }
   const wake = () => {
@@ -138,13 +157,14 @@ function createServerSendObserver(accountId: string) {
       return;
     }
 
-    const delay = fallbackDelay(serverEmailSends(), Date.now());
-    if (!Number.isFinite(delay)) return;
-    if (delay > MAX_TIMER_MS) {
-      timer = setTimeout(scheduleFallback, MAX_TIMER_MS);
-    } else {
-      timer = setTimeout(wake, delay);
-    }
+    const now = Date.now();
+    timer = setTimeout(
+      wake,
+      Math.min(
+        fallbackDelay(serverEmailSends(), now),
+        Math.max(0, recoverAt - now)
+      )
+    );
   }
 
   const scheduleRefresh = () => {
@@ -152,13 +172,27 @@ function createServerSendObserver(accountId: string) {
       needsRefresh = true;
       return;
     }
-    fireAndForget(refresh(), 'email-server-sends');
+    if (pushTimer !== undefined) clearTimeout(pushTimer);
+    pushTimer = undefined;
+    const parent = pushTraceparent;
+    pushTraceparent = undefined;
+    fireAndForget(refresh(parent), 'email-server-sends');
   };
   const onGatewayMessage = (
     _socket: ConnectionGatewayWebsocket,
     event: MessageEvent<FromWebsocketMessage>
   ) => {
-    if (event.data?.type === 'pending_email_sends_changed') scheduleRefresh();
+    if (event.data?.type !== 'pending_email_sends_changed') return;
+    pushTraceparent = event.data.trace?.traceparent ?? pushTraceparent;
+    if (document.visibilityState !== 'visible' || navigator.onLine === false) {
+      needsRefresh = true;
+      return;
+    }
+    // A burst across providers or attempts needs one snapshot of loaded pages.
+    pushTimer ??= setTimeout(() => {
+      pushTimer = undefined;
+      scheduleRefresh();
+    }, PUSH_REFRESH_WINDOW_MS);
   };
   const visible = () => {
     if (document.visibilityState === 'visible' && needsRefresh) {
@@ -201,6 +235,7 @@ function createServerSendObserver(accountId: string) {
       disposed = true;
       controller?.abort();
       if (timer !== undefined) clearTimeout(timer);
+      if (pushTimer !== undefined) clearTimeout(pushTimer);
       stopWatchingJournal();
       ws.removeEventListener(WebsocketEvent.Message, onGatewayMessage);
       ws.removeEventListener(WebsocketEvent.Open, scheduleRefresh);

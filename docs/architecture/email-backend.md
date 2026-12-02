@@ -85,8 +85,9 @@ Pending-send invalidations follow commits to the send-attempt ledger, Gmail
 schedules and Outlook draft delivery state. The database notification carries
 the attempt's actor, and the email worker sends an empty gateway event only to
 that actor's connections. The web observer rereads the actor-scoped GraphQL
-status on those events and on gateway open. Its fallback polling is confined to
-sending and due accepted attempts.
+status on gateway open and coalesces event bursts into one read of loaded pages.
+Sending and due attempts use a 10-second fallback. A visible tab also recovers
+every five minutes if commits were missed while the socket stayed open.
 
 ## Mechanical guards
 
