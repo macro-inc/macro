@@ -25,17 +25,20 @@ import {
 import { useSetupElapsed } from '../primitives/setup-elapsed';
 import { FailureNotice } from './failure-notice';
 
+/** A stage as the list draws it; an agent's DM adds its own after the computer's. */
+export type SetupListStage = Pick<SetupStage, 'label' | 'state' | 'detail'>;
+
 /**
  * Every stage from creating the computer to the Claude sign-in: done ones
  * with a check, the current one with how long it has taken, a stuck one with
  * why.
  */
-function SetupProgressList(props: {
-  id: string;
-  stages: readonly SetupStage[];
+export function SetupProgressList(props: {
+  id?: string;
+  stages: readonly SetupListStage[];
   elapsed: string | undefined;
 }) {
-  const marker = (stage: SetupStage): JSX.Element => (
+  const marker = (stage: SetupListStage): JSX.Element => (
     <Switch
       fallback={
         <span

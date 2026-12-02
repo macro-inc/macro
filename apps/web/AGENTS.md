@@ -551,13 +551,14 @@ Discussion link scrolling has a backend-free browser regression:
 `bunx playwright test --config src/lib/core/messages/browser-test/playwright.config.ts`.
 
 Adding an agent teammate from Team → Members (its Invite Agent button,
-behind `enable-agent-teammates`; members see only Invite Human): the dialog waiting until the agent is
-online, the fixed Add agent label and live price beside Cancel with a long
-name, falling back to the row after five seconds, a declined card and no room
-in place, its row's Setting up step and failed Retry, the ready and failed notifications (Message, Connect Claude plan for
-admins only, Retry), Connect Claude plan's one-screen sign-in with its
+behind `enable-agent-teammates`; members see only Invite Human): the agent
+creator (`features/agent-creator`) in place of Members, Name with its
+required name and initial, Confirm with one computer and model-usage
+pricing (no computer price, no card), Back keeping the name, a declined card
+and no room in place, then the new agent's DM with its setup panel and chip
+until it runs, and a failed setup with Retry; its row's ⋯ and removal, no toast for its setup notifications, Connect Claude plan's one-screen sign-in with its
 expired, rejected and unreachable states, its row's Claude sign-in and switch
-back to credits, the DM status banner, and its removal have a backend-free
+back to credits, and the DM status banner have a backend-free
 browser regression at desktop 1440 and phone 390 over a scripted auth
 service. `TEAM_AGENTS_SCREENSHOT_DIR` also copies its screenshots there. It launches Chromium with
 `--disable-web-security` because the scripted services answer for other origins:
