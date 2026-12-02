@@ -2,6 +2,7 @@
 
 use opensearch_client::search::model::SearchHit;
 use opensearch_types::SearchEntityType;
+use search_service_core::adapters::SearchAdapters;
 use search_types::unified::UnifiedSearchResponseItem;
 
 use crate::api::{
@@ -24,8 +25,8 @@ use crate::api::{
     fields(result_count = results.len()),
     err
 )]
-pub async fn enrich_search_response(
-    ctx: &SearchHandlerState,
+pub async fn enrich_search_response<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     results: Vec<SearchHit>,
     entity_type: SearchEntityType,

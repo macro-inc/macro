@@ -9,6 +9,7 @@ use axum::http::Request;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use opensearch_client::date_format::EpochMillis;
 use opensearch_client::upsert::email::UpsertEmailArgs;
+use search_service_outbound::adapters::PgSearchAdapters;
 use search_types::SimpleSearchResponse;
 use search_types::unified::{
     UnifiedSearchIndex, UnifiedSearchResponse, entity_filters_from_include,
@@ -134,17 +135,17 @@ async fn insert_thread(
 fn state(
     pool: PgPool,
     index: std::sync::Arc<opensearch_client::OpensearchClient>,
-) -> SearchHandlerState {
+) -> SearchHandlerState<PgSearchAdapters> {
     SearchHandlerState {
         db: readonly_pool::ReadOnlyPool(pool.clone()),
         crm_db: pool.clone(),
         channel_names: std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
             pool.clone(),
         )),
-        opensearch_client: index,
+        opensearch_client: index.clone(),
         entity_access_service: std::sync::Arc::new(
             entity_access::domain::service::EntityAccessServiceImpl::new(
-                entity_access_outbound::PgAccessRepository::new(pool),
+                entity_access_outbound::PgAccessRepository::new(pool.clone()),
             ),
         ),
         authorization_state: macro_authorization::MacroAuthorizationState::new(
@@ -160,7 +161,6 @@ fn state(
                 macro_authorization::NoUserApiKeyAuthorizer,
             )),
         ),
-        agent_session_search_metadata: std::sync::Arc::new(NoSessions),
         calendar_search_enabled: false,
         calendar_event_labels: std::sync::Arc::new(NoLabels),
         term_matching_rollout: std::sync::Arc::new(
@@ -170,7 +170,12 @@ fn state(
         api_key_search_buckets: std::sync::Arc::new(FixedBucket::answering(Some(
             rate_limit::TokenBucketResult::Taken { remaining: 200 },
         ))),
-        people_names: std::sync::Arc::new(NoPeople),
+        adapters: PgSearchAdapters {
+            db: readonly_pool::ReadOnlyPool(pool.clone()),
+            opensearch_client: index,
+            agent_session_search_metadata: std::sync::Arc::new(NoSessions),
+            people_names: std::sync::Arc::new(NoPeople),
+        },
     }
 }
 
@@ -190,7 +195,7 @@ fn email_search(
 }
 
 async fn post(
-    ctx: &SearchHandlerState,
+    ctx: &SearchHandlerState<PgSearchAdapters>,
     route: &str,
     user: &str,
     request: &UnifiedSearchRequest,
@@ -217,7 +222,7 @@ async fn post(
 
 /// The email threads `/search` returns to `user`.
 async fn unified_threads(
-    ctx: &SearchHandlerState,
+    ctx: &SearchHandlerState<PgSearchAdapters>,
     user: &str,
     request: &UnifiedSearchRequest,
 ) -> anyhow::Result<BTreeSet<Uuid>> {
@@ -228,7 +233,7 @@ async fn unified_threads(
 
 /// The email threads `/search/simple` returns to `user`.
 async fn simple_threads(
-    ctx: &SearchHandlerState,
+    ctx: &SearchHandlerState<PgSearchAdapters>,
     user: &str,
     request: &UnifiedSearchRequest,
 ) -> anyhow::Result<BTreeSet<Uuid>> {

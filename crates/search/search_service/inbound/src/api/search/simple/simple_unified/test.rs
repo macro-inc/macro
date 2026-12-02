@@ -5,6 +5,7 @@ use search_service_core::admission::{AdmissionRefusal, draw_search_allowance, ta
 use search_service_core::search_lanes::SearchLanes;
 use search_service_core::unified_page::MAX_TERM_CHARS;
 use search_service_core::unified_search::searched_entity_types;
+use search_service_outbound::adapters::PgSearchAdapters;
 use sqlx::types::Uuid;
 
 mod delegated_inbox;
@@ -409,28 +410,29 @@ impl calendar_events::domain::ports::CalendarEventLabelReader for NoLabels {
 /// Handler state whose database and OpenSearch cannot be reached, so a
 /// search that gets past its turn waits 25 s for a connection, longer than a
 /// turn's longest wait, and then fails.
-fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState {
+fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState<PgSearchAdapters> {
     let pool = sqlx::postgres::PgPoolOptions::new()
         .acquire_timeout(std::time::Duration::from_secs(25))
         .connect_lazy("postgres://user:password@127.0.0.1:1/unreachable")
         .unwrap();
+    let index = std::sync::Arc::new(
+        opensearch_client::OpensearchClient::new(
+            "http://127.0.0.1:1".to_string(),
+            String::new(),
+            String::new(),
+        )
+        .unwrap(),
+    );
     SearchHandlerState {
         db: readonly_pool::ReadOnlyPool(pool.clone()),
         crm_db: pool.clone(),
         channel_names: std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
             pool.clone(),
         )),
-        opensearch_client: std::sync::Arc::new(
-            opensearch_client::OpensearchClient::new(
-                "http://127.0.0.1:1".to_string(),
-                String::new(),
-                String::new(),
-            )
-            .unwrap(),
-        ),
+        opensearch_client: index.clone(),
         entity_access_service: std::sync::Arc::new(
             entity_access::domain::service::EntityAccessServiceImpl::new(
-                entity_access_outbound::PgAccessRepository::new(pool),
+                entity_access_outbound::PgAccessRepository::new(pool.clone()),
             ),
         ),
         authorization_state: macro_authorization::MacroAuthorizationState::new(
@@ -446,7 +448,6 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState {
                 macro_authorization::NoUserApiKeyAuthorizer,
             )),
         ),
-        agent_session_search_metadata: std::sync::Arc::new(NoSessions),
         calendar_search_enabled: false,
         calendar_event_labels: std::sync::Arc::new(NoLabels),
         term_matching_rollout: std::sync::Arc::new(
@@ -456,7 +457,12 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState {
         api_key_search_buckets: std::sync::Arc::new(FixedBucket::answering(Some(
             rate_limit::TokenBucketResult::Taken { remaining: 200 },
         ))),
-        people_names: std::sync::Arc::new(NoPeople),
+        adapters: PgSearchAdapters {
+            db: readonly_pool::ReadOnlyPool(pool.clone()),
+            opensearch_client: index,
+            agent_session_search_metadata: std::sync::Arc::new(NoSessions),
+            people_names: std::sync::Arc::new(NoPeople),
+        },
     }
 }
 

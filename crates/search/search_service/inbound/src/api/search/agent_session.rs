@@ -3,12 +3,13 @@
 use indexmap::IndexMap;
 use macro_user_id::user_id::MacroUserId;
 use opensearch_client::search::model::{SearchGotoContent, SearchHit};
+use search_service_core::adapters::SearchAdapters;
 use search_types::agent_session::{AgentSessionSearchResponseItem, AgentSessionSearchResult};
 
 use crate::api::{context::SearchHandlerState, search::simple::SearchError};
 
-pub(super) async fn enrich_agent_sessions(
-    ctx: &SearchHandlerState,
+pub(super) async fn enrich_agent_sessions<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     hits: Vec<SearchHit>,
 ) -> Result<Vec<AgentSessionSearchResponseItem>, SearchError> {

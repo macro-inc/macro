@@ -11,6 +11,7 @@ async-trait = { workspace = true }
 channels = { workspace = true, default-features = true, features = ["outbound"] }
 contacts_core = { workspace = true }
 email_db_client = { workspace = true }
+entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
 entity_access_outbound = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
 favorites = { workspace = true, features = ["postgres"] }

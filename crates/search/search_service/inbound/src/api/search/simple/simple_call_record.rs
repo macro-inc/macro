@@ -1,3 +1,4 @@
+use search_service_core::adapters::SearchAdapters;
 use std::collections::HashSet;
 
 use item_filters::{CallFilters, CallStatus};
@@ -12,8 +13,8 @@ pub(in crate::api::search) struct FilterCallResponse {
 }
 
 #[tracing::instrument(skip(ctx, user_id, filters), err)]
-pub(in crate::api::search) async fn filter_calls(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn filter_calls<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     filters: &CallFilters,
 ) -> Result<FilterCallResponse, SearchError> {

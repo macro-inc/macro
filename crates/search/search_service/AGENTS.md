@@ -21,8 +21,10 @@ per-entity-type search plus a unified search across them — mounted into
 - `core/src/unified_search.rs`: the unified search from the caller's turn on
   (which sources run, each index's arguments, the merge), over ports in
   `core/src/{access,names,content}.rs`; `simple_unified.rs` checks the
-  request and wires the inbound/outbound adapters to it.
-- `inbound/src/api/context.rs`: `SearchHandlerState`, the shared handler state.
+  request and wires the state's adapters to it.
+- `inbound/src/api/context.rs`: `SearchHandlerState`, the shared handler state,
+  over the host's `SearchAdapters` (`core/src/adapters.rs`); the outbound
+  `PgSearchAdapters` (`outbound/src/adapters.rs`) is the production set.
 - `outbound/src/lib.rs` + `outbound/src/agent_session.rs`: the OpenSearch query
   builders.
 

@@ -1,5 +1,6 @@
 use crate::api::search::simple::SearchError;
 use item_filters::ProjectFilters;
+use search_service_core::adapters::SearchAdapters;
 use shared_types::item::{ShareableItem, ShareableItemType};
 
 use crate::api::context::SearchHandlerState;
@@ -11,8 +12,8 @@ pub(in crate::api::search) struct FilterProjectResponse {
 }
 
 #[tracing::instrument(skip(ctx, user_id, filters), err)]
-pub(in crate::api::search) async fn filter_projects(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn filter_projects<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     filters: &ProjectFilters,
 ) -> Result<FilterProjectResponse, SearchError> {

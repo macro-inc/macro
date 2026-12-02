@@ -6,6 +6,7 @@
 //! the same way the other name searches do, and [`enrich_crm_companies`]
 //! hydrates them into [`UnifiedSearchResponseItem::Company`].
 
+use search_service_core::adapters::SearchAdapters;
 use std::collections::HashMap;
 
 use crm::domain::auth::CrmTeamReceipt;
@@ -40,8 +41,8 @@ use crate::api::search::simple::SearchError;
 /// Assumes a single effective team per user (`get_user_team`). If multi-team
 /// membership is introduced, this should take an explicit team id rather
 /// than picking the highest-role team.
-pub(in crate::api::search) async fn resolve_crm_team_receipt(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn resolve_crm_team_receipt<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_context: &UserContext,
     include_crm: bool,
 ) -> Result<Option<CrmTeamReceipt<MemberTeamRole>>, SearchError> {
@@ -75,7 +76,9 @@ pub(in crate::api::search) async fn resolve_crm_team_receipt(
 }
 
 /// Recheck access on primary; existing search and enrichment reads stay on the replica.
-fn search_service(ctx: &SearchHandlerState) -> CrmSearchServiceImpl<CrmSearchRepositoryImpl> {
+fn search_service<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
+) -> CrmSearchServiceImpl<CrmSearchRepositoryImpl> {
     CrmSearchServiceImpl::new(
         CrmSearchRepositoryImpl::new(ctx.db.0.clone()).with_access_pool(ctx.crm_db.clone()),
     )
@@ -90,8 +93,8 @@ fn search_service(ctx: &SearchHandlerState) -> CrmSearchServiceImpl<CrmSearchRep
     fields(term_len = term.len(), excluded_terms = excluded_terms.len()),
     err
 )]
-pub(in crate::api::search) async fn search_company_names(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn search_company_names<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     access: &CrmTeamReceipt<MemberTeamRole>,
     filters: &CrmCompanyFilters,
     term: String,
@@ -183,8 +186,8 @@ pub(in crate::api::search) async fn search_company_names(
 /// preserving the hits' sort order and attaching each hit's highlighted
 /// name. Non-CRM hits are ignored.
 #[tracing::instrument(skip(ctx, access, results), err)]
-pub(in crate::api::search) async fn enrich_crm_companies(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn enrich_crm_companies<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     access: Option<&CrmTeamReceipt<MemberTeamRole>>,
     results: Vec<SearchHit>,
 ) -> Result<Vec<UnifiedSearchResponseItem>, SearchError> {

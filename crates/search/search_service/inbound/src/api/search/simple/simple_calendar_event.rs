@@ -1,5 +1,6 @@
 use crate::api::search::simple::SearchError;
 use item_filters::CalendarEventFilters;
+use search_service_core::adapters::SearchAdapters;
 use search_types::calendar_event::CalendarEventSearchScope;
 use uuid::Uuid;
 
@@ -36,8 +37,8 @@ pub(in crate::api::search) struct FilterCalendarEventResponse {
     ),
     err
 )]
-pub(in crate::api::search) async fn filter_calendar_events(
-    ctx: &SearchHandlerState,
+pub(in crate::api::search) async fn filter_calendar_events<Adapters: SearchAdapters>(
+    ctx: &SearchHandlerState<Adapters>,
     user_id: &str,
     filters: &CalendarEventFilters,
     scope: CalendarEventSearchScope,

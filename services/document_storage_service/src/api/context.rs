@@ -156,6 +156,7 @@ use reminders::{
     inbound::axum_router::RemindersRouterState, outbound::pg_reminders_repo::PgRemindersRepo,
 };
 use search_service::SearchHandlerState;
+use search_service::outbound::adapters::PgSearchAdapters;
 use soup::{
     domain::service::SoupImpl, inbound::axum_router::SoupRouterState,
     outbound::pg_soup_repo::PgSoupRepo,
@@ -1203,7 +1204,7 @@ impl FromRef<ApiContext> for PropertiesHandlerState {
     }
 }
 
-impl From<&ApiContext> for SearchHandlerState {
+impl From<&ApiContext> for SearchHandlerState<PgSearchAdapters> {
     fn from(ctx: &ApiContext) -> Self {
         SearchHandlerState {
             db: ctx.readonly_db.clone(),
@@ -1213,15 +1214,6 @@ impl From<&ApiContext> for SearchHandlerState {
             opensearch_client: ctx.opensearch_client.clone(),
             entity_access_service: ctx.entity_access_service.clone(),
             authorization_state: ctx.authorization_state.clone(),
-            agent_session_search_metadata: Arc::new(AgentSessionSearchMetadataServiceImpl::new(
-                PgAgentSessionRepo::new(
-                    ctx.db.clone(),
-                    OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(
-                        ctx.db.clone(),
-                    ))),
-                ),
-            ))
-                as Arc<dyn AgentSessionSearchMetadataService>,
             calendar_search_enabled: ctx.config.calendar_search_enabled,
             calendar_event_labels: Arc::new(CalendarService::new(PgCalendarRepository::new(
                 ctx.readonly_db.0.clone(),
@@ -1229,7 +1221,20 @@ impl From<&ApiContext> for SearchHandlerState {
             term_matching_rollout: ctx.search_term_matching.clone(),
             search_lanes: ctx.search_lanes.clone(),
             api_key_search_buckets: ctx.api_key_search_buckets.clone(),
-            people_names: ctx.search_people_names.clone(),
+            adapters: PgSearchAdapters {
+                db: ctx.readonly_db.clone(),
+                opensearch_client: ctx.opensearch_client.clone(),
+                agent_session_search_metadata: Arc::new(AgentSessionSearchMetadataServiceImpl::new(
+                    PgAgentSessionRepo::new(
+                        ctx.db.clone(),
+                        OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(
+                            ctx.db.clone(),
+                        ))),
+                    ),
+                ))
+                    as Arc<dyn AgentSessionSearchMetadataService>,
+                people_names: ctx.search_people_names.clone(),
+            },
         }
     }
 }
@@ -1240,7 +1245,7 @@ impl FromRef<ApiContext> for crate::api::saved_views::definitions::SavedViewDefi
     }
 }
 
-impl FromRef<ApiContext> for SearchHandlerState {
+impl FromRef<ApiContext> for SearchHandlerState<PgSearchAdapters> {
     fn from_ref(ctx: &ApiContext) -> Self {
         SearchHandlerState::from(ctx)
     }

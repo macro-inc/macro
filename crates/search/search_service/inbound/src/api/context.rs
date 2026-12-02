@@ -1,27 +1,21 @@
-use agent_session::domain::search::AgentSessionSearchMetadataService;
 use axum::extract::FromRef;
 use calendar_events::domain::ports::CalendarEventLabelReader;
 use channels::domain::channel_names::ChannelNames;
-use entity_access::domain::service::EntityAccessServiceImpl;
-use entity_access_outbound::PgAccessRepository;
 use macro_authorization::{
     MacroAuthJwtValidator, MacroAuthorizationServiceImpl, MacroAuthorizationState,
 };
 use opensearch_client::OpensearchClient;
 use readonly_pool::ReadOnlyPool;
+use search_service_core::adapters::SearchAdapters;
 use std::sync::Arc;
-
-/// Concrete entity-access service backing the team receipt extractor. Same
-/// type the parent app constructs, so its `Arc` can be passed in directly.
-pub type SearchEntityAccessService = EntityAccessServiceImpl<PgAccessRepository>;
 
 /// Concrete authorization service backing search request authentication.
 pub type SearchAuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
 
-/// Minimal state required by search handlers.
-/// This can be extracted from any state that implements `FromRef<SearchHandlerState>`.
-#[derive(Clone, FromRef)]
-pub struct SearchHandlerState {
+/// Minimal state required by search handlers, over the host's choice of
+/// [`SearchAdapters`].
+#[derive(Clone)]
+pub struct SearchHandlerState<Adapters: SearchAdapters> {
     /// Read-only database connection for search queries
     pub db: ReadOnlyPool,
     /// Primary database for fresh CRM authorization.
@@ -31,12 +25,9 @@ pub struct SearchHandlerState {
     /// OpenSearch client for full-text search
     pub opensearch_client: Arc<OpensearchClient>,
     /// Resolves the caller's team membership to mint CRM capability receipts.
-    pub entity_access_service: Arc<SearchEntityAccessService>,
+    pub entity_access_service: Arc<Adapters::TeamAccess>,
     /// Authorization state used to authenticate search requests.
     pub authorization_state: MacroAuthorizationState<SearchAuthorizationService>,
-    /// Agent-session domain service used after the search layer resolves its
-    /// authorized session allowlist.
-    pub agent_session_search_metadata: Arc<dyn AgentSessionSearchMetadataService>,
     /// Whether calendar events participate in search. Off in deployed
     /// environments until the calendar index has been created and backfilled;
     /// gating here covers every caller of the search API at once, the AI
@@ -53,51 +44,40 @@ pub struct SearchHandlerState {
     /// The search allowance each account's user API keys share, counted in
     /// buckets every process reads.
     pub api_key_search_buckets: Arc<dyn search_service_core::search_allowance::SearchTokenBuckets>,
-    /// The people a name after `from:`, `assignee:` or `author:` names in the
-    /// caller's directory.
-    pub people_names: Arc<dyn search_service_core::operator_names::SearchPeopleNames>,
+    /// The adapters the search reads go through.
+    pub adapters: Adapters,
 }
 
-impl SearchHandlerState {
-    /// Assemble the email search scoping use case from read-only adapters.
+impl<Adapters: SearchAdapters> FromRef<SearchHandlerState<Adapters>>
+    for MacroAuthorizationState<SearchAuthorizationService>
+{
+    fn from_ref(state: &SearchHandlerState<Adapters>) -> Self {
+        state.authorization_state.clone()
+    }
+}
+
+impl<Adapters: SearchAdapters> SearchHandlerState<Adapters> {
+    /// Assemble the email search scoping use case from the adapters.
     pub(crate) fn email_search(
         &self,
-    ) -> search_service_core::email_search::EmailSearchService<
-        search_service_outbound::email_search::EmailSearchPgSource,
-    > {
-        search_service_core::email_search::EmailSearchService(
-            search_service_outbound::email_search::EmailSearchPgSource {
-                db: self.db.clone(),
-                favorites: favorites::outbound::pg_favorites_repo::PgFavoritesRepo::new(
-                    (*self.db).clone(),
-                ),
-            },
-        )
+    ) -> search_service_core::email_search::EmailSearchService<Adapters::Emails> {
+        search_service_core::email_search::EmailSearchService(self.adapters.emails())
     }
 
     /// Assemble the lookup of the names typed into search operators.
     pub(crate) fn operator_names(
         &self,
-    ) -> search_service_core::operator_names::OperatorNamesService<
-        impl search_service_core::operator_names::OperatorNameSource,
-    > {
-        search_service_outbound::operator_names::operator_names_service(
-            self.db.clone(),
-            self.people_names.clone(),
-        )
+    ) -> search_service_core::operator_names::OperatorNamesService<Adapters::OperatorNames> {
+        search_service_core::operator_names::OperatorNamesService(self.adapters.operator_names())
     }
 
-    /// Assemble the agent-session search use case from read-only adapters.
+    /// Assemble the agent-session search use case from the adapters.
     pub(crate) fn agent_session_search(
         &self,
-    ) -> search_service_core::agent_session::AgentSessionSearchService<
-        search_service_outbound::agent_session::AgentSessionSearchMetadataSource,
-    > {
+    ) -> search_service_core::agent_session::AgentSessionSearchService<Adapters::AgentSessions>
+    {
         search_service_core::agent_session::AgentSessionSearchService(
-            search_service_outbound::agent_session::AgentSessionSearchMetadataSource {
-                db: self.db.clone(),
-                service: self.agent_session_search_metadata.clone(),
-            },
+            self.adapters.agent_sessions(),
         )
     }
 }
