@@ -598,7 +598,9 @@ again to restore the split layout.
 
 On desktop, when navigation replaces a pane's content, keyboard focus moves into the active
 pane. If the destination editor or input focuses itself, it keeps focus. A
-focused search or other input outside the panes remains focused while it is open.
+focused search or other input outside the panes remains focused while it is open,
+unless an open from it lands on a split already showing the item, which then
+takes focus (below).
 
 Image lightboxes, channel media viewers, sharing, and onboarding dialogs use
 the standard glass scrim. Scroll-edge indicators fade smoothly toward content
@@ -613,7 +615,11 @@ continue to navigate in place. When another split already shows the target, even
 as a detail inside another view (a Customers record, a project under Tasks),
 Shift-click brings that split forward instead of opening a second one
 (`createNewSplit` activates the pane the router hands the open to;
-`tests/claimed-replace.test.ts`).
+`tests/claimed-replace.test.ts`); that pane is activated but does not take
+keyboard focus. On desktop, a split the layout itself finds already showing the
+target also takes keyboard focus, once the press that asked for it is over, so
+its keys work and the list that was clicked doesn't keep a focus whose split is
+no longer active (`tests/reuse-focus.test.tsx`). Touch devices only activate it.
 
 A block mounted in an inline detail is reused when opened elsewhere. Mentions
 and notifications activate its host without a toast; explicit list or Cmd+K
