@@ -413,9 +413,24 @@ fn forward_to_service(
     self_knowledge: &mut SelfKnowledge,
 ) -> Result<(), ()> {
     match serde_json::from_str::<RawJsonRpcMessage>(line) {
-        Ok(frame) => {
-            if let Ok(message) = serde_json::to_value(&frame) {
+        Ok(mut frame) => {
+            if let Ok(mut message) = serde_json::to_value(&frame) {
                 self_knowledge.inbound(&message);
+                if let Some(denial) = crate::codex_policy::explain_denial(&mut message) {
+                    // Only the typed modes: Codex's own text names a local path.
+                    tracing::warn!(
+                        requested = denial.requested.policy_name(),
+                        restriction = ?denial.restriction,
+                        "Codex's sandbox policy refused the session's mode"
+                    );
+                    match serde_json::from_value(message) {
+                        Ok(explained) => frame = explained,
+                        // Forward Codex's error as it came, as before.
+                        Err(error) => {
+                            tracing::warn!(error = %error, "could not rewrite a sandbox refusal");
+                        }
+                    }
+                }
             }
             to_service
                 .send(ToServerMessage::Acp(AcpMessage(frame)))

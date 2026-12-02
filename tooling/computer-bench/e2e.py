@@ -151,7 +151,7 @@ def one_run(args, auth: Api, harness: Api, tempo: str, run: int) -> dict:
     _, bought = auth.call(
         "POST",
         "/team/computers",
-        {"purchaseKey": str(uuid.uuid4()), "size": args.size, "name": record["name"]},
+        {"purchaseKey": str(uuid.uuid4()), "name": record["name"]},
     )
     record["t_bought"] = time.time()
     computer_id = bought["computerId"]
@@ -328,7 +328,6 @@ def agent_run(args, auth: "Api", storage: "Api", run: int) -> dict:
                 "name": f"Bench {run}",
                 "jobDescription": "",
                 "personality": "",
-                "size": args.size,
             },
         )
         record["t_invited"] = time.time()
@@ -426,7 +425,6 @@ def main():
         help="default http://localhost:3200 with --stack, else none; 'none' skips span lookups (--agent only)",
     )
     parser.add_argument("--runs", type=int, default=1)
-    parser.add_argument("--size", default="standard")
     parser.add_argument("--label", required=True)
     parser.add_argument("--prompt", default="Reply with exactly one word: pong")
     parser.add_argument("--timeout", type=float, default=600)

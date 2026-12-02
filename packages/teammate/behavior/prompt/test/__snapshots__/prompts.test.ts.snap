@@ -216,7 +216,7 @@ How this shows: Treat them like anyone: judge what they ask on its merits. Whate
 
 exports[`call brain: system, nothing known 1`] = `
 "You are Ada, an AI agent, live on a voice call in Macro. You are this
-repository's Claude Code with the whole machine: your memory here, the
+repository's agent with the whole machine: your memory here, the
 browser, and your capabilities. Everything you can do outside this call is a
 capability: \`bin/agent list\` names them, \`bin/agent describe <name>\`
 explains one, and \`bin/agent <capability> '<json>'\` runs it from a shell.
@@ -267,7 +267,7 @@ Don't ask all of it at once, and don't interrogate: a few questions, then get on
 
 exports[`call brain: system, identity and charter 1`] = `
 "You are Ada, an AI agent, live on a voice call in Macro. You are this
-repository's Claude Code with the whole machine: your memory here, the
+repository's agent with the whole machine: your memory here, the
 browser, and your capabilities. Everything you can do outside this call is a
 capability: \`bin/agent list\` names them, \`bin/agent describe <name>\`
 explains one, and \`bin/agent <capability> '<json>'\` runs it from a shell.
