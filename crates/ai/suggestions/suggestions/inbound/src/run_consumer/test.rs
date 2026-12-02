@@ -176,7 +176,7 @@ fn lifecycle_events_say_what_a_run_needs_to_hear() {
 #[derive(Default)]
 struct State {
     messages: VecDeque<OwnedMessage>,
-    committed: Vec<i64>,
+    marked: Vec<i64>,
     applied: Vec<SessionEvent>,
     /// What each call answers, in turn; an error once they run out.
     outcomes: VecDeque<RunEventOutcome>,
@@ -208,14 +208,13 @@ impl EventConsumer<SessionLifecycle> for Fake {
     }
 }
 
-impl CommittingConsumer for Fake {
-    fn commit(&self, message: &OwnedMessage) -> Result<(), Report> {
+impl MarkingConsumer for Fake {
+    fn mark_handled(&self, message: &OwnedMessage) {
         let mut state = self.state.lock().unwrap();
-        state.committed.push(message.offset());
+        state.marked.push(message.offset());
         if state.messages.is_empty() {
             self.done.cancel();
         }
-        Ok(())
     }
 }
 
@@ -240,8 +239,8 @@ impl SuggestionRuns for Fake {
 }
 
 /// An undecodable record, one whose run stays held, and one that keeps failing
-/// are all committed, and the record after each is still applied; an event no
-/// run needs is committed without a call.
+/// are all marked, and the record after each is still applied; an event no
+/// run needs is marked without a call.
 #[tokio::test(start_paused = true)]
 async fn bad_records_never_stall_the_partition() {
     let fake = Fake::default();
@@ -273,7 +272,7 @@ async fn bad_records_never_stall_the_partition() {
     .unwrap();
 
     let state = fake.state.lock().unwrap();
-    assert_eq!(state.committed, vec![1, 2, 3, 4]);
+    assert_eq!(state.marked, vec![1, 2, 3, 4]);
     assert_eq!(state.applied.len(), 3 + usize::from(MAX_ATTEMPTS));
 }
 
@@ -311,7 +310,7 @@ async fn a_lifecycle_event_settles_a_run(pool: PgPool) {
     .await
     .unwrap();
 
-    assert_eq!(fake.state.lock().unwrap().committed, vec![1, 2]);
+    assert_eq!(fake.state.lock().unwrap().marked, vec![1, 2]);
     let repo = PgSuggestionRepo::new(pool);
     let stored = repo.run(run.session).await.unwrap().unwrap();
     assert_eq!(stored.state.name(), RunStateName::Finished);

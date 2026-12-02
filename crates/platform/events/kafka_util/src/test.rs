@@ -777,3 +777,22 @@ async fn a_lost_partition_is_reported_once() {
         "each loss is reported once"
     );
 }
+
+#[tokio::test]
+async fn a_record_committed_handled_is_committed_before_the_call_returns() {
+    let cluster = MockCluster::new(1).expect("mock cluster");
+    cluster.create_topic("sync", 1, 1).expect("topic");
+    publish(&cluster, "sync", 1, 3).await;
+    let brokers = cluster.bootstrap_servers();
+    // The timer never fires during the test, so only the call can commit.
+    let consumer = group_member(&brokers, "sync-group", "3600000");
+    consumer.subscribe(&["sync"]).expect("subscribe");
+    let first = next(&consumer).await;
+
+    consumer.commit_handled(&first).expect("commit");
+
+    assert_eq!(
+        committed(&brokers, "sync-group", "sync", 1),
+        [Offset::Offset(1)]
+    );
+}

@@ -10,7 +10,6 @@ chrono = { workspace = true }
 kafka_util = { workspace = true }
 properties_core = { workspace = true }
 properties_types = { workspace = true }
-rdkafka = { workspace = true }
 rootcause = { workspace = true }
 task_date_firings_core = { workspace = true, default-features = false }
 tokio = { workspace = true, features = ["sync", "time"] }

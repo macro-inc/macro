@@ -32,7 +32,6 @@ use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher;
 use messages_core::api::MessageCommands;
 use messages_outbound::pg_message_repo::PgMessageRepository;
-use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
 use service_urls::{
     ConnectionGatewayUrl, DocumentStorageServiceUrl, LexicalServiceUrl, StaticFileServiceUrl,
@@ -130,13 +129,15 @@ impl properties_core::NotificationService for SilentAssignmentNotifications {
     }
 }
 
-fn commit_message<M: MacroEventCollection + 'static>(
+// Committed per record, not marked: a replayed trigger would start agent work
+// again.
+fn commit_handled<M: MacroEventCollection + 'static>(
     consumer: &TriggerConsumer<M>,
     message: &BorrowedMessage<'_>,
 ) -> anyhow::Result<()> {
     consumer
         .inner()
-        .commit_message(message, CommitMode::Sync)
+        .commit_handled(message)
         .map_err(|error| anyhow::anyhow!("failed to commit trigger event offset: {error:?}"))
 }
 
@@ -391,7 +392,7 @@ async fn consume<Events: TriggerEvents>(
                                 offset = kafka_message.offset(),
                                 "dropping undecodable trigger event"
                             );
-                            commit_message(&consumer, kafka_message)?;
+                            commit_handled(&consumer, kafka_message)?;
                             return Ok::<(), anyhow::Error>(());
                         }
                     };
@@ -407,7 +408,7 @@ async fn consume<Events: TriggerEvents>(
                     if let Some(added) = &decoded.project_task {
                         project_assignments.process(added, &readers.fanout).await?;
                     }
-                    commit_message(&consumer, kafka_message)?;
+                    commit_handled(&consumer, kafka_message)?;
                     Ok(())
                 }
                 .instrument(span.clone())

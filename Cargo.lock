@@ -27447,7 +27447,6 @@ dependencies = [
  "macro_event_broker_inbound",
  "properties_core",
  "properties_types",
- "rdkafka",
  "rootcause",
  "system_properties_core",
  "task_date_firings_core",

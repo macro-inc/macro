@@ -6,7 +6,6 @@ use std::{marker::PhantomData, time::Duration};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, PartitionRange, Ungrouped};
 use rdkafka::{
     TopicPartitionList,
-    consumer::CommitMode,
     message::{BorrowedMessage, Message as _},
 };
 
@@ -126,22 +125,10 @@ impl<T: GroupName, M> KafkaConsumerAdapter<T, M> {
         self.inner.mark_position(topic, partition, next_offset)
     }
 
-    /// Commits a message using the caller-selected commit mode.
-    pub fn commit_message(
-        &self,
-        message: &BorrowedMessage<'_>,
-        mode: CommitMode,
-    ) -> Result<(), rootcause::Report> {
-        Ok(self.inner.commit_message(message, mode)?)
-    }
-
-    /// Commits each listed partition's offset, the next record the group reads.
-    pub fn commit_offsets(
-        &self,
-        offsets: &TopicPartitionList,
-        mode: CommitMode,
-    ) -> Result<(), rootcause::Report> {
-        Ok(self.inner.commit_offsets(offsets, mode)?)
+    /// Commits `message` handled now, for a consumer whose replay would be
+    /// seen; see [`KafkaEventConsumer::commit_handled`].
+    pub fn commit_handled(&self, message: &BorrowedMessage<'_>) -> Result<(), rootcause::Report> {
+        Ok(self.inner.commit_handled(message)?)
     }
 
     /// The partitions currently assigned to this group member.
