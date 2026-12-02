@@ -14,4 +14,7 @@ CI's Conventions workflow run them too.
 3. Print each finding as `path: message` and exit non-zero when there is one.
 4. Fix the existing offenders in the same change rather than allowlisting them.
 
+5. Add a test to `checks/tests/` that builds a throwaway tree with the mistake
+   and shows the rule fails on it.
+
 `run.py` finds the new file by itself; there is nothing to register.
