@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { EventContext } from '@macro-inc/muppet/core/agent';
+import type { Role } from '../capabilities/jobs/digest.ts';
 
 /**
  * Which wake ran for an event. A wake's scripts run in processes of their
@@ -28,7 +29,7 @@ export type Wakes = {
 export type Lane = {
   readonly jobId: string;
   readonly computer: boolean;
-  readonly role?: 'brain' | 'quick' | 'vision' | 'deep';
+  readonly role?: Role;
   readonly attempt: number;
 };
 
