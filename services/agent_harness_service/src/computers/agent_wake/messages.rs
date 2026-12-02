@@ -4,12 +4,12 @@
 //!
 //! A teammate is woken for a message it is mentioned in (any parent), and in
 //! a channel it is in, for a direct message or a reply in a thread it posted
-//! in; never for its own message. Offsets are committed once a message's
-//! wakes have started; the wakes run beside the consumer, bounded and with a
-//! deadline, and are retried a few times. A lookup that fails is tried
-//! again, with backoff, until it succeeds or the consumer shuts down; the
-//! offset is never committed past a message whose teammates were not looked
-//! up, so a restart reads it again.
+//! in; never for its own message. A message is marked handled once its
+//! wakes have started, and the client commits the marks every second; the
+//! wakes run beside the consumer, bounded and with a deadline, and are
+//! retried a few times. A lookup that fails is tried again, with backoff,
+//! until it succeeds or the consumer shuts down; a message whose teammates
+//! were not looked up is never marked, so a restart reads it again.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,8 +23,6 @@ use macro_user_id::user_id::MacroUserIdStr;
 use messages_core::events::MessagePostedMetadata;
 use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
 use messages_core::models::MessageParent;
-use rdkafka::consumer::CommitMode;
-use rdkafka::message::BorrowedMessage;
 use tokio_retry::{Retry, strategy::ExponentialBackoff};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
@@ -284,7 +282,7 @@ pub async fn run<Waker: AgentWaker>(
                             tracing::error!(error = ?error, "dropping undecodable message event");
                         }
                     }
-                    commit(&consumer, kafka_message);
+                    consumer.inner().mark_handled(kafka_message);
                     MessageWake::Started
                 }
                 .instrument(span)
@@ -295,14 +293,4 @@ pub async fn run<Waker: AgentWaker>(
             }
         }
     }
-}
-
-fn commit(consumer: &WakeConsumer, message: &BorrowedMessage<'_>) {
-    consumer
-        .inner()
-        .commit_message(message, CommitMode::Async)
-        .inspect_err(|error| {
-            tracing::warn!(error = ?error, "failed to commit teammate wake offset");
-        })
-        .ok();
 }
