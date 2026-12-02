@@ -9,7 +9,7 @@ import {
   scheduler,
 } from '@macro-inc/muppet/utilities/schedules';
 import { budgeted, fileLedger, recordSpend } from '../../../agent/budget.ts';
-import { passthrough, type Trace } from '../../../agent/claude.ts';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { config as makeConfig } from '../../../context/config.ts';
 import { memoryCredentials } from '../../../context/credentials.ts';
 import type { Base } from '../../../context/index.ts';
@@ -140,6 +140,10 @@ const setup = (trace: Trace = passthrough) => {
   const agentBehavior = behavior()
     .decorate(base)
     .decorate({ agent, schedules, heartbeat })
+    .decorate({
+      jobs: { list: async () => ({ digests: [], invalid: [] }) },
+      commits: { failingSince: () => undefined },
+    })
     .decorate({
       chat: {
         dm: async (userId: string, text: string) => {

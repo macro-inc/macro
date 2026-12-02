@@ -224,8 +224,9 @@ export function unresolvedSearchPeople(text: string): string[] {
 }
 
 /**
- * Whether the text names a sender or speaker with no word beside it, which
- * lists nothing: the feed can't check who sent a message or spoke on a call.
+ * Whether the text names a sender or speaker that nothing searches for: the
+ * feed can't check who sent a message or spoke on a call, and the service is
+ * asked about a sender only where it can list their messages or calls.
  */
 export function searchNeedsWord(
   text: string,

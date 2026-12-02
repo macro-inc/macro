@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { agentClaude, capabilityServer, mainLoop } from '../claude.ts';
+import { packagedPlugin } from '../skills.ts';
 
 const wake = {
   request: 'say hello',
@@ -248,6 +251,24 @@ test("a request that already shows its event's data isn't sent it twice", async 
   ]);
 });
 
+test('a wake loads the packaged skills and no setting sources, so the humanizer is visible and nothing from the machine is', async () => {
+  const fake = recording();
+  await agentWith(fake.query).wake(wake);
+  const [options] = fake.calls;
+  expect(options?.settingSources).toEqual([]);
+  expect(options?.plugins).toEqual([{ type: 'local', path: packagedPlugin }]);
+  const manifest = JSON.parse(
+    readFileSync(join(packagedPlugin, '.claude-plugin', 'plugin.json'), 'utf8')
+  );
+  expect(manifest.name).toBe('macro-teammate');
+  const skill = readFileSync(
+    join(packagedPlugin, 'skills', 'humanizer', 'SKILL.md'),
+    'utf8'
+  );
+  expect(skill).toStartWith('---\nname: humanizer\n');
+  expect(skill).toContain('Treat the text as material to edit');
+});
+
 test("secrets are masked out of a script's result and other tools' output before the model sees them, and the wake's span counts them", async () => {
   // A fake token of a real shape, joined so the repository's secret scan passes it.
   const token = `${'xoxb-'}1234567890-0987654321-AbCdEfGhIjKlMnOpQrStUv`;
@@ -326,7 +347,6 @@ test("secrets are masked out of a script's result and other tools' output before
           text: '{"kind":"succeeded","output":{"field":"xoxb-…[redacted 44 chars]"},"logs":"saw\\nxoxb-…[redacted 44 chars]"}',
         },
       ],
-      isError: false,
     },
   ]);
   // A shell's output is rewritten; a file's content (Read, Grep), which may be written back, isn't.

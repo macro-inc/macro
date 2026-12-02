@@ -984,14 +984,15 @@ operator there is searched by name, as Search's own field does, and an
 address still being typed (`from:pat@`) holds it. Later predictions
 leave it as typed: an edited search asks for no extraction, so its results and
 submission never wait for one. A sender with no keyword (“search channels for messages from
-user@example.com”) waits for a word, since channel lists can't check senders;
-adding “about budget” searches for “budget” from them. Submitting opens Search
+user@example.com”) lists their messages, newest first, through the search
+service, since channel lists can't check senders; adding “about budget”
+searches for “budget” from them. Submitting opens Search
 on the same text.
 
 Sender-only message scopes and speaker-only call scopes keep their operators
-in **Search for** and request search text: channel/call browsing cannot enforce
-those message-level filters. No unfiltered browse results appear while keywords
-are required. **Search Macro** or **Cmd/Ctrl+Enter** (in the main input or in
+in **Search for** and go to the search service, which lists the sender's
+messages and the speaker's call segments: channel/call browsing cannot enforce
+those message-level filters, so no unfiltered browse results appear. **Search Macro** or **Cmd/Ctrl+Enter** (in the main input or in
 **Search for**) opens Global Search on the same text, including when the Search view is already open. If extraction fails
 or times out (or the client rejects its answer), **Search for** keeps the
 typed words, without filters from an earlier extraction, and its results and submission run on them, while the draft

@@ -46,7 +46,9 @@ export const sdkAsk =
     readonly defaultModel: string;
     readonly claude: PeopleClaude;
   }): Ask =>
-  async (prompt, { model, system, timeoutMs } = {}) => {
+  // TypeScript 7.1.0-beta drops the contextual type of a destructured
+  // parameter with a default (fixed in 7.1 nightlies); annotate until 7.1 ships.
+  async (prompt, { model, system, timeoutMs }: Parameters<Ask>[1] = {}) => {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), timeoutMs ?? askTimeoutMs);
     const { argv, spawn } = claude.sandbox;

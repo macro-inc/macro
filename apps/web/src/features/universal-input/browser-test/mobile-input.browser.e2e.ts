@@ -356,3 +356,36 @@ test('names both ORed types on the Type starter and keeps them when it is tapped
       path: `${dir}/type-starter-${test.info().project.name}.png`,
     });
 });
+
+test('names both ORed senders on the From starter and keeps them when it is tapped', async ({
+  page,
+}) => {
+  await page.goto('/?mobile-search&eligible&typed-search');
+  await page
+    .getByRole('button', { name: 'Open mobile search', exact: true })
+    .tap();
+  const input = page.getByRole('textbox', {
+    name: 'Search or create',
+    exact: true,
+  });
+  const starters = page.locator('header[aria-label="Search with"]');
+  await input.fill('budget from:me OR from:julia@macro.com');
+  const from = starters.getByRole('button', {
+    name: 'You or julia@macro.com',
+    exact: true,
+  });
+  await expect(from).toBeVisible();
+  await from.tap();
+  // Both senders stay, and the next one joins them where its rows open.
+  await expect(input).toHaveValue(
+    'budget from:me OR from:julia@macro.com OR from:'
+  );
+  await expect(
+    page.getByRole('listbox', { name: 'Search operators', exact: true })
+  ).toBeVisible();
+  const dir = process.env.MOBILE_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/from-starter-${test.info().project.name}.png`,
+    });
+});

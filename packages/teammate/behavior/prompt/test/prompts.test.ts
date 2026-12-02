@@ -6,13 +6,14 @@ import {
   uninvitedNote,
 } from '../../capabilities/calls/brain.ts';
 import { judgePrompt } from '../../capabilities/calls/judge.ts';
-import { openCodeConfig } from '../../capabilities/captcha/opencode.ts';
 import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
 import {
   lateLine,
   lateRequest,
+  stuckRequest,
   tickRequest,
 } from '../../capabilities/heartbeat/prompt.ts';
+import { starterPrinciples } from '../../capabilities/identity/principles.ts';
 import {
   introduce,
   known,
@@ -104,6 +105,9 @@ test('wake requests', () => {
   expect(lateLine({ text: 'The twilio thing.', ...late })).toMatchSnapshot(
     'late line to the owner'
   );
+  expect(
+    stuckRequest({ notes: 'state/memory/shared/notes.md' })
+  ).toMatchSnapshot('heartbeat stuck check');
   expect(
     request(
       { task: 'Summarize the launch doc.', label: 'launch summary' },
@@ -239,29 +243,38 @@ test('side models', () => {
       'Ada'
     )
   ).toMatchSnapshot('reflect');
-  expect(
-    openCodeConfig({
-      relay: { url: 'http://127.0.0.1:1', token: 'token' },
-      browser: 'http://127.0.0.1:2',
-      runId: 'run-1',
-      server: 'mcp.ts',
-      record: 'record.jsonl',
-      screenDriver: 'driver',
-      bun: 'bun',
-      telemetry: { agentId: 'agent-1', environment: {} },
-    }).agent
-  ).toMatchSnapshot('captcha solver');
 });
 
 /** A new teammate's `AGENT.md`: no standing instructions yet. */
 const standing = '## Standing instructions\n\nNone yet.\n';
 
 test('charter', () => {
-  expect(charter(standing)).toMatchSnapshot('new teammate');
-  expect(charter('')).toBe(charter('\n'));
+  const principles = starterPrinciples(undefined);
+  expect(charter({ principles, standing })).toMatchSnapshot('new teammate');
+  expect(charter({ principles, standing: '' })).toBe(
+    charter({ principles, standing: '\n' })
+  );
   expect(
-    charter('## Standing instructions\n\n- 2026-11-30: write {{this}} as is.\n')
+    charter({
+      principles: '- I write {{that}} as is.',
+      standing:
+        '## Standing instructions\n\n- 2026-11-30: write {{this}} as is.\n',
+    })
   ).toContain('{{this}}');
+});
+
+test('the charter is the base, then the principles, then the standing instructions', () => {
+  const text = charter({
+    principles: 'MY-PRINCIPLES-TEXT',
+    standing: 'MY-STANDING-TEXT',
+  });
+  const wins = text.indexOf('Where they conflict, these rules win.');
+  expect(wins).toBeGreaterThan(0);
+  expect(text.indexOf('MY-PRINCIPLES-TEXT')).toBeGreaterThan(wins);
+  expect(text.indexOf('MY-STANDING-TEXT')).toBeGreaterThan(
+    text.indexOf('MY-PRINCIPLES-TEXT')
+  );
+  expect(text.endsWith('MY-STANDING-TEXT')).toBe(true);
 });
 
 test('fill', () => {
