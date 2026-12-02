@@ -56,6 +56,7 @@ import { useUserId } from '@core/context/user';
 import { type HotkeyToken, TOKENS } from '@core/hotkey/tokens';
 import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { waitForFrames } from '@core/util/sleep';
 import type { EntityData } from '@entity';
 import { isEmailEntity, isGithubPrEntity, isTaskEntity } from '@entity';
 import ShareIcon from '@icon/share.svg';
@@ -92,6 +93,7 @@ import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useChannelNotificationSettings } from '@notifications/primitives/create-channel-notification-settings';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { useIsTeamAdmin } from '@queries/team/teams';
+import type { DialogHandle } from '@ui';
 import { type Component, createComponent, type JSX } from 'solid-js';
 import { supportsEntityAppearance } from '../entity-appearance/core/appearance';
 import { useChangeEntityIcon } from '../entity-appearance/entity-appearance';
@@ -141,6 +143,19 @@ type BuildActionGroups = (
       | undefined;
   }
 ) => SoupEntityActionGroup[];
+
+/**
+ * A dialog opened from a row's menu would hand focus back to the menu item,
+ * which is gone by the time it closes.
+ */
+async function restoreFocusOnceDismissed(
+  dialog: DialogHandle | undefined,
+  restore: () => Promise<void>
+) {
+  if (!dialog) return;
+  const { reason } = await dialog.closed;
+  if (reason === 'dismissed') await restore();
+}
 
 /** The folder whose contents the split is showing, if any. */
 export const viewedProjectIdFromContent = (content: {
@@ -277,6 +292,17 @@ export function createSoupEntityActions(
       ) =>
       () =>
         execute(entities, soup);
+
+    // After the menu and what it opened have closed.
+    const restoreListFocus = async () => {
+      await waitForFrames(2);
+      await (soup.restoreFocus ?? restoreSoupFocus)(entities[0]?.id);
+    };
+    const refocusListAfter = (dialog: DialogHandle | undefined) =>
+      fireAndForget(
+        restoreFocusOnceDismissed(dialog, restoreListFocus),
+        'entity-actions'
+      );
 
     // Top group: Mark Done, Open in new split
     const topItems: SoupEntityActionItem[] = [];
@@ -525,7 +551,11 @@ export function createSoupEntityActions(
         icon: allMuted ? BellIcon : BellSlashIcon,
         label: allMuted ? muteMenu.unmuteLabel : muteMenu.label,
         onClick: handle(muteAction.executeWithSoup),
-        muteMenu,
+        muteMenu: {
+          ...muteMenu,
+          onSnooze: (until) =>
+            refocusListAfter(muteAction.snooze(entities, until)),
+        },
       });
     }
 
@@ -548,12 +578,14 @@ export function createSoupEntityActions(
         hotkeyToken: TOKENS.entity.action.createReminder,
         // Not `handle`: the mark-done that follows needs this view's answer to
         // whether the list moves on, the same one Mark Done above is gated by.
-        onClick: () => {
+        onClick: async () => {
           const onNavigate = createActionNavigationHandler?.();
-          return createReminderAction.executeWithSoup(entities, soup, {
-            advances: marksDoneOnThisView,
-            onNavigate,
-          });
+          refocusListAfter(
+            await createReminderAction.executeWithSoup(entities, soup, {
+              advances: marksDoneOnThisView,
+              onNavigate,
+            })
+          );
         },
       });
     }
@@ -610,10 +642,7 @@ export function createSoupEntityActions(
           onClick: () =>
             openPropertyEditor(entities, 'direct', property, {
               restoreFocus: () =>
-                fireAndForget(
-                  restoreSoupFocus(entities[0]?.id),
-                  'entity-actions'
-                ),
+                fireAndForget(restoreListFocus(), 'entity-actions'),
             }),
         });
       }

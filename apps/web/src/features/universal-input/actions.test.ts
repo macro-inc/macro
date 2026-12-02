@@ -422,19 +422,25 @@ describe('destination adapters', () => {
       }),
     });
   });
-  it('requires keywords for sender-only message search instead of falling back to unfiltered channels', async () => {
-    await expect(
-      execute(
-        input('search', {
-          query: '',
-          searchFilters: JSON.stringify({
-            type: 'channels',
-            channels: { in: [], from: ['John'] },
-          }),
-        })
-      )
-    ).rejects.toThrow('Add search text to search by sender or speaker');
-    expect(mocks.replace).not.toHaveBeenCalled();
+  it('opens a sender-only message search, which the service lists with no word', async () => {
+    const result = await execute(
+      input('search', {
+        query: '',
+        searchFilters: JSON.stringify({
+          type: 'channels',
+          channels: { in: [], from: ['John'] },
+        }),
+      })
+    );
+    result.open?.();
+    expect(mocks.replace).toHaveBeenCalledWith({
+      next: expect.objectContaining({
+        id: 'search',
+        params: expect.objectContaining({
+          initialQuery: 'type:channel from:john@example.com',
+        }),
+      }),
+    });
   });
   it('saves the visible event description through the existing calendar API', async () => {
     await execute(input('calendar', { body: 'Discuss the launch plan' }));

@@ -4,6 +4,7 @@
  * holds): which server names are well formed, the tool name the guards see,
  * and the check itself. Pure.
  */
+import type { ConnectedAppKind } from '@macro-inc/sdk/generated/agent-harness';
 import { type Guard, refusal } from '../../agent/guard.ts';
 import type { McpCaps } from './config.ts';
 import {
@@ -19,8 +20,17 @@ import {
  * MCP server the owner added by URL. A new kind is one more member here; the
  * guards see each as `mcp:<kind>/<key>/<tool>`.
  */
-export const serverKinds = ['app', 'custom', 'own'] as const;
+export const serverKinds = ['app', 'custom', 'own'] as const satisfies readonly (
+  | ConnectedAppKind
+  | 'own'
+)[];
 export type ServerKind = (typeof serverKinds)[number];
+
+/** Every kind the harness's spec names is listed above: a new one fails the type-check here. */
+const everyKind: Exclude<ConnectedAppKind, ServerKind> extends never
+  ? true
+  : never = true;
+void everyKind;
 
 export const isServerKind = (kind: string): kind is ServerKind =>
   serverKinds.some((known) => known === kind);

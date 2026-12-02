@@ -1,4 +1,8 @@
 import { searchQueryParts } from '@app/features/next-soup/core/search-operators';
+import type {
+  SearchWait,
+  UnmatchedSearchOperator,
+} from '@app/features/next-soup/core/search-unmatched';
 import type { EntryState } from '@components/app/split-layout/layoutManager';
 import type {
   EntityItem,
@@ -16,7 +20,14 @@ import {
 } from '@solidjs/testing-library';
 import { CombinedError } from '@urql/core';
 import { okAsync } from 'neverthrow';
-import { type Accessor, createSignal, onMount, Show } from 'solid-js';
+import {
+  type Accessor,
+  createComputed,
+  createRoot,
+  createSignal,
+  onMount,
+  Show,
+} from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mergeCommandPeople } from '../contact-items';
 import { MobileSearchInput } from './MobileSearchInput';
@@ -51,6 +62,18 @@ const mocks = vi.hoisted(() => ({
   loadingEntities: (() => false) as Accessor<boolean>,
   refreshError: (() => false) as Accessor<boolean>,
   fullTextError: (() => undefined) as Accessor<Error | undefined>,
+  // The name results' query, as their own computations read it.
+  entitySearchQuery: undefined as Accessor<string> | undefined,
+  fullTextWaits: (() => undefined) as Accessor<SearchWait | undefined>,
+  // Why Search's reading says the search found nothing.
+  emptyUnmatched: (() => undefined) as Accessor<
+    UnmatchedSearchOperator | undefined
+  >,
+  emptyFix: (() => undefined) as Accessor<
+    { label: string; text: string } | undefined
+  >,
+  emptyFolder: (() => undefined) as Accessor<'trash' | 'spam' | undefined>,
+  openFolder: vi.fn(),
   active: (() => true) as Accessor<boolean>,
   setActive: (_active: boolean) => {},
   entryState: undefined as EntryState | undefined,
@@ -192,31 +215,47 @@ vi.mock(
   })
 );
 vi.mock('../queries/entity-search', () => ({
-  useEntitySearch: (query: () => string, category: () => string) => ({
-    items: () => {
-      mocks.entitySearch.push({ query: query(), category: category() });
-      return mocks.items();
-    },
-    rankItems: (items: QuickAccessItem[]) => items,
-    isLoadingEntities: () => mocks.loadingEntities(),
-    isSearchingEntities: () => false,
-    isSettling: () => mocks.loadingEntities(),
-    hasError: () => mocks.refreshError(),
-    hasAuthoritativeError: () => false,
-    pagination: {
-      windowKey: () => undefined,
-      hasMore: () => mocks.hasMore,
-      isLoadingMore: () => mocks.loadingMore,
-      loadMore: mocks.loadMore,
-    },
-  }),
+  useEntitySearch: (query: () => string, category: () => string) => {
+    mocks.entitySearchQuery = query;
+    return {
+      items: () => {
+        mocks.entitySearch.push({ query: query(), category: category() });
+        return mocks.items();
+      },
+      rankItems: (items: QuickAccessItem[]) => items,
+      isLoadingEntities: () => mocks.loadingEntities(),
+      isSearchingEntities: () => false,
+      isSettling: () => mocks.loadingEntities(),
+      hasError: () => mocks.refreshError(),
+      hasAuthoritativeError: () => false,
+      pagination: {
+        windowKey: () => undefined,
+        hasMore: () => mocks.hasMore,
+        isLoadingMore: () => mocks.loadingMore,
+        loadMore: mocks.loadMore,
+      },
+    };
+  },
 }));
+vi.mock(
+  '@app/features/next-soup/soup-view/search-empty-reading',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    createSearchEmptyReading: () => ({
+      unmatched: () => mocks.emptyUnmatched(),
+      fix: () => mocks.emptyFix(),
+      unsearchedFolder: () => mocks.emptyFolder(),
+    }),
+    useOpenMailFolder: () => mocks.openFolder,
+  })
+);
 vi.mock('../queries/mobile-full-text-search', () => {
   const results = () => ({
     data: () => mocks.fullTextData(),
     isLoading: () => mocks.fullTextLoading(),
     isSettling: () => mocks.fullTextSettling(),
     error: () => mocks.fullTextError(),
+    waits: () => mocks.fullTextWaits(),
     hasNextPage: () => mocks.hasMore,
     isFetchingNextPage: () => mocks.loadingMore,
     fetchNextPage: mocks.fetchNextPage,
@@ -294,6 +333,11 @@ beforeEach(() => {
   mocks.loadingEntities = () => false;
   mocks.refreshError = () => false;
   mocks.fullTextError = () => undefined;
+  mocks.fullTextWaits = () => undefined;
+  mocks.emptyUnmatched = () => undefined;
+  mocks.emptyFix = () => undefined;
+  mocks.emptyFolder = () => undefined;
+  mocks.openFolder.mockReset();
   mocks.fullTextItems = [];
   mocks.fullTextData = () => mocks.fullTextItems;
   mocks.fullTextLoading = () => false;
@@ -1235,6 +1279,22 @@ it('fills empty full-text pages until pagination is exhausted', async () => {
   await waitFor(() => expect(mocks.fetchNextPage).toHaveBeenCalledTimes(2));
 });
 
+it('says it is searching while an empty list reads on, and no results once the pages run out', () => {
+  mocks.fullTextData = () => [];
+  mocks.fetchNextPage.mockImplementation(() => new Promise(() => {}));
+  SearchState.setQuery('has:attachment');
+  SearchState.searchFullText('all');
+  const view = render(() => <MobileSearchResults />);
+  expect(screen.getByText('Searching…')).toBeTruthy();
+  expect(screen.queryByText('No results')).toBeNull();
+  view.unmount();
+
+  mocks.hasMore = false;
+  render(() => <MobileSearchResults />);
+  expect(screen.getByText('No results')).toBeTruthy();
+  expect(screen.queryByText('Searching…')).toBeNull();
+});
+
 it('uses current source rows during refresh and keeps row identity when pages append', () => {
   const email: EntityData = {
     id: 'thread',
@@ -1432,4 +1492,78 @@ it('searches Channels for a name written as #name', () => {
     query: 'battle',
     category: 'all',
   });
+});
+
+it('says a search waits for a word in place of no results, as the Search view does', () => {
+  const [waits, setWaits] = createSignal<SearchWait>();
+  mocks.fullTextWaits = waits;
+  // A search that waits sends nothing, so it has no pages to read on.
+  mocks.hasMore = false;
+  SearchState.setQuery('-birds');
+  SearchState.searchFullText('all');
+  render(() => <MobileSearchResults />);
+  expect(screen.getByText('No results')).toBeTruthy();
+  setWaits('left-out');
+  expect(
+    screen.getByText(
+      'Words after a minus are left out. Add a word to search for.'
+    )
+  ).toBeTruthy();
+  expect(screen.queryByText('No results')).toBeNull();
+  setWaits('unfinished');
+  expect(
+    screen.getByText('Finish the filter, or add a word to search for.')
+  ).toBeTruthy();
+});
+
+it("keeps the name results' query readable in the update that ends them", () => {
+  render(() => <MobileSearchResults />);
+  SearchState.setQuery('teo');
+  const query = mocks.entitySearchQuery;
+  expect(query?.()).toBe('teo');
+  // Operators beside a word list as full text, which ends the name results;
+  // their computations can still read the query in that update.
+  let read: unknown;
+  const stop = createRoot((dispose) => {
+    createComputed(() => {
+      if (SearchState.query() === 'assignee:me teo') read = query?.();
+    });
+    return dispose;
+  });
+  expect(() => SearchState.setQuery('assignee:me teo')).not.toThrow();
+  stop();
+  expect(mocks.fullText).toHaveBeenCalled();
+  expect(read).toBe('teo');
+});
+
+it('says Search doesn\u2019t reach a Mail folder and opens it there, as the Search view does', () => {
+  mocks.hasMore = false;
+  mocks.emptyFolder = () => 'trash';
+  SearchState.setQuery('in:trash invoice');
+  SearchState.searchFullText('all');
+  render(() => <MobileSearchResults />);
+  expect(screen.getByText('Search doesn\u2019t reach Trash')).toBeTruthy();
+  expect(screen.queryByText('No results')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Open Trash' }));
+  expect(mocks.openFolder).toHaveBeenCalledWith('trash', expect.anything());
+});
+
+it('names an operator that names nothing and offers the closest name, as the Search view does', () => {
+  mocks.hasMore = false;
+  mocks.emptyUnmatched = () => ({
+    kind: 'channel-or-label',
+    name: 'boatz',
+    start: 0,
+    end: 8,
+  });
+  mocks.emptyFix = () => ({ label: '#boats', text: 'in:#boats' });
+  SearchState.setQuery('in:boatz');
+  SearchState.searchFullText('all');
+  render(() => <MobileSearchResults />);
+  expect(
+    screen.getByText('No channel or label named \u201cboatz\u201d.')
+  ).toBeTruthy();
+  expect(screen.queryByText('No results')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Did you mean #boats?' }));
+  expect(SearchState.query()).toBe('in:#boats');
 });

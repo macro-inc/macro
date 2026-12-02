@@ -278,12 +278,22 @@ and distinct icons, keyboard focus staying on a status as the tabs switch, and
 list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
-The universal input's search (operators written into **Search for**, a person's
-name searched by name while an address still being typed holds the search,
+The universal input's search (operators written into **Search for**, an
+extracted person the directory can't match holding the search, through edits
+that leave it as written, while a typed name searches by name and an address
+still being typed holds it,
 typing in place, an edited **Search for** submitting
-at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow) has a
+at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow, and
+a result whose matches come back on two pages keeping one row with all of
+them, and a short Command K keeping each highlighted **Search for** suggestion
+in view; `GLOBAL_SEARCH_SCREENSHOT_DIR` saves those cases' screenshots) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
+Phone Search's starter pills (the Type and From pills naming every value
+the search keeps, and their tap keeping them) and its full text keeping
+one row for a result whose matches come back on two pages are in the same
+suite's `mobile-input.browser.e2e.ts`, on phone and tablet;
+`MOBILE_SEARCH_SCREENSHOT_DIR` saves their screenshots.
 Command K's drafts (a search written in operators staying a search however
 long, a draft title without the editor's Markdown escapes, and a failed
 extraction leaving **Search for** with the typed words and searching them; the
@@ -639,6 +649,10 @@ status. Connecting asks the server (`POST /connectors/{key}/connect`) and
 follows the step it answers, for GitHub too: when GitHub's connection is the
 account link, the server answers with `/app/connect/github`, the page that
 starts it.
+An agent teammate's connections, which its inviter manages from its ⋯ in
+Team → Members, go through the same code with an `account` (the agent's user
+id): `useConnectors({ account })`, the mutations' `account`, and
+`connectConnector({ account })` use `/teammates/{account}/connectors…`.
 
 Undo in a large collaborative Markdown document (Loro undo, mirror, reconcile,
 caret mapping) has a backend-free timing regression:
@@ -655,8 +669,10 @@ Event details placement has a backend-free browser regression: the desktop
 popover stays beside its event when join requests arrive after it opens, and
 slides into a short window; the phone drawer shows late requests. The same
 suite covers the Add guests and Forward invitation editors (the real
-`EventGuests` over a stand-in contact picker) on desktop and phone, and long
-guest addresses wrapping in both: `just test-calendar-details-browser`. CI runs
+`EventGuests` over a stand-in contact picker) on desktop and phone, long
+guest addresses wrapping in both, and, over a selectable week (`?grid`), a
+click on empty time closing an open editor, then the details, before the next
+click creates an event: `just test-calendar-details-browser`. CI runs
 it when calendar details or `src/lib/queries/calendar` change. Its fixture
 aliases those query modules to `preview-adapters.tsx`, so a module export or
 callback argument the adapters lack leaves every page blank; mirror it there.
@@ -680,6 +696,17 @@ change, and a remounted row closes its open picker. Keep the picker's `overlap`:
 without it a picker with no room for all of it above or below its square runs
 off the window.
 
+A click on empty grid time that closes an open calendar menu only closes it,
+and the next click creates: a backend-free regression over a selectable week,
+with the real New menu (its trigger stubbed) and color picker, which are
+non-modal and fail without their guard, plus the month picker and a modal
+menu like Booking links:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts menus.browser.e2e.ts`.
+The composer suite (`composer.browser.e2e.ts`, `?grid` puts the week beside
+the composer) checks the same for its date picker, start time list, time zone
+list and guest picker: the click closes the picker and leaves the draft's
+title, dates and times alone.
+
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
 booking whose answer is lost shows Finishing your booking and resends the same
@@ -700,12 +727,6 @@ lining up with its icon, and `+N more` keeping a 44px tap target on touch:
 `bunx playwright test --config src/features/email-message/browser-test/playwright.config.ts`.
 Use `wrap-anywhere` alone on wrapping text: `break-words` is emitted later and
 overrides `[overflow-wrap:anywhere]`, which then no longer shrinks min-content.
-
-The desktop app's local runtime setup (find an agent, connect, create the
-agent, retry, open a session, and a computer whose daemon is paired to another
-Macro account, which setup refuses at once instead of retrying) has a
-backend-free browser regression over a scripted runtime:
-`bunx playwright test --config src/features/local-runtime/browser-test/playwright.config.ts`.
 
 Connect Cursor's API-key field (`SecretInput` from `@ui`, which every secret
 field uses) has a backend-free desktop/phone regression over a scripted auth
@@ -1128,10 +1149,6 @@ Connect can close without reporting success (an OAuth provider severs its
 consent popup's opener) even though Pipedream created the account. Every close
 without success, on web and native, asks `POST /connectors/{key}/complete`
 once, which records the account if the flow made one.
-Desktop Home and Agents new-conversation and active-session composers show the shared **Run agents
-on this computer** invitation until this installation is paired or the current
-user dismisses it locally. Keep the invitation tied to bundled macrod support,
-not to account-wide paired machine count; a user can pair several computers.
 
 ### General
 
@@ -1166,9 +1183,18 @@ not to account-wide paired machine count; a user can pair several computers.
   write is pending and for 30 seconds after it commits: an inbox page read
   issued before the commit, or answered by a replica behind it, lands
   afterwards and would flash the rows back. A failed write, a thread the
-  server refused, Undo and Restore show the rows again at once. A replayed
+  server refused, Undo and Restore show the rows again at once. Undo also
+  predicts each thread back as it was: the Trash reads the fields its answer
+  replaces (`EmailTrashRestoreFields`) from the cache before it is sent
+  (giving up after 250 ms), and the restore sends them as its optimistic
+  answer. The restore waits only until the Trash is in the cache's queue
+  (`onEnqueued`), never for its answer; without the queue it waits for the
+  answer. A restore queued behind the Trash is reported done when admitted,
+  and one the server refuses later still raises "Failed to restore from
+  Trash" (`onRestoreRefused`). A thread the cache did not hold yet comes
+  back when the restore is answered. A replayed
   Trash's settlement says only that it committed, so the mailbox effects
-  exchange publishes which threads each Trash's answer accepted
+  exchange publishes which threads each Trash's or restore's answer accepted
   (`onEmailTrashAcknowledged`), live or replayed.
 
 Agent split headers show live viewers through `BlockLiveIndicators` with the

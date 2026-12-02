@@ -10,8 +10,8 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { match } from 'ts-pattern';
-import type { Trace, TraceSpan } from '../../agent/claude.ts';
 import type { Guard } from '../../agent/guard.ts';
+import type { Trace, TraceSpan } from '../../agent/trace.ts';
 import {
   type McpCaps,
   type McpLimits,

@@ -274,8 +274,8 @@ export const relayHandler =
     readonly brain?: string;
     /** What this process serves its scripts itself. */
     readonly local?: LocalRoutes;
-    /** What every forwarded request passes first (`capabilities/mcp/gate.ts`). */
-    readonly gate?: Gate;
+    /** What every request passes first (`capabilities/mcp/gate.ts`): the guards and caps of connected apps. */
+    readonly gate: Gate;
   }) =>
   async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
@@ -306,13 +306,11 @@ export const relayHandler =
     if (isUpgrade(request))
       return refuse(403, 'the relay forwards HTTP API calls only');
     // The gate sees every request, the routes this process serves included.
-    if (gate !== undefined) {
-      const answered = await gate(
-        request,
-        url.pathname.split('/').filter((segment) => segment !== '')
-      );
-      if (answered !== undefined) return answered;
-    }
+    const answered = await gate(
+      request,
+      url.pathname.split('/').filter((segment) => segment !== '')
+    );
+    if (answered !== undefined) return answered;
     const [, first, name = ''] = url.pathname.split('/');
     if (first === localPrefix) {
       const route = local?.(name);
@@ -464,7 +462,8 @@ export const startRelay = ({
   readonly brain?: string;
   readonly apiKey: string;
   readonly anthropic?: { readonly url: string; readonly token: string };
-  readonly gate?: Gate;
+  /** What every request passes first (`capabilities/mcp/gate.ts`): the guards and caps of connected apps. */
+  readonly gate: Gate;
 }): Relay => {
   const token = randomBytes(capabilityBytes).toString('hex');
   const http = relayHandler({

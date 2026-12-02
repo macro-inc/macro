@@ -248,10 +248,19 @@ fn build_channel_search_request(
             .pre_tags(vec![MacroEm::Open.to_string()])
             .post_tags(vec![MacroEm::Close.to_string()])
     };
+    // Senders listed with no word matched no text, so each message's text
+    // comes back from its start, as the unified search's listing does.
+    let content_field = if args.terms.is_empty() && !args.sender_ids.is_empty() {
+        em_field()
+            .number_of_fragments(1)
+            .no_match_size(super::SENDERS_ALONE_CONTENT_CHARS)
+    } else {
+        em_field().number_of_fragments(1)
+    };
     let highlight = Highlight::new()
         .require_field_match(true)
         .max_analyzer_offset(super::HIGHLIGHT_MAX_ANALYZER_OFFSET)
-        .field("content", em_field().number_of_fragments(1))
+        .field("content", content_field)
         .field(LINKS_KEY, em_field().number_of_fragments(1));
     request_builder.highlight(highlight);
 

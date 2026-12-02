@@ -4,6 +4,7 @@
  */
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { waitForDisplay } from '../../context/desktop-ready.ts';
 import type { Base } from '../../context/index.ts';
 import { attributionProblem, mintWakeId } from './attribution.ts';
 import { xClipboard } from './clipboard.ts';
@@ -74,7 +75,11 @@ export const secretsContext = (
       { macro, clock },
       wakeIds(process.env[wakeVariable], clock)
     ),
-    clipboard: xClipboard({ shell, clock }),
+    clipboard: xClipboard({
+      shell,
+      clock,
+      ready: () => waitForDisplay(process.env.DISPLAY),
+    }),
     monotonic: () => performance.now(),
     polling: polling(schedules),
   };

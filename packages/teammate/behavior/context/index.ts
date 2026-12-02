@@ -17,11 +17,13 @@ import {
 } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { errorMessage } from '@macro-inc/muppet/core/error';
 import {
   envFileCredentials,
   parseEnvFile,
   withheldCredentials,
 } from '@macro-inc/muppet/utilities/credentials';
+import { spanRing } from '@macro-inc/muppet/utilities/telemetry';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { Macro } from '@macro-inc/sdk';
 import {
@@ -29,10 +31,11 @@ import {
   authority,
   authorityFiles,
 } from '../agent/authority.ts';
-import type { Trace } from '../agent/claude.ts';
 import { guards } from '../agent/guards/index.ts';
+import type { Trace } from '../agent/trace.ts';
 import {
   ledgerDirectory,
+  limits as mcpLimits,
   owner as mcpOwner,
   routes as mcpRoutes,
   outsideWake,
@@ -42,7 +45,7 @@ import {
 } from '../capabilities/mcp/config.ts';
 import { gate } from '../capabilities/mcp/gate.ts';
 import type { ServerKind } from '../capabilities/mcp/guarded.ts';
-import { Apps } from '../capabilities/mcp/harness.ts';
+import { Apps, answer, harness } from '../capabilities/mcp/harness.ts';
 import { type ServerHost, serverHost } from '../capabilities/mcp/host.ts';
 import { heldCallLedger } from '../capabilities/mcp/ledger.ts';
 import {
@@ -72,15 +75,15 @@ import { type Config, config as makeConfig, settingsFile } from './config.ts';
 import type { Credentials } from './credentials.ts';
 import type { Disk } from './disk.ts';
 import { agentEnvironment } from './identity.ts';
-import { type Log, log as makeLog } from './log.ts';
-import { keyHeader, startRelay } from './relay.ts';
+import { failuresLog, type Log, log as makeLog } from './log.ts';
+import { startRelay } from './relay.ts';
 import { startRemote } from './remote.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
 import { timedOut } from './shell.ts';
 import { type Configured, type Startup, variables } from './startup.ts';
 import { state as makeState, type State } from './state.ts';
-import { trace } from './telemetry.ts';
+import { trace, type WatchedRing, watchedRing } from './telemetry.ts';
 
 /** The credential holding the key of the agent's own Macro account. */
 export const macroKey = 'MACRO_API_KEY';
@@ -119,6 +122,8 @@ export type Base = {
   readonly relayed: () => Promise<Readonly<Record<string, string>>>;
   /** Spans around an area's operations. */
   readonly trace: Trace;
+  /** This process's own recent spans (`startTelemetry` fills it): the agent reads its process's through `telemetry`. */
+  readonly ring: WatchedRing;
   /** What a child is started under so it can't read the enrollment's secrets: `Startup.sandbox`. */
   readonly sandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
@@ -179,6 +184,20 @@ export const disk: Disk = {
     const temporary = `${path}.${crypto.randomUUID()}.tmp`;
     await writeFile(temporary, text);
     await rename(temporary, path);
+  },
+  create: async (path, text) => {
+    await mkdir(dirname(path), { recursive: true });
+    return writeFile(path, text, { flag: 'wx' })
+      .then(() => true)
+      .catch((error: unknown) => {
+        if (
+          error instanceof Error &&
+          'code' in error &&
+          error.code === 'EEXIST'
+        )
+          return false;
+        throw error;
+      });
   },
   append: async (path, text) => {
     await mkdir(dirname(path), { recursive: true });
@@ -491,36 +510,40 @@ export const base = (
   };
   // The wakes running now: only their ids count as a wake's for the caps.
   const live = new Set<string>();
-  // The connected server's name, as the harness lists it, for the guards.
+  // The connected server's name, as the harness lists it, for the guards:
+  // the same client as a script's, so the same answer limit and failures.
   const serverName =
-    (harness: string | undefined, apiKey: string) =>
-    (kind: ServerKind, key: string): Promise<string | undefined> =>
+    (origin: string | undefined, key: string) =>
+    (kind: ServerKind, serverKey: string): Promise<string | undefined> =>
       // A child of the gate's span, which joined the script's call.
       trace('agent.mcp.server_name', async (span) => {
-        // Not knowing is a throw: the gate refuses rather than guess.
-        if (harness === undefined) {
-          span.fail?.('no_harness');
-          throw new Error('no agent harness address');
-        }
-        const headers: Record<string, string> = { [keyHeader]: apiKey };
-        const traceparent = span.traceparent();
-        if (traceparent !== undefined) headers.traceparent = traceparent;
-        const response = await fetch(`${harness}/${mcpRoutes.apps}`, {
-          headers,
-          signal: AbortSignal.timeout(serverNameTimeoutMs),
+        const sent = await harness({
+          fetch,
+          endpoint: async () => {
+            if (origin === undefined)
+              throw new Error('no agent harness address');
+            return { origin, key };
+          },
+          deadline: (ms) => AbortSignal.timeout(ms),
+          answerBytes: mcpLimits.answerBytes,
+        }).send({
+          method: 'GET',
+          path: mcpRoutes.apps,
+          timeoutMs: serverNameTimeoutMs,
+          traceparent: span.traceparent(),
         });
-        span.set('http.response.status_code', response.status);
-        if (!response.ok) {
-          span.fail?.('refused');
-          throw new Error(`the harness answered ${response.status}`);
+        if (sent.kind === 'answered')
+          span.set('http.response.status_code', sent.status);
+        const apps = answer(sent, Apps);
+        // Not knowing is a throw: the gate refuses rather than guess.
+        if (apps.kind !== 'ok') {
+          span.fail?.(apps.kind);
+          throw new Error(
+            `the harness didn't list the connected apps (${apps.kind})`
+          );
         }
-        const apps = Apps.safeParse(await response.json());
-        if (!apps.success) {
-          span.fail?.('unreadable');
-          throw new Error('the harness listed apps unreadably');
-        }
-        const found = apps.data.find(
-          (app) => app.kind === kind && app.key === key
+        const found = apps.value.find(
+          (app) => app.kind === kind && app.key === serverKey
         );
         span.set('mcp.server.listed', found !== undefined);
         return found?.name;
@@ -624,6 +647,7 @@ export const base = (
       await channel.send(text);
     },
   });
+  const log = makeLog({ directory: state.log(logOwner), join, disk, clock });
   return configured({
     base: {
       config,
@@ -635,12 +659,19 @@ export const base = (
       shell,
       credentials,
       join,
-      log: makeLog({ directory: state.log(logOwner), join, disk, clock }),
+      log,
       macro: macroClient,
       environment: () => agentEnvironment({ config, credentials }),
       relay: async () => given ?? (await ownRelay()),
       relayed,
       trace,
+      ring: watchedRing(spanRing({ clock }), (error) => {
+        // `Log.event` never throws.
+        void log.event(failuresLog, {
+          kind: 'telemetry',
+          error: errorMessage(error),
+        });
+      }),
       sandbox: startup.sandbox,
       browserEndpoint: startup.browserEndpoint,
       ...(given === undefined

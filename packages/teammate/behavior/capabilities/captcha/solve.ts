@@ -3,7 +3,7 @@
  * detect the challenge, have the harness solve it, put the token in the page,
  * then look again. The outcome is what was observed, never what was hoped.
  */
-import type { Trace, TraceSpan } from '../../agent/claude.ts';
+import type { Trace, TraceSpan } from '../../agent/trace.ts';
 import { hostOf } from '../browser/browse.ts';
 import { type Refused, requestSolve, type SolveResult } from './brain.ts';
 import {

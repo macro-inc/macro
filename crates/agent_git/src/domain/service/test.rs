@@ -11,7 +11,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::models::{AgentRepo, GitProcessLimits, RepoTokenHash};
+use crate::domain::models::{AgentRepo, GitProcessLimits, RepoTokenHash, StoredCloneToken};
 use crate::domain::template::{PersonaSeed, RenderedFile, WORKSPACE_TEMPLATE};
 
 /// The agent teammates rollout, on or off for [`ADMIN`], who invited
@@ -56,6 +56,8 @@ struct FakeRepos {
     jobs: Arc<Mutex<HashMap<(String, String), crate::domain::jobs::IndexedJob>>>,
     /// Job index writes: how many rows each wrote.
     job_writes: Arc<Mutex<Vec<usize>>>,
+    /// Clone tokens by digest, with who minted each.
+    clone_tokens: Arc<Mutex<HashMap<String, (StoredCloneToken, String)>>>,
 }
 
 /// Holds its repo's lock and its entry in [`FakeRepos::locked`] until dropped.
@@ -205,6 +207,57 @@ impl RepoRepository for FakeRepos {
     async fn delete_repo(&self, agent_user_id: &MacroUserIdStr<'_>) -> Result<(), std::io::Error> {
         self.rows.lock().unwrap().remove(agent_user_id.as_ref());
         Ok(())
+    }
+
+    async fn insert_clone_token(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        token_hash: &RepoTokenHash,
+        minted_by: &MacroUserIdStr<'_>,
+        expires_at: chrono::DateTime<Utc>,
+    ) -> Result<(), std::io::Error> {
+        self.clone_tokens.lock().unwrap().insert(
+            token_hash.as_str().to_owned(),
+            (
+                StoredCloneToken {
+                    agent_user_id: MacroUserIdStr::try_from(agent_user_id.as_ref().to_owned())
+                        .unwrap(),
+                    minted_by: MacroUserIdStr::try_from(minted_by.as_ref().to_owned()).unwrap(),
+                    expires_at,
+                    spent_at: None,
+                },
+                minted_by.as_ref().to_owned(),
+            ),
+        );
+        Ok(())
+    }
+
+    async fn find_clone_token(
+        &self,
+        token_hash: &RepoTokenHash,
+    ) -> Result<Option<StoredCloneToken>, std::io::Error> {
+        Ok(self
+            .clone_tokens
+            .lock()
+            .unwrap()
+            .get(token_hash.as_str())
+            .map(|(stored, _)| stored.clone()))
+    }
+
+    async fn spend_clone_token(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        token_hash: &RepoTokenHash,
+    ) -> Result<bool, std::io::Error> {
+        let mut tokens = self.clone_tokens.lock().unwrap();
+        let Some((stored, _)) = tokens.get_mut(token_hash.as_str()) else {
+            return Ok(false);
+        };
+        if !stored.usable_for(agent_user_id, Utc::now()) {
+            return Ok(false);
+        }
+        stored.spent_at = Some(Utc::now());
+        Ok(true)
     }
 
     async fn indexed_jobs(
@@ -396,6 +449,8 @@ impl PushRateLimiter for FakeLimiter {
 struct EchoBackend {
     served: Arc<Mutex<Vec<(String, GitAccess)>>>,
     input_limits: Arc<Mutex<Vec<Option<u64>>>>,
+    /// The `Git-Protocol` each request reached git with.
+    protocols: Arc<Mutex<Vec<Option<String>>>>,
 }
 
 impl GitBackend for EchoBackend {
@@ -411,6 +466,10 @@ impl GitBackend for EchoBackend {
             .lock()
             .unwrap()
             .push(repo.max_input_size());
+        self.protocols
+            .lock()
+            .unwrap()
+            .push(request.git_protocol.clone());
         self.served
             .lock()
             .unwrap()
@@ -1684,4 +1743,265 @@ async fn a_push_says_when_git_is_done_and_a_fetch_does_not() {
     tokio::time::timeout(std::time::Duration::from_secs(5), finished.wait())
         .await
         .unwrap();
+}
+
+type CloneService = AgentGitServiceImpl<
+    FakeRepos,
+    FakeStore,
+    FakeAdmins,
+    FakeLimiter,
+    EchoBackend,
+    agent_credentials::FakeAgentCreators,
+    Rollout,
+>;
+
+/// A service over one agent repo of [`TEAM`], whose admin is [`ADMIN`].
+async fn clone_service(rollout: bool) -> (CloneService, FakeRepos, EchoBackend) {
+    let repos = FakeRepos::default();
+    let backend = EchoBackend::default();
+    let service = AgentGitServiceImpl::new(
+        AgentGitAdapters {
+            repos: repos.clone(),
+            store: FakeStore {
+                repos: Arc::default(),
+                size_bytes: 1_000,
+                files: Arc::default(),
+            },
+            admins: FakeAdmins {
+                admins: HashSet::from([(TEAM, ADMIN.to_owned())]),
+            },
+            limiter: FakeLimiter {
+                remaining: Arc::new(Mutex::new(30)),
+            },
+            backend: backend.clone(),
+            creators: invited_by_admin(),
+            flags: Some(Rollout(rollout)),
+        },
+        RepoLimits {
+            max_repo_size_bytes: 500_000_000,
+            git: GitProcessLimits::default(),
+        },
+        WORKSPACE_TEMPLATE,
+    );
+    service
+        .create_repo(the_agent(), TEAM, &seed())
+        .await
+        .unwrap();
+    (service, repos, backend)
+}
+
+/// [`AGENT`], whom [`ADMIN`] invited.
+fn the_agent() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from(AGENT.to_owned()).unwrap()
+}
+
+fn admin() -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from(ADMIN.to_owned()).unwrap()
+}
+
+fn clone_credential(token: &CloneToken) -> GitCredential {
+    GitCredential::CloneToken(CloneToken::parse(token.expose().to_owned()).unwrap())
+}
+
+#[tokio::test]
+async fn only_the_teams_admins_mint_a_clone_token_and_only_with_the_rollout_on() {
+    let (service, repos, _) = clone_service(true).await;
+
+    let minted = service
+        .mint_clone_token(&admin(), &the_agent())
+        .await
+        .unwrap();
+    assert!(minted.token.expose().starts_with("mct_"));
+    let ttl = minted.expires_at - Utc::now();
+    assert!(ttl > chrono::Duration::minutes(9) && ttl <= chrono::Duration::minutes(10));
+    let tokens = repos.clone_tokens.lock().unwrap().clone();
+    let (stored, minted_by) = tokens.get(minted.token.hash().as_str()).unwrap();
+    assert_eq!(minted_by, ADMIN);
+    assert_eq!(stored.agent_user_id.as_ref(), AGENT);
+    assert!(stored.spent_at.is_none());
+
+    let member = MacroUserIdStr::try_from(MEMBER.to_owned()).unwrap();
+    assert!(matches!(
+        service.mint_clone_token(&member, &the_agent()).await,
+        Err(AgentGitError::NotFound)
+    ));
+    let missing = MacroUserIdStr::try_from("macro|nobody@example.com".to_owned()).unwrap();
+    assert!(matches!(
+        service.mint_clone_token(&admin(), &missing).await,
+        Err(AgentGitError::NotFound)
+    ));
+
+    let (closed, closed_repos, _) = clone_service(false).await;
+    assert!(matches!(
+        closed.mint_clone_token(&admin(), &the_agent()).await,
+        Err(AgentGitError::NotFound)
+    ));
+    assert!(closed_repos.clone_tokens.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_clone_token_reads_once_over_protocol_v0_and_never_pushes() {
+    let (service, repos, backend) = clone_service(true).await;
+    let minted = service
+        .mint_clone_token(&admin(), &the_agent())
+        .await
+        .unwrap();
+    let with_v2 = |endpoint| GitRequest {
+        git_protocol: Some("version=2".to_owned()),
+        ..request(endpoint, b"")
+    };
+
+    // A push is refused and leaves the token unspent.
+    let push = service
+        .serve_git(
+            clone_credential(&minted.token),
+            &the_agent(),
+            request(GitEndpoint::InfoRefs(GitService::ReceivePack), b""),
+        )
+        .await;
+    assert!(matches!(
+        push,
+        Err(AgentGitError::Forbidden(GitAccess::Push))
+    ));
+
+    // The advertisement does not spend it; the upload-pack does.
+    for endpoint in [
+        GitEndpoint::InfoRefs(GitService::UploadPack),
+        GitEndpoint::InfoRefs(GitService::UploadPack),
+        GitEndpoint::Rpc(GitService::UploadPack),
+    ] {
+        service
+            .serve_git(
+                clone_credential(&minted.token),
+                &the_agent(),
+                with_v2(endpoint),
+            )
+            .await
+            .unwrap();
+    }
+    assert_eq!(*backend.protocols.lock().unwrap(), vec![None, None, None]);
+    assert!(
+        repos.clone_tokens.lock().unwrap()[minted.token.hash().as_str()]
+            .0
+            .spent_at
+            .is_some()
+    );
+
+    for endpoint in [
+        GitEndpoint::InfoRefs(GitService::UploadPack),
+        GitEndpoint::Rpc(GitService::UploadPack),
+    ] {
+        let spent = service
+            .serve_git(
+                clone_credential(&minted.token),
+                &the_agent(),
+                with_v2(endpoint),
+            )
+            .await;
+        // Its holder is told it was used.
+        assert!(matches!(spent, Err(AgentGitError::CloneTokenUsed)));
+    }
+
+    // An admin's own credential still speaks v2.
+    service
+        .serve_git(
+            GitCredential::User(admin()),
+            &the_agent(),
+            with_v2(GitEndpoint::InfoRefs(GitService::UploadPack)),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        backend.protocols.lock().unwrap().last().cloned().flatten(),
+        Some("version=2".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn a_clone_token_opens_only_its_own_repo_and_only_until_it_expires() {
+    let (service, repos, _) = clone_service(true).await;
+    let other = MacroUserIdStr::try_from("macro|other-agent@example.com".to_owned()).unwrap();
+    service
+        .create_repo(other.clone(), TEAM, &seed())
+        .await
+        .unwrap();
+    let minted = service
+        .mint_clone_token(&admin(), &the_agent())
+        .await
+        .unwrap();
+
+    let wrong_repo = service
+        .serve_git(
+            clone_credential(&minted.token),
+            &other,
+            request(GitEndpoint::Rpc(GitService::UploadPack), b""),
+        )
+        .await;
+    assert!(matches!(wrong_repo, Err(AgentGitError::InvalidToken)));
+
+    repos
+        .clone_tokens
+        .lock()
+        .unwrap()
+        .get_mut(minted.token.hash().as_str())
+        .unwrap()
+        .0
+        .expires_at = Utc::now() - chrono::Duration::seconds(1);
+    let expired = service
+        .serve_git(
+            clone_credential(&minted.token),
+            &the_agent(),
+            request(GitEndpoint::InfoRefs(GitService::UploadPack), b""),
+        )
+        .await;
+    assert!(matches!(expired, Err(AgentGitError::CloneTokenUsed)));
+
+    let unknown = service
+        .serve_git(
+            clone_credential(&CloneToken::generate()),
+            &the_agent(),
+            request(GitEndpoint::InfoRefs(GitService::UploadPack), b""),
+        )
+        .await;
+    assert!(matches!(unknown, Err(AgentGitError::InvalidToken)));
+}
+
+#[tokio::test]
+async fn a_clone_token_stops_working_when_its_minter_is_no_longer_an_admin() {
+    let (service, _, _) = clone_service(true).await;
+    let minted = service
+        .mint_clone_token(&admin(), &the_agent())
+        .await
+        .unwrap();
+    // The same service, but ADMIN has been demoted.
+    let demoted = AgentGitServiceImpl::new(
+        AgentGitAdapters {
+            repos: service.adapters.repos.clone(),
+            store: FakeStore {
+                repos: Arc::default(),
+                size_bytes: 1_000,
+                files: Arc::default(),
+            },
+            admins: FakeAdmins::default(),
+            limiter: FakeLimiter {
+                remaining: Arc::new(Mutex::new(30)),
+            },
+            backend: EchoBackend::default(),
+            creators: invited_by_admin(),
+            flags: Some(Rollout(true)),
+        },
+        RepoLimits {
+            max_repo_size_bytes: 500_000_000,
+            git: GitProcessLimits::default(),
+        },
+        WORKSPACE_TEMPLATE,
+    );
+    let refused = demoted
+        .serve_git(
+            clone_credential(&minted.token),
+            &the_agent(),
+            request(GitEndpoint::InfoRefs(GitService::UploadPack), b""),
+        )
+        .await;
+    assert!(matches!(refused, Err(AgentGitError::InvalidToken)));
 }

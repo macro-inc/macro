@@ -3,6 +3,7 @@ import { t } from '@app/lib/i18n';
 import type { PaidPlan } from '@service-auth/ai-billing-types';
 import { TeamRole } from '@service-auth/generated/schemas/teamRole';
 import { match } from 'ts-pattern';
+import type { CloneBrainAgent } from '../../primitives/clone-brain';
 
 /** Why the viewer can't change a member's role. */
 export type RoleLock = 'owner' | 'not-owner';
@@ -42,6 +43,10 @@ export type TeamMemberMenuProps = {
 export type TeamAgentMenuProps = {
   name: string;
   onChangeVoice?: () => void;
+  /** Team admins and owners: copy a one-time clone of the agent's repo. */
+  cloneBrain?: CloneBrainAgent;
+  /** Its connected apps and servers; for the person who invited it. */
+  onConnections?: () => void;
   onRemove?: () => void;
 };
 

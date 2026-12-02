@@ -29,6 +29,12 @@ type ConnectArgs = {
   /** The connector key: `app/{slug}` from the catalog, or one the server gave. */
   key: string;
   /**
+   * An account the viewer manages (an agent teammate's user id) to connect
+   * it for; the viewer's own account without one. The viewer still signs in
+   * to the vendor, with whichever vendor account they choose.
+   */
+  account?: string;
+  /**
    * Where an embedded connect dialog mounts; `document.body` by default. A
    * surface inside a modal passes the modal's content so the dialog stays
    * usable under its focus trap.
@@ -79,6 +85,7 @@ export async function connectConnector(
     if (args.key.startsWith('app/'))
       span.setAttr('connector.app_slug', args.key.slice('app/'.length));
     span.setAttr('connector.native', isTauri());
+    span.setAttr('connector.managed', args.account !== undefined);
     try {
       const userId = currentUserId();
       const step = await span.span(
@@ -88,6 +95,7 @@ export async function connectConnector(
             async () =>
               await cognitionApiServiceClient.startConnectorConnect({
                 key: args.key,
+                account: args.account,
               })
           )
       );
@@ -122,7 +130,7 @@ async function followStep(
       assignOauthUrl(popup, page.url);
       return await span.span(
         'connector.consent',
-        async () => await pollCompletion(args.key, popup, userId)
+        async () => await pollCompletion(args, popup, userId)
       );
     })
     .with({ type: 'embeddedDialog' }, async (dialog) => {
@@ -147,7 +155,7 @@ async function followStep(
  * which closes itself; a tab abandoned on the vendor's page stays the user's.
  */
 async function pollCompletion(
-  key: string,
+  args: ConnectArgs,
   tab: Window | null,
   userId: string | undefined
 ): Promise<ConnectOutcome> {
@@ -157,11 +165,12 @@ async function pollCompletion(
   while (Date.now() < deadline && currentUserId() === userId) {
     const closed = tab?.closed ?? false;
     const result = await cognitionApiServiceClient.completeConnectorConnect({
-      key,
+      key: args.key,
+      account: args.account,
     });
     if (result.isOk()) {
       if (currentUserId() !== userId) return 'closed';
-      return await recordConnected(result.value);
+      return await recordConnected(result.value, args.account);
     }
     failure = result.error.some((error) => error.code === 'NOT_FOUND')
       ? undefined
@@ -175,18 +184,22 @@ async function pollCompletion(
 }
 
 /** The recorded connector, or none while the server has nothing to record. */
-async function completeOnce(key: string): Promise<Connector | undefined> {
+async function completeOnce(args: ConnectArgs): Promise<Connector | undefined> {
   const result = await cognitionApiServiceClient.completeConnectorConnect({
-    key,
+    key: args.key,
+    account: args.account,
   });
   if (result.isOk()) return result.value;
   if (result.error.some((error) => error.code === 'NOT_FOUND')) return;
   throw new ThrownResultError(result.error);
 }
 
-async function recordConnected(connector: Connector): Promise<ConnectOutcome> {
-  upsertConnector(connector);
-  await invalidateConnectors();
+async function recordConnected(
+  connector: Connector,
+  account: string | undefined
+): Promise<ConnectOutcome> {
+  upsertConnector(connector, account);
+  await invalidateConnectors(account);
   if (connector.status !== 'connected')
     throw new Error('The connection was recorded but is not usable');
   return 'connected';
@@ -244,19 +257,21 @@ async function connectInDialog(
     span.setAttr('connector.dialog_result', result.type);
     const connector =
       result.type === 'success'
-        ? await confirmConnection(args.key)
-        : await completeOnce(args.key);
+        ? await confirmConnection(args)
+        : await completeOnce(args);
     if (!connector || currentUserId() !== userId) return 'closed';
-    return await recordConnected(connector);
+    return await recordConnected(connector, args.account);
   } finally {
     ui?.close();
   }
 }
 
 /** After the dialog reports success, wait briefly for the server to see it. */
-async function confirmConnection(key: string): Promise<Connector | undefined> {
+async function confirmConnection(
+  args: ConnectArgs
+): Promise<Connector | undefined> {
   for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt++) {
-    const connector = await completeOnce(key);
+    const connector = await completeOnce(args);
     if (connector) return connector;
     await sleep(COMPLETE_POLL_MS);
   }

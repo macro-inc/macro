@@ -2374,6 +2374,26 @@ export type MonthlyWeekday = {
 };
 
 /**
+ * Whether it was recorded.
+ */
+export type NextWakeRecorded = {
+    /**
+     * False when no Macro computer runs the caller as its agent.
+     */
+    recorded: boolean;
+};
+
+/**
+ * When the agent next has something scheduled.
+ */
+export type NextWakeRequest = {
+    /**
+     * The earliest scheduled firing, or null when nothing is scheduled.
+     */
+    at?: string | null;
+};
+
+/**
  * Editable fields for note inference, before submission and identity resolution.
  */
 export type NoteSuggestions = {
@@ -5083,6 +5103,30 @@ export type ListCodingAgentsResponses = {
 
 export type ListCodingAgentsResponse = ListCodingAgentsResponses[keyof ListCodingAgentsResponses];
 
+export type SetAgentNextWakeData = {
+    body: NextWakeRequest;
+    path?: never;
+    query?: never;
+    url: '/computers/agents/me/next-wake';
+};
+
+export type SetAgentNextWakeErrors = {
+    /**
+     * Not signed in
+     */
+    401: unknown;
+    /**
+     * Storage unavailable
+     */
+    503: unknown;
+};
+
+export type SetAgentNextWakeResponses = {
+    200: NextWakeRecorded;
+};
+
+export type SetAgentNextWakeResponse = SetAgentNextWakeResponses[keyof SetAgentNextWakeResponses];
+
 export type CreateComputerScreenTicketData = {
     body: ScreenTicketRequest;
     path: {
@@ -5220,6 +5264,112 @@ export type ClaudeSignOutResponses = {
 };
 
 export type ClaudeSignOutResponse = ClaudeSignOutResponses[keyof ClaudeSignOutResponses];
+
+export type ListOwnConnectedAppsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/teammates/me/connected-apps';
+};
+
+export type ListOwnConnectedAppsErrors = {
+    401: unknown;
+    403: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type ListOwnConnectedAppsError = ListOwnConnectedAppsErrors[keyof ListOwnConnectedAppsErrors];
+
+export type ListOwnConnectedAppsResponses = {
+    200: Array<ConnectedApp>;
+};
+
+export type ListOwnConnectedAppsResponse = ListOwnConnectedAppsResponses[keyof ListOwnConnectedAppsResponses];
+
+export type SearchOwnConnectedAppToolsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Keywords matched against tool names and descriptions, e.g. `linear issue`.
+         */
+        query: string;
+    };
+    url: '/teammates/me/connected-apps/tools';
+};
+
+export type SearchOwnConnectedAppToolsErrors = {
+    401: unknown;
+    403: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type SearchOwnConnectedAppToolsError = SearchOwnConnectedAppToolsErrors[keyof SearchOwnConnectedAppToolsErrors];
+
+export type SearchOwnConnectedAppToolsResponses = {
+    200: ConnectedToolSearch;
+};
+
+export type SearchOwnConnectedAppToolsResponse = SearchOwnConnectedAppToolsResponses[keyof SearchOwnConnectedAppToolsResponses];
+
+export type CallOwnConnectedAppToolData = {
+    body: CallConnectedTool;
+    path: {
+        kind: ConnectedAppKind;
+        /**
+         * The app's slug or custom server key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/teammates/me/connected-apps/{kind}/{key}/calls';
+};
+
+export type CallOwnConnectedAppToolErrors = {
+    400: ErrorResponse;
+    401: unknown;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    429: ErrorResponse;
+    502: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type CallOwnConnectedAppToolError = CallOwnConnectedAppToolErrors[keyof CallOwnConnectedAppToolErrors];
+
+export type CallOwnConnectedAppToolResponses = {
+    200: ConnectedToolResult;
+};
+
+export type CallOwnConnectedAppToolResponse = CallOwnConnectedAppToolResponses[keyof CallOwnConnectedAppToolResponses];
+
+export type ListOwnConnectedAppToolsData = {
+    body?: never;
+    path: {
+        kind: ConnectedAppKind;
+        /**
+         * The app's slug or custom server key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/teammates/me/connected-apps/{kind}/{key}/tools';
+};
+
+export type ListOwnConnectedAppToolsErrors = {
+    401: unknown;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type ListOwnConnectedAppToolsError = ListOwnConnectedAppToolsErrors[keyof ListOwnConnectedAppToolsErrors];
+
+export type ListOwnConnectedAppToolsResponses = {
+    200: Array<ConnectedTool>;
+};
+
+export type ListOwnConnectedAppToolsResponse = ListOwnConnectedAppToolsResponses[keyof ListOwnConnectedAppToolsResponses];
 
 export type ClassifyData = {
     body: ClassifyInputRequest;

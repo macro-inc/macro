@@ -9,7 +9,7 @@
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
-import type { Trace } from '../../agent/claude.ts';
+import type { Trace } from '../../agent/trace.ts';
 import { relayRefusalHeader } from '../../context/relay.ts';
 import { ownLocalRoute } from './config.ts';
 import {

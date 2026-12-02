@@ -1717,3 +1717,101 @@ fn every_index_leaves_out_what_a_left_out_term_matches() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn a_sender_with_no_word_lists_their_messages_in_the_callers_channels() -> anyhow::Result<()> {
+    let args = UnifiedSearchArgs {
+        search_indices: vec![OpenSearchEntityType::Channels].into_iter().collect(),
+        user_id: "user".to_string(),
+        page_size: 20,
+        match_type: "partial".to_string(),
+        channel_message_search_args: UnifiedChannelMessageSearchArgs {
+            channel_ids: vec!["channel-1".to_string()],
+            sender_ids: vec!["macro|ana@example.com".to_string()],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let json = build_unified_search_request(&args)?.to_json();
+
+    let channel = &json["query"]["bool"]["should"][0]["bool"];
+    let filters = channel["filter"].to_string();
+    assert!(
+        filters.contains("channel-1"),
+        "only the caller's channels: {filters}"
+    );
+    assert!(filters.contains("macro|ana@example.com"), "{filters}");
+    assert!(channel.get("must").is_none(), "no word to match: {channel}");
+    assert_eq!(
+        json["highlight"]["fields"]["content"]["no_match_size"],
+        super::super::SENDERS_ALONE_CONTENT_CHARS
+    );
+
+    let mut with_a_word = args.clone();
+    with_a_word.channel_message_search_args.terms = vec!["budget".to_string()];
+    let json = build_unified_search_request(&with_a_word)?.to_json();
+    assert!(
+        json["highlight"]["fields"]["content"]
+            .get("no_match_size")
+            .is_none()
+    );
+
+    let mut no_sender = args;
+    no_sender.channel_message_search_args.sender_ids.clear();
+    assert!(
+        build_unified_search_request(&no_sender).is_err(),
+        "still needs a word"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_sender_with_no_word_still_leaves_out_what_a_minus_word_names() -> anyhow::Result<()> {
+    let args = UnifiedSearchArgs {
+        search_indices: vec![OpenSearchEntityType::Channels].into_iter().collect(),
+        user_id: "user".to_string(),
+        page_size: 20,
+        match_type: "partial".to_string(),
+        excluded_terms: vec!["draft".to_string()],
+        channel_message_search_args: UnifiedChannelMessageSearchArgs {
+            channel_ids: vec!["channel-1".to_string()],
+            sender_ids: vec!["macro|ana@example.com".to_string()],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let json = build_unified_search_request(&args)?.to_json();
+
+    let channel = &json["query"]["bool"]["should"][0]["bool"];
+    assert!(
+        channel["must_not"].to_string().contains("draft"),
+        "{channel}"
+    );
+    Ok(())
+}
+
+#[test]
+fn mail_listed_beside_a_sender_alone_keeps_no_unmatched_text() {
+    let hit = |entity_type| SearchHit {
+        entity_id: uuid::Uuid::nil(),
+        entity_type,
+        score: None,
+        highlight: crate::search::model::Highlight {
+            content: vec!["the start of the body".to_string()],
+            ..Default::default()
+        },
+        goto: None,
+        updated_at: None,
+    };
+    let mut results = vec![
+        hit(SearchEntityType::Emails),
+        hit(SearchEntityType::Channels),
+    ];
+
+    drop_unmatched_mail_text(&mut results);
+
+    assert!(results[0].highlight.content.is_empty());
+    assert_eq!(results[1].highlight.content, ["the start of the body"]);
+}

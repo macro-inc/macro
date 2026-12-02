@@ -39,11 +39,14 @@ how it learns its purpose and how to talk. It writes what you tell it to
 | `later`     | Hand itself longer tasks to do in a run of their own                    | nothing                             |
 | `people`    | Remember the people it talks with, in its private state                 | nothing                             |
 | `heartbeat` | Schedules, its own clock, and changing its own code (`commit`, `land`)  | nothing                             |
+| `git`       | Its own commits and pushes, Conventional Commit messages (`status`, `diff`, `commit`, `push`, `history`) | nothing |
 | `tools`     | Its credentials, by name                                                | nothing                             |
-| `secrets`   | The team's vault: search, copy a field or TOTP code to the clipboard, create and update, request access; never a value | `enable-passwords-v1` and `enable-agent-vault` for the agent's creator; `xclip` and `timeout` on the computer |
+| `secrets`   | The team's vault: search, copy a field or TOTP code to the clipboard, create and update, request access; never a value | `enable-agent-teammates` and `enable-passwords-v1` for the agent's creator; `xclip` and `timeout` on the computer |
 | `calls`     | Join, place and leave Macro calls with a voice; post in a call's chat   | nothing (speech is Macro's gateway) |
 | `browser`   | Its own browser on its screen: open, read, click, type, paste a vault secret into a login form, screenshot | `chromium` on the computer, `DISPLAY` |
 | `mailbox`   | Its own email address: read its mailbox, send and reply from it | nothing (Macro makes the mailbox on first use) |
+| `telemetry` | Its own recent spans: what ran, how long it took, what failed | nothing |
+| `mcp`       | The tools of the apps and MCP servers its owner connected for it, through the harness | its owner connects them in its Connections settings |
 
 An area whose credentials are missing stays quiet: nothing fails, and the
 agent says which credential to add when asked to use it. "Credentials" below
@@ -125,7 +128,7 @@ the same messages.
     AGENT.md                       the owner's standing instructions, part of every run's charter
     agent.json                     who it is in Macro, who owns it, the name it commits under
     config/screen.json             the relevance screen, which the agent tunes
-    config/persona.json            what the invite said about it (job, personality), as data
+    config/persona.json            what the invite said about it (job, personality; voice and style as it grows), as data
     config/mcp.json                remote MCP servers it added itself (addServer), with vault item names for keys
     capabilities/<name>/index.ts   capabilities it wrote for itself, in its catalog beside the package's
     state/

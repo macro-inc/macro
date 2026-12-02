@@ -11,7 +11,7 @@
  * says why, to the agent and on the span.
  */
 import { z } from 'zod';
-import type { Trace } from '../../agent/claude.ts';
+import type { Trace } from '../../agent/trace.ts';
 import { refused } from './gate.ts';
 import type { ServerKind } from './guarded.ts';
 import { ConnectedTool, wakeHeader } from './harness.ts';

@@ -59,6 +59,29 @@ pub struct ConnectorPath {
     id: String,
 }
 
+/// A connector of an account the caller manages, as it appears in a path:
+/// `/teammates/{account}/connectors/{kind}/{id}`.
+#[derive(Clone, Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Path)]
+pub struct ManagedConnectorPath {
+    /// The managed account's Macro user id.
+    pub(crate) account: String,
+    /// `app` or `server`.
+    kind: ConnectorKind,
+    /// The app's slug, or the server's URL in unpadded base64url.
+    id: String,
+}
+
+impl ManagedConnectorPath {
+    /// The connector part of the path.
+    pub(crate) fn connector(&self) -> ConnectorPath {
+        ConnectorPath {
+            kind: self.kind,
+            id: self.id.clone(),
+        }
+    }
+}
+
 /// A key string that names no app or server.
 #[derive(Debug, thiserror::Error)]
 pub enum InvalidKey {
@@ -163,6 +186,10 @@ pub enum ImportSurface {
     Mcp,
     /// The app's REST API.
     Api,
+    /// The app's REST API through a connection that names the vendor account
+    /// it reads, for an import that checks before staging that it still
+    /// reads the account it planned from.
+    AccountApi,
 }
 
 /// The apps Macro can import from, as the host declares them.
@@ -189,6 +216,9 @@ impl Importable {
         match self.0.get(app) {
             Some(ImportSurface::Mcp) => connector.surfaces().mcp(),
             Some(ImportSurface::Api) => connector.surfaces().api(),
+            Some(ImportSurface::AccountApi) => {
+                connector.surfaces().api() && connector.surfaces().api_names_account()
+            }
             None => false,
         }
     }
