@@ -101,9 +101,11 @@ a query.
 ## 4. Soup patches contain hydrated updates or explicit deletions
 
 `SoupUpdated.item` is non-nullable. Use `SoupPatch::hydrate_updated` for updated
-entities and `SoupPatch::deleted` for explicit deletions. The subscription adapter
-coalesces realtime patches by entity type and ID (last operation wins), preserving
-last-occurrence order. Mutation adapters map their own domain effects directly;
+entities and `SoupPatch::deleted` for explicit deletions. `soupUpdates` first
+emits an empty batch after registering the viewer's subscriber. Later frames
+coalesce patches by entity type and ID in last-occurrence order. A hard-deleted
+agent session keeps its tombstone if a delayed update arrives in the same batch.
+Mutation adapters map their own domain effects directly;
 they must not depend on realtime patch types. Poll hydration futures concurrently
 so the DataLoader can batch them. Missing items are logged and omitted, never
 inferred to be deleted. Hydration service errors on `soupUpdates` remain GraphQL

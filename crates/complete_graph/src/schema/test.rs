@@ -1800,6 +1800,20 @@ async fn soup_updates_subscribes_as_the_authenticated_user() {
     let responses = schema.execute_stream(request);
     pin_mut!(responses);
 
+    let ready = tokio::time::timeout(std::time::Duration::from_secs(5), responses.next())
+        .await
+        .expect("the subscription confirms registration before a patch arrives")
+        .expect("subscription registration frame");
+    assert!(ready.errors.is_empty(), "{:?}", ready.errors);
+    assert_eq!(ready.data, async_graphql::value!({ "soupUpdates": [] }));
+    assert_eq!(
+        subscribed_user
+            .lock()
+            .expect("subscribed user lock")
+            .as_ref(),
+        Some(&user_id)
+    );
+
     sender
         .send(Patch::Updated(
             ModelEntityType::Document.with_entity_string(document_id.to_string()),
@@ -1833,13 +1847,6 @@ async fn soup_updates_subscribes_as_the_authenticated_user() {
     assert_eq!(updates[1]["__typename"], "GraphqlCacheDeletion");
     assert_eq!(updates[1]["graphqlTypeName"], "GraphqlSoupDocument");
     assert_eq!(updates[1]["entityId"], deleted_document_id.to_string());
-    assert_eq!(
-        subscribed_user
-            .lock()
-            .expect("subscribed user lock")
-            .as_ref(),
-        Some(&user_id)
-    );
 }
 
 #[tokio::test]

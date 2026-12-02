@@ -55,7 +55,7 @@ async fn subscription_responses(
     subscription_responses_from(soup.clone(), soup, patches).await
 }
 
-/// Runs `soupUpdates` with separate list (replica) and hydration (primary) readers.
+/// Checks registration, then collects patches with separate list and hydration readers.
 async fn subscription_responses_from(
     replica: CountingSoupService,
     primary: CountingSoupService,
@@ -91,10 +91,17 @@ async fn subscription_responses_from(
     .data(MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap())
     .data(list_loader)
     .data(hydration_loader);
-    tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        schema.execute_stream(request).collect(),
-    )
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        let stream = schema.execute_stream(request);
+        async_graphql::futures_util::pin_mut!(stream);
+        let ready = stream
+            .next()
+            .await
+            .expect("subscription registration frame");
+        assert!(ready.errors.is_empty(), "{:?}", ready.errors);
+        assert_eq!(ready.data, async_graphql::value!({ "soupUpdates": [] }));
+        stream.collect().await
+    })
     .await
     .expect("closed source terminates the subscription")
 }
@@ -282,7 +289,7 @@ fn captured_events() -> Arc<Mutex<Vec<CapturedEvent>>> {
 }
 
 #[tokio::test]
-async fn two_missing_updates_log_identities_without_emitting_nulls_or_deletions() {
+async fn missing_updates_log_entities_without_viewer_ids_or_data_patches() {
     let events = captured_events();
     let soup = CountingSoupService {
         return_empty_raw: true,
@@ -307,7 +314,7 @@ async fn two_missing_updates_log_identities_without_emitting_nulls_or_deletions(
         assert_eq!(matching.len(), 1, "one hydration miss per entity");
         let fields = &matching[0].fields;
         assert!(fields["message"].contains("omitting update"));
-        assert_eq!(fields["user_id"], VALID_USER_ID);
+        assert!(!fields.contains_key("user_id"));
         assert_eq!(fields["entity_type"], "document");
     }
 }
@@ -358,7 +365,7 @@ async fn hydration_service_failure_is_an_error_not_a_deletion() {
         .expect("hydration failure logs its entity");
     assert!(event.fields["message"].contains("failed to hydrate Soup update"));
     assert!(event.fields.contains_key("error"));
-    assert_eq!(event.fields["user_id"], VALID_USER_ID);
+    assert!(!event.fields.contains_key("user_id"));
 }
 
 struct MutationEffectsQuery(model_entity::Entity<'static>);
