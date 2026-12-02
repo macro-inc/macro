@@ -30,7 +30,7 @@ threads, pins, recents, notifications, folders, activity.
   Previews mount beside them (`preview_router`); `src/outbound/artifact_previews.rs`
   calls the AI editing worker (`AiEditingWorkerUrl`, `POST /artifact-preview`,
   the internal key) to render a page, and `src/server.rs` runs the preview
-  renderer loop (`artifacts::inbound::preview_renderer`) on the consumer tracker.
+  renderer loop (`artifacts::inbound::preview_renderer`, one claim per render) on the consumer tracker.
   Refreshes mount beside them (`refresh_router`); `src/outbound/artifact_refresh.rs`
   reads and runs the owner's routines through the scheduled-action service
   (`ScheduledActionServiceUrl`) as an internal caller acting for the owner.

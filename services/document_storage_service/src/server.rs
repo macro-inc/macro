@@ -2309,8 +2309,9 @@ async fn run_server() -> anyhow::Result<()> {
         artifact_content_tokens.clone(),
         crate::outbound::artifacts::content_origins(config.environment)?,
     ));
-    // Every process renders one page at a time; claims are leased, so
-    // processes never render one artifact at once.
+    // Every process renders one page at a time, claiming each just before
+    // it renders, so a slow render never outlasts its lease; claims are
+    // leased, so processes never render one artifact at once.
     consumer_tracker.spawn({
         let previews = artifact_previews.clone();
         let cancellation_token = consumer_cancellation_token.clone();
@@ -2318,7 +2319,7 @@ async fn run_server() -> anyhow::Result<()> {
             artifacts::inbound::preview_renderer::run_preview_renderer(
                 previews,
                 std::time::Duration::from_secs(15),
-                5,
+                1,
                 cancellation_token.cancelled(),
             )
             .await;
