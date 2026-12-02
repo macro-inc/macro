@@ -35,6 +35,7 @@ import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component
 import { useIsAuthenticated } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazy } from '@core/util/lazy';
 import { type ChannelEntity, ListEntityMetadataQueryProvider } from '@entity';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { hydrateChannelNotificationSelection } from '@queries/channel/notification-selection';
@@ -52,7 +53,6 @@ import {
   useContext,
 } from 'solid-js';
 import { ChannelsViewProvider, useChannelsView } from './channels-view-context';
-import { AgentDraftDetail } from './components/AgentDraftDetail';
 import { ChannelDetailView } from './components/ChannelDetailView';
 import { MAX_PINNED_CHANNELS } from './components/ChannelPins';
 import { ChannelsMobileView } from './components/ChannelsMobileView';
@@ -562,6 +562,11 @@ function ChannelDetailRouteContent() {
     </DebugSuspense>
   );
 }
+
+// Loaded once an agent is invited, not with every conversation.
+const AgentDraftDetail = lazy(async () => ({
+  default: (await import('./components/AgentDraftDetail')).AgentDraftDetail,
+}));
 
 export function ChannelDetailRouteView() {
   const { selectedChannel } = useChannelsView();

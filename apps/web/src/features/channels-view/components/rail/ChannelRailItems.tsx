@@ -1,5 +1,5 @@
 import { AgentFaceAvatar } from '@app/features/agent-creator/components/agent-face-avatar';
-import { agentDraft } from '@app/features/agent-creator/primitives/agent-drafts';
+import { agentDraftOfRow } from '@app/features/agent-creator/primitives/agent-drafts';
 import { dismissIncomingCallEverywhere } from '@app/features/block-call/sidebar/incoming-calls';
 import { toEntityActionListState } from '@app/features/next-soup/actions';
 import { SoupEntityContextMenu } from '@app/features/soup/SoupEntityContextMenu';
@@ -215,7 +215,7 @@ export function ChannelAvatar(props: {
 
   return (
     <Switch>
-      <Match when={agentDraft(props.channel.id)}>
+      <Match when={agentDraftOfRow(props.channel.id)}>
         {(draft) => (
           <span class={cn('flex shrink-0', sizeClass())}>
             <AgentFaceAvatar

@@ -67,6 +67,9 @@ export function CreatorForm(props: {
           face={creator().state.face}
           onFace={creator().setFace}
           initial={props.model.initialOf(creator().state.name.trim())}
+          store={creator().state.faceStore}
+          onRetry={() => creator().next()}
+          onSkip={creator().continueWithoutPicture}
         />
       </Match>
       <Match when={creator().state.step === 'role'}>

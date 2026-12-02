@@ -25,7 +25,7 @@ type Agent = {
   createdAt: string;
 };
 
-type SetupStep = 'creating' | 'booting' | 'connecting';
+type SetupStep = 'billing' | 'creating' | 'booting' | 'connecting';
 
 const OWNER = 'macro|maya@example.com';
 const MEMBER = 'macro|sam@example.com';
@@ -45,6 +45,12 @@ const OFFER = {
   memoryGb: 8,
   diskGb: 100,
   soldOut: false,
+  quote: {
+    amount: 4000,
+    currency: 'usd',
+    interval: 'month',
+    priceId: 'price_computer',
+  },
 };
 
 const VOICES = [
@@ -100,7 +106,9 @@ async function scriptAuthService(
     failedVoiceSaves?: number;
     /** Invites the server refuses before one goes through, and how. */
     failedCreates?: number;
-    refusal?: 'no_room';
+    refusal?: 'payment_declined' | 'no_room';
+    /** Portrait uploads refused before one is stored. */
+    failedPortraits?: number;
     /** A new agent's computer fails to set up instead of coming up. */
     failSetup?: boolean;
     /** Whether macrod on an agent's computer has connected. */
@@ -138,6 +146,7 @@ async function scriptAuthService(
     failedVoiceSaves: options.failedVoiceSaves ?? 0,
     failedCreates: options.failedCreates ?? 0,
     portraits: 0,
+    failedPortraits: options.failedPortraits ?? 0,
     samples: [] as string[],
     computerConnected: options.computerConnected ?? false,
     // The agent computer's Claude: its mode, and the sign-in calls it saw.
@@ -202,6 +211,7 @@ async function scriptAuthService(
       failed: 'failed',
       released: 'released',
     }[agent.status],
+    billing: 'active',
     setup:
       agent.status === 'provisioning'
         ? { step: backend.step, position: 1, total: 4 }
@@ -212,6 +222,8 @@ async function scriptAuthService(
         : undefined,
     poweredOn: agent.status === 'running' || agent.status === 'starting',
     agentCount: 0,
+    canUndoCancel: false,
+    canRestore: false,
     purchasedBy: OWNER,
     createdAt: agent.createdAt,
     harnessId: null,
@@ -301,7 +313,9 @@ async function scriptAuthService(
       backend.created.push(body);
       if (backend.failedCreates > 0) {
         backend.failedCreates -= 1;
-        return json(409, { message: 'No room', code: 'no_room' });
+        return options.refusal === 'no_room'
+          ? json(409, { message: 'No room', code: 'no_room' })
+          : json(402, { message: 'Declined', code: 'payment_declined' });
       }
       backend.reads = 0;
       const agent: Agent = {
@@ -363,6 +377,10 @@ async function scriptAuthService(
     if (path.endsWith('/team/computers/offer')) return json(200, OFFER);
     // The generated portrait is stored as a static file.
     if (path.endsWith('/api/file') && request.method() === 'PUT') {
+      if (backend.failedPortraits > 0) {
+        backend.failedPortraits -= 1;
+        return json(500, { message: 'storage down' });
+      }
       backend.portraits += 1;
       return json(200, {
         id: `portrait-${backend.portraits}`,
@@ -686,7 +704,7 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   await screenshot(page, testInfo, 'creator-personality');
   await creator.getByRole('button', { name: 'Next' }).click();
 
-  // Confirm: one computer, no sizes, no computer price; model usage from the
+  // Confirm: one computer, no sizes, nothing charged; model usage from the
   // AI allowance.
   await expectStep(page, 'Confirm', 5);
   await expect(creator).toContainText('Answer support email');
@@ -698,6 +716,7 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   await expect(creator).toContainText('4 vCPU · 8 GB · 100 GB');
   await expect(creator).toContainText('API prices, from your AI allowance');
   await expect(creator).not.toContainText('Computer time');
+  await expect(creator).not.toContainText('Update card');
   await expect(creator.getByRole('radio')).toHaveCount(0);
   await screenshot(page, testInfo, 'creator-confirm');
 
@@ -749,6 +768,40 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   await screenshot(page, testInfo, 'dm-running');
 });
 
+test('a portrait that cannot be stored stays on Face, with Try again or going on without a picture', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 1, { failedPortraits: 2 });
+  await page.goto('/');
+  const creator = await openCreator(page);
+  await creator.getByRole('textbox', { name: 'Name' }).fill('Ada');
+  await creator.getByRole('button', { name: 'Next' }).click();
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  const failed = creator.locator('[data-agent-face-failed]');
+  await expect(failed).toContainText("Couldn't save its picture.");
+  await expect(creator.getByRole('heading', { name: 'Face' })).toBeVisible();
+  await screenshot(page, testInfo, 'creator-face-failed');
+
+  await failed.getByRole('button', { name: 'Try again' }).click();
+  await expect(failed).toBeVisible();
+  await failed
+    .getByRole('button', { name: 'Continue without a picture' })
+    .click();
+  await expect(creator.getByRole('heading', { name: 'Role' })).toBeVisible();
+  for (const step of ['Role', 'Personality']) {
+    await expect(creator.getByRole('heading', { name: step })).toBeVisible();
+    await creator.getByRole('button', { name: 'Next' }).click();
+  }
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Direct message' })
+  ).toBeVisible({ timeout: 10_000 });
+  expect(backend.created).toEqual([
+    expect.objectContaining({ name: 'Ada', avatarUrl: null }),
+  ]);
+});
+
 test('a setup that fails shows in the DM, and Retry sets the same computer up again', async ({
   page,
 }, testInfo) => {
@@ -779,6 +832,33 @@ test('a setup that fails shows in the DM, and Retry sets the same computer up ag
   expect(backend.created).toHaveLength(1);
 });
 
+test('a card declined at Add keeps Confirm with the name, and Add agent buys anew', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 0, {
+    failedCreates: 1,
+    refusal: 'payment_declined',
+  });
+  await page.goto('/');
+  const creator = await openCreator(page);
+  await nameAda(creator);
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+
+  const notice = creator.locator('[data-add-agent-state="declined"]');
+  await expect(notice).toContainText('Nothing was charged');
+  await expect(
+    page.getByRole('region', { name: 'Direct message' })
+  ).toHaveCount(0);
+  await screenshot(page, testInfo, 'creator-declined');
+
+  await creator.getByRole('button', { name: 'Add agent' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Direct message' })
+  ).toBeVisible({ timeout: 10_000 });
+  const [declined, again] = backend.created as { purchaseKey: string }[];
+  expect(again?.purchaseKey).not.toBe(declined?.purchaseKey);
+});
+
 test('no room for a computer says so, and Add agent tries again', async ({
   page,
 }, testInfo) => {
@@ -789,7 +869,7 @@ test('no room for a computer says so, and Add agent tries again', async ({
   await creator.getByRole('button', { name: 'Add agent' }).click();
   await expect(
     creator.locator('[data-add-agent-state="no_room"]')
-  ).toContainText('Nothing was set up');
+  ).toContainText('Nothing was charged');
   await screenshot(page, testInfo, 'creator-no-room');
   await creator.getByRole('button', { name: 'Add agent' }).click();
   await expect(

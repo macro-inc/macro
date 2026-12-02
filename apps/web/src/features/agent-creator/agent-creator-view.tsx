@@ -141,8 +141,9 @@ function ProductionAgentCreator(props: {
       // The DM takes the draft's place, in the list and in Back.
       placed =
         layout.replaceSplit({ content, mergeHistory: true }) !== undefined;
+      if (placed && content.type === 'channel')
+        settleAgentDraft(props.draftId, content.id);
     });
-    if (opened && placed) settleAgentDraft(props.draftId);
     return opened && placed;
   };
 
@@ -151,7 +152,7 @@ function ProductionAgentCreator(props: {
     initial: agentDraft(props.draftId),
     computerOnSale: () => onSale() !== undefined,
     computerKnown: () => loaded() !== undefined,
-    avatarUrl: storedAvatarUrl,
+    storeFace,
     create: (request, span) =>
       create.mutateAsync({
         teamId: props.teamId,
@@ -234,22 +235,18 @@ function ProductionAgentCreator(props: {
  * The agent's picture as the server keeps it: an uploaded one as it is; a
  * generated portrait drawn to an image and stored, as the agents view's New
  * agent dialog does (#12978), so mentions and messages show the same face.
- * If storing it fails the agent is added without one.
  */
-async function storedAvatarUrl(
-  face: AgentFace,
-  span: Span
-): Promise<string | null> {
+async function storeFace(face: AgentFace, span: Span): Promise<string> {
   if (face.kind === 'picture') return face.url;
   const file = await portraitImageFile(portraitOf(face.look));
   if (file.isErr()) {
-    span.setAttr('agent.avatar_failed', 'render');
-    return null;
+    span.setAttr('agent.face_failed', 'render');
+    throw new Error('portrait did not render');
   }
   const stored = await uploadFile(file.value, 'static');
   if (stored.failed || stored.destination !== 'static') {
-    span.setAttr('agent.avatar_failed', 'upload');
-    return null;
+    span.setAttr('agent.face_failed', 'upload');
+    throw stored.failed ? stored.error : new Error('portrait not stored');
   }
   return staticFileIdEndpoint(stored.id);
 }

@@ -301,10 +301,13 @@ each step is optional. **Face** is the agents view's portrait picker: a
 banner and a generated portrait (a two-tone gradient with eyes) in a
 **Color** (six swatches; a random one to start) over a **Background**
 (**Waves**, **Dunes**, **Orbit**), or a picture uploaded with the pencil.
-Add draws the portrait to a PNG, stores it as a static file and sends that
-address as the agent's `avatarUrl`, so mentions and messages show the same
-face; if storing it fails the agent is added without a picture (the server
-takes only `https://` pictures). **Role** is free text, sent as
+**Next** on Face draws the portrait to a PNG and stores it as a static file
+("Saving its picture…"); Add sends that address as the agent's `avatarUrl`,
+so mentions and messages show the same face (the server takes only
+`https://` pictures). If storing fails, Face stays with "Couldn't save its
+picture.", **Try again** and **Continue without a picture** (the agent then
+shows its initials). Once added, the agent's DM keeps the draft's row in the
+Chat list until the list has the DM itself. **Role** is free text, sent as
 `jobDescription`. **Personality** offers **Concise**, **Friendly** and
 **Thorough**, each filling the field with a start to edit, sent as
 `personality`. All three are stored on the agent; left empty, the agent asks

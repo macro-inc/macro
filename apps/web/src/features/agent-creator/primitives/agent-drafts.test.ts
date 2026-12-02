@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   agentDraft,
   agentDrafts,
+  forgetAgentDraft,
   isAgentDraftId,
   openAgentDraftId,
   settleAgentDraft,
@@ -24,9 +25,18 @@ describe('agent drafts', () => {
     });
     expect(agentDrafts().map((draft) => draft.id)).toEqual([id]);
 
-    settleAgentDraft(id);
+    settleAgentDraft(id, 'channel-ada');
     expect(agentDraft(id)).toBeUndefined();
-    expect(openAgentDraftId()).not.toBe(id);
+    // The list keeps it, as the agent's DM, until it lists that DM.
+    expect(agentDrafts().map((draft) => draft.channelId)).toEqual([
+      'channel-ada',
+    ]);
+    const next = openAgentDraftId();
+    expect(next).not.toBe(id);
+
+    forgetAgentDraft(id);
+    forgetAgentDraft(next);
+    expect(agentDrafts()).toEqual([]);
   });
 
   it('knows nothing of ids this tab did not open', () => {

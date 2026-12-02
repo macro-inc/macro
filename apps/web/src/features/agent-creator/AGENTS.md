@@ -34,9 +34,10 @@ costs, and hands over to the new agent's DM, where its setup shows
   answers.
 - Face, role and personality go on the agent (`avatarUrl`,
   `jobDescription`, `personality`). Until Add the draft lives only in this
-  tab (`agent-drafts`); a reload loses it. A generated portrait is stored as
-  a static file at Add; the server refuses a picture that isn't `https://`,
-  so a plain-http local stack can't send one.
+  tab (`agent-drafts`); a reload loses it. Leaving Face stores the portrait
+  as a static file; a failure stays on Face with Retry or going on without a
+  picture, never a silent drop. The server refuses a picture that isn't
+  `https://`.
 - Agents get the one computer on sale (`GET /team/computers/offer`); Add sends no size.
 - Computers are free for now: Confirm prices model usage only and names no
   computer price. Never put a rate constant here.

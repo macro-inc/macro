@@ -21,6 +21,11 @@ export type AgentDraft = {
   face: AgentFace;
   role: string;
   personality: string;
+  /**
+   * The agent's real DM, once added. The list keeps the row, now opening
+   * that DM, until the DM itself is listed.
+   */
+  channelId?: string;
 };
 
 const [drafts, setDrafts] = createStore<Record<string, AgentDraft>>({});
@@ -31,8 +36,8 @@ export function isAgentDraftId(id: string | undefined): boolean {
 
 /** The draft being invited, or a new one: one at a time per tab. */
 export function openAgentDraftId(): string {
-  const open = Object.keys(drafts)[0];
-  if (open) return open;
+  const open = Object.values(drafts).find((draft) => !draft.channelId);
+  if (open) return open.id;
   const id = `${AGENT_DRAFT_PREFIX}${crypto.randomUUID()}`;
   setDrafts(id, {
     id,
@@ -44,9 +49,19 @@ export function openAgentDraftId(): string {
   return id;
 }
 
-/** The draft a temporary id stands for, if this tab opened it. */
+/** The draft a temporary id stands for, if this tab opened it and it is
+ * still being invited. */
 export function agentDraft(id: string | undefined): AgentDraft | undefined {
-  return id ? drafts[id] : undefined;
+  const draft = id ? drafts[id] : undefined;
+  return draft?.channelId ? undefined : draft;
+}
+
+/** The draft a list row stands for: by its temporary id, or its DM's once
+ * added. */
+export function agentDraftOfRow(rowId: string): AgentDraft | undefined {
+  return Object.values(drafts).find(
+    (draft) => draft.id === rowId || draft.channelId === rowId
+  );
 }
 
 /** Every open draft, for the Chat list. */
@@ -63,8 +78,14 @@ export function updateAgentDraft(
   setDrafts(id, fields);
 }
 
-/** Drops a draft once its agent was added (or the invite was abandoned). */
-export function settleAgentDraft(id: string): void {
+/** Marks a draft added, with the agent's real DM in its place. */
+export function settleAgentDraft(id: string, channelId: string): void {
+  if (!drafts[id]) return;
+  setDrafts(id, 'channelId', channelId);
+}
+
+/** Forgets an added draft once the list shows its DM. */
+export function forgetAgentDraft(id: string): void {
   setDrafts(
     produce((all) => {
       delete all[id];

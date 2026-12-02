@@ -2,7 +2,7 @@ import { createBotAvatarUpload } from '@app/features/channel/Bots/createBotAvata
 import { t } from '@app/lib/i18n';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import { Badge, Button, Tabs, TextField } from '@ui';
-import { createSignal, For, untrack } from 'solid-js';
+import { createSignal, For, Match, Switch, untrack } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   type AgentLook,
@@ -18,6 +18,7 @@ import {
   PERSONALITY_PRESETS,
   type PersonalityPreset,
 } from '../core/character';
+import type { FaceStore } from '../primitives/create-agent-creator';
 import { AgentFaceAvatar } from './agent-face-avatar';
 import { PortraitColourSwatches } from './portrait/colour-swatches';
 import { PortraitBanner } from './portrait/portrait-banner';
@@ -65,6 +66,10 @@ export function FaceStep(props: {
   face: AgentFace;
   onFace: (face: AgentFace) => void;
   initial: string;
+  /** Storing the face as the agent's picture, which Next starts. */
+  store: FaceStore;
+  onRetry: () => void;
+  onSkip: () => void;
 }) {
   // The look the portrait wears, kept while an uploaded picture is shown.
   const [look, setLook] = createSignal<AgentLook>(
@@ -129,6 +134,38 @@ export function FaceStep(props: {
           </div>
         </div>
       </div>
+      <Switch>
+        <Match when={props.store.kind === 'storing'}>
+          <p role="status" class="text-sm text-ink-muted">
+            {t('agentCreator.faceStoring')}
+          </p>
+        </Match>
+        <Match when={props.store.kind === 'failed'}>
+          <div
+            role="alert"
+            data-agent-face-failed
+            class="flex flex-wrap items-center gap-2 text-sm text-ink"
+          >
+            <span class="min-w-0 flex-1">{t('agentCreator.faceFailed')}</span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => props.onRetry()}
+            >
+              {t('agentCreator.tryAgain')}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => props.onSkip()}
+            >
+              {t('agentCreator.faceSkip')}
+            </Button>
+          </div>
+        </Match>
+      </Switch>
     </div>
   );
 }
