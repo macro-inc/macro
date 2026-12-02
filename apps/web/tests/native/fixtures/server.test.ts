@@ -657,6 +657,31 @@ test('the calendar occurrence REST read finds no events', async () => {
   expect(server.requests.filter((request) => request.error)).toEqual([]);
 });
 
+test('the time zone read finds none saved and keeps the quiet prefill', async () => {
+  server = startFixtureServer();
+  const url = `${server.origin}/calendar/time-zone`;
+  const initial = await fetch(url);
+  expect(initial.status).toBe(200);
+  expect(await initial.json()).toEqual({ timeZone: null, askToUpdate: true });
+
+  const preflight = await fetch(url, { method: 'OPTIONS' });
+  expect(preflight.headers.get('Access-Control-Allow-Methods')).toContain(
+    'PUT'
+  );
+  const saved = await fetch(url, {
+    method: 'PUT',
+    body: JSON.stringify({ timeZone: 'Europe/Paris' }),
+  });
+  const expected = {
+    timeZone: { timeZone: 'Europe/Paris', source: 'setting' },
+    askToUpdate: true,
+  };
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toEqual(expected);
+  expect(await (await fetch(url)).json()).toEqual(expected);
+  expect(server.requests.filter((request) => request.error)).toEqual([]);
+});
+
 test('unknown endpoints fail closed; disconnect removes the TCP listener', async () => {
   server = startFixtureServer();
   expect((await fetch(`${server.origin}/unimplemented`)).status).toBe(501);

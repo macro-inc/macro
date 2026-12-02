@@ -39,11 +39,13 @@ how it learns its purpose and how to talk. It writes what you tell it to
 | `later`     | Hand itself longer tasks to do in a run of their own                    | nothing                             |
 | `people`    | Remember the people it talks with, in its private state                 | nothing                             |
 | `heartbeat` | Schedules, its own clock, and changing its own code (`commit`, `land`)  | nothing                             |
+| `git`       | Its own commits and pushes, Conventional Commit messages (`status`, `diff`, `commit`, `push`, `history`) | nothing |
 | `tools`     | Its credentials, by name                                                | nothing                             |
 | `secrets`   | The team's vault: search, copy a field or TOTP code to the clipboard, create and update, request access; never a value | `enable-agent-teammates` and `enable-passwords-v1` for the agent's creator; `xclip` and `timeout` on the computer |
 | `calls`     | Join, place and leave Macro calls with a voice; post in a call's chat   | nothing (speech is Macro's gateway) |
 | `browser`   | Its own browser on its screen: open, read, click, type, paste a vault secret into a login form, screenshot | `chromium` on the computer, `DISPLAY` |
 | `mailbox`   | Its own email address: read its mailbox, send and reply from it | nothing (Macro makes the mailbox on first use) |
+| `telemetry` | Its own recent spans: what ran, how long it took, what failed | nothing |
 
 An area whose credentials are missing stays quiet: nothing fails, and the
 agent says which credential to add when asked to use it. "Credentials" below

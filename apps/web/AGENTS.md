@@ -285,7 +285,8 @@ still being typed holds it,
 typing in place, an edited **Search for** submitting
 at once with **Search Macro** or Cmd/Ctrl+Enter while extraction is slow, and
 a result whose matches come back on two pages keeping one row with all of
-them; `GLOBAL_SEARCH_SCREENSHOT_DIR` saves that case's screenshot) has a
+them, and a short Command K keeping each highlighted **Search for** suggestion
+in view; `GLOBAL_SEARCH_SCREENSHOT_DIR` saves those cases' screenshots) has a
 backend-free regression:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts global-search.browser.e2e.ts --project chromium`.
 Phone Search's starter pills (the Type and From pills naming every value
@@ -648,6 +649,10 @@ status. Connecting asks the server (`POST /connectors/{key}/connect`) and
 follows the step it answers, for GitHub too: when GitHub's connection is the
 account link, the server answers with `/app/connect/github`, the page that
 starts it.
+An agent teammate's connections, which its inviter manages from its ⋯ in
+Team → Members, go through the same code with an `account` (the agent's user
+id): `useConnectors({ account })`, the mutations' `account`, and
+`connectConnector({ account })` use `/teammates/{account}/connectors…`.
 
 Undo in a large collaborative Markdown document (Loro undo, mirror, reconcile,
 caret mapping) has a backend-free timing regression:
@@ -664,8 +669,10 @@ Event details placement has a backend-free browser regression: the desktop
 popover stays beside its event when join requests arrive after it opens, and
 slides into a short window; the phone drawer shows late requests. The same
 suite covers the Add guests and Forward invitation editors (the real
-`EventGuests` over a stand-in contact picker) on desktop and phone, and long
-guest addresses wrapping in both: `just test-calendar-details-browser`. CI runs
+`EventGuests` over a stand-in contact picker) on desktop and phone, long
+guest addresses wrapping in both, and, over a selectable week (`?grid`), a
+click on empty time closing an open editor, then the details, before the next
+click creates an event: `just test-calendar-details-browser`. CI runs
 it when calendar details or `src/lib/queries/calendar` change. Its fixture
 aliases those query modules to `preview-adapters.tsx`, so a module export or
 callback argument the adapters lack leaves every page blank; mirror it there.
@@ -688,6 +695,17 @@ Key calendar rows by calendar id: the source list is rebuilt on every color
 change, and a remounted row closes its open picker. Keep the picker's `overlap`:
 without it a picker with no room for all of it above or below its square runs
 off the window.
+
+A click on empty grid time that closes an open calendar menu only closes it,
+and the next click creates: a backend-free regression over a selectable week,
+with the real New menu (its trigger stubbed) and color picker, which are
+non-modal and fail without their guard, plus the month picker and a modal
+menu like Booking links:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts menus.browser.e2e.ts`.
+The composer suite (`composer.browser.e2e.ts`, `?grid` puts the week beside
+the composer) checks the same for its date picker, start time list, time zone
+list and guest picker: the click closes the picker and leaves the draft's
+title, dates and times alone.
 
 A booking link's details step has a backend-free browser regression over the
 scheduling fixture (`/src/features/scheduling/browser-test/index.html`): a
@@ -1165,9 +1183,18 @@ once, which records the account if the flow made one.
   write is pending and for 30 seconds after it commits: an inbox page read
   issued before the commit, or answered by a replica behind it, lands
   afterwards and would flash the rows back. A failed write, a thread the
-  server refused, Undo and Restore show the rows again at once. A replayed
+  server refused, Undo and Restore show the rows again at once. Undo also
+  predicts each thread back as it was: the Trash reads the fields its answer
+  replaces (`EmailTrashRestoreFields`) from the cache before it is sent
+  (giving up after 250 ms), and the restore sends them as its optimistic
+  answer. The restore waits only until the Trash is in the cache's queue
+  (`onEnqueued`), never for its answer; without the queue it waits for the
+  answer. A restore queued behind the Trash is reported done when admitted,
+  and one the server refuses later still raises "Failed to restore from
+  Trash" (`onRestoreRefused`). A thread the cache did not hold yet comes
+  back when the restore is answered. A replayed
   Trash's settlement says only that it committed, so the mailbox effects
-  exchange publishes which threads each Trash's answer accepted
+  exchange publishes which threads each Trash's or restore's answer accepted
   (`onEmailTrashAcknowledged`), live or replayed.
 
 Agent split headers show live viewers through `BlockLiveIndicators` with the

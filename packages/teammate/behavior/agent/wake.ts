@@ -28,6 +28,8 @@ export type Profile = {
   readonly cwd: string;
   /** Other directories the run may work in. */
   readonly directories: readonly string[];
+  /** At most this many turns, when the wake is held to a few. */
+  readonly maxTurns?: number;
 };
 
 /**
@@ -172,7 +174,16 @@ export const toolGate = ({
   };
 };
 
-const wakeSpan = 'agent.wake';
+/** A wake's span, and the attribute it (and each script's) keeps the wake's id in. */
+export const wakeSpan = 'agent.wake';
+export const wakeIdAttribute = 'agent.wake_id';
+
+/** How a wake that ran out of time fails, whichever brain ran it. */
+export const timedOutPrefix = 'timed out after ';
+
+/** Whether a wake's error is it running out of time. */
+export const wakeTimedOut = (error: string): boolean =>
+  error.startsWith(timedOutPrefix);
 
 /**
  * An agent whose every wake is one `agent.wake` span with a fresh id, which
@@ -201,7 +212,7 @@ export const spannedWakes = ({
     trace(wakeSpan, async (span) => {
       const id = wakeId();
       span.set('agent.event', wake.event.name);
-      span.set('agent.wake_id', id);
+      span.set(wakeIdAttribute, id);
       try {
         // Inside the try: a `started` that throws still ends the wake.
         await started?.(wake.event, id);

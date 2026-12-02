@@ -35,7 +35,8 @@ export function TasksDetailView(props: {
         ? source.loadMore
         : () => source.loadMoreGroup(groupId);
     },
-    open: (task) => openTask({ id: task.id, fallbackName: task.name }),
+    open: (task) =>
+      openTask({ id: task.id, fallbackName: task.name }, { keepActive: true }),
     onError: () => toast.failure('Unable to open the next or previous task'),
   });
   useListNavigationHotkeys({

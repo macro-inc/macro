@@ -1,6 +1,6 @@
 import { formatLocale } from '@app/lib/i18n';
 import { ScopedPortal } from '@core/component/ScopedPortal';
-import { Popover } from '@kobalte/core/popover';
+import { Popover, type PopoverContentOptions } from '@kobalte/core/popover';
 import { cn, Dropdown, Input } from '@ui';
 import type { JSX } from 'solid-js';
 import {
@@ -26,6 +26,7 @@ export function DesktopCalendarTime(props: {
   disabled?: boolean;
   open: boolean;
   compact?: boolean;
+  onPointerDownOutside?: PopoverContentOptions['onPointerDownOutside'];
   onOpen: (reset: () => void) => void;
   onClose: () => void;
   onChange: (option: TimeOption) => void;
@@ -235,6 +236,7 @@ export function DesktopCalendarTime(props: {
             class="menu-surface z-action-menu min-w-48 p-1 outline-none"
             onOpenAutoFocus={(event) => event.preventDefault()}
             onCloseAutoFocus={(event) => event.preventDefault()}
+            onPointerDownOutside={props.onPointerDownOutside}
             // Focusing the field opens its list, and that focus reaches the
             // list as focus outside it: it must not close the list again.
             onFocusOutside={(event) => {

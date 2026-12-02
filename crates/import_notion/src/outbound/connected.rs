@@ -122,6 +122,8 @@ fn transport_class(error: &ConnectorsError) -> TransportClass {
             .map_or(TransportClass::Other, http_class),
         ConnectorsError::UnknownApp(_)
         | ConnectorsError::NonPublicServer(_)
+        | ConnectorsError::NotHttps(_)
+        | ConnectorsError::SignedInAccountOnly(_)
         | ConnectorsError::EmptyName => TransportClass::Other,
     }
 }
