@@ -37,6 +37,7 @@ import {
   needsFallback,
   picks,
   resumed,
+  type WakeEnd,
   waited,
 } from '../../capabilities/jobs/digest.ts';
 import { quietPrefix, scanSchedule } from '../../capabilities/jobs/names.ts';
@@ -122,9 +123,7 @@ export const pool = (size: number): Pool => ({
 });
 
 /** How a run's wake ended, for the job. */
-export const wokeAs = (
-  woke: Woke
-): 'done' | 'failed' | 'timed_out' | 'refused' => {
+export const wokeAs = (woke: Woke): WakeEnd => {
   // The budget refused the wake: the run never happened.
   if (woke.kind === 'failed' && budgetRefused(woke.error)) return 'refused';
   const { outcome, category } = wakeOutcome(woke);
@@ -217,7 +216,7 @@ const lineFor = (
 export const settle = async (
   context: Runner,
   jobId: string,
-  woke: 'done' | 'failed' | 'timed_out' | 'refused'
+  woke: WakeEnd
 ): Promise<Digest | undefined> => {
   const { clock, schedules, boot } = context;
   await schedules.remove(quietName(jobId));
@@ -249,6 +248,8 @@ const runJob = async (
       span.set('agent.job.attempt', job.attempts);
       span.set('agent.job.priority', job.priority);
       span.set('agent.job.computer', job.computer);
+      span.set('agent.job.role', job.role ?? 'default');
+      span.set('agent.job.failed_runs', job.failedRuns);
       span.set('agent.job.queue_depth', depth);
       span.set(
         'agent.job.pickup_ms',
@@ -259,8 +260,8 @@ const runJob = async (
         )
       );
       await scheduleQuietCheck(context, job.id, quietAfter);
-      // In the job's lane, so the computer is refused to a job that wasn't
-      // handed over as a computer job (`wakes.lane`).
+      // In the job's lane, so the runtime knows the wake's job, its role and
+      // how its earlier runs went (`wakes.lane`).
       const woke = await inLane(
         {
           jobId: job.id,

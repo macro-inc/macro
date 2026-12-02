@@ -1218,7 +1218,7 @@ test('a run that ends without its final word is tried again, up to three runs, t
   await runAll(context);
   const digest = await digestOf(context, 'j1');
   expect(context.woken).toHaveLength(3);
-  expect([digest.status, digest.failedRuns]).toEqual(['failed', 2]);
+  expect([digest.status, digest.failedRuns]).toEqual(['failed', 3]);
   // One fallback line, at the end, not one per try.
   expect(
     context.posted.filter(({ text }) => text.startsWith('About "tidy up"'))

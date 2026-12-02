@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { EventContext } from '@macro-inc/muppet/core/agent';
-import type { Role } from '../capabilities/jobs/digest.ts';
+import type { ModelRole } from './roles.ts';
 
 /**
  * Which wake ran for an event. A wake's scripts run in processes of their
@@ -15,8 +15,9 @@ export type Wakes = {
   /** The id of the latest wake for this payload, or undefined if none started. */
   readonly of: (payload: unknown) => string | undefined;
   /**
-   * The job a wake runs, and whether it may use the computer; undefined
-   * for a wake that runs no job (a reply, a call), which may.
+   * The job a wake runs, with its role, its runs so far and whether it was
+   * handed over as a computer job; undefined for a wake that runs no job
+   * (a reply, a call).
    */
   readonly lane: (wakeId: string) => Lane | undefined;
 };
@@ -29,7 +30,7 @@ export type Wakes = {
 export type Lane = {
   readonly jobId: string;
   readonly computer: boolean;
-  readonly role?: Role;
+  readonly role?: ModelRole;
   readonly attempt: number;
   /** How many of the job's runs before this one failed without a final word: 0, 1 or 2. */
   readonly failedRuns: number;

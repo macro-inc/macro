@@ -240,7 +240,7 @@ describe('a run and its reports', () => {
       status: 'posted',
       messageId: 'fb',
     });
-    expect([settled.status, settled.failedRuns]).toEqual(['failed', 2]);
+    expect([settled.status, settled.failedRuns]).toEqual(['failed', 3]);
     expect(settled.run?.fallback).toEqual({
       status: 'posted',
       messageId: 'fb',
@@ -264,12 +264,16 @@ describe('a run and its reports', () => {
     expect(ended(running, outcome, after(2)).status).toBe('failed');
   });
 
-  test('a wake the budget refused goes back in line, uncounted', () => {
+  test('a wake the budget refused goes back in line, uncounted, its try given back', () => {
     const running = claim(job('a'), boot, t0);
     expect(endingOf(running, 'refused')).toBe('refused');
     expect(needsFallback(running, 'refused')).toBe(false);
     const back = ended(running, 'refused', after(1));
-    expect([back.status, back.failedRuns]).toEqual(['queued', 0]);
+    expect([back.status, back.failedRuns, back.attempts]).toEqual([
+      'queued',
+      0,
+      0,
+    ]);
   });
 });
 

@@ -138,11 +138,11 @@ export const Digest = z.object({
   /** Not before this instant. */
   notBefore: z.string().optional(),
   updatedAt: z.string(),
-  /** Runs started, the lost ones included. */
+  /** Runs started, the lost ones included; a wake the budget refused isn't one. */
   attempts: z.number().int().nonnegative(),
   /**
-   * Runs that ended failed or timed out without a final word: each goes
-   * back in line, up to `maxFailedRuns`. A model role may go deeper for a
+   * Runs that ended failed or timed out without a final word: each but the
+   * `maxFailedRuns`th goes back in line. A model role may go deeper for a
    * job that has failed before.
    */
   failedRuns: z.number().int().nonnegative(),
@@ -438,6 +438,10 @@ export const reported = (
 export const finalOf = (digest: Digest): Report | undefined =>
   digest.reports.find(({ kind }) => kind === 'final');
 
+/** How a run's wake ended, as the job sees it: `refused` never ran. */
+export const WakeEnd = z.enum(['done', 'failed', 'timed_out', 'refused']);
+export type WakeEnd = z.infer<typeof WakeEnd>;
+
 /**
  * How a run that has ended leaves the job: its final word decides; without
  * one, an open blocker that was posted where someone asked means it waits on
@@ -446,7 +450,7 @@ export const finalOf = (digest: Digest): Report | undefined =>
  */
 export const endingOf = (
   digest: Digest,
-  woke: 'done' | 'failed' | 'timed_out' | 'refused'
+  woke: WakeEnd
 ): Exclude<RunOutcome, 'lost'> => {
   // Never ran: nothing it said decides.
   if (woke === 'refused') return 'refused';
@@ -471,6 +475,11 @@ export const answeredSinceBlocker = (digest: Digest): boolean => {
 /** How many runs of a job may fail (without a final word) before the job fails. */
 export const maxFailedRuns = 3;
 
+/** Whether a run ending this way failed without the job's final word. */
+const failedRun = (digest: Digest, outcome: RunOutcome): boolean =>
+  (outcome === 'failed' || outcome === 'timed_out') &&
+  finalOf(digest) === undefined;
+
 /**
  * Whether a run ending this way goes back in line for another try: it
  * failed or timed out, it gave no final word (a final "failed" is the
@@ -480,9 +489,7 @@ export const maxFailedRuns = 3;
  */
 export const retries = (digest: Digest, outcome: RunOutcome): boolean =>
   outcome === 'refused' ||
-  ((outcome === 'failed' || outcome === 'timed_out') &&
-    finalOf(digest) === undefined &&
-    digest.failedRuns + 1 < maxFailedRuns);
+  (failedRun(digest, outcome) && digest.failedRuns + 1 < maxFailedRuns);
 
 /** Whether the agent's process must post the final word for a run ending this way. */
 export const needsFallback = (digest: Digest, outcome: RunOutcome): boolean =>
@@ -507,13 +514,16 @@ export const ended = (
     .with('blocked', () => (answered ? 'queued' : 'blocked'))
     .with('failed', 'timed_out', 'refused', () => (again ? 'queued' : 'failed'))
     .exhaustive();
-  const failedRuns =
-    again && outcome !== 'refused' ? digest.failedRuns + 1 : digest.failedRuns;
+  const failedRuns = failedRun(digest, outcome)
+    ? digest.failedRuns + 1
+    : digest.failedRuns;
   const { blocker: _, ...unblocked } = digest;
   return {
     ...(answered ? unblocked : digest),
     status,
     failedRuns,
+    // A refused wake never ran: it takes back the try its claim counted.
+    attempts: outcome === 'refused' ? digest.attempts - 1 : digest.attempts,
     ...(digest.run === undefined
       ? {}
       : {

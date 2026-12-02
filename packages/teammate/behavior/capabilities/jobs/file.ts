@@ -68,7 +68,7 @@ export const JobHeader = z
     thread: z.string().optional(),
     /** The Macro task that tracks it, if one does. */
     macro_task_id: z.string().optional(),
-    /** The model role to run it on: brain, quick, vision or deep. */
+    /** The model role to run it on (`agent/roles.ts`). */
     role: Role.optional(),
     queued_at: z.string(),
     not_before: z.string().optional(),
