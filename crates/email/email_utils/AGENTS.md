@@ -26,7 +26,7 @@ sender/generic-address checks.
 ## Boundaries
 
 - Depends on: `ammonia`, `scraper`, `html2text` (no Macro crates).
-- Used by: `crates/email/email`, `crates/email/email_db_client`, `crates/email/email_api_client_outbound`,
+- Used by: `crates/email/email`, `crates/email/email_db_client`, `crates/email/email_api_client/outbound`,
   `crates/graphql/graphql_email`, `crates/email/google_token`, `crates/types/email_types`,
   `services/calendar_service`, `services/email_service`.
 

@@ -45,8 +45,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`computer_screen/core`](computer_screen/core/AGENTS.md) (package `computer_screen_core`) | Part of `computer_screen`: the domain: models, ports and services. No I/O. |
 | [`computer_screen/outbound`](computer_screen/outbound/AGENTS.md) (package `computer_screen_outbound`) | Part of `computer_screen`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `claude_fold` |  |
-| [`code_execution_core`](code_execution_core/AGENTS.md) | Part of agent code mode: the domain half of bounded JavaScript execution. |
-| [`code_execution_outbound`](code_execution_outbound/AGENTS.md) |  |
+| [`code_execution`](code_execution/AGENTS.md) | Part of agent code mode: a facade over the split bounded JavaScript execution crates, the domain half and the Deno runner. |
+| [`code_execution/core`](code_execution/core/AGENTS.md) (package `code_execution_core`) | Part of agent code mode: the domain half of bounded JavaScript execution. |
+| [`code_execution/outbound`](code_execution/outbound/AGENTS.md) (package `code_execution_outbound`) |  |
 | [`code_mode_assets`](code_mode_assets/AGENTS.md) | Agent code mode's generated assets: the public SDK and Handlebars bundled for Deno, the agent SDK documentation catalog, the SDK operation catalog (label, method, path … |
 | [`codex_cloud_agents`](codex_cloud_agents/AGENTS.md) | Part of agent sessions: Codex cloud transport and ACP conversations — OAuth/credentials, the OpenAI cloud-task HTTP client, and the ACP adapter used by both the … |
 | [`codex_connection`](codex_connection/AGENTS.md) | Part of agent sessions: owner-bound Codex OAuth connections — durable device login and encrypted credential storage/rotation for hosted Codex sessions. |

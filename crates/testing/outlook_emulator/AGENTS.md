@@ -273,4 +273,4 @@ local stack, without Microsoft accounts.
 ## Related
 
 - Rules: `.agents/rules/config-and-service-urls.md` ·
-  `crates/email/email_api_client_outbound/AGENTS.md`
+  `crates/email/email_api_client/outbound/AGENTS.md`

@@ -30,9 +30,10 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`soup/core`](soup/core/AGENTS.md) (package `soup_core`) | Part of `soup`: the domain: models, ports and services. No I/O. |
 | [`soup/inbound`](soup/inbound/AGENTS.md) (package `soup_inbound`) | Part of `soup`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`soup/outbound`](soup/outbound/AGENTS.md) (package `soup_outbound`) | Part of `soup`: the outbound adapters behind the core's ports: storage, queues and external clients. |
-| [`soup_realtime_core`](soup_realtime_core/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal). |
-| [`soup_realtime_inbound`](soup_realtime_inbound/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal): the Kafka consumer that maps document/project/chat/email/channel/property/call/pull-request events to … |
-| [`soup_realtime_outbound`](soup_realtime_outbound/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal): the adapters behind `soup_realtime_core`'s ports. |
+| [`soup_realtime`](soup_realtime/AGENTS.md) | Part of the Soup query feature (Home/Recent/Signal): a facade over the split realtime Soup crates, which keep cached Soup results live. |
+| [`soup_realtime/core`](soup_realtime/core/AGENTS.md) (package `soup_realtime_core`) | Part of the Soup query feature (Home/Recent/Signal). |
+| [`soup_realtime/inbound`](soup_realtime/inbound/AGENTS.md) (package `soup_realtime_inbound`) | Part of the Soup query feature (Home/Recent/Signal): the Kafka consumer that maps document/project/chat/email/channel/property/call/pull-request events to … |
+| [`soup_realtime/outbound`](soup_realtime/outbound/AGENTS.md) (package `soup_realtime_outbound`) | Part of the Soup query feature (Home/Recent/Signal): the adapters behind `soup_realtime_core`'s ports. |
 | [`soup_types`](soup_types/AGENTS.md) | Part of the Soup feed (Home/Recent, the unified activity feed). |
 | [`source_items`](source_items/AGENTS.md) | Backfill, audit and tests for the `source_items` listing projection: one row per (source, document/chat/project) that soup reads newest first. |
 | [`work_feed`](work_feed/AGENTS.md) | Part of Home — the combined work feed: one paginated, stacked, live-updating list of things that need the viewer's attention plus work they recently did. |

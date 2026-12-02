@@ -10,7 +10,7 @@ outbox worker that notifies `connection_gateway`.
 
 - `src/main.rs`: wires `contacts::domain::service::ContactsDomainService`,
   `contacts::inbound::http::contacts_router`, and the SQS/outbox workers — the
-  actual logic lives in `crates/comms/contacts_core` and its adapter crates, not here. The router reads through
+  actual logic lives in `crates/comms/contacts/core` and its adapter crates, not here. The router reads through
   `FlaggedContactReads`, so `GET /contacts` and `GET /contacts/search` follow
   each caller's `contacts-list-reads` flag, while
   `GET /contacts/lists/{list}/members` reads the list-aware tables for every
@@ -29,12 +29,12 @@ outbox worker that notifies `connection_gateway`.
 - Owns: process startup, config, and composing the contacts crates'
   inbound/outbound adapters.
 - Not here: contact-matching/connection domain logic, repository queries, or
-  the gateway-notification adapter — in `crates/comms/contacts_core`
-  (`service`) and `crates/comms/contacts_outbound` (`repository`, `gateway`).
+  the gateway-notification adapter — in `crates/comms/contacts/core`
+  (`service`) and `crates/comms/contacts/outbound` (`repository`, `gateway`).
 
 ## Recipes
 
-- Add an HTTP route: `crates/comms/contacts_inbound` (`src/http.rs`) → wired automatically
+- Add an HTTP route: `crates/comms/contacts/inbound` (`src/http.rs`) → wired automatically
   via `contacts_router` in `src/main.rs`.
 - Test the local SQS/outbox pipeline: `just create-localstack` → `just create-queue`
   → `just sqs-worker` → `just sqs-test-message`.
@@ -52,7 +52,7 @@ outbox worker that notifies `connection_gateway`.
 
 ## Related
 
-- Domain crates: `crates/comms/contacts_core`, `contacts_inbound`,
+- Domain crates: `crates/comms/contacts/core`, `contacts_inbound`,
   `contacts_outbound` (`crates/comms/contacts` is a re-export facade)
 
 - The HTTP boundary validates optional signed agent correlation without changing existing authorization.

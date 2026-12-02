@@ -12,8 +12,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`email`](email/AGENTS.md) | The core of the Email feature: threads/messages orchestration, scheduling and reminders/followups, calendar-invitation extraction, and the AI email tools — hexagonal … |
-| [`email_api_client_core`](email_api_client_core/AGENTS.md) | Part of the Email feature: the provider-neutral half of email provider integrations. |
-| [`email_api_client_outbound`](email_api_client_outbound/AGENTS.md) | Part of the Email feature: the Gmail and Outlook (Microsoft Graph) adapters for the ports in `crates/email/email_api_client_core`, and the Redis admission gate every … |
+| [`email_api_client`](email_api_client/AGENTS.md) | Part of the Email feature: a facade over the split email provider crates, the provider-neutral contracts and the Gmail and Outlook adapters. |
+| [`email_api_client/core`](email_api_client/core/AGENTS.md) (package `email_api_client_core`) | Part of the Email feature: the provider-neutral half of email provider integrations. |
+| [`email_api_client/outbound`](email_api_client/outbound/AGENTS.md) (package `email_api_client_outbound`) | Part of the Email feature: the Gmail and Outlook (Microsoft Graph) adapters for the ports in `crates/email/email_api_client/core`, and the Redis admission gate every … |
 | [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email tables — messages, threads, contacts, labels, links, attachments, sync tokens, CRM cleanup and backfill — plus … |
 | `email_formatting` |  |
 | [`email_utils`](email_utils/AGENTS.md) | Part of the Email feature: shared email text handling — HTML sanitization, reply-quote stripping, body parsing, contact name normalization, and sender/generic-address … |

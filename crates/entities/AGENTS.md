@@ -38,9 +38,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`foreign_entity/inbound`](foreign_entity/inbound/AGENTS.md) (package `foreign_entity_inbound`) | Part of `foreign_entity`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`foreign_entity/outbound`](foreign_entity/outbound/AGENTS.md) (package `foreign_entity_outbound`) | Part of `foreign_entity`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`frecency`](frecency/AGENTS.md) | A facade that re-exports the split frecency crates under their old module paths (`frecency::domain` = `frecency_core`, `frecency::outbound` = `frecency_outbound` … |
-| [`frecency_core`](frecency_core/AGENTS.md) | Shared infrastructure for Search/Soup ranking and other item lists: frecency (frequency + recency) scoring. |
-| [`frecency_inbound`](frecency_inbound/AGENTS.md) | Part of frecency scoring: the polling worker that periodically drives `frecency_core`'s event aggregator and persists aggregate scores. |
-| [`frecency_outbound`](frecency_outbound/AGENTS.md) | Part of frecency scoring: the adapters behind `frecency_core`'s ports. |
+| [`frecency/core`](frecency/core/AGENTS.md) (package `frecency_core`) | Shared infrastructure for Search/Soup ranking and other item lists: frecency (frequency + recency) scoring. |
+| [`frecency/inbound`](frecency/inbound/AGENTS.md) (package `frecency_inbound`) | Part of frecency scoring: the polling worker that periodically drives `frecency_core`'s event aggregator and persists aggregate scores. |
+| [`frecency/outbound`](frecency/outbound/AGENTS.md) (package `frecency_outbound`) | Part of frecency scoring: the adapters behind `frecency_core`'s ports. |
 | [`roles_and_permissions`](roles_and_permissions/AGENTS.md) | Part of shared infrastructure. |
 | [`roles_and_permissions/core`](roles_and_permissions/core/AGENTS.md) (package `roles_and_permissions_core`) | Part of `roles_and_permissions`: the domain: models, ports and services. No I/O. |
 | [`roles_and_permissions/outbound`](roles_and_permissions/outbound/AGENTS.md) (package `roles_and_permissions_outbound`) | Part of `roles_and_permissions`: the outbound adapters behind the core's ports: storage, queues and external clients. |
