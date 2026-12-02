@@ -14,6 +14,7 @@ inbound = [
   "dep:axum-extra",
   "dep:macro_auth",
   "dep:macro_authorization",
+  "macro_authorization/axum",
   "dep:macro_user_id",
   "dep:tower",
   "dep:tower-http",
