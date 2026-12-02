@@ -27,7 +27,8 @@ use upstream_error::{UpstreamError, UpstreamFailure};
 use crate::domain::meetings::GuestId;
 use crate::domain::models::{
     CallError, CallWebhookEvent, EgressS3Config, LiveCallParticipant, LiveCallTrack,
-    LiveParticipantKind, LiveTrackSource, RtcRoom, VerifiedRingToken, VoipPushPayloadRequest,
+    LiveParticipantKind, LiveTrackSource, RECORDING_SERVICE, RtcRoom, VerifiedRingToken,
+    VoipPushPayloadRequest,
 };
 use crate::domain::ports::CallRtcClient;
 
@@ -660,9 +661,6 @@ fn has_twirp_code(error: &ServiceError, expected: &str) -> bool {
         ServiceError::Twirp(TwirpError::Twirp(code)) if code.code == expected
     )
 }
-
-/// How users know what fails when LiveKit cannot stop a call's recording.
-const RECORDING_SERVICE: &str = "Call recording";
 
 /// A failed request to stop a call's recording or transcription. LiveKit's
 /// outage, throttling or unusable answer is an upstream failure; anything

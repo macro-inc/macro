@@ -359,13 +359,40 @@ pub trait CallRepository: Send + Sync + 'static {
         call_id: &Uuid,
     ) -> impl Future<Output = Result<(bool, Option<Uuid>), CallError>> + Send;
 
-    /// Stamp `recording_stopped_at` on an active call, once. A call already
+    /// Stamp `recording_stopped_at` on an active call, once, and answer what
+    /// is left to stop with the stamp the call carries. A call already
     /// stopped answers with `newly_stopped: false`; an archived call answers
     /// [`CallError::Conflict`].
     fn stop_call_recording(
         &self,
         call_id: &Uuid,
     ) -> impl Future<Output = Result<StoppedCallRecording, CallError>> + Send;
+
+    /// Confirm that the stop stamped at `requested_at` was carried out, so the
+    /// live record reports the recording stopped. Answers `false`, confirming
+    /// nothing, when the stop was requested again since
+    /// ([`CallRepository::request_call_recording_stop_again`]) or the call is
+    /// no longer active.
+    fn confirm_call_recording_stop(
+        &self,
+        call_id: &Uuid,
+        requested_at: DateTime<Utc>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// A recorder or transcriber was found running after the recording was
+    /// stopped, and would not stop: stamp the stop again and drop its
+    /// confirmation, so clients offer the stop again and the stale call
+    /// sweeper retries it. A call whose recording nobody stopped is left alone.
+    fn request_call_recording_stop_again(
+        &self,
+        call_id: &Uuid,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Active calls whose recording was stopped but whose stop has not been
+    /// confirmed.
+    fn list_unconfirmed_recording_stops(
+        &self,
+    ) -> impl Future<Output = Result<Vec<Uuid>, Self::Err>> + Send;
 
     /// Archive an active call to the permanent `call_records` and
     /// `call_record_participants` tables, then delete the ephemeral rows.
@@ -1029,7 +1056,8 @@ pub trait CallService: Send + Sync + 'static {
     /// Backstop for missed `participant_left` webhooks: marks participants
     /// and guests no longer connected to their RTC room as left, and archives
     /// calls that leaves empty. One call's failure does not stop the rest.
-    /// Then deletes RTC rooms that stale tokens recreated for archived calls.
+    /// Then deletes RTC rooms that stale tokens recreated for archived calls,
+    /// and stops again the recordings whose stop is not yet confirmed.
     fn reconcile_stale_calls(&self) -> impl Future<Output = Result<(), CallError>> + Send;
 
     /// List all active calls in channels the user is an active member of,
@@ -1198,14 +1226,16 @@ pub trait CallService: Send + Sync + 'static {
 
     /// Stop the live call's recording for everyone: the recorder stops and
     /// keeps what it captured, the transcription agent leaves the room,
-    /// transcript segments that arrive afterwards are dropped, and
-    /// participants hear `call_recording_stopped`. It cannot be restarted.
-    /// The receipt must authorize `EntityType::Call` with the call UUID as
-    /// its `entity_id`. Every request stops the recorder and the agent again,
-    /// so stopping a stopped call retries what an earlier failure left
-    /// running; a failure answers [`CallError::Upstream`] or
-    /// [`CallError::Internal`] and announces nothing. Archived calls return
-    /// [`CallError::Conflict`].
+    /// transcript segments that arrive afterwards are dropped, and once both
+    /// have stopped the stop is confirmed and participants hear
+    /// `call_recording_stopped`. It cannot be restarted. The receipt must
+    /// authorize `EntityType::Call` with the call UUID as its `entity_id`.
+    /// Every request stops the recorder and the agent again, so stopping a
+    /// stopped call retries what an earlier failure left running. A failure,
+    /// or a recorder or transcriber that started meanwhile and would not stop,
+    /// answers [`CallError::Upstream`] or [`CallError::Internal`], leaves the
+    /// stop unconfirmed for the stale call sweeper to retry, and announces
+    /// nothing. Archived calls return [`CallError::Conflict`].
     fn stop_call_recording(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,

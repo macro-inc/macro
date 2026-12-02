@@ -1116,9 +1116,16 @@ fn reconcile_repo(joined: DateTime<Utc>) -> MockCallRepository {
     repo
 }
 
+fn expect_no_unconfirmed_recording_stops(repo: &mut MockCallRepository) {
+    repo.expect_list_unconfirmed_recording_stops()
+        .times(1)
+        .returning(|| Box::pin(async { Ok(Vec::new()) }));
+}
+
 async fn reconcile(mut repo: MockCallRepository, rtc_client: MockRtcClient) {
     repo.expect_archive_call_if_program_only()
         .returning(|_| Box::pin(async { Ok(None) }));
+    expect_no_unconfirmed_recording_stops(&mut repo);
     let service: BaseGetOrCreateCallService<StubConnectionService> = CallServiceImpl::new(
         repo,
         rtc_client,
@@ -2639,6 +2646,10 @@ fn build_stop_recording_service(
     )
 }
 
+fn stop_requested_at() -> DateTime<Utc> {
+    DateTime::from_timestamp(1_800_000_000, 0).unwrap()
+}
+
 fn expect_stop_call_recording(repo: &mut MockCallRepository, newly_stopped: bool) {
     repo.expect_stop_call_recording()
         .times(1)
@@ -2649,9 +2660,29 @@ fn expect_stop_call_recording(repo: &mut MockCallRepository, newly_stopped: bool
                     channel_id: Some(MUTATED_EVENT_CHANNEL_ID),
                     room_name: "room-1".to_string(),
                     egress_id: Some("egress-1".to_string()),
+                    requested_at: stop_requested_at(),
                     newly_stopped,
                 })
             })
+        });
+}
+
+/// Confirms the stop it read, once the recorder and transcriber have stopped.
+fn expect_confirm_call_recording_stop(
+    repo: &mut MockCallRepository,
+    rtc_client: &MockRtcClient,
+    confirmed: bool,
+) {
+    let stopped_egress = rtc_client.stopped_egress.clone();
+    let stopped_transcription = rtc_client.stopped_transcription.clone();
+    repo.expect_confirm_call_recording_stop()
+        .times(1)
+        .returning(move |call_id, requested_at| {
+            assert_eq!(*call_id, MUTATED_EVENT_CALL_ID);
+            assert_eq!(requested_at, stop_requested_at());
+            assert_eq!(*stopped_egress.lock().unwrap(), vec!["egress-1"]);
+            assert_eq!(*stopped_transcription.lock().unwrap(), vec!["room-1"]);
+            Box::pin(async move { Ok(confirmed) })
         });
 }
 
@@ -2674,6 +2705,7 @@ async fn stop_call_recording_stops_the_recorder_and_transcriber_and_tells_partic
     expect_stop_call_recording(&mut repo, true);
     expect_one_participant(&mut repo);
     let rtc_client = MockRtcClient::new();
+    expect_confirm_call_recording_stop(&mut repo, &rtc_client, true);
     let stopped_egress = rtc_client.stopped_egress.clone();
     let stopped_transcription = rtc_client.stopped_transcription.clone();
     let connections = RecordingConnectionService::default();
@@ -2719,6 +2751,7 @@ async fn stopping_a_stopped_recording_stops_the_recorder_and_transcriber_again()
     expect_stop_call_recording(&mut repo, false);
     expect_one_participant(&mut repo);
     let rtc_client = MockRtcClient::new();
+    expect_confirm_call_recording_stop(&mut repo, &rtc_client, true);
     let stopped_egress = rtc_client.stopped_egress.clone();
     let stopped_transcription = rtc_client.stopped_transcription.clone();
     let connections = RecordingConnectionService::default();
@@ -2740,10 +2773,13 @@ async fn stopping_a_stopped_recording_stops_the_recorder_and_transcriber_again()
     assert_eq!(connections.messages().len(), 1);
 }
 
+/// The stop stays unconfirmed, so clients keep offering it and the sweeper
+/// retries it.
 #[tokio::test]
 async fn a_recorder_that_will_not_stop_fails_the_request_without_telling_participants() {
     let mut repo = MockCallRepository::new();
     expect_stop_call_recording(&mut repo, true);
+    repo.expect_confirm_call_recording_stop().never();
     let mut rtc_client = MockRtcClient::new();
     let unavailable = UpstreamError {
         service: "Call recording",
@@ -2764,6 +2800,93 @@ async fn a_recorder_that_will_not_stop_fails_the_request_without_telling_partici
         *stopped_transcription.lock().unwrap(),
         vec!["room-1".to_string()]
     );
+    assert!(connections.messages().is_empty());
+}
+
+/// A recorder or transcriber that started as the recording stopped, and would
+/// not stop, asked for the stop again: this stop cannot confirm it.
+#[tokio::test]
+async fn a_stop_requested_again_meanwhile_fails_without_telling_participants() {
+    let mut repo = MockCallRepository::new();
+    expect_stop_call_recording(&mut repo, true);
+    let rtc_client = MockRtcClient::new();
+    expect_confirm_call_recording_stop(&mut repo, &rtc_client, false);
+    let connections = RecordingConnectionService::default();
+    let service = build_stop_recording_service(repo, rtc_client, connections.clone());
+
+    let result = service
+        .stop_call_recording(authenticated_mutation_receipt())
+        .await;
+
+    assert!(matches!(
+        result,
+        Err(CallError::Upstream(UpstreamError {
+            service: "Call recording",
+            failure: UpstreamFailure::Unavailable,
+        }))
+    ));
+    assert!(connections.messages().is_empty());
+}
+
+#[tokio::test]
+async fn the_sweeper_stops_unconfirmed_recordings_again() {
+    let mut repo = MockCallRepository::new();
+    repo.expect_list_active_calls()
+        .times(1)
+        .returning(|| Box::pin(async { Ok(Vec::new()) }));
+    repo.expect_list_unconfirmed_recording_stops()
+        .times(1)
+        .returning(|| Box::pin(async { Ok(vec![MUTATED_EVENT_CALL_ID]) }));
+    expect_stop_call_recording(&mut repo, false);
+    expect_one_participant(&mut repo);
+    let rtc_client = MockRtcClient::new();
+    expect_confirm_call_recording_stop(&mut repo, &rtc_client, true);
+    let connections = RecordingConnectionService::default();
+    let service = build_stop_recording_service(repo, rtc_client, connections.clone());
+
+    service
+        .reconcile_stale_calls()
+        .await
+        .expect("reconciliation succeeds");
+
+    let messages = connections.messages();
+    let [message] = messages.as_slice() else {
+        panic!("expected exactly one participant event")
+    };
+    assert_eq!(message.message_type, "call_recording_stopped");
+    assert_eq!(
+        message.message,
+        json!({
+            "call_id": MUTATED_EVENT_CALL_ID,
+            "channel_id": MUTATED_EVENT_CHANNEL_ID,
+            "stopped_by": null,
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_failed_retry_does_not_fail_the_sweep() {
+    let mut repo = MockCallRepository::new();
+    repo.expect_list_active_calls()
+        .times(1)
+        .returning(|| Box::pin(async { Ok(Vec::new()) }));
+    repo.expect_list_unconfirmed_recording_stops()
+        .times(1)
+        .returning(|| Box::pin(async { Ok(vec![MUTATED_EVENT_CALL_ID]) }));
+    expect_stop_call_recording(&mut repo, false);
+    repo.expect_confirm_call_recording_stop().never();
+    let mut rtc_client = MockRtcClient::new();
+    rtc_client.egress_stop_failure = Some(UpstreamError {
+        service: "Call recording",
+        failure: UpstreamFailure::Unavailable,
+    });
+    let connections = RecordingConnectionService::default();
+    let service = build_stop_recording_service(repo, rtc_client, connections.clone());
+
+    service
+        .reconcile_stale_calls()
+        .await
+        .expect("a failed retry is left for the next sweep");
     assert!(connections.messages().is_empty());
 }
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT channel_id, room_name, egress_id FROM calls WHERE id = $1",
+  "query": "\n            SELECT channel_id, room_name, egress_id,\n                   recording_stopped_at AS \"recording_stopped_at!\"\n              FROM calls\n             WHERE id = $1 AND recording_stopped_at IS NOT NULL\n            ",
   "describe": {
     "columns": [
       {
@@ -17,6 +17,11 @@
         "ordinal": 2,
         "name": "egress_id",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "recording_stopped_at!",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
@@ -27,8 +32,9 @@
     "nullable": [
       true,
       false,
+      true,
       true
     ]
   },
-  "hash": "62b5ab94a43d123deea554dda2185ec46c85fee115a2d1b8214592c6174b7892"
+  "hash": "2d210b67a86d5913d4753f9ad74448fa2999eaeb32e3f1738b7ce94768dd227e"
 }

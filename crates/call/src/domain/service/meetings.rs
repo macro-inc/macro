@@ -1,6 +1,7 @@
 //! Invitation use cases. Guests receive room credentials used for active-session chat;
 //! signed-in attendees also receive call-only Comment access for saved discussions.
 
+use super::recording_stop::{stop_late_recorder, stop_late_transcriber};
 use super::*;
 use crate::domain::meetings::{
     CreateMeetingRequest, GuestId, GuestJoinRequest, Meeting, MeetingToken,
@@ -23,11 +24,14 @@ impl<
 {
     /// Webhooks can beat the startup API response, especially if a call ends
     /// immediately. Correlate rooms whose UUID is their call ID, including channel sessions.
+    /// A recorder that `started` after a participant stopped the recording is
+    /// stopped here: its startup may have failed before it could stop it.
     #[tracing::instrument(err, skip_all)]
     pub(super) async fn link_meeting_recording_webhook(
         &self,
         room_name: Option<&str>,
         egress_id: Option<&str>,
+        started: bool,
     ) -> Result<(), CallError> {
         let (Some(room_name), Some(egress_id)) = (room_name, egress_id) else {
             return Ok(());
@@ -40,13 +44,28 @@ impl<
             .get_call_record_by_call_id(&call_id)
             .await
             .map_err(|e| CallError::Internal(e.into()))?;
-        if let Some(record) = record
-            && record.room_name.as_deref() == Some(room_name)
-        {
-            self.repo
-                .attach_meeting_recording(&call_id, egress_id)
-                .await
-                .map_err(|e| CallError::Internal(e.into()))?;
+        let Some(record) = record else {
+            return Ok(());
+        };
+        if record.room_name.as_deref() != Some(room_name) {
+            return Ok(());
+        }
+        let live = self
+            .repo
+            .attach_meeting_recording(&call_id, egress_id)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?;
+        if !(live && started) {
+            return Ok(());
+        }
+        // Read after attaching: a stop that commits later finds this recorder.
+        let call = self
+            .repo
+            .get_call_by_id(&call_id)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?;
+        if call.is_some_and(|call| call.recording_stopped_at.is_some()) {
+            stop_late_recorder(&self.repo, self.rtc_client.as_ref(), &call_id, egress_id).await;
         }
         Ok(())
     }
@@ -723,7 +742,8 @@ impl<
 
 /// Dispatch the transcription agent. A participant who stops the recording
 /// while the agent is being dispatched finds no agent to take out of the room,
-/// so it is taken out here.
+/// so it is taken out here. So is one whose call can't be read: it must not
+/// stay in a room whose recording may have been stopped.
 #[tracing::instrument(skip_all, fields(%call_id))]
 pub(super) async fn start_meeting_transcription<R: CallRepository, C: CallRtcClient>(
     repo: &R,
@@ -735,20 +755,16 @@ pub(super) async fn start_meeting_transcription<R: CallRepository, C: CallRtcCli
         tracing::error!(error=?error, "failed to dispatch transcription agent");
         return;
     }
-    match repo.get_call_by_id(&call_id).await {
-        Ok(Some(call)) if call.recording_stopped_at.is_some() => {
-            rtc.stop_transcription_agent(room_name)
-                .await
-                .inspect_err(
-                    |error| tracing::error!(error=?error, "failed to stop late transcription agent"),
-                )
-                .ok();
-        }
+    let stopped = match repo.get_call_by_id(&call_id).await {
         // An ended call's room is deleted, and the agent leaves with it.
-        Ok(_) => {}
+        Ok(call) => call.is_some_and(|call| call.recording_stopped_at.is_some()),
         Err(error) => {
             tracing::error!(error=?error, "failed to confirm the recording is still running");
+            true
         }
+    };
+    if stopped {
+        stop_late_transcriber(repo, rtc, &call_id, room_name).await;
     }
 }
 
@@ -789,11 +805,6 @@ pub(super) async fn start_meeting_recording<R: CallRepository, C: CallRtcClient>
         }
     };
     if !active {
-        rtc.stop_egress(&egress_id)
-            .await
-            .inspect_err(
-                |error| tracing::error!(error=?error, "failed to stop late meeting recording"),
-            )
-            .ok();
+        stop_late_recorder(repo, rtc, &call_id, &egress_id).await;
     }
 }

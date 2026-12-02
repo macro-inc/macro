@@ -58,6 +58,22 @@ fn maps_domain_errors_to_status_codes() {
             CallError::Conflict("stale".to_string()),
             StatusCode::CONFLICT,
         ),
+        // LiveKit would not stop the recording, or a recorder started
+        // meanwhile: the stop is not confirmed and can be retried.
+        (
+            CallError::Upstream(upstream_error::UpstreamError {
+                service: crate::domain::models::RECORDING_SERVICE,
+                failure: upstream_error::UpstreamFailure::Unavailable,
+            }),
+            StatusCode::SERVICE_UNAVAILABLE,
+        ),
+        (
+            CallError::Upstream(upstream_error::UpstreamError {
+                service: crate::domain::models::RECORDING_SERVICE,
+                failure: upstream_error::UpstreamFailure::InvalidResponse,
+            }),
+            StatusCode::BAD_GATEWAY,
+        ),
         (
             CallError::Internal(anyhow::anyhow!("boom")),
             StatusCode::INTERNAL_SERVER_ERROR,

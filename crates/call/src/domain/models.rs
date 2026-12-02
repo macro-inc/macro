@@ -31,9 +31,10 @@ pub struct Call {
     pub created_at: DateTime<Utc>,
     /// Egress (recording) ID, if recording is active.
     pub egress_id: Option<String>,
-    /// When a participant stopped the recording. A stopped call keeps what was
-    /// recorded before this instant, stores no later transcript, and cannot
-    /// start recording again.
+    /// When the recording was last asked to stop: by a participant, or again
+    /// when a recorder or transcriber was found running after the stop. A
+    /// stopped call stores no later transcript and cannot start recording
+    /// again. Clients are told it stopped once the stop is confirmed.
     pub recording_stopped_at: Option<DateTime<Utc>>,
 }
 
@@ -71,6 +72,9 @@ impl CallDiscussion {
     }
 }
 
+/// How users know what fails when a call's recording cannot be stopped.
+pub const RECORDING_SERVICE: &str = "Call recording";
+
 /// A live call whose recording is stopped, and what is left to stop in its room.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoppedCallRecording {
@@ -80,6 +84,9 @@ pub struct StoppedCallRecording {
     pub room_name: String,
     /// The recorder to stop, if one was attached.
     pub egress_id: Option<String>,
+    /// The call's stop stamp. Confirming the stop names it, so a stop that was
+    /// requested again meanwhile stays unconfirmed.
+    pub requested_at: DateTime<Utc>,
     /// `false` when an earlier request had already stopped it.
     pub newly_stopped: bool,
 }
@@ -737,9 +744,11 @@ pub struct CallRecord {
     /// live this is the pending toggle applied at archive; afterwards it
     /// mirrors `team_share_access_level`.
     pub share_with_team: bool,
-    /// Whether a participant stopped the live call's recording. Only an active
-    /// call's own record reports it; call lists and archived records leave it
-    /// false.
+    /// Whether the live call's recording has stopped: a participant stopped it
+    /// and its recorder and transcriber have stopped. A stop that is still
+    /// being carried out reads `false`, so clients keep offering it. Only an
+    /// active call's own record reports it; call lists and archived records
+    /// leave it false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub recording_stopped: bool,
     /// Whether the call is currently active (from `calls` table).

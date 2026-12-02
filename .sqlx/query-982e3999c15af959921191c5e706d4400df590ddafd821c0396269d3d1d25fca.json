@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE calls\n               SET recording_stopped_at = greatest(\n                       clock_timestamp(),\n                       recording_stopped_at + interval '1 microsecond'\n                   ),\n                   recording_stop_confirmed_at = NULL\n             WHERE id = $1 AND recording_stopped_at IS NOT NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "982e3999c15af959921191c5e706d4400df590ddafd821c0396269d3d1d25fca"
+}

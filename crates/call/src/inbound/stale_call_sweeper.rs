@@ -1,5 +1,6 @@
-//! Periodic call reconciliation for missed RTC leave webhooks, and cleanup of
-//! RTC rooms that outlived their archived call.
+//! Periodic call reconciliation for missed RTC leave webhooks, cleanup of RTC
+//! rooms that outlived their archived call, and retries of recording stops that
+//! were not confirmed.
 
 use std::sync::Arc;
 use std::time::Duration;

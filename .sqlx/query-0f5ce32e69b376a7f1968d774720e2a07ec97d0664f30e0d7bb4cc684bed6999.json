@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE calls\n               SET recording_stopped_at = now()\n             WHERE id = $1 AND recording_stopped_at IS NULL\n            RETURNING channel_id, room_name, egress_id,\n                      recording_stopped_at AS \"recording_stopped_at!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "room_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "egress_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "recording_stopped_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "0f5ce32e69b376a7f1968d774720e2a07ec97d0664f30e0d7bb4cc684bed6999"
+}

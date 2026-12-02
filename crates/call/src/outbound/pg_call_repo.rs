@@ -1150,7 +1150,8 @@ impl CallRepository for PgCallRepo {
             UPDATE calls
                SET recording_stopped_at = now()
              WHERE id = $1 AND recording_stopped_at IS NULL
-            RETURNING channel_id, room_name, egress_id
+            RETURNING channel_id, room_name, egress_id,
+                      recording_stopped_at AS "recording_stopped_at!"
             "#,
             call_id,
         )
@@ -1161,11 +1162,18 @@ impl CallRepository for PgCallRepo {
                 channel_id: row.channel_id,
                 room_name: row.room_name,
                 egress_id: row.egress_id,
+                requested_at: row.recording_stopped_at,
                 newly_stopped: true,
             });
         }
+        // Nothing clears the stamp, so a live call missed above carries one.
         let row = sqlx::query!(
-            "SELECT channel_id, room_name, egress_id FROM calls WHERE id = $1",
+            r#"
+            SELECT channel_id, room_name, egress_id,
+                   recording_stopped_at AS "recording_stopped_at!"
+              FROM calls
+             WHERE id = $1 AND recording_stopped_at IS NOT NULL
+            "#,
             call_id,
         )
         .fetch_optional(&self.pool)
@@ -1179,8 +1187,64 @@ impl CallRepository for PgCallRepo {
             channel_id: row.channel_id,
             room_name: row.room_name,
             egress_id: row.egress_id,
+            requested_at: row.recording_stopped_at,
             newly_stopped: false,
         })
+    }
+
+    #[tracing::instrument(err, skip(self))]
+    async fn confirm_call_recording_stop(
+        &self,
+        call_id: &Uuid,
+        requested_at: DateTime<Utc>,
+    ) -> Result<bool, Self::Err> {
+        // A stop requested again since `requested_at` moved the stamp, and is
+        // left for the request that read the new one.
+        let confirmed = sqlx::query!(
+            r#"
+            UPDATE calls
+               SET recording_stop_confirmed_at = coalesce(recording_stop_confirmed_at, now())
+             WHERE id = $1 AND recording_stopped_at = $2
+            "#,
+            call_id,
+            requested_at,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(confirmed.rows_affected() > 0)
+    }
+
+    #[tracing::instrument(err, skip(self))]
+    async fn request_call_recording_stop_again(&self, call_id: &Uuid) -> Result<(), Self::Err> {
+        // The new stamp is always later than the one it replaces, so a stop
+        // that read the old stamp cannot confirm.
+        sqlx::query!(
+            r#"
+            UPDATE calls
+               SET recording_stopped_at = greatest(
+                       clock_timestamp(),
+                       recording_stopped_at + interval '1 microsecond'
+                   ),
+                   recording_stop_confirmed_at = NULL
+             WHERE id = $1 AND recording_stopped_at IS NOT NULL
+            "#,
+            call_id,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    #[tracing::instrument(err, skip(self))]
+    async fn list_unconfirmed_recording_stops(&self) -> Result<Vec<Uuid>, Self::Err> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT id FROM calls
+             WHERE recording_stopped_at IS NOT NULL AND recording_stop_confirmed_at IS NULL
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await
     }
 
     async fn archive_call(&self, call_id: &Uuid) -> Result<ArchivedCall, CallError> {
@@ -1422,7 +1486,7 @@ impl CallRepository for PgCallRepo {
             SELECT c.id, c.channel_id, c.room_name, c.created_by, c.created_at, c.egress_id, c.recording_key, c.preview_url, c.recording_started_at,
                    (SELECT title FROM call_meetings WHERE id = c.meeting_id) AS custom_name,
                    c.share_with_team,
-                   c.recording_stopped_at IS NOT NULL AS "recording_stopped!",
+                   c.recording_stop_confirmed_at IS NOT NULL AS "recording_stopped!",
                    ce.discussion,
                    sp.team_share_access_level AS "team_share_access_level?: AccessLevel"
             FROM calls c

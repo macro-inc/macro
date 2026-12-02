@@ -255,6 +255,7 @@ async fn sweep_deletes_only_archived_call_rooms_past_the_grace_period() {
         .withf(|room_name| room_name == ORPHAN_CALL_ID.to_string())
         .times(1)
         .returning(|_| Box::pin(async { Ok(()) }));
+    expect_no_unconfirmed_recording_stops(&mut repo);
 
     build_webhook_service(repo, rtc_client, RecordingEventBroker::default())
         .reconcile_stale_calls()
@@ -274,6 +275,7 @@ async fn failed_room_listing_does_not_fail_reconciliation() {
         .times(1)
         .returning(|| Box::pin(async { Err(anyhow::anyhow!("RTC unavailable")) }));
     rtc_client.expect_delete_room().never();
+    expect_no_unconfirmed_recording_stops(&mut repo);
 
     build_webhook_service(repo, rtc_client, RecordingEventBroker::default())
         .reconcile_stale_calls()

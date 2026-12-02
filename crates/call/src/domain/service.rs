@@ -9,6 +9,7 @@ mod meeting_invites;
 mod meetings;
 mod orphan_rooms;
 mod reconcile;
+mod recording_stop;
 
 use connection::domain::ports::ConnectionService;
 use entity_access::domain::models::{
@@ -958,8 +959,10 @@ impl<
                 })
                 .ok();
         }
-        // A failed sweep is recorded on its span and retried next interval.
+        // A failed sweep or retry is recorded on its span and runs again next
+        // interval.
         self.sweep_orphan_rooms(&calls, now).await.ok();
+        self.retry_unconfirmed_recording_stops().await.ok();
         Ok(())
     }
 
@@ -1685,6 +1688,7 @@ impl<
             self.link_meeting_recording_webhook(
                 event.room_name.as_deref(),
                 event.egress_id.as_deref(),
+                event.event == "egress_started",
             )
             .await?;
         }
@@ -2149,7 +2153,10 @@ impl<
         // Nothing said after a participant stopped the recording reaches the
         // transcript, and so the summary. A segment still being finalized at
         // the stop is dropped too: it may run past the stop, and its times
-        // come from the transcriber's clock, not the one that stamped it.
+        // come from the transcriber's clock, not the one that stamped it. The
+        // check is made as the segment arrives: one that arrived before the
+        // stop was spoken before it, and is kept even if it is stored just
+        // after the stop.
         if call.recording_stopped_at.is_some() {
             return Ok(());
         }
@@ -2394,11 +2401,7 @@ impl<
         Ok(new_value)
     }
 
-    #[tracing::instrument(
-        err,
-        skip_all,
-        fields(call_id = tracing::field::Empty, newly_stopped = tracing::field::Empty)
-    )]
+    #[tracing::instrument(err, skip_all, fields(call_id = tracing::field::Empty))]
     async fn stop_call_recording(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
@@ -2413,33 +2416,8 @@ impl<
         let call_id = macro_uuid::string_to_uuid(&entity.entity_id)
             .map_err(|_| CallError::Internal(anyhow::anyhow!("invalid call entity receipt")))?;
         tracing::Span::current().record("call_id", tracing::field::display(call_id));
-
-        let stopped = self.repo.stop_call_recording(&call_id).await?;
-        tracing::Span::current().record("newly_stopped", stopped.newly_stopped);
-        // Every request stops both again, so a retry finishes what an earlier
-        // failure left running. The recorder uploads what it captured; its
-        // `egress_ended` webhook still finds the call by this id and attaches
-        // the recording.
-        let recorder = async {
-            match &stopped.egress_id {
-                Some(egress_id) => self.rtc_client.stop_egress(egress_id).await,
-                None => Ok(()),
-            }
-        };
-        let transcriber = self.rtc_client.stop_transcription_agent(&stopped.room_name);
-        let (recorder, transcriber) = tokio::join!(recorder, transcriber);
-        recorder.and(transcriber)?;
-        self.send_call_participant_event(
-            &call_id,
-            "call_recording_stopped",
-            &serde_json::json!({
-                "call_id": call_id,
-                "channel_id": stopped.channel_id,
-                "stopped_by": receipt.get_authenticated_user().ok(),
-            }),
-        )
-        .await;
-        Ok(())
+        self.finish_recording_stop(call_id, receipt.get_authenticated_user().ok())
+            .await
     }
 
     #[tracing::instrument(err, skip(self, request), fields(num_assignments = request.assignments.len()))]
