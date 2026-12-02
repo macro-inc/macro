@@ -17,7 +17,7 @@ section below is one place, in order; past misses are called out inline.
 | A topic | The `macro.messages` registration: `crates/macro_event_topics/src/lib.rs`, its `test.rs`, `.github/kafka-cluster-topics.json` | Three files, shipped as its own PR ahead of the producer |
 | Events on a topic | `crates/github_pull_requests/src/broker.rs` and `src/domain/events.rs` (one variant), `crates/messages/src/domain/events.rs` and `src/outbound/broker.rs` (several) | Topic enum, its access in `events.rs`, keyed envelope, broker-backed adapter for a domain port |
 | A durable consumer | `crates/crm/src/inbound/call_archived.rs` | Smallest grouped consumer: poison records marked, bounded retry, mark after work, cancel-safe |
-| An at-least-once consumer that must not skip | `crates/webhook/src/inbound/kafka_consumer.rs` | Transient vs permanent errors; exits without marking so a restart redelivers |
+| An at-least-once consumer that must not skip | `crates/webhook/src/inbound/kafka_consumer.rs` | Transient vs permanent errors; exits without marking so a restart redelivers, once the group has committed on the partition (`Latest`, below) |
 | A per-process fan-out (GraphQL subscription) | `crates/agent_session_realtime/src/outbound/log_topic_consumer.rs` | Ungrouped, starts at `Latest`, commits nothing |
 | Public events to API clients (SSE, webhooks) | Nothing to copy: declare access (section 8) | `crates/event_stream` delivers every public event |
 

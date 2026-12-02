@@ -129,3 +129,36 @@ fn a_refused_mark_forgets_the_partition() {
     // Back on this member, it is read again from its committed offset.
     assert_eq!(mark_all(&[record(0, 7)], &mut marked), [(0, 7)]);
 }
+
+#[test]
+fn a_lost_partition_forgets_its_mark_and_the_records_read_before() {
+    let mut marked = Marked::new();
+    assert_eq!(
+        mark_all(&[record(0, 9), record(1, 5)], &mut marked),
+        [(0, 9), (1, 5)]
+    );
+
+    // Partition 0 was lost after two records of the next batch and came back
+    // at another member's commit.
+    let batch = [record(0, 10), record(1, 6), record(0, 3)];
+    let mut unmarkable = HashSet::new();
+    forget_revoked(
+        &[("macro.users".to_owned(), 0)],
+        &batch[..2],
+        &mut marked,
+        &mut unmarkable,
+    );
+
+    assert_eq!(unmarkable, HashSet::from([0]));
+    let markable: Vec<_> = batch
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !unmarkable.contains(index))
+        .map(|(_, message)| message.clone())
+        .collect();
+    assert_eq!(
+        mark_all(&markable, &mut marked),
+        [(0, 3), (1, 6)],
+        "partition 0 is marked from the record read after it came back"
+    );
+}
