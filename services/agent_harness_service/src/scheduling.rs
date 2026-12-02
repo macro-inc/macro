@@ -537,6 +537,8 @@ fn live_check_error(error: &(dyn std::error::Error + 'static)) -> rootcause::Rep
 /// Scheduling routes and workers owned by the harness process.
 pub struct SchedulingRuntime {
     pub router: Router,
+    /// Routines as their code steps' apps read them.
+    pub routine_runs: Arc<dyn agent_code_mode::domain::connected_apps::routine::RoutineRuns>,
     lifecycle: ServiceLifecycle,
 }
 
@@ -593,6 +595,9 @@ where
 
     let registrar = OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(db.clone())));
     let repo = Arc::new(PgScheduledActionRepo::new(db.clone(), registrar.clone()));
+    let routine_runs = Arc::new(crate::routine_code::connected_apps::StoredRoutineRuns(
+        Arc::clone(&repo),
+    ));
 
     let event_repo = Arc::new(PgEventRunRepo::new(db.clone()));
     let access = Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
@@ -1234,7 +1239,11 @@ where
             macro_tower_layers::MacroRequestIdAndTracingLayer::new(Duration::from_millis(200))
                 .into_inner(),
         );
-    Ok(SchedulingRuntime { router, lifecycle })
+    Ok(SchedulingRuntime {
+        router,
+        routine_runs,
+        lifecycle,
+    })
 }
 
 fn mount_router(routes: Router) -> Router {

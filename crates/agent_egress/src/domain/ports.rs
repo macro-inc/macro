@@ -51,7 +51,7 @@ pub trait McpCredentials: Send + Sync {
     /// for a caller that may reach `selection`.
     /// A session `caller`'s bound agent is signed into Macro's own server's
     /// credential so tool writes are attributed to it; connected and custom
-    /// servers ignore it. An [`McpCaller::Account`] reaches no Macro server:
+    /// servers ignore it. Any other caller reaches no Macro server:
     /// [`EgressError::Unroutable`].
     ///
     /// Resolution is scoped to `owner`: a slug that names somebody else's
@@ -208,12 +208,13 @@ pub trait ToolApprovalAnnouncer: Send + Sync + 'static {
 }
 
 /// An independently authenticated MCP exchange. Implementations must never reuse
-/// an upstream session opened with another account's credentials.
+/// an upstream session opened with another account's credentials, or for
+/// another caller.
 // Object-safe because the composition root supplies an Arc<dyn ActorMcpTransport>.
 #[async_trait::async_trait]
 pub trait ActorMcpTransport: Send + Sync {
-    /// List tools or call a tool, returning the MCP result payload. Upstream
-    /// MCP sessions are never shared between callers.
+    /// List tools or call a tool for `caller`, returning the MCP result
+    /// payload. Upstream MCP sessions are never shared between callers.
     async fn exchange(
         &self,
         caller: McpCaller,

@@ -65,9 +65,6 @@ pub enum ProgramError {
     /// More than one agent step.
     #[error("a routine can hand off to at most one agent")]
     TooManyAgents,
-    /// Required apps with no agent to hand them to.
-    #[error("apps a routine requires are for its agent; add an agent step or remove the apps")]
-    AppsWithoutAgent,
     /// Two steps with the same id.
     #[error("step id `{0}` is used twice")]
     DuplicateStepId(StepId),
@@ -134,9 +131,6 @@ impl RoutineProgram {
         }
         if self.agent_steps().len() > 1 {
             return Err(ProgramError::TooManyAgents);
-        }
-        if !self.mcp_servers.is_empty() && self.agent_steps().is_empty() {
-            return Err(ProgramError::AppsWithoutAgent);
         }
         Ok(())
     }
