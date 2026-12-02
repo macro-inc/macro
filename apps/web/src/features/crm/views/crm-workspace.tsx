@@ -114,13 +114,19 @@ const adoptLegacyCollapsedPreference = Result.fromThrowable(() => {
 
 /**
  * Split close and Show navigation for CRM headers outside a top bar. Touch
- * opens navigation as a sheet from the same pill the list's filter row has.
+ * opens navigation as a sheet from the same pill the list's filter row has;
+ * a detail beside the collapsed list leads with Show side pane instead.
  */
 function CrmNavigationControls() {
   return (
     <Show
       when={!isTouchDevice()}
-      fallback={<ViewSidebar.Toggle action="expand" presentation="pill" />}
+      fallback={
+        <>
+          <ViewShell.ShowPaneButton />
+          <ViewSidebar.Toggle action="expand" presentation="pill" />
+        </>
+      }
     >
       <ViewNavigationControls />
     </Show>

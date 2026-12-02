@@ -11,7 +11,11 @@ import {
 } from 'solid-js';
 import { TopBarIsland } from './touch-top-bar';
 import { ViewSidebar } from './ViewSidebar';
-import { useViewShellInternal, ViewShellContext } from './view-shell-context';
+import {
+  useViewShellInternal,
+  ViewShellContext,
+  ViewShellPaneContext,
+} from './view-shell-context';
 
 /**
  * A collection's list says here whether something is open beside it, which
@@ -121,5 +125,24 @@ export function LeftPaneExpandButton() {
         <SidebarIcon class="size-4 touch:size-6" />
       </Button>
     </TopBarIsland>
+  );
+}
+
+/**
+ * Show side pane for a detail header that isn't a `ViewShell.TopBar` (which
+ * adds it itself): renders only in the pane beside a collapsed left pane.
+ */
+export function LeftPaneShowButton() {
+  const ws = useContext(ViewShellContext);
+  const pane = useContext(ViewShellPaneContext);
+  const shown = () => {
+    const kind = ws?.leftPane.kind();
+    if (!kind || !ws?.leftPane.isCollapsed()) return false;
+    return pane === (kind === 'list' ? 'detail' : 'main');
+  };
+  return (
+    <Show when={shown()}>
+      <LeftPaneExpandButton />
+    </Show>
   );
 }

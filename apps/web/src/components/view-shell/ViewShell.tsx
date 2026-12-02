@@ -38,6 +38,7 @@ import { createSidebarMotion } from './create-sidebar-motion';
 import {
   LeftPaneExpandButton,
   LeftPaneHideButton,
+  LeftPaneShowButton,
   LeftPaneTitle,
 } from './LeftPaneControls';
 import { NavigationSheet } from './NavigationSheet';
@@ -1116,4 +1117,5 @@ export const ViewShell = Object.assign(Root, {
   Detail,
   PaneTitle: LeftPaneTitle,
   HidePaneButton: LeftPaneHideButton,
+  ShowPaneButton: LeftPaneShowButton,
 });

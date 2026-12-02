@@ -148,7 +148,8 @@ sheet, so every touch list with that button names its view; HidePaneButton
 renders nothing there or elsewhere. Collapsing gives the right
 pane the width, and that pane's first top bar leads with **Show side pane**
 (`ViewShell.TopBar` adds it before its navigation, so hosted headers get it
-too). The choice is saved per view (`asidePreferenceKey`): a list's in its own
+too; a detail header that isn't a top bar places `ViewShell.ShowPaneButton`
+first, as CRM's record and settings headers do). The choice is saved per view (`asidePreferenceKey`): a list's in its own
 preference, an aside's in the shared navigation preference. A list stays while
 nothing is selected, and an aside while the shell's `mainEmpty` is true, since
 each then holds the only next step; Hide side pane is absent then. Narrow

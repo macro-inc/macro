@@ -69,6 +69,7 @@ vi.mock('@app/components/view-shell', () => ({
       <h1 data-view-shell-pane-title>{props.children}</h1>
     ),
     HidePaneButton: () => null,
+    ShowPaneButton: () => null,
   },
   ViewSidebar: {
     Title: (props: ParentProps) => <h1>{props.children}</h1>,

@@ -12,6 +12,25 @@ async function openFixture(page: Page, path: string) {
   });
 }
 
+/**
+ * CRM's destinations: the docked sidebar, or on a phone the sheet Show
+ * sidebar opens, since the phone row names the view and lists none.
+ */
+async function crmNavigation(current: Page, phone: boolean) {
+  if (!phone) return current.locator('aside[data-view-sidebar]');
+  await current.getByRole('button', { name: 'Show sidebar' }).click();
+  const sheet = current.getByRole('dialog', { name: 'Sidebar' });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+/** Closes the phone sheet so the page beneath takes taps again. */
+async function closeCrmNavigation(current: Page, phone: boolean) {
+  if (!phone) return;
+  await current.keyboard.press('Escape');
+  await expect(current.getByRole('dialog', { name: 'Sidebar' })).toBeHidden();
+}
+
 test('a failed first proof shows the existing retry state and recovers locally', async ({
   page,
 }, info) => {
@@ -34,13 +53,11 @@ test('a failed first proof shows the existing retry state and recovers locally',
   ).toBeVisible();
   await expect(page.getByRole('status', { name: 'Loading…' })).toHaveCount(0);
   await expect(page.getByText("You don't have access to CRM")).toHaveCount(0);
-  const navigation =
-    info.project.name === 'phone'
-      ? page.getByRole('navigation', { name: 'CRM views' })
-      : page.locator('aside[data-view-sidebar]');
+  const navigation = await crmNavigation(page, info.project.name === 'phone');
   await expect(
     navigation.getByRole('button', { name: 'People', exact: true })
   ).toBeVisible();
+  await closeCrmNavigation(page, info.project.name === 'phone');
   available = true;
   await page.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(page.getByText('Private record content')).toBeVisible();
@@ -91,10 +108,10 @@ test('revokes real workspace records, retains a shared pipeline, and restores ac
     });
 
   for (const current of [page, pipeline]) {
-    const navigation =
+    const navigation = await crmNavigation(
+      current,
       info.project.name === 'phone'
-        ? current.getByRole('navigation', { name: 'CRM views' })
-        : current.locator('aside[data-view-sidebar]');
+    );
     await expect(
       navigation.getByRole('button', { name: 'Companies', exact: true })
     ).toHaveCount(0);
@@ -184,10 +201,7 @@ test('a team-less proof preserves Customers navigation and the existing join-tea
   await openFixture(page, '/?no-team');
   await expect(page.getByText('Join a team to enable CRM')).toBeVisible();
   await expect(page.getByText("You don't have access to CRM")).toHaveCount(0);
-  const navigation =
-    info.project.name === 'phone'
-      ? page.getByRole('navigation', { name: 'CRM views' })
-      : page.locator('aside[data-view-sidebar]');
+  const navigation = await crmNavigation(page, info.project.name === 'phone');
   await expect(
     navigation.getByRole('button', { name: 'People', exact: true })
   ).toBeVisible();
@@ -216,16 +230,14 @@ test('a cold deep link waits for proof and an allowed view survives a transient 
   });
   await openFixture(page, '/');
   await expect(page.getByRole('status', { name: 'Loading…' })).toBeVisible();
-  const navigation =
-    info.project.name === 'phone'
-      ? page.getByRole('navigation', { name: 'CRM views' })
-      : page.locator('aside[data-view-sidebar]');
+  const navigation = await crmNavigation(page, info.project.name === 'phone');
   await expect(
     navigation.getByRole('button', { name: 'People', exact: true })
   ).toBeVisible();
   await expect(page.getByText("You don't have access to CRM")).toHaveCount(0);
   release();
   await expect(page.getByText('Private record content')).toBeVisible();
+  await closeCrmNavigation(page, info.project.name === 'phone');
   offline = true;
   await page.getByRole('button', { name: 'Check access', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText(
