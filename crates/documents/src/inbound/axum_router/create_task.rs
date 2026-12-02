@@ -17,6 +17,7 @@ use models_permissions::share_permission::access_level::{AccessLevel, EditAccess
 use uuid::Uuid;
 
 use super::DocumentRouterState;
+use crate::domain::content::DocumentContentState;
 use crate::domain::create::{MarkdownSubtype, NewDocumentMetadata, NewMarkdownTextDocument};
 use crate::domain::models::{CreateTaskRequest, CreateTaskResponse, DocumentError};
 use crate::domain::permission_token::encode_principal_permission_token;
@@ -195,11 +196,23 @@ pub enum TaskCreateOnce {
     Replayed,
 }
 
+/// How long a replay waits for the create it repeats to finish, and how often
+/// it looks.
+const REPLAY_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+const REPLAY_POLL: std::time::Duration = std::time::Duration::from_millis(200);
+
 /// Create a task under a client-chosen UUIDv7, at most once. Sending the same
 /// create again (a retry whose first answer was lost) finds the task the first
 /// one made and succeeds without making another, when that task belongs to the
 /// same owner; any other document under the id is a conflict.
-#[tracing::instrument(skip_all, fields(document_id = %id), err)]
+///
+/// A retry can arrive while the first create is still running: its row exists
+/// but its markdown is not ready, and it may yet fail and be removed. The
+/// retry waits for it, up to [`REPLAY_WAIT`]: success once its content is
+/// ready (the property writes after that never fail it), a conflict when it is
+/// gone, and an internal error, which leaves the id usable, when it is still
+/// running.
+#[tracing::instrument(skip_all, fields(document_id = %id, replay_polls = tracing::field::Empty), err)]
 pub async fn create_task_once<T, Svc, Auth>(
     state: &DocumentRouterState<T, Svc, Auth>,
     principal: &CreationPrincipal,
@@ -220,23 +233,39 @@ where
         Err(DocumentError::Conflict(conflict)) => conflict,
         Err(error) => return Err(error),
     };
-    let existing = match state
-        .service
-        .internal_get_basic_document(&id.to_string())
-        .await
-    {
-        Ok(existing) => existing,
-        // A session without a document: an earlier create that failed and
-        // was cleaned up. The id can't be reused.
-        Err(DocumentError::NotFound(_)) => return Err(DocumentError::Conflict(conflict)),
-        Err(error) => return Err(error),
+    let deadline = tokio::time::Instant::now() + REPLAY_WAIT;
+    let mut polls = 0u32;
+    let outcome = loop {
+        let existing = match state
+            .service
+            .internal_get_basic_document(&id.to_string())
+            .await
+        {
+            Ok(existing) => existing,
+            // A session without a document: an earlier create that failed and
+            // was cleaned up. The id can't be reused.
+            Err(DocumentError::NotFound(_)) => break Err(DocumentError::Conflict(conflict)),
+            Err(error) => break Err(error),
+        };
+        let replayable = existing.owner == principal.owner()
+            && existing.sub_type == Some(DocumentSubType::Task)
+            && existing.deleted_at.is_none();
+        if !replayable {
+            break Err(DocumentError::Conflict(conflict));
+        }
+        let content = state.service.get_document_content(&existing).await?;
+        if content.state != DocumentContentState::Pending {
+            tracing::info!("task create replayed");
+            break Ok(TaskCreateOnce::Replayed);
+        }
+        if tokio::time::Instant::now() >= deadline {
+            break Err(DocumentError::Internal(anyhow::anyhow!(
+                "an earlier create of this task is still running"
+            )));
+        }
+        polls += 1;
+        tokio::time::sleep(REPLAY_POLL).await;
     };
-    let replayed = existing.owner == principal.owner()
-        && existing.sub_type == Some(DocumentSubType::Task)
-        && existing.deleted_at.is_none();
-    if !replayed {
-        return Err(DocumentError::Conflict(conflict));
-    }
-    tracing::info!("task create replayed");
-    Ok(TaskCreateOnce::Replayed)
+    tracing::Span::current().record("replay_polls", polls);
+    outcome
 }

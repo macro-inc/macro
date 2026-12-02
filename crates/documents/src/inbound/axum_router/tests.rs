@@ -64,7 +64,7 @@ mod upload_file;
 mod word_document;
 use crate::{
     domain::{
-        content::DocumentContent,
+        content::{DocumentContent, DocumentContentLocation},
         create::DocumentCreator,
         events::InteractionReason,
         models::{
@@ -176,6 +176,12 @@ struct FakeDocumentService {
     document_missing: Mutex<bool>,
     /// Whether creating a document answers that its id is in use.
     create_conflict: Mutex<bool>,
+    /// How many content reads answer that the content is still pending
+    /// before one answers ready.
+    pending_content_reads: Mutex<u32>,
+    /// Whether the document is gone once its pending content reads run out,
+    /// as a create that failed and was cleaned up leaves it.
+    vanishes_while_pending: Mutex<bool>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -437,7 +443,15 @@ impl DocumentService for FakeDocumentService {
         &self,
         _document_context: &DocumentBasic,
     ) -> Result<DocumentContent, DocumentError> {
-        panic!("unexpected get_document_content call")
+        let mut pending = self.pending_content_reads.lock().unwrap();
+        if *pending == 0 {
+            return Ok(DocumentContent::ready(DocumentContentLocation::SyncService));
+        }
+        *pending -= 1;
+        if *pending == 0 && *self.vanishes_while_pending.lock().unwrap() {
+            *self.document_missing.lock().unwrap() = true;
+        }
+        Ok(DocumentContent::pending())
     }
 
     async fn get_short_id(
@@ -690,7 +704,7 @@ impl DocumentCreationService for FakeDocumentService {
     ) -> Result<(), DocumentError> {
         self.set_document_content(
             document_id,
-            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
+            DocumentContent::ready(DocumentContentLocation::SyncService),
         )
         .await
     }
