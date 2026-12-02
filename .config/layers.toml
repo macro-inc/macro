@@ -20,7 +20,7 @@ name = "types"
 paths = [
   "crates/types/**",
   # A pure generated wire-model library kept at its existing source path.
-  "services/sync-service/bebop-schema",
+  "services/sync_service/bebop-schema",
 ]
 overrides = ["services"]
 may_depend_on = ["types"]

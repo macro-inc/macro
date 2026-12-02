@@ -26,7 +26,7 @@ remembers a dismissal by that id.
 ## Scope
 
 - Owns: status storage, history, the staff check, and the broadcast payload.
-- Not here: delivery to sockets → `services/connection_gateway`; the banner
+- Not here: delivery to sockets → `services/connection_gateway_service`; the banner
   and dashboard → `apps/web/src/features/system-status/`.
 
 ## Boundaries

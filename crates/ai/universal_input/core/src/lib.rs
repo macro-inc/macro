@@ -16,6 +16,11 @@ use utoipa::ToSchema;
 #[cfg(test)]
 mod test;
 
+/// Span capture for this family's tests.
+#[cfg(any(test, feature = "test-utils"))]
+#[doc(hidden)]
+pub mod test_spans;
+
 mod fallback;
 pub use fallback::FallbackFieldExtractor;
 pub mod search;
@@ -226,6 +231,12 @@ pub enum InputError {
     /// A provider failed to return usable field suggestions.
     #[error("Could not extract fields; fill them in to continue")]
     Extraction,
+    /// The extraction provider did not answer within its time limit.
+    #[error("Could not extract fields; fill them in to continue")]
+    Timeout,
+    /// The extraction provider refused the request under its rate limit.
+    #[error("Could not extract fields; fill them in to continue")]
+    RateLimited,
     /// Shared AI admission policy rejected the request.
     #[error(transparent)]
     Admission(#[from] AiAdmissionError),
@@ -240,6 +251,8 @@ impl InputError {
             Self::InvalidProperties => "invalid_properties",
             Self::Unavailable => "unavailable",
             Self::Extraction => "invalid_extraction",
+            Self::Timeout => "timeout",
+            Self::RateLimited => "rate_limited",
             Self::Admission(_) => "admission",
         }
     }

@@ -3,7 +3,7 @@
 ## What it is
 
 Part of the Soup query feature (Home/Recent/Signal): the Kafka consumer that
-maps document/project/chat/email/channel/property/call/pull-request events to
+maps document/project/chat/email/channel/property/call/pull-request and agent session lifecycle events to
 `Patch::Updated`/`Patch::Deleted` and drives `soup_realtime_core`'s service.
 It depends on every source domain's event types, which is why it is its own
 crate: a mapping edit rebuilds only this crate and DSS.
@@ -72,9 +72,17 @@ crate: a mapping edit rebuilds only this crate and DSS.
   An agent DM's membership repair (`crates/comms/channels` `ensure_agent_dm`)
   raises nothing: no writer marks a direct agent DM row left except deleting
   its bot, after which the DM cannot be reopened.
-- Agent sessions have no source event here: their patches come from channel
-  references, linked pull requests, and the harness publishing through
-  `soup_realtime_outbound`'s `SoupWorkRegistrationSignal` for registered work.
+- Agent sessions enter and leave lists from `macro.agent_session_lifecycle`:
+  `agent_session.opened` (a fresh session, or a warm one claimed) updates the
+  session for its current accessors and names its owner and audience, since
+  the lookup can lag a session just created; `agent_session.deleted` deletes
+  it for its owner and audience only (`SoupRealtimePatch::only_for`), as its
+  grants are gone. Every other lifecycle event patches nothing: list-field
+  changes (turn state, rename, archive, pull request, branch, task) reach
+  every session's viewers from the harness, through `agent_session`'s
+  `SessionListRealtime` and `soup_realtime_outbound`'s `agent_sessions.rs`
+  `SoupWorkRegistrationSignal`. Channel references and linked pull requests
+  patch sessions too.
 - Every `macro.time_entries` event refreshes its task's document row, which
   carries the new Time logged property; the event itself is not a property
   event, so this is the only way a total reaches other viewers live.

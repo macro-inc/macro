@@ -383,7 +383,7 @@ fn github_events_have_a_stable_wire_shape() {
         condition: None,
     };
 
-    // The same examples are in services/lexical-service/test/agent-context.test.ts.
+    // The same examples are in services/lexical_service/test/agent-context.test.ts.
     assert_eq!(
         serde_json::to_value(&github).unwrap(),
         json!({

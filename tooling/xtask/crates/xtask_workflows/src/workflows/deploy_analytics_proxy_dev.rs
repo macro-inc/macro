@@ -1,4 +1,4 @@
-//! `Deploy analytics proxy dev` — deploys `services/analytics-proxy` to its
+//! `Deploy analytics proxy dev` — deploys `services/analytics_proxy_service` to its
 //! dev Cloudflare Worker on every push to main that touches it, after
 //! installing the worker's server-side ingestion credential from AWS Secrets
 //! Manager.
@@ -20,7 +20,7 @@ pub fn deploy_analytics_proxy_dev() -> Workflow {
             .push(
                 Push::default()
                     .add_branch("main")
-                    .add_path("services/analytics-proxy/**")
+                    .add_path("services/analytics_proxy_service/**")
                     .add_path(".github/workflows/deploy-analytics-proxy-dev.yml"),
             )
             .workflow_dispatch(WorkflowDispatch::default()))
@@ -34,7 +34,7 @@ fn deploy() -> Job {
         .runs_on(runners::Runner::Small.with_priority(runners::JobPriority::Dev))
         .defaults(
             Defaults::default()
-                .run(RunDefaults::default().working_directory("services/analytics-proxy")),
+                .run(RunDefaults::default().working_directory("services/analytics_proxy_service")),
         )
         .add_step(
             ActionsCheckout::new("")

@@ -1,5 +1,5 @@
 //! Resolve PR dependencies through the agent-session domain's existing link port, and carry
-//! work registration changes to a session's viewers.
+//! session list-field and work registration changes to a session's viewers.
 use std::sync::Arc;
 
 use agent_session::domain::model::AgentSessionId;

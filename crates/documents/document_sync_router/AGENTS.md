@@ -17,8 +17,8 @@ service, Redis subscriber, or Pulumi stack.
 ## Scope
 
 - Owns routing and cancellation, not document state or authorization.
-- `services/sync-service` validates each document-scoped token and owns CRDT state.
-- Browser envelopes are generated from `services/sync-service/bebop/schema.bop`.
+- `services/sync_service` validates each document-scoped token and owns CRDT state.
+- Browser envelopes are generated from `services/sync_service/bebop/schema.bop`.
 - Core owns the frame limit, envelope/router policy and the `DownstreamDialer`
   port; inbound owns socket sessions and dials through that port; the outbound
   `DoDialer` dials the Durable Object, and the document storage service passes

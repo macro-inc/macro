@@ -592,6 +592,7 @@ impl FoldedMessageRepo for FixedConversation {
     async fn next_turn_id(
         &self,
         _session: AgentSessionId,
+        _action: Option<agent_runtime_protocol_core::action::AgentActionId>,
     ) -> std::result::Result<agent_fold_core::model::TurnId, rootcause::Report> {
         Ok(agent_fold_core::model::TurnId(1))
     }

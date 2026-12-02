@@ -143,6 +143,28 @@ export const recordSpend =
     });
   };
 
+/**
+ * What the owner's day has left under its daily cap, in USD, never below
+ * 0: for a run that checks its worst case before it starts.
+ */
+export const dailyRoom =
+  ({
+    ledger,
+    caps,
+    clock,
+    timeZone,
+  }: {
+    readonly ledger: Pick<Ledger, 'spent'>;
+    readonly caps: Pick<Caps, 'perDayUsd'>;
+    readonly clock: Pick<Clock, 'now'>;
+    readonly timeZone: string;
+  }) =>
+  async (): Promise<number> =>
+    Math.max(
+      0,
+      caps.perDayUsd - (await ledger.spent(dayAt(clock.now(), timeZone)))
+    );
+
 /** How a refused wake's error starts: the first of the day, which is the one to tell the owner, and the rest. */
 const noticePrefix = 'budget: ';
 const repeatPrefix = 'budget (already told): ';

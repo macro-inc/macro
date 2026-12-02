@@ -59,7 +59,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`test_visibility`](test_visibility/AGENTS.md) | Belongs to shared infrastructure: `test_visible!`, which widens a core crate's `pub(crate)` item to `#[doc(hidden)] pub` only for its adapter crates' tests (`test-utils`). |
 | [`upstream_error`](upstream_error/AGENTS.md) | Shared classification for failures of third-party services (GitHub, FusionAuth, ...) so they reach clients as 502/503 with a message the user can act on, instead of a … |
 | [`user_events`](user_events/AGENTS.md) | Kafka event models for the `macro.users` topic: changes to a user's own profile that other people see, such as a new profile picture. |
-| [`worker_rs_otel`](worker_rs_otel/AGENTS.md) | Shared infrastructure for observability — OpenTelemetry tracing support for Cloudflare Workers built with `worker-rs` (used by `services/sync-service`). |
+| [`worker_rs_otel`](worker_rs_otel/AGENTS.md) | Shared infrastructure for observability — OpenTelemetry tracing support for Cloudflare Workers built with `worker-rs` (used by `services/sync_service`). |
 
 ## Recipes
 

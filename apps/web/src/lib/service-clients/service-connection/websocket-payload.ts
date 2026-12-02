@@ -1,6 +1,6 @@
 /**
  * Safely reads a websocket frame's `data`. The connection gateway always sends
- * it as a JSON string (see `services/connection_gateway/src/model/message.rs`),
+ * it as a JSON string (see `services/connection_gateway_service/src/model/message.rs`),
  * but already-parsed objects pass through unchanged so callers don't need to
  * care. Returns `undefined` — never throws — when the payload is malformed.
  */

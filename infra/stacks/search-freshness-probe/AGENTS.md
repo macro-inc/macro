@@ -2,7 +2,7 @@
 
 ## What it is
 
-ECS service for `services/search_freshness_probe`: one task that acts as the
+ECS service for `services/search_freshness_probe_service`: one task that acts as the
 probe user through the public gateway. Nothing calls it: no load balancer, no
 gateway route, no service URL, and a task role with no AWS permissions. Egress
 is 443 only.

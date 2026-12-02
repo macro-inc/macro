@@ -19,7 +19,7 @@ defining the sync wakeup dispatch port and an axum router shim, used by
 - Owns: the wakeup dispatch contract used by
   `services/document_storage_service`'s in-process sync integration.
 - Not here: the deployed Cloudflare Durable Object sync service itself →
-  `services/sync-service`; calling it over HTTP → `crates/clients/sync_service_client`.
+  `services/sync_service`; calling it over HTTP → `crates/clients/sync_service_client`.
 
 ## Boundaries
 

@@ -10,7 +10,7 @@ use crate::workflows::{runners, steps};
 
 /// Changes that must run the Worker typecheck and tests.
 pub const PATHS: &[RepoGlob<'static>] = &[
-    xtask_paths::repo_glob!("services/analytics-proxy/**"),
+    xtask_paths::repo_glob!("services/analytics_proxy_service/**"),
     xtask_paths::repo_glob!(".github/workflows/code_check_analytics_proxy.yml"),
 ];
 
@@ -27,7 +27,7 @@ pub fn code_check_analytics_proxy() -> Workflow {
                 .timeout_minutes(10u32)
                 .defaults(
                     Defaults::default().run(RunDefaults::default().working_directory(
-                        xtask_paths::repo_dir!("services/analytics-proxy").to_string(),
+                        xtask_paths::repo_dir!("services/analytics_proxy_service").to_string(),
                     )),
                 )
                 .add_step(steps::checkout(false, false))

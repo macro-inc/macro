@@ -665,46 +665,46 @@ members = [
   "services/agent_trigger_service",
   "services/authentication_service",
   "services/calendar_service",
-  "services/call_recording_preview_handler",
-  "services/connection_gateway",
+  "services/call_recording_preview_service",
+  "services/connection_gateway_service",
   "services/contacts_service",
   "services/convert_service",
-  "services/dataloss_prevention_handler",
-  "services/delete_chat_handler",
-  "services/deleted_item_poller",
+  "services/dataloss_prevention_service",
+  "services/delete_chat_service",
+  "services/deleted_item_poller_service",
   "services/document_storage_service",
-  "services/document_text_extractor",
-  "services/document_upload_finalizer_handler",
-  "services/docx_unzip_handler",
-  "services/email_focus_worker",
-  "services/email_refresh_handler",
-  "services/email_scheduled_handler",
+  "services/document_text_extractor_service",
+  "services/document_upload_finalizer_service",
+  "services/docx_unzip_service",
+  "services/email_focus_service",
+  "services/email_refresh_service",
+  "services/email_scheduled_service",
   "services/email_service",
-  "services/email_sfs_delete_handler",
-  "services/email_suppression_handler",
-  "services/firecracker_guest_agent",
-  "services/firecracker_host",
-  "services/image_optimizer",
+  "services/email_sfs_delete_service",
+  "services/email_suppression_service",
+  "services/firecracker_guest_agent_service",
+  "services/firecracker_host_service",
+  "services/image_optimizer_service",
   "services/image_proxy_service",
-  "services/mcp_auth_proxy",
-  "services/notification_retention_handler",
+  "services/mcp_auth_proxy_service",
+  "services/notification_retention_service",
   "services/notification_service",
-  "services/organization_retention_handler",
-  "services/organization_retention_trigger",
-  "services/search_freshness_probe",
+  "services/organization_retention_service",
+  "services/organization_retention_trigger_service",
+  "services/search_freshness_probe_service",
   "services/search_processing_service",
-  "services/search_upload_handler",
-  "services/sha_cleanup_worker",
-  "services/slack_import_worker",
+  "services/search_upload_service",
+  "services/sha_cleanup_service",
+  "services/slack_import_service",
   "services/static_file_service",
-  "services/sync-service",
-  "services/sync-service/bebop-schema",
+  "services/sync_service",
+  "services/sync_service/bebop-schema",
   "services/unfurl_service",
-  "services/upload_extractor_lambda_handler",
-  "services/upload_extractor_lambda_trigger",
-  "services/user_link_cleanup_handler",
+  "services/upload_extractor_service",
+  "services/upload_extractor_lambda_trigger_service",
+  "services/user_link_cleanup_service",
   "services/whatsapp_session_service",
-  "services/worker_trigger",
+  "services/worker_trigger_service",
   "tooling/ai_billing_cli",
   "tooling/native_app_server",
   "tooling/notification_sandbox",
@@ -1033,7 +1033,7 @@ wiremock = "0.6.5"
 zeroize = "1.8.2"
 zune-core = "0.5"
 zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
-# worker-build (see services/sync-service/wrangler.toml) refuses to build against
+# worker-build (see services/sync_service/wrangler.toml) refuses to build against
 # anything older than 0.2.123, so keep this floor above that.
 wasm-bindgen = "0.2.123"
 wasm-bindgen-futures = "0.4"
@@ -1274,7 +1274,7 @@ connect_api_url = { path = "crates/service_urls/connect_api_url" }
 connect_client = { path = "crates/clients/connect_client" }
 connection = { path = "crates/comms/connection", default-features = false }
 connection_core = { path = "crates/comms/connection/core", default-features = false }
-connection_gateway = { path = "services/connection_gateway" }
+connection_gateway = { path = "services/connection_gateway_service" }
 connection_gateway_client = { path = "crates/clients/connection_gateway_client" }
 connection_gateway_models = { path = "crates/types/connection_gateway_models" }
 connection_gateway_url = { path = "crates/service_urls/connection_gateway_url" }
@@ -1554,7 +1554,7 @@ macro_tower_layers = { path = "crates/platform/macro_tower_layers" }
 macro_user_id = { path = "crates/types/macro_user_id" }
 macro_uuid = { path = "crates/types/macro_uuid" }
 maybe_send = { path = "crates/types/maybe_send" }
-mcp_auth_proxy = { path = "services/mcp_auth_proxy" }
+mcp_auth_proxy = { path = "services/mcp_auth_proxy_service" }
 mcp_chatgpt_service_url = { path = "crates/service_urls/mcp_chatgpt_service_url" }
 mcp_public_url = { path = "crates/service_urls/mcp_public_url" }
 mcp_service_url = { path = "crates/service_urls/mcp_service_url" }
@@ -1730,7 +1730,7 @@ suggestions_core = { path = "crates/agents/suggestions/core", default-features =
 suggestions_db_utils = { path = "crates/agents/suggestions_db_utils" }
 suggestions_inbound = { path = "crates/agents/suggestions/inbound", default-features = false }
 suggestions_outbound = { path = "crates/agents/suggestions/outbound", default-features = false }
-sync_service_bebop_schema = { path = "services/sync-service/bebop-schema" }
+sync_service_bebop_schema = { path = "services/sync_service/bebop-schema" }
 sync_service_client = { path = "crates/clients/sync_service_client" }
 sync_service_url = { path = "crates/service_urls/sync_service_url" }
 system_properties = { path = "crates/databases/system_properties" }

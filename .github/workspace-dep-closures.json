@@ -4110,8 +4110,8 @@
       "crates/types/user_quota",
       "crates/workspace-hack",
       "services/agent_harness_service",
-      "services/connection_gateway",
-      "services/mcp_auth_proxy",
+      "services/connection_gateway_service",
+      "services/mcp_auth_proxy_service",
       "services/unfurl_service"
     ],
     "agent_harness_service_url": [
@@ -11930,7 +11930,7 @@
       "crates/platform/macro_env",
       "crates/platform/macro_env_var",
       "crates/workspace-hack",
-      "services/call_recording_preview_handler"
+      "services/call_recording_preview_service"
     ],
     "capsolver_emulator": [
       "crates/platform/macro_entrypoint",
@@ -14566,7 +14566,7 @@
       "crates/types/permissions_types",
       "crates/types/shared_types",
       "crates/workspace-hack",
-      "services/connection_gateway"
+      "services/connection_gateway_service"
     ],
     "connection_gateway_client": [
       "crates/clients/connection_gateway_client",
@@ -17863,7 +17863,7 @@
       "crates/platform/macro_env",
       "crates/platform/macro_env_var",
       "crates/workspace-hack",
-      "services/dataloss_prevention_handler"
+      "services/dataloss_prevention_service"
     ],
     "datastore_env_vars": [
       "crates/platform/datastore_env_vars",
@@ -17929,7 +17929,7 @@
       "crates/types/model_user",
       "crates/types/permissions_types",
       "crates/workspace-hack",
-      "services/delete_chat_handler"
+      "services/delete_chat_service"
     ],
     "deleted_item_poller": [
       "crates/accounts/last_online_tracker",
@@ -18143,7 +18143,7 @@
       "crates/types/trigger_context",
       "crates/types/user_quota",
       "crates/workspace-hack",
-      "services/deleted_item_poller"
+      "services/deleted_item_poller_service"
     ],
     "dictation": [
       "crates/ai/dictation",
@@ -18818,7 +18818,7 @@
       "crates/whatsapp/whatsapp_linked/outbound",
       "crates/workspace-hack",
       "services/document_storage_service",
-      "services/sync-service/bebop-schema"
+      "services/sync_service/bebop-schema"
     ],
     "document_storage_service_client": [
       "crates/clients/document_storage_service_client",
@@ -18904,24 +18904,24 @@
       "crates/documents/document_sync_router/inbound",
       "crates/documents/document_sync_router/outbound",
       "crates/workspace-hack",
-      "services/sync-service/bebop-schema"
+      "services/sync_service/bebop-schema"
     ],
     "document_sync_router_core": [
       "crates/documents/document_sync_router/core",
       "crates/workspace-hack",
-      "services/sync-service/bebop-schema"
+      "services/sync_service/bebop-schema"
     ],
     "document_sync_router_inbound": [
       "crates/documents/document_sync_router/core",
       "crates/documents/document_sync_router/inbound",
       "crates/workspace-hack",
-      "services/sync-service/bebop-schema"
+      "services/sync_service/bebop-schema"
     ],
     "document_sync_router_outbound": [
       "crates/documents/document_sync_router/core",
       "crates/documents/document_sync_router/outbound",
       "crates/workspace-hack",
-      "services/sync-service/bebop-schema"
+      "services/sync_service/bebop-schema"
     ],
     "document_text_extractor": [
       "crates/aws/macro_aws_config",
@@ -18947,7 +18947,7 @@
       "crates/types/s3_key",
       "crates/types/shared_types",
       "crates/workspace-hack",
-      "services/document_text_extractor"
+      "services/document_text_extractor_service"
     ],
     "document_upload_finalizer_handler": [
       "crates/accounts/last_online_tracker",
@@ -19148,7 +19148,7 @@
       "crates/types/trigger_context",
       "crates/types/user_quota",
       "crates/workspace-hack",
-      "services/document_upload_finalizer_handler"
+      "services/document_upload_finalizer_service"
     ],
     "documents": [
       "crates/accounts/last_online_tracker",
@@ -19824,7 +19824,7 @@
       "crates/types/team_types",
       "crates/types/user_quota",
       "crates/workspace-hack",
-      "services/docx_unzip_handler"
+      "services/docx_unzip_service"
     ],
     "dynamic_ui": [
       "crates/agents/dynamic_ui"
@@ -20746,7 +20746,7 @@
       "crates/types/thread_id",
       "crates/types/trigger_context",
       "crates/workspace-hack",
-      "services/email_focus_worker"
+      "services/email_focus_service"
     ],
     "email_formatting": [
       "crates/accounts/last_online_tracker",
@@ -21135,7 +21135,7 @@
       "crates/types/s3_key",
       "crates/types/shared_types",
       "crates/workspace-hack",
-      "services/email_refresh_handler"
+      "services/email_refresh_service"
     ],
     "email_scheduled_handler": [
       "crates/accounts/last_online_tracker",
@@ -21334,7 +21334,7 @@
       "crates/types/thread_id",
       "crates/types/trigger_context",
       "crates/workspace-hack",
-      "services/email_scheduled_handler"
+      "services/email_scheduled_service"
     ],
     "email_service": [
       "crates/accounts/last_online_tracker",
@@ -21846,7 +21846,7 @@
       "crates/types/s3_key",
       "crates/types/shared_types",
       "crates/workspace-hack",
-      "services/email_sfs_delete_handler"
+      "services/email_sfs_delete_service"
     ],
     "email_suppression_handler": [
       "crates/databases/system_properties",
@@ -21903,7 +21903,7 @@
       "crates/types/team_types",
       "crates/types/user_quota",
       "crates/workspace-hack",
-      "services/email_suppression_handler"
+      "services/email_suppression_service"
     ],
     "email_thread_id": [
       "crates/types/email_thread_id",
@@ -22539,7 +22539,7 @@
       "crates/types/computer_types",
       "crates/types/pairing_id",
       "crates/workspace-hack",
-      "services/firecracker_guest_agent"
+      "services/firecracker_guest_agent_service"
     ],
     "firecracker_host": [
       "crates/clients/firecracker_host_api",
@@ -22552,7 +22552,7 @@
       "crates/types/computer_types",
       "crates/types/pairing_id",
       "crates/workspace-hack",
-      "services/firecracker_host"
+      "services/firecracker_host_service"
     ],
     "firecracker_host_api": [
       "crates/clients/firecracker_host_api",
@@ -28793,7 +28793,7 @@
       "crates/platform/macro_env",
       "crates/platform/macro_env_var",
       "crates/workspace-hack",
-      "services/image_optimizer"
+      "services/image_optimizer_service"
     ],
     "image_proxy_service": [
       "crates/aws/macro_aws_config",
@@ -31146,7 +31146,7 @@
       "crates/types/permissions_types",
       "crates/types/shared_types",
       "crates/workspace-hack",
-      "services/mcp_auth_proxy"
+      "services/mcp_auth_proxy_service"
     ],
     "mcp_chatgpt_service_url": [
       "crates/platform/macro_env",
@@ -32390,7 +32390,7 @@
       "crates/types/notification_state",
       "crates/types/pagination_types",
       "crates/workspace-hack",
-      "services/notification_retention_handler"
+      "services/notification_retention_service"
     ],
     "notification_sandbox": [
       "crates/accounts/last_online_tracker",
@@ -32834,7 +32834,7 @@
       "crates/types/s3_key",
       "crates/types/shared_types",
       "crates/workspace-hack",
-      "services/organization_retention_handler"
+      "services/organization_retention_service"
     ],
     "organization_retention_trigger": [
       "crates/aws/macro_aws_config",
@@ -32864,7 +32864,7 @@
       "crates/types/s3_key",
       "crates/types/shared_types",
       "crates/workspace-hack",
-      "services/organization_retention_trigger"
+      "services/organization_retention_trigger_service"
     ],
     "outlook_emulator": [
       "crates/platform/macro_entrypoint",
@@ -36408,7 +36408,7 @@
       "crates/types/subsequence_match",
       "crates/types/thread_id",
       "crates/workspace-hack",
-      "services/search_freshness_probe"
+      "services/search_freshness_probe_service"
     ],
     "search_processing_service": [
       "crates/accounts/last_online_tracker",
@@ -37452,7 +37452,7 @@
       "crates/types/s3_key",
       "crates/types/shared_types",
       "crates/workspace-hack",
-      "services/search_upload_handler"
+      "services/search_upload_service"
     ],
     "secretsmanager_client": [
       "crates/aws/secretsmanager_client",
@@ -37731,7 +37731,7 @@
       "crates/types/permissions_types",
       "crates/types/shared_types",
       "crates/workspace-hack",
-      "services/sha_cleanup_worker"
+      "services/sha_cleanup_service"
     ],
     "share_permission_db_utils": [
       "crates/entities/entity_access_db_utils",
@@ -38786,7 +38786,7 @@
       "crates/types/thread_id",
       "crates/types/trigger_context",
       "crates/workspace-hack",
-      "services/slack_import_worker"
+      "services/slack_import_service"
     ],
     "slack_integration": [
       "crates/accounts/last_online_tracker",
@@ -43180,11 +43180,11 @@
     "sync_service": [
       "crates/platform/worker_rs_otel",
       "crates/types/macro_sync_service_jwt",
-      "services/sync-service",
-      "services/sync-service/bebop-schema"
+      "services/sync_service",
+      "services/sync_service/bebop-schema"
     ],
     "sync_service_bebop_schema": [
-      "services/sync-service/bebop-schema"
+      "services/sync_service/bebop-schema"
     ],
     "sync_service_client": [
       "crates/clients/sync_service_client",
@@ -45065,7 +45065,7 @@
       "crates/types/s3_key",
       "crates/types/shared_types",
       "crates/workspace-hack",
-      "services/upload_extractor_lambda_handler"
+      "services/upload_extractor_service"
     ],
     "upload_extractor_lambda_trigger": [
       "crates/aws/dynamodb_client",
@@ -45096,7 +45096,7 @@
       "crates/types/s3_key",
       "crates/types/shared_types",
       "crates/workspace-hack",
-      "services/upload_extractor_lambda_trigger"
+      "services/upload_extractor_lambda_trigger_service"
     ],
     "upstream_error": [
       "crates/platform/upstream_error",
@@ -45278,7 +45278,7 @@
       "crates/types/team_types",
       "crates/types/user_quota",
       "crates/workspace-hack",
-      "services/user_link_cleanup_handler"
+      "services/user_link_cleanup_service"
     ],
     "user_quota": [
       "crates/types/user_quota",
@@ -46603,7 +46603,7 @@
       "crates/platform/macro_env",
       "crates/platform/macro_env_var",
       "crates/workspace-hack",
-      "services/worker_trigger"
+      "services/worker_trigger_service"
     ],
     "workspace-hack": [
       "crates/workspace-hack"

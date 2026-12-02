@@ -11,6 +11,7 @@ pub const RECIPE_VERSION: &str = env!("UNIVERSAL_INPUT_RECIPE_VERSION");
 pub enum ExtractionFailure {
     Timeout,
     Transport,
+    RateLimited,
     HttpStatus,
     InvalidEnvelope,
     ProviderRejected,
@@ -28,6 +29,7 @@ impl ExtractionFailure {
         match self {
             Self::Timeout => "timeout",
             Self::Transport => "transport",
+            Self::RateLimited => "rate_limited",
             Self::HttpStatus => "http_status",
             Self::InvalidEnvelope => "invalid_envelope",
             Self::ProviderRejected => "provider_rejected",
@@ -42,8 +44,23 @@ impl ExtractionFailure {
     }
 }
 
-/// Records `reason` on the current span and returns the extraction error.
+/// Records why the provider failed and keeps the kind the failover reports:
+/// no answer in time, a rate limit, an unreachable provider, or an answer that
+/// could not be used.
 pub fn extraction_failure(reason: ExtractionFailure) -> InputError {
     tracing::Span::current().record("input.failure", reason.label());
-    InputError::Extraction
+    match reason {
+        ExtractionFailure::Timeout => InputError::Timeout,
+        ExtractionFailure::RateLimited => InputError::RateLimited,
+        ExtractionFailure::Transport | ExtractionFailure::HttpStatus => InputError::Unavailable,
+        ExtractionFailure::InvalidEnvelope
+        | ExtractionFailure::ProviderRejected
+        | ExtractionFailure::Truncated
+        | ExtractionFailure::MissingField
+        | ExtractionFailure::InvalidField
+        | ExtractionFailure::Uncertain
+        | ExtractionFailure::Ungrounded
+        | ExtractionFailure::IncompleteBody
+        | ExtractionFailure::OverlappingFields => InputError::Extraction,
+    }
 }

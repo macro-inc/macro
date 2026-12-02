@@ -744,9 +744,9 @@ fn pure_service_schema_role_does_not_admit_service_dependencies_into_core() {
     let crates = vec![
         krate(
             "sync_service_bebop_schema",
-            "services/sync-service/bebop-schema",
+            "services/sync_service/bebop-schema",
         ),
-        krate("sync_service", "services/sync-service"),
+        krate("sync_service", "services/sync_service"),
         krate("unrelated_service", "services/unrelated_service"),
         krate(
             "document_sync_router",

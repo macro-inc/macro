@@ -105,3 +105,43 @@ async fn a_typed_prompt_records_its_tab_on_the_turn() {
         assert_eq!(prompter.client, client);
     }
 }
+
+/// Following is recorded before the turn it opens publishes any session update, so a hidden
+/// session a person prompts directly reaches their lists with that turn's first update: every
+/// update the turn publishes re-reads the session as followed by them.
+#[tokio::test]
+async fn a_direct_prompt_follows_the_session_before_its_turn_publishes_an_update() {
+    let ((service, _repo, containers, _announcer, _runtimes), mut turns) =
+        harness_with_signals(PromptContextMock::default(), PromptComposerMock::default());
+    let id = AgentSessionId::new();
+    let container = live_session(&service, &containers, id).await;
+    let agent = container.agent();
+    turns.settled(id).await;
+    let before = turns.published.followers_at_updates(id).len();
+
+    let prompted = service.control_event(
+        id,
+        ControlEvent {
+            action: AgentAction::prompt("typed into the session"),
+            action_id: None,
+            actor: Some(other_person()),
+            context: None,
+            client: None,
+            prompter: agent_session::domain::model::PrompterKind::User,
+        },
+    );
+    let (result, ()) = tokio::join!(prompted, agent.completes_prompt());
+    result.expect("a direct prompt should deliver");
+    turns.settled(id).await;
+
+    let during_turn = turns.published.followers_at_updates(id).split_off(before);
+    assert!(
+        !during_turn.is_empty(),
+        "the turn publishes session updates"
+    );
+    assert_eq!(
+        during_turn,
+        vec![vec![other_person()]; during_turn.len()],
+        "every update of the turn sees its prompter following"
+    );
+}

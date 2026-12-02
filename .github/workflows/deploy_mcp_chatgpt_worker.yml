@@ -48,14 +48,14 @@ jobs:
           DEPLOY_ENVIRONMENT: ${{ inputs.environment || 'dev' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        working-directory: services/mcp-chatgpt-worker
+        working-directory: services/mcp_chatgpt_service
       - name: Deploy with wrangler
         run: bunx wrangler deploy --env "$DEPLOY_ENVIRONMENT"
         env:
           DEPLOY_ENVIRONMENT: ${{ inputs.environment || 'dev' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        working-directory: services/mcp-chatgpt-worker
+        working-directory: services/mcp_chatgpt_service
 concurrency:
   group: deploy-mcp-chatgpt-worker-${{ inputs.environment || 'dev' }}
   cancel-in-progress: false

@@ -40,7 +40,7 @@ soft delete/restore/purge, and bulk upload into a project tree.
 - Depends on: `entity_access_core`, `entity_access_management_core` (ports), `entity_mutation`,
   `macro_event_broker`, `model_owner`, `permissions_types`.
 - Used by: `agent_tools` (project tools), `soup_realtime_inbound`,
-  `services/deleted_item_poller`, `services/search_processing_service`.
+  `services/deleted_item_poller_service`, `services/search_processing_service`.
 
 ## Recipes
 

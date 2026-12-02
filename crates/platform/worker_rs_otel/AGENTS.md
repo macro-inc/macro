@@ -3,7 +3,7 @@
 ## What it is
 
 Shared infrastructure for observability — OpenTelemetry tracing support for
-Cloudflare Workers built with `worker-rs` (used by `services/sync-service`).
+Cloudflare Workers built with `worker-rs` (used by `services/sync_service`).
 Hand-rolled OTLP transport/buffer/flush because wasm Workers can't use the
 regular `opentelemetry-otlp` exporter.
 
@@ -29,7 +29,7 @@ regular `opentelemetry-otlp` exporter.
 
 - Depends on: `opentelemetry`, `opentelemetry-proto`, `opentelemetry_sdk`,
   `worker` (Cloudflare Workers runtime), `getrandom` (`wasm_js` feature).
-- Used by: `services/sync-service`.
+- Used by: `services/sync_service`.
 
 ## Checks
 

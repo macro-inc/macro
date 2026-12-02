@@ -5,6 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+agent_session = { workspace = true }
 call = { workspace = true }
 channels = { workspace = true, default-features = true }
 ai_chat = { workspace = true }

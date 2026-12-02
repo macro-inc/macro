@@ -113,7 +113,12 @@ async fn attempt<T>(
                 span.record("input.provider_path", "primary");
                 return Ok(value);
             }
-            Err(error @ (InputError::Extraction | InputError::Unavailable)) => {
+            Err(
+                error @ (InputError::Extraction
+                | InputError::Unavailable
+                | InputError::Timeout
+                | InputError::RateLimited),
+            ) => {
                 span.record("input.fallback_used", true);
                 span.record("input.fallback_reason", error.telemetry_kind());
                 span.record("input.provider_path", "fallback");

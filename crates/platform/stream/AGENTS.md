@@ -27,7 +27,7 @@ merges an entity's streams for each subscriber.
   stream-writing extension. `stream_outbound` owns Redis and SQLx, including
   mapping provider errors to the unchanged domain storage-error text.
 - The facade preserves `domain`/`outbound` paths and the `redis-test` feature.
-- Used by: `services/agent_harness_service`, `services/connection_gateway`.
+- Used by: `services/agent_harness_service`, `services/connection_gateway_service`.
 
 ## Checks
 

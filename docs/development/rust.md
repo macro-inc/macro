@@ -92,7 +92,7 @@ change the feature set of a shared dependency and rebuild everything above it
 whenever you switch between services.
 
 For deployable Lambda artifacts, use `just build_lambdas` or the relevant
-service's build recipe, e.g. `just services/document_text_extractor/build`.
+service's build recipe, e.g. `just services/document_text_extractor_service/build`.
 Use `just --show <recipe>` to check prerequisites; do not assume all Lambdas
 have the same build requirements.
 
@@ -148,7 +148,7 @@ facades (`rate_limit`, `stream`, `macro_authorization`, `macro_event_broker`)
 and the user-profile event-model crate `user_events` have explicit domain
 roles. Other platform crates keep their existing restricted dependencies.
 The pure `sync_service_bebop_schema` wire-model library is explicitly `types`
-at its existing `services/sync-service/bebop-schema` path; that role overrides
+at its existing `services/sync_service/bebop-schema` path; that role overrides
 `services` only for this leaf. Other services keep their existing restrictions. `cargo x deps` (and CI's
 `cargo x deps --check`) prints the report after regenerating the dependency
 artifacts, and fails on anything it lists below; allowed (baselined) edges

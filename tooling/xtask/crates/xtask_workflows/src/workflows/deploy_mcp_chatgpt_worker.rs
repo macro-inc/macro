@@ -1,5 +1,5 @@
 //! `Deploy MCP ChatGPT Worker` — deploys the `mcp-chatgpt-worker` Cloudflare
-//! Worker (`services/mcp-chatgpt-worker`) via wrangler. Generated into
+//! Worker (`services/mcp_chatgpt_service`) via wrangler. Generated into
 //! `deploy_mcp_chatgpt_worker.yml`.
 //!
 //! Deploys the way [`crate::workflows::deploy_sync_service`] does: call/dispatch
@@ -97,7 +97,7 @@ fn install_deps() -> Step<Run> {
 fn check_secrets() -> Step<Run> {
     Step::new("Check required secrets")
         .run("node scripts/check-deploy-secrets.mjs \"$DEPLOY_ENVIRONMENT\"")
-        .working_directory(xtask_paths::repo_dir!("services/mcp-chatgpt-worker"))
+        .working_directory(xtask_paths::repo_dir!("services/mcp_chatgpt_service"))
         .add_env(("DEPLOY_ENVIRONMENT", environment()))
         .add_env(("CLOUDFLARE_API_TOKEN", vars::CLOUDFLARE_API_TOKEN))
         .add_env(("CLOUDFLARE_ACCOUNT_ID", vars::CLOUDFLARE_ACCOUNT_ID))
@@ -108,7 +108,7 @@ fn deploy_step() -> Step<Run> {
     // wrangler's build command generates the SDK tool catalog first.
     Step::new("Deploy with wrangler")
         .run("bunx wrangler deploy --env \"$DEPLOY_ENVIRONMENT\"")
-        .working_directory(xtask_paths::repo_dir!("services/mcp-chatgpt-worker"))
+        .working_directory(xtask_paths::repo_dir!("services/mcp_chatgpt_service"))
         .add_env(("DEPLOY_ENVIRONMENT", environment()))
         .add_env(("CLOUDFLARE_API_TOKEN", vars::CLOUDFLARE_API_TOKEN))
         .add_env(("CLOUDFLARE_ACCOUNT_ID", vars::CLOUDFLARE_ACCOUNT_ID))

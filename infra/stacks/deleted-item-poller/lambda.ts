@@ -9,7 +9,7 @@ import {
 
 const LAMBDA_BASE_NAME = 'deleted_item_poller';
 const REPO_ROOT = '../../..';
-const HANDLER_BASE = `${REPO_ROOT}/services/${LAMBDA_BASE_NAME}`;
+const HANDLER_BASE = `${REPO_ROOT}/services/deleted_item_poller_service`;
 const ZIP_LOCATION = `${REPO_ROOT}/target/lambda/${LAMBDA_BASE_NAME}/bootstrap.zip`;
 
 export type EnvVars = {
