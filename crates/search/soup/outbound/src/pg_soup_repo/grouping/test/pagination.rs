@@ -32,7 +32,7 @@ pub(super) fn continuation(
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"

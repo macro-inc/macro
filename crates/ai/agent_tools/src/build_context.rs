@@ -169,7 +169,7 @@ pub fn build_cognition_tool_context() -> anyhow::Result<crate::ToolCognitionTool
 /// save is refused.
 ///
 /// Service URLs are resolved through the per-URL crates in
-/// `crates/platform/service_urls`, and queue names through the `macro_queues`
+/// `crates/service_urls`, and queue names through the `macro_queues`
 /// crate (both using optional `OVERRIDE_*` env vars before environment
 /// defaults).
 ///

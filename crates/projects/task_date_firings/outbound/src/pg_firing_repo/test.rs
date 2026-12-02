@@ -14,8 +14,9 @@ use task_date_firings_core::ports::FiringRepo;
 use task_date_firings_core::sweep::FiringSweep;
 use task_date_firings_core::test_support::{MemoryTasks, OwnersZone, RecordingHandler};
 
-const MIGRATION: &str =
-    include_str!("../../../../../macro_db_client/migrations/20261201034809_task_date_firings.sql");
+const MIGRATION: &str = include_str!(
+    "../../../../../macro_db/macro_db_client/migrations/20261201034809_task_date_firings.sql"
+);
 
 const TASK: Uuid = Uuid::from_u128(0x7a5c);
 

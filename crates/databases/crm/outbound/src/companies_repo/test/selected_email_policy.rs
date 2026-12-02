@@ -530,7 +530,7 @@ async fn eligibility_upgrade_refuses_preexisting_selected_mode(pool: PgPool) -> 
         .execute(&pool)
         .await?;
         let mut tx = pool.begin().await?;
-        let error = sqlx::raw_sql(include_str!("../../../../../../macro_db_client/migrations/20261116223559_crm_selected_email_eligibility.sql"))
+        let error = sqlx::raw_sql(include_str!("../../../../../../macro_db/macro_db_client/migrations/20261116223559_crm_selected_email_eligibility.sql"))
             .execute(&mut *tx).await.expect_err("old inline readers cannot coexist with selected rows during this rollout");
         assert!(
             error

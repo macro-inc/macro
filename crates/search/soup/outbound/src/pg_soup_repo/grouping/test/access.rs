@@ -72,7 +72,7 @@ async fn assert_membership(pool: &Pool<Postgres>) -> anyhow::Result<()> {
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -85,7 +85,7 @@ async fn inherited_and_direct_grants_without_owner_fallback(
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     fixtures(path = ".", scripts("access")),
@@ -164,7 +164,7 @@ pub(super) async fn seed_calendar_access(pool: &Pool<Postgres>) -> anyhow::Resul
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     fixtures(path = ".", scripts("access")),

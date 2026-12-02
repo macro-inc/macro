@@ -153,7 +153,7 @@
           export XDG_CACHE_HOME="$TMPDIR/xdg-cache"
         '';
         buildPhaseCargoCommand = ''
-          wasm-pack build crates/client/cache-wasm \
+          wasm-pack build crates/clients/cache-wasm \
             --target web \
             --release \
             --mode no-install \
@@ -349,7 +349,7 @@
       # The sidecar of the Intel Mac app.
       macrodX86_64Darwin = workspaceBinary {
         pname = "macrod";
-        package = "coding_agent_worker";
+        package = "macrod";
         target = "x86_64-apple-darwin";
         crane = craneLibX86_64Darwin;
       };
@@ -511,9 +511,9 @@
         extraFileset = lib.fileset.unions [
           ../static_assets/schema.graphql
           # cache-turso embeds its SQL with `include_str!`.
-          (lib.fileset.fileFilter (file: file.hasExt "sql") ../crates/client/cache-turso/src)
+          (lib.fileset.fileFilter (file: file.hasExt "sql") ../crates/clients/cache-turso/src)
           # cache-core embeds its unrecorded-schema marker with `include_bytes!`.
-          ../crates/client/cache-core/src/schema_change/unrecorded.schema
+          ../crates/clients/cache-core/src/schema_change/unrecorded.schema
           ../apps/web/tauri/src-tauri/tauri.macos.conf.json
         ];
         inherit frontend;

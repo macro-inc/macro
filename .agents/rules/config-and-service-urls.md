@@ -33,7 +33,7 @@ startup loudly.
 ## Service URLs
 
 - Stable service URLs and public OAuth/callback/app origins are typed, one
-  crate per URL, in `crates/platform/service_urls/` (`service_url!` with
+  crate per URL, in `crates/service_urls/` (`service_url!` with
   `local`/`dev`/`prod`), chosen by `ENVIRONMENT`. Depend on the URL's own crate
   (`app_service_url`), not the `macro_service_urls` re-export, and call
   `XServiceUrl::new()`. Never declare a `FOO_SERVICE_URL` env var or match on

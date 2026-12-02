@@ -1,7 +1,7 @@
 use super::*;
 use crate::process::test_support::fake_opensearch;
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn a_message_of_a_chat_that_is_gone_removes_the_chat_from_search(pool: sqlx::PgPool) {
     let (opensearch, requests) = fake_opensearch().await;
 
@@ -25,9 +25,9 @@ async fn a_message_of_a_chat_that_is_gone_removes_the_chat_from_search(pool: sql
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(
-        path = "../../../../../crates/macro_db_client/fixtures",
+        path = "../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("chat_message_info")
     )
 )]
@@ -50,9 +50,9 @@ async fn a_message_that_is_gone_from_a_live_chat_removes_only_that_message(pool:
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(
-        path = "../../../../../crates/macro_db_client/fixtures",
+        path = "../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("chat_message_info")
     )
 )]
@@ -77,7 +77,7 @@ async fn a_message_that_is_gone_from_a_trashed_chat_removes_only_that_message(po
     );
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn a_database_error_is_not_read_as_a_chat_that_is_gone(pool: sqlx::PgPool) {
     let (opensearch, requests) = fake_opensearch().await;
     pool.close().await;

@@ -762,13 +762,13 @@ async fn the_state_backfill_derives_what_readers_derived(pool: PgPool) {
     }
 
     sqlx::raw_sql(include_str!(
-        "../../../../../macro_db_client/migrations/20261113042517_backfill_routine_suggestion_state.sql"
+        "../../../../../macro_db/macro_db_client/migrations/20261113042517_backfill_routine_suggestion_state.sql"
     ))
     .execute(&pool)
     .await
     .unwrap();
     sqlx::raw_sql(include_str!(
-        "../../../../../macro_db_client/migrations/20261113042518_routine_suggestion_open_catalog_key_concurrently.sql"
+        "../../../../../macro_db/macro_db_client/migrations/20261113042518_routine_suggestion_open_catalog_key_concurrently.sql"
     ))
     .execute(&pool)
     .await

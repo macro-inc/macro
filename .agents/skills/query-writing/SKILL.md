@@ -1,6 +1,6 @@
 ---
 name: query-writing
-description: Use when you are about to write or change SQL that runs in a service, before the first line and again before you commit it. Applies to any new or changed sqlx `query!`, `query_as!`, or `query_scalar!`, QueryBuilder or other assembled SQL, a Soup or GraphQL filter that becomes SQL, a SQL function, view, or trigger, and code that calls an existing query in a loop, from a new page or job, or with a wider scope (a team instead of a user, a list instead of one id). Covers how to write the query so it stays bounded and index-backed, and the required EXPLAIN (ANALYZE, BUFFERS) on a production-size local database before the commit. Reviewing a finished diff is query-review; macro and cache checks are sqlx-query-validator; SQL in the on-device cache engine (crates/client/cache-turso) is cache-query-review.
+description: Use when you are about to write or change SQL that runs in a service, before the first line and again before you commit it. Applies to any new or changed sqlx `query!`, `query_as!`, or `query_scalar!`, QueryBuilder or other assembled SQL, a Soup or GraphQL filter that becomes SQL, a SQL function, view, or trigger, and code that calls an existing query in a loop, from a new page or job, or with a wider scope (a team instead of a user, a list instead of one id). Covers how to write the query so it stays bounded and index-backed, and the required EXPLAIN (ANALYZE, BUFFERS) on a production-size local database before the commit. Reviewing a finished diff is query-review; macro and cache checks are sqlx-query-validator; SQL in the on-device cache engine (crates/clients/cache-turso) is cache-query-review.
 ---
 
 # Query writing
@@ -178,7 +178,7 @@ after checking that no existing index already leads with those columns
 - Create it in its own migration, generated with the
   [`sqlx-migration`](../sqlx-migration/SKILL.md) skill: a single
   `CREATE INDEX CONCURRENTLY` in a `-- no-transaction` file, like
-  `crates/macro_db_client/migrations/20261006151520_email_threads_non_spam_link_sort.sql`.
+  `crates/macro_db/macro_db_client/migrations/20261006151520_email_threads_non_spam_link_sort.sql`.
 - Match the query: equality columns first, then the sort columns in the
   query's direction; make it partial when the query always filters on a
   constant.

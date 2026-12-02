@@ -7,14 +7,14 @@ use super::*;
 async fn run_backfill(pool: &PgPool) {
     let mut transaction = pool.begin().await.unwrap();
     sqlx::raw_sql(include_str!(
-        "../../../../macro_db_client/migrations/20261113162435_crm_pipeline_commercial_fields_backfill.sql"
+        "../../../../macro_db/macro_db_client/migrations/20261113162435_crm_pipeline_commercial_fields_backfill.sql"
     ))
     .execute(&mut *transaction)
     .await
     .unwrap();
     transaction.commit().await.unwrap();
     sqlx::raw_sql(include_str!(
-        "../../../../macro_db_client/migrations/20261113174353_crm_pipeline_commercial_fields_seed_rows.sql"
+        "../../../../macro_db/macro_db_client/migrations/20261113174353_crm_pipeline_commercial_fields_seed_rows.sql"
     ))
     .execute(pool)
     .await
@@ -305,7 +305,7 @@ async fn board_moves_cannot_clear_system_fields_even_after_regrouping(pool: PgPo
 
 async fn run_declined_migration(pool: &PgPool) {
     sqlx::raw_sql(include_str!(
-        "../../../../macro_db_client/migrations/20261120183025_crm_pipeline_outcome_declined.sql"
+        "../../../../macro_db/macro_db_client/migrations/20261120183025_crm_pipeline_outcome_declined.sql"
     ))
     .execute(pool)
     .await

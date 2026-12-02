@@ -27,7 +27,7 @@ any SQLx command:
 nix develop --command bash -c '
   export DATABASE_URL="${PWCONC_DATABASE_URL:?set the verified disposable database URL}"
   sqlx database create
-  sqlx migrate run --source crates/macro_db_client/migrations
+  sqlx migrate run --source crates/macro_db/macro_db_client/migrations
 '
 ```
 

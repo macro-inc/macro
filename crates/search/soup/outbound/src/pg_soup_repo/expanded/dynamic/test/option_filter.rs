@@ -158,7 +158,7 @@ fn set(ids: &[Uuid]) -> BTreeSet<Uuid> {
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -203,7 +203,7 @@ async fn ored_options_match_like_one_exists_per_option(pool: PgPool) -> anyhow::
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -255,7 +255,7 @@ fn property_probes(node: &Value, in_subplan: bool, probes: &mut Vec<bool>) {
 /// row in the table; fenced, it stays a probe of each candidate's row.
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"

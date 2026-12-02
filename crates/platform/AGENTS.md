@@ -2,7 +2,7 @@
 
 ## What it is
 
-Service plumbing every backend binary shares: configuration and env vars (`macro_config`, `macro_env_var`), service URLs and queue names, startup and tracing (`macro_entrypoint`, `genai_telemetry`), HTTP middleware and auth extraction, Kafka events and user events, rate limiting, single-flight coalescing and feature flags. No product logic lives here.
+Service plumbing every backend binary shares: configuration and env vars (`macro_config`, `macro_env_var`), queue names, startup and tracing (`macro_entrypoint`, `genai_telemetry`), HTTP middleware and auth extraction, Kafka events and user events, rate limiting, single-flight coalescing and feature flags. No product logic lives here.
 
 Layer: `platform` in [`.config/layers.toml`](../../.config/layers.toml), which
 lists what this group may depend on. `cargo x deps` reports edges that break it.
@@ -43,7 +43,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | `macro_event_topics` |  |
 | [`macro_middleware`](macro_middleware/AGENTS.md) | Belongs to shared infrastructure: a small grab bag of Axum middleware shared by several services, each piece gated behind its own Cargo feature. |
 | `macro_queues` |  |
-| [`macro_service_urls`](macro_service_urls/AGENTS.md) | Shared infrastructure: re-exports every typed Macro service URL from its own crate in `crates/platform/service_urls/` and keeps the `ServiceUrls` collection. |
 | `macro_tower_layers` |  |
 | [`pinned_tls`](pinned_tls/AGENTS.md) | Macro computers on Firecracker: mTLS between the control plane and each host agent, both with self-signed certificates. |
 | [`rate_limit`](rate_limit/AGENTS.md) | Part of shared infrastructure. |

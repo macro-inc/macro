@@ -23,7 +23,7 @@ fn request() -> DeleteUnthreadedAnchorRequest {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../macro_db/macro_db_client/fixtures",
         scripts("message_annotations")
     )
 )]
@@ -45,7 +45,7 @@ async fn another_user_cannot_delete_annotation_or_its_discussion(pool: PgPool) {
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
-        path = "../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../macro_db/macro_db_client/fixtures",
         scripts("message_annotations")
     )
 )]

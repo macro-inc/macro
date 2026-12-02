@@ -145,13 +145,13 @@ fn one_thread_reindex_request() -> EmailMacroEvent {
 /// A thread reindex whose first attempt fails partway goes on in its next
 /// attempt from the page that failed: the attempts of one event share where
 /// it got to, and the pages already written are not sent again.
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn a_thread_reindex_retry_goes_on_from_the_page_that_failed(pool: sqlx::PgPool) {
     retry_goes_on_from_the_page_that_failed(&pool, thread_read()).await;
 }
 
 /// A reindex request naming one thread resumes the same way.
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn a_one_thread_reindex_request_retry_goes_on_from_the_page_that_failed(pool: sqlx::PgPool) {
     retry_goes_on_from_the_page_that_failed(&pool, one_thread_reindex_request()).await;
 }
@@ -192,7 +192,7 @@ async fn retry_goes_on_from_the_page_that_failed(pool: &sqlx::PgPool, event: Ema
 
 /// Another event for the same thread is a reindex of its own and reads the
 /// thread from its newest message.
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn each_thread_reindex_event_reads_the_whole_thread(pool: sqlx::PgPool) {
     seed_thread(&pool, 150).await;
     let (opensearch, bulks) = fake_opensearch(&[]).await;

@@ -570,7 +570,7 @@ async fn assert_no_notification_or_activity_rows(pool: &PgPool) {
 }
 
 #[ignore = "requires Docker with localstack/localstack:4 and a local PostgreSQL test role"]
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn sealed_uploads_queue_replay_and_search_completion_barrier(pool: PgPool) {
     let (_container, endpoint) = LocalStack::start().await;
     let Resources { storage, queue, .. } = resources(&endpoint).await;

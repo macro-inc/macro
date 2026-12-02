@@ -30,6 +30,7 @@ may_depend_on = ["types"]
 name = "platform"
 paths = [
   "crates/platform/**",
+  "crates/service_urls/**",
 ]
 may_depend_on = ["types", "platform"]
 
@@ -61,21 +62,27 @@ may_depend_on = ["types", "engines"]
 [[layer]]
 name = "client"
 paths = [
-  "crates/client/**",
-  "crates/item_filter_index",
-  "crates/predicate_index",
-  "crates/soup_filter_cache_adapter",
-  "crates/soup_filter_projection",
+  "crates/clients/cache-bench",
+  "crates/clients/cache-core",
+  "crates/clients/cache-diff-fuzz",
+  "crates/clients/cache-schema",
+  "crates/clients/cache-turso",
+  "crates/clients/cache-wasm",
+  "crates/clients/predicate_index",
+  "crates/clients/turso-opfs",
+  "crates/search/item_filter_index",
+  "crates/search/soup_filter_cache_adapter",
+  "crates/search/soup_filter_projection",
 ]
+overrides = ["clients", "domain"]
 may_depend_on = ["types", "client"]
 may_depend_on_packages = ["agent_fold"]
 
-# Feature crates (future groups under crates/<group>/), plus macro_db_client and its migrator.
+# Feature crates (future groups under crates/<group>/), plus MacroDB's client and migrator.
 [[layer]]
 name = "domain"
 paths = [
-  "crates/macro_db_client",
-  "crates/macro_db_migrator",
+  "crates/macro_db/**",
   "crates/agents/**",
   "crates/ai/**",
   "crates/billing/**",

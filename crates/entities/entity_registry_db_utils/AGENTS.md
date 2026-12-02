@@ -30,7 +30,7 @@ resource-row transaction.
   `shared_entity_registry`.
 - Used by: `crates/ai/agent_tools`, `crates/ai/memory`, `crates/projects/folder`,
   `crates/agents/agent_session`, `crates/comms/ai_chat`, `crates/documents/documents`,
-  `crates/macro_db_client`, and services that create owned entities
+  `crates/macro_db/macro_db_client`, and services that create owned entities
   (`document_storage_service`, `agent_harness_service`, `scheduled_action`).
 
 ## Recipes

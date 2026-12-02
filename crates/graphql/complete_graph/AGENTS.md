@@ -8,7 +8,7 @@ domain GraphQL adapter crates (`graphql_soup`, `graphql_properties`,
 `graphql_work_feed`, `graphql_notification_inbox`, `graphql_registered_work`,
 with shared plumbing in
 `graphql_common`) into the complete GraphQL schema
-consumed by the client's **normalized cache** (`crates/client`, design doc:
+consumed by the client's **normalized cache** (`crates/clients/cache-*`, design doc:
 `apps/web/docs/graphql-normalized-cache-plan.md`). The conventions below are
 load-bearing for cache correctness and API consistency. The cache's build
 validates *shapes* but cannot validate *semantics* — that's what schema
@@ -53,7 +53,7 @@ Clients key cache records by `__typename:id`. Consequences:
   `GraphqlSoupEmailThread.pagePreview(page:)` does: the cache stores it per
   argument inside the thread, so lists never overwrite each other's value.
 - `id` fields must be exactly `ID!` (non-null, non-list); the cache build
-  (`crates/client/cache-core/build.rs`) fails otherwise, and fails if
+  (`crates/clients/cache-core/build.rs`) fails otherwise, and fails if
   the query root exposes an `id`.
 
 Review checklist when adding/changing a type:
@@ -133,7 +133,7 @@ cargo run -p complete_graph --bin graphql_schema -- static_assets/schema.graphql
 The exported `static_assets/schema.graphql` feeds both the client codegen
 (`apps/web && bun gen-graphql`) and the cache metadata codegen. Additive changes
 keep persisted client caches; a change that makes stored records unsafe needs a
-bump of `CACHE_SCHEMA_COMPATIBILITY_EPOCH` in `crates/client/cache-schema/src/lib.rs`.
+bump of `CACHE_SCHEMA_COMPATIBILITY_EPOCH` in `crates/clients/cache-schema/src/lib.rs`.
 
 Email send admission, cancellation and status are exposed by `graphql_email`;
 `agentSessionActivityAppended` checks session view access as the log subscription does and filters correlated activity rows by the session bound in `agent_correlations`. Its first empty frame confirms listening, so clients refetch REST history to close the handoff gap. A lagging stream errors so clients refetch again.

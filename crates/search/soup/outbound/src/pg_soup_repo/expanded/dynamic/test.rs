@@ -369,7 +369,7 @@ fn task_only_filters_omit_redundant_namespace_joins() {
 /// the test harness at a hosted database. No planner settings or timing assertions.
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("mixed_items_expanded")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
