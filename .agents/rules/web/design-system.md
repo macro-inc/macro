@@ -102,6 +102,9 @@ construction. Browse them at `/app/component/ui` (Foundations → Controls).
   control fill) with `overlay-*` hovers, never raw `ink/5` tints.
 - **FE-67** Overlays share two surfaces: menus, popovers, floating toolbars, and
   editor panels use `menu-surface`; dialogs use `Dialog` (`elevated-surface`).
+  Put a menu's `Layer` inside its portal: `menu-surface` follows the nearest DOM
+  layer, or the surface-2 menu token without one, and derives its glass and
+  raised controls from that surface.
   Never give overlay content its own fill, border, or shadow, and never paint a
   fill on a child that reaches the overlay's edge: it covers the dark-mode bevel
   (`menu-surface`'s inset edges). On a `Surface` or

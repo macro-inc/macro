@@ -37,6 +37,14 @@
   [web-app delivery](../../infra/stacks/web-app/README.md); its publisher tests
   are backend-free, and its Pulumi tests must not run real staging/cloud commands.
 
+## Menu surface depth
+
+Follow `.agents/rules/web/design-system.md` for menu Layer placement. `src/index.css`
+resolves menu fills and raised controls from the nearest DOM Layer, not the
+opener's Solid context; a portal without its own Layer uses the normal menu base.
+The Surfaces & Depth gallery documents the same contract. Preserve the existing
+light/dark control mix and touch glass when changing these shared tokens.
+
 ## Account-scoped source queries
 
 Treat CRM access changes as rare session transitions. Detect them from response

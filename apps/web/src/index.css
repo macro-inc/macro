@@ -427,7 +427,8 @@ body.tauri-ios {
   --color-list-control: var(--color-surface-2);
   --color-list-divider: color-mix(in oklch, var(--color-content-0) 4%, transparent);
   --color-control: var(--color-list-control);
-  --color-control-raised: color-mix(in oklch, var(--color-surface-2) 95%, var(--color-content-0));
+  --control-raised-surface-weight: 95%;
+  --color-control-raised: color-mix(in oklch, var(--color-surface-2) var(--control-raised-surface-weight), var(--color-content-0));
   --color-edge-frame: color-mix(in oklch, var(--color-content-0) 8%, transparent);
   --color-edge-button: color-mix(in oklch, var(--color-content-0) 5%, transparent);
   --color-edge-divider: var(--color-list-divider);
@@ -824,7 +825,8 @@ body.tauri-ios {
     --elevated-control-scale: 1;
 
     &:not([data-touch-device='true']) {
-      --color-control-raised: color-mix(in oklch, var(--color-surface-2) 98%, var(--color-content-0));
+      --control-raised-surface-weight: 98%;
+      --color-control-raised: color-mix(in oklch, var(--color-surface-2) var(--control-raised-surface-weight), var(--color-content-0));
     }
   }
 }
@@ -1135,13 +1137,23 @@ html:not([data-touch-device='true']) {
   }
 }
 
-/* Shared menu appearance: a fine beveled edge and compact shadow on desktop,
-   with the existing glass treatment on touch. */
+/* Shared menu appearance follows a DOM Layer, with the normal menu surface
+   outside one (including portals). Resolve glass and controls on this host so
+   inherited aliases do not retain the page's surface. */
 @utility menu-surface {
-  @apply glass relative min-h-0 rounded-xl bg-menu text-ink;
+  @apply glass relative min-h-0 rounded-xl text-ink;
   --color-surface: var(--color-menu);
 
+  &:where([data-layer], [data-layer] *) {
+    --color-surface: var(--theme-surface, var(--layer-surface));
+  }
+
+  --color-menu-glass: color-mix(in oklch, var(--color-surface) 88%, transparent);
+  --color-control-raised: color-mix(in oklch, var(--color-surface) var(--control-raised-surface-weight), var(--color-content-0));
+  background-color: var(--color-menu-glass);
+
   @variant not-touch {
+    --color-menu-glass: var(--color-surface);
     --color-control: var(--color-control-raised);
     --color-input: var(--color-control-raised);
     --color-input-focus: var(--color-control-raised);

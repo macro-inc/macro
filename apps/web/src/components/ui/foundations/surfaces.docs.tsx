@@ -145,6 +145,7 @@ export default defineDoc({
       'Use `bg-inset` for wells (inputs and code blocks) and `Layer offset={1}` with `bg-surface` for raised items.',
       'Verify new components at several depths using the toolbar control.',
       'Float menus, popovers, editor panels, and floating toolbars on `menu-surface`; open dialogs with `Dialog`, which owns `elevated-surface`.',
+      'Place a menu’s Layer inside its portal: menu-surface follows that depth, falls back to the normal menu color without a Layer, and raises its controls from the resolved surface.',
     ],
     dont: [
       'Do not reference `bg-surface-2` and friends directly in a component; that pins it to one depth.',
