@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alreadyInMacro,
   alreadyInMacroSummary,
   buildPlanTree,
   crmTotals,
@@ -253,6 +254,46 @@ describe('already in Macro', () => {
       '2 already in Macro (imported by ana@acme.com, bo@acme.com)'
     );
     expect(alreadyInMacroSummary(entries)).toBe('');
+  });
+});
+
+describe('alreadyInMacro', () => {
+  const company = (
+    id: string,
+    status: ImportPlanEntry['status'],
+    error: string | null
+  ): ImportPlanEntry => ({
+    id,
+    parentId: null,
+    kind: 'company',
+    title: id,
+    decision: 'copy',
+    reason: null,
+    rows: null,
+    status,
+    error,
+    ...unshared,
+    alreadyImported: {
+      by: 'teammate@example.com',
+      entityId: `crm-${id}`,
+      entityType: 'crm_company',
+    },
+  });
+
+  it('leaves out a teammate copy whose own write was refused, and keeps a live one', () => {
+    const planned = [
+      company('acme', 'staged', null),
+      company('hidden', 'staged', 'That CRM record is no longer available.'),
+      company('linked', 'imported', null),
+    ];
+
+    expect(alreadyInMacro(planned).map((entry) => entry.id)).toEqual([
+      'acme',
+      'linked',
+    ]);
+    expect(alreadyInMacroSummary(planned)).toBe(
+      '2 already in Macro (imported by teammate@example.com)'
+    );
   });
 });
 

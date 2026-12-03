@@ -32,7 +32,6 @@ import {
   type DriveLocation,
   type DriveSort,
 } from '../core/types';
-import { driveListKeyboard } from '../drive-list-activation';
 
 const FILES = ['Budget 2026', 'Hiring plan', 'Roadmap'];
 
@@ -90,17 +89,12 @@ function Fixture() {
       ),
   });
   list.focus.set(FILES[0]);
-  const keyboard = driveListKeyboard(
-    grid,
-    () => list.focus.key() !== undefined
-  );
   useListInteractions({
     controller: list,
     scopeId,
     scrollHandle: () => undefined,
-    navigation: { onNavigate: keyboard.followHighlight },
+    element: grid,
     activation: {
-      shouldHandleKeyEvent: keyboard.shouldHandleKeyEvent,
       createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
     },
   });

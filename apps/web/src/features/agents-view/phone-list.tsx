@@ -80,7 +80,8 @@ export function PhoneAgentsList(props: {
   onRetry: () => void;
   onOpenConversation: (row: AgentConversationEntity, event: MouseEvent) => void;
   onSelectAgent: (agent: RosterAgent) => void;
-  onCreateAgent: () => void;
+  /** Absent where agents are invited from the teammates section instead. */
+  onCreateAgent?: () => void;
   actions: ConversationActions;
   onFocusComposer: () => void;
   scrollTop?: number;
@@ -208,7 +209,13 @@ export function PhoneAgentsList(props: {
           >
             <div class="flex min-h-full flex-col gap-5">
               <Show
-                when={!props.archived && !props.rosterLoading && !props.search}
+                when={
+                  !props.archived &&
+                  !props.rosterLoading &&
+                  !props.search &&
+                  (props.onCreateAgent ||
+                    startableCustomAgents(props.roster).length > 0)
+                }
               >
                 <div
                   role="group"
@@ -223,7 +230,9 @@ export function PhoneAgentsList(props: {
                       />
                     )}
                   </For>
-                  <AgentBubble onSelect={props.onCreateAgent} />
+                  <Show when={props.onCreateAgent}>
+                    {(create) => <AgentBubble onSelect={create()} />}
+                  </Show>
                 </div>
               </Show>
               <div class="flex min-h-0 flex-1 flex-col gap-3 px-3">

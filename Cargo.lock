@@ -6718,6 +6718,7 @@ dependencies = [
  "models_databases",
  "models_permissions",
  "models_properties",
+ "pg_conflict_retry",
  "properties",
  "rootcause",
  "schemars 1.2.1",
@@ -12306,6 +12307,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
+name = "isocountry"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ea1dc4bf0fb4904ba83ffdb98af3d9c325274e92e6e295e4151e86c96363e04"
+dependencies = [
+ "serde",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "item-filter-index"
 version = "0.1.0"
 dependencies = [
@@ -13554,6 +13565,7 @@ dependencies = [
  "models_permissions",
  "models_team",
  "non_empty",
+ "pg_conflict_retry",
  "rand 0.9.4",
  "rootcause",
  "serde",
@@ -16451,6 +16463,18 @@ dependencies = [
  "fixedbitset 0.5.7",
  "hashbrown 0.15.5",
  "indexmap 2.14.0",
+]
+
+[[package]]
+name = "pg_conflict_retry"
+version = "0.1.0"
+dependencies = [
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-retry",
+ "tracing",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -21745,26 +21769,35 @@ version = "0.1.0"
 dependencies = [
  "agent_credentials",
  "agent_git",
+ "aws-sdk-kms",
  "axum",
  "bot_id",
  "chrono",
+ "chrono-tz",
  "entity_access",
  "feature_flags",
  "futures",
  "harness_id",
  "hosted_runtimes",
+ "isocountry",
  "macro_authorization",
  "macro_db_migrator",
  "macro_service_urls",
+ "macro_tower_layers",
  "macro_user_id",
  "model-entity",
  "model-error-response",
  "model_notifications",
  "model_user",
+ "nom 8.0.0",
  "notification",
+ "opentelemetry",
+ "rand 0.9.4",
+ "reqwest 0.13.4",
  "rootcause",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",
  "team_agents",
@@ -21774,23 +21807,31 @@ dependencies = [
  "tokio-util",
  "tower 0.5.3",
  "tracing",
+ "url",
  "user_api_key",
  "utoipa",
  "uuid",
  "workspace-hack",
+ "zeroize",
 ]
 
 [[package]]
 name = "teammate_billing"
 version = "0.1.0"
 dependencies = [
+ "agent_credentials",
  "agent_wake",
  "chrono",
+ "futures",
  "macro_db_migrator",
  "macro_user_id",
+ "opentelemetry",
  "rootcause",
+ "serde",
  "sqlx",
+ "strum 0.27.2",
  "thiserror 2.0.18",
+ "tokio",
  "tracing",
  "uuid",
  "workspace-hack",
@@ -22182,6 +22223,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a129d95275ebf4c493ec53bf0f8cd95f5ac161bc4f381700809a54f595d4470"
 dependencies = [
  "pin-project-lite",
+ "rand 0.10.1",
  "tokio",
 ]
 
@@ -25053,6 +25095,7 @@ dependencies = [
  "thiserror 2.0.18",
  "time",
  "tokio",
+ "tokio-retry",
  "tokio-rustls",
  "tokio-stream",
  "tokio-util",

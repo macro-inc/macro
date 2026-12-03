@@ -282,8 +282,8 @@ list/board switches:
 
 Drive's list Enter beside the pane's controls (the real tabs, folder tree,
 row checkbox, Filter, Sort, New and Search, and the tutorial row and a Try again
-inside the grid, over the hotkey engine, list controller and
-`driveListKeyboard`) has a backend-free regression: Enter and Shift+Enter on a
+inside the grid, over the hotkey engine and the list controller's `element`
+option) has a backend-free regression: Enter and Shift+Enter on a
 control do what a click does, on a checkbox a click left focused they still
 open the file, and Down after clicking a tab moves into the list so Enter opens
 the file it lands on:
@@ -297,6 +297,18 @@ group, the one before it, the list beside the entry, or with no list (Calendar)
 the pane around it, whose keys then answer, and a mouse Dismiss leaves it where
 it was:
 `bunx playwright test --config src/features/video-tutorials/browser-test/playwright.config.ts`.
+
+The list controller's `element` option across Tasks, Home, Chat and Reviews
+(each list's DOM shape over the real hotkey engine, list controller, column
+header and tutorial row, pill and sidebar item), and tutorial entries beside
+the Soup list keys, have a backend-free regression: Enter on a tutorial plays
+or dismisses it, Enter on a pane control or column header does what a click
+does, a row's checkbox or Chat's row button still leaves Enter to the list, a
+Retry marked `data-owns-enter` on Tasks' load-more row answers its own Enter,
+an arrow after a click, held while a page loads or with Shift, moves the
+keyboard into the list, and one at either end of Home's list leaves it in the
+preview beside the list, on its text or its button, whose own key still answers:
+`bunx playwright test --config src/components/list/browser-test/playwright.config.ts`.
 
 The universal input's search (operators written into **Search for**, an
 extracted person the directory can't match holding the search, through edits
@@ -427,9 +439,13 @@ Reload; that state also logs `form.card.stalled`, which the test doesn't check:
 
 Contact mention chips (`<m-contact-mention>`, which agents write) are one
 unbreakable box, so a long address truncates at the message width instead of
-scrolling the channel sideways, and the hover card wraps it whole. The
-backend-free regression mounts the real message body on desktop, a narrow
-split, and phone:
+scrolling the channel sideways, and the hover card wraps it whole. A chip opens
+its company or contact by the CRM id in `contactId`; a chip written before CRM
+ids carries an address there instead and is looked up by email or domain
+(`features/crm/mention-record.ts`), with a toast when nothing matches or the
+lookup fails. A company without a domain shows its name.
+The backend-free regression mounts the real message body on desktop, a narrow
+split, and phone, and records what each chip opens:
 `bunx playwright test --config src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/playwright.config.ts contact-mention.browser.e2e.ts`.
 
 A routine step's entity knobs (the real `RoutineSteps` and a `SuggestionCard`,

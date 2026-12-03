@@ -10,8 +10,8 @@ use models_databases::{DatabaseId, DatabaseOp, OpResult, RowId, TableId};
 
 use crate::domain::columns::TableColumn;
 use crate::domain::models::{
-    AvailableSources, ClaimedSync, DatabaseSync, DatabaseSyncError, FinishedRun, NewSync,
-    NewSyncRecord, SourceKind, SyncId,
+    AvailableSources, ClaimedSync, DatabaseSync, DatabaseSyncError, FinishedClaim, FinishedRun,
+    NewSync, NewSyncRecord, SourceClaim, SourceKind, SyncId, SyncSource, SyncStatus,
 };
 use crate::domain::plan::{Fingerprint, RowMapping};
 
@@ -64,18 +64,40 @@ pub trait DatabaseSyncsService: Send + Sync + 'static {
 
 /// Where syncs and the rows they wrote are kept.
 pub trait DatabaseSyncsRepo: Send + Sync + 'static {
-    /// Store a new sync, due at once. A sync already stored under its id,
-    /// or one deleted under it, is left as it is.
-    fn insert_sync(
-        &self,
-        sync: NewSyncRecord,
-    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
-
     /// The sync with this id, of any database.
     fn sync(
         &self,
         sync_id: SyncId,
     ) -> impl Future<Output = Result<Option<DatabaseSync>, rootcause::Report>> + Send;
+
+    /// The database's live sync of `source` for `creator`, if it has one: a
+    /// database keeps at most one per source, and a Granola source is its
+    /// creator's own meetings.
+    fn source_sync(
+        &self,
+        database_id: DatabaseId,
+        source: &SyncSource,
+        creator: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<Option<DatabaseSync>, rootcause::Report>> + Send;
+
+    /// Claim the database's slot for `source` (for `creator`, when it is
+    /// Granola) for a new sync under `sync_id`, unless the source has a live
+    /// sync or a create already holds the slot. A claim is stored, so it
+    /// outlives the request that took it.
+    fn claim_source(
+        &self,
+        database_id: DatabaseId,
+        source: &SyncSource,
+        creator: &MacroUserIdStr<'static>,
+        sync_id: SyncId,
+    ) -> impl Future<Output = Result<SourceClaim, rootcause::Report>> + Send;
+
+    /// Store the sync of a pending claim, due at once, and end the claim,
+    /// unless the slot already has a live sync or the claim has ended.
+    fn finish_claim(
+        &self,
+        sync: NewSyncRecord,
+    ) -> impl Future<Output = Result<FinishedClaim, rootcause::Report>> + Send;
 
     /// A database's syncs, oldest first.
     fn database_syncs(
@@ -175,13 +197,14 @@ pub trait DatabaseSyncsRepo: Send + Sync + 'static {
         external_ids: &[String],
     ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
 
-    /// End a run that holds `lease`; whether it still held it.
+    /// End a run that holds `lease`: the sync's status as stored, counted
+    /// from its ledger; `None` when the run no longer held the lease.
     fn finish(
         &self,
         sync_id: SyncId,
         lease: uuid::Uuid,
         run: FinishedRun,
-    ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
+    ) -> impl Future<Output = Result<Option<SyncStatus>, rootcause::Report>> + Send;
 }
 
 /// A row as written: its source id, table row, cells' fingerprint, and the
@@ -233,12 +256,15 @@ pub trait SyncTables: Send + Sync + 'static {
         rows: &[RowId],
     ) -> impl Future<Output = Result<HashSet<RowId>, DatabaseError>> + Send;
 
-    /// Apply ops as `viewer`, all or none: a new synced table's.
-    fn apply(
+    /// Apply a new synced table's ops as `viewer`, all or none, only while
+    /// the create's claim on `claim` stands, checked in the write's own
+    /// transaction: [`DatabaseError::SyncLeaseLost`] when it ended.
+    fn apply_claimed(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         viewer: Viewer,
         ops: Vec<DatabaseOp>,
+        claim: SyncId,
     ) -> impl Future<Output = Result<Vec<OpResult>, DatabaseError>> + Send;
 
     /// Apply a run's ops as `viewer`, all or none, only while the run holds

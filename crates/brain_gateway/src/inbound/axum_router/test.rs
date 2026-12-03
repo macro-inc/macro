@@ -801,6 +801,14 @@ struct GeminiRig {
 }
 
 async fn gemini_rig(gemini_4_key: Option<&str>, pending: Vec<u32>) -> GeminiRig {
+    refusing_gemini_rig(gemini_4_key, pending, None).await
+}
+
+async fn refusing_gemini_rig(
+    gemini_4_key: Option<&str>,
+    pending: Vec<u32>,
+    refusal: Option<CallerRefusal>,
+) -> GeminiRig {
     let (url, seen) = fake_gemini().await;
     let (events, usage) = tokio::sync::mpsc::unbounded_channel();
     let (finals, _) = tokio::sync::mpsc::unbounded_channel();
@@ -812,7 +820,7 @@ async fn gemini_rig(gemini_4_key: Option<&str>, pending: Vec<u32>) -> GeminiRig 
             gemini_4_key.map(|key| (url.as_str(), key)),
         )
         .unwrap(),
-        Callers { refusal: None },
+        Callers { refusal },
         Arc::new(Notices {
             pending: Mutex::new(pending),
             claimed: Mutex::new(0),
@@ -1074,4 +1082,65 @@ async fn neons_refusals_keep_googles_words_inside_macro() {
     assert_eq!(hydrogen.status(), StatusCode::TOO_MANY_REQUESTS);
     let (_, error) = error_of(hydrogen).await;
     assert_eq!(error["error"]["status"], "RESOURCE_EXHAUSTED");
+}
+
+const OUT_OF_CREDITS: CallerRefusal = CallerRefusal::OutOfAiCredits {
+    message: "You've used this period's included AI.",
+};
+
+#[tokio::test]
+async fn an_agent_whose_payer_is_out_of_credits_gets_the_code_on_openai() {
+    let rig = rig(Answer::Normal, Some(OUT_OF_CREDITS), Vec::new()).await;
+    let response = rig
+        .router
+        .clone()
+        .oneshot(request(streaming_body()))
+        .await
+        .unwrap();
+    assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");
+    let (status, body) = error_of(response).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["type"], "permission_error");
+    assert_eq!(body["error"]["code"], "out_of_ai_credits");
+    assert_eq!(
+        body["error"]["message"],
+        "out_of_ai_credits: You've used this period's included AI."
+    );
+    assert!(rig.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_agent_whose_payer_is_out_of_credits_gets_the_code_on_google() {
+    let rig = refusing_gemini_rig(Some("gemini-4-key"), Vec::new(), Some(OUT_OF_CREDITS)).await;
+    let response = rig
+        .router
+        .clone()
+        .oneshot(gemini_request(
+            "/brain/google/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse",
+            &gemini_body(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");
+    let (status, body) = error_of(response).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["status"], "PERMISSION_DENIED");
+    assert_eq!(body["error"]["code"], 403);
+    assert_eq!(
+        body["error"]["message"],
+        "out_of_ai_credits: You've used this period's included AI."
+    );
+    assert!(rig.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn other_refusals_carry_no_refusal_code() {
+    let rig = rig(Answer::Normal, Some(CallerRefusal::Forbidden), Vec::new()).await;
+    let response = rig
+        .router
+        .clone()
+        .oneshot(request(streaming_body()))
+        .await
+        .unwrap();
+    assert!(response.headers().get("x-macro-refusal").is_none());
 }

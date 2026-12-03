@@ -494,17 +494,19 @@ export const solveCaptcha = (
         const deadline = AbortSignal.timeout(needs.captcha.config.deadlineMs);
         let result: RunOutcome;
         try {
-          result = await withDeadline(
-            withFallback(
-              needs,
-              span,
-              deadline,
-              targetId,
-              ended,
-              plainSolver(needs, span, deadline, onTab)
-            ),
-            deadline
-          )(run.runId);
+          result = await needs.captcha.busy.hold(() =>
+            withDeadline(
+              withFallback(
+                needs,
+                span,
+                deadline,
+                targetId,
+                ended,
+                plainSolver(needs, span, deadline, onTab)
+              ),
+              deadline
+            )(run.runId)
+          );
         } catch {
           // A solver that throws ends as a failure, unless the owner took
           // the screen meanwhile: then it is theirs.

@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ComputerStatusDefaultAgentId } from './computerStatusDefaultAgentId';
+import type { ComputerStatusFailure } from './computerStatusFailure';
 import type { ComputerStatusFailureReason } from './computerStatusFailureReason';
 import type { ComputerStatusHarnessId } from './computerStatusHarnessId';
 import type { ComputerStatusKind } from './computerStatusKind';
@@ -30,6 +31,7 @@ first connects. It can name an agent the team since deleted. */
   defaultAgentId?: ComputerStatusDefaultAgentId;
   /** Root disk limit saved at purchase. */
   diskGib: number;
+  failure?: ComputerStatusFailure;
   /** Why the computer failed, as a short sentence safe to show; present
 when it failed and the cause is known. The full error is only in the logs. */
   failureReason?: ComputerStatusFailureReason;

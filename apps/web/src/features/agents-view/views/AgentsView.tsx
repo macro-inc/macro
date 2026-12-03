@@ -46,7 +46,11 @@ import {
 import { RoutinesPage } from '../../routines/routines-page';
 import '../agents-view.css';
 
-import { openAgentDraftId } from '@app/features/agent-creator/primitives/agent-drafts';
+import {
+  agentDraft,
+  isAgentDraftId,
+  openAgentDraftId,
+} from '@app/features/agent-creator/primitives/agent-drafts';
 import { changeSessionArchiveState } from '@app/features/block-agent/queries/change-session-archive-state';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
@@ -99,7 +103,10 @@ import { createAgentRosterSource } from '../queries/agent-roster-source';
 import { agentsTour } from '../tour';
 import { AgentDmPane } from './agent-dm-pane';
 import { DesktopAgentsSidebar } from './agents-sidebar/agents-sidebar';
-import { TeammateAgentsSection } from './agents-sidebar/teammate-agents-section';
+import {
+  TeammateAgentsSection,
+  useInvitesTeammates,
+} from './agents-sidebar/teammate-agents-section';
 import { ArchivedConversations } from './archived-conversations/archived-conversations';
 import {
   type AgentRequest,
@@ -153,6 +160,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
   const orchestrator = useGlobalBlockOrchestrator();
   const userId = useUserId();
   const updatesFlag = useFeatureFlag(enableAgentUpdates);
+  const invitesTeammates = useInvitesTeammates();
   useWarmAgentSessionQuery(userId);
   const notifications = useGlobalNotificationSource();
   const mode = (): AgentsMode => props.route?.mode ?? 'chat';
@@ -531,14 +539,13 @@ function AgentsWorkspace(props: AgentsViewProps) {
     layout,
     currentId: () => panel.handle.content().id,
   });
-  // The creator is the new teammate's DM: Chat beside the channels on
-  // desktop, the DM itself with its sidebar as a sheet on a phone.
+  // A phone opens a teammate's DM, or the creator, on its own page, with
+  // its sidebar as a sheet.
   const openChannel = (channelId: string) =>
     layout.openWithSplit(
       { type: 'channel', id: channelId },
       { referredFrom: 'agents' }
     );
-  const openAgentCreator = () => openChannel(openAgentDraftId());
   const actions: ConversationActions = {
     openPullRequest: (pr, event) => {
       if (pr.id) {
@@ -604,7 +611,8 @@ function AgentsWorkspace(props: AgentsViewProps) {
           search={search()}
           activeChannelId={props.dmChannelId}
           onOpenChannel={teammateDm.show}
-          onInvite={openAgentCreator}
+          // The creator is the new teammate's DM, beside the sidebar.
+          onInvite={() => teammateDm.show(openAgentDraftId())}
           onOpenTeammate={teammateDm.openTeammate}
         />
       }
@@ -959,7 +967,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
                     <TeammateAgentsSection
                       search={search()}
                       onOpenChannel={openChannel}
-                      onInvite={openAgentCreator}
+                      onInvite={() => openChannel(openAgentDraftId())}
                       onOpenTeammate={(agentUserId) =>
                         fireAndForget(
                           openTeamAgentDirectMessage(agentUserId, (content) =>
@@ -1003,7 +1011,11 @@ function AgentsWorkspace(props: AgentsViewProps) {
                   onSelectAgent={(agent) =>
                     mobileAgentRequest.select(userId(), agent.id, agent.kind)
                   }
-                  onCreateAgent={() => openPage('agents', 'agent')}
+                  onCreateAgent={
+                    invitesTeammates()
+                      ? undefined
+                      : () => openPage('agents', 'agent')
+                  }
                   onFocusComposer={() => mobileAgentRequest.focus(userId())}
                   actions={actions}
                   scrollTop={phoneListScroll()[phoneListKey()]}
@@ -1023,6 +1035,16 @@ function AgentsWorkspace(props: AgentsViewProps) {
   );
 }
 
+/**
+ * The DM a route names, unless it is an agent being invited that this tab
+ * doesn't know (a reload, a restored layout): drafts live only in memory.
+ */
+function knownDm(channelId: string | undefined): string | undefined {
+  if (!channelId || (isAgentDraftId(channelId) && !agentDraft(channelId)))
+    return undefined;
+  return channelId;
+}
+
 /** Dedicated Agents workspace used by the new app views layout. */
 export function AgentsView(props: AgentsViewProps) {
   return (
@@ -1033,7 +1055,7 @@ export function AgentsView(props: AgentsViewProps) {
             <SplitPanel.Body>
               <AgentsWorkspace
                 route={props.route}
-                dmChannelId={props.dmChannelId}
+                dmChannelId={knownDm(props.dmChannelId)}
               />
             </SplitPanel.Body>
           </SplitPanel.Root>

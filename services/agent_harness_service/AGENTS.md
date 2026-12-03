@@ -189,6 +189,19 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   their owners (`teams.rs`: `team_agents`, entity access), never raw SQL
   here. One worker on `computer_tasks` (`take_overs.rs`), every minute, logs
   take-overs of agents' computers from the screen audit.
+  Credit pauses (`credits.rs`): when admission refuses a teammate's payer
+  (its creator) for credits, every brain route (`BrainAccess`, and the
+  Anthropic gateway's message admission) answers 403 coded
+  `out_of_ai_credits` (message's leading token and `x-macro-refusal`
+  header) and opens the teammate's pause; a sweep on `computer_tasks`, every
+  minute on each replica that runs the computer operator (none without it),
+  asks who pays now (`PgAgentCreators::seat_of`), reads each payer's
+  standing once (`ai_billing::composition::pg_standing_reader`) and, once
+  they can spend again, closes the pause and wakes the computer through
+  `agent_waker` (`WakeCause::UsageRestored`), retrying a failed wake with
+  backoff. The runtime reads them from `POST
+  /brain/teammate/usage-restored` `{"after": <id>|null}` →
+  `{"events":[{id, restoredAt, reason, remaining: {minor, currency}|null}]}`.
 - `src/captcha_gateway.rs` + `src/captcha_gateway/`: `POST /brain/captcha/runs`
   and `POST /brain/captcha/solve` on the egress listener, for agent
   teammates' `captcha` MCP. Same brain key, `enable-agent-teammates` check and
@@ -310,10 +323,55 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   The Deepgram catalog (Aura-2 only) is cached for a day, and each voice's
   fixed-line WAV sample per process, billed to the admin's team when it is
   synthesized.
+- `src/browser_proxies.rs` + `src/browser_proxies/cli.rs`: the residential
+  proxy pool agent teammates' browsers lease from
+  (`team_agents::domain::browser_proxies`, see `crates/team_agents`).
+  `/team_agents` serves `team_agents::inbound::browser_network_router`: the
+  computer's `GET /team_agents/me/browser_network`, `POST .../renew` and
+  `POST .../failed` with the computer's browser network key
+  (`x-macro-browser-network-key`, never the agent's own; the computer calls
+  them under `OVERRIDE_AGENT_HARNESS_SERVICE_URL`, so
+  `/agent-harness/team_agents/...` through the gateway), and
+  `GET /team_agents/{agent_user_id}/browser_network/events` for the team's
+  owner and admins. Each proxy's sign-in is KMS ciphertext under
+  `AGENT_BROWSER_PROXY_KMS_KEY_ID` (required; the key lives in
+  `infra/stacks/authentication-service`, whose key policy allows only the
+  `agent-browser-proxy` encryption context). Computers are read through a
+  `ComputerService` that sells none (`NoComputerSales`): the pool only asks
+  which computer is an agent's and whether it sleeps. Every replica runs the
+  pool's `round` every 60 s on its own `TaskTracker`, drained for up to 60 s
+  at shutdown: lapse expired proxies, end unrenewed leases, check the
+  proxies it claims through Macro's gateway, serve the waiting line, gauge
+  the pool; each step runs even when an earlier one failed (logged with its
+  step), and the pool's lock keeps replicas' changes one at a time.
+  Operators fill the pool with the `agent_browser_proxies` binary, run with
+  this service's own config (its Doppler config) to reach MacroDB and KMS:
+  - `agent_browser_proxies import <file> --country US [--scheme http|https|socks5] [--expires 2027-01-31]`:
+    one `host:port:username:password` per line (`#` comments and blank
+    lines skipped). Idempotent on `host:port` (host lowercased): a proxy
+    already there gets the list's sign-in, country and expiry and is
+    healthy again at a new generation, and a bad one listed unchanged is
+    revived; many proxies may share one sign-in. A list naming one
+    `host:port` twice with different sign-ins is refused. `--expires` is the
+    last day (UTC) the provider serves them. Prints counts (added, rotated,
+    revived, unchanged, served) only, never hosts or sign-ins, and never
+    echoes the file; a bad line is named by number.
+  - `agent_browser_proxies status`: usable, leased, free, bad, lapsed and
+    waiting (and of those, asking) counts.
+  - `agent_browser_proxies drain`: serve the whole waiting line now.
+    Ending stale leases asks each agent's computer whether it sleeps, so it
+    stays the service's round.
+- The operator's goldens pass (every 60 s, every environment,
+  `computer.goldens.ensure`) builds, on every admitting Firecracker host, the
+  goldens of `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` it lacks
+  (`hosted_runtimes` `operator::goldens`), so creates rarely wait on one; a
+  failed golden is logged, not rebuilt.
 - `src/computers/moves.rs`: `POST /internal/computers/{id}/move` `{"toHost"}`
   and `GET /internal/computers/{id}/moves` (internal API key only): start and
   watch moving a computer to another host; the operator's move pass (every
   5 s) does the work.
+  `POST /internal/computers/{id}/retry` (same file, same key) retries a
+  computer that gave up as the operator (`Event::OperatorRetry`).
 - The operator's image upgrade pass (every 10 s, development only:
   `image_upgrades_allowed` in `src/computers.rs`) advances the one unfinished
   image upgrade (`hosted_runtimes::domain::image_upgrade`), which the

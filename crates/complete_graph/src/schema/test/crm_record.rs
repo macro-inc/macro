@@ -148,6 +148,13 @@ impl PipelineService for RecordingPipelines {
     ) -> Result<StorageRows, PipelineError> {
         unimplemented!()
     }
+    async fn read_import_rows(
+        &self,
+        _: EntityAccessReceipt<ViewAccessLevel>,
+        _: &[RowId],
+    ) -> Result<Vec<StorageRow>, PipelineError> {
+        unimplemented!()
+    }
     async fn read_rows(
         &self,
         _: EntityAccessReceipt<ViewAccessLevel>,

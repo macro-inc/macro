@@ -5,9 +5,9 @@
 use super::models::EntityType;
 use crate::domain::models::{
     AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-    ChannelRoleResult, CrmEntityAccess, EmailThreadsAccess, EntityAccessReceipt, EntityAudience,
-    EntityPermission, EntityShareProvenance, RequiredPermission, TeamRole, UserTeamInfo,
-    ViewAccessLevel,
+    ChannelRoleResult, CrmEntityAccess, CrmPermissionWithTeam, EmailThreadsAccess,
+    EntityAccessReceipt, EntityAudience, EntityPermission, EntityShareProvenance, ImportAccess,
+    RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
 };
 #[cfg(feature = "explain_binary")]
 use crate::domain::models::{AccessExplanation, AccessGrant};
@@ -333,6 +333,30 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         company_id: &str,
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
     ) -> impl Future<Output = Result<Option<CrmEntityAccess>, AccessError>> + Send;
+
+    /// The caller's team membership and their highest grant on a CRM
+    /// pipeline, from one statement; see [`ImportAccess`].
+    fn get_import_pipeline_access(
+        &self,
+        pipeline_id: Uuid,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<ImportAccess<Option<AccessLevel>>, AccessError>> + Send;
+
+    /// The caller's team membership and their access to a CRM company, from
+    /// one statement, decided as [`Self::get_crm_company_access`] decides it.
+    fn get_import_crm_company_access(
+        &self,
+        company_id: Uuid,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<ImportAccess<Option<CrmEntityAccess>>, AccessError>> + Send;
+
+    /// The caller's team membership and their access to a CRM contact, from
+    /// one statement, decided as [`Self::get_crm_contact_access`] decides it.
+    fn get_import_crm_contact_access(
+        &self,
+        contact_id: Uuid,
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<ImportAccess<Option<CrmEntityAccess>>, AccessError>> + Send;
 
     /// The company each merged company's old id names now, for the ids a
     /// merge retired. Grants nothing.
@@ -796,6 +820,48 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         entity_id: &str,
         entity_type: EntityType,
     ) -> impl Future<Output = Result<(EntityPermission, Uuid, TeamRole), AccessError>> + Send;
+
+    /// An import's receipt on a CRM pipeline, with the caller's team
+    /// membership read in the same statement as the grant: the import
+    /// classifies a refusal by that membership, so the two must not come
+    /// from different snapshots. The receipt is decided as
+    /// [`Self::generate_entity_access_receipt`] decides it.
+    ///
+    /// Only the database-backed service answers it; others fail loudly.
+    fn generate_import_pipeline_receipt<T: RequiredPermission>(
+        &self,
+        _user_id: &MacroUserId<Lowercase<'_>>,
+        _pipeline_id: Uuid,
+    ) -> impl Future<
+        Output = Result<ImportAccess<Result<EntityAccessReceipt<T>, AccessError>>, AccessError>,
+    > + Send {
+        async {
+            Err(AccessError::internal(
+                "this access service does not check imports",
+            ))
+        }
+    }
+
+    /// An import's permission on a CRM company or contact, with its owning
+    /// team and the caller's role (as
+    /// [`Self::get_crm_entity_permission_with_team`]), beside the caller's
+    /// team membership read in the same statement.
+    ///
+    /// Only the database-backed service answers it; others fail loudly.
+    fn get_import_crm_entity_permission_with_team(
+        &self,
+        _user_id: &MacroUserId<Lowercase<'_>>,
+        _entity_id: Uuid,
+        _entity_type: EntityType,
+    ) -> impl Future<
+        Output = Result<ImportAccess<Result<CrmPermissionWithTeam, AccessError>>, AccessError>,
+    > + Send {
+        async {
+            Err(AccessError::internal(
+                "this access service does not check imports",
+            ))
+        }
+    }
 
     /// The company each merged company's old id names now, for the ids a
     /// merge retired; see [`Self::current_entity_id`].

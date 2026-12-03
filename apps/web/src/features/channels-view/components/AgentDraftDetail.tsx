@@ -1,9 +1,8 @@
-import { ViewShell } from '@app/components/view-shell';
 import { AgentCreatorView } from '@app/features/agent-creator/agent-creator-view';
 import { agentDraft } from '@app/features/agent-creator/primitives/agent-drafts';
-import { ChannelDetailLayout } from '@channel/Channel/ChannelDetailLayout';
 import { RedirectSplit } from '@components/app/split-layout/split-router/app-route-shell';
 import { Show } from 'solid-js';
+import { agentDraftChatHost } from './agent-draft-chat-host';
 
 /**
  * Chat's detail for an agent being invited: the agent creator as its DM. A
@@ -21,24 +20,7 @@ export function AgentDraftDetail(props: { draftId: string }) {
         />
       }
     >
-      <AgentCreatorView
-        draftId={props.draftId}
-        host={(parts) => (
-          <ChannelDetailLayout
-            scrollBehindHeader
-            header={
-              <ViewShell.TopBar class="gap-3 py-0 touch:flex touch:h-10 touch:px-0 touch:py-0">
-                <ViewShell.TopBarTitle class="min-w-0 flex-1 px-3">
-                  {parts.title}
-                </ViewShell.TopBarTitle>
-                {parts.actions}
-              </ViewShell.TopBar>
-            }
-          >
-            {parts.body}
-          </ChannelDetailLayout>
-        )}
-      />
+      <AgentCreatorView draftId={props.draftId} host={agentDraftChatHost} />
     </Show>
   );
 }
