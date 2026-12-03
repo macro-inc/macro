@@ -31,7 +31,7 @@ export default {
   watchedEmail: 'Email threads it watches',
   watchedCalls: 'Calls it watches',
   watchedItems: 'Items it watches',
-  watchedProperty: 'Values it watches for',
+  watchedProjects: 'Projects it watches',
   whenItRuns: 'When it runs',
   // {{item}} is a kind of item: "document", "channel".
   missingMention: 'Missing {{item}} in the instructions',

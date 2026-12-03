@@ -39,7 +39,7 @@ for (const device of DEVICES) {
         'Launch plan',
         'Missing channel in the instructions',
         'Channels it watches',
-        'Values it watches for',
+        'Projects it watches',
         'When it runs',
       ]);
       // The card says how much was filled in, and lists the same values.

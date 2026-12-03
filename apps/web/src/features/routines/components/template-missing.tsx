@@ -32,7 +32,7 @@ function missingLabel(value: MissingValue) {
     .with({ part: 'knob' }, () => reference.label)
     .with({ part: 'trigger_scope' }, () => watchedLabel(reference.kind))
     .with({ part: 'trigger_property' }, () =>
-      t('routineTemplates.watchedProperty')
+      t('routineTemplates.watchedProjects')
     )
     .with({ part: 'once' }, () => t('routineTemplates.whenItRuns'))
     .with({ part: 'mention' }, () =>
