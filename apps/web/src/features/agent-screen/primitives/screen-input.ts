@@ -58,6 +58,11 @@ export type ScreenInputOptions = {
   onPasteRefused?: () => void;
   /** A Mac's Cmd drives the guest's Ctrl (a Linux guest copies with Ctrl+C). */
   isMac?: boolean;
+  /**
+   * The driver pressed Ctrl/Cmd+C or X, in the key event: the guest's
+   * clipboard that comes back goes to this computer's (`createGuestClipboard`).
+   */
+  onCopy?: () => void;
   /** Nobody drives and this viewer may take over (`offersTakeOver`). */
   offersTakeOver?: Accessor<boolean>;
   /**
@@ -146,6 +151,14 @@ function isReleaseChord(event: KeyboardEvent): boolean {
 
 function isPasteShortcut(event: KeyboardEvent): boolean {
   return (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v';
+}
+
+function isCopyShortcut(event: KeyboardEvent): boolean {
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    ['c', 'x'].includes(event.key.toLowerCase())
+  );
 }
 
 /**
@@ -495,6 +508,9 @@ export function createScreenInput(options: ScreenInputOptions) {
       if (composingKey(event)) return;
       if (event.key === 'Escape') return holdEscape(event);
       if (isPasteShortcut(event)) return armPasteFallback();
+      // Copies in the guest as typed; what it copied comes back to this
+      // computer's clipboard.
+      if (isCopyShortcut(event) && !event.repeat) options.onCopy?.();
       event.preventDefault();
 
       const keysym = keysymFor(event);

@@ -33,6 +33,7 @@ vi.mock('@entity', () => ({
 vi.mock('../utils', () => ({
   restoreSoupFocus: mocks.restoreFocus,
   trashEmails: mocks.trashEmails,
+  undoTrashWithNotice: vi.fn(async () => {}),
 }));
 
 vi.mock('@app/features/next-soup/filters/configs/', () => ({
@@ -294,7 +295,8 @@ describe('confirmed partial deletion cleanup', () => {
 function liveListState(
   adapter: 'legacy' | 'controller',
   initial: EntityData[],
-  focusId: string
+  focusId: string,
+  onFocus?: (target: { entity: EntityData } | undefined) => void
 ) {
   return createRoot((dispose) => {
     onTestFinished(dispose);
@@ -319,6 +321,7 @@ function liveListState(
     const soup = toEntityActionListState({
       controller,
       getEntity: (item) => item,
+      onFocus,
     });
     soup.focus.set(focusId);
     return {
@@ -604,3 +607,187 @@ describe('makeDeleteAction.canExecute', () => {
     expect(canExecute(entity('database', { grant: 'view' }))).toBe(false);
   });
 });
+
+describe.each(['legacy', 'controller'] as const)(
+  'Undo of an email Trash on the real %s list',
+  (adapter) => {
+    const ids = ['top', 'trashed', 'next'];
+    const emails = new Map(
+      [...ids, 'second'].map((id) => [
+        id,
+        entity('email', { id, linkId: 'link' }),
+      ])
+    );
+    const listed = (...shown: string[]) => shown.map((id) => emails.get(id)!);
+    const undoAction = () =>
+      (
+        mocks.success.mock.calls.at(-1)![1] as {
+          actions: { onClick: () => void; keepFocus?: boolean }[];
+        }
+      ).actions[0];
+    const clickUndo = () => undoAction().onClick();
+
+    const listFocused = vi.fn();
+
+    async function trashed() {
+      const live = liveListState(adapter, listed(...ids), 'trashed', (target) =>
+        listFocused(target?.entity.id)
+      );
+      const focused = () => {
+        const id = live.soup.focus.id();
+        return id === undefined
+          ? undefined
+          : live.soup.items.get(id)?.original.id;
+      };
+      await makeDeleteAction({ userId: () => ME }).executeWithSoup(
+        listed('trashed'),
+        live.soup
+      );
+      live.setItems(listed('top', 'next'));
+      expect(focused()).toBe('next');
+      mocks.restoreFocus.mockClear();
+      listFocused.mockClear();
+      return { ...live, focused };
+    }
+
+    beforeEach(() => {
+      mocks.trashEmails.mockReturnValue({
+        done: new Promise(() => {}),
+        undo: vi.fn(),
+      });
+    });
+
+    it('gives the list the keyboard at once and focuses the restored row once listed', async () => {
+      const { setItems, focused, soup } = await trashed();
+
+      clickUndo();
+      // Pressing Undo from the keyboard took focus out of the list; the row is
+      // not back yet.
+      expect(mocks.restoreFocus).toHaveBeenCalledTimes(1);
+      expect(focused()).toBe('next');
+
+      setItems(listed(...ids));
+      await vi.waitFor(() => expect(focused()).toBe('trashed'));
+      expect(mocks.restoreFocus).toHaveBeenLastCalledWith('trashed');
+      expect(soup.focus.id()).toBeDefined();
+    });
+
+    it('moves the cursor past every trashed row, and back to its row on Undo', async () => {
+      const block = ['top', 'trashed', 'second', 'next'];
+      const live = liveListState(adapter, listed(...block), 'trashed');
+      const focused = () => {
+        const id = live.soup.focus.id();
+        return id === undefined
+          ? undefined
+          : live.soup.items.get(id)?.original.id;
+      };
+      await makeDeleteAction({ userId: () => ME }).executeWithSoup(
+        listed('trashed', 'second'),
+        live.soup
+      );
+      expect(focused()).toBe('next');
+      live.setItems(listed('top', 'next'));
+      expect(focused()).toBe('next');
+
+      clickUndo();
+      live.setItems(listed(...block));
+      await vi.waitFor(() => expect(focused()).toBe('trashed'));
+    });
+
+    it('moves the cursor past every trashed row when the Trash hides them at once', async () => {
+      const live = liveListState(
+        adapter,
+        listed('top', 'trashed', 'second', 'next'),
+        'trashed'
+      );
+      // Mail hides the rows a Trash takes out before it returns.
+      mocks.trashEmails.mockImplementationOnce(() => {
+        live.setItems(listed('top', 'next'));
+        return { done: new Promise(() => {}), undo: vi.fn() };
+      });
+      await makeDeleteAction({ userId: () => ME }).executeWithSoup(
+        listed('trashed', 'second'),
+        live.soup
+      );
+      const id = live.soup.focus.id();
+      expect(
+        id === undefined ? undefined : live.soup.items.get(id)?.original.id
+      ).toBe('next');
+    });
+
+    it('asks the notice to keep the keyboard where it is on a click of Undo', async () => {
+      await trashed();
+      expect(undoAction().keepFocus).toBe(true);
+    });
+
+    it('gives the keyboard back when the trashed row was the only one', async () => {
+      const live = liveListState(
+        adapter,
+        listed('trashed'),
+        'trashed',
+        (target) => listFocused(target?.entity.id)
+      );
+      await makeDeleteAction({ userId: () => ME }).executeWithSoup(
+        listed('trashed'),
+        live.soup
+      );
+      live.setItems([]);
+      listFocused.mockClear();
+
+      clickUndo();
+      live.setItems(listed('trashed'));
+      await vi.waitFor(() =>
+        expect(mocks.restoreFocus).toHaveBeenLastCalledWith('trashed')
+      );
+      expect(live.soup.items.get(live.soup.focus.id()!)?.original.id).toBe(
+        'trashed'
+      );
+      if (adapter === 'controller')
+        expect(listFocused).toHaveBeenLastCalledWith('trashed');
+    });
+
+    it('leaves the list alone when the row it was moved to goes before the restore lands', async () => {
+      const { setItems, focused, soup } = await trashed();
+
+      clickUndo();
+      await vi.waitFor(() => expect(mocks.restoreFocus).toHaveBeenCalled());
+      soup.focus.set('top');
+      // A refresh takes away the row the list was moved to.
+      setItems(listed('next'));
+      await Promise.resolve();
+      setItems(listed('trashed', 'next'));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(focused()).not.toBe('trashed');
+    });
+
+    it('leaves the keyboard where it went while the row was coming back', async () => {
+      const { setItems, focused } = await trashed();
+      const field = document.createElement('input');
+      document.body.append(field);
+      onTestFinished(() => field.remove());
+
+      clickUndo();
+      await vi.waitFor(() => expect(mocks.restoreFocus).toHaveBeenCalled());
+      field.focus();
+      setItems(listed(...ids));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(focused()).toBe('next');
+      expect(document.activeElement).toBe(field);
+    });
+
+    it('leaves the list where it was moved while the notice was up', async () => {
+      const { setItems, focused, soup } = await trashed();
+      soup.focus.set('top');
+      listFocused.mockClear();
+
+      clickUndo();
+      setItems(listed(...ids));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(focused()).toBe('top');
+      // The list still gets the keyboard back, on the row it was moved to.
+      expect(mocks.restoreFocus).toHaveBeenCalledTimes(1);
+      if (adapter === 'controller')
+        expect(listFocused.mock.calls).toEqual([['top']]);
+    });
+  }
+);

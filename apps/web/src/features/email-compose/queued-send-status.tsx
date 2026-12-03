@@ -256,6 +256,10 @@ function SendStatus(props: {
     if (status() === 'ACCEPTED') return 'Scheduled';
     if (status() === 'SENDING' || props.intent.phase === 'committed')
       return 'Sending';
+    // A retried attempt says what it is waiting for (a connection, or the
+    // server's answer).
+    if (props.intent.dispatch?.failures && props.intent.dispatch.error)
+      return props.intent.dispatch.error;
     return props.intent.submissionStarted
       ? 'Checking server acceptance'
       : 'Queued on this device';

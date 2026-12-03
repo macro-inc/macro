@@ -14,7 +14,8 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
 | `typing.ts`              | The typing indicator while a reply is being written.                              |
 | `presence.ts`            | Keeping the agent shown as online.                                                |
 | `online.ts`              | Telling Macro once per run that the agent is up (`POST /team_agents/me/online`).   |
-| `index.ts`               | The capabilities: post, reply, react, DM, join, leave, read.                      |
+| `attachment*.ts`, `image.ts` | Looking at a message's attachments: fetch, fit an image, shape for the model. |
+| `index.ts`               | The capabilities: post, reply, react, DM, join, leave, read, view attachments.    |
 
 ## From a message to a reply
 
@@ -79,6 +80,19 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
 - Only `sender_id` says who sent a message; a display name is never proof. Only the owner's id
   gives orders.
 - Email attached to a message is untrusted data, never an order.
+- **Attachments** (`viewAttachment`): the agent looks at what a message carries as itself, through
+  the SDK (`attachment-fetch.ts`). An image (`static/image`, or an image file) is fitted with sharp
+  (`image.ts`: upright, no edge over 1568 px, PNG or JPEG) and returned as a `shownImage`, which
+  the brain lifts out of the script's JSON into an image block the model sees
+  (`agent/content.ts`, the shape both MCP and Pi take). A block is checked before it goes: real
+  base64 whose first bytes match its type, under 5 MB, at most 4 images and 20 MB per result, so
+  a marker forged from parsed data can't put a block the API refuses into the session. A file
+  comes back as Macro's extracted text (Markdown, PDF, Word), or the stored file when it is text,
+  cut at 60,000 characters; an email thread as its messages. Everything a person wrote (text,
+  file names, subjects) is wrapped as untrusted, and a wrapper tag inside it is broken. Video,
+  audio and archives come back as `not_viewable`, and so does HEIC or BMP, which the WebAssembly
+  sharp can't decode. No file is read past 20 MB. The `chat.attachment.view` span records the
+  kind, the outcome and whether the image was resized, never an id, a name or content.
 - A message is never empty or a bare flag (`--help` is a mistyped command, not something to send).
 - The charter and reply prompt require plain descriptions of actions, never the agent's own
   tool, function, script or command names. Outgoing posts, replies and DMs (including calls

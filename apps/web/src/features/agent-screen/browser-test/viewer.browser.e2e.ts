@@ -69,10 +69,11 @@ for (const theme of ['light', 'dark'] as const) {
       const errors = await open(page, `state=drive&width=600&theme=${theme}`);
       const pill = page.locator('[data-screen-driving-pill]');
       await expect(pill).toBeVisible();
-      await expect(pill).toContainText('Eve is paused · tools held');
+      // The agent keeps running; only its use of the computer waits.
+      await expect(pill).toContainText(
+        'You’re driving · Eve waits to use the computer'
+      );
       await expect(pill).toContainText('Hold Esc to hand back');
-      // The header pill says who drives; this one doesn't repeat it.
-      await expect(pill).not.toContainText('You’re driving');
       // Amber text that reads: at least 4.5:1 on its background.
       expect(await pill.evaluate(textContrast)).toBeGreaterThanOrEqual(4.5);
       await expect(page.getByRole('status')).toHaveText('You’re driving');
@@ -123,6 +124,37 @@ for (const theme of ['light', 'dark'] as const) {
         .press('Enter');
       await expect(confirmation).not.toBeVisible();
       await expect(page.getByRole('status')).toHaveText('Live');
+    });
+
+    test('driving: Ctrl+C copies out of the computer onto this one', async ({
+      page,
+      context,
+    }) => {
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      for (const secret of [false, true]) {
+        await open(
+          page,
+          `state=drive&theme=${theme}${secret ? '&secret' : ''}`
+        );
+        await page.evaluate(() => navigator.clipboard.writeText('before'));
+        const keyboard = page.getByRole('textbox', {
+          name: 'Keyboard for Eve’s desktop',
+        });
+        await keyboard.focus();
+        await page.keyboard.press('Control+c');
+        // The stand-in guest answers in 150 ms; the copy waits up to 2 s.
+        await expect
+          .poll(() => page.evaluate(() => navigator.clipboard.readText()), {
+            timeout: 3000,
+          })
+          .toBe(secret ? 'before' : 'Invoice #2041');
+        if (secret) {
+          await page.waitForTimeout(2200);
+          expect(
+            await page.evaluate(() => navigator.clipboard.readText())
+          ).toBe('before');
+        }
+      }
     });
 
     test('driving in a narrow split keeps the pill on one line', async ({
@@ -505,7 +537,10 @@ for (const theme of ['light', 'dark'] as const) {
           .boundingBox())!;
         expect(stage.height).toBeGreaterThan(400);
         if (state === 'drive') {
-          const strip = page.getByText('Eve is paused · tools held');
+          // The phone's line is short: the agent's wait goes without saying.
+          const strip = page.locator('span.truncate', {
+            hasText: 'You’re driving',
+          });
           await expect(strip).toBeVisible();
           expect(await strip.evaluate(textContrast)).toBeGreaterThanOrEqual(
             4.5

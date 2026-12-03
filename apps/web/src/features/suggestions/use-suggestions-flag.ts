@@ -4,7 +4,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { Accessor } from 'solid-js';
 
 /**
- * Whether the For you page, its sidebar entry and Home's priorities are
+ * Whether the For you page and its sidebar entry are
  * shown: `enable-suggestions` on, and not a touch device, where suggestions have no
  * design yet.
  */

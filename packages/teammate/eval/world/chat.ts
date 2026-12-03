@@ -4,6 +4,11 @@
  * (`behavior/capabilities/chat/index.ts`); what it posts is recorded.
  */
 import { module } from '@macro-inc/muppet/core/capability';
+import {
+  type Shrink,
+  type Viewed,
+  viewed,
+} from '../../behavior/capabilities/chat/attachment.ts';
 import type * as real from '../../behavior/capabilities/chat/index.ts';
 import type {
   EmailLine,
@@ -153,6 +158,23 @@ export const readEmailThread = async (
   return thread;
 };
 
+/** The fixture has no images: one would be a fixture mistake. */
+const noImages: Shrink = async () => {
+  throw new Error('the eval world has no images');
+};
+
+/** One of a message's `attachments`: an email thread from the fixture; anything else isn't viewable here. */
+export const viewAttachment = async (
+  { world }: WorldContext,
+  { type, id }: { readonly type: string; readonly id: string }
+): Promise<Viewed> => {
+  if (type !== 'email_thread')
+    return (await viewed({ kind: 'unsupported', type }, noImages)).viewed;
+  const thread = world.seed.email[id];
+  if (thread === undefined) throw new Error(`no email thread ${id}`);
+  return (await viewed({ kind: 'email', messages: thread }, noImages)).viewed;
+};
+
 const functions = mirror<typeof real>()({
   listChannels,
   joinChannel,
@@ -163,6 +185,7 @@ const functions = mirror<typeof real>()({
   dmPerson,
   readConversation,
   readEmailThread,
+  viewAttachment,
 });
 
 export const chatModule = module({

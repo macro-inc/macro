@@ -2380,6 +2380,11 @@ export type SubscriptionStatus = {
      */
     renewalDate?: string | null;
     scheduledChange?: null | ScheduledSeatPlan;
+    /**
+     * When the free trial ends, while the subscription is still in it. Its
+     * first seat above Pro (Business or Max) ends the trial at once.
+     */
+    trialEnd?: string | null;
 };
 
 /**
@@ -5983,6 +5988,9 @@ export type CreateCheckoutSessionV2Data = {
 export type CreateCheckoutSessionV2Errors = {
     400: ErrorResponse;
     404: ErrorResponse;
+    /**
+     * An open checkout changed, a subscription already exists, or the caller is on a team they do not own
+     */
     409: ErrorResponse;
     500: ErrorResponse;
 };
@@ -6044,7 +6052,7 @@ export type ChangePlanErrors = {
      */
     404: ErrorResponse;
     /**
-     * More than one active subscription
+     * More than one active subscription, or a team member's plan, which the team's owner manages
      */
     409: ErrorResponse;
     500: ErrorResponse;

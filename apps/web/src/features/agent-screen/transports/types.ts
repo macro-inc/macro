@@ -147,6 +147,11 @@ export type ScreenSessionHandlers = {
   onFrameSize: (size: ScreenFrameSize) => void;
   onError: (error: ScreenError) => void;
   /**
+   * The guest's clipboard changed, as text (`fromGuestClipboard` checked).
+   * The harness sends it only to the driver.
+   */
+  onClipboard: (text: string) => void;
+  /**
    * The session is over: the `ended` message's reason, or the client's own
    * (`ScreenClientEndReason`).
    */
