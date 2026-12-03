@@ -5,11 +5,7 @@ import { useHasPaidAccess } from '@core/auth';
 import { toast } from '@core/component/Toast/Toast';
 import { LOCAL_ONLY } from '@core/constant/featureFlags';
 import { PERMISSION_IDS } from '@core/constant/permissions';
-import {
-  useLicenseStatus,
-  usePermissions,
-  useUserId,
-} from '@core/context/user';
+import { usePermissions, useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
 import {
@@ -61,7 +57,6 @@ function LiveBilling(props: { controls?: JSX.Element }) {
   const permissions = usePermissions();
   const analytics = useAnalytics();
   const hasPaid = useHasPaidAccess();
-  const licenseStatus = useLicenseStatus();
   const userId = useUserId();
   const team = useCurrentTeamQuery();
   const summary = useAiBillingSummaryQuery();
@@ -132,7 +127,9 @@ function LiveBilling(props: { controls?: JSX.Element }) {
         trialEligibility.isSuccess && queryReadyGate(trialEligibility)
           ? trialEligibility.data.eligible
           : undefined,
-      trialing: licenseStatus() === 'trialing',
+      trialing: queryReadyGate(subscriptionStatus)
+        ? !!subscriptionStatus.data.trialEnd
+        : false,
       interval: queryReadyGate(subscriptionStatus)
         ? (subscriptionStatus.data.interval ?? undefined)
         : undefined,

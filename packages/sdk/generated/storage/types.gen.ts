@@ -37456,6 +37456,12 @@ export type PasswordsAgentAccessRequestsData = {
          */
         itemId?: string | null;
         /**
+         * Agent account: list its pending requests and current access on every
+         * item the caller may manage instead of the pending queue. Not with
+         * `itemId`; the cursor is then an item id.
+         */
+        agentAccountId?: string | null;
+        /**
          * Page size, 1 to 100; default 50.
          */
         limit?: string | null;

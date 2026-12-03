@@ -578,6 +578,82 @@ async fn a_reply_to_a_message_from_another_mailbox_is_not_found() {
     assert!(service.provider.lock().sends.is_empty());
 }
 
+/// The team admins' read-only views never make a mailbox, and once the agent
+/// has one they see only what is in it.
+#[tokio::test]
+async fn the_read_only_views_never_make_a_mailbox() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    let message_id = ProviderMessageId("msg-1".to_owned());
+
+    let address = service.existing_address(&ada).await.unwrap();
+    let page = service
+        .existing_messages(&ada, MessagePage::default())
+        .await
+        .unwrap();
+    let message = service.existing_message(&ada, &message_id).await;
+
+    assert_eq!(address, None);
+    assert!(page.messages.is_empty());
+    assert!(matches!(message, Err(AgentMailboxError::NotFound)));
+    assert!(service.provider.lock().created.is_empty());
+    assert!(
+        service
+            .repository
+            .state
+            .lock()
+            .unwrap()
+            .mailboxes
+            .is_empty()
+    );
+
+    let made = service.address(&ada).await.unwrap();
+    service.provider.lock().messages.extend([
+        MailMessage {
+            id: message_id.clone(),
+            mailbox: ProviderMailboxId("inbox-ada-lovelace".to_owned()),
+            thread_id: None,
+            direction: MessageDirection::Inbound,
+            from: "x@example.com".to_owned(),
+            to: vec![],
+            cc: vec![],
+            subject: "Hi".to_owned(),
+            text_body: Some("Hi".to_owned()),
+            created_at: None,
+            injection_risk: InjectionRisk::None,
+            headers: BTreeMap::new(),
+        },
+        MailMessage {
+            id: ProviderMessageId("msg-2".to_owned()),
+            mailbox: ProviderMailboxId("inbox-someone-else".to_owned()),
+            thread_id: None,
+            direction: MessageDirection::Inbound,
+            from: "x@example.com".to_owned(),
+            to: vec![],
+            cc: vec![],
+            subject: "Not Ada's".to_owned(),
+            text_body: None,
+            created_at: None,
+            injection_risk: InjectionRisk::None,
+            headers: BTreeMap::new(),
+        },
+    ]);
+
+    assert_eq!(service.existing_address(&ada).await.unwrap(), Some(made));
+    let page = service
+        .existing_messages(&ada, MessagePage::default())
+        .await
+        .unwrap();
+    assert_eq!(page.messages.len(), 1);
+    assert_eq!(page.messages[0].id, message_id);
+    assert!(matches!(
+        service
+            .existing_message(&ada, &ProviderMessageId("msg-2".to_owned()))
+            .await,
+        Err(AgentMailboxError::NotFound)
+    ));
+}
+
 #[tokio::test]
 async fn sent_mail_and_a_reply_are_indexed_as_sent_and_listed_newest_first() {
     let service = service();

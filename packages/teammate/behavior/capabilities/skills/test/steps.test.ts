@@ -164,6 +164,7 @@ describe('the real kit', () => {
         direction: 'inbound',
         threadId: undefined,
         at: found.at,
+        injectionRisk: 'none',
         untrusted: {
           from: found.from,
           to: [],
@@ -384,6 +385,7 @@ describe('the fixes a review asked for', () => {
           direction: 'inbound',
           threadId: undefined,
           at: found.at,
+          injectionRisk: 'none',
           untrusted: {
             from: 'Site',
             to: [],

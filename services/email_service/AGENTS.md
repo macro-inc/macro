@@ -36,7 +36,9 @@ the gateway `/email` prefix.
   queue send behind the email domain backfill-job service.
 - `src/composition/agent_mailboxes.rs`: agent teammates' own mailboxes
   (`crates/agent_mailbox`) at `/email/agent-mailbox` and the internal
-  `DELETE /internal/agent-mailboxes/user/{user_id}`, and the provider's
+  `DELETE /internal/agent-mailboxes/user/{user_id}`, plus the read-only
+  internal `GET`s under it that authentication_service's team_agents serves
+  to the agent's team admins, and the provider's
   signed webhook at `/email/agent-mailbox/webhooks/deadsimple` with the relay
   loop (`spawn_relay`) that publishes `mail.received` and wakes the agent's
   computer, and the walker (`spawn_walker`) that indexes each mailbox's

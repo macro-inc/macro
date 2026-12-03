@@ -5,12 +5,12 @@ import { createSteadyFlag } from './steady-flag';
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-function setup() {
+function setup(opening?: () => boolean) {
   const [source, setSource] = createSignal(false);
   let dispose = () => {};
   const steady = createRoot((cleanup) => {
     dispose = cleanup;
-    return createSteadyFlag(source, 300, 500);
+    return createSteadyFlag(source, 300, 500, opening);
   });
   return { steady, setSource, dispose };
 }
@@ -81,5 +81,53 @@ it('still turns on after a blocked thread when the source stays on', async () =>
   expect(flag.steady()).toBe(false);
   await vi.advanceTimersToNextTimerAsync();
   expect(flag.steady()).toBe(true);
+  flag.dispose();
+});
+
+it('turns off at once when the answer lands while it is still opening', async () => {
+  const flag = setup(() => true);
+  flag.setSource(true);
+  await vi.advanceTimersByTimeAsync(301);
+  expect(flag.steady()).toBe(true);
+  await vi.advanceTimersByTimeAsync(40);
+  flag.setSource(false);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(flag.steady()).toBe(false);
+  flag.dispose();
+});
+
+it('holds once it has opened, as without an opening', async () => {
+  let opening = true;
+  const flag = setup(() => opening);
+  flag.setSource(true);
+  await vi.advanceTimersByTimeAsync(301);
+  await vi.advanceTimersByTimeAsync(150);
+  opening = false;
+  flag.setSource(false);
+  await vi.advanceTimersByTimeAsync(349);
+  expect(flag.steady()).toBe(true);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(flag.steady()).toBe(false);
+  flag.dispose();
+});
+
+it('stays on through a gap while opening when the source comes straight back', async () => {
+  const flag = setup(() => true);
+  flag.setSource(true);
+  await vi.advanceTimersByTimeAsync(301);
+  flag.setSource(false);
+  flag.setSource(true);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(flag.steady()).toBe(true);
+  flag.dispose();
+});
+
+it('still waits out the delay with an opening, so a quick answer never shows it', async () => {
+  const flag = setup(() => true);
+  flag.setSource(true);
+  await vi.advanceTimersByTimeAsync(299);
+  flag.setSource(false);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(flag.steady()).toBe(false);
   flag.dispose();
 });

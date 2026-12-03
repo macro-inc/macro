@@ -2,7 +2,8 @@
  * What the checker finds on main today, each with the defect that causes it,
  * or the bound a design accepts.
  * A fix removes its entries: the checker fails on a violation that is not
- * listed, and on a listed one it no longer finds.
+ * listed, and on a listed one without `deep` that its scripts no longer find. Every entry that
+ * isn't `deep` needs a script that shows it (README, "When it fails").
  */
 import type { ViolationKey } from './explore';
 

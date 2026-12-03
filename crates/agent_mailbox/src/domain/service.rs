@@ -3,7 +3,10 @@
 //! (or removing it from its team) deletes the mailbox.
 //!
 //! The mailbox is always the one the caller's own account owns; no operation
-//! takes a mailbox id from the caller. Message ids the agent passes reach the
+//! takes a mailbox id from the caller. The only other reader is the agent's
+//! team admins, read only through team_agents (the `existing_*` reads, keyed
+//! by the agent's user id on internal routes), which never make a mailbox.
+//! Message ids the agent passes reach the
 //! provider only under its own mailbox's path, and the service checks the
 //! mailbox the provider reports for every message it returns.
 
@@ -284,27 +287,89 @@ where
         agent: &MacroUserIdStr<'_>,
         page: MessagePage,
     ) -> Result<MessageList, AgentMailboxError> {
-        if page
-            .limit
-            .is_some_and(|limit| limit == 0 || limit > MAX_PAGE_SIZE)
-        {
-            return Err(AgentMailboxError::Invalid(format!(
-                "limit must be 1 to {MAX_PAGE_SIZE}"
-            )));
-        }
+        validate_page(&page)?;
         let (_, provisioned) = self.ensure(agent).await?;
+        self.confined_list(&provisioned.id, &page).await
+    }
 
+    /// The agent's mailbox as it stands: never made here, so `None` until
+    /// the agent first uses it.
+    async fn existing(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ProvisionedMailbox>, AgentMailboxError> {
+        let mailbox = self.repository.mailbox(agent).await.map_err(internal)?;
+        Ok(mailbox
+            .filter(|mailbox| mailbox.ready)
+            .and_then(|mailbox| mailbox.provider))
+    }
+
+    /// The agent's mailbox address, or `None` when it has none yet. Read
+    /// only, for the agent's team admins through team_agents, which checked
+    /// who may see it; never makes a mailbox.
+    #[tracing::instrument(skip_all, fields(agent_mailbox.exists), err)]
+    pub async fn existing_address(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<MailboxAddress>, AgentMailboxError> {
+        let existing = self.existing(agent).await?;
+        tracing::Span::current().record("agent_mailbox.exists", existing.is_some());
+        Ok(existing.map(|provisioned| MailboxAddress {
+            address: provisioned.address,
+            vendor_mode: self.vendor_mode,
+        }))
+    }
+
+    /// A page of the agent's messages, newest first, or an empty page when
+    /// it has no mailbox yet. Read only, like [`Self::existing_address`].
+    #[tracing::instrument(skip_all, fields(agent_mailbox.message_count), err)]
+    pub async fn existing_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        page: MessagePage,
+    ) -> Result<MessageList, AgentMailboxError> {
+        validate_page(&page)?;
+        let Some(provisioned) = self.existing(agent).await? else {
+            tracing::Span::current().record("agent_mailbox.message_count", 0);
+            return Ok(MessageList {
+                messages: Vec::new(),
+                next_cursor: None,
+            });
+        };
+        self.confined_list(&provisioned.id, &page).await
+    }
+
+    /// One of the agent's messages; `NotFound` when it has no mailbox yet.
+    /// Read only, like [`Self::existing_address`].
+    #[tracing::instrument(skip_all, err)]
+    pub async fn existing_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> Result<MailMessage, AgentMailboxError> {
+        let provisioned = self
+            .existing(agent)
+            .await?
+            .ok_or(AgentMailboxError::NotFound)?;
+        self.confined_message(&provisioned.id, message).await
+    }
+
+    /// A page of a mailbox, keeping only what the provider says is in it.
+    async fn confined_list(
+        &self,
+        mailbox: &ProviderMailboxId,
+        page: &MessagePage,
+    ) -> Result<MessageList, AgentMailboxError> {
         let mut list = self
             .provider
-            .list_messages(&provisioned.id, &page)
+            .list_messages(mailbox, page)
             .await
             .map_err(provider_error)?;
 
         // A message from another mailbox here would be a provider fault, and
         // is never shown.
         let before = list.messages.len();
-        list.messages
-            .retain(|message| message.mailbox == provisioned.id);
+        list.messages.retain(|message| &message.mailbox == mailbox);
         if list.messages.len() != before {
             tracing::error!(
                 dropped = before - list.messages.len(),
@@ -723,6 +788,18 @@ fn names_a_reserved_role(name: &str) -> bool {
         .any(|word| RESERVED_DISPLAY_WORDS.contains(&word.to_lowercase().as_str()))
 }
 
+fn validate_page(page: &MessagePage) -> Result<(), AgentMailboxError> {
+    if page
+        .limit
+        .is_some_and(|limit| limit == 0 || limit > MAX_PAGE_SIZE)
+    {
+        return Err(AgentMailboxError::Invalid(format!(
+            "limit must be 1 to {MAX_PAGE_SIZE}"
+        )));
+    }
+    Ok(())
+}
+
 /// The subject of a reply to `subject`: prefixed once with `Re: `.
 fn reply_subject(subject: &str) -> String {
     let already = subject
@@ -788,6 +865,23 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
     ) -> impl Future<Output = Result<MessageList, AgentMailboxError>> + Send;
     /// See [`AgentMailboxService::read_message`].
     fn read_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> impl Future<Output = Result<MailMessage, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::existing_address`].
+    fn existing_address(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<MailboxAddress>, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::existing_messages`].
+    fn existing_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        page: MessagePage,
+    ) -> impl Future<Output = Result<MessageList, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::existing_message`].
+    fn existing_message(
         &self,
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
@@ -861,6 +955,29 @@ where
         message: &ProviderMessageId,
     ) -> impl Future<Output = Result<MailMessage, AgentMailboxError>> + Send {
         AgentMailboxService::read_message(self, agent, message)
+    }
+
+    fn existing_address(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<MailboxAddress>, AgentMailboxError>> + Send {
+        AgentMailboxService::existing_address(self, agent)
+    }
+
+    fn existing_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        page: MessagePage,
+    ) -> impl Future<Output = Result<MessageList, AgentMailboxError>> + Send {
+        AgentMailboxService::existing_messages(self, agent, page)
+    }
+
+    fn existing_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> impl Future<Output = Result<MailMessage, AgentMailboxError>> + Send {
+        AgentMailboxService::existing_message(self, agent, message)
     }
 
     fn send(

@@ -49,6 +49,7 @@ import type {
   GetLegacyUserPermissionsResponse,
   GetNamesWithEmailRequestBody,
   GetProfilePicturesRequestBody,
+  GetTeamAgentCostsParams,
   GetTeamInvitesParams,
   GetUserInfo,
   GetUserLinkExistsParams,
@@ -69,6 +70,7 @@ import type {
   InviteToTeamRequest,
   JoinTeamByInviteLinkResponse,
   ListGtmInviteLinksParams,
+  ListTeamAgentMailParams,
   MacroApiTokenParams,
   MacroApiTokenResponse,
   MergeGithubPullRequestRequest,
@@ -120,7 +122,11 @@ import type {
   SystemStatusHistory,
   Team,
   TeamAgent,
+  TeamAgentCosts,
   TeamAgentErrorBody,
+  TeamAgentMail,
+  TeamAgentMailbox,
+  TeamAgentMailPage,
   TeamAgents,
   TeamInviteLinkResponse,
   TeamInviteLinkTeam,
@@ -7010,6 +7016,366 @@ export const deleteTeamAgent = async (
     status: res.status,
     headers: res.headers,
   } as deleteTeamAgentResponse;
+};
+
+/**
+ * @summary What the agent cost in a UTC month, per day: all its model usage at
+provider cost, in cents, and the part counted against the AI allowance.
+Requires a team admin or owner.
+ */
+export type getTeamAgentCostsResponse200 = {
+  data: TeamAgentCosts;
+  status: 200;
+};
+
+export type getTeamAgentCostsResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getTeamAgentCostsResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getTeamAgentCostsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getTeamAgentCostsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getTeamAgentCostsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getTeamAgentCostsResponseSuccess = getTeamAgentCostsResponse200 & {
+  headers: Headers;
+};
+export type getTeamAgentCostsResponseError = (
+  | getTeamAgentCostsResponse400
+  | getTeamAgentCostsResponse401
+  | getTeamAgentCostsResponse403
+  | getTeamAgentCostsResponse404
+  | getTeamAgentCostsResponse500
+) & {
+  headers: Headers;
+};
+
+export type getTeamAgentCostsResponse =
+  | getTeamAgentCostsResponseSuccess
+  | getTeamAgentCostsResponseError;
+
+export const getGetTeamAgentCostsUrl = (
+  agentUserId: string,
+  params?: GetTeamAgentCostsParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/team_agents/${agentUserId}/costs?${stringifiedParams}`
+    : `/team_agents/${agentUserId}/costs`;
+};
+
+export const getTeamAgentCosts = async (
+  agentUserId: string,
+  params?: GetTeamAgentCostsParams,
+  options?: RequestInit
+): Promise<getTeamAgentCostsResponse> => {
+  const res = await fetch(getGetTeamAgentCostsUrl(agentUserId, params), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTeamAgentCostsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getTeamAgentCostsResponse;
+};
+
+/**
+ * @summary The agent's email address, read only; `address` is `null` until the
+agent first uses email. Requires a team admin or owner.
+ */
+export type getTeamAgentMailboxResponse200 = {
+  data: TeamAgentMailbox;
+  status: 200;
+};
+
+export type getTeamAgentMailboxResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getTeamAgentMailboxResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getTeamAgentMailboxResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getTeamAgentMailboxResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getTeamAgentMailboxResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getTeamAgentMailboxResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type getTeamAgentMailboxResponseSuccess =
+  getTeamAgentMailboxResponse200 & {
+    headers: Headers;
+  };
+export type getTeamAgentMailboxResponseError = (
+  | getTeamAgentMailboxResponse400
+  | getTeamAgentMailboxResponse401
+  | getTeamAgentMailboxResponse403
+  | getTeamAgentMailboxResponse404
+  | getTeamAgentMailboxResponse500
+  | getTeamAgentMailboxResponse502
+) & {
+  headers: Headers;
+};
+
+export type getTeamAgentMailboxResponse =
+  | getTeamAgentMailboxResponseSuccess
+  | getTeamAgentMailboxResponseError;
+
+export const getGetTeamAgentMailboxUrl = (agentUserId: string) => {
+  return `/team_agents/${agentUserId}/mailbox`;
+};
+
+export const getTeamAgentMailbox = async (
+  agentUserId: string,
+  options?: RequestInit
+): Promise<getTeamAgentMailboxResponse> => {
+  const res = await fetch(getGetTeamAgentMailboxUrl(agentUserId), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTeamAgentMailboxResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getTeamAgentMailboxResponse;
+};
+
+/**
+ * @summary A page of the agent's mail, newest first, with one-line previews; empty
+until the agent first uses email. Requires a team admin or owner.
+ */
+export type listTeamAgentMailResponse200 = {
+  data: TeamAgentMailPage;
+  status: 200;
+};
+
+export type listTeamAgentMailResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type listTeamAgentMailResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type listTeamAgentMailResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listTeamAgentMailResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listTeamAgentMailResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type listTeamAgentMailResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type listTeamAgentMailResponseSuccess = listTeamAgentMailResponse200 & {
+  headers: Headers;
+};
+export type listTeamAgentMailResponseError = (
+  | listTeamAgentMailResponse400
+  | listTeamAgentMailResponse401
+  | listTeamAgentMailResponse403
+  | listTeamAgentMailResponse404
+  | listTeamAgentMailResponse500
+  | listTeamAgentMailResponse502
+) & {
+  headers: Headers;
+};
+
+export type listTeamAgentMailResponse =
+  | listTeamAgentMailResponseSuccess
+  | listTeamAgentMailResponseError;
+
+export const getListTeamAgentMailUrl = (
+  agentUserId: string,
+  params?: ListTeamAgentMailParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/team_agents/${agentUserId}/mailbox/messages?${stringifiedParams}`
+    : `/team_agents/${agentUserId}/mailbox/messages`;
+};
+
+export const listTeamAgentMail = async (
+  agentUserId: string,
+  params?: ListTeamAgentMailParams,
+  options?: RequestInit
+): Promise<listTeamAgentMailResponse> => {
+  const res = await fetch(getListTeamAgentMailUrl(agentUserId, params), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listTeamAgentMailResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listTeamAgentMailResponse;
+};
+
+/**
+ * @summary One message of the agent's mailbox, read only. Requires a team admin or
+owner.
+ */
+export type getTeamAgentMailMessageResponse200 = {
+  data: TeamAgentMail;
+  status: 200;
+};
+
+export type getTeamAgentMailMessageResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getTeamAgentMailMessageResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getTeamAgentMailMessageResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getTeamAgentMailMessageResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getTeamAgentMailMessageResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getTeamAgentMailMessageResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type getTeamAgentMailMessageResponseSuccess =
+  getTeamAgentMailMessageResponse200 & {
+    headers: Headers;
+  };
+export type getTeamAgentMailMessageResponseError = (
+  | getTeamAgentMailMessageResponse400
+  | getTeamAgentMailMessageResponse401
+  | getTeamAgentMailMessageResponse403
+  | getTeamAgentMailMessageResponse404
+  | getTeamAgentMailMessageResponse500
+  | getTeamAgentMailMessageResponse502
+) & {
+  headers: Headers;
+};
+
+export type getTeamAgentMailMessageResponse =
+  | getTeamAgentMailMessageResponseSuccess
+  | getTeamAgentMailMessageResponseError;
+
+export const getGetTeamAgentMailMessageUrl = (
+  agentUserId: string,
+  messageId: string
+) => {
+  return `/team_agents/${agentUserId}/mailbox/messages/${messageId}`;
+};
+
+export const getTeamAgentMailMessage = async (
+  agentUserId: string,
+  messageId: string,
+  options?: RequestInit
+): Promise<getTeamAgentMailMessageResponse> => {
+  const res = await fetch(
+    getGetTeamAgentMailMessageUrl(agentUserId, messageId),
+    {
+      ...options,
+      method: 'GET',
+    }
+  );
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTeamAgentMailMessageResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getTeamAgentMailMessageResponse;
 };
 
 /**

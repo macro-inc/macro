@@ -194,13 +194,13 @@ fn validate(request: CreateTeamAgent) -> Result<TeamAgentInvite, TeamAgentError>
     })
 }
 
-fn team_id<Permission: RequiredPermission>(
+pub(crate) fn team_id<Permission: RequiredPermission>(
     receipt: &EntityAccessReceipt<Permission>,
 ) -> Result<Uuid, TeamAgentError> {
     Uuid::parse_str(&receipt.entity().entity_id).map_err(TeamAgentError::internal)
 }
 
-fn acting_user<Permission: RequiredPermission>(
+pub(crate) fn acting_user<Permission: RequiredPermission>(
     receipt: &EntityAccessReceipt<Permission>,
 ) -> Result<MacroUserIdStr<'static>, TeamAgentError> {
     receipt
