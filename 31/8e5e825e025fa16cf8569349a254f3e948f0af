@@ -1,0 +1,57 @@
+crates/agent_session/src/domain/action_history/test.rs
+  s_f52dea58dc7efa::t_0d5bf04755d230 99-174
+crates/agent_harness/AGENTS.md
+  s_9c0172ff8cde59::t_97c348958f7321 65-67,70-71
+crates/agent_harness/src/domain/app_connections.rs
+  s_9c0172ff8cde59::t_843339e7ff2615 27-29
+crates/agent_harness/src/domain/service/test/notifications.rs
+  s_389b86c870e89d::t_0375dcd2d18ef6 832,840-882,1041-1115
+crates/agent_session/AGENTS.md
+  s_9c0172ff8cde59::t_cbb9c065442084 95-97
+crates/agent_session/src/domain/action_history.rs
+  s_6887f882abef1b::t_f6355d8be72f5e 91-171,174
+crates/agent_session/src/domain/service.rs
+  s_6887f882abef1b::t_6f80c5c036d156 439-446,1442-1451
+crates/agent_harness/src/domain/service/deliver.rs
+  s_f52dea58dc7efa::t_2edf5d77e9d097 395-398,400-402,429,431-456
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "318e5e825e025fa16cf8569349a254f3e948f0af",
+  "prompts": {},
+  "sessions": {
+    "s_389b86c870e89d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ff3ab5ec-1544-4908-8dff-d58039a2bb53",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6887f882abef1b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "90f3ed9f-8dea-4842-8961-4324ed4d1813",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_9c0172ff8cde59": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0d280b60-de36-403a-9c25-1f67b278f6a1",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f52dea58dc7efa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd25ab81-823d-4e76-8f9c-977f09d34f17",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

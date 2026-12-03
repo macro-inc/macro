@@ -1,0 +1,22 @@
+apps/web/src/components/ui/components/Button.tsx
+  s_c87a61a4199853::t_67d025fb4f07d5 9,244-247
+apps/web/src/components/ui/components/Button.test.tsx
+  s_c87a61a4199853::t_1a803bdcc751ab 70,72-76,78-91
+  s_c87a61a4199853::t_7bc9f532b99853 71,77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "08e0ef98a58f66eacbf36e3fd6f8f82ab210561e",
+  "prompts": {},
+  "sessions": {
+    "s_c87a61a4199853": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ffcbdf16-4de2-4ff8-8bd3-6bc4ed2d461b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

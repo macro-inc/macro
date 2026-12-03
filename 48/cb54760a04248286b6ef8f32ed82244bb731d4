@@ -1,0 +1,23 @@
+apps/web/src/lib/core/component/AI/constant/model-label.ts
+  s_34d98d453415ce::t_6758d23207a98f 141-144
+apps/web/src/features/agents-view/queries/composer-models.ts
+  s_34d98d453415ce::t_6758d23207a98f 1
+apps/web/src/lib/core/component/AI/constant/model-channels.macrod.test.ts
+  s_34d98d453415ce::t_6758d23207a98f 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "48cb54760a04248286b6ef8f32ed82244bb731d4",
+  "prompts": {},
+  "sessions": {
+    "s_34d98d453415ce": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2efe168d-1b50-4ada-95de-b0f45f3c85c9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
