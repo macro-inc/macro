@@ -1,0 +1,19 @@
+deny.toml
+  s_b80a4091643509::t_5549481a412fb1 253
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d8ba633abe8bd990f8f4b2a7bfe1c0e8f288ec22",
+  "prompts": {},
+  "sessions": {
+    "s_b80a4091643509": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b40b795-c597-4ea6-9bf1-e91e02091695",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
