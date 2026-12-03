@@ -548,7 +548,7 @@ async fn usage_answers_a_member_with_each_computers_latest_reading_and_day() {
 }
 
 fn enabled_rollout() -> ComputerRollout {
-    let mut flags = feature_flags_outbound::fake::FakeFeatureFlags::default();
+    let mut flags = feature_flags_core::fake::FakeFeatureFlags::default();
     flags.set(
         MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
         Ok(feature_flags_core::FlagSnapshot::new([(

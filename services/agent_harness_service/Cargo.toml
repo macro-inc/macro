@@ -346,6 +346,7 @@ stream_outbound = {workspace = true, default-features = false}
 service_urls = {workspace = true}
 
 [dev-dependencies]
+feature_flags_core = { workspace = true, features = ["test-utils"] }
 capsolver_emulator = { workspace = true }
 agent_loop = { workspace = true }
 agent_tools = { workspace = true, features = ["test-support"] }

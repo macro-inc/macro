@@ -5,9 +5,11 @@ synchronously. Consumers depend on `FeatureFlags`; composition roots select an
 outbound adapter. A variant counts as enabled. Missing flags read `false`/`None`;
 a failed load returns `Err`, leaving fallback policy to the caller.
 
+Tests enable the `test-utils` feature on `feature_flags_core` to use the in-memory loader.
+
 ```rust
-use feature_flags::{FeatureFlags, FlagSnapshot, FlagValue};
-use feature_flags::outbound::fake::FakeFeatureFlags;
+use feature_flags_core::{FeatureFlags, FlagSnapshot, FlagValue};
+use feature_flags_core::fake::FakeFeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 
 # async fn example() -> Result<(), rootcause::Report> {
@@ -46,7 +48,7 @@ alongside those actors rather than using an owner identity for background work.
 Construct once at the service composition root and clone to share its HTTP pool:
 
 ```rust
-use feature_flags::outbound::posthog::PostHogFeatureFlags;
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env::Environment;
 use std::time::Duration;
 

@@ -1,5 +1,5 @@
 use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
-use feature_flags_outbound::fake::FakeFeatureFlags;
+use feature_flags_core::fake::FakeFeatureFlags;
 use strum::IntoEnumIterator;
 
 use super::*;

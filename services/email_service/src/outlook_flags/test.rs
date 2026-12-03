@@ -1,6 +1,6 @@
 use super::*;
 use email_core::mailbox::live_pass::LiveImportPass;
-use feature_flags_outbound::fake::FakeFeatureFlags;
+use feature_flags_core::fake::FakeFeatureFlags;
 use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 
 #[tokio::test]

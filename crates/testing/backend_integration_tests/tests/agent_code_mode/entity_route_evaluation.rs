@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! doppler run --project agent-harness-service --config dev -- \
-//!   cargo test -p agent_code_mode_inbound --test entity_route_evaluation -- --ignored --nocapture
+//!   cargo test -p backend_integration_tests --test entity_route_evaluation -- --ignored --nocapture
 //! ```
 
 use {agent_code_mode_core::SelectionStatus, agent_code_mode_core::documentation_for_task, agent_code_mode_core::sdk_documentation};

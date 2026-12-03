@@ -207,7 +207,7 @@ impl ActivitySummarizer for CountingSummarizer {
 async fn the_kill_switch_stops_summaries_before_any_model_call() {
     let id = AgentSessionId::new_from_uuid(macro_uuid::Uuid::from_u128(1));
     let session = crate::testing::test_agent_session(id);
-    let mut flags = feature_flags_outbound::fake::FakeFeatureFlags::default();
+    let mut flags = feature_flags_core::fake::FakeFeatureFlags::default();
     flags.set(
         session.owner_user().unwrap().clone(),
         Ok(feature_flags_core::FlagSnapshot::new([(
@@ -265,7 +265,7 @@ async fn the_kill_switch_stops_summaries_before_any_model_call() {
 async fn summaries_run_while_the_kill_switch_is_off() {
     let id = AgentSessionId::new_from_uuid(macro_uuid::Uuid::from_u128(1));
     let session = crate::testing::test_agent_session(id);
-    let mut flags = feature_flags_outbound::fake::FakeFeatureFlags::default();
+    let mut flags = feature_flags_core::fake::FakeFeatureFlags::default();
     flags.set(
         session.owner_user().unwrap().clone(),
         Ok(feature_flags_core::FlagSnapshot::new([(

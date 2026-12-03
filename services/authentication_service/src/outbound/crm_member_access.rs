@@ -36,7 +36,7 @@ impl<F: ServiceFeatureFlags + 'static> CrmAccessRollout for FlaggedCrmAccessRoll
 #[cfg(test)]
 mod test {
     use super::*;
-    use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
+    use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_core::fake::FakeFeatureFlags};
 
     #[tokio::test]
     async fn missing_disabled_or_failed_decisions_refuse_writes() {

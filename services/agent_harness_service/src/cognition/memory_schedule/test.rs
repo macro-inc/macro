@@ -1,5 +1,5 @@
 use super::{FLAG_CONTEXT, PAUSE_FLAG, paused};
-use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_core::fake::FakeFeatureFlags};
 
 fn flags(result: Result<FlagSnapshot, String>) -> FakeFeatureFlags {
     let mut flags = FakeFeatureFlags::default();

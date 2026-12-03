@@ -53,10 +53,3 @@ bot_id = { workspace = true, features = ["test-utils"] }
 chrono = {workspace = true, features = ["serde"]}
 serde_json = {workspace = true}
 tower = {workspace = true, features = ["util"]}
-bots_outbound = {workspace = true}
-email_outbound = {workspace = true}
-entity_access_outbound = {workspace = true}
-entity_registry_db_utils = {workspace = true}
-macro_db_migrator = {workspace = true}
-scheduled_action_outbound = {workspace = true}
-sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}

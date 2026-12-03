@@ -99,7 +99,7 @@ fn rollout_on() -> BrainRollout {
     let agent = MacroUserIdStr::try_from(AGENT.to_owned()).unwrap();
     let mut creators = agent_credentials::FakeAgentCreators::default();
     creators.set(agent.clone(), agent.clone());
-    let mut flags = feature_flags_outbound::fake::FakeFeatureFlags::default();
+    let mut flags = feature_flags_core::fake::FakeFeatureFlags::default();
     flags.set(
         agent,
         Ok(feature_flags_core::FlagSnapshot::new([(

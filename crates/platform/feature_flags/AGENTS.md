@@ -13,7 +13,7 @@ for authenticated Macro users or explicit global service contexts; one load retu
 - `outbound/src/posthog.rs`: the remote adapter, one `/flags` request per load.
 - `outbound/src/posthog_local.rs`: evaluates named boolean flags in memory
   from polled definitions; fails closed on any condition it doesn't support.
-- `outbound/src/fake.rs`: the in-memory adapter for tests.
+- `core/src/fake.rs`: deterministic in-memory flags for tests (feature `test-utils`).
 
 ## Scope
 

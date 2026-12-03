@@ -161,7 +161,7 @@ fn claude_routes(
         NoUserApiKeyAuthorizer,
     );
     let tasks = tokio_util::task::TaskTracker::new();
-    let mut flags = feature_flags_outbound::fake::FakeFeatureFlags::default();
+    let mut flags = feature_flags_core::fake::FakeFeatureFlags::default();
     for user in ["macro|owner@example.com", "macro|other@example.com"] {
         flags.set(
             macro_user_id::user_id::MacroUserIdStr::try_from(user.to_owned()).unwrap(),
@@ -548,7 +548,7 @@ async fn a_completion_whose_caller_left_still_records_its_signer() {
         harnesses,
         harnessd: harnessd.clone(),
         rollout: hosted_runtimes_core::rollout::ComputerRollout::new(
-            feature_flags_outbound::fake::FakeFeatureFlags::default(),
+            feature_flags_core::fake::FakeFeatureFlags::default(),
         ),
         fleet_attachment: FleetAttachment::Attached,
         cleanup: cleanup.clone(),
@@ -685,7 +685,7 @@ async fn claude_sign_in_follows_the_computer_teams_admins_not_its_buyer() {
         NoBotAuthorizer,
         NoUserApiKeyAuthorizer,
     );
-    let mut flags = feature_flags_outbound::fake::FakeFeatureFlags::default();
+    let mut flags = feature_flags_core::fake::FakeFeatureFlags::default();
     for user in ["macro|owner@example.com", "macro|other@example.com"] {
         flags.set(
             macro_user_id::user_id::MacroUserIdStr::try_from(user.to_owned()).unwrap(),

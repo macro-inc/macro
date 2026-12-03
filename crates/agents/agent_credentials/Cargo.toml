@@ -24,10 +24,10 @@ uuid = { workspace = true, optional = true }
 zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 feature_flags_core = {workspace = true, default-features = false}
-feature_flags_outbound = {workspace = true, default-features = false}
 user_api_key_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
+feature_flags_core = { workspace = true, features = ["test-utils"] }
 macro_db_migrator = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }

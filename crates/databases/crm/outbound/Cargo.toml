@@ -46,7 +46,6 @@ entity_access_core = {workspace = true,  default-features = false}
 favorites_core = {workspace = true, default-features = false, optional = true}
 favorites_outbound = {workspace = true, default-features = false, optional = true}
 feature_flags_core = {workspace = true, default-features = false}
-feature_flags_outbound = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false, optional = true}
 messages_core = {workspace = true, default-features = false}
 messages_outbound = {workspace = true, default-features = false}
@@ -62,6 +61,7 @@ databases_core = {workspace = true,  default-features = false}
 databases_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+feature_flags_core = { workspace = true, features = ["test-utils"] }
 ai_toolset = { workspace = true }
 axum = { workspace = true }
 bot_id = { workspace = true }

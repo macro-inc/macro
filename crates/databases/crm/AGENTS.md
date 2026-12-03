@@ -183,6 +183,8 @@ tools/HTTP/GraphQL surfaces over them.
 
 - Core tests: `cargo test -p crm_core --all-features`.
 - HTTP and extractor tests: `cargo test -p crm_inbound --no-default-features`.
+- Pipeline and sales-backfill integration tests run with
+  `cargo test -p backend_integration_tests --test pipelines --test pipeline_workflows --test sales_backfill`.
 - Storage tests: `cargo test -p crm_outbound --no-default-features`.
   Include `merge` when checking the transactional merge adapter.
 - For member-access changes, run

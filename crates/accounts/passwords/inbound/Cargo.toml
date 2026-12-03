@@ -31,5 +31,4 @@ rootcause = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tower = { workspace = true }
-feature_flags_core = {workspace = true, default-features = false}
-feature_flags_outbound = {workspace = true, default-features = false}
+feature_flags_core = { workspace = true, features = ["test-utils"] }

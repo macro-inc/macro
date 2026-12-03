@@ -129,9 +129,9 @@ They share no HTTP: only MacroDB rows and `NOTIFY` (`external_chat`'s
 
 ## Checks
 
-- `cargo test -p whatsapp_linked_core -p whatsapp_linked_inbound -p whatsapp_linked_outbound --all-features` (`SQLX_OFFLINE` unset); its
-  Postgres tests in `inbound/tests/http.rs` cover credential rules for WhatsApp and
-  external chat routes end to end.
+- `cargo test -p whatsapp_linked_core -p whatsapp_linked_inbound -p whatsapp_linked_outbound --all-features` (`SQLX_OFFLINE` unset).
+- `cargo test -p backend_integration_tests --test whatsapp_http` checks credential
+  rules for WhatsApp and external chat routes against Postgres.
 - Check `whatsapp_linked_core` and `whatsapp_linked_inbound` independently.
 
 ## Gotchas

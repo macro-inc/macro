@@ -44,20 +44,5 @@ channels_core = {workspace = true, default-features = false}
 jev_classifier_core = {workspace = true, default-features = false}
 messages_core = {workspace = true, features = ["test-utils"], default-features = false}
 agent_fold_core = {workspace = true, features = ["test-utils"]}
-agent_harness_outbound = {workspace = true}
 agent_runtime_protocol_core = {workspace = true}
 agent_session_core = {workspace = true, features = ["admission", "schema", "test-utils"]}
-anyhow = {workspace = true}
-bots_core = {workspace = true}
-bots_outbound = {workspace = true}
-channels_outbound = {workspace = true}
-entity_registry_core = {workspace = true}
-entity_registry_db_utils = {workspace = true}
-harnesses_core = {workspace = true}
-macro_db_migrator = {workspace = true}
-macro_event_broker_core = {workspace = true}
-sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
-agent_session_outbound = {workspace = true, features = ["schema", "test-utils"], default-features = true}
-[[test]]
-name = "conversation_journal"
-path = "tests/conversation_journal/main.rs"

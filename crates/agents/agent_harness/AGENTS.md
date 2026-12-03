@@ -288,6 +288,8 @@ agent or routine attribution, or the execution header).
 
 ## Checks
 
+- Cross-adapter conversation journal tests run with
+  `cargo test -p backend_integration_tests --test conversation_journal`.
 - `cargo nextest run -p agent_harness --lib --test-threads=2` (`SQLX_OFFLINE`
   unset). Use CI's process isolation for the full database-backed suite so each
   test has its own process and runtime.

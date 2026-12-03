@@ -26,7 +26,6 @@ uuid = { workspace = true }
 connectors_core = {workspace = true, default-features = false}
 connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
 feature_flags_core = {workspace = true, default-features = false}
-feature_flags_outbound = {workspace = true, default-features = false}
 import_attio_core = {workspace = true, default-features = false}
 import_attio_outbound = {workspace = true, default-features = false}
 import_notion_core = {workspace = true, default-features = false}
@@ -34,6 +33,7 @@ properties_core = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
+feature_flags_core = { workspace = true, features = ["test-utils"] }
 agent_session_core = { workspace = true, default-features = false }
 ai_usage_core = { workspace = true, default-features = false }
 futures = { workspace = true }

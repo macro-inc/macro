@@ -1,6 +1,9 @@
 #![deny(missing_docs)]
 //! Provider-neutral flag loading and immutable evaluation results.
 
+#[cfg(any(test, feature = "test-utils"))]
+pub mod fake;
+
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::{collections::HashMap, future::Future};
