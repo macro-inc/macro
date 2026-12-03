@@ -35,3 +35,7 @@ async-trait = {workspace = true}
 automod = {workspace = true}
 macro_db_migrator = {workspace = true}
 uuid = {workspace = true, features = ["fast-rng", "serde", "v4", "v5", "v7"]}
+
+[package.metadata.cargo-shear]
+# The environment variable macros expand to tracing instrumentation.
+ignored = ["tracing"]

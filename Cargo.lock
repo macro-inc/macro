@@ -8121,7 +8121,6 @@ dependencies = [
  "entity_access_db_utils",
  "entity_access_outbound",
  "entity_kind",
- "favorites_core",
  "favorites_outbound",
  "feature_flags_core",
  "filter_ast",

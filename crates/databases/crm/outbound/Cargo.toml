@@ -6,7 +6,7 @@ version = "0.1.0"
 
 [features]
 ai_tools = ["crm_inbound/ai_tools"]
-merge = ["dep:activity_core", "dep:activity_outbound", "dep:macro_event_broker_core", "dep:favorites_core", "dep:favorites_outbound", "dep:entity_kind", "dep:model_notifications", "dep:notification_core", "dep:notification_outbound", "dep:saved_views_outbound", "favorites_outbound/postgres", "notification_outbound/default"]
+merge = ["dep:activity_core", "dep:activity_outbound", "dep:macro_event_broker_core", "dep:favorites_outbound", "dep:entity_kind", "dep:model_notifications", "dep:notification_core", "dep:notification_outbound", "dep:saved_views_outbound", "favorites_outbound/postgres", "notification_outbound/default"]
 call_link = ["dep:call_core", "dep:macro_event_broker_core", "crm_core/call_link"]
 default = ["ai_tools", "call_link", "lookup", "crm_core/default"]
 lookup = []
@@ -43,7 +43,6 @@ activity_core = {workspace = true,  default-features = false, optional = true}
 activity_outbound = {workspace = true,  default-features = false, optional = true}
 call_core = {workspace = true,  default-features = false, optional = true}
 entity_access_core = {workspace = true,  default-features = false}
-favorites_core = {workspace = true, default-features = false, optional = true}
 favorites_outbound = {workspace = true, default-features = false, optional = true}
 feature_flags_core = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false, optional = true}
