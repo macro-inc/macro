@@ -7040,8 +7040,19 @@
       "post": {
         "tags": ["user::agent_setup"],
         "summary": "Finishes an agent's signup: joins the team that invited it and mints its\nSDK token.",
-        "description": "Safe to repeat until the agent confirms it saved the token: a reload replaces\nthe key, and a failed join stays pending for the next attempt.",
+        "description": "Safe to repeat until the agent confirms it saved the token: a repeat keeps\nthe token already issued (the agent may be using it) unless `rotate` asks\nfor a new one, and a failed join stays pending for the next attempt.",
         "operationId": "agent_setup",
+        "parameters": [
+          {
+            "name": "rotate",
+            "in": "query",
+            "description": "Replace the agent's setup token with a new one, revoking the old. Without\nit, a repeat keeps the token already issued.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -8480,11 +8491,11 @@
       "AgentSetupResponse": {
         "type": "object",
         "description": "What an agent needs to start using the SDK.",
-        "required": ["api_key", "team_join_failed"],
+        "required": ["team_join_failed"],
         "properties": {
           "api_key": {
-            "type": "string",
-            "description": "The agent's API key. Shown only here; repeating setup revokes it."
+            "type": ["string", "null"],
+            "description": "The agent's new API key, shown only here. Absent when setup already\nissued one and `rotate` was not asked: that key stays live."
           },
           "team_join_failed": {
             "type": "boolean",
