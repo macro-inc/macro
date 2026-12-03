@@ -293,11 +293,17 @@ where
 }
 
 /// Live AI usage over Postgres: positions read like the summary (never
-/// settling, and asking no payment provider), and payers resolved from roles
-/// and teams.
+/// settling, and asking no payment provider), with usage aggregates shared
+/// by the seats that read them together, and payers resolved from roles and
+/// teams.
 #[cfg(feature = "pg-admission")]
 pub type PgAiUsageRealtime = crate::domain::AiUsageRealtimeService<
-    BillingServiceImpl<PgEntitlementSource, PgUsageReader, PgBillingRepo, NoOpPaymentGateway>,
+    BillingServiceImpl<
+        PgEntitlementSource,
+        crate::domain::SharedUsageReads<PgUsageReader>,
+        PgBillingRepo,
+        NoOpPaymentGateway,
+    >,
     PgEntitlementSource,
 >;
 
@@ -312,15 +318,18 @@ pub fn pg_ai_usage_realtime(
     enforcement: AiUsageEnforcement,
     pricing: AiPricing,
 ) -> PgAiUsageRealtime {
-    crate::domain::AiUsageRealtimeService::new(
+    let usage = crate::domain::SharedUsageReads::new(PgUsageReader::new(pool.clone()));
+    let invalidator = usage.invalidator();
+    crate::domain::AiUsageRealtimeService::with_shared_reads(
         BillingServiceImpl::new(
             pg_entitlement_source(pool.clone()),
-            PgUsageReader::new(pool.clone()),
+            usage,
             PgBillingRepo::new(pool.clone(), pricing),
             NoOpPaymentGateway,
             pricing,
         )
         .with_enforcement(enforcement),
         pg_entitlement_source(pool),
+        invalidator,
     )
 }

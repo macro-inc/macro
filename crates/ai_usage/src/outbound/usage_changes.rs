@@ -12,15 +12,28 @@
 mod test;
 
 use crate::domain::UsageChange;
+use macro_user_id::user_id::MacroUserIdStr;
 use opentelemetry::propagation::{Extractor, Injector};
 use opentelemetry::trace::TraceContextExt as _;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::Duration;
+use tokio::time::Instant;
+use tracing::Instrument as _;
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
 /// The NOTIFY channel AI usage changes are announced on.
 pub const USAGE_CHANGED_CHANNEL: &str = "ai_usage_changed";
+
+/// The fewest a process announces one seat's counted usage: an agent's run
+/// makes many model calls in a burst, and each NOTIFY is a commit Postgres
+/// serializes. A notice carries no numbers, so one after the burst's last
+/// row says all the others would.
+pub const SEAT_ANNOUNCE_GAP: Duration = Duration::from_secs(1);
+/// Seats tracked for coalescing before idle ones are dropped.
+const SEAT_ANNOUNCE_CAPACITY: usize = 4096;
 
 const TRACEPARENT: &str = "traceparent";
 
@@ -58,6 +71,97 @@ pub async fn notify(pool: &PgPool, notice: &UsageChangeNotice) -> Result<(), Not
     .await
     .map_err(NotifyError::Database)?;
     Ok(())
+}
+
+/// One seat's announcements in this process.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SeatAnnouncement {
+    /// When the last announcement went out (or is due to).
+    sent: Instant,
+    /// Whether one is waiting for the gap to pass.
+    pending: bool,
+}
+
+/// What to do with a counted row, given the seat's announcements.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Announce {
+    /// Announce it now.
+    Now,
+    /// Announce once `Duration` has passed: one is due then for this row and
+    /// any others before it.
+    After(Duration),
+    /// An announcement already waiting goes out after this row.
+    Covered,
+}
+
+fn plan(seat: Option<SeatAnnouncement>, now: Instant) -> Announce {
+    match seat {
+        Some(SeatAnnouncement { pending: true, .. }) => Announce::Covered,
+        Some(SeatAnnouncement { sent, .. }) if now < sent + SEAT_ANNOUNCE_GAP => {
+            Announce::After(sent + SEAT_ANNOUNCE_GAP - now)
+        }
+        _ => Announce::Now,
+    }
+}
+
+static SEATS: LazyLock<Mutex<HashMap<String, SeatAnnouncement>>> = LazyLock::new(Mutex::default);
+
+/// Announce that a counted row for `seat` committed, off the caller's path:
+/// at most once per [`SEAT_ANNOUNCE_GAP`] per seat in this process, and
+/// always after the last row. Failures are logged.
+pub fn announce_counted(pool: &PgPool, seat: MacroUserIdStr<'static>) {
+    let now = Instant::now();
+    let delay = {
+        let mut seats = SEATS.lock().unwrap_or_else(PoisonError::into_inner);
+        if seats.len() >= SEAT_ANNOUNCE_CAPACITY {
+            seats.retain(|_, seat| seat.pending || now < seat.sent + SEAT_ANNOUNCE_GAP);
+        }
+        let key = seat.as_ref().to_owned();
+        match plan(seats.get(&key).copied(), now) {
+            Announce::Covered => return,
+            Announce::Now => {
+                seats.insert(
+                    key,
+                    SeatAnnouncement {
+                        sent: now,
+                        pending: false,
+                    },
+                );
+                None
+            }
+            Announce::After(delay) => {
+                seats.insert(
+                    key,
+                    SeatAnnouncement {
+                        sent: now + delay,
+                        pending: true,
+                    },
+                );
+                Some(delay)
+            }
+        }
+    };
+    let notice = UsageChangeNotice::current(UsageChange::Seat(seat));
+    let pool = pool.clone();
+    tokio::spawn(
+        async move {
+            if let Some(delay) = delay {
+                tokio::time::sleep(delay).await;
+                if let UsageChange::Seat(seat) = &notice.change
+                    && let Some(entry) = SEATS
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .get_mut(seat.as_ref())
+                {
+                    entry.pending = false;
+                }
+            }
+            if let Err(error) = notify(&pool, &notice).await {
+                tracing::warn!(error = ?error, "failed to announce counted ai usage");
+            }
+        }
+        .in_current_span(),
+    );
 }
 
 /// Why a notice was not sent.

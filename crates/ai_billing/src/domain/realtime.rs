@@ -22,8 +22,8 @@
 #[cfg(test)]
 mod test;
 
-use super::models::{PayerScope, Result, UsageSnapshot};
-use super::ports::{BillingService, EntitlementSource};
+use super::models::{BillingPeriod, PayerScope, Result, SeatUsage, UsageSnapshot};
+use super::ports::{BillingService, EntitlementSource, UsageReader};
 use chrono::{DateTime, Utc};
 use futures::stream::BoxStream;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -42,6 +42,17 @@ pub use ai_usage::UsageChange;
 /// The shortest time between two recomputations of one subscription: a
 /// burst of changes (an agent's run of model calls) costs one read per gap.
 pub const MIN_RECOMPUTE_GAP: Duration = Duration::from_secs(1);
+/// The gap before reading again for a teammate's change alone: it moves only
+/// the shared headroom, and every online teammate reads for it.
+pub const TEAMMATE_RECOMPUTE_GAP: Duration = Duration::from_secs(5);
+/// The widest spread of subscriptions' reads after the listener missed
+/// changes, so a reconnect doesn't read every position at once.
+const MISSED_SPREAD: Duration = Duration::from_secs(30);
+/// How long a usage aggregate read for one subscription serves another
+/// seat's read of the same seats, unless one of them changed since.
+pub const SHARED_USAGE_TTL: Duration = Duration::from_secs(5);
+/// Shared usage aggregates kept before old ones are dropped.
+const SHARED_USAGE_CAPACITY: usize = 4096;
 /// How long a subscription whose snapshot could not be read waits before it
 /// tries again with no change to prompt it.
 const SNAPSHOT_RETRY: Duration = Duration::from_secs(30);
@@ -150,11 +161,21 @@ struct Subscriber {
 struct Wake {
     notify: Notify,
     trigger: Mutex<Option<tracing::Span>>,
+    /// Whether a woken change was the user's own (or their payer's), not
+    /// only a teammate's.
+    own: AtomicBool,
+    /// When to read again after the listener missed changes.
+    resync_at: Mutex<Option<Instant>>,
+    /// Tells a waiting subscription its timers changed.
+    rearm: Notify,
 }
 
 impl Wake {
-    fn wake(&self, trigger: &tracing::Span) {
+    fn wake(&self, trigger: &tracing::Span, own: bool) {
         *self.trigger.lock().unwrap_or_else(PoisonError::into_inner) = Some(trigger.clone());
+        if own {
+            self.own.store(true, Ordering::SeqCst);
+        }
         self.notify.notify_one();
     }
 
@@ -163,6 +184,41 @@ impl Wake {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take()
+    }
+
+    fn take_own(&self) -> bool {
+        self.own.swap(false, Ordering::SeqCst)
+    }
+
+    fn resync_by(&self, at: Instant) {
+        {
+            let mut resync_at = self
+                .resync_at
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            *resync_at = Some(resync_at.map_or(at, |current| current.min(at)));
+        }
+        self.rearm.notify_one();
+    }
+
+    fn resync_at(&self) -> Option<Instant> {
+        *self
+            .resync_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether a resync is due by `now`, clearing it when it is.
+    fn take_due_resync(&self, now: Instant) -> bool {
+        let mut resync_at = self
+            .resync_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if resync_at.is_some_and(|at| at <= now) {
+            *resync_at = None;
+            return true;
+        }
+        false
     }
 }
 
@@ -179,6 +235,8 @@ struct Inner<S, E> {
     /// Whether a source has listened before: a later one follows a stretch
     /// in which nothing was heard.
     listened: AtomicBool,
+    /// Drops shared usage aggregates a change made stale.
+    shared_reads: Option<SharedUsageInvalidator>,
     payers: Mutex<HashMap<MacroUserIdStr<'static>, (MacroUserIdStr<'static>, DateTime<Utc>)>>,
 }
 
@@ -217,6 +275,27 @@ where
                 entitlements,
                 registry: Mutex::default(),
                 listened: AtomicBool::new(false),
+                shared_reads: None,
+                payers: Mutex::default(),
+            }),
+        }
+    }
+
+    /// Build over a reader whose usage aggregates subscriptions share
+    /// ([`SharedUsageReads`]): `invalidator` drops each aggregate a change
+    /// makes stale, before anyone is woken to read it.
+    pub fn with_shared_reads(
+        snapshots: S,
+        entitlements: E,
+        invalidator: SharedUsageInvalidator,
+    ) -> Self {
+        Self {
+            inner: Arc::new(Inner {
+                snapshots,
+                entitlements,
+                registry: Mutex::default(),
+                listened: AtomicBool::new(false),
+                shared_reads: Some(invalidator),
                 payers: Mutex::default(),
             }),
         }
@@ -244,7 +323,8 @@ where
         }
     }
 
-    /// Changes may have been missed: every subscriber reads again.
+    /// Changes may have been missed: every subscriber reads again, spread
+    /// over [`MISSED_SPREAD`] by user.
     fn wake_everyone(&self) {
         let span = tracing::info_span!(
             parent: None,
@@ -252,23 +332,39 @@ where
             ai_billing.change_scope = "missed",
             ai_billing.woken = tracing::field::Empty,
         );
-        let woken = self.wake_where(&span, |_| true);
-        span.record("ai_billing.woken", woken);
+        if let Some(shared_reads) = &self.inner.shared_reads {
+            shared_reads.clear();
+        }
+        let now = Instant::now();
+        let registry = self.inner.registry();
+        for subscriber in registry.subscribers.values() {
+            subscriber
+                .wake
+                .resync_by(now + spread(&subscriber.user, MISSED_SPREAD));
+        }
+        span.record("ai_billing.woken", registry.subscribers.len());
     }
 
     /// Wake every local subscriber `change` can move. Returns how many.
     async fn route(&self, change: &UsageChange, span: &tracing::Span) -> usize {
         let woken = match change {
             UsageChange::Payer(payer) => self.wake_where(span, |subscriber| {
-                subscriber.user == *payer || subscriber.payer.as_ref() == Some(payer)
+                (subscriber.user == *payer || subscriber.payer.as_ref() == Some(payer))
+                    .then_some(true)
             }),
             UsageChange::Seat(user) => {
+                if let Some(shared_reads) = &self.inner.shared_reads {
+                    shared_reads.changed(user);
+                }
                 let payer = self.payer_for_teammates(user).await;
                 self.wake_where(span, |subscriber| {
-                    subscriber.user == *user
-                        || (subscriber.shared
-                            && payer.is_some()
-                            && subscriber.payer.as_ref() == payer.as_ref())
+                    if subscriber.user == *user {
+                        return Some(true);
+                    }
+                    (subscriber.shared
+                        && payer.is_some()
+                        && subscriber.payer.as_ref() == payer.as_ref())
+                    .then_some(false)
                 })
             }
         };
@@ -332,13 +428,19 @@ where
         }
     }
 
-    fn wake_where(&self, trigger: &tracing::Span, matches: impl Fn(&Subscriber) -> bool) -> usize {
+    /// Wake each subscriber `matches` names: `Some(own)`, where `own` says the
+    /// change was its own or its payer's rather than only a teammate's.
+    fn wake_where(
+        &self,
+        trigger: &tracing::Span,
+        matches: impl Fn(&Subscriber) -> Option<bool>,
+    ) -> usize {
         let registry = self.inner.registry();
         registry
             .subscribers
             .values()
-            .filter(|subscriber| matches(subscriber))
-            .inspect(|subscriber| subscriber.wake.wake(trigger))
+            .filter_map(|subscriber| matches(subscriber).map(|own| (subscriber, own)))
+            .inspect(|(subscriber, own)| subscriber.wake.wake(trigger, *own))
             .count()
     }
 
@@ -399,10 +501,10 @@ fn reset_offset(user: &MacroUserIdStr<'_>) -> chrono::TimeDelta {
     chrono::TimeDelta::seconds(i64::try_from(secs).unwrap_or(1))
 }
 
-/// When, after subscribing, `user`'s first full read happens.
-fn first_read_delay(user: &MacroUserIdStr<'_>) -> Duration {
-    let spread = u64::try_from(FIRST_READ_SPREAD.as_millis()).unwrap_or(u64::MAX);
-    Duration::from_millis(user_hash(user) % spread.max(1))
+/// `user`'s place within `width`, so work many users start at once spreads.
+fn spread(user: &MacroUserIdStr<'_>, width: Duration) -> Duration {
+    let width = u64::try_from(width.as_millis()).unwrap_or(u64::MAX);
+    Duration::from_millis(user_hash(user) % width.max(1))
 }
 
 fn user_hash(user: &MacroUserIdStr<'_>) -> u64 {
@@ -445,6 +547,8 @@ enum Cause {
     /// Its period (or credit-limit month) ended, or, before its first read,
     /// it is time to learn when that happens.
     Timer,
+    /// The listener missed changes: look again, and push what differs.
+    Resync,
 }
 
 struct Subscription<S, E> {
@@ -487,24 +591,34 @@ where
             if !self.routed {
                 if self.route_self().await {
                     self.routed = true;
-                    self.reset_at = Some(Instant::now() + first_read_delay(&self.user));
+                    self.reset_at = Some(Instant::now() + spread(&self.user, FIRST_READ_SPREAD));
                 } else {
-                    tokio::time::sleep(SNAPSHOT_RETRY).await;
+                    tokio::time::sleep(SNAPSHOT_RETRY + spread(&self.user, SNAPSHOT_RETRY)).await;
                 }
                 continue;
             }
-            let cause = match self.reset_at {
-                Some(reset_at) => tokio::select! {
-                    () = self.wake.notify.notified() => Cause::Change(self.wake.take_trigger()),
-                    () = tokio::time::sleep_until(reset_at) => Cause::Timer,
-                },
-                None => {
-                    self.wake.notify.notified().await;
-                    Cause::Change(self.wake.take_trigger())
+            let timer = [self.reset_at, self.wake.resync_at()]
+                .into_iter()
+                .flatten()
+                .min();
+            let cause = tokio::select! {
+                () = self.wake.notify.notified() => Cause::Change(self.wake.take_trigger()),
+                () = sleep_until_some(timer) => {
+                    if self.wake.take_due_resync(Instant::now()) {
+                        Cause::Resync
+                    } else {
+                        Cause::Timer
+                    }
                 }
+                // The resync timer moved: wait again with it.
+                () = self.wake.rearm.notified() => continue,
+            };
+            let gap = match &cause {
+                Cause::Change(_) if !self.wake.take_own() => TEAMMATE_RECOMPUTE_GAP,
+                _ => MIN_RECOMPUTE_GAP,
             };
             if let Some(last_read) = self.last_read {
-                tokio::time::sleep_until(last_read + MIN_RECOMPUTE_GAP).await;
+                tokio::time::sleep_until(last_read + gap).await;
             }
             let previous = self.last.clone();
             let span = match &cause {
@@ -518,6 +632,12 @@ where
                     parent: None,
                     "ai_billing.usage_publish",
                     ai_billing.cause = if previous.is_some() { "period_reset" } else { "first_read" },
+                    ai_billing.pushed = tracing::field::Empty,
+                ),
+                Cause::Resync => tracing::info_span!(
+                    parent: None,
+                    "ai_billing.usage_publish",
+                    ai_billing.cause = "missed",
                     ai_billing.pushed = tracing::field::Empty,
                 ),
             };
@@ -582,7 +702,8 @@ where
                 span.in_scope(|| {
                     tracing::warn!(error = ?error, "could not read a live ai usage position");
                 });
-                self.reset_at = Some(Instant::now() + SNAPSHOT_RETRY);
+                self.reset_at =
+                    Some(Instant::now() + SNAPSHOT_RETRY + spread(&self.user, SNAPSHOT_RETRY));
                 return None;
             }
         };
@@ -605,5 +726,117 @@ where
         ));
         self.last = Some(value.clone());
         Some((snapshot, value))
+    }
+}
+
+/// Sleeps until `at`, or forever without one.
+async fn sleep_until_some(at: Option<Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
+    }
+}
+
+/// Usage aggregates shared by the subscriptions that read the same seats
+/// close together: every online seat of a team reads all of the team's
+/// usage, so one change would otherwise read it once per seat. An aggregate
+/// serves for [`SHARED_USAGE_TTL`], and never once any of its seats changed
+/// after it was started ([`SharedUsageInvalidator::changed`]).
+pub struct SharedUsageReads<U> {
+    inner: U,
+    state: Arc<Mutex<SharedUsageState>>,
+}
+
+/// Drops the shared aggregates a change makes stale.
+#[derive(Clone)]
+pub struct SharedUsageInvalidator(Arc<Mutex<SharedUsageState>>);
+
+type SeatsKey = (Vec<String>, DateTime<Utc>, DateTime<Utc>);
+
+#[derive(Default)]
+struct SharedUsageState {
+    /// Aggregates by their seats and period, with when their read started.
+    reads: HashMap<SeatsKey, (Instant, Vec<SeatUsage>)>,
+    /// When each seat last changed, while that can still matter.
+    changed: HashMap<String, Instant>,
+}
+
+impl SharedUsageState {
+    fn prune(&mut self, now: Instant) {
+        let fresh = |at: &Instant| now.saturating_duration_since(*at) < SHARED_USAGE_TTL;
+        if self.reads.len() >= SHARED_USAGE_CAPACITY {
+            self.reads.retain(|_, (at, _)| fresh(at));
+        }
+        if self.changed.len() >= SHARED_USAGE_CAPACITY {
+            self.changed.retain(|_, at| fresh(at));
+        }
+    }
+}
+
+impl<U> SharedUsageReads<U> {
+    /// Share `inner`'s aggregates.
+    pub fn new(inner: U) -> Self {
+        Self {
+            inner,
+            state: Arc::default(),
+        }
+    }
+
+    /// The handle that drops this reader's stale aggregates.
+    pub fn invalidator(&self) -> SharedUsageInvalidator {
+        SharedUsageInvalidator(Arc::clone(&self.state))
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, SharedUsageState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl SharedUsageInvalidator {
+    /// `seat`'s usage changed: no aggregate read before now serves it again.
+    pub fn changed(&self, seat: &MacroUserIdStr<'_>) {
+        let now = Instant::now();
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.prune(now);
+        state.changed.insert(seat.as_ref().to_owned(), now);
+    }
+
+    /// Changes may have been missed: drop every aggregate.
+    pub fn clear(&self) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .reads
+            .clear();
+    }
+}
+
+impl<U: UsageReader> UsageReader for SharedUsageReads<U> {
+    async fn usage_cost_cents_by_user(
+        &self,
+        users: &[MacroUserIdStr<'static>],
+        period: BillingPeriod,
+    ) -> Result<Vec<SeatUsage>> {
+        let mut seats: Vec<String> = users.iter().map(|user| user.as_ref().to_owned()).collect();
+        seats.sort_unstable();
+        let key = (seats, period.start, period.end);
+        let started = Instant::now();
+        {
+            let state = self.state();
+            if let Some((at, usage)) = state.reads.get(&key)
+                && started.saturating_duration_since(*at) < SHARED_USAGE_TTL
+                && key
+                    .0
+                    .iter()
+                    .all(|seat| state.changed.get(seat).is_none_or(|changed| changed < at))
+            {
+                return Ok(usage.clone());
+            }
+        }
+        let usage = self.inner.usage_cost_cents_by_user(users, period).await?;
+        let mut state = self.state();
+        state.prune(started);
+        state.reads.insert(key, (started, usage.clone()));
+        Ok(usage)
     }
 }

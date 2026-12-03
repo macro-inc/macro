@@ -82,3 +82,26 @@ async fn a_counted_row_announces_its_user_and_an_uncounted_one_does_not(pool: Pg
         UsageChange::Seat(user("counted@example.com"))
     );
 }
+
+#[test]
+fn a_burst_of_rows_is_announced_once_now_and_once_after_its_last_row() {
+    let start = Instant::now();
+    assert_eq!(plan(None, start), Announce::Now);
+    let sent = SeatAnnouncement {
+        sent: start,
+        pending: false,
+    };
+    // Within the gap: one announcement after it, covering the rest.
+    let later = start + Duration::from_millis(300);
+    assert_eq!(
+        plan(Some(sent), later),
+        Announce::After(Duration::from_millis(700))
+    );
+    let waiting = SeatAnnouncement {
+        sent: start + SEAT_ANNOUNCE_GAP,
+        pending: true,
+    };
+    assert_eq!(plan(Some(waiting), later), Announce::Covered);
+    // Past the gap: at once again.
+    assert_eq!(plan(Some(sent), start + SEAT_ANNOUNCE_GAP), Announce::Now);
+}

@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::models::{AutoReloadSnapshot, Entitlement, PayerScope, PlanTier};
+use crate::domain::models::{AutoReloadSnapshot, Entitlement, PlanTier};
 use futures::StreamExt as _;
 use macro_user_id::cowlike::CowLike as _;
 use macro_uuid::Uuid;
@@ -472,11 +472,99 @@ async fn the_listener_routes_changes_and_a_missed_stretch_wakes_everyone() {
         &w.outsider,
     );
     send.send(ReceivedUsageChange::Missed).unwrap();
-    assert_eq!(
-        next_push(&mut outsider).await.unwrap().snapshot.used_cents,
-        80
-    );
+    let pushed = tokio::time::timeout(MISSED_SPREAD + Duration::from_secs(2), outsider.next())
+        .await
+        .expect("a push within the spread")
+        .unwrap();
+    assert_eq!(pushed.snapshot.used_cents, 80);
 
     drop(send);
     assert!(running.await.unwrap().is_err());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_teammates_change_alone_waits_the_longer_gap() {
+    let w = world();
+    let mut owner = w.service.subscribe(w.owner.clone());
+    settle_in(&mut owner).await;
+    // The owner's own change reads at once.
+    w.snapshots
+        .set(position(&w.owner, &w.owner, 2, 300, 1_700), &w.owner);
+    w.service
+        .route(&UsageChange::Seat(w.owner.clone()), &tracing::Span::none())
+        .await;
+    assert_eq!(
+        next_push(&mut owner).await.unwrap().snapshot.used_cents,
+        300
+    );
+
+    // A teammate's change waits for the teammate gap since the last read.
+    w.snapshots
+        .set(position(&w.owner, &w.owner, 2, 300, 900), &w.owner);
+    w.service
+        .route(&UsageChange::Seat(w.member.clone()), &tracing::Span::none())
+        .await;
+    assert!(
+        tokio::time::timeout(
+            TEAMMATE_RECOMPUTE_GAP - Duration::from_secs(1),
+            owner.next()
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(
+        next_push(&mut owner)
+            .await
+            .unwrap()
+            .snapshot
+            .remaining_cents,
+        900
+    );
+}
+
+/// Counts reads of the seats' usage.
+#[derive(Clone, Default)]
+struct CountingUsage(Arc<AtomicUsize>);
+
+impl UsageReader for CountingUsage {
+    async fn usage_cost_cents_by_user(
+        &self,
+        _users: &[MacroUserIdStr<'static>],
+        _period: BillingPeriod,
+    ) -> Result<Vec<SeatUsage>> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(Vec::new())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn seats_read_together_share_one_aggregate_until_one_of_them_changes() {
+    let counting = CountingUsage::default();
+    let reads = SharedUsageReads::new(counting.clone());
+    let invalidator = reads.invalidator();
+    let team = [
+        user("owner.team@example.com"),
+        user("member.team@example.com"),
+    ];
+    let reversed = [team[1].clone(), team[0].clone()];
+    let period = BillingPeriod::calendar_month(Utc::now());
+
+    reads.usage_cost_cents_by_user(&team, period).await.unwrap();
+    // Another seat of the team, in its own order: the same aggregate.
+    reads
+        .usage_cost_cents_by_user(&reversed, period)
+        .await
+        .unwrap();
+    assert_eq!(counting.0.load(Ordering::SeqCst), 1);
+
+    // A seat's change makes it stale at once.
+    tokio::time::advance(Duration::from_millis(1)).await;
+    invalidator.changed(&team[1]);
+    reads.usage_cost_cents_by_user(&team, period).await.unwrap();
+    assert_eq!(counting.0.load(Ordering::SeqCst), 2);
+
+    // And it ages out.
+    tokio::time::advance(SHARED_USAGE_TTL).await;
+    reads.usage_cost_cents_by_user(&team, period).await.unwrap();
+    assert_eq!(counting.0.load(Ordering::SeqCst), 3);
 }
