@@ -1252,8 +1252,9 @@ export class Sdk extends HeyApiClient {
      * Finishes an agent's signup: joins the team that invited it and mints its
      * SDK token.
      *
-     * Safe to repeat until the agent confirms it saved the token: a reload replaces
-     * the key, and a failed join stays pending for the next attempt.
+     * Safe to repeat until the agent confirms it saved the token: a repeat keeps
+     * the token already issued (the agent may be using it) unless `rotate` asks
+     * for a new one, and a failed join stays pending for the next attempt.
      */
     public agentSetup<ThrowOnError extends boolean = false>(options?: Options<AgentSetupData, ThrowOnError>): RequestResult<AgentSetupResponses, AgentSetupErrors, ThrowOnError> {
         return (options?.client ?? this.client).post<AgentSetupResponses, AgentSetupErrors, ThrowOnError>({ url: '/user/agent_setup', ...options });
