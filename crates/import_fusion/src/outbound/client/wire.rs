@@ -137,11 +137,10 @@ impl Resource {
 
     /// Its display name, else its name.
     pub fn name(&self) -> Option<&str> {
-        self.attributes
-            .display_name
-            .as_deref()
-            .or(self.attributes.name.as_deref())
-            .filter(|name| !name.is_empty())
+        let attributes = &self.attributes;
+        [&attributes.display_name, &attributes.name]
+            .into_iter()
+            .find_map(|name| name.as_deref().filter(|name| !name.is_empty()))
     }
 }
 

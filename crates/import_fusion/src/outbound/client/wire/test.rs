@@ -284,3 +284,18 @@ fn a_projects_next_link_off_the_base_or_listing_is_refused() {
         assert!(next_projects_page(href, &aps()).is_err(), "{href}");
     }
 }
+
+#[test]
+fn an_empty_display_name_falls_back_to_the_name() {
+    let named = |display: &str, name: &str| {
+        resource(serde_json::json!({
+            "type": "versions",
+            "id": "urn:adsk.wipprod:fs.file:vf.Item?version=1",
+            "attributes": { "displayName": display, "name": name },
+        }))
+    };
+
+    assert_eq!(named("", "Bracket.step").name(), Some("Bracket.step"));
+    assert_eq!(named("Bracket", "Bracket.step").name(), Some("Bracket"));
+    assert_eq!(named("", "").name(), None);
+}
