@@ -20,6 +20,10 @@ object's extension, `f3d` for a Fusion design, the name's extension, none),
 hidden items and folders, a tip missing from `included`, a storage id that is
 not an OSS object, and nested folders.
 
+Seen on a real Fusion Team hub (2026-12-03), not recorded: a project's
+`topFolders` lists one folder, whose id is the project's `rootFolder` and
+whose `displayName` is the project's name.
+
 What a recording would still have to confirm: whether a Fusion design's
 version carries `fileType` and `storageSize`, and what its storage object
 key looks like.
