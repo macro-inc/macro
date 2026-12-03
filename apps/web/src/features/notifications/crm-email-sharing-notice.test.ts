@@ -81,4 +81,17 @@ describe('CRM email sharing notice', () => {
       'A team admin stopped sharing your email with CRM. You can share it again in CRM settings.'
     );
   });
+
+  it('says the rules changed for a reason a later service sends over REST', () => {
+    const later = {
+      ...notice,
+      notification_metadata: {
+        tag: 'crm_email_sharing_changed',
+        content: { teamId: TEAM, reason: 'records_split' },
+      },
+    } as unknown as Parameters<typeof getNotificationContent>[0];
+    expect(getNotificationContent(later)).toBe(
+      'Companies your sharing rules named were merged, so your rules were updated.'
+    );
+  });
 });

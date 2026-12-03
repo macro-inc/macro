@@ -368,7 +368,7 @@ export function getNotificationContent(
             t('crm.emailSharingStoppedByAdminBody')
           )
           .with('companies_merged', () => t('crm.emailSharingChangedBody'))
-          .exhaustive()
+          .exhaustive(() => t('crm.emailSharingChangedBody'))
       )
       .with(
         { tag: 'agent_session_settled' },
