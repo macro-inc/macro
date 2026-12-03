@@ -177,8 +177,9 @@ teammate's picture; the name renames it (Enter or leaving the field saves,
 Escape puts it back); the role line turns into a field the same way. Everyone
 else sees them read only. On a wide desktop
 pane it docks at the right like the left sidebar, resized by dragging the
-divider; in a narrow pane it covers the conversation, and a click beside it
-closes it; on touch it is a bottom sheet. Desktop remembers whether it is open,
+divider; in a narrow pane it starts hidden, and the header's button opens it
+over the conversation without a scrim, a click beside it closing it; on touch
+it is a bottom sheet. Desktop remembers whether it is open in a wide pane,
 its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
 in a split; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
@@ -192,8 +193,9 @@ teammate's sidebar, toggled from the header's sidebar button (an island on
 touch): its face, role and status, then one pane at a time picked from
 **Tasks**, **Computer**, **Mail**, **Access** and **Costs**. On a wide desktop
 pane it docks at the right like the left sidebar, resized by dragging the
-divider; in a narrow pane it covers the conversation, and a click beside it
-closes it; on touch it is a bottom sheet. Desktop remembers whether it is open,
+divider; in a narrow pane it starts hidden, and the header's button opens it
+over the conversation without a scrim, a click beside it closing it; on touch
+it is a bottom sheet. Desktop remembers whether it is open in a wide pane,
 its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
 in a split; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
