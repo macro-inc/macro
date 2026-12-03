@@ -26,7 +26,12 @@ import {
   type LinkFailure,
   RescheduleRefusedError,
 } from '../core/booking-error';
-import type { Booking, BookingReceipt, BookingRequest } from '../core/types';
+import type {
+  Booking,
+  BookingReceipt,
+  BookingRequest,
+  PublicProfile,
+} from '../core/types';
 import { schedulingKeys } from './keys';
 
 function validateReceipt(receipt: BookingReceipt): BookingReceipt {
@@ -146,10 +151,13 @@ function publicProfileQueryOptions(id: string) {
 }
 
 export function createPublicProfileSource(id: Accessor<string>) {
-  const profile = useQuery(() => publicProfileQueryOptions(id()));
+  const query = useQuery(() => publicProfileQueryOptions(id()));
   return {
-    profile,
-    failure: (): LinkFailure | undefined => linkFailure(profile),
+    /** The profile once read, kept on screen through a failed refetch. */
+    profile: (): PublicProfile | undefined =>
+      query.isPending ? undefined : query.data,
+    failure: (): LinkFailure | undefined => linkFailure(query),
+    retry: () => query.refetch(),
   };
 }
 

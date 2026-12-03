@@ -21,15 +21,15 @@ const BOOKING_MADE = 'macro:booking-made';
 
 function BookingPageContent(params: BookingPageParams) {
   const navigate = useNavigate();
-  const { profile, failure } = createPublicProfileSource(() => params.profile);
+  const profile = createPublicProfileSource(() => params.profile);
   const source = createPublicBookingSource();
   return (
     <Show
-      when={profile.isPending ? undefined : profile.data}
+      when={profile.profile()}
       fallback={
         <BookingPageFallback
-          failure={failure()}
-          onRetry={() => fireAndForget(profile.refetch(), 'scheduling')}
+          failure={profile.failure()}
+          onRetry={() => fireAndForget(profile.retry(), 'scheduling')}
         />
       }
     >

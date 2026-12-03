@@ -25,11 +25,9 @@ vi.mock('./queries/public', () => ({
   })),
   createPublicBookingSource: vi.fn(),
   createPublicProfileSource: vi.fn(() => ({
-    profile: {
-      isPending: false,
-      data: { id: 'team', name: 'Macro', eventTypes: [] },
-    },
+    profile: () => ({ id: 'team', name: 'Macro', eventTypes: [] }),
     failure: () => undefined,
+    retry: vi.fn(),
   })),
 }));
 vi.mock('./views/booking-receipt-view', () => ({

@@ -121,15 +121,17 @@ async function openBookingPage(failures: ResultError<BaseFetchErrorCode>[]) {
     await vi.advanceTimersByTimeAsync(10_000);
     return {
       reads: read.mock.calls.length,
-      shown: source.profile.data?.name,
+      shown: source.profile()?.name,
       failure: source.failure(),
     };
   };
   return {
     settle,
     tryAgain: async () => {
-      await source.profile.refetch();
-      return settle();
+      const retried = source.retry();
+      const settled = await settle();
+      await retried;
+      return settled;
     },
     done: () => {
       dispose();
@@ -214,6 +216,25 @@ it('offers Try again without retrying a rate limit', async () => {
     expect(await page.settle()).toEqual({
       reads: 1,
       shown: undefined,
+      failure: 'unreachable',
+    });
+  } finally {
+    page.done();
+  }
+});
+
+it('keeps a booking page it has read on screen when a later read fails', async () => {
+  const outage: ResultError<BaseFetchErrorCode> = {
+    code: 'NETWORK_ERROR',
+    message: 'Network error',
+  };
+  const page = await openBookingPage([]);
+  try {
+    expect((await page.settle()).shown).toBe('Alex Morgan');
+    vi.mocked(schedulingClient.profile).mockResolvedValue(err([outage]));
+    expect(await page.tryAgain()).toEqual({
+      reads: 5,
+      shown: 'Alex Morgan',
       failure: 'unreachable',
     });
   } finally {
