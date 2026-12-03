@@ -748,6 +748,13 @@ function joinsMailSenders(group: SearchOperatorGroup): boolean {
   );
 }
 
+/** Whether this `-from:` joins senders by `OR`, each of whom mail leaves out. */
+function leavesOutSenders(group: SearchOperatorGroup): boolean {
+  return (
+    group.name === 'from' && group.exclude === true && group.values.length > 1
+  );
+}
+
 /**
  * The kinds `group` narrows a search to: those it applies to when `type:`
  * names kinds, else those it implies, `author:` meaning a task's creator.
@@ -783,9 +790,9 @@ export type SearchOperators = {
  * search can reach channels, calls or calendar events; `from:` names senders
  * and organizers only while the other operators leave one of those to search
  * too, `in:` names channels only while they leave channels or calls, and
- * both are otherwise Mail's. A `from:` of `me` and addresses joined by `OR`
- * is read beside email alone too, which Mail's operators can't join. A
- * `scope` narrows the search as a `type:`
+ * both are otherwise Mail's. A `from:` of `me` and addresses, or a
+ * `-from:`, joined by `OR` is read beside email alone too, which Mail's
+ * operators can't join. A `scope` narrows the search as a `type:`
  * naming its kinds would, and an operator it can't apply (`status:` in a
  * channel) stays a word, as Mail's operators do where email isn't searched.
  */
@@ -815,7 +822,8 @@ export function readSearchOperators(
     if (group.name === 'from')
       return (
         (reached & WITH_SENDERS) !== 0 ||
-        (joinsMailSenders(group) && (reached & KINDS.email) !== 0)
+        ((joinsMailSenders(group) || leavesOutSenders(group)) &&
+          (reached & KINDS.email) !== 0)
       );
     if (group.name === 'in') return (reached & CHANNEL_OR_CALL) !== 0;
     if (group.name === 'status') return callStatuses(group).length <= 1;

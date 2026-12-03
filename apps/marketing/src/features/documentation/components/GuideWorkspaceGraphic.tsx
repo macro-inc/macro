@@ -1,10 +1,10 @@
+import Chat from '@icon/system/regular/chats-circle.svg';
 import Email from '@icon/system/regular/envelope.svg';
 import File from '@icon/system/regular/file.svg';
 import Home from '@icon/system/regular/house.svg';
 import Task from '@icon/system/regular/list-checks.svg';
 import Search from '@icon/system/regular/magnifying-glass.svg';
 import Agent from '@icon/system/regular/sparkle.svg';
-import Chat from '@phosphor/chats-circle.svg';
 import { For, Show } from 'solid-js';
 import { DocMention } from '../../marketing/components/documents/DocMention';
 

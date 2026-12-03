@@ -9,6 +9,8 @@ Prod threshold and anomaly monitors are in `monitors/{macrodb,redis,queues,regre
 monitors that their messages link to; every monitor notifies through `notify.ts`.
 `dashboards/web-performance.ts` holds the web app performance dashboard with the
 APM retention filter and span-based metrics it reads; it has no monitors.
+`monitors/teammate-traces.ts` keeps every dev agent teammate span
+(`service:macro-agent env:dev`) and its trace searchable; it has no monitors.
 
 ## Checks
 

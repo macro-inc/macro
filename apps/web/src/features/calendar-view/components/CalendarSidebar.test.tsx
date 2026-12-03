@@ -157,9 +157,6 @@ vi.mock('@core/user', () => ({
 vi.mock('@core/component/UserIcon', () => ({
   UserIcon: () => <span />,
 }));
-vi.mock('@app/features/scheduling/calendar-actions', () => ({
-  CalendarSchedulingActions: () => null,
-}));
 
 // Keep the real people picker and ordering; replace only unrelated directory sources.
 vi.mock('virtua/solid', async () => {

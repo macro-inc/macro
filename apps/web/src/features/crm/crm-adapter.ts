@@ -1,4 +1,5 @@
 import { propertyValueLabel } from '@app/features/activity/queries/property-value';
+import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
 import { useCreateContext } from '@app/features/command/context/create-context';
 import {
   useCrmCompanyPickerSearch,
@@ -122,6 +123,7 @@ import {
 } from './queries/stages';
 import { useTeamCrmConfig } from './queries/team-config';
 import { useCrmContactSearch } from './record-adapter';
+import { ShareCrmRecord } from './share-record-adapter';
 import { createAppDealStages } from './stage-adapter';
 import { crmTaskComposerContext } from './task-composer';
 
@@ -325,29 +327,37 @@ export function createAppCrmContext(): CrmContext {
       const flag = useFeatureFlag(enableCrmLists);
       return () => flag().enabled;
     },
-    createCompanyEmails: (...args) =>
+    createCompanyEmails: (domains, scope, signal, pageSize) =>
       withRowNotifications(
         useCompanyEmailsQuery(
           useSoupItemsQuery,
-          ...args,
-          usePrimaryEmailLinkId()
+          domains,
+          scope,
+          signal,
+          usePrimaryEmailLinkId(),
+          pageSize
         )
       ),
-    createContactEmails: (...args) =>
+    createContactEmails: (emails, scope, signal, pageSize) =>
       withRowNotifications(
         useContactEmailsQuery(
           useSoupItemsQuery,
-          ...args,
-          usePrimaryEmailLinkId()
+          emails,
+          scope,
+          signal,
+          usePrimaryEmailLinkId(),
+          pageSize
         )
       ),
     openCreateItem: (kind) => fireAndForget(openCreateItem(kind), 'crm'),
-    openEmailComposer: (recipient) =>
-      composeEmail(
-        layout.openWithSplit,
-        undefined,
-        recipient ? [recipient] : undefined
-      ),
+    openEmailComposer: (recipient) => {
+      let recipients: string[] | undefined;
+      if (typeof recipient === 'string') recipients = [recipient];
+      else if (recipient) recipients = [...recipient];
+      composeEmail(layout.openWithSplit, undefined, recipients);
+    },
+    ShareRecord: ShareCrmRecord,
+    openRecordChat: (record) => fireAndForget(openChatWithAgent(record), 'crm'),
     createActivity: (tab, options) => {
       const tags = useTagSets();
       const tagsReady = useTagSetsReady();

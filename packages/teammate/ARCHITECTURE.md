@@ -90,6 +90,39 @@ that role's model and thinking level. The judge uses a separate model.
 scenarios); `TESTING.md` is the guide. Land refuses a new capability with no
 test beside it and records every check in `state/jobs/tests/<day>.jsonl`.
 
+## Traces
+
+Every process of the agent's exports OTLP to the endpoint the computer names
+(on dev, the analytics proxy, which forwards everything to Datadog us5),
+as service `macro-agent`, with no sampling. Each span carries `computer_id`
+(the harness's name for it) and `macro.agent.id` (a hash, never the
+account's email). A wake is one trace, joined across processes by
+traceparent: `agent.wake` (`agent.wake_id`) → `execute_tool
+RunCapabilityScript` → `agent.capability_script` (the agent's process:
+`agent.wake_id`, `agent.script_outcome`) → `agent.capability_script.exec`
+(the script's process: `agent.script_interrupted` when its time limit,
+or an error nothing caught, ended it) → `browser.request` → `browser.step`
+(the agent's process again: `browser.step`, `browser.host`,
+`computer.outcome`, `browser.tab_index`/`tab_count`,
+`browser.tabs_opened`/`tabs_closed`/`dialogs`/`downloads`,
+`browser.target_id` on a `page` step), and `browser.with_page` (the
+script's, `browser.target_id`). CAPTCHA spans (`captcha.*`) carry
+`captcha.run_id` and `captcha.outcome`. A command's process flushes its
+spans before it exits, however it ends; a script past its time limit is
+asked to stop (SIGTERM to its process group, through bwrap) and killed
+only `stopGraceMs` later, so it can.
+
+In Datadog an OTLP span's name is its `resource_name`; `operation_name` is
+its kind (`Internal`), so `operation_name:browser.step` finds nothing. To
+read a wake's browser steps: `service:macro-agent @agent.wake_id:<wake id>`,
+open the trace. Or by computer: `service:macro-agent
+resource_name:browser.step @computer_id:<computer uuid>`, and by CAPTCHA
+run: `resource_name:captcha.solve_captcha @captcha.run_id:<run id>`.
+On dev every teammate span is kept by a retention filter
+(`infra/stacks/monitoring/monitors/teammate-traces.ts`); elsewhere one
+older than Datadog's 15-minute live window is there only if sampling kept
+its trace.
+
 ## An area
 
 An area is four things, each a muppet behavior fragment, wired together once

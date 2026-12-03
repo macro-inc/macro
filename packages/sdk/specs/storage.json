@@ -40401,6 +40401,78 @@
         "type": "string",
         "enum": ["document", "chat", "project"]
       },
+      "CodeReviewStack": {
+        "type": "object",
+        "description": "An authoritative base-to-tip stack, including the current review's one-based position.",
+        "required": ["id", "source", "position", "items"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable opaque provider or derived stack identity."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeReviewStackItem"
+            },
+            "description": "Complete ordered members. Providers must reject truncated or inconsistent snapshots."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Current review position; one is nearest the base branch.",
+            "minimum": 0
+          },
+          "source": {
+            "$ref": "#/components/schemas/CodeReviewStackSource",
+            "description": "Relationship authority."
+          }
+        }
+      },
+      "CodeReviewStackItem": {
+        "type": "object",
+        "description": "One member of an ordered stack.",
+        "required": ["providerId", "number", "title", "status", "url"],
+        "properties": {
+          "macroPrId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "A visible record in the anchor's source; absent for unindexed or inaccessible records."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Provider review number.",
+            "minimum": 0
+          },
+          "providerId": {
+            "type": "string",
+            "description": "Stable opaque provider identity; never use this as a Macro navigation ID."
+          },
+          "status": {
+            "$ref": "#/components/schemas/CodeReviewStackStatus",
+            "description": "Normalized review state."
+          },
+          "title": {
+            "type": "string",
+            "description": "Review title."
+          },
+          "url": {
+            "type": "string",
+            "description": "Provider URL, including for members without a Macro record."
+          }
+        }
+      },
+      "CodeReviewStackSource": {
+        "type": "string",
+        "description": "Where the stack relationship comes from.",
+        "enum": ["provider_native", "derived"]
+      },
+      "CodeReviewStackStatus": {
+        "type": "string",
+        "description": "A review's display state, independent of its provider.",
+        "enum": ["open", "draft", "merged", "closed"]
+      },
       "CollabSurfaceResponse": {
         "type": "object",
         "description": "A collab surface, as returned by the API.",
@@ -54681,6 +54753,17 @@
             "format": "int64",
             "description": "The id of the pull request review this comment was submitted with.\nOnly ever present on `review_comment` sources.",
             "minimum": 0
+          },
+          "reviewState": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GithubPullRequestReviewState",
+                "description": "The submitted review's state; absent on ordinary comments."
+              }
+            ]
           },
           "source": {
             "type": "string",
@@ -71586,12 +71669,32 @@
             },
             "description": "The latest check runs on the pull request's head commit."
           },
+          "closedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When GitHub closed the pull request, including merges."
+          },
+          "closedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GithubPullRequestUser",
+                "description": "The sender of the closing webhook, when known."
+              }
+            ]
+          },
           "comments": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/GithubPullRequestComment"
             },
             "description": "Comments from the pull request's conversation, reviews, and review threads.\nComment `authorId` intentionally retains the shared numeric GitHub comment contract;\nconvert it to a decimal string before comparing it with `authorGithubUserId`."
+          },
+          "defaultBranch": {
+            "type": ["string", "null"],
+            "description": "The base repository's default branch, when known."
           },
           "deletions": {
             "type": ["integer", "null"],
@@ -71606,6 +71709,11 @@
           "draft": {
             "type": "boolean",
             "description": "Whether the pull request is a draft."
+          },
+          "githubCreatedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When GitHub opened the pull request; unknown until the next sync for older rows."
           },
           "githubKey": {
             "type": "string",
@@ -71639,6 +71747,32 @@
             },
             "description": "The pull request's labels."
           },
+          "linkedMacroUsers": {
+            "type": "object",
+            "description": "GitHub user ids linked to Macro users within the record's source, resolved at read time.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "mergedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When GitHub merged the pull request."
+          },
+          "mergedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GithubPullRequestUser",
+                "description": "The GitHub user who merged the pull request, when known."
+              }
+            ]
+          },
           "number": {
             "type": "integer",
             "format": "int64",
@@ -71659,6 +71793,13 @@
             },
             "description": "Stable numeric GitHub user ids of the users asked to review."
           },
+          "requestedReviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GithubPullRequestUser"
+            },
+            "description": "The users asked to review."
+          },
           "reviewDecision": {
             "oneOf": [
               {
@@ -71676,6 +71817,17 @@
               "$ref": "#/components/schemas/GithubPullRequestReview"
             },
             "description": "Each reviewer's latest submitted review."
+          },
+          "stack": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CodeReviewStack",
+                "description": "Complete provider-authorized stack; absent when standalone or unavailable."
+              }
+            ]
           },
           "status": {
             "oneOf": [
