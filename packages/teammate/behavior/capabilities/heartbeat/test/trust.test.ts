@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from 'bun:test';
+import { passthrough } from '../../../agent/trace.ts';
 import { shell } from '../../../context/index.ts';
 import { output } from '../../../context/shell.ts';
 import { push } from '../../git/git.ts';
+import { remoteHandler, scriptGit } from '../remote.ts';
 import { agentGit, gitCommand } from '../repository.ts';
 import { type Sandbox, sandbox } from './sandbox.ts';
 
@@ -198,6 +200,51 @@ test("the heartbeat's push reaches only the real remote, with the token, and run
   expect(other.seen).toEqual([]);
   // The helper answered only the real remote's challenge: the token went
   // there, and nowhere else.
+  const authorized = real.seen.filter(({ auth }) => auth !== null);
+  expect(authorized.length).toBeGreaterThan(0);
+  expect(authorized.every(({ auth }) => auth === real.expected)).toBe(true);
+});
+
+test("a script's push relayed to the agent's process is pinned the same", async () => {
+  const world = await setup();
+  const { box, real, other, git, ran } = world;
+  await box.write(`${box.live}/code.ts`, 'mine\n');
+  await box.git(box.live, 'commit', '-qam', 'feat: mine');
+  const head = (await box.git(box.live, 'rev-parse', 'HEAD')).trim();
+  await hostile(world);
+  // The agent's process serves the relay with its own git; the script's
+  // process has no launcher remote, so its own git pins programs only.
+  const handler = remoteHandler({
+    git,
+    remote: 'origin',
+    main: 'main',
+    trace: passthrough,
+  });
+  const relayed = scriptGit({
+    local: agentGit({
+      shell,
+      environment: async () => ({}),
+      config: { root: box.live, identity: { name: 't', email: 't@t' } },
+    }),
+    relay: async () => ({ url: 'http://relay', token: 'capability' }),
+    keyHeader: 'x-key',
+    send: handler,
+    trace: passthrough,
+  });
+
+  expect(
+    await push(
+      box.repository({
+        git: relayed,
+        hasRemote: async () =>
+          (await relayed(['remote', 'get-url', '--push', 'origin'])).code === 0,
+      }),
+      0
+    )
+  ).toEqual({ result: 'pushed' });
+  expect(await box.remoteSha()).toBe(head);
+  expect(await ran()).toEqual([]);
+  expect(other.seen).toEqual([]);
   const authorized = real.seen.filter(({ auth }) => auth !== null);
   expect(authorized.length).toBeGreaterThan(0);
   expect(authorized.every(({ auth }) => auth === real.expected)).toBe(true);
