@@ -1,0 +1,68 @@
+crates/model_notifications/src/lib.rs
+  s_544dc3384d6509::t_d8b7b1f68c1ddf 31-32,305-307,395,472
+crates/scheduled_action/src/domain/templates/test.rs
+  s_544dc3384d6509::t_f5e7c35bc4e927 2,162,208,611-1119
+  s_544dc3384d6509::t_438d2f43f7b659 12-15,17-18,22,24-40,49,51,55-56,59-64,69-72,79-135,138-139,141-154,157-160,179-180,182-187,190-191,206-207
+  s_544dc3384d6509::t_9e9370319ea1a7 140,161,163-168,170,172,209
+crates/model_notifications/src/metadata/test.rs
+  s_544dc3384d6509::t_44ddc10dbc8351 2049-2076
+services/agent_harness_service/src/scheduling.rs
+  s_544dc3384d6509::t_2d4cc8bfe44388 25,727,1207-1213
+crates/scheduled_action/src/domain/ports.rs
+  s_544dc3384d6509::t_c15f55bbbd3623 809-810,823-829
+  s_544dc3384d6509::t_a228e5dcbf7968 11-15,807-808,814,831-860,895-939
+  s_544dc3384d6509::t_92e0012f23ffe7 830
+crates/notification_inbox/src/domain/rows.rs
+  s_544dc3384d6509::t_d8b7b1f68c1ddf 536
+services/notification_service/src/api/user_notification.rs
+  s_544dc3384d6509::t_d8b7b1f68c1ddf 66
+crates/model_notifications/src/metadata.rs
+  s_544dc3384d6509::t_d8b7b1f68c1ddf 2284-2322
+crates/macro_db_client/migrations/20261203220852_routine_template_versions.sql
+  s_544dc3384d6509::t_bdb9009f25cf00 15-17,20-31
+  s_544dc3384d6509::t_1968adcac94350 1-14
+  s_544dc3384d6509::t_1d1a5ff0a300bb 18-19
+services/agent_harness_service/src/scheduling/routine_template_notifications/test.rs
+  s_544dc3384d6509::t_4cca9a79c6a399 1-34,37-124
+  s_544dc3384d6509::t_2d4cc8bfe44388 35-36
+crates/scheduled_action/src/swagger.rs
+  s_544dc3384d6509::t_6e2924e6b74dcb 87-89,171-174
+  s_544dc3384d6509::t_534009e16ccb07 31-33
+crates/scheduled_action/src/domain/templates.rs
+  s_544dc3384d6509::t_674bd467173cad 12,23-29,32,104-107,126-162,168-199,207-208,244,255,259-262
+  s_544dc3384d6509::t_c15f55bbbd3623 163-167,497-509
+  s_544dc3384d6509::t_1f615e7be9eb51 263,303-391,409-413,445-446,454-496,510-558
+  s_544dc3384d6509::t_f470bc95cfb6fa 264
+crates/scheduled_action/src/outbound/pg_routine_template_repo.rs
+  s_544dc3384d6509::t_dd28d581b982a6 10-12,37,56,66-76,95,107-112,114,119,124,126,128-147,149-153,171-172,186-278
+  s_544dc3384d6509::t_96be49e5c8c973 77-94,127
+crates/scheduled_action/src/inbound/template_router.rs
+  s_544dc3384d6509::t_93fecf09b1c72a 6,16-17,21-24,29-31,90-101,250-372
+crates/scheduled_action/src/outbound/pg_routine_template_repo/test.rs
+  s_544dc3384d6509::t_9292ae2b26df49 46-47,65-66,109-291
+crates/graphql_notification/src/notification_event.rs
+  s_544dc3384d6509::t_e65f501585737f 44,840-866,1653-1654,1728-1729
+  s_544dc3384d6509::t_bdc19a62037ced 1730
+services/agent_harness_service/src/scheduling/routine_template_notifications.rs
+  s_544dc3384d6509::t_b0e29f8e0c9686 1-104
+crates/scheduled_action/src/inbound/axum_router/test.rs
+  s_544dc3384d6509::t_ac9f1f776cd208 135,249
+crates/scheduled_action/src/inbound/template_router/test.rs
+  s_544dc3384d6509::t_e05c2021f2ffd8 1-210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "987f2fdc754b1d2f65bb2f2eeda3a80ce4578015",
+  "prompts": {},
+  "sessions": {
+    "s_544dc3384d6509": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4f985f5b-d5cd-4487-b741-6cdb5dfe5946",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
