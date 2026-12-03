@@ -172,11 +172,11 @@ longer delivery state.
 - `cargo test -p agent_code_mode_core -p agent_code_mode_inbound -p agent_code_mode_outbound` from the repository root, with live local
   database configuration and `SQLX_OFFLINE` unset.
 - With the pinned Deno runtime on PATH, run
-  `cargo test -p agent_code_mode_inbound --test documented_examples -- --ignored` to
+  `cargo test -p backend_integration_tests --test documented_examples -- --ignored` to
   check the documented code examples.
 - The review toolset test builds every review tool through shared provider schema
   validation.
-- `inbound/tests/entity_route_evaluation.rs` measures routing against the real Jev
+- The `entity_route_evaluation` integration target in `backend_integration_tests` measures routing against the real Jev
   (ignored; needs `TYPESAFE_API_KEY`). It uses the outbound Jev client.
 - The SDK catalog and operation labels come from `crates/agents/code_mode_assets`,
   generated from the public SDK at build time; change the SDK or

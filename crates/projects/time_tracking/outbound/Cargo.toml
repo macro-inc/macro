@@ -22,12 +22,12 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
 feature_flags_core = {workspace = true, default-features = false}
-feature_flags_outbound = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
 system_properties_core = {workspace = true, default-features = false}
 system_properties_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+feature_flags_core = { workspace = true, features = ["test-utils"] }
 entity_access_core = { workspace = true, default-features = false }
 time_tracking_core = { workspace = true, default-features = false, features = ["test-utils"] }
 anyhow = { workspace = true }

@@ -1,3 +1,4 @@
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_core::fake::FakeFeatureFlags};
 use macro_user_id::cowlike::CowLike;
 use {
     feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,

@@ -1,5 +1,6 @@
 use super::*;
 use agent_loop::types::{ChatMessage, ChatMessageContent, Role};
+use feature_flags_core::fake::FakeFeatureFlags;
 use feature_flags_core::{FlagSnapshot, FlagValue};
 use feature_flags_outbound::fake::FakeFeatureFlags;
 

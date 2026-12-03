@@ -1,5 +1,5 @@
 use super::*;
-use feature_flags_core::FlagValue;
+use crate::FlagValue;
 
 #[tokio::test]
 async fn user_results_are_isolated_and_snapshots_remain_stable() {

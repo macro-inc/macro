@@ -233,6 +233,7 @@ agent_mailbox_inbound = {workspace = true, default-features = false}
 agent_mailbox_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+feature_flags_core = { workspace = true, features = ["test-utils"] }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
 tracing-opentelemetry = { workspace = true }

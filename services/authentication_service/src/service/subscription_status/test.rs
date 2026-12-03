@@ -1,4 +1,7 @@
 use super::*;
+use {ai_billing_core::Entitlement, ai_billing_core::PayerScope, ai_billing_core::PlanTier};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_core::fake::FakeFeatureFlags};
+use {hosted_runtimes_core::rollout::ComputerRollout, hosted_runtimes_core::rollout::ENABLE_MACRO_COMPUTERS};
 use macro_user_id::cowlike::CowLike;
 use std::sync::Mutex;
 use teams_core::model::SeatPlan;

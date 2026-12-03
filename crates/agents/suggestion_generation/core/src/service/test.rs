@@ -7,6 +7,7 @@ use agent_session_core::routines::{
     RoutinePendingReason, RoutinePromptAccepted, ValidatedRoutineSession,
 };
 use bot_id::BotId;
+use feature_flags_core::fake::FakeFeatureFlags;
 use feature_flags_core::{FlagSnapshot, FlagValue};
 use feature_flags_outbound::fake::FakeFeatureFlags;
 use model_owner::CreationPrincipal;

@@ -64,7 +64,7 @@ per-entity-type search plus a unified search across them — mounted into
 - The delegated-inbox integration test lives in
   `services/document_storage_service/src/api/delegated_search_test.rs`.
   Run it with `--ignored` and `SEARCH_TEST_OPENSEARCH_URL` set to an OpenSearch
-  instance containing the search indices. It removes its indexed test mail.""".replace('"',''))
+  instance containing the search indices. It removes its indexed test mail.
 - `SQLX_OFFLINE=true cargo check` (`just check` recipe in `justfile`).
 
 ## Gotchas

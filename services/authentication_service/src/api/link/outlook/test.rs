@@ -9,6 +9,7 @@ use crate::domain::microsoft::{
     MicrosoftAuthService, MockMicrosoftGrantRepository, MockMicrosoftIdentityProvider,
     OUTLOOK_FLAG, token::MockMicrosoftTokenCipher,
 };
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_core::fake::FakeFeatureFlags};
 use std::sync::Arc;
 use {
     feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,

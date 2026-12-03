@@ -1,8 +1,5 @@
 use super::*;
-use {
-    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
-    feature_flags_outbound::fake::FakeFeatureFlags,
-};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_core::fake::FakeFeatureFlags};
 
 #[tokio::test]
 async fn computer_rollout_requires_an_explicit_successful_flag_for_the_caller() {

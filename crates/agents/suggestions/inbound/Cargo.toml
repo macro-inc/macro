@@ -52,7 +52,6 @@ tower = {workspace = true, features = ["util"]}
 
 # Used by the shared Postgres harness in ../tests/support, which the tests
 # include by path and cargo shear does not follow.
-feature_flags_core = {workspace = true}
-feature_flags_outbound = {workspace = true}
+feature_flags_core = { workspace = true, features = ["test-utils"] }
 [package.metadata.cargo-shear]
 ignored = ["async-trait", "feature_flags", "futures", "suggestions_db_utils", "thiserror"]

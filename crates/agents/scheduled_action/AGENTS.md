@@ -497,6 +497,8 @@ each run.
 
 ## Checks
 
+- Run the Postgres-backed event routine tests with
+  `cargo test -p backend_integration_tests --test event_routines`.
 - `cargo test -p scheduled_action_core -p scheduled_action_inbound -p scheduled_action_outbound` (`SQLX_OFFLINE` unset).
 
 The host owns configuration in `services/agent_harness_service/src/scheduling/config.rs`.

@@ -50,4 +50,4 @@ the turn keeps what the other calls ranked.
 - Which entities direct hosts and MCP carry inline: `GuideHost` and
   `mcp_guides` in `crates/agents/agent_code_mode/core/src/documentation.rs`.
 - Measure routing with `entity_route_evaluation` (ignored integration test
-  in `crates/agents/agent_code_mode/inbound/tests/`; needs `TYPESAFE_API_KEY`).
+  in `crates/testing/backend_integration_tests/tests/agent_code_mode/`; needs `TYPESAFE_API_KEY`).

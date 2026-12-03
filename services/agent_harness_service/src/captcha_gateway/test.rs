@@ -3,6 +3,7 @@ use std::sync::Mutex;
 use ai_billing_core::DisabledAiAdmissionService;
 use axum::{body::Body, http::Request};
 use capsolver_emulator::{CapsolverEmulator, Outcome, RecognitionScript, RecognitionType};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_core::fake::FakeFeatureFlags};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use serde_json::{Value, json};

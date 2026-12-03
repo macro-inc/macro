@@ -1,4 +1,5 @@
 use super::*;
+use feature_flags_core::fake::FakeFeatureFlags;
 use feature_flags_core::{FlagSnapshot, FlagValue};
 use feature_flags_outbound::fake::FakeFeatureFlags;
 

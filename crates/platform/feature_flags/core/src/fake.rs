@@ -1,9 +1,9 @@
 //! Deterministic, per-user feature flags for consumer tests.
 
-use feature_flags_core::FeatureFlags;
-use feature_flags_core::FlagSnapshot;
-use feature_flags_core::ServiceContext;
-use feature_flags_core::ServiceFeatureFlags;
+use crate::FeatureFlags;
+use crate::FlagSnapshot;
+use crate::ServiceContext;
+use crate::ServiceFeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::collections::HashMap;

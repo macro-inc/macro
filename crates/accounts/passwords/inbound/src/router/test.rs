@@ -88,7 +88,7 @@ fn flagged_app(
     use passwords_outbound::availability::*;
     let repository = Arc::new(FakeRepository::new());
     let provider = Arc::new(FakeProvider::new());
-    let mut flags = feature_flags_outbound::fake::FakeFeatureFlags::default();
+    let mut flags = feature_flags_core::fake::FakeFeatureFlags::default();
     for user in ["macro|synthetic@example.test", "macro|agent@example.test"] {
         use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
         flags.set(

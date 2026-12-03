@@ -50,9 +50,9 @@ async fn every_documented_example_type_checks() {
     // The guide topics, the compose-routines skill and the SDK's own entity
     // guides, as models read them.
     let guides: Vec<String> = [
-        include_str!("../../SKILL.md").to_owned(),
-        include_str!("../src/toolset/guides/ai.md").to_owned(),
-        include_str!("../src/toolset/guides/templates.md").to_owned(),
+        include_str!("../../../../agents/agent_code_mode/SKILL.md").to_owned(),
+        include_str!("../../../../agents/agent_code_mode/inbound/src/toolset/guides/ai.md").to_owned(),
+        include_str!("../../../../agents/agent_code_mode/inbound/src/toolset/guides/templates.md").to_owned(),
         system_skills::compose_routines::CODE.to_string(),
     ]
     .into_iter()

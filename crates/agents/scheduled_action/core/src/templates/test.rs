@@ -3,6 +3,7 @@ use crate::service::test::{
     TestService, USER, configuration, inbox_service, service, stored_actions, user,
 };
 use entity_access_core::models::EntityType;
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_core::fake::FakeFeatureFlags};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashMap;
 use std::sync::Mutex;

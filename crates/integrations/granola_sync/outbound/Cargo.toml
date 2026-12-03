@@ -29,9 +29,9 @@ call_core = {workspace = true,  default-features = false}
 connectors_core = {workspace = true, default-features = false}
 connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
 feature_flags_core = {workspace = true, default-features = false}
-feature_flags_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+feature_flags_core = { workspace = true, features = ["test-utils"] }
 macro_db_migrator = { workspace = true }
 tracing-subscriber = { workspace = true }
 tracing = { workspace = true }

@@ -237,6 +237,7 @@ hosted_runtimes_inbound = {workspace = true,  default-features = false}
 hosted_runtimes_outbound = {workspace = true,  default-features = false}
 
 [dev-dependencies]
+feature_flags_core = { workspace = true, features = ["test-utils"] }
 cool_asserts = "2"
 macro_auth = { workspace = true, features = ["testing"] }
 macro_db_migrator = { workspace = true }

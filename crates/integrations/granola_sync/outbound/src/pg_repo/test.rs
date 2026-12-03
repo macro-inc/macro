@@ -141,7 +141,7 @@ fn service(
         verifier: crate::signature::StandardWebhooks,
         calls: Arc::new(Calls),
         backfill_rollout: Arc::new(crate::rollout::FlaggedBackfill::<
-            feature_flags_outbound::fake::FakeFeatureFlags,
+            feature_flags_core::fake::FakeFeatureFlags,
         >(None)),
         public_url: "https://macro.test".into(),
     }

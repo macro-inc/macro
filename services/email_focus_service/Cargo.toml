@@ -62,5 +62,6 @@ universal_input_core = {workspace = true, default-features = false}
 service_urls = {workspace = true}
 
 [dev-dependencies]
+feature_flags_core = { workspace = true, features = ["test-utils"] }
 macro_db_migrator = { workspace = true }
 wiremock = { workspace = true }

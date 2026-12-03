@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use chrono::DateTime;
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_core::fake::FakeFeatureFlags};
 use serde_json::{Map, json};
 use {
     feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,

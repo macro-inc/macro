@@ -57,9 +57,4 @@ rootcause = { workspace = true }
 sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
 tokio = { workspace = true, features = ["macros"] }
 tower = {workspace = true, features = ["util"]}
-entity_access_outbound = {workspace = true}
-macro_uuid = {workspace = true}
-properties_outbound = {workspace = true}
-tracing-subscriber = {workspace = true, features = ["env-filter", "json"]}
 databases_core = {workspace = true,  default-features = false}
-databases_outbound = {workspace = true, features = ["gateway", "postgres"], default-features = false}

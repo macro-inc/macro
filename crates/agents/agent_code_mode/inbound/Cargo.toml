@@ -33,9 +33,3 @@ agent_session_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 tokio = {workspace = true, features = ["macros", "rt-multi-thread", "test-util"]}
-code_execution_outbound = {workspace = true}
-jev_classifier_core = {workspace = true }
-jev_classifier_outbound = {workspace = true}
-rootcause = {workspace = true, features = ["compat-anyhow1"]}
-system_skills = {workspace = true}
-tempfile = {workspace = true}

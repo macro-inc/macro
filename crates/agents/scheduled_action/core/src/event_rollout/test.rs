@@ -1,8 +1,5 @@
 use super::*;
-use {
-    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
-    feature_flags_outbound::fake::FakeFeatureFlags,
-};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_core::fake::FakeFeatureFlags};
 
 fn user(email: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from(format!("macro|{email}")).unwrap()

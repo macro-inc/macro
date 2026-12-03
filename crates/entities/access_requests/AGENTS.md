@@ -34,7 +34,7 @@ the durable notification/realtime dispatcher.
 - `cargo test -p access_requests_core` for workflow policy.
 - `cargo test -p access_requests_inbound` for transport code.
 - `cargo test -p access_requests_outbound` for the store adapter.
-- `cargo test -p access_requests_inbound --test workflow` runs the workflow integration tests
+- `cargo test -p backend_integration_tests --test access_request_workflow` runs the workflow integration tests
   with `SQLX_OFFLINE` unset against a verified, dedicated MacroDB instance.
 - Regenerate root SQLx metadata after changing queries; see the database guide.
 

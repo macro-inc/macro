@@ -68,5 +68,5 @@ utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
 tracing-subscriber = { workspace = true }
-feature_flags_core = {workspace = true, default-features = false}
-feature_flags_outbound = {workspace = true, default-features = false}
+feature_flags_core = { workspace = true, features = ["test-utils"] }
+messages_outbound = {workspace = true, features = ["broker"], default-features = false}
