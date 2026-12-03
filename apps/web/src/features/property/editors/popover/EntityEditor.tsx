@@ -1,9 +1,11 @@
 import { useProjectPropertyCreation } from '@app/features/projects/project-property-creation';
 import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
+import { useHoldParentHoverCardOpen } from '@core/component/HoverCard';
 import { useUserId } from '@core/context/user';
 import { peopleBeforeAgents } from '@core/user/people-before-agents';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazyNamed } from '@core/util/lazyNamed';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { useMaybePropertiesContext } from '@property/context/PropertiesContext';
 import { copyEntityReferences } from '@property/utils/copy-entity-references';
@@ -33,6 +35,11 @@ import { scopedUserOptions } from '../selectors/scoped-user-options';
 import type { CreatedEntity, EntityPickerOptions } from '../selectors/types';
 import { EditorPopover } from './EditorPopover';
 
+const TaskShareInvite = lazyNamed(
+  () => import('./task-share-invite'),
+  'TaskShareInvite'
+);
+
 type EntityEditorProps = {
   /**
    * Owning entity context for the property — used by PropertyEntitySelector
@@ -50,7 +57,53 @@ type EntityEditorBodyProps = EntityEditorProps & {
    * opens belongs to it.
    */
   dialogOwner: Owner | null;
+  /** Invites an address with no Macro account to the item through Share. */
+  invite?: (email: string) => void;
 };
+
+/**
+ * Share's invite for an address with no Macro account, offered while the
+ * editor is on a task that exists. Its Share opens beside the picker once
+ * the picker has closed (a popover saves first), and a hover card showing
+ * the task stays open until Share opens, since the invite belongs to it.
+ */
+function createTaskInvite(selfFilter: () => EntityEditorProps['selfFilter']) {
+  const ctx = useProperty();
+  const [invitee, setInvitee] = createSignal<string>();
+  useHoldParentHoverCardOpen(() => invitee() !== undefined);
+  const taskId = () => {
+    const filter = selfFilter();
+    return filter?.entityType === 'TASK' ? filter.blockId : undefined;
+  };
+  const openInvitee = () => (ctx.editorOpen() ? undefined : invitee());
+  const Launcher = () => (
+    <Show when={taskId()}>
+      {(id) => (
+        <Show when={openInvitee()} keyed>
+          {(email) => (
+            <Suspense>
+              <TaskShareInvite
+                taskId={id()}
+                email={email}
+                onDone={() => setInvitee(undefined)}
+                returnFocus={ctx.restoreFocus}
+              />
+            </Suspense>
+          )}
+        </Show>
+      )}
+    </Show>
+  );
+  // A repeat invite of the same address reopens Share.
+  const invite = (email: string) => {
+    setInvitee(undefined);
+    setInvitee(email);
+  };
+  return {
+    invite: () => (taskId() ? invite : undefined),
+    Launcher,
+  };
+}
 
 /**
  * Popover dropdown for ENTITY properties. Wraps PropertyEntitySelector;
@@ -59,14 +112,19 @@ type EntityEditorBodyProps = EntityEditorProps & {
 export function EntityEditor(props: EntityEditorProps) {
   const ctx = useProperty();
   const owner = getOwner();
+  const taskInvite = createTaskInvite(() => props.selfFilter);
   return (
-    <Show when={ctx.editorOpen() && isEntityProperty(ctx.property())}>
-      <EntityEditorBody
-        selfFilter={props.selfFilter}
-        entityPicker={props.entityPicker}
-        dialogOwner={owner}
-      />
-    </Show>
+    <>
+      <Show when={ctx.editorOpen() && isEntityProperty(ctx.property())}>
+        <EntityEditorBody
+          selfFilter={props.selfFilter}
+          entityPicker={props.entityPicker}
+          dialogOwner={owner}
+          invite={taskInvite.invite()}
+        />
+      </Show>
+      <taskInvite.Launcher />
+    </>
   );
 }
 
@@ -218,6 +276,7 @@ function EntityEditorSelector(
               props.entityPicker?.entityTypes ?? property.specificEntityType,
             selfFilter: props.selfFilter,
             users: isCompanyOwner || isAssignees ? users : undefined,
+            addressLookup: isAssignees ? { invite: props.invite } : undefined,
             fillHeight: props.fillHeight,
             creation,
           }}
@@ -270,6 +329,7 @@ function EntityEditorBody(props: EntityEditorBodyProps) {
         selfFilter={props.selfFilter}
         entityPicker={props.entityPicker}
         dialogOwner={props.dialogOwner}
+        invite={props.invite}
         draft={draft}
       />
     </EditorPopover>
@@ -284,16 +344,21 @@ function EntityEditorBody(props: EntityEditorBodyProps) {
 export function EntitySheetEditor(props: EntityEditorProps) {
   const ctx = useProperty();
   const owner = getOwner();
+  const taskInvite = createTaskInvite(() => props.selfFilter);
   return (
-    <Show when={isEntityProperty(ctx.property())}>
-      <PickerSheet.Root open={ctx.editorOpen()} onCancel={ctx.closeEditor}>
-        <EntitySheetBody
-          selfFilter={props.selfFilter}
-          entityPicker={props.entityPicker}
-          dialogOwner={owner}
-        />
-      </PickerSheet.Root>
-    </Show>
+    <>
+      <Show when={isEntityProperty(ctx.property())}>
+        <PickerSheet.Root open={ctx.editorOpen()} onCancel={ctx.closeEditor}>
+          <EntitySheetBody
+            selfFilter={props.selfFilter}
+            entityPicker={props.entityPicker}
+            dialogOwner={owner}
+            invite={taskInvite.invite()}
+          />
+        </PickerSheet.Root>
+      </Show>
+      <taskInvite.Launcher />
+    </>
   );
 }
 
@@ -311,6 +376,7 @@ function EntitySheetBody(props: EntityEditorBodyProps) {
           selfFilter={props.selfFilter}
           entityPicker={props.entityPicker}
           dialogOwner={props.dialogOwner}
+          invite={props.invite}
           draft={draft}
           fillHeight
           onCancel={ctx.closeEditor}
