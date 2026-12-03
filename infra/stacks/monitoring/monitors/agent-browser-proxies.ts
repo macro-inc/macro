@@ -32,7 +32,7 @@ for (const environment of ['dev', 'prod'] as const) {
       name: `[${environment.toUpperCase()}] Agent browser proxies: pool exhausted`,
       type: 'log alert',
       query: `logs("service:agent-harness-service status:error \\"agent browser proxy pool exhausted\\" ${env}").index("*").rollup("count").last("15m") > 0`,
-      message: `The residential proxy pool has no proxy free for teammates whose computers are asking for one. Those teammates' browsers are not down: they run directly from their computers' datacenter addresses (their Activity says 'Browsing directly: no residential IP free') until a proxy frees up or the pool is refilled; then they move to a residential IP at a quiet point.
+      message: `The residential proxy pool has no proxy free for teammates whose computers are asking for one. Those teammates' browsers are not down: they run directly from their computers' datacenter addresses (their teammate panel's Computer pane says Network: Direct, no residential IP free) until a proxy frees up or the pool is refilled; then they move to a residential IP at a quiet point.
 
 The log's waiting_asking, free, leased and usable fields show how short the pool is. ${RUNBOOK}
 

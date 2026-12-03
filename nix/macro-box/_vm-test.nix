@@ -639,11 +639,12 @@ pkgs.testers.runNixOSTest {
       devtools = "curl --fail --silent http://127.0.0.1:9223/json/version"
       tunnels = "journalctl -o cat -u test-pool.service -u test-pool-other.service | grep -c 'tunnel site.test' || true"
 
-      # The browser is up, browsing directly: its first tab says why, it has
+      # The browser is up, browsing directly: silently (no page of its own
+      # on the agent's screen; the journal and Macro's events say why), with
       # no proxy, and a site loads without a pool.
-      def browsing_directly(why):
+      def browsing_directly():
           agent.wait_until_succeeds(devtools, timeout=120)
-          agent.wait_until_succeeds(f"curl --fail --silent http://127.0.0.1:9223/json/list | grep -F 'Browsing directly: {why}'", timeout=60)
+          agent.fail("curl --fail --silent http://127.0.0.1:9223/json/list | grep -F -e 'file://' -e 'Browsing directly'")
           browser = agent.succeed("systemctl show macro-agent-browser.service --property=MainPID --value").strip()
           agent.succeed(f"tr '\\0' ' ' < /proc/{browser}/cmdline | grep -F -- '--lang=en-US --accept-lang=en-US,en'")
           agent.fail(f"tr '\\0' ' ' < /proc/{browser}/cmdline | grep -F -- --proxy-server")
@@ -672,7 +673,7 @@ pkgs.testers.runNixOSTest {
           # Macro had no residential IP for the agent when agent.env arrived.
           agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: direct (no residential IP)'")
           agent.succeed(f"{net} | grep -Fx 'browser network: direct (no residential IP)'")
-          browsing_directly("no residential IP free")
+          browsing_directly()
           agent.succeed(f"{told} | grep -F 'page site.test:8091/'")
           agent.fail("journalctl -u test-pool.service -u test-pool-other.service | grep -F tunnel")
           agent.fail("pgrep -x gost")
@@ -754,7 +755,7 @@ pkgs.testers.runNixOSTest {
           agent.wait_until_succeeds(f"{net} | grep -Fx 'browser network: Macro took the residential IP back'")
           agent.wait_until_succeeds(f"{switcher} | grep -Fx 'browser network: switching to direct (no residential IP)'")
           agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: direct (no residential IP)'")
-          browsing_directly("no residential IP free")
+          browsing_directly()
           # gost and its config, with the proxy's credentials, went with it.
           agent.fail("pgrep -x gost")
           agent.fail("test -e /run/macro-browser-net/forwarder.json")
@@ -781,7 +782,7 @@ pkgs.testers.runNixOSTest {
           agent.succeed("systemctl stop test-pool.service")
           agent.wait_until_succeeds(f"{net} | grep -F 'browser network: direct fallback reason=probeFailed failure='")
           agent.wait_until_succeeds(f"[ $({invocation}) != {before} ]")
-          browsing_directly("the residential proxy failed")
+          browsing_directly()
           agent.wait_until_succeeds(f"{told} | grep -F 'renew ${proxyA} 3 fallback=probeFailed'")
           # The report Macro didn't take is sent again until it does.
           agent.wait_until_succeeds(f"{net} | grep -F 'Macro answered 503 to the proxy failing; trying again'")
@@ -806,7 +807,7 @@ pkgs.testers.runNixOSTest {
       with subtest("a leased proxy whose pool is unreachable keeps the browser direct, and Macro's next lease brings it back"):
           agent.succeed("install -m 0644 ${residentialNetwork proxyC 3129 5} /run/test-browser-network.json")
           agent.wait_until_succeeds(f"{told} | grep -F 'failed ${proxyC} 5 probeFailed'", timeout=90)
-          browsing_directly("the residential proxy failed")
+          browsing_directly()
           agent.wait_until_succeeds(f"{net} | grep -F 'browser network: reported proxy ${proxyC} failing (probeFailed)'")
           agent.wait_until_succeeds(f"{told} | grep -F 'renew ${proxyC} 5 fallback=probeFailed'")
           agent.fail("pgrep -x gost")
@@ -820,7 +821,7 @@ pkgs.testers.runNixOSTest {
           agent.succeed("pkill -TERM -x gost")
           agent.wait_until_succeeds(f"{net} | grep -F 'browser network: direct fallback reason=forwarderExited failure=exited id='")
           agent.wait_until_succeeds(f"[ $({invocation}) != {before} ]")
-          browsing_directly("the proxy forwarder stopped")
+          browsing_directly()
           agent.wait_until_succeeds(f"{told} | grep -F 'failed ${proxyA} 6 forwarderExited'")
           agent.wait_until_succeeds(f"{told} | grep -F 'renew ${proxyA} 6 fallback=forwarderExited'")
           agent.wait_until_succeeds(f"{net} | grep -Fx 'browser network: trying the residential IP again'", timeout=90)
@@ -835,7 +836,7 @@ pkgs.testers.runNixOSTest {
           agent.wait_until_succeeds(f"{net} | grep -E '^browser network: direct fallback reason=unreachable failure=status id='")
           # No forwarder is left on the old proxy, and the browser is direct.
           agent.fail("pgrep -x gost")
-          browsing_directly("Macro unreachable")
+          browsing_directly()
           # The agent can't listen on Chromium's port while gost is down.
           agent.fail(f"{sandboxed} ${pkgs.python3}/bin/python3 -c 'import socket; socket.socket().bind((\"127.0.0.1\", 18118))'")
           agent.succeed("ss -ltnpH 'sport = :18118' | grep -F 'pid=1,'")
@@ -864,7 +865,7 @@ pkgs.testers.runNixOSTest {
           agent.wait_until_succeeds(f"{told} | grep -F 'renew ${proxyB} 8 fallback=None: kept'", timeout=60)
           agent.wait_until_succeeds(f"[ $({expiries}) -gt {expired} ]", timeout=60)
           agent.fail("pgrep -x gost")
-          browsing_directly("Macro unreachable")
+          browsing_directly()
           # Macro's next lease brings it back.
           agent.succeed("install -m 0644 ${residentialNetwork proxyB 3130 9} /run/test-browser-network.json")
           browsing_residential(3130)
@@ -877,7 +878,7 @@ pkgs.testers.runNixOSTest {
           enroll("${goodAgentEnvironment}")
           agent.wait_until_succeeds(f"[ $({invocation}) != {before} ]")
           agent.wait_until_succeeds(f"[ $({statuses}) -gt {fell} ]")
-          browsing_directly("Macro unreachable")
+          browsing_directly()
           agent.wait_until_succeeds(f"{net} | grep -F 'Macro answered 503 to the lease renewal'")
           # Macro answers again: told in the first renewal that gets through.
           agent.succeed("rm /run/test-browser-network-down")
@@ -896,7 +897,7 @@ pkgs.testers.runNixOSTest {
           agent.succeed("systemctl kill --kill-whom=main --signal=KILL macro-agent-browser-net.service")
           agent.wait_until_succeeds(f"[ $({invocation}) != {before} ]")
           agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: browsing directly (unreachable)'")
-          browsing_directly("Macro unreachable")
+          browsing_directly()
           agent.succeed("rm /run/test-browser-network-down")
           browsing_residential(3130)
 
@@ -910,7 +911,7 @@ pkgs.testers.runNixOSTest {
           agent.wait_until_succeeds(f"[ $({retries}) -ge {tries + 2} ]", timeout=60)
           agent.fail("systemctl is-active --quiet macro-agent-browser-net.service")
           agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: browsing directly (unreachable)'", timeout=60)
-          browsing_directly("Macro unreachable")
+          browsing_directly()
           enroll("${goodAgentEnvironment}")
           browsing_residential(3130)
 
@@ -948,7 +949,7 @@ pkgs.testers.runNixOSTest {
           # Macro unreachable for the lease, while the pool still works.
           agent.succeed("touch /run/test-browser-network-down")
           agent.wait_until_succeeds(f"[ $({expiries}) -gt {expired} ]", timeout=60)
-          browsing_directly("Macro unreachable")
+          browsing_directly()
           agent.fail("pgrep -x gost")
           # Macro answers again: told the lease it fell back from, and back on it.
           agent.succeed("rm /run/test-browser-network-down")
