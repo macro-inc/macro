@@ -1227,7 +1227,6 @@ impl DatabaseError {
             DatabaseError::InvalidSharing(_) => "invalid_sharing",
             DatabaseError::VersionConflict => "version_conflict",
             DatabaseError::InvalidOp(_) => "invalid_op",
-            DatabaseError::SyncLeaseLost => "sync_lease_lost",
             DatabaseError::Repo(_) => "repo",
         }
     }
