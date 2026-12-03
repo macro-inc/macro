@@ -288,8 +288,43 @@ test('the face opens the portrait editor', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("an owner removes the teammate from the head's ⋯, and the conversation stays", async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=tasks');
+  await sidebar.getByRole('button', { name: 'Actions for Atlas' }).click();
+  await page.getByRole('menuitem', { name: 'Remove agent' }).click();
+  // The confirmation Members' ⋯ asks with; Cancel keeps the teammate.
+  const confirm = page.getByRole('dialog').filter({ hasText: 'Remove Atlas?' });
+  await expect(confirm).toContainText(
+    "Its computer, mailbox and workspace are deleted, and its connected apps are disconnected. What it shared stays. This can't be undone."
+  );
+  await shot(page, 'remove-confirm');
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toBeHidden();
+  expect(
+    await page.evaluate(() => Reflect.get(window, 'teammateRemovals'))
+  ).toEqual([]);
+
+  await sidebar.getByRole('button', { name: 'Actions for Atlas' }).click();
+  await page.getByRole('menuitem', { name: 'Remove agent' }).click();
+  await confirm.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, 'teammateRemovals')))
+    .toEqual(['macro|atlas-agent@example.test']);
+  // No longer the team's teammate, so no sidebar; the conversation stays.
+  await expect(
+    page.getByRole('heading', { name: 'Atlas', exact: true })
+  ).toHaveCount(0);
+  await expect(page.getByText('On it. I made a task')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('a member sees the head read only', async ({ page }) => {
   const { sidebar } = await open(page, 'pane=tasks&viewer=member');
+  await expect(
+    sidebar.getByRole('button', { name: 'Actions for Atlas' })
+  ).toHaveCount(0);
   await expect(sidebar.getByRole('textbox', { name: 'Name' })).toHaveCount(0);
   await expect(
     sidebar.getByRole('button', { name: 'Change Atlas’s picture' })

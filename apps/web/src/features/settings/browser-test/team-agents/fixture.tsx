@@ -7,6 +7,8 @@ import { analytics } from '@app/lib/analytics/analytics';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
+import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
+import { FloatRegionHost } from '@components/app/mobile/float-regions/FloatRegionHost';
 import { HeaderIsland } from '@components/app/split-layout/components/HeaderIsland';
 import {
   SplitHeaderLeft,
@@ -41,6 +43,7 @@ import { SettingsPage } from '../../primitives';
 import { TeamMembers } from '../../TeamMembers';
 import { CrmMemberAccessSection } from '../../views/crm-member-access';
 import {
+  RemovedTeamAgentGate,
   TeamAgentSetupPanel,
   TeamAgentStatusBanner,
   TeamAgentStatusChip,
@@ -244,8 +247,15 @@ function DirectMessage(props: { userId: string; empty: boolean }) {
       </Show>
       <div class="px-4 pb-4">
         <TeamAgentStatusBanner userId={props.userId} setupShown={props.empty} />
-        <div class="macro-message-width mx-auto rounded-2xl border border-edge-muted px-3 py-2.5 text-sm text-ink-muted">
-          Message Ada
+        <div class="flex justify-center">
+          <RemovedTeamAgentGate userId={props.userId}>
+            <div
+              data-dm-composer=""
+              class="macro-message-width mx-auto rounded-2xl border border-edge-muted px-3 py-2.5 text-sm text-ink-muted"
+            >
+              Message Ada
+            </div>
+          </RemovedTeamAgentGate>
         </div>
       </div>
     </section>
@@ -299,6 +309,19 @@ if (root)
                         class="flex items-center gap-2"
                       />
                     </div>
+                    {/* The page's floating New button, as the split's
+                        MobilePageActionRow contributes it on phones. */}
+                    <FloatRegion region="accessory" priority={-1}>
+                      <div class="flex justify-end px-(--mobile-chrome-gutter)">
+                        <button
+                          type="button"
+                          data-page-new=""
+                          class="pointer-events-auto rounded-full bg-accent px-4 py-2 text-sm text-accent-contrast"
+                        >
+                          New
+                        </button>
+                      </div>
+                    </FloatRegion>
                     <Show when={creatorOpen()} keyed fallback={<Members />}>
                       {(draftId) => (
                         <div class="h-[calc(100dvh-3rem)]">
@@ -324,6 +347,7 @@ if (root)
                       )}
                     </Show>
                   </SplitPanelContext.Provider>
+                  <FloatRegionHost />
                   <ImperativeDialogHost />
                   <ToastRegion />
                 </Layer>
