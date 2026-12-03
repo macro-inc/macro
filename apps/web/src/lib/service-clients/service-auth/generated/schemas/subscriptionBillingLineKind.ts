@@ -14,6 +14,5 @@ export type SubscriptionBillingLineKind =
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const SubscriptionBillingLineKind = {
   human_seat: 'human_seat',
-  computer: 'computer',
   other: 'other',
 } as const;

@@ -657,10 +657,6 @@ export default {
     updateWebFailedLoadDescription:
       '由于新版本已发布，Macro 的部分内容无法加载。重新加载页面即可使用。',
     updateReload: '重新加载',
-    updateReadyTitle: '更新已就绪',
-    updateBundleDescription:
-      'Macro 桌面应用的新版本已下载完成。更新后即可使用。',
-    updateAction: '更新',
     updateDesktopReadyTitle: '桌面应用更新已就绪',
     updateNativeDescription:
       '重启 Macro 以安装更新，或继续工作，退出时将自动安装。',

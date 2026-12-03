@@ -23,8 +23,12 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   Granola sync, onboarding, agent app pins and the connector tools.
   `cognition/api.rs` mounts the `/connectors` routes (with the internal-only
   `DELETE /internal/connectors/user/{id}`, which authentication_service calls
-  to revoke a removed agent teammate's connections) and the public
-  callbacks (MCP OAuth, Connect consent, Pipedream webhook). Nothing here
+  to revoke a removed agent teammate's connections), their
+  `/teammates/{account}/connectors` twin for a teammate's owner
+  (`cognition/teammate_owners.rs`), and the public callbacks (MCP OAuth,
+  Connect consent, Pipedream webhook). `code_mode/teammate_apps.rs` serves a
+  teammate's own `/teammates/me/connected-apps…` through `agent_egress`'s
+  `AccountMcpExchange`. Nothing here
   reads the `macro-connect` flag or picks a source.
 - `src/api.rs`: the full agent-session HTTP API (durable metadata/log reads
   plus live in-memory transport operations), composed from each domain
@@ -96,7 +100,11 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   is never forwarded upstream.
   `/brain/anthropic/*` serves agent teammates' brains the same way, but
   authenticates the agent's own Macro API key (`anthropic_gateway/brain.rs`)
-  and counts usage against the agent account, with no session entity. It
+  and admits and bills its calls as its creator's regular AI usage
+  (`BrainCaller::payer`: `team_agents.created_by`, or the team owner when the
+  creator's account is gone), kept per agent in `ai_usage.agent_user_id`
+  (`UsageContext::with_agent_user`), with no session entity. The speech and
+  Fireworks gateways and `crates/brain_gateway` bill the same way. It
   serves only agents with `enable-agent-teammates` on for their creator
   (`BrainRollout` over `agent_credentials::rollout`; PostHog never targets an
   agent's own account; a deleted creator falls back to the team owner; no
@@ -142,7 +150,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   Nova-3 English STT on mono PCM16 16 kHz, Aura-2 TTS as PCM16 24 kHz with a
   catalog voice; a second `session.create`, an unknown field or a changed
   voice closes the socket. Forwarded PCM seconds and synthesized characters
-  are recorded once, when the socket closes, against the agent
+  are recorded once, when the socket closes, as the agent's creator's usage
   (`livekit-inference-deepgram-*` pricing rows). Upstream error details stay
   in logs. Span: `speech_gateway.session`; never record transcripts or text.
 - `src/solver_runs.rs` + `src/solver_runs/pg.rs`: the budget of an agent
@@ -207,8 +215,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `capsolver_emulator` in CapSolver's place. Only `solved` costs anything: a
   tracking observation with CapSolver's `taskId` as `provider_request_id` and
   `UnsupportedDimensions` usage, which never bills, and, only with
-  `SolveLimits::charge_users` on, one `ProviderCredits` against the agent at
-  `capsolver-<task>` pricing on the legacy `UsageRecorder` (which settles it).
+  `SolveLimits::charge_users` on, one `ProviderCredits` at `capsolver-<task>`
+  pricing, billed to the agent's creator and kept per agent, on the legacy
+  `UsageRecorder` (which settles it).
   It is off: CapSolver's terms forbid reselling without written approval, so
   Macro absorbs the cost until then. Span `captcha_gateway.solve` /
   `captcha_gateway.start_run` / `captcha_gateway.end_run` (with
@@ -260,7 +269,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`reasoning_effort: none`, whatever the caller sends: with reasoning on,
   Fireworks took 7-38 s to the first byte against ~1 s), and a stream gets
   `stream_options.include_usage`.
-  Usage (cached prompt tokens as `cache_read`) is billed against the agent at
+  Usage (cached prompt tokens as `cache_read`) is billed to the agent's creator at
   `kimi-k3` pricing on the legacy recorder, draining a stream whose caller
   hung up (the shared `anthropic_gateway::pump`), and observed in the
   tracking journal under the run with Fireworks' response id as
@@ -378,7 +387,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   the status pass skips it. The
   `ClaudeStatus` pass (every 60 s) refreshes every awake computer under the
   same lock (a sign-in nobody finished ends there once it is ten minutes old), and `sign_in_ahead.rs` refreshes on connect and then starts a
-  sign-in when setup is unfinished or the credential expired. Spans:
+  sign-in when setup is unfinished or the credential expired, never on an
+  agent teammate's computer (which runs on Macro's model access; `claude.rs`
+  refuses it too). Spans:
   `computer.harnessd.command`/`.refresh`/`.refresh_all`.
 - `src/computers/screen.rs` + `src/computers/screen/`: agent screens over
   VNC (domain in `crates/computer_screen`). `POST
@@ -469,14 +480,21 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`human:<driveId>:<takenAtMs>`). The agent is never frozen: its runtime
   (`packages/teammate/behavior/capabilities/screen`) refuses its own computer
   use while a person drives, gets the take-over and hand-back as events, and
-  keeps running; the guest image's display gate holds the display. A tell
+  keeps running. Before the records, `TELL_SCRIPT` creates
+  `/run/macro-agent-screen/driver` (the hand-back removes it; an agent's
+  computer where it can't refuses the take-over): the guest's
+  display gate (`nix/macro-box/files/macro-agent-xgate.py`), which every X
+  client of the agent goes through, drops their input while it exists, so
+  not even a Bash `xdotool` reaches the display. That gate is the
+  enforcement; nothing freezes the agent. A tell
   that fails or takes over 15 s refuses the take-over with
   `agentNotPausable`; a guest without the agent's state directory (not an
   agent's computer) has nothing to tell. A take-over whose access check fails
   answers `takeOverUnavailable` and keeps the socket. The hand-back's files
   are written off the request path: only each computer's latest change, a
   few computers at a time by one worker, and never over a newer take-over's
-  files (`RELEASE_SCRIPT` checks the advisory still names its drive). It also keeps `state/harness-id`
+  files, the gate's driver file among them (`RELEASE_SCRIPT` checks the
+  advisory still names its drive). It also keeps `state/harness-id`
   (written from `sign_in_ahead.rs`). Each replica runs `ScreenService::reap`
   every minute (lapsed leases nobody read).
   Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.tell`/
@@ -715,6 +733,11 @@ every two seconds. It routes delivery and acknowledgments through each
 session's serialized worker. Internal producers use
 `POST /agent-sessions/internal/notifications`; only internal credentials may
 produce events, independently of public session control.
+
+The composition root sets the harness's fan-out slot store (`PgFanoutSlots`,
+`MAX_LIVE_FANOUT`) and runs `wake_waiting_sessions` every five seconds, which
+wakes the sessions in agent teammates' chains that wait for a slot
+(`crates/agent_harness/AGENTS.md`).
 
 ## Canvas media
 

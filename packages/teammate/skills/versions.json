@@ -22,5 +22,9 @@
   "tidy-memory": {
     "version": 1,
     "hash": "1a3829ae77d70e4414eedcb6989163a57f3e892944e19d2ad7ebb704a87565a5"
+  },
+  "develop-character": {
+    "version": 1,
+    "hash": "3c2dcbf4a3a20800ddaa24b93cb7ff001b1a52e9421a31cc59618450e643ffbc"
   }
 }

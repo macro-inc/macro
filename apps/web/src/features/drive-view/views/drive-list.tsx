@@ -42,6 +42,7 @@ import {
 } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
 import { useDriveView } from '../context/drive-context';
+import { driveListHandlesKeyEvent } from '../drive-list-activation';
 
 export function DriveList() {
   const { state, source, list: listState, actions } = useDriveView();
@@ -176,6 +177,9 @@ export function DriveList() {
     scrollHandle: virtualizer,
     navigation: {
       onNavigate: (event) => {
+        // The keyboard follows the highlight, so Enter opens the file it lands
+        // on, not the button that had focus.
+        if (event.result) grid()?.focus({ preventScroll: true });
         if (event.kind !== 'move' || event.direction !== 1) return;
         if (source.error()) return;
 
@@ -186,6 +190,7 @@ export function DriveList() {
     },
 
     activation: {
+      shouldHandleKeyEvent: driveListHandlesKeyEvent,
       createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
 
       alternateDescription: 'Open in new split',

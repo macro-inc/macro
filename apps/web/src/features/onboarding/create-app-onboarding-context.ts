@@ -1,4 +1,5 @@
 import { teamInviteLinkUrl } from '@app/features/settings/TeamInviteLinkSection';
+import { confirmJoiningTeam } from '@app/features/team-invitations/confirm-join-team';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { toast } from '@core/component/Toast/Toast';
 import { SERVER_HOSTS } from '@core/constant/servers';
@@ -322,8 +323,10 @@ export function createAppOnboardingContext(): OnboardingContext {
       await adopt({ name: team.name, ownerId: team.owner_id });
     },
     joinTeam: async (inviteId) => {
+      if (!(await confirmJoiningTeam())) return false;
       await joinTeam.mutateAsync({ teamInviteId: inviteId });
       await onboardingTeams().replace();
+      return true;
     },
     copyTeamInviteLink: async () => {
       const url = linkUrl(teamInviteLinkToken());
