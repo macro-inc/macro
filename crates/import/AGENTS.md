@@ -755,6 +755,9 @@ Either refusal whose ledger row stays locked past the bound stops the job
 (`Stop::Busy`) before it writes anything more: it releases the run with
 that row still importing, so the next adopter refuses it with its reason
 rather than the write settling it as one that stopped.
+Each Busy round is a new adoption, so a row locked through every round ends,
+after five adoptions, with the run's generic `Interrupted` text instead of its
+reason; that needs a ledger lock held for minutes.
 A held object's `CrmRecord` marker and its finish go through
 `record_held_written` and `mark_held_imported` with a `HeldClaim` (the team and
 the job's `RunLease`): each first share-locks the run row and checks there
