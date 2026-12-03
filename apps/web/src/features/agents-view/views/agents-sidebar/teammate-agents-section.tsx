@@ -87,7 +87,7 @@ function TeammateAgentRow(props: {
     <ViewSidebar.Item
       as="div"
       active={props.active}
-      class="relative h-[58px] items-center gap-3 py-2 text-ink"
+      class="relative h-[58px] items-center gap-3 py-2 text-ink touch:h-16"
       data-teammate-agent={props.row.agent.userId}
       data-presence={props.row.presence}
     >
