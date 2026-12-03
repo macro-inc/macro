@@ -301,7 +301,13 @@ export function ChannelDetailActions(
           />
         </DebugSuspense>
       </Show>
-      <Show when={channelType() === ChannelType.direct_message}>
+      {/* A teammate's DM has it in its sidebar's Access pane instead. */}
+      <Show
+        when={
+          channelType() === ChannelType.direct_message &&
+          !teammateSidebar?.teammate()
+        }
+      >
         <DebugSuspense name="ChannelDetail.account-manager">
           <AccountManagerRequestButton channelId={props.channelId} />
         </DebugSuspense>

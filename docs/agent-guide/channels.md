@@ -199,7 +199,8 @@ in a split; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
 shows its address on top (while its mailbox, made when it is added, is still
 being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only; Access lists the passwords it holds or asks for,
-with Approve, Deny and Revoke, and the channels it is in; Costs shows this
+with Approve, Deny and Revoke, its account manager row (see Account manager
+requests), and the channels it is in; Costs shows this
 month's actual model usage at API prices, in total and per day. The sidebar replaces the floating Work panel in these DMs.
 
 A person's first top-level message in a new DM, group chat or named channel
@@ -577,6 +578,13 @@ in the DM (`<m-account-manager-request>{"id":"<grant>"}</...>`).
   Settings → Account Managers.
 - Messages the manager sends with the token show the managed account as sender,
   with a `from <agent>` line (`triggered_by`).
+- In a DM with an agent teammate there is no button and no card: the teammate
+  sidebar's Access pane has one **Account manager** row instead, read from
+  `GET /account-managers/with/{agent}` (the newest grant between the two):
+  "Doesn't manage your account" with **Ask** (confirming the access it
+  gives), **Withdraw** on the person's own request, **Approve** (confirmed)
+  and **Decline** on the agent's, and **Revoke** (confirmed) once approved or
+  active.
 
 ## Message composer
 

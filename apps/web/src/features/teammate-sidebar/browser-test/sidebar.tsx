@@ -23,6 +23,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import { EntityProvider } from '@entity';
 import type { NotificationSource } from '@notifications';
+import { accountManagerKeys } from '@queries/account-managers/keys';
 import { queryClient } from '@queries/client';
 import { computerKeys } from '@queries/computers/keys';
 import { teamKeys } from '@queries/team/keys';
@@ -37,6 +38,7 @@ import type {
   TeamAgentMailbox,
   TeamAgentMailPage,
 } from '@service-auth/team-agents';
+import type { AccountManagerPair } from '@service-storage/generated/schemas/accountManagerPair';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { render } from 'solid-js/web';
@@ -180,6 +182,21 @@ const mailbox: TeamAgentMailbox = {
       : { state: 'ready' },
 };
 queryClient.setQueryData(teamAgentKeys.mailbox(AGENT).queryKey, mailbox);
+// The agent asks to manage the viewer's account, unless `?manager=none`.
+queryClient.setQueryData(accountManagerKeys.pair(AGENT).queryKey, {
+  grant:
+    params.get('manager') === 'none'
+      ? null
+      : {
+          id: 'grant-1',
+          managedUserId: ME,
+          managerUserId: AGENT,
+          requestedBy: 'manager',
+          status: 'pending',
+          createdAt: '2026-12-01T00:00:00Z',
+          expiresAt: '2026-12-08T00:00:00Z',
+        },
+} satisfies AccountManagerPair);
 const mail: TeamAgentMail[] = [
   {
     id: 'mail-1',

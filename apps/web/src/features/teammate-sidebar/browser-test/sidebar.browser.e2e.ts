@@ -218,6 +218,28 @@ test('desktop: a narrow pane covers the conversation', async ({ page }) => {
   await expect(page.getByText('Can you dig into why')).toBeVisible();
 });
 
+test('Access has one account manager row, which approves after confirming', async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=access');
+  const row = sidebar.locator('[data-account-manager-row]');
+  await expect(row).toContainText('Atlas wants to manage your account');
+  await row.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText('Approve account manager')).toBeVisible();
+  await shot(page, 'account-manager');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(row.getByRole('button', { name: 'Decline' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('with no account manager the row offers to ask', async ({ page }) => {
+  const { sidebar } = await open(page, 'pane=access&manager=none');
+  const row = sidebar.locator('[data-account-manager-row]');
+  await expect(row).toContainText('Doesn’t manage your account');
+  await row.getByRole('button', { name: 'Ask' }).click();
+  await expect(page.getByText(/full access to your account/)).toBeVisible();
+});
+
 test('an owner renames the teammate and edits its role in place', async ({
   page,
 }) => {
