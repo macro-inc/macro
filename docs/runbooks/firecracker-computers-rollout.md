@@ -229,8 +229,9 @@ environment's MacroDB `release_channel` table, never code or Doppler: it
 tracks one runtime major and holds a target release, a candidate waiting
 to become the target, its batch percents, whether a rollback pauses it,
 and a pause. Its `follow_newest` and `max_unavailable_ms` settings are
-stored but not acted on yet: the rollout moves only on promotion and judges
-a batch only by its agents' online reports. A computer follows its own channel
+stored but not acted on yet: the rollout moves only on promotion, and an
+update's own `applied` (the updater saw the new runtime start and its chat
+answer) is what passes a batch. A computer follows its own channel
 (`hosted_runtime.runtime_channel`) or else the one default channel, and
 `hosted_runtime.runtime_version` records the release last applied to it.
 No migration seeds a channel: until an environment creates one, nothing
@@ -264,9 +265,7 @@ release-channel $db list
 `promote` makes a release of the channel's major its candidate; the
 operator makes the candidate the target. It is not checked against the
 release catalog: check the version is released (its record under
-`agent-runtime-bundles/releases/`) before promoting it. A channel that
-follows the newest release refuses `promote`, since the operator would
-replace the candidate; set `--follow-newest=false` first. A channel's
+`agent-runtime-bundles/releases/`) before promoting it. A channel's
 major never changes: move computers to a channel of the new major
 instead. Pausing twice keeps the first reason; the operator pages once per
 pause.
@@ -292,8 +291,7 @@ changed. For each unpaused channel:
    the rollout gets the target on a later pass. The release must be in the
    catalog; one that is not pauses the channel (`<version> is not in the
    release catalog`). With no candidate, one existence check (a running
-   computer not on the target, an unsettled update, or an applied one whose
-   agent has not reported back online) decides whether the pass reads the channel's computers at all (`idle`
+   computer not on the target, or an unsettled update) decides whether the pass reads the channel's computers at all (`idle`
    when not).
 3. Its computers are the agent computers pinned to it, or for the default
    channel also those with no channel, except released ones. A computer's
@@ -316,11 +314,9 @@ changed. For each unpaused channel:
 4. Batches follow the channel's cumulative percents of its computers (at
    least one more computer per batch). A batch starts only when every
    computer of the batch before it applied the release, was excluded or is
-   deferred, and every agent its updates restarted reported back online.
-   An agent not back within 30 minutes of its update pauses the channel
-   when it pauses on rollback (`<computer> did not report back online
-   within 30 minutes of <version> in batch <n>`); until then the next batch
-   waits.
+   deferred. `applied` is the updater's own readiness receipt (the new
+   runtime started and its chat answered before it said so); the agent's
+   later online report only times the update's downtime and gates nothing.
 5. Sleeping computers are deferred: a hibernated or stopped computer blocks
    no batch and no promotion, and starts once it runs again. An update the
    control plane refused because the computer slept before its claim is
@@ -366,8 +362,9 @@ channel span's `in_flight`, `waiting` and `started`. To resume, fix the
 cause and run
 `release-channel $db unpause <channel> --yes`. Evidence from before the
 resume (`release_channel.resumed_at`) does not pause it again: the computer
-that rolled back or did not report back is retried. To give up on a
-candidate instead, promote another release and then unpause.
+that rolled back is retried after its backoff; a computer held for
+operator recovery is skipped for the release. To give up on a candidate
+instead, promote another release and then unpause.
 
 Local stacks run the pass too, but their S3 is a local stand-in: its presigned
 URLs fail `RuntimeBundle::valid` (not HTTPS on `*.amazonaws.com`), so no

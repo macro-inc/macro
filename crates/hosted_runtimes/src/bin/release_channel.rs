@@ -303,13 +303,6 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
                 channels.get(&channel).await?.ok_or(
                     ReleaseChannelError::<PgComputerError>::NotFound(channel.clone()),
                 )?;
-            if stored.settings.follow_newest {
-                return Err(format!(
-                    "{channel} follows the newest release, which would replace a promoted candidate: \
-                     set --follow-newest=false with edit first, or let the operator choose the candidate"
-                )
-                .into());
-            }
             let plan = format!(
                 "Make {version} {channel}'s candidate (was {}); the operator makes it the target.\n\
                  {version} is not checked against the release catalog: check it is released first.",

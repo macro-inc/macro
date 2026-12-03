@@ -155,9 +155,7 @@ read it before changing behaviour.
   lease) is where an update is authorized, and from it the update counts as
   in flight. Before the lock (S3 never runs under it): check the release is
   in the catalog, skip the reads when `ReleaseChannels::rollout_pending`
-  finds nothing to do (no candidate only; an applied update whose agent has
-  not reported back online is something, past its window too while the
-  channel pauses on rollback), presign the bundle URL. Under the lock, read
+  finds nothing to do (no candidate only), presign the bundle URL. Under the lock, read
   the channel again (changed since: skip this pass), read the channel's computers
   (`channel_computers`: `ready`, `held`) and this rollout's updates
   (`RuntimeUpdates::rollout_attempts`: `agent_runtime_update` rows tagged
@@ -172,10 +170,9 @@ read it before changing behaviour.
   channel that paused or rolls another release since, or of a computer no
   longer on it (`RuntimeUpdate::halted` at the claim: one no lease tried is
   deferred at once, even near its deadline), and every other refusal is a
-  try. A batch passes once every agent its updates restarted reported back
-  online; one not back within `BACK_ONLINE_WINDOW` halts the channel like
-  a rollback (with `pause_on_rollback`). `follow_newest` and
-  `max_unavailable` are stored but not acted on yet. Three refusals in a row skip a computer
+  try. An `applied` outcome passes its computer: it is the updater's own
+  readiness receipt; the online report only times downtime. `follow_newest`
+  and `max_unavailable` are stored but not acted on yet. Three refusals in a row skip a computer
   (`exclusion`, logged once by the update pass). A newly held computer
   pauses the channel; one held since before the last unpause is skipped.
   No state outside channel and update rows. A pause pages once:

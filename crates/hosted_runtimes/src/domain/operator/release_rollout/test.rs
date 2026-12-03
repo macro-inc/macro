@@ -575,6 +575,33 @@ async fn a_computer_whose_image_changed_gets_the_release_again() {
 }
 
 #[tokio::test]
+async fn an_applied_update_passes_its_batch_on_the_updaters_own_readiness() {
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            batches: BatchPlan::try_new(vec![50, 100]).unwrap(),
+            ..ChannelSettings::default()
+        },
+        2,
+    )
+    .await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass().await.unwrap();
+    // Fenced, applied, and no online report (it can be lost or early):
+    // `applied` already says the new runtime's chat answered.
+    rollout.updates.runtime_updates.lock().unwrap()[0].fenced_at = Some(now());
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(2)]);
+    assert_eq!(channel(&rollout).pause, None);
+}
+
+#[tokio::test]
 async fn a_candidate_missing_from_the_catalog_pauses_the_channel() {
     let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
     // A candidate the catalog has not published, as a promotion without a
@@ -737,73 +764,6 @@ async fn a_computer_whose_guest_refuses_three_times_is_skipped() {
 
     assert_eq!(updates(&rollout).len(), 3);
     assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
-}
-
-#[tokio::test]
-async fn an_agent_that_never_reports_back_halts_the_channel() {
-    let (rollout, clock) = rollout(
-        ChannelSettings {
-            batches: BatchPlan::try_new(vec![50, 100]).unwrap(),
-            ..ChannelSettings::default()
-        },
-        2,
-    )
-    .await;
-    promote(&rollout, "1.1.0").await;
-    rollout.pass().await.unwrap();
-    rollout.updates.runtime_updates.lock().unwrap()[0].fenced_at = Some(now());
-    finish(
-        &rollout,
-        &[computer(1)],
-        RuntimeUpdateOutcome::Applied,
-        now(),
-    );
-
-    // While it may still report back, the next batch waits.
-    clock.advance(Duration::minutes(29));
-    rollout.pass().await.unwrap();
-    assert_eq!(updates(&rollout).len(), 1);
-    assert_eq!(channel(&rollout).pause, None);
-
-    clock.advance(Duration::minutes(1));
-    rollout.pass().await.unwrap();
-    assert_eq!(updates(&rollout).len(), 1);
-    assert_eq!(
-        channel(&rollout).pause.unwrap().reason.as_str(),
-        format!(
-            "{} did not report back online within 30 minutes of 1.1.0 in batch 1",
-            computer(1)
-        )
-    );
-}
-
-#[tokio::test]
-async fn the_next_batch_waits_for_the_agents_online_report() {
-    let (rollout, _) = rollout(
-        ChannelSettings {
-            batches: BatchPlan::try_new(vec![50, 100]).unwrap(),
-            ..ChannelSettings::default()
-        },
-        2,
-    )
-    .await;
-    promote(&rollout, "1.1.0").await;
-    rollout.pass().await.unwrap();
-    rollout.updates.runtime_updates.lock().unwrap()[0].fenced_at = Some(now());
-    finish(
-        &rollout,
-        &[computer(1)],
-        RuntimeUpdateOutcome::Applied,
-        now(),
-    );
-
-    rollout.pass().await.unwrap();
-    assert_eq!(updates(&rollout).len(), 1);
-
-    rollout.updates.runtime_updates.lock().unwrap()[0].back_online_at =
-        Some(now() + Duration::seconds(20));
-    rollout.pass().await.unwrap();
-    assert_eq!(running(&rollout), vec![computer(2)]);
 }
 
 #[tokio::test]

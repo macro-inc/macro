@@ -110,8 +110,7 @@ where
                 .await;
         };
         // In the steady state (no candidate, every running computer on the
-        // target, nothing in flight or awaiting its agent) one existence
-        // check replaces the reads.
+        // target, nothing in flight) one existence check replaces the reads.
         if listed.candidate.is_none()
             && !self
                 .channels
@@ -120,7 +119,6 @@ where
                     listed.settings.is_default,
                     &version,
                     listed.resumed_at,
-                    listed.settings.pause_on_rollback,
                 )
                 .await
                 .map_err(internal)?

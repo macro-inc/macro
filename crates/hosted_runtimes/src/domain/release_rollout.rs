@@ -8,14 +8,14 @@
 //! runtime until then). Each computer belongs to the batch of its first
 //! attempt. A batch starts only once every computer of the batch before it
 //! runs the release, was excluded or is deferred, the batch holds as many
-//! computers as the plan gives it (or no running computer is left to add),
-//! and every agent its updates restarted reported back online; a busy
-//! computer is retried in its own batch after a backoff. A sleeping
-//! (hibernated or stopped) computer is deferred: it blocks no batch and no
-//! promotion, and is updated on a later pass once it runs. A rollback, an
-//! agent that did not report back online within [`BACK_ONLINE_WINDOW`] of
-//! its update (both when the channel pauses on rollback), or a computer
-//! held for operator recovery halts the channel. When every running
+//! computers as the plan gives it (or no running computer is left to add);
+//! an applied update is healthy by the guest updater's own receipt (the new
+//! runtime started and its chat answered before it reported `applied`), so
+//! no other signal gates a batch. A busy computer is retried in its own
+//! batch after a backoff. A sleeping (hibernated or stopped) computer is
+//! deferred: it blocks no batch and no promotion, and is updated on a later
+//! pass once it runs. A rollback (when the channel pauses on rollback) or a
+//! computer held for operator recovery halts the channel. When every running
 //! computer runs the candidate, or cannot, the candidate becomes the
 //! target. The channel's `follow_newest` and `max_unavailable` settings
 //! are not acted on yet.
@@ -26,7 +26,7 @@ use uuid::Uuid;
 
 use crate::domain::ids::ComputerId;
 use crate::domain::release_channel::{ChannelName, ReleaseChannel};
-use crate::domain::runtime_update::{BACK_ONLINE_WINDOW, RuntimeBundle, RuntimeUpdateOutcome};
+use crate::domain::runtime_update::{RuntimeBundle, RuntimeUpdateOutcome};
 
 /// The first wait before a busy or refused computer is tried again.
 pub const RETRY_FIRST: Duration = Duration::minutes(5);
@@ -243,9 +243,6 @@ pub struct RolloutPlan {
     pub through: u32,
     /// Make the candidate the target.
     pub promote: bool,
-    /// An applied update's agent may still report back online: its batch
-    /// does not pass yet.
-    pub online_pending: bool,
     /// The newest batch with an attempt, 0 before the first.
     pub batch: u8,
     /// Where the computers stand.
@@ -348,35 +345,6 @@ fn new_evidence(attempt: &RolloutAttempt, resumed_at: Option<DateTime<Utc>>) -> 
     }
 }
 
-/// Whether `attempt` applied after the channel last resumed and its agent
-/// may still report back within [`BACK_ONLINE_WINDOW`].
-fn awaiting_online(
-    attempt: &RolloutAttempt,
-    resumed_at: Option<DateTime<Utc>>,
-    now: DateTime<Utc>,
-) -> bool {
-    attempt.outcome == Some(RuntimeUpdateOutcome::Applied)
-        && new_evidence(attempt, resumed_at)
-        && attempt.fenced_at.is_some()
-        && attempt.back_online_at.is_none()
-        && attempt
-            .finished_at
-            .is_some_and(|finished| now - finished < BACK_ONLINE_WINDOW)
-}
-
-/// Whether `attempt` applied after the channel last resumed and its agent
-/// did not report back online within [`BACK_ONLINE_WINDOW`]: a failed
-/// update, though the guest kept the release.
-fn silent(attempt: &RolloutAttempt, resumed_at: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
-    attempt.outcome == Some(RuntimeUpdateOutcome::Applied)
-        && new_evidence(attempt, resumed_at)
-        && attempt.fenced_at.is_some()
-        && attempt.back_online_at.is_none()
-        && attempt
-            .finished_at
-            .is_some_and(|finished| now - finished >= BACK_ONLINE_WINDOW)
-}
-
 /// Whether `computer` became held after the channel last resumed.
 fn newly_held(computer: &ChannelComputer, resumed_at: Option<DateTime<Utc>>) -> bool {
     match (computer.held_since, resumed_at) {
@@ -472,10 +440,6 @@ pub fn plan_rollout(
         }
     }
     plan.counts.computers = members.len();
-    plan.online_pending = members
-        .iter()
-        .flat_map(|member| member.attempts.iter())
-        .any(|attempt| awaiting_online(attempt, resumed_at, now));
 
     let current = members.iter().filter_map(Member::batch).max().unwrap_or(0);
     plan.batch = current;
@@ -494,24 +458,9 @@ pub fn plan_rollout(
         return plan;
     }
 
-    // A rollback, or an agent that did not come back online after its
-    // update, halts the channel before anything else starts, when the
+    // A rollback halts the channel before anything else starts, when the
     // channel says so.
     if channel.settings.pause_on_rollback {
-        let silent = members.iter().find_map(|member| {
-            member
-                .attempts
-                .iter()
-                .find(|attempt| silent(attempt, resumed_at, now))
-                .map(|attempt| (member.computer.id, attempt.batch))
-        });
-        if let Some((computer, batch)) = silent {
-            plan.halt = Some(format!(
-                "{computer} did not report back online within {} minutes of {version} in batch {batch}",
-                BACK_ONLINE_WINDOW.num_minutes()
-            ));
-            return plan;
-        }
         let failure = members.iter().find_map(|member| {
             member
                 .attempts
@@ -532,13 +481,6 @@ pub fn plan_rollout(
         }
     }
 
-    let batch_attempts = |batch: u8| -> Vec<&RolloutAttempt> {
-        members
-            .iter()
-            .filter(|member| member.batch() == Some(batch))
-            .flat_map(|member| member.attempts.iter().copied())
-            .collect()
-    };
     let complete = |batch: u8| {
         members
             .iter()
@@ -560,20 +502,14 @@ pub fn plan_rollout(
         .any(|member| member.standing == Standing::Unstarted && member.computer.ready);
     let full = |batch: u8| assigned >= cumulative(batch) || !addable;
 
-    // The next batch starts once the newest is full, finished and every
-    // agent its updates restarted reported back online.
-    let mut next = current.max(1);
-    let mut newest_passed = false;
-    if current > 0 && complete(current) && full(current) {
-        let waiting = batch_attempts(current)
-            .iter()
-            .any(|attempt| awaiting_online(attempt, resumed_at, now));
-        if !waiting {
-            newest_passed = true;
-            next = current.saturating_add(1);
-        }
-    }
-    let judged = current == 0 || (newest_passed && !plan.online_pending);
+    // The next batch starts once the newest is full and finished.
+    let newest_passed = current > 0 && complete(current) && full(current);
+    let next = if newest_passed {
+        current.saturating_add(1)
+    } else {
+        current.max(1)
+    };
+    let judged = current == 0 || newest_passed;
 
     let through = cumulative(next);
     plan.through = u32::try_from(through).unwrap_or(u32::MAX);
