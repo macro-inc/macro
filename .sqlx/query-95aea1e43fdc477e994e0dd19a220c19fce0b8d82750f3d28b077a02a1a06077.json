@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                tu.team_id,\n                m.instructions AS \"instructions?\",\n                m.updated_at AS \"updated_at?\"\n            FROM team_user tu\n            LEFT JOIN team_macro_agent m ON m.team_id = tu.team_id\n            WHERE tu.user_id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "team_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "instructions?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "updated_at?",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "95aea1e43fdc477e994e0dd19a220c19fce0b8d82750f3d28b077a02a1a06077"
+}
