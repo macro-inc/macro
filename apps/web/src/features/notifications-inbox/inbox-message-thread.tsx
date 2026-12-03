@@ -1,11 +1,12 @@
+import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { t } from '@app/lib/i18n';
 import { EditableThread } from '@channel/StandaloneThread';
-import {
-  refreshMessageThreads,
-  UntrackedMessagesProvider,
-} from '@queries/messages/subscription';
+import { refreshMessageThreads } from '@queries/messages/subscription';
+import { useThreadRepliesQuery } from '@queries/messages/thread-replies';
 import { useMessageTimelineByIdsQuery } from '@queries/messages/timeline';
+import { UntrackedEntitiesProvider } from '@service-connection/untracked';
 import type { MessageParent } from '@service-storage/messages';
-import { createEffect, on, Show } from 'solid-js';
+import { createEffect, Match, on, Switch } from 'solid-js';
 import type { FeedMessageThreadProps } from './context/notifications-feed-host';
 
 /**
@@ -18,12 +19,24 @@ import type { FeedMessageThreadProps } from './context/notifications-feed-host';
  * in view long before the reader opens anything, so here the thread is
  * untracked. It gets no live updates in exchange: it reads again as it mounts,
  * as a tracked one does, and whenever its row has news.
- *
- * A thread whose first message can't be read renders nothing. The card shows
- * `fallback`, what the row's notifications say, until the message arrives,
- * and keeps it when the message never does.
  */
 export function InboxMessageThread(props: FeedMessageThreadProps) {
+  return (
+    <UntrackedEntitiesProvider value={true}>
+      <LoadedMessageThread {...props} />
+    </UntrackedEntitiesProvider>
+  );
+}
+
+/**
+ * The thread shows once its first message and, when it has replies, all of
+ * them are in. Mounted earlier, it suspends on its replies and draws nothing
+ * until they land, so the card would shrink and then grow; a message-sized
+ * placeholder stands in until it can draw once. A thread whose
+ * first message can't be read renders nothing, so the card keeps `fallback`,
+ * what the row's notifications say, in its place.
+ */
+function LoadedMessageThread(props: FeedMessageThreadProps) {
   createEffect(
     on([() => props.channelId, () => props.revision], ([channelId]) =>
       refreshMessageThreads({ type: 'channel', id: channelId })
@@ -34,21 +47,45 @@ export function InboxMessageThread(props: FeedMessageThreadProps) {
     type: 'channel',
     id: props.channelId,
   });
-  // The thread's own read of its first message, under the same key: one
-  // request serves both. A read that fails after the message arrived keeps
-  // the message.
+  // The thread's own reads, under the same keys: one request serves both. A
+  // read that fails after the message arrived keeps the message.
   const root = useMessageTimelineByIdsQuery(parent, () => [props.messageId]);
-  const arrived = () => !root.isPending && (root.data?.length ?? 0) > 0;
+  // Read only once settled: a pending query's data suspends the card.
+  const message = () => (root.isPending ? undefined : root.data?.[0]);
+  const hasReplies = () => (message()?.thread.reply_count ?? 0) > 0;
+  const replies = useThreadRepliesQuery(
+    parent,
+    () => props.messageId,
+    hasReplies
+  );
+  // A failed read of the replies leaves the thread to show the ones its
+  // message carries.
+  const loading = () => root.isPending || (hasReplies() && replies.isPending);
 
   return (
-    <UntrackedMessagesProvider value={true}>
-      <Show when={arrived()} fallback={props.fallback}>
+    <Switch>
+      <Match when={loading()}>
+        <ListSkeleton.Root
+          label={t('notificationsInbox.feedMessageLoading')}
+          class="py-1.5"
+        >
+          <div class="flex gap-2.5">
+            <ListSkeleton.Bar class="size-8 shrink-0 rounded-full" />
+            <div class="flex min-w-0 flex-1 flex-col gap-2 pt-1">
+              <ListSkeleton.Bar class="h-3 w-1/4" />
+              <ListSkeleton.Bar class="w-3/4" />
+            </div>
+          </div>
+        </ListSkeleton.Root>
+      </Match>
+      <Match when={!message()}>{props.fallback}</Match>
+      <Match when={message()}>
         <EditableThread
           channelId={props.channelId}
           messageId={props.messageId}
           expanded={props.expanded}
         />
-      </Show>
-    </UntrackedMessagesProvider>
+      </Match>
+    </Switch>
   );
 }

@@ -333,13 +333,21 @@ function PrTitle(props: {
   );
 }
 
-function PrMetadata(props: {
+/** A PR's status, author, link, size, agent sessions and labels, as one row of pills. */
+export function PrMetadata(props: {
   prRef: PrRef;
   pullRequest?: GithubPullRequestWithDetails;
+  /** Its placement; the PR's page leaves room under it. */
+  class?: string;
 }) {
   const changes = useOptionalChanges();
   return (
-    <div class="mb-6 flex flex-row flex-wrap items-center gap-2 text-sm empty:hidden">
+    <div
+      class={cn(
+        'flex flex-row flex-wrap items-center gap-2 text-sm empty:hidden',
+        props.class ?? 'mb-6'
+      )}
+    >
       <Show when={props.pullRequest?.status}>
         {(status) => <PrStatusChip status={status()} />}
       </Show>
@@ -426,7 +434,10 @@ function PrMetadata(props: {
   );
 }
 
-function PrDescription(props: { pullRequest?: GithubPullRequestWithDetails }) {
+/** A PR's description as GitHub's Markdown, or nothing when it has none. */
+export function PrDescription(props: {
+  pullRequest?: GithubPullRequestWithDetails;
+}) {
   const description = createMemo(() => {
     const raw = props.pullRequest?.description;
     if (!raw) return null;

@@ -31,8 +31,7 @@ export function createMessageReadVisibility(options: {
   const [foreground, setForeground] = createSignal(!document.hidden);
   // A pane an agent opened reads like a background tab until it is touched.
   const heldByAgent = useReadsHeldByAgentArrival();
-  const reading = () =>
-    foreground() && !heldByAgent() && !(options.held?.() ?? false);
+  const reading = () => foreground() && !heldByAgent() && !options.held?.();
   const onVisibilityChange = () => setForeground(!document.hidden);
   document.addEventListener('visibilitychange', onVisibilityChange);
   onCleanup(() =>

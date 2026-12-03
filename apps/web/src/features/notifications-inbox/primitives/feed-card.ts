@@ -41,6 +41,10 @@ type FeedCardBody =
   | ({ kind: 'conversation' } & FeedConversation)
   | { kind: 'email'; threadId: string }
   | ({ kind: 'comments' } & FeedCommentThreads)
+  | { kind: 'pull_request'; foreignEntityId: string }
+  | { kind: 'agent_session'; sessionId: string }
+  /** A Markdown document or task, which its card shows itself. */
+  | { kind: 'document'; document: FeedCommentDocument }
   /** What the row's notifications say, as text. */
   | { kind: 'notifications' };
 
@@ -181,8 +185,9 @@ export function feedCommentThreads(
 
 /**
  * What a row's card shows: a conversation's own messages, an email's own
- * thread, a document's own comment threads, or, for every other kind of row,
- * what its notifications say.
+ * thread, a document's own comment threads, a pull request, an agent
+ * session, the Markdown document or task itself, or, for every other kind of
+ * row, what its notifications say.
  */
 export function feedCardBody(row: NotificationInboxRow): FeedCardBody {
   const conversation = feedConversation(row);
@@ -196,16 +201,42 @@ export function feedCardBody(row: NotificationInboxRow): FeedCardBody {
   const comments = feedCommentThreads(row);
   if (comments) return { kind: 'comments', ...comments };
 
+  if (
+    entity.type === 'foreign' &&
+    entity.foreignSource === 'github_pull_request'
+  ) {
+    return { kind: 'pull_request', foreignEntityId: entity.id };
+  }
+  if (entity.type === 'agent_session') {
+    return { kind: 'agent_session', sessionId: entity.id };
+  }
+  // A row of comments whose threads can't be read keeps their text, as a
+  // comment's card shows no document.
+  const aboutComments = row.content.notifications.some(isComment);
+  if (
+    entity.type === 'document' &&
+    entity.fileType === 'md' &&
+    !aboutComments
+  ) {
+    const document = {
+      id: entity.id,
+      fileType: entity.fileType,
+      subType: entity.subType,
+    };
+    return { kind: 'document', document };
+  }
+
   return { kind: 'notifications' };
 }
 
 /**
- * Whether a row's card is all that shows it: a conversation's card holds its
- * messages and an email's its thread, so showing either mounts no block.
+ * Whether a row's card is all that shows it, so showing it mounts and claims
+ * no block. Every card is but a document's or task's: showing that row puts
+ * the document's editor in its card, which the view's preview claim holds,
+ * since a tab mounts a document once.
  */
 export function feedShownByCard(row: NotificationInboxRow): boolean {
-  const { kind } = feedCardBody(row);
-  return kind === 'conversation' || kind === 'email';
+  return feedCardBody(row).kind !== 'document';
 }
 
 /**

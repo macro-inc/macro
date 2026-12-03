@@ -306,9 +306,9 @@ export function NotificationsView(props: NotificationsViewProps) {
 
   let feedHandle: NotificationsFeedHandle | undefined;
   /**
-   * The block the preview mounts and claims. In the feed a conversation's
-   * card is its preview (its messages and the channel input), and an email's
-   * card its thread, so neither's block is mounted or claimed.
+   * The block the preview mounts and claims. In the feed a card is its row's
+   * preview and mounts no block, so only a Markdown document's row claims
+   * one: its card holds the document's editor, which a tab mounts once.
    */
   const blockTarget = createMemo(() => {
     const row = selection.selected();
@@ -370,8 +370,8 @@ export function NotificationsView(props: NotificationsViewProps) {
       return;
     }
     const target = previewTargetFor(row, notification);
-    // In the feed, a row with no block to mount is shown by its card alone:
-    // nothing to claim, and nothing another pane could already be showing.
+    // In the feed, a row with no document to claim is shown by its card
+    // alone: nothing another pane could already be showing.
     if (feedHost() && (!target || feedShownByCard(row))) {
       selection.select(row, notification?.id, history);
       guard(undefined);
@@ -1381,7 +1381,6 @@ export function NotificationsView(props: NotificationsViewProps) {
                   previewId={
                     blockTarget() ? selection.selected()?.id : undefined
                   }
-                  preview={previewPane()}
                   pendingDecision={rowActions.pending}
                   onSelect={(row) => {
                     dropMove();

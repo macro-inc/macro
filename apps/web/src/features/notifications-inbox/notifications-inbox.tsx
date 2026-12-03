@@ -63,6 +63,18 @@ const InboxCommentThread = lazyNamed(
   () => import('./inbox-comment-thread'),
   'InboxCommentThread'
 );
+const InboxPullRequest = lazyNamed(
+  () => import('./inbox-pull-request'),
+  'InboxPullRequest'
+);
+const InboxAgentSession = lazyNamed(
+  () => import('./inbox-agent-session'),
+  'InboxAgentSession'
+);
+const InboxDocument = lazyNamed(
+  () => import('./inbox-document'),
+  'InboxDocument'
+);
 
 const filterStorage = createUserScopedStorage('macro:notifications:filters:v1');
 const displayStorage = createUserScopedStorage(
@@ -138,9 +150,11 @@ function createAppNotificationsInboxContext(
 /**
  * What the desktop feed of cards takes from the app: on a conversation's card
  * the channel's own messages (the standalone thread, which marks nothing read,
- * untracked) and its composer, on an email's its thread view, on a document comment's
- * its comment thread, and for a row's More menu the app's own mute menu, copy
- * link and Mark Unread.
+ * untracked) and its composer, on an email's its thread view, on a document
+ * comment's its comment thread, on a PR's its status and whole page, on an
+ * agent session's its transcript and composer, on a document's or task's the
+ * document, and for a row's More menu the app's own mute menu, copy link and
+ * Mark Unread.
  */
 function createFeedHost(): NotificationsFeedHost {
   const notificationSource = useGlobalNotificationSource();
@@ -153,6 +167,9 @@ function createFeedHost(): NotificationsFeedHost {
     MessageThread: InboxMessageThread,
     EmailThread: InboxEmailThread,
     CommentThread: InboxCommentThread,
+    PullRequest: InboxPullRequest,
+    AgentSession: InboxAgentSession,
+    Document: InboxDocument,
     muteMenu: (entity) =>
       mute.canExecute(entity) ? mute.menu([entity]) : undefined,
     copyLink: async (entity) => (await copyLink.execute([entity])) === true,

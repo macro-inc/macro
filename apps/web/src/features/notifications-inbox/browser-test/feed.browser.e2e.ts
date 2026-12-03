@@ -8,8 +8,6 @@ const PAGE =
 
 // Set to keep the screenshots the tests take, for a look at the layout.
 const SCREENSHOT_DIR = process.env.NOTIFICATIONS_FEED_SCREENSHOT_DIR;
-/** The fixture's commented document. */
-const DOCUMENT_ID = '0195c0de-0000-7000-8000-0000000000d1';
 
 /** Open the inbox as a list of rows: the rollout off, or a touch device. */
 async function openInbox(page: Page, search = '') {
@@ -89,7 +87,11 @@ function watchOpenSignals(page: Page) {
   });
   return asked;
 }
-/** Scroll the feed until a row's card is mounted, then bring it into view. */
+/**
+ * Scroll the feed until a row's card is mounted, then bring it into view. A
+ * card above can grow as its messages land and move the target out of the
+ * mounted range again, so each step is tried until the card is in view.
+ */
 async function reach(page: Page, rowId: string) {
   const target = card(page, rowId);
   await expect(async () => {
@@ -99,8 +101,9 @@ async function reach(page: Page, rowId: string) {
       });
     }
     await expect(target).toHaveCount(1, { timeout: 250 });
+    await target.scrollIntoViewIfNeeded({ timeout: 1_000 });
+    await expect(target).toBeInViewport({ timeout: 500 });
   }).toPass();
-  await target.scrollIntoViewIfNeeded();
   return target;
 }
 
@@ -115,6 +118,48 @@ test.describe('desktop', () => {
 
     await expect(page.getByText('No notification selected')).toBeVisible();
     await expect(feed(page)).toHaveCount(0);
+  });
+
+  test('Display options switch between the list and the feed', async ({
+    page,
+  }) => {
+    // The rollout is on and the reader keeps the list.
+    await openInbox(page, '?feed=list');
+    await expect(feed(page)).toHaveCount(0);
+    await expect(rows(page).first()).toBeVisible();
+
+    await page.getByRole('button', { name: 'Display options' }).click();
+    await expect(
+      page.getByRole('menuitemcheckbox', { name: 'Condensed' })
+    ).toBeVisible();
+    await page.getByRole('menuitemradio', { name: 'Feed' }).click();
+    await expect(card(page, 'dm-stack')).toBeVisible();
+    await expect(rows(page)).toHaveCount(0);
+
+    // The feed's header keeps the menu, without Condensed, which is the
+    // list's.
+    await page.getByRole('button', { name: 'Display options' }).click();
+    await expect(
+      page.getByRole('menuitemradio', { name: 'Feed' })
+    ).toHaveAttribute('aria-checked', 'true');
+    await expect(
+      page.getByRole('menuitemcheckbox', { name: 'Condensed' })
+    ).toHaveCount(0);
+    await page.getByRole('menuitemradio', { name: 'List' }).click();
+    await expect(feed(page)).toHaveCount(0);
+    await expect(rows(page).first()).toBeVisible();
+    await expect(page.getByText('No notification selected')).toBeVisible();
+  });
+
+  test('with the rollout off, Display options offer no layout', async ({
+    page,
+  }) => {
+    await openInbox(page);
+    await page.getByRole('button', { name: 'Display options' }).click();
+    await expect(
+      page.getByRole('menuitemcheckbox', { name: 'Condensed' })
+    ).toBeVisible();
+    await expect(page.getByRole('menuitemradio')).toHaveCount(0);
   });
 
   test('shows one centered column of cards with no list beside it, mounting only the ones near view', async ({
@@ -167,7 +212,7 @@ test.describe('desktop', () => {
       card(page, 'dm-stack').locator('[data-slot="card-footer"]')
     ).toHaveCount(0);
 
-    // Twelve rows are listed; the cards far below aren't mounted, so neither
+    // The cards far below aren’t mounted, so neither
     // are their reply boxes.
     const mounted = await mountedCards(page);
     expect(mounted.length).toBeLessThan(12);
@@ -283,19 +328,135 @@ test.describe('desktop', () => {
     await screenshot(page, 'feed-kinds');
   });
 
-  test('a project’s comment opens the project inside its card', async ({
+  test('showing a project’s row keeps its card as it is, with no page inside it', async ({
     page,
   }) => {
     await openFeed(page, '&project');
 
     const project = await reach(page, 'project-comment');
+    const height = (await project.boundingBox())?.height;
     await project.locator('[data-feed-message]').first().click();
     await expect(project).toHaveAttribute('aria-current', 'true');
-    await expect(project.locator('[data-feed-embed]')).toBeVisible();
-    // Only the shown row's card embeds its preview.
-    await expect(page.locator('[data-feed-embed]')).toHaveCount(1);
     expect(await seen(page)).toEqual(['project-comment']);
-    await screenshot(page, 'feed-embed');
+    // Nothing opens inside the card: it stays the height it was.
+    expect((await project.boundingBox())?.height).toBe(height);
+    await expect(project.locator('[data-preview-stand-in]')).toHaveCount(0);
+  });
+
+  test('a pull request’s card expands in place to the whole PR', async ({
+    page,
+  }) => {
+    await openFeed(page);
+    const pr = await reach(page, 'pr-review');
+    const details = pr.locator('[data-fixture-pull-request]');
+
+    // Its status and size under what the notification says, then Expand.
+    await expect(pr.locator('[data-feed-message]')).toHaveCount(1);
+    await expect(details).not.toHaveAttribute('data-expanded');
+    expect(await seen(page)).toEqual([]);
+
+    await pr.getByRole('button', { name: 'Expand' }).click();
+    await expect(details).toHaveAttribute('data-expanded', '');
+    // Expanding is the reader at work in the card: the row is shown.
+    await expect(pr).toHaveAttribute('aria-current', 'true');
+    expect(await seen(page)).toEqual(['pr-review']);
+
+    await pr.getByRole('button', { name: 'Collapse' }).click();
+    await expect(details).not.toHaveAttribute('data-expanded');
+  });
+
+  test('an agent session’s card shows the session without joining it', async ({
+    page,
+  }) => {
+    await openFeed(page);
+    const session = await reach(page, 'agent-migration');
+
+    await expect(session.locator('[data-fixture-agent-session]')).toContainText(
+      'The agent finished the migration.'
+    );
+    // The session's view asks to follow it live; on a card that stays home.
+    expect(await tracked(page)).toEqual([]);
+    expect(await seen(page)).toEqual([]);
+  });
+
+  test('a task’s card shows a picture of the task, and its editor at the same height once shown', async ({
+    page,
+  }) => {
+    await openFeed(page);
+    const task = await reach(page, 'task-ship');
+    const picture = task.locator('[data-feed-document-picture]');
+
+    await expect(picture).toContainText('Run the migration in dev first.');
+    // A picture reads the body, which marks nothing and opens nothing.
+    expect(await seen(page)).toEqual([]);
+    expect(await notificationsRead(page)).toEqual([]);
+    expect(await writes(page)).toEqual([]);
+    expect(await tracked(page)).toEqual([]);
+    await expect(page.locator('[data-fixture-document]')).toHaveCount(0);
+    const pictureHeight = (await picture.boundingBox())?.height ?? 0;
+    const cardHeight = (await task.boundingBox())?.height ?? 0;
+
+    // Pressing the picture shows the row: the editor takes its place, in a
+    // frame as tall as the picture was, so the card doesn't move.
+    await picture.click();
+    await expect(task).toHaveAttribute('aria-current', 'true');
+    expect(await seen(page)).toEqual(['task-ship']);
+    const editor = task.locator('[data-feed-document-editor]');
+    await expect(editor.locator('[data-fixture-document]')).toBeVisible();
+    await expect(editor).toContainText('Run the migration in dev first.');
+    expect(
+      Math.abs(((await editor.boundingBox())?.height ?? 0) - pictureHeight)
+    ).toBeLessThan(2);
+    expect(
+      Math.abs(((await task.boundingBox())?.height ?? 0) - cardHeight)
+    ).toBeLessThan(2);
+    // The shown document is open, as in the pane: only its card's editor.
+    await expect(page.locator('[data-fixture-document]')).toHaveCount(1);
+    await expect
+      .poll(() => tracked(page))
+      .toContain('open document:0195c0de-0000-7000-8000-0000000000e1');
+
+    // Choosing another card puts the picture back.
+    const other = card(page, 'access-request');
+    await other.locator('[data-feed-message]').click();
+    await expect(page.locator('[data-fixture-document]')).toHaveCount(0);
+    await expect(picture).toBeVisible();
+  });
+
+  test('a thread no one opened draws once, with all its replies', async ({
+    page,
+  }) => {
+    await stayLocal(page);
+    // Note what the thread shows every time the page changes: its messages,
+    // the notification's text in their place, a placeholder, or nothing.
+    await page.addInitScript(() => {
+      const shown: string[] = [];
+      Object.assign(window, { __designShown: shown });
+      new MutationObserver(() => {
+        const thread = document.querySelector(
+          '[data-feed-card="thread-design"] [data-feed-thread]'
+        );
+        if (!thread) return;
+        const messages = thread.querySelectorAll('[data-message-id]').length;
+        let state = 'empty';
+        if (messages > 0) state = `messages:${messages}`;
+        else if (thread.querySelector('[data-feed-message]')) state = 'text';
+        else if (thread.querySelector('[role="status"]')) state = 'loading';
+        if (state !== shown.at(-1)) shown.push(state);
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await openFeed(page);
+    const design = await reach(page, 'thread-design');
+    await expect(design).toContainText('Darker it is, then?');
+
+    // A placeholder until the message and its five replies are in, then all
+    // of them at once: never the notification's text first, nor an empty
+    // thread while its replies load.
+    const shown = await page.evaluate(
+      () => (window as unknown as { __designShown: string[] }).__designShown
+    );
+    const firstShown = shown.findIndex((state) => state !== 'empty');
+    expect(shown.slice(firstShown)).toEqual(['loading', 'messages:6']);
   });
 
   test('the rail’s More menu copies the link, opens a new split, mutes, and marks a read email unread', async ({
@@ -463,7 +624,7 @@ test.describe('desktop', () => {
     await expect
       .poll(async () => (await writes(page)).join('\n'))
       .toContain('MarkEmailThreadSeen');
-    await expect(page.locator('[data-feed-embed]')).toHaveCount(0);
+    await expect(page.locator('[data-fixture-document]')).toHaveCount(0);
     // Opened, the mail loads what it carries, as in the thread view.
     await expect
       .poll(() => openSignals.some((url) => url.includes('/opens/')))
@@ -498,7 +659,7 @@ test.describe('desktop', () => {
     await expect(feed(page)).toBeFocused();
   });
 
-  test('a comment’s card shows its thread to answer, and its document once the row is shown', async ({
+  test('a comment’s card shows its thread to answer, and no document', async ({
     page,
   }) => {
     await openFeed(page);
@@ -513,45 +674,25 @@ test.describe('desktop', () => {
     await expect(thread).toContainText('Send a reply');
     await expect(comment.locator('[data-feed-message]')).toHaveCount(0);
     // The document itself is not mounted, and the visible comment is unread.
-    await expect(page.locator('[data-feed-embed]')).toHaveCount(0);
+    await expect(page.locator('[data-fixture-document]')).toHaveCount(0);
     expect(await seen(page)).toEqual([]);
     expect(await notificationsRead(page)).toEqual([]);
     expect(await writes(page)).toEqual([]);
     // Nor does the card tell the gateway the reader has the document open.
     expect(await tracked(page)).toEqual([]);
 
-    // Answering marks the row seen without showing it: no document mounts
-    // under the reply being written.
+    // Answering shows the row, as working in any card does; no document
+    // mounts under the reply being written.
     await reply.click();
     await expect(reply).toBeFocused();
     await page.keyboard.type('A day sounds right');
     expect(await seen(page)).toEqual(['doc-comment']);
-    await expect(comment).toHaveAttribute('aria-current', 'false');
-    await expect(page.locator('[data-feed-embed]')).toHaveCount(0);
+    await expect(comment).toHaveAttribute('aria-current', 'true');
+    await expect(page.locator('[data-fixture-document]')).toHaveCount(0);
     // The reader is at work in the thread: the comment they answer is read.
     await expect.poll(() => notificationsRead(page)).toContain('doc-comment-1');
     expect(await tracked(page)).toEqual([]);
     await screenshot(page, 'feed-comment');
-
-    // Pressing the card shows the row: the document, at its comment, embeds
-    // under the thread, and reads as the opened document does.
-    await comment.getByText('Launch plan').first().click();
-    await expect(comment).toHaveAttribute('aria-current', 'true');
-    const embed = comment.locator('[data-feed-embed]');
-    await expect(embed.getByText('Rollout')).toBeVisible();
-    await expect(embed.locator('[data-comment-thread]')).toContainText(
-      'Do we want a day between the two'
-    );
-    await expect(page.locator('[data-feed-embed]')).toHaveCount(1);
-    await expect.poll(() => notificationsRead(page)).toContain('doc-comment-1');
-    await expect
-      .poll(async () => (await writes(page)).join('\n'))
-      .toContain('MARK_SEEN');
-    // The opened document tracks itself, as it does anywhere.
-    await expect
-      .poll(() => tracked(page))
-      .toContain(`open document:${DOCUMENT_ID}`);
-    await screenshot(page, 'feed-comment-shown');
   });
 
   test('mounting every card and scrolling through the feed reads nothing, opens no mail and joins no live viewers', async ({
@@ -584,10 +725,7 @@ test.describe('desktop', () => {
           )
       );
     }
-    await expect(card(page, 'access-request')).toBeVisible();
-    await expect(card(page, 'doc-comment')).toContainText(
-      'Do we want a day between the two'
-    );
+    await expect(card(page, 'agent-migration')).toBeVisible();
     while (await scrollBy(-350)) {
       await page.evaluate(
         () =>
@@ -598,16 +736,20 @@ test.describe('desktop', () => {
     }
     await expect(card(page, 'dm-stack')).toBeVisible();
 
-    // Every kind of card was mounted on the way: conversations, a thread,
-    // an email, a comment and a request.
+    // Every kind of card was mounted on the way: conversations, threads, an
+    // email, a comment, a request, a task, a pull request and a session.
     for (const id of [
       'dm-stack',
       'dm-vic',
       'channel-launch',
       'thread-support',
+      'thread-design',
       'email-visit',
       'doc-comment',
       'access-request',
+      'task-ship',
+      'pr-review',
+      'agent-migration',
     ]) {
       expect(mounted).toContain(id);
     }

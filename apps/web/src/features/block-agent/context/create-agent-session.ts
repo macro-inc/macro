@@ -40,6 +40,7 @@ import type {
   AgentSessionResponse,
   SessionBot,
 } from '@service-agent-harness/generated/schemas';
+import { useEntitiesUntracked } from '@service-connection/untracked';
 import {
   type Accessor,
   batch,
@@ -137,6 +138,9 @@ export function createAgentSession(
   // of the placeholder — so report that for the first fetch instead.
   const loadSpan = useFlow().span;
   const openedPending = sessionId() === undefined;
+  // Shown before the reader opened it (a card of the Notifications feed): not
+  // one of the sessions they viewed, so it keeps none of theirs from staying.
+  const untracked = useEntitiesUntracked();
 
   const [list, setList] = createStore<FoldedMessage[]>([]);
   const [loadedBot, setBot] = createSignal<SessionBot>();
@@ -262,7 +266,7 @@ export function createAgentSession(
     const record = await session.load();
     if (superseded(session)) return record.session;
     await show(session, record, 'fetched');
-    retainRecentlyViewed(session.id);
+    if (!untracked) retainRecentlyViewed(session.id);
     return renameRefresh > renameRefreshAtStart &&
       latestRename?.agentSessionId === session.id
       ? { ...record.session, name: latestRename.name }

@@ -28,12 +28,11 @@ type FeedCardProps = {
   rail: JSX.Element;
 };
 
-/** A press on a control, a menu, an editor or an embedded view is its own. */
+/** A press on a control, a menu or an editor is its own. */
 export const pressesControl = (event: MouseEvent) =>
   event.target instanceof Element &&
-  event.target.closest(
-    'button, a, input, [contenteditable], [role="menu"], [data-feed-embed]'
-  ) !== null;
+  event.target.closest('button, a, input, [contenteditable], [role="menu"]') !==
+    null;
 
 /**
  * One inbox row of the feed: a card with its sender and title as the list

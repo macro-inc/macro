@@ -1,12 +1,12 @@
 import { t } from '@app/lib/i18n';
 import { formatTimestamp } from '@entity/utils/timestamp';
 import { createElementSize } from '@solid-primitives/resize-observer';
+import { Button } from '@ui';
 import {
   createEffect,
   createMemo,
   createSignal,
   For,
-  type JSX,
   Match,
   on,
   onCleanup,
@@ -64,19 +64,18 @@ export type NotificationsFeedProps = {
   /** The row the keyboard is on; its card is marked and scrolled into view. */
   focusedId: string | undefined;
   /**
-   * The row whose card embeds `preview`. A conversation's card and an email's
-   * need none: their messages are the preview.
+   * The row whose document the view's preview claim holds: its card shows the
+   * document's editor in place of its picture. Every other card is all that
+   * shows its row.
    */
   previewId: string | undefined;
-  /** The view's own preview of the shown row. */
-  preview: JSX.Element;
   /** The decision in flight for a row, which disables its buttons. */
   pendingDecision: (rowId: string) => InboxDecision | undefined;
   /** Show a row: a press on its card, or the reader at work inside it. */
   onSelect: (row: NotificationInboxRow) => void;
   /**
-   * The reader answered or reacted in a card whose row showing would mount a
-   * preview (a document's comments): the row is seen, and stays as it is.
+   * The reader worked in the card of a row already shown and still unseen:
+   * the row is seen, and stays as it is.
    */
   onAct: (row: NotificationInboxRow) => void;
   onDone: (row: NotificationInboxRow) => void;
@@ -207,7 +206,7 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
 
   // Showing a row, from the keyboard or history, or moving the list's keys
   // to it, brings its card into view. The scroll waits a frame, so a card that
-  // just grew an embedded preview is measured first.
+  // just grew a document's editor is measured first.
   const bringIntoView = (readRowId: () => string | undefined) => {
     // The same id read again (its row replaced by a live change, a page
     // landing) is not a move: only a new id scrolls.
@@ -299,8 +298,7 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
                     host={props.host}
                     selected={props.selectedId === rowId}
                     focused={props.focusedId === rowId}
-                    embedsPreview={props.previewId === rowId}
-                    preview={props.preview}
+                    live={props.previewId === rowId}
                     sentMessages={sentMessages[rowId] ?? []}
                     pendingDecision={props.pendingDecision(rowId)}
                     onSelect={() => props.onSelect(row())}
@@ -336,9 +334,8 @@ type FeedRowCardProps = {
   selected: boolean;
   /** Whether the list's keys are on the card's row. */
   focused: boolean;
-  /** Whether the card embeds `preview`, the view's preview of its row. */
-  embedsPreview: boolean;
-  preview: JSX.Element;
+  /** Whether the view's preview claim holds the card's document. */
+  live: boolean;
   /** The messages the reader sent from the card, oldest first. */
   sentMessages: readonly string[];
   pendingDecision: InboxDecision | undefined;
@@ -378,6 +375,20 @@ function FeedRowCard(props: FeedRowCardProps) {
     const shown = body();
     return shown.kind === 'comments' ? shown : undefined;
   };
+  const pullRequest = () => {
+    const shown = body();
+    return shown.kind === 'pull_request' ? shown : undefined;
+  };
+  const agentSession = () => {
+    const shown = body();
+    return shown.kind === 'agent_session' ? shown : undefined;
+  };
+  const document = () => {
+    const shown = body();
+    return shown.kind === 'document' ? shown : undefined;
+  };
+  // A PR's card shows its status and size until the reader expands it.
+  const [prExpanded, setPrExpanded] = createSignal(false);
   // A message the reader sent from the card is a top-level message of the
   // conversation too, shown after the ones the row is about.
   const threadIds = createMemo(() => [
@@ -428,20 +439,16 @@ function FeedRowCard(props: FeedRowCardProps) {
     false
   );
 
-  // The reader at work in a conversation's messages or an email's thread
-  // shows the row, as a press on the card does. A row already shown and
-  // still unseen (it has news since, or it was shown without being read) is
-  // marked seen instead: showing it again would do nothing.
+  // The reader at work in what a card shows (a conversation's messages, an
+  // email's thread, a comment thread, a PR it expands, a session's composer,
+  // a document's editor) shows the row, as a press on the card does. A row
+  // already shown and still unseen (it has news since, or it was shown
+  // without being read) is marked seen instead: showing it again would do
+  // nothing.
   const work = () => {
     setWorked(true);
     if (props.selected) markSeen();
     else select();
-  };
-  // Showing a comment's row would mount its document under the reader's
-  // reply: answering there marks the row seen, and leaves it as it is.
-  const workUnshown = () => {
-    setWorked(true);
-    markSeen();
   };
   // A press on a control of the row's own content is the reader at work in
   // the card; a press beside the controls is the card's own, which shows it.
@@ -589,13 +596,82 @@ function FeedRowCard(props: FeedRowCardProps) {
               </div>
             )}
           </Match>
+          <Match when={pullRequest()}>
+            {(shown) => (
+              <div
+                data-feed-pull-request=""
+                class="flex min-w-0 flex-col gap-3"
+                onClick={onControl(work)}
+              >
+                <div
+                  data-feed-messages=""
+                  class="flex max-h-96 flex-col gap-3 overflow-y-auto"
+                >
+                  {textLines(lines())}
+                </div>
+                <Dynamic
+                  component={props.host.PullRequest}
+                  foreignEntityId={shown().foreignEntityId}
+                  expanded={prExpanded()}
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  class="self-start"
+                  aria-expanded={prExpanded()}
+                  onClick={() => setPrExpanded((open) => !open)}
+                >
+                  {prExpanded()
+                    ? t('notificationsInbox.feedCollapse')
+                    : t('notificationsInbox.feedExpand')}
+                </Button>
+              </div>
+            )}
+          </Match>
+          <Match when={agentSession()}>
+            {(shown) => (
+              <div
+                data-feed-agent-session=""
+                class="min-w-0"
+                onClick={onControl(work)}
+                onFocusIn={work}
+              >
+                <Dynamic
+                  component={props.host.AgentSession}
+                  sessionId={shown().sessionId}
+                />
+              </div>
+            )}
+          </Match>
+          <Match when={document()}>
+            {(shown) => (
+              <div
+                data-feed-document=""
+                class="flex min-w-0 flex-col gap-3"
+                onClick={onControl(work)}
+                onFocusIn={work}
+              >
+                <div
+                  data-feed-messages=""
+                  class="flex max-h-96 flex-col gap-3 overflow-y-auto"
+                >
+                  {textLines(lines())}
+                </div>
+                <Dynamic
+                  component={props.host.Document}
+                  document={shown().document}
+                  live={props.live}
+                />
+              </div>
+            )}
+          </Match>
           <Match when={comments()}>
             {(shown) => (
               <div
                 data-feed-comments=""
                 class="flex min-w-0 flex-col gap-3"
-                onClick={onControl(workUnshown)}
-                onFocusIn={workUnshown}
+                onClick={onControl(work)}
+                onFocusIn={work}
               >
                 <For each={shown().threadIds}>
                   {(threadId) => (
@@ -632,15 +708,6 @@ function FeedRowCard(props: FeedRowCardProps) {
             </div>
           );
         }}
-      </Show>
-      <Show when={props.embedsPreview}>
-        {/* A fixed height, so the embedded view scrolls inside the card. */}
-        <div
-          data-feed-embed=""
-          class="h-[min(36rem,70vh)] min-h-0 overflow-hidden rounded-lg border border-edge-muted bg-panel"
-        >
-          {props.preview}
-        </div>
       </Show>
     </FeedCard>
   );

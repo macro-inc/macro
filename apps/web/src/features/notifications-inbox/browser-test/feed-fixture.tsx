@@ -18,6 +18,7 @@ import {
 import { MessageNotificationIndexContext } from '@notifications/components/MarkMessageNotifications';
 import type { UnifiedNotification } from '@notifications/types';
 import { indexUnreadMessageNotifications } from '@notifications/unread-message-notifications';
+import { useAgentSessionSubscription } from '@queries/agent-session/subscription';
 import { userNameCache } from '@queries/auth/user-name-cache-runtime';
 import { channelKeys } from '@queries/channel/keys';
 import { queryClient } from '@queries/client';
@@ -27,6 +28,7 @@ import {
   connectionGatewayClient,
   useEntitySubscription,
 } from '@service-connection/client';
+import { UntrackedEntitiesProvider } from '@service-connection/untracked';
 import type {
   Message,
   MessageListItem,
@@ -41,6 +43,7 @@ import {
   MarkdownDocumentContent,
 } from '../../block-md/component/MarkdownDocument';
 import { useMarkdownDocument } from '../../block-md/context/markdown-document-context';
+import type { MarkdownDocumentKind } from '../../block-md/types';
 import type { EmailComposeContext } from '../../email-compose/context/compose-capabilities';
 import type { EmailMessage } from '../../email-message/core/email-message';
 import { readReceiptPixelPrefixes } from '../../email-message/core/read-receipt';
@@ -53,12 +56,16 @@ import {
 } from '../../email-thread/tests/fixtures';
 import { EmailThreadSurface } from '../../email-thread/views/email-thread-surface';
 import type {
+  FeedAgentSessionProps,
   FeedCommentThreadProps,
+  FeedDocumentProps,
   FeedEmailThreadProps,
+  FeedPullRequestProps,
   NotificationsFeedHost,
 } from '../context/notifications-feed-host';
 import type { NotificationInboxRow } from '../context/notifications-inbox-context';
 import { InboxCommentThread } from '../inbox-comment-thread';
+import { InboxDocumentView } from '../inbox-document';
 import { InboxEmailThreadFrame } from '../inbox-email-thread';
 import { InboxMessageThread } from '../inbox-message-thread';
 import { InboxReplyComposer } from '../inbox-reply-composer';
@@ -67,7 +74,7 @@ declare global {
   interface Window {
     /**
      * Reads the page answers itself, by the end of their path: a body, or a
-     * function of the request's URL that returns one.
+     * function of the request’s URL that returns one, or a promise of one.
      */
     __fixtureResponses: Record<string, unknown>;
     /**
@@ -172,7 +179,18 @@ const channelMessage = (parent: MessageParent, seed: MessageSeed): Message => {
 export function seedChannelMessage(
   channelId: string,
   root: MessageSeed,
-  replies: readonly MessageSeed[] = []
+  replies: readonly MessageSeed[] = [],
+  options: {
+    /**
+     * False: nothing is in the cache, as for a conversation the reader
+     * hasn't opened, so a mounted thread reads it from the page.
+     */
+    cached?: boolean;
+    /** How many replies the message carries with it; all of them by default. */
+    preview?: number;
+    /** How long the page takes to answer a read of the replies. */
+    repliesDelayMs?: number;
+  } = {}
 ) {
   const parent: MessageParent = { type: 'channel', id: channelId };
   const message = channelMessage(parent, root);
@@ -196,16 +214,19 @@ export function seedChannelMessage(
     state,
     thread: {
       reply_count: thread.replies.length,
-      preview: thread.replies,
+      preview: thread.replies.slice(0, options.preview),
       latest_reply_at: thread.replies.at(-1)?.created_at ?? null,
     },
   };
 
+  const cached = options.cached ?? true;
   queryClient.setQueryData(channelKeys.picture(channelId).queryKey, null);
-  queryClient.setQueryData(
-    messageKeys.messagesByIds(parent, [message.id]).queryKey,
-    [item]
-  );
+  if (cached) {
+    queryClient.setQueryData(
+      messageKeys.messagesByIds(parent, [message.id]).queryKey,
+      [item]
+    );
+  }
   // A mounted thread reads its first message again by id.
   const seeded = [...(CHANNEL_MESSAGES.get(channelId) ?? []), item];
   CHANNEL_MESSAGES.set(channelId, seeded);
@@ -220,13 +241,21 @@ export function seedChannelMessage(
       next_cursor: null,
     };
   };
-  queryClient.setQueryData(
-    messageKeys.threadReplies(parent, message.id).queryKey,
-    thread
-  );
+  if (cached) {
+    queryClient.setQueryData(
+      messageKeys.threadReplies(parent, message.id).queryKey,
+      thread
+    );
+  }
+  const delay = options.repliesDelayMs;
   window.__fixtureResponses[
     `/messages/channel/${channelId}/threads/${message.id}`
-  ] = thread;
+  ] = delay
+    ? () =>
+        new Promise<MessageThread>((resolve) =>
+          setTimeout(() => resolve(thread), delay)
+        )
+    : thread;
 }
 
 // --- Email ------------------------------------------------------------------
@@ -524,6 +553,21 @@ The vault and billing ship together on launch day. ${COMMENTED_TEXT}
 - Move billing to the new invoices.
 - Tell support the day before.
 `;
+export const TASK_ID = '0195c0de-0000-7000-8000-0000000000e1';
+const TASK_MARKDOWN = `Turn the vault on for every workspace, then move billing.
+
+## Steps
+
+- Run the migration in dev first.
+- Announce the window to support.
+`;
+
+/** The documents a card can show, by id: their names and bodies. */
+const FIXTURE_DOCUMENTS: Record<string, { name: string; markdown: string }> = {
+  [COMMENT_DOCUMENT_ID]: { name: 'Launch plan', markdown: DOCUMENT_MARKDOWN },
+  [TASK_ID]: { name: 'Ship the vault', markdown: TASK_MARKDOWN },
+};
+
 const COMMENT_PARENT: MessageParent = {
   type: 'document',
   id: COMMENT_DOCUMENT_ID,
@@ -638,6 +682,141 @@ export const commentRow = (at: number): NotificationInboxRow => {
 };
 
 /**
+ * A task assigned to the reader: its card shows the task itself, a picture of
+ * its body read from the document service until the row is shown.
+ */
+export const taskRow = (at: number): NotificationInboxRow => {
+  window.__fixtureResponses[`/documents/${TASK_ID}/markdown`] = {
+    markdown: TASK_MARKDOWN,
+    revision: 'fixture',
+  };
+  return {
+    id: 'task-ship',
+    type: 'task',
+    alsoListedAs: [],
+    revision: 'rev',
+    latestAt: at,
+    actor: { kind: 'user', id: idOf('Leo') },
+    actions: [],
+    unseen: true,
+    count: 1,
+    content: {
+      entity: {
+        type: 'document',
+        id: TASK_ID,
+        name: 'Ship the vault',
+        fileType: 'md',
+        subType: { type: 'task' },
+      } as never,
+      notifications: [
+        {
+          id: 'task-ship-1',
+          entity_type: 'document',
+          entity_id: TASK_ID,
+          sender_id: idOf('Leo'),
+          created_at: new Date(at).toISOString(),
+          state: 'unseen',
+          notification_event_type: 'task_assigned',
+          notification_metadata: {
+            tag: 'task_assigned',
+            content: { taskName: 'Ship the vault' },
+          },
+        } as unknown as UnifiedNotification,
+      ],
+    },
+  };
+};
+
+const PULL_REQUEST_ID = '0195c0de-0000-7000-8000-0000000000f1';
+
+/** A review asked of the reader on a GitHub pull request. */
+export const pullRequestRow = (at: number): NotificationInboxRow => ({
+  id: 'pr-review',
+  type: 'pull_request',
+  alsoListedAs: [],
+  revision: 'rev',
+  latestAt: at,
+  actor: { kind: 'user', id: idOf('Mara') },
+  actions: [],
+  unseen: true,
+  count: 1,
+  content: {
+    entity: {
+      type: 'foreign',
+      foreignSource: 'github_pull_request',
+      id: PULL_REQUEST_ID,
+      name: 'Turn on the vault',
+      metadata: {
+        number: 42,
+        name: 'Turn on the vault',
+        owner: 'example',
+        repo: 'app',
+        url: 'https://github.com/example/app/pull/42',
+        status: 'open',
+      },
+    } as never,
+    notifications: [
+      {
+        id: 'pr-review-1',
+        entity_type: 'foreign_entity',
+        entity_id: PULL_REQUEST_ID,
+        sender_id: idOf('Mara'),
+        created_at: new Date(at).toISOString(),
+        state: 'unseen',
+        notification_event_type: 'github_review_requested',
+        notification_metadata: {
+          tag: 'github_review_requested',
+          content: {
+            owner: 'example',
+            repo: 'app',
+            number: 42,
+            title: 'Turn on the vault',
+            displayName: 'Mara',
+          },
+        },
+      } as unknown as UnifiedNotification,
+    ],
+  },
+});
+
+const AGENT_SESSION_ID = '0195c0de-0000-7000-8000-0000000000a1';
+
+/** An agent session that finished its turn. */
+export const agentSessionRow = (at: number): NotificationInboxRow => ({
+  id: 'agent-migration',
+  type: 'agent',
+  alsoListedAs: [],
+  revision: 'rev',
+  latestAt: at,
+  actor: { kind: 'agent', name: 'Builder' },
+  actions: [],
+  unseen: true,
+  count: 1,
+  content: {
+    entity: {
+      type: 'agent_session',
+      id: AGENT_SESSION_ID,
+      name: 'Vault migration',
+    } as never,
+    notifications: [
+      {
+        id: 'agent-migration-1',
+        entity_type: 'agent_session',
+        entity_id: AGENT_SESSION_ID,
+        sender_id: null,
+        created_at: new Date(at).toISOString(),
+        state: 'unseen',
+        notification_event_type: 'agent_session_settled',
+        notification_metadata: {
+          tag: 'agent_session_settled',
+          content: { sessionName: 'Vault migration' },
+        },
+      } as unknown as UnifiedNotification,
+    ],
+  },
+});
+
+/**
  * The app's own comment thread entry, over the one unread notification the
  * comment has: in the app that index is a live read of the document's
  * notifications. A visible comment marks it read unless its card holds reads.
@@ -690,41 +869,97 @@ function MarkCommentedText() {
  * thread, the block's own read marker, which marks the document's
  * notifications read as it mounts, and the block's own tracking.
  */
-function FixtureDocument() {
+function FixtureDocument(props: {
+  documentId: string;
+  kind: MarkdownDocumentKind;
+}) {
   const notificationSource = useGlobalNotificationSource();
+  const document = () => FIXTURE_DOCUMENTS[props.documentId];
   // An open document tracks itself, as its block's container does.
   useEntitySubscription(() => ({
     entity_type: 'document',
-    entity_id: COMMENT_DOCUMENT_ID,
+    entity_id: props.documentId,
   }));
   const doInitialSync = () =>
     ResultAsync.fromSafePromise(
-      markdownToLoroSnapshot(DOCUMENT_MARKDOWN)
+      markdownToLoroSnapshot(document()?.markdown ?? '')
     ).andThen((snapshot) =>
       okAsync({ snapshot: snapshot!, awareness: new Uint8Array() })
     );
   return (
     <div data-fixture-document="" class="size-full min-w-0 overflow-hidden">
       <MarkdownDocument
-        documentId={COMMENT_DOCUMENT_ID}
-        kind="document"
+        documentId={props.documentId}
+        kind={props.kind}
         documentSource={{
           type: 'sync',
-          source: createNoopLiveSyncSource(COMMENT_DOCUMENT_ID),
+          source: createNoopLiveSyncSource(props.documentId),
         }}
         permissions={{ canComment: true, canEdit: true, isOwner: false }}
-        persistedName="Launch plan"
+        persistedName={document()?.name}
         fallbackName={undefined}
       >
         <DocumentNotificationReadMarker
           notificationSource={notificationSource}
-          documentId={COMMENT_DOCUMENT_ID}
+          documentId={props.documentId}
         />
         <MarkCommentedText />
         <MarkdownDocumentContent doInitialSync={doInitialSync} />
       </MarkdownDocument>
     </div>
   );
+}
+
+/**
+ * A document's or task's card, the app's own, whose editor is the fixture's
+ * document over a local snapshot in place of a loaded one.
+ */
+function FixtureDocumentCard(props: FeedDocumentProps) {
+  return (
+    <InboxDocumentView
+      {...props}
+      editor={(documentId, kind) => (
+        <FixtureDocument documentId={documentId} kind={kind} />
+      )}
+    />
+  );
+}
+
+/**
+ * Stands in for a PR's status and page, which read GitHub's data through the
+ * app's GraphQL cache: it shows whether the card has it expanded.
+ */
+function FixturePullRequest(props: FeedPullRequestProps) {
+  return (
+    <div
+      data-fixture-pull-request={props.foreignEntityId}
+      data-expanded={props.expanded ? '' : undefined}
+    >
+      {props.expanded ? 'The whole pull request' : 'Open · +12 −3'}
+    </div>
+  );
+}
+
+/**
+ * Stands in for an agent session's transcript and composer, which follow the
+ * session's own log: it asks the gateway for the session's live frames as the
+ * session's view does, under the card's hold, which must keep that from
+ * reaching the gateway.
+ */
+function FixtureAgentSession(props: FeedAgentSessionProps) {
+  return (
+    <UntrackedEntitiesProvider value={true}>
+      <AgentSessionTracking sessionId={props.sessionId} />
+      <div data-fixture-agent-session={props.sessionId}>
+        The agent finished the migration.
+      </div>
+    </UntrackedEntitiesProvider>
+  );
+}
+
+function AgentSessionTracking(props: { sessionId: string }) {
+  useAgentSessionSubscription(() => props.sessionId);
+  return null;
 }
 
 /**
@@ -736,7 +971,9 @@ export const FIXTURE_ORCHESTRATOR = {
     key: `${type}:${id}`,
     type,
     id,
-    element: () => <FixtureDocument />,
+    element: () => (
+      <FixtureDocument documentId={COMMENT_DOCUMENT_ID} kind="document" />
+    ),
     isMounted: () => true,
   }),
   getBlockHandle: async () => undefined,
@@ -756,6 +993,9 @@ export function createFixtureFeedHost(): NotificationsFeedHost {
     MessageThread: InboxMessageThread,
     EmailThread: FixtureEmailThread,
     CommentThread: FixtureCommentThread,
+    PullRequest: FixturePullRequest,
+    AgentSession: FixtureAgentSession,
+    Document: FixtureDocumentCard,
     muteMenu: (entity) =>
       mute.canExecute(entity) ? mute.menu([entity]) : undefined,
     copyLink: async (entity) => {

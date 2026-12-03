@@ -18,6 +18,7 @@ import {
   reportTrack,
 } from './presence-telemetry';
 import { clearStream } from './stream';
+import { useEntitiesUntracked } from './untracked';
 import { ws } from './websocket';
 
 // ref counting on connection_gateway open/close events is needed to avoid breaking
@@ -122,6 +123,8 @@ export function useEntitySubscription(
   entity: Accessor<EntityTarget | undefined>,
   onRefresh?: EntityRefresh
 ): void {
+  if (useEntitiesUntracked()) return;
+
   const target = createMemo(entity, undefined, {
     equals: (previous, next) =>
       previous?.entity_type === next?.entity_type &&

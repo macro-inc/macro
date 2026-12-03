@@ -29,7 +29,7 @@ const message = (id: string, sender: string, text: string) =>
         messageContent: text,
       },
     },
-  }) as unknown as UnifiedNotification;
+  }) as UnifiedNotification;
 
 const mention = (messageId: string, threadId: string | null) =>
   ({
@@ -48,7 +48,7 @@ const mention = (messageId: string, threadId: string | null) =>
         messageContent: 'ping',
       },
     },
-  }) as unknown as UnifiedNotification;
+  }) as UnifiedNotification;
 
 const row = (
   type: InboxRowType,
@@ -92,7 +92,7 @@ const reply = (messageId: string, threadId: string) =>
         messageContent: 'reply',
       },
     },
-  }) as unknown as UnifiedNotification;
+  }) as UnifiedNotification;
 
 const comment = (
   tag:
@@ -112,7 +112,7 @@ const comment = (
       tag,
       content: { commentId, threadId, documentName: 'Plan', text: 'Hm' },
     },
-  }) as unknown as UnifiedNotification;
+  }) as UnifiedNotification;
 
 const documentRow = (
   notifications: UnifiedNotification[],
@@ -284,11 +284,60 @@ describe('feedCardBody', () => {
         documentRow([comment('commented_on_document', 'c-1', 'c-1')])
       ).kind
     ).toBe('comments');
+    const taskRow = row('task', [], {
+      content: {
+        entity: {
+          type: 'document',
+          id: 'task-a',
+          name: 'Task',
+          fileType: 'md',
+          subType: { type: 'task' },
+        } as never,
+        notifications: [],
+      },
+    });
+    expect(feedCardBody(taskRow)).toEqual({
+      kind: 'document',
+      document: {
+        id: 'task-a',
+        fileType: 'md',
+        subType: { type: 'task' },
+      },
+    });
     expect(
       feedCardBody(
-        row('task', [], {
+        row('pull_request', [], {
           content: {
-            entity: { type: 'task', id: 'task-a', name: 'Task' } as never,
+            entity: {
+              type: 'foreign',
+              foreignSource: 'github_pull_request',
+              id: 'pr-a',
+              name: 'PR',
+            } as never,
+            notifications: [],
+          },
+        })
+      )
+    ).toEqual({ kind: 'pull_request', foreignEntityId: 'pr-a' });
+    expect(
+      feedCardBody(
+        row('agent', [], {
+          content: {
+            entity: {
+              type: 'agent_session',
+              id: 'session-a',
+              name: 'Session',
+            } as never,
+            notifications: [],
+          },
+        })
+      )
+    ).toEqual({ kind: 'agent_session', sessionId: 'session-a' });
+    expect(
+      feedCardBody(
+        row('discussion_messages', [], {
+          content: {
+            entity: { type: 'initiative', id: 'p-a', name: 'Roadmap' } as never,
             notifications: [],
           },
         })
@@ -296,15 +345,29 @@ describe('feedCardBody', () => {
     ).toEqual({ kind: 'notifications' });
   });
 
-  it('shows a conversation and an email by their cards alone, and nothing else', () => {
+  it('shows every row by its card alone but a Markdown document’s, whose editor is claimed', () => {
     expect(
       feedShownByCard(row('channel_messages', [message('m-1', 'ana', 'Hi')]))
     ).toBe(true);
     expect(feedShownByCard(emailRow)).toBe(true);
-    // A comment's card still embeds its document once the row is shown.
     expect(
       feedShownByCard(
         documentRow([comment('commented_on_document', 'c-1', 'c-1')])
+      )
+    ).toBe(true);
+    expect(
+      feedShownByCard(
+        row('task', [], {
+          content: {
+            entity: {
+              type: 'document',
+              id: 'doc-a',
+              name: 'Plan',
+              fileType: 'md',
+            } as never,
+            notifications: [],
+          },
+        })
       )
     ).toBe(false);
   });
@@ -331,7 +394,7 @@ describe('feedReplyName', () => {
           messageContent: 'Hi',
         },
       },
-    } as unknown as UnifiedNotification;
+    } as UnifiedNotification;
     expect(
       feedReplyName(
         row('channel_messages', [direct], {

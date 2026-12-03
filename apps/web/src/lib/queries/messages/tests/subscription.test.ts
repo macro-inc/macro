@@ -3,13 +3,11 @@ import {
   useRefreshTrackedEntitiesOnFocus,
   useReopenTrackedEntitiesOnReconnect,
 } from '@service-connection/client';
+import { UntrackedEntitiesProvider } from '@service-connection/untracked';
 import type { MessageParent } from '@service-storage/messages';
 import { createComponent, createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import {
-  refreshMessageThreads,
-  UntrackedMessagesProvider,
-} from '../subscription';
+import { refreshMessageThreads } from '../subscription';
 import { useMessageThreadQuery } from '../thread-replies';
 
 const mocks = await vi.hoisted(async () => {
@@ -322,7 +320,7 @@ it('moves the drawer subscription with its source and reopens all remaining owne
 
 it('shows a parent’s messages untracked for a host that holds tracking, and reads them again when asked', () => {
   mount(() =>
-    createComponent(UntrackedMessagesProvider, {
+    createComponent(UntrackedEntitiesProvider, {
       value: true,
       get children() {
         useMessageThreadQuery(

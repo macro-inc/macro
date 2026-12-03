@@ -111,7 +111,8 @@ const idOf = (name: string) => `macro|${name.toLowerCase()}@example.test`;
 // layout, so the feed of cards is the whole desktop view, and the inbox ends
 // with other kinds of row. `?feed=list`: the rollout is on, the list chosen.
 const FEED = new URLSearchParams(location.search).has('feed');
-const FEED_LAYOUT = FEED && new URLSearchParams(location.search).get('feed') !== 'list';
+const FEED_LAYOUT =
+  FEED && new URLSearchParams(location.search).get('feed') !== 'list';
 // What the feed's cards embed (the channel thread, the email thread view, the
 // comment thread) and the data under them load only for that page.
 const feedFixture = FEED ? await import('./feed-fixture') : undefined;
@@ -349,7 +350,8 @@ const MINUTE = 60_000;
 /**
  * The rows only the feed's page ends with: a channel's messages (one with a
  * reaction and a thread), a thread's replies, an email, a comment on a
- * document, and a request the row answers.
+ * document, a request the row answers, a task, a pull request and an agent
+ * session.
  */
 const feedRows = (at: number): NotificationInboxRow[] => {
   if (!feedFixture) return [];
@@ -431,12 +433,58 @@ const feedRows = (at: number): NotificationInboxRow[] => {
     ]
   );
 
+  // A thread the reader never opened: nothing of it is cached, and its
+  // message carries two of its five replies, as the server sends it.
+  const design = channelRow(
+    'thread-design',
+    'design',
+    at - 1_500,
+    [['Uma', 'Agreed, the darker one reads better.']],
+    { rootId: 'design-root-message' }
+  );
+  feedFixture.seedChannelMessage(
+    'design',
+    {
+      id: 'design-root-message',
+      sender: 'Theo',
+      at: at - 60 * MINUTE,
+      text: 'Which header color do we ship?',
+    },
+    [
+      ...(
+        [
+          ['Sam', 'The lighter one.'],
+          ['Vic', 'The darker one has more contrast.'],
+          ['Sam', 'Fair, it does.'],
+          ['Theo', 'Darker it is, then?'],
+        ] as const
+      ).map(([sender, text], index) => ({
+        id: `thread-design-earlier-${index + 1}`,
+        sender,
+        at: at - (50 - index * 10) * MINUTE,
+        text,
+      })),
+      {
+        id: 'thread-design-1',
+        sender: 'Uma',
+        at: at - 1_500,
+        text: 'Agreed, the darker one reads better.',
+      },
+    ],
+    // Its replies come a moment after the message, as from a busy server.
+    { cached: false, preview: 2, repliesDelayMs: 400 }
+  );
+
   return [
     launch,
     support,
+    design,
     feedFixture.emailRow(at - 2_000),
     feedFixture.commentRow(at - 3_000),
     accessRequestRow(at - 4_000),
+    feedFixture.taskRow(at - 5_000),
+    feedFixture.pullRequestRow(at - 6_000),
+    feedFixture.agentSessionRow(at - 7_000),
   ];
 };
 
@@ -799,7 +847,9 @@ render(
               feedFixture?.FIXTURE_NOTIFICATION_SOURCE ??
               ({ mutedEntities: () => [] } as unknown as NotificationSource)
             }
-            blockOrchestrator={feedFixture?.FIXTURE_ORCHESTRATOR ?? ORCHESTRATOR}
+            blockOrchestrator={
+              feedFixture?.FIXTURE_ORCHESTRATOR ?? ORCHESTRATOR
+            }
           >
             <EntityProvider>
               <UserContextProvider>

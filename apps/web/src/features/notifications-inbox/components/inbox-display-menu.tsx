@@ -3,7 +3,6 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import SlidersHorizontalIcon from '@icon/system/regular/sliders-horizontal.svg';
 import { Dropdown, InlineCheckbox } from '@ui';
 import { Show } from 'solid-js';
-import type { InboxLayout } from '../primitives/inbox-display';
 
 export type InboxDisplayMenuProps = {
   condensed: boolean;
@@ -13,14 +12,14 @@ export type InboxDisplayMenuProps = {
    * menu offers no layout. Condensed is the list's, so the feed hides it.
    */
   layout?: {
-    value: InboxLayout;
-    onChange: (layout: InboxLayout) => void;
+    value: 'list' | 'feed';
+    onChange: (layout: 'list' | 'feed') => void;
   };
   /** Open the settings that decide which notifications are delivered. */
   onOpenSettings: () => void;
 };
 
-function LayoutItem(props: { value: InboxLayout; label: string }) {
+function LayoutItem(props: { value: 'list' | 'feed'; label: string }) {
   return (
     <Dropdown.RadioItem value={props.value} closeOnSelect>
       <span class="min-w-0 flex-1 truncate">{props.label}</span>

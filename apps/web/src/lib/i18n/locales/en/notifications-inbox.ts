@@ -117,6 +117,12 @@ export default {
     other: '{{count}} earlier notifications',
   },
   feedReply: 'Reply',
+  feedExpand: 'Expand',
+  feedCollapse: 'Collapse',
+  feedShowMore: 'Show more',
+  feedShowLess: 'Show less',
+  feedMessageLoading: 'Loading message',
+  feedDocumentLoading: 'Loading document',
   feedReplyTo: 'Reply to {{name}}',
   moreActions: 'More actions',
 

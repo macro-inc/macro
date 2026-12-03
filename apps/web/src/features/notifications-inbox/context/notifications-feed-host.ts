@@ -67,11 +67,32 @@ export type FeedCommentThreadProps = {
   opened: boolean;
 };
 
+export type FeedPullRequestProps = {
+  /** The PR's foreign entity. */
+  foreignEntityId: string;
+  /** Whether the card shows the whole PR, not only its status and size. */
+  expanded: boolean;
+};
+
+export type FeedAgentSessionProps = {
+  sessionId: string;
+};
+
+export type FeedDocumentProps = {
+  document: FeedCommentDocument;
+  /**
+   * Whether the card's row is shown: the document's editor in place of its
+   * picture. Only the shown row's card is live.
+   */
+  live: boolean;
+};
+
 /**
  * What the feed of cards takes from the app. The host passes
  * one only while the feed's rollout is on. None of its components may mark
- * anything read, or show the reader as having its channel or document open,
- * by mounting or by being in view.
+ * anything read, or show the reader as having its channel, document or
+ * session open, by mounting or by being in view; only `Document` once `live`,
+ * which is its row being shown.
  */
 export type NotificationsFeedHost = {
   /** The channel input, bound to a conversation or to one thread of it. */
@@ -88,6 +109,12 @@ export type NotificationsFeedHost = {
   EmailThread: Component<FeedEmailThreadProps>;
   /** One comment thread of a document, with its reply input open. */
   CommentThread: Component<FeedCommentThreadProps>;
+  /** A pull request's status and size, and once expanded the whole PR. */
+  PullRequest: Component<FeedPullRequestProps>;
+  /** An agent session's transcript with its composer. */
+  AgentSession: Component<FeedAgentSessionProps>;
+  /** A Markdown document or task: a picture of it, or its editor once shown. */
+  Document: Component<FeedDocumentProps>;
   /**
    * The app's mute menu for what a row is about; undefined when it can't be
    * muted. Read reactively: it follows what is muted now.

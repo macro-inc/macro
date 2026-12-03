@@ -170,3 +170,9 @@ export const storageKeys = {
   deleted: deletedKeys,
   documentGithubPullRequests: documentGithubPullRequestsKeys,
 };
+
+export const documentBodyKeys = createQueryKeys('documentBody', {
+  markdown: (documentId: string) => ({
+    queryKey: [documentId],
+  }),
+});

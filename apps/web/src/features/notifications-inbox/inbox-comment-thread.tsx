@@ -2,11 +2,9 @@ import { MessageThreadById } from '@core/messages/MessageThread';
 import { buildSimpleEntityUrl } from '@core/util/url';
 import { MessageReadVisibilityProvider } from '@notifications/components/MessageReadVisibility';
 import { documentCommentLocation } from '@notifications/document-comment-location';
-import {
-  refreshMessageThreads,
-  UntrackedMessagesProvider,
-} from '@queries/messages/subscription';
+import { refreshMessageThreads } from '@queries/messages/subscription';
 import { useDocumentAccessLevelQuery } from '@queries/storage/document-metadata';
+import { UntrackedEntitiesProvider } from '@service-connection/untracked';
 import { createEffect, on } from 'solid-js';
 import type { FeedCommentThreadProps } from './context/notifications-feed-host';
 
@@ -41,7 +39,7 @@ export function InboxCommentThread(props: FeedCommentThreadProps) {
   );
 
   return (
-    <UntrackedMessagesProvider value={true}>
+    <UntrackedEntitiesProvider value={true}>
       <MessageReadVisibilityProvider held={() => !props.opened}>
         {/* A thread centers itself in the channel's message column; as wide as
         that column at most, it starts at the card's edge like the rest. */}
@@ -66,6 +64,6 @@ export function InboxCommentThread(props: FeedCommentThreadProps) {
           />
         </div>
       </MessageReadVisibilityProvider>
-    </UntrackedMessagesProvider>
+    </UntrackedEntitiesProvider>
   );
 }
