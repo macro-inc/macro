@@ -119,6 +119,7 @@ import {
 import { registerChannelNotificationRefresh } from '../../channel/register-notification-refresh';
 import {
   EMAIL_TRASH_HOLD_MS,
+  emailFolderWrite,
   emailTrashHoldsOf,
   holdEmailRestore,
   holdEmailTrash,
@@ -7835,6 +7836,13 @@ describe('email trash holds', () => {
     };
   }
 
+  /** A Trash the queue took, as transaction `uuid`. */
+  const queuedWrite = (uuid: string) => {
+    const write = emailFolderWrite(uuid);
+    write.enqueued(uuid);
+    return write;
+  };
+
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -7845,7 +7853,7 @@ describe('email trash holds', () => {
     try {
       f.first('one', 'two');
       await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
-      holdEmailTrash('bulk-trash', ['one']);
+      holdEmailTrash(queuedWrite('bulk-trash'), ['one']);
       expect(f.ids()).toEqual(['two']);
 
       // A revalidation issued before the write committed answers after it.
@@ -7872,13 +7880,13 @@ describe('email trash holds', () => {
     try {
       f.first('one', 'two');
       await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
-      holdEmailTrash('failed', ['one']);
+      holdEmailTrash(queuedWrite('failed'), ['one']);
       expect(f.ids()).toEqual(['two']);
       f.failed('failed');
       expect(f.ids()).toEqual(['one', 'two']);
 
       // The host settles the whole batch; the answer refuses one thread.
-      const hold = holdEmailTrash('partial', ['one', 'two']);
+      const hold = holdEmailTrash(queuedWrite('partial'), ['one', 'two']);
       expect(f.ids()).toEqual([]);
       f.committed('partial');
       hold.settle(['one']);
@@ -7897,7 +7905,7 @@ describe('email trash holds', () => {
     try {
       f.first('one', 'two');
       await vi.waitFor(() => expect(f.ids()).toEqual(['one', 'two']));
-      holdEmailTrash('queued', ['one', 'two']);
+      holdEmailTrash(queuedWrite('queued'), ['one', 'two']);
       // A replay settles the whole write, then its answer accepts one thread.
       f.committed('queued');
       expect(f.ids()).toEqual([]);
@@ -8019,7 +8027,7 @@ describe('email restore holds', () => {
 
   function hold(kind: Hold) {
     if (kind === 'none') return { release: () => {} };
-    return holdEmailRestore(crypto.randomUUID(), [
+    return holdEmailRestore(emailFolderWrite(), [
       kind === 'restored thread' ? 'one' : 'three',
     ]);
   }

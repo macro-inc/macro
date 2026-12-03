@@ -45,6 +45,7 @@ import {
 } from './mailbox-state';
 import {
   EMAIL_TRASH_HOLD_MS,
+  emailFolderWrite,
   emailTrashHoldsOf,
   holdEmailTrash,
   pendingEmailTrashKeys,
@@ -186,9 +187,11 @@ function mutation(
   // the options the cache predicts them with.
   const enqueue = () => {
     (
-      context.optimisticMutation as { onEnqueued?: () => void } | undefined
-    )?.onEnqueued?.();
-    notifyOptimisticMutationEnqueued(operation);
+      context.optimisticMutation as
+        | { onEnqueued?: (enqueued: { transactionId?: string }) => void }
+        | undefined
+    )?.onEnqueued?.({ transactionId: 'queued' });
+    notifyOptimisticMutationEnqueued(operation, 'queued');
   };
   const queuedLater =
     answer === 'queued-later'
@@ -836,7 +839,7 @@ describe('a restore keeps its threads in Mail lists', () => {
     mocks.answers.false = 'queued';
     mocks.host = { disabled: false };
     // A Trash of the threads ends restore holds an earlier test left.
-    holdEmailTrash('reset', ['one', 'two']).release();
+    holdEmailTrash(emailFolderWrite('reset'), ['one', 'two']).release();
     mocks.settled.clear();
     mocks.generations.clear();
     mocks.acknowledged.clear();
@@ -924,7 +927,7 @@ describe('a restore keeps its threads in Mail lists', () => {
     ],
     [
       'a newer Trash takes the thread',
-      () => holdEmailTrash('newer', ['one']).release(),
+      () => holdEmailTrash(emailFolderWrite('newer'), ['one']).release(),
     ],
   ])('ends at once when %s', async (_case, end) => {
     await setEmailMailboxFolderStates(['one'], 'TRASHED', false);

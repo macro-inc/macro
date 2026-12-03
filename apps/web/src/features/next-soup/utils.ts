@@ -1279,6 +1279,7 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
           false,
           {
             restorePoint,
+            replaceTrash: true,
             // Each batch of a large restore is settled on its own.
             onRestoreRefused: () => {
               queryClient.invalidateQueries({ queryKey: queryKeys.all.email });

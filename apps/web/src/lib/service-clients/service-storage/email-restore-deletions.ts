@@ -46,8 +46,15 @@ export function deferEmailThreadDeletions(
   };
 }
 
+/** A Trash by its optimistic mutation uuid and, once queued, its queue
+ * transaction: the restore that undoes it can take the same uuid. */
+export type EmailTrashWrite = {
+  uuid: string;
+  transactionId: () => string | undefined;
+};
+
 /** A restore batch taking the re-reads of the Trashes it undoes. */
-type RereadTaker = { trashUuids: ReadonlySet<string>; took: boolean };
+type RereadTaker = { trashes: readonly EmailTrashWrite[]; took: boolean };
 
 const rereadTakers = new Set<RereadTaker>();
 
@@ -61,10 +68,10 @@ export type EmailTrashRereads = {
  * then the Trashes it undoes skip their own re-read after they commit: it is
  * read before the restore is sent and leaves the threads out. */
 export function leaveEmailTrashRereadsToRestore(
-  trashUuids: readonly string[]
+  trashes: readonly EmailTrashWrite[]
 ): EmailTrashRereads {
-  const taker: RereadTaker = { trashUuids: new Set(trashUuids), took: false };
-  if (taker.trashUuids.size > 0) rereadTakers.add(taker);
+  const taker: RereadTaker = { trashes, took: false };
+  if (trashes.length > 0) rereadTakers.add(taker);
   return {
     stop: () => {
       rereadTakers.delete(taker);
@@ -79,13 +86,21 @@ export function emailTrashRereadLeftToRestore(
   mutation: Operation | undefined
 ): boolean {
   if (!mutation || rereadTakers.size === 0) return false;
-  const uuid =
-    queueAttemptOf(mutation)?.mutation?.uuid ??
-    optimisticContextOf(mutation)?.uuid;
+  const attempt = queueAttemptOf(mutation);
+  const uuid = attempt?.mutation?.uuid ?? optimisticContextOf(mutation)?.uuid;
   if (uuid === undefined) return false;
+  const isTrash = (trash: EmailTrashWrite) => {
+    if (trash.uuid !== uuid) return false;
+    const transactionId = trash.transactionId();
+    return (
+      transactionId === undefined ||
+      attempt === undefined ||
+      attempt.transactionId === transactionId
+    );
+  };
   let taken = false;
   for (const taker of rereadTakers) {
-    if (!taker.trashUuids.has(uuid)) continue;
+    if (!taker.trashes.some(isTrash)) continue;
     taker.took = true;
     taken = true;
   }
