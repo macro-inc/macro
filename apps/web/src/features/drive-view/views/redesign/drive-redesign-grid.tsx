@@ -1,4 +1,10 @@
-import { createFolderDropTargets } from '@app/features/next-soup/actions';
+import { createListController } from '@app/components/list';
+import {
+  createFolderDropTargets,
+  resolveEntityActionViewContext,
+  toEntityActionListState,
+} from '@app/features/next-soup/actions';
+import { SoupEntityContextMenu } from '@app/features/soup';
 import { t } from '@app/lib/i18n';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
@@ -29,9 +35,11 @@ import { Key } from '@solid-primitives/keyed';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, ComposerSurface, cn, Dropdown, Tooltip } from '@ui';
 import {
+  type Accessor,
   createMemo,
   createSignal,
   For,
+  type JSX,
   Match,
   onCleanup,
   Show,
@@ -44,6 +52,7 @@ import {
 import { DriveGroupHeader } from '../../components/redesign/drive-group-header';
 import { DriveSelectionToolbar } from '../../components/redesign/drive-selection-toolbar';
 import { InlineNameInput } from '../../components/redesign/inline-name-input';
+import { KeepTextFieldMenu } from '../../components/redesign/keep-text-field-menu';
 import {
   driveKindExtensionBadge,
   driveKindLabel,
@@ -631,6 +640,81 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
     browse.toggleSelected(id);
   };
 
+  // Right-click menu over the same actions as List, built on a lightweight
+  // controller over the cards in visual order.
+  const actionState = toEntityActionListState({
+    controller: createListController<DriveDisplayRow>({
+      items: visualRows,
+      getKey: (row) => row.id,
+      onActivate: ({ item }) => actions.openEntity(item.entity),
+    }),
+    getEntity: (row) => row.entity,
+    onFocus: () => containerRef()?.focus(),
+  });
+  const actionContext = () =>
+    resolveEntityActionViewContext({
+      activeListView: 'documents',
+      activeTab: 'all',
+    });
+
+  const withContextMenu = (
+    row: Accessor<DriveDisplayRow>,
+    card: JSX.Element
+  ) => (
+    <Show when={!isOptimisticFolderId(row().id)} fallback={card}>
+      <SoupEntityContextMenu
+        as="div"
+        class="grid min-w-0"
+        entity={row().entity}
+        list={actionState}
+        selectedEntities={() =>
+          browse.isSelected(row().id) ? selectedRowEntities() : [row().entity]
+        }
+        viewContext={actionContext()}
+        viewedProjectId={state.projectId()}
+        onOpenChange={(open) => {
+          if (open) browse.focus(row().id);
+        }}
+      >
+        <KeepTextFieldMenu>{card}</KeepTextFieldMenu>
+      </SoupEntityContextMenu>
+    </Show>
+  );
+
+  const renderFolderCard = (row: Accessor<DriveDisplayRow>) =>
+    withContextMenu(
+      row,
+      <FolderGridCard
+        row={row()}
+        focused={browse.keyboardNav() && focusedId() === row().id}
+        selected={browse.isSelected(row().id)}
+        hasAnySelection={browse.hasSelection()}
+        selectedEntities={selectedRowEntities}
+        onClearSelection={clearSelection}
+        splitId={panel.handle.id}
+        createDropTarget={createDropTarget}
+        onFocus={() => browse.focus(row().id)}
+        onToggleSelect={(shift) => toggleSelect(row().id, shift)}
+        onActivate={(event) => actions.openEntity(row().entity, event)}
+      />
+    );
+
+  const renderFileCard = (row: Accessor<DriveDisplayRow>) =>
+    withContextMenu(
+      row,
+      <FileGridCard
+        row={row()}
+        focused={browse.keyboardNav() && focusedId() === row().id}
+        selected={browse.isSelected(row().id)}
+        selectedEntities={selectedRowEntities}
+        onClearSelection={clearSelection}
+        splitId={panel.handle.id}
+        onFocus={() => browse.focus(row().id)}
+        onToggleSelect={(shift) => toggleSelect(row().id, shift)}
+        onActivate={(event) => actions.openEntity(row().entity, event)}
+      />
+    );
+
   const navigateUpOneLevel = () => {
     const activeId = state.projectId();
     if (!activeId) return false;
@@ -905,30 +989,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                             </ComposerSurface>
                           </Show>
                           <Key each={splitBands().folders} by="id">
-                            {(row) => (
-                              <FolderGridCard
-                                row={row()}
-                                focused={
-                                  browse.keyboardNav() &&
-                                  focusedId() === row().id
-                                }
-                                selected={browse.isSelected(row().id)}
-                                hasAnySelection={browse.hasSelection()}
-                                selectedEntities={selectedRowEntities}
-                                onClearSelection={clearSelection}
-                                splitId={panel.handle.id}
-                                createDropTarget={createDropTarget}
-                                onFocus={() => {
-                                  browse.focus(row().id);
-                                }}
-                                onToggleSelect={(shift) =>
-                                  toggleSelect(row().id, shift)
-                                }
-                                onActivate={(event) =>
-                                  actions.openEntity(row().entity, event)
-                                }
-                              />
-                            )}
+                            {(row) => renderFolderCard(row)}
                           </Key>
                         </div>
                       </section>
@@ -952,51 +1013,9 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                             {(row) => (
                               <Show
                                 when={row().isFolder}
-                                fallback={
-                                  <FileGridCard
-                                    row={row()}
-                                    focused={
-                                      browse.keyboardNav() &&
-                                      focusedId() === row().id
-                                    }
-                                    selected={browse.isSelected(row().id)}
-                                    selectedEntities={selectedRowEntities}
-                                    onClearSelection={clearSelection}
-                                    splitId={panel.handle.id}
-                                    onFocus={() => {
-                                      browse.focus(row().id);
-                                    }}
-                                    onToggleSelect={(shift) =>
-                                      toggleSelect(row().id, shift)
-                                    }
-                                    onActivate={(event) =>
-                                      actions.openEntity(row().entity, event)
-                                    }
-                                  />
-                                }
+                                fallback={renderFileCard(row)}
                               >
-                                <FolderGridCard
-                                  row={row()}
-                                  focused={
-                                    browse.keyboardNav() &&
-                                    focusedId() === row().id
-                                  }
-                                  selected={browse.isSelected(row().id)}
-                                  hasAnySelection={browse.hasSelection()}
-                                  selectedEntities={selectedRowEntities}
-                                  onClearSelection={clearSelection}
-                                  splitId={panel.handle.id}
-                                  createDropTarget={createDropTarget}
-                                  onFocus={() => {
-                                    browse.focus(row().id);
-                                  }}
-                                  onToggleSelect={(shift) =>
-                                    toggleSelect(row().id, shift)
-                                  }
-                                  onActivate={(event) =>
-                                    actions.openEntity(row().entity, event)
-                                  }
-                                />
+                                {renderFolderCard(row)}
                               </Show>
                             )}
                           </Key>
@@ -1052,58 +1071,14 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                           <Show when={group.folders.length > 0}>
                             <div class="mb-3 grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2.5">
                               <Key each={group.folders} by="id">
-                                {(row) => (
-                                  <FolderGridCard
-                                    row={row()}
-                                    focused={
-                                      browse.keyboardNav() &&
-                                      focusedId() === row().id
-                                    }
-                                    selected={browse.isSelected(row().id)}
-                                    hasAnySelection={browse.hasSelection()}
-                                    selectedEntities={selectedRowEntities}
-                                    onClearSelection={clearSelection}
-                                    splitId={panel.handle.id}
-                                    createDropTarget={createDropTarget}
-                                    onFocus={() => {
-                                      browse.focus(row().id);
-                                    }}
-                                    onToggleSelect={(shift) =>
-                                      toggleSelect(row().id, shift)
-                                    }
-                                    onActivate={(event) =>
-                                      actions.openEntity(row().entity, event)
-                                    }
-                                  />
-                                )}
+                                {(row) => renderFolderCard(row)}
                               </Key>
                             </div>
                           </Show>
                           <Show when={group.files.length > 0}>
                             <div class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-3">
                               <Key each={group.files} by="id">
-                                {(row) => (
-                                  <FileGridCard
-                                    row={row()}
-                                    focused={
-                                      browse.keyboardNav() &&
-                                      focusedId() === row().id
-                                    }
-                                    selected={browse.isSelected(row().id)}
-                                    selectedEntities={selectedRowEntities}
-                                    onClearSelection={clearSelection}
-                                    splitId={panel.handle.id}
-                                    onFocus={() => {
-                                      browse.focus(row().id);
-                                    }}
-                                    onToggleSelect={(shift) =>
-                                      toggleSelect(row().id, shift)
-                                    }
-                                    onActivate={(event) =>
-                                      actions.openEntity(row().entity, event)
-                                    }
-                                  />
-                                )}
+                                {(row) => renderFileCard(row)}
                               </Key>
                             </div>
                           </Show>
