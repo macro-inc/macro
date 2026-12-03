@@ -2166,3 +2166,31 @@ fn whatsapp_messages_follow_the_whatsapp_on_mobile_setting() {
         "whatsapp-mobile-notification"
     );
 }
+
+#[test]
+fn routine_template_updated_names_the_template_and_the_routine() {
+    let update = RoutineTemplateUpdatedMetadata {
+        routine_id: Uuid::nil(),
+        routine_name: "My digest".to_string(),
+        template_id: Uuid::from_u128(7),
+        template_name: "Weekly digest".to_string(),
+    };
+
+    let value = serde_json::to_value(&update).unwrap();
+    assert_eq!(value["routineId"], "00000000-0000-0000-0000-000000000000");
+    assert_eq!(value["routineName"], "My digest");
+    assert_eq!(value["templateId"], Uuid::from_u128(7).to_string());
+    assert_eq!(value["templateName"], "Weekly digest");
+    assert_eq!(
+        update.format_title(None).unwrap(),
+        "An update to Weekly digest is available"
+    );
+    assert!(update.format_body(None).unwrap().contains("My digest"));
+
+    let event: NotifEvent = serde_json::from_value(serde_json::json!({
+        "tag": "routine_template_updated",
+        "content": value,
+    }))
+    .unwrap();
+    assert!(matches!(event, NotifEvent::RoutineTemplateUpdated(_)));
+}
