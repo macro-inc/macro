@@ -173,6 +173,37 @@ describe('thread message selection', () => {
       ).toEqual(expected);
     }
   });
+  it("sorts a reply in its undo window at the time it goes out, as any device reads the server's copies", () => {
+    const at = (seconds: number) =>
+      new Date(
+        Date.parse('2026-12-01T12:00:00Z') + seconds * 1000
+      ).toISOString();
+    const inUndoWindow = (id: string, sentAt: number, goesOutAt: number) =>
+      message(id, {
+        internal_date_ts: null,
+        sent_at: at(sentAt),
+        scheduled_send_time: at(goesOutAt),
+      });
+    const delivered = (id: string, deliveredAt: number) =>
+      message(id, {
+        internal_date_ts: at(deliveredAt),
+        sent_at: at(deliveredAt),
+      });
+    const incoming = message('incoming', { internal_date_ts: at(3) });
+    const order = (...messages: ReturnType<typeof message>[]) =>
+      selectThreadMessages(thread(messages)).filtered.map((m) => m.db_id);
+
+    expect(order(inUndoWindow('first', 0.3, 10.3), incoming)).toEqual([
+      'incoming',
+      'first',
+    ]);
+    expect(
+      order(delivered('first', 11), incoming, inUndoWindow('second', 5.3, 15.3))
+    ).toEqual(['incoming', 'first', 'second']);
+    expect(
+      order(delivered('second', 16), incoming, delivered('first', 11))
+    ).toEqual(['incoming', 'first', 'second']);
+  });
   it('orders drafts without a received time among received mail the same way for every input order', () => {
     const first = message('a', {
       internal_date_ts: '2026-09-02T10:00:00Z',

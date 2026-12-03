@@ -583,7 +583,12 @@ the event (backend-free):
 The same config's `document-images.browser.e2e.ts` holds a message's image
 documents (files agents attach as documents, which carry no size) in one gallery
 of fixed square tiles and checks the message keeps its height while each image
-loads, on desktop and phone.
+loads, on desktop and phone. Its `media-boxes.browser.e2e.ts` checks the other
+media that loads after its message is measured: images and videos stored
+without a size, a video's metadata and inline playback, a video too thin for
+its controls, and a mentioned image's card from its preview to its bytes, each
+keeping 0px of size change, on desktop, phone and iPhone WebKit (`--project phone-webkit`; needs `bunx playwright install webkit`
+or `PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH`).
 
 The desktop channel gutter's notification list (what was unread when the
 channel opened, each entry held until its check marks the stack done; docked
@@ -1330,9 +1335,12 @@ stays cut off.
   Mail lists (`holdEmailTrash`, `queries/email/trash-visibility.ts`) while the
   write is pending and for 30 seconds after it commits: an inbox page read
   issued before the commit, or answered by a replica behind it, lands
-  afterwards and would flash the rows back. A failed write, a thread the
-  server refused and Restore show the rows again at once, and so does Undo
-  for each thread it can predict back. Undo also
+  afterwards and would flash the rows back. A failed write and a thread the
+  server refused show the rows again at once. Restore, and Undo for each
+  thread it can predict back, show them once the restore's prediction is in
+  the cache's queue (the last batch's `onEnqueued`): a list evaluation made
+  before it still has the Trash's own prediction and would drop the row
+  again. Undo also
   predicts each thread back as it was: the Trash keeps the fields its answer
   replaces (`EmailTrashRestoreFields`) before it is sent, and predicts them
   less what the Mail projection reads as a sort cleared (an empty inbox time,
@@ -1355,7 +1363,13 @@ stays cut off.
   refused, its queue reset, or a Trash hold's 30 seconds pass, so it comes
   back once instead of showing from an older page and dropping out again;
   only the holds that hid it at Undo let it go, so a newer Trash of it keeps
-  hiding it. A replayed
+  hiding it. A Trash whose Undo restore is queued leaves its own re-read of
+  Mail lists after it commits to the restore, which reads the same lists once
+  it is answered: the Trash's is read before the restore is sent and leaves
+  the threads out (`leaveEmailTrashRereadsToRestore` in
+  `service-storage/email-restore-deletions.ts`, through the cache exchange's
+  `delegateRevalidation`, which names the write that committed); a restore
+  the cache never queues reads them itself if a Trash left them to it. A replayed
   Trash's settlement says only that it committed, so the mailbox effects
   exchange publishes which threads each Trash's or restore's answer accepted
   (`onEmailTrashAcknowledged`), live or replayed.
@@ -1376,8 +1390,11 @@ stays cut off.
   `service-storage/email-restore-deletions.ts`, after the normalized cache
   exchange); once the restore is answered the thread is read again from the
   primary, and the deletion goes on to the cache and the subscription's
-  readers only if the thread is gone or out of Mail then and no later restore
-  of it still holds it (that one rechecks once it is answered). Holds live in the
+  readers only if that answer shows the thread gone or out of Mail (no inbox
+  flag, no Mail preview) and no later restore of it still holds it (that one
+  rechecks once it is answered). The answer decides, not a cache read after
+  it is written: in a busy cache the Trash's own late writes can land in
+  between. A failed read drops the deletion. Holds live in the
   tab that sent the write, like Trash holds: another open tab's socket still
   applies the deletion.
 

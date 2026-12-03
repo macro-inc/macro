@@ -317,4 +317,149 @@ describe('buildDriveSoupInput', () => {
       '"fileType":"pdf"'
     );
   });
+
+  it('expands agent creator presets on My files across owners only in the redesign', () => {
+    const agentSelection: DriveSelection = {
+      ...selection,
+      facets: { 'created-by': ['__my_agents__'] },
+    };
+    const agentContext = {
+      ...facetContext,
+      userId: 'macro|alice@example.com',
+      myAgentIds: ['macro|agent-a@example.com', 'macro|agent-b@example.com'],
+    };
+    const redesign = buildDriveSoupInput({
+      selection: agentSelection,
+      userId: 'macro|alice@example.com',
+      allowCrossOwnerCreatorFilter: true,
+      facetContext: agentContext,
+    }).filters;
+
+    for (const tree of [
+      redesign?.documentFilter,
+      redesign?.databaseFilter,
+      redesign?.formFilter,
+    ]) {
+      const json = JSON.stringify(tree);
+      expect(json).toContain('macro|agent-a@example.com');
+      expect(json).toContain('macro|agent-b@example.com');
+      expect(json).not.toContain('macro|alice@example.com');
+    }
+
+    // Legacy Drive keeps My files to the viewer's own items.
+    const legacy = buildDriveSoupInput({
+      selection: { ...selection, facets: { 'created-by': ['creator-1'] } },
+      userId: 'macro|alice@example.com',
+      facetContext,
+    }).filters;
+    for (const tree of [legacy?.documentFilter, legacy?.databaseFilter]) {
+      const json = JSON.stringify(tree);
+      expect(json).toContain('macro|alice@example.com');
+      expect(json).toContain('creator-1');
+    }
+  });
+
+  it('matches no databases or forms when a creator preset names nobody', () => {
+    const { filters } = buildDriveSoupInput({
+      selection: { ...selection, facets: { 'created-by': ['__my_agents__'] } },
+      userId: 'me',
+      allowCrossOwnerCreatorFilter: true,
+      facetContext: { ...facetContext, userId: 'me', myAgentIds: [] },
+    });
+
+    expect(JSON.stringify(filters?.databaseFilter)).toContain(NIL_UUID);
+    expect(JSON.stringify(filters?.formFilter)).toContain(NIL_UUID);
+  });
+
+  it('compiles Modified presets into Soup updatedAt ranges', () => {
+    const { filters } = buildDriveSoupInput({
+      selection: { ...selection, facets: { modified: ['last-7-days'] } },
+      userId: 'me',
+      facetContext: {
+        ...facetContext,
+        now: new Date('2026-06-15T00:00:00.000Z'),
+      },
+    });
+
+    expect(JSON.stringify(filters?.documentFilter)).toContain('"updatedAt":');
+  });
+
+  it('lists no databases or forms in Starred or Trash', () => {
+    for (const tab of ['starred', 'trash'] as const) {
+      const { filters } = request({
+        ...selection,
+        location: { kind: 'tab', tab },
+      });
+      expect(filters?.databaseFilter).toBeUndefined();
+      expect(filters?.formFilter).toBeUndefined();
+    }
+  });
+
+  it('narrows Shared with me to a share source on every listed kind', () => {
+    const shared = (source?: string) =>
+      request({
+        ...selection,
+        location: { kind: 'tab', tab: 'shared' },
+        facets: source ? { 'share-source': [source] } : {},
+      }).filters;
+    const notMine = not(lit({ owner: 'me' }));
+
+    for (const [source, literal] of [
+      ['direct', 'DIRECT'],
+      ['team_or_channel', 'TEAM_OR_CHANNEL'],
+    ] as const) {
+      const filters = shared(source);
+      expect(filters?.documentFilter, source).toEqual(
+        and(
+          NOT_TASK,
+          lit({ isEmailAttachment: false }),
+          notMine,
+          lit({ shareSource: literal })
+        )
+      );
+      // Catalog trees chain to the right: `include & (!mine & source)`.
+      const catalog = {
+        and: {
+          left: lit({ include: true }),
+          right: and(notMine, lit({ shareSource: literal })),
+        },
+      };
+      expect(filters?.databaseFilter, source).toEqual(catalog);
+      expect(filters?.formFilter, source).toEqual(catalog);
+    }
+
+    expect(JSON.stringify(shared())).not.toContain('shareSource');
+    expect(JSON.stringify(shared('unknown'))).not.toContain('shareSource');
+  });
+
+  it('ignores a share-source facet outside Shared with me', () => {
+    const owned = request({
+      ...selection,
+      facets: { 'share-source': ['direct'] },
+    });
+    expect(JSON.stringify(owned.filters)).not.toContain('shareSource');
+  });
+});
+
+describe('buildDriveSoupInput sort direction', () => {
+  it('reads names in the redesign direction and timestamps newest first', () => {
+    const byName: DriveSelection = { ...selection, sort: 'name' };
+    expect(request(byName).sortDirection).toBe('ASC');
+    expect(
+      buildDriveSoupInput({
+        selection: byName,
+        userId: 'me',
+        facetContext,
+        nameSortDirection: 'desc',
+      }).sortDirection
+    ).toBe('DESC');
+    expect(
+      buildDriveSoupInput({
+        selection,
+        userId: 'me',
+        facetContext,
+        nameSortDirection: 'asc',
+      }).sortDirection
+    ).toBe('DESC');
+  });
 });

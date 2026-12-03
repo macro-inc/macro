@@ -6,9 +6,11 @@ import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderOpenIcon from '@icon/system/regular/folder-open.svg';
 import FolderSimpleUserIcon from '@icon/system/regular/folder-simple-user.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
+import { Key } from '@solid-primitives/keyed';
 import { cn, Tooltip } from '@ui';
-import { createEffect, For, onCleanup, Show } from 'solid-js';
+import { createEffect, onCleanup, Show } from 'solid-js';
 import type { DriveFolderMetadata } from '../../context/drive-source';
+import { isOptimisticFolderId } from '../../core/drive-optimistic-folders';
 import type { DriveFolderNode } from '../../core/types';
 import type { DriveLocationMenu } from '../drive-navigation';
 import { InlineNameInput } from './inline-name-input';
@@ -47,16 +49,20 @@ function FolderTreeNodeRow(props: {
   node: DriveFolderNode;
   tree: RedesignFolderTreeProps;
 }) {
+  const isPendingFolder = () => isOptimisticFolderId(props.node.id);
   const open = () =>
     props.tree.searching || props.tree.expandedIds.includes(props.node.id);
   const metadata = () => props.tree.foldersById.get(props.node.id);
   const isOwned = () =>
-    !props.tree.userId || metadata()?.userId === props.tree.userId;
+    !isPendingFolder() &&
+    (!props.tree.userId || metadata()?.userId === props.tree.userId);
   const childCount = () => props.tree.subfolderCounts.get(props.node.id) ?? 0;
   const isCreatingChildHere = () =>
     props.tree.creatingParentId === props.node.id;
 
-  const dropTarget = props.tree.createDropTarget?.(() => props.node.id);
+  const dropTarget = props.tree.createDropTarget?.(() =>
+    isPendingFolder() ? undefined : props.node.id
+  );
 
   // Spring-loaded folder auto-expand: hovering a dragged item over a collapsed
   // parent folder for 550ms opens its children so you can drop deeper cleanly.
@@ -97,25 +103,35 @@ function FolderTreeNodeRow(props: {
           >
             <div
               ref={(element) => {
-                dropTarget?.ref(element);
-                if (isOwned()) attachDrag(element);
+                if (!isPendingFolder()) {
+                  dropTarget?.ref(element);
+                  if (isOwned()) attachDrag(element);
+                }
               }}
+              aria-busy={isPendingFolder() || undefined}
               class={cn(
                 'group/folder-row relative rounded-lg transition-colors',
-                dropTarget?.isOver() &&
+                isPendingFolder() && 'opacity-60 pointer-events-none',
+                !isPendingFolder() &&
+                  dropTarget?.isOver() &&
                   'bg-accent/12 outline-2 -outline-offset-2 outline-accent'
               )}
             >
               <ViewSidebar.TreeItem
-                active={isSelected()}
+                active={!isPendingFolder() && isSelected()}
                 expanded={
-                  props.node.children.length > 0 || isCreatingChildHere()
+                  !isPendingFolder() &&
+                  (props.node.children.length > 0 || isCreatingChildHere())
                     ? open() || isCreatingChildHere()
                     : undefined
                 }
                 label={props.node.name}
-                onToggle={() => props.tree.onToggle(props.node.id)}
-                onClick={() => props.tree.onSelect(props.node.id)}
+                onToggle={() => {
+                  if (!isPendingFolder()) props.tree.onToggle(props.node.id);
+                }}
+                onClick={() => {
+                  if (!isPendingFolder()) props.tree.onSelect(props.node.id);
+                }}
               >
                 <ViewSidebar.Icon>
                   <Show
@@ -227,9 +243,9 @@ function FolderTreeNodeRow(props: {
 export function RedesignFolderTree(props: RedesignFolderTreeProps) {
   return (
     <ul class="flex min-w-0 flex-col gap-(--sidebar-row-gap)">
-      <For each={props.nodes}>
-        {(node) => <FolderTreeNodeRow node={node} tree={props} />}
-      </For>
+      <Key each={props.nodes} by="id">
+        {(node) => <FolderTreeNodeRow node={node()} tree={props} />}
+      </Key>
     </ul>
   );
 }

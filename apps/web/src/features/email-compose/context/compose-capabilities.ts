@@ -222,6 +222,8 @@ export interface OutgoingEmail {
   inboxId: string;
   /** The provider confirmed delivery, so a fresh thread read shows it. */
   delivered: boolean;
+  /** When the server sends it, at the end of its undo window, once it accepted it. */
+  sendTime?: string;
   message: Pick<
     EmailMessage,
     | 'to'

@@ -20,6 +20,7 @@ import { checker, loader } from '@macro-inc/muppet/utilities/scripts';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import typescript from 'typescript';
 import type { Trace } from '../../behavior/agent/trace.ts';
+import { aboutModule as realAbout } from '../../behavior/capabilities/about/index.ts';
 import {
   bridgeClient,
   bridgeHandler,
@@ -44,6 +45,7 @@ import { laterModule as realLater } from '../../behavior/capabilities/later/inde
 import { mailboxModule as realMailbox } from '../../behavior/capabilities/mailbox/index.ts';
 import { peopleModule as realPeople } from '../../behavior/capabilities/people/index.ts';
 import { keyHeader } from '../../behavior/context/relay.ts';
+import { aboutModule } from './about.ts';
 import { captchaModule } from './captcha.ts';
 import { chatModule } from './chat.ts';
 import { mailboxModule } from './mailbox.ts';
@@ -77,6 +79,7 @@ const standIns: readonly (readonly [Module, Module])[] = [
   [gitModule, realGit],
   [captchaModule, realCaptcha],
   [mailboxModule, realMailbox],
+  [aboutModule, realAbout],
 ];
 
 /** Which capabilities are stand-ins and which are the teammate's own code, for the results doc. */
