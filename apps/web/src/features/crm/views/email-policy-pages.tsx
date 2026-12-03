@@ -33,6 +33,8 @@ type PageProps = {
   page: EmailPolicyPage;
   go(page: EmailPolicyPage): void;
   stop(): void;
+  /** Receives the stopped page's Back, where focus lands after its prompts. */
+  stoppedBack?: (element: HTMLButtonElement) => void;
 };
 
 export function EmailPolicyNotices(props: {
@@ -665,7 +667,11 @@ export function EmailPolicyPages(props: PageProps) {
             </p>
           </SettingsSection>
           <div class="flex justify-end">
-            <Button variant="secondary" onClick={() => props.go('overview')}>
+            <Button
+              ref={(element) => props.stoppedBack?.(element)}
+              variant="secondary"
+              onClick={() => props.go('overview')}
+            >
               {t('crm.policyBack')}
             </Button>
           </div>

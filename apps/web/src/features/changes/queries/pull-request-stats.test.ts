@@ -1,11 +1,30 @@
+import { queryClient } from '@queries/client';
+import {
+  handlePullRequestUpdated,
+  invalidatePullRequestMentions,
+} from '@queries/storage/pr-mention-sync';
 import { authServiceClient } from '@service-auth/client';
+import { QueryObserver } from '@tanstack/query-core';
 import { err, ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pullRequestStatsQueryOptions } from './pull-request-stats';
 
+vi.mock('@queries/auth/account-scope', () => ({
+  currentQueryAccount: () => ({ userId: 'viewer', session: 1 }),
+  isCurrentQueryAccount: (captured: { userId: string; session: number }) =>
+    captured.userId === 'viewer' && captured.session === 1,
+}));
 vi.mock('@service-auth/client', () => ({
   authServiceClient: { enrichGithubPullRequests: vi.fn() },
 }));
+vi.mock('@queries/client', async () => {
+  const { QueryClient } = await import('@tanstack/query-core');
+  return {
+    queryClient: new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    }),
+  };
+});
 
 const reference = {
   owner: 'macro-inc',
@@ -17,7 +36,10 @@ const reference = {
 };
 const enrich = vi.mocked(authServiceClient.enrichGithubPullRequests);
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  queryClient.clear();
+  vi.clearAllMocks();
+});
 
 describe('GitHub PR statistics', () => {
   it('requests the linked PR and returns GitHub totals unchanged', async () => {
@@ -86,6 +108,25 @@ describe('GitHub PR statistics', () => {
     );
     expect(enrich).toHaveBeenCalledTimes(1);
   });
+  it('accepts canonical response identity for a differently cased URL', async () => {
+    enrich.mockResolvedValue(
+      ok({
+        pullRequests: [
+          { ...reference, name: 'PR title', additions: 8, deletions: 3 },
+        ],
+      })
+    );
+    const options = pullRequestStatsQueryOptions(
+      'https://github.com/MACRO-INC/MACRO/pull/42'
+    );
+    expect(options.queryKey).toEqual(
+      pullRequestStatsQueryOptions(reference.url).queryKey
+    );
+    expect(await options.queryFn()).toEqual({
+      title: 'PR title',
+      counts: { additions: 8, deletions: 3 },
+    });
+  });
   it('does not request statistics without a PR', async () => {
     for (const url of [undefined, 'not a PR']) {
       const query = pullRequestStatsQueryOptions(url);
@@ -104,7 +145,7 @@ describe('GitHub PR statistics', () => {
     ).rejects.toThrow();
   });
 
-  it('isolates PRs and captures and periodically refreshes GitHub', () => {
+  it('isolates PRs and captures without periodic polling', () => {
     const first = pullRequestStatsQueryOptions(reference.url, 'capture-1');
     expect(first.queryKey).not.toEqual(
       pullRequestStatsQueryOptions(reference.url, 'capture-2').queryKey
@@ -115,6 +156,165 @@ describe('GitHub PR statistics', () => {
         'capture-1'
       ).queryKey
     );
-    expect(first.refetchInterval).toBe(30_000);
+    expect('refetchInterval' in first).toBe(false);
+    expect(first.staleTime).toBeGreaterThan(0);
+    expect(first.refetchOnWindowFocus).toBe(true);
+    expect(first.refetchOnReconnect).toBe(true);
+  });
+  it('refreshes fresh statistics for every matching capture, not another PR', async () => {
+    enrich.mockImplementation(async ({ pullRequests }) =>
+      ok({
+        pullRequests: pullRequests.map((pr) => ({
+          ...pr,
+          name: 'After push',
+          additions: 8,
+          deletions: 3,
+        })),
+      })
+    );
+    const first = pullRequestStatsQueryOptions(
+      'https://github.com/MACRO-INC/MACRO/pull/42',
+      'first'
+    );
+    const second = pullRequestStatsQueryOptions(reference.url, 'second');
+    const inactive = pullRequestStatsQueryOptions(reference.url, 'inactive');
+    const other = pullRequestStatsQueryOptions(
+      'https://github.com/macro-inc/macro/pull/43',
+      'other'
+    );
+    const before = {
+      title: 'Before push',
+      counts: { additions: 1, deletions: 2 },
+    };
+    for (const options of [first, second, inactive, other])
+      queryClient.setQueryData(options.queryKey, before);
+    const observers = [first, second, other].map(
+      (options) => new QueryObserver(queryClient, options)
+    );
+    const stops = observers.map((observer) => observer.subscribe(() => {}));
+    try {
+      expect(enrich).not.toHaveBeenCalled();
+      await handlePullRequestUpdated({
+        id: '019f0000-0000-7000-8000-000000000001',
+        foreignEntityId: reference.githubKey,
+        foreignEntitySource: 'github_pull_request',
+        storedForId: 'macro|test@example.com',
+        storedForAuthEntity: 'user',
+        metadata: {},
+        createdAt: '2026-09-14T00:00:00Z',
+        updatedAt: '2026-09-14T00:01:00Z',
+      });
+      const after = {
+        title: 'After push',
+        counts: { additions: 8, deletions: 3 },
+      };
+      expect(queryClient.getQueryData(first.queryKey)).toEqual(after);
+      expect(queryClient.getQueryData(second.queryKey)).toEqual(after);
+      expect(queryClient.getQueryData(other.queryKey)).toEqual(before);
+      expect(queryClient.getQueryState(other.queryKey)?.isInvalidated).toBe(
+        false
+      );
+      expect(queryClient.getQueryState(inactive.queryKey)?.isInvalidated).toBe(
+        true
+      );
+      expect(
+        enrich.mock.calls.map(([request]) => request.pullRequests[0]?.number)
+      ).toEqual([42, 42]);
+    } finally {
+      stops.forEach((stop) => stop());
+      observers.forEach((observer) => observer.destroy());
+    }
+  });
+
+  it('replaces an in-flight first statistics read after a push', async () => {
+    let release!: (
+      response: Awaited<
+        ReturnType<typeof authServiceClient.enrichGithubPullRequests>
+      >
+    ) => void;
+    let announce!: () => void;
+    const started = new Promise<void>((resolve) => {
+      announce = resolve;
+    });
+    enrich.mockImplementationOnce(() => {
+      announce();
+      return new Promise((resolve) => {
+        release = resolve;
+      });
+    });
+    enrich.mockResolvedValueOnce(
+      ok({
+        pullRequests: [
+          { ...reference, name: 'After push', additions: 8, deletions: 3 },
+        ],
+      })
+    );
+    const options = pullRequestStatsQueryOptions(reference.url, 'pending');
+    const observer = new QueryObserver(queryClient, options);
+    const stop = observer.subscribe(() => {});
+    try {
+      await started;
+      const push = handlePullRequestUpdated({
+        id: '019f0000-0000-7000-8000-000000000001',
+        foreignEntityId: reference.githubKey,
+        foreignEntitySource: 'github_pull_request',
+        storedForId: 'macro|test@example.com',
+        storedForAuthEntity: 'user',
+        metadata: {},
+        createdAt: '2026-09-14T00:00:00Z',
+        updatedAt: '2026-09-14T00:01:00Z',
+      });
+      release(
+        ok({
+          pullRequests: [
+            { ...reference, name: 'Before push', additions: 1, deletions: 2 },
+          ],
+        })
+      );
+      await push;
+      expect(queryClient.getQueryData(options.queryKey)).toEqual({
+        title: 'After push',
+        counts: { additions: 8, deletions: 3 },
+      });
+      expect(enrich).toHaveBeenCalledTimes(2);
+    } finally {
+      stop();
+      observer.destroy();
+    }
+  });
+
+  it('recovers fresh statistics when the live connection reopens', async () => {
+    enrich.mockResolvedValue(
+      ok({
+        pullRequests: [
+          { ...reference, name: 'After reconnect', additions: 9, deletions: 4 },
+        ],
+      })
+    );
+    const options = pullRequestStatsQueryOptions(reference.url, 'reconnect');
+    queryClient.setQueryData(options.queryKey, {
+      title: 'Before reconnect',
+      counts: { additions: 1, deletions: 2 },
+    });
+    const observer = new QueryObserver(queryClient, options);
+    let announce!: () => void;
+    const changed = new Promise<void>((resolve) => {
+      announce = resolve;
+    });
+    const stop = observer.subscribe((result) => {
+      if (result.data?.title === 'After reconnect') announce();
+    });
+    try {
+      invalidatePullRequestMentions();
+      await changed;
+      expect(queryClient.getQueryData(options.queryKey)).toEqual({
+        title: 'After reconnect',
+        counts: { additions: 9, deletions: 4 },
+      });
+      expect(enrich).toHaveBeenCalledOnce();
+    } finally {
+      stop();
+      observer.destroy();
+    }
   });
 });

@@ -587,6 +587,23 @@ impl CallRtcClient for LivekitRtcClient {
         )
     }
 
+    #[tracing::instrument(err, skip(self))]
+    async fn announce_recording_resumed(
+        &self,
+        room_name: &str,
+        consent_required: bool,
+    ) -> anyhow::Result<()> {
+        ignore_not_found(
+            self.room_client
+                .update_room_metadata(
+                    room_name,
+                    &recording_resumed_room_metadata(consent_required),
+                )
+                .await
+                .map(drop),
+        )
+    }
+
     fn verify_access_token(&self, token: &str) -> anyhow::Result<VerifiedRingToken> {
         let claims = self
             .token_verifier
@@ -693,6 +710,18 @@ fn is_egress_already_ended(error: &ServiceError) -> bool {
 /// whoever connects later, that the recording stopped. Call rooms carry no
 /// other metadata. The web app reads `recordingStopped`.
 const RECORDING_STOPPED_ROOM_METADATA: &str = r#"{"recordingStopped":true}"#;
+
+/// Room metadata that tells every client in the room that the recording
+/// resumed, and whether someone who never agreed to be recorded must agree
+/// before anything of theirs is published. The owner's client ignores
+/// `consentRequired`; they set it. The web app reads both keys.
+fn recording_resumed_room_metadata(consent_required: bool) -> String {
+    serde_json::json!({
+        "recordingStopped": false,
+        "consentRequired": consent_required,
+    })
+    .to_string()
+}
 
 /// The room participants the transcription agent's dispatches put there:
 /// each job's agent, and any other LiveKit agent in the room, since only the

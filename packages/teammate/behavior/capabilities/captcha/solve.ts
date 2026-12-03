@@ -84,6 +84,8 @@ type Found = {
   readonly pageUrl: string;
   readonly challenge: Challenge;
   readonly callback?: string;
+  /** The browser's user agent, for a solve through the agent's own exit. */
+  readonly userAgent?: string;
 };
 
 const sameChallenge = (detection: Detection, found: Found): boolean =>
@@ -96,7 +98,8 @@ export const findChallenge = async (
   page: Page,
   measure: Measure = unmeasured
 ): Promise<Found | Exclude<Outcome, { outcome: 'solved' }>> => {
-  const detection = detect(await readFacts(page, measure));
+  const facts = await readFacts(page, measure);
+  const detection = detect(facts);
   if (detection.kind === 'none') return { outcome: 'noChallenge' };
   if (detection.kind === 'unsupported')
     return {
@@ -114,6 +117,7 @@ export const findChallenge = async (
     ...(detection.callback === undefined
       ? {}
       : { callback: detection.callback }),
+    ...(facts.userAgent === undefined ? {} : { userAgent: facts.userAgent }),
   };
 };
 
@@ -302,6 +306,9 @@ export const solveOnPage = (
         solveId,
         pageUrl: found.pageUrl,
         challenge: found.challenge,
+        ...(found.userAgent === undefined
+          ? {}
+          : { userAgent: found.userAgent }),
         traceparent: call.traceparent(),
       });
       call.set('captcha.outcome', result.outcome);

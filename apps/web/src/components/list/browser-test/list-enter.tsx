@@ -6,6 +6,7 @@ import {
 } from '@app/components/list';
 import { ListColumnHeader } from '@app/components/list/ListColumnHeader';
 import { MultiSelectCheckbox } from '@app/features/entity/components/MultiSelectCheckbox';
+import { EntitySelectionToolbarModal } from '@app/features/entity/EntitySelectionToolbarModal';
 import { registerHomeComposerEnter } from '@app/features/home/home-composer-enter';
 import {
   createKeyboardReturn,
@@ -52,6 +53,19 @@ const tutorialProps = {
   onOpen: () => setTutorial('playing'),
   onDismiss: () => setTutorial('dismissed'),
 };
+
+/** The app's selection toolbar over the checked rows, while any are checked. */
+function SelectionToolbar(props: { list: () => HTMLElement | undefined }) {
+  return (
+    <Show when={checked().length > 0}>
+      <EntitySelectionToolbarModal
+        selectedCount={checked().length}
+        onClose={() => setChecked([])}
+        list={props.list}
+      />
+    </Show>
+  );
+}
 
 /** A pane control that records its own click, as a tab or Filter would. */
 function PaneButton(props: { name: string }) {
@@ -167,6 +181,7 @@ function TasksPane(props: { scopeId: string }) {
           onLoad={() => setPressed('Retry')}
         />
       </div>
+      <SelectionToolbar list={grid} />
     </>
   );
 }
@@ -398,8 +413,15 @@ function SoupPane(props: { scopeId: string }) {
         row: () => ({ getIsGrouped: () => false, getIsLoadMore: () => false }),
         item: () => ({ type: 'document', id: ITEMS[0] }),
       },
+      selection: {
+        count: () => checked().length,
+        clear: () => setChecked([]),
+      },
     } as unknown as SoupHotkeys['soup'],
-    splitHandle: {} as SoupHotkeys['splitHandle'],
+    splitHandle: {
+      content: () => ({ id: 'companies' }),
+      isSpotLight: () => false,
+    } as unknown as SoupHotkeys['splitHandle'],
     virtualizerHandle: () => undefined,
     currentView: () => 'companies',
     fetchNextGroupPage: async () => {},
@@ -447,6 +469,7 @@ function SoupPane(props: { scopeId: string }) {
           </div>
         </div>
       </div>
+      <SelectionToolbar list={view} />
     </>
   );
 }
@@ -474,17 +497,35 @@ function Providers(props: ParentProps) {
   );
 }
 
-/** The pane named by `?list=`, over the app's hotkey engine. */
+/**
+ * The pane named by `?list=`, over the app's hotkey engine, in a split panel
+ * that holds the selection toolbar as the app's does. Escape clears the
+ * checked rows, as the lists' own Escape clears a selection.
+ */
 function Fixture() {
   useHotKeyRoot();
   const [attachPane, scopeId] = useHotkeyDOMScope('pane');
+  registerHotkey({
+    hotkey: 'escape',
+    scopeId,
+    description: 'Clear selection',
+    condition: () => checked().length > 0,
+    keyDownHandler: () => {
+      setChecked([]);
+      return true;
+    },
+  });
   const Pane = PANES[PARAMS.get('list') ?? ''];
   return (
     <div
       ref={(element) => attachGlobalDOMScope(element)}
       class="min-h-screen bg-page p-8 text-ink"
     >
-      <div ref={attachPane} class="flex flex-col gap-3 rounded-xl bg-panel p-4">
+      <div
+        ref={attachPane}
+        data-split-panel
+        class="relative flex flex-col gap-3 rounded-xl bg-panel p-4 pb-32"
+      >
         {Pane ? <Pane scopeId={scopeId} /> : null}
         <dl class="text-xs text-ink-muted">
           <dt>Opened</dt>

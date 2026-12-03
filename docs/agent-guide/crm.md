@@ -403,7 +403,9 @@ admin can remove a domain from a company whose email sync is off. The SDK
 /crm/companies/{id}/domains` and the `AddCompanyDomain` and
 `RemoveCompanyDomain` agent tools do the same.
 
-Company and contact headers group `Copy link` separately from the side-panel toggle.
+Company and contact headers put **Ask Macro**, then **Share** with `Copy link`, each
+in its own island, before the side-panel toggle; a member without CRM access
+never reaches a record, so never sees them.
 Desktop section tabs collapse to icons in narrow panes; each icon keeps a tooltip.
 With the keyboard on the record pane (as a record opens, with nothing focused,
 or after a click on its text), Tab, Shift+Tab and the number keys move along
@@ -423,15 +425,16 @@ The workspace's scrollable mobile view strip is unchanged. Copy-link islands are
 a 24px icon. Verify both record types, section changes, dismissal, copy feedback,
 and header fit at phone and tablet widths.
 
-To archive a person or company, choose **Archive** immediately beside **Copy link**
-in the top toolbar. Confirming archives the record for the team while retaining its
+To archive a person or company, open the details panel (the **Show details**
+sheet on phones) and choose **Archive company** or **Archive person** at the foot
+of **Record details**. Confirming archives the record for the team while retaining its
 history; Cancel changes nothing. While saving, duplicate actions and dismissal are
 blocked. A rejected save retains the prior state and an actionable retry. Only team
 admins/owners can archive or restore; other members see a disabled action.
 
 An archived record has a single **Archived** chip and a compact secondary **Restore**
 button beside its name on desktop, grouped beneath it on phones. Its toolbar keeps
-Copy link and Details. Hover or focus the chip for the explanation; tap on phones.
+Ask Macro, Share, Copy link and Details. Hover or focus the chip for the explanation; tap on phones.
 Escape dismisses it. Restore is a separate focus target. Verify 320px and 390px phone
 widths, aligned 24px visible controls and metadata, and separate 44px touch targets.
 Tap above and below the painted Archived, Restore and company controls to verify
@@ -475,10 +478,15 @@ from `apps/web`. It exercises cancellation, pending/error handling, restoration,
 permissions, and changing records with an open confirmation on desktop, phone,
 and tablet.
 
-Their information panel starts closed and opens as a floating bubble at every
-width, without shrinking the record content. Click outside the bubble or use
-the toggle to dismiss it; the open state is not restored on a later visit.
-It copies the record's direct URL and shows a confirmation toast; this is also
+Their information panel is the same floating bubble. On a pane at least 960px
+wide it opens beside the record on each visit and the overview pads so the
+bubble does not cover it; clicks on the record leave it open. When another
+split narrows the pane below 960px the bubble closes, and it opens again when
+the pane widens. Narrower panes keep it closed until the toggle, and then it
+covers the record until a click
+outside or the toggle dismisses it. Touch uses the bottom drawer. The open
+state is not restored on a later visit.
+It copies the record's direct URL and its icon turns into a check (no toast); this is also
 available in the embedded company and contact breadcrumb header.
 
 The Team, Emails, Files, Tasks, Projects, and Calls views share a compact
@@ -515,9 +523,20 @@ checkboxes, including on touch devices.
 A company is laid out like a project. On desktop, its split header or embedded
 breadcrumb header shows rounded view tabs for `Overview`, `Team`, `Emails`,
 `Files`, `Tasks`, and `Calls`, collapsing to icons when narrow.
-Touch headers use the section drawer described above. Overview shows the name, pills
-for each domain and `Last interacted`, the generated description, a
-**Pipelines** section and the Discussion. Pipelines stacks one full-width card
+Touch headers use the section drawer described above. Its top bar, on the
+record's page and in the Customers workspace, has **Ask Macro** and **Share**
+with Copy link, each its own island. Overview shows the name, then a row with
+the domain pills, **Email**, **Task** and, last, the solid **Add to pipeline**
+(icons alone on phones), then the generated description and `Last interacted`, each row 16px
+apart, then a
+**Pipelines** section, **Recent emails**, and the Discussion. Email addresses
+the people on the company's first Team page that have an email, in a new
+composer where the sending account can be changed. Ask Macro opens a new agent
+split with the company attached. People are added from the **Team** section.
+Recent emails
+shows up to five threads with the company, collapses, and its View all opens
+the Emails section.
+Pipelines stacks one full-width card
 per row of a pipeline you can open that references the record. A card's header
 strip names the pipeline (a lock marks a private one); below it, the row's fields
 are a list, one field per row with its label in a left column and its value
@@ -538,7 +557,8 @@ into view. Cells edit like the pipeline table's when you can edit that pipeline.
 `Open <pipeline>` button opens it. The `Pipelines` caret header collapses and expands the cards, like the Discussion
 header; both start expanded on each visit. The
 section is absent when the record is in no pipeline.
-When pipelines are enabled, **Add to pipeline** beside the title (a plus icon
+When pipelines are enabled, **Add to pipeline** at the end of the row under the
+title (a plus icon
 on phones) lists the team's pipelines of the record's type, by name; generic and
 trashed pipelines are never listed. A pipeline the record is in shows a check and
 `In <stage>`; one you can only view or comment on is greyed, with the reason in a
@@ -586,8 +606,18 @@ inaccessible), it replaces its rows with `Couldn't load this list.` and
 `Try again` reloads it; a failed later page keeps the rows and shows `Couldn't
 load more.`
 A contact has the same layout with `Overview`, `Emails`, `Files`, `Tasks`,
-`Projects`, and `Calls`: Overview pills show the email, the company (opens it) and `Last
-interacted`, followed by the contact's Pipelines cards. Its Files, Tasks, Projects,
+`Projects`, and `Calls`: the name sits beside a profile photo when one exists,
+otherwise initials; its top bar has **Ask Macro** and **Share** with Copy link. Email opens a new composer to that
+person, where the sending account can be changed; it is disabled without an
+address. Ask Macro opens a new agent split with this person attached. Task opens the task composer with
+the record (and a person's company) already in Companies and Contacts, as
+the Tasks section does; it is on companies too. Share, on both records, sends the record to a
+channel or a direct message with an optional note; its dialog's lower card says
+the record is shared with everyone on the team who can use CRM and that sending
+attaches it without changing who can open it. Overview's row under the name holds the email and
+company (opens it) pills, then **Email**, **Task** and **Add to pipeline**;
+`Last interacted` sits under it, followed by the contact's Pipelines cards and up to five recent emails
+(collapsible; View all opens Emails) above the Discussion. Its Files, Tasks, Projects,
 Calls, and References show items associated with the contact itself (its `Contacts`
 property, an @mention of it, or for a task a custom entity property that names
 it), not everything associated with its company;

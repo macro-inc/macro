@@ -24,13 +24,13 @@ use macro_user_id::user_id::MacroUserIdStr;
 use super::{
     events::GithubPullRequestUpdated,
     models::{
-        EnrichedGithubPullRequest, GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE,
+        CodeReviewReference, EnrichedGithubPullRequest, GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE,
         GithubPullRequestError, GithubPullRequestFacets, GithubPullRequestRow,
         GithubPullRequestSortDirection, GithubPullRequestStatus, GithubPullRequestWrite,
         StoredGithubPullRequest, UpsertGithubPullRequest, UpsertedGithubPullRequest,
     },
     ports::{
-        GithubPullRequestEventPublisher, GithubPullRequestFacetRepository,
+        CodeReviewStackProvider, GithubPullRequestEventPublisher, GithubPullRequestFacetRepository,
         GithubPullRequestFacetService, GithubPullRequestListing,
         GithubPullRequestListingRepository, GithubPullRequestRepository, GithubPullRequestService,
     },
@@ -41,6 +41,7 @@ pub struct GithubPullRequestServiceImpl<F, R> {
     foreign_entity_service: F,
     repo: R,
     events: Option<Arc<dyn GithubPullRequestEventPublisher>>,
+    stacks: Option<Arc<dyn CodeReviewStackProvider>>,
 }
 
 impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestServiceImpl<F, R> {
@@ -51,6 +52,7 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
             foreign_entity_service,
             repo,
             events: None,
+            stacks: None,
         }
     }
 
@@ -58,6 +60,67 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
     pub fn with_event_publisher(mut self, publisher: impl GithubPullRequestEventPublisher) -> Self {
         self.events = Some(Arc::new(publisher));
         self
+    }
+
+    /// Read optional external stack facts through a replaceable provider boundary.
+    pub fn with_stack_provider(mut self, provider: impl CodeReviewStackProvider) -> Self {
+        self.stacks = Some(Arc::new(provider));
+        self
+    }
+
+    #[tracing::instrument(name = "code_review_stack.read", skip_all, fields(items = tracing::field::Empty), err)]
+    async fn populate_stack(
+        &self,
+        stored: &mut StoredGithubPullRequest,
+        source: &SourceId,
+        viewer: &MacroUserIdStr<'static>,
+    ) -> Result<(), GithubPullRequestError> {
+        let (Some(provider), Ok(number)) = (&self.stacks, u64::try_from(stored.number)) else {
+            return Ok(());
+        };
+        let review = CodeReviewReference {
+            repository: format!("{}/{}", stored.owner, stored.repo),
+            number,
+        };
+        let mut stack = match provider.read_stack(viewer, &review).await {
+            Ok(Some(stack)) => stack,
+            Ok(None) => return Ok(()),
+            Err(error) => {
+                tracing::warn!(error = ?error, "optional code-review stack could not be read");
+                return Ok(());
+            }
+        };
+        // Never publish a partial provider stack or use a provider-supplied Macro record ID.
+        if stack.items.len() > 1000
+            || stack.position == 0
+            || stack
+                .items
+                .get(stack.position as usize - 1)
+                .is_none_or(|item| item.number != number)
+        {
+            tracing::warn!("invalid code-review stack position or size");
+            return Ok(());
+        }
+        let keys: Vec<String> = stack
+            .items
+            .iter()
+            .map(|item| format!("{}/{}/pull/{}", stored.owner, stored.repo, item.number))
+            .collect();
+        let ids = self
+            .repo
+            .stack_pr_ids(&keys, source, viewer)
+            .await
+            .map_err(repository_error)?;
+        for (item, key) in stack.items.iter_mut().zip(keys) {
+            item.macro_pr_id = if item.number == number {
+                Some(stored.id)
+            } else {
+                ids.get(&key).copied()
+            };
+        }
+        tracing::Span::current().record("items", stack.items.len() as i64);
+        stored.stack = Some(stack);
+        Ok(())
     }
 
     async fn publish_updated(&self, github_key: &str, foreign_entity_ids: Vec<Uuid>) {
@@ -316,6 +379,7 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<StoredGithubPullRequest, GithubPullRequestError> {
+        let viewer = receipt.get_authenticated_user().ok().cloned();
         let record = self
             .foreign_entity_service
             .get_foreign_entity(receipt)
@@ -329,7 +393,58 @@ impl<F: ForeignEntityService, R: GithubPullRequestRepository> GithubPullRequestS
             .await
             .map_err(repository_error)?;
 
-        StoredGithubPullRequest::from_record(&record, row)
+        let mut stored = StoredGithubPullRequest::from_record(&record, row)?;
+        let Some(viewer) = viewer else {
+            return Ok(stored);
+        };
+        let source = SourceId::new(record.stored_for_id, record.stored_for_auth_entity);
+        self.populate_stack(&mut stored, &source, &viewer).await?;
+        // Sharing a PR grants access to its content, not its source's people directory.
+        match source.auth_entity.as_str() {
+            "team" if Uuid::parse_str(&source.id).is_ok() => {}
+            "user" if source.id == viewer.as_ref() => {}
+            _ => return Ok(stored),
+        }
+        let ids: Vec<String> = stored
+            .author_github_user_id
+            .iter()
+            .cloned()
+            .chain(stored.requested_reviewer_github_user_ids.iter().cloned())
+            .chain(
+                stored
+                    .assignees
+                    .iter()
+                    .map(|user| user.github_user_id.clone()),
+            )
+            .chain(
+                stored
+                    .requested_reviewers
+                    .iter()
+                    .map(|user| user.github_user_id.clone()),
+            )
+            .chain(
+                stored
+                    .reviews
+                    .iter()
+                    .map(|review| review.reviewer_github_user_id.clone()),
+            )
+            .chain(
+                stored
+                    .comments
+                    .iter()
+                    .filter_map(|comment| comment.author_id.map(|id| id.to_string())),
+            )
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        if !ids.is_empty() {
+            stored.linked_macro_users = self
+                .repo
+                .linked_macro_users(&ids, &source, &viewer)
+                .await
+                .map_err(repository_error)?;
+        }
+        Ok(stored)
     }
 }
 

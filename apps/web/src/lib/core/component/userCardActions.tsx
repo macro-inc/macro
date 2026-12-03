@@ -39,7 +39,10 @@ export type UserCardAction = {
   id: UserCardActionId;
   label: string;
   icon: Component<ComponentProps<'svg'>>;
-  /** Writes to the clipboard: confirm in place instead of dismissing the card. */
+  /**
+   * Writes to the clipboard: the desktop card checks the row in place; the
+   * phone sheet closes with no toast.
+   */
   copies?: boolean;
   onSelect: (event: MouseEvent) => void | Promise<void>;
 };
@@ -91,8 +94,7 @@ export function useUserCardActions(
   const copyAction = (
     id: UserCardActionId,
     label: string,
-    value: string,
-    toastMessage: string
+    value: string
   ): UserCardAction => ({
     id,
     label,
@@ -106,7 +108,6 @@ export function useUserCardActions(
         toast.failure('Failed to copy to clipboard');
         throw error;
       }
-      toast.success(toastMessage);
     },
   });
 
@@ -135,14 +136,12 @@ export function useUserCardActions(
     const actions: UserCardAction[] = [];
 
     if (email) {
-      actions.push(
-        copyAction('copy-email', 'Copy email', email, 'Email copied')
-      );
+      actions.push(copyAction('copy-email', 'Copy email', email));
     }
 
     const name = copyableName(displayName, email);
     if (name) {
-      actions.push(copyAction('copy-name', 'Copy name', name, 'Name copied'));
+      actions.push(copyAction('copy-name', 'Copy name', name));
     }
 
     const contact = contactAction();

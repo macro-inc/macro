@@ -32,6 +32,8 @@ import type {
   GithubLinkStatusResponse,
   GithubPullRequestMergeabilityRequest,
   GithubPullRequestMergeabilityResponse,
+  GithubPullRequestMergeOptions,
+  GithubPullRequestNumber,
   GmailLinkStatusResponse,
   InitGithubLinkResponse,
   InitGmailLinkResponse,
@@ -40,7 +42,9 @@ import type {
   MergeGithubPullRequestResponse,
   PatchUserTutorialRequest,
   PutCursorDefaultModelRequest,
+  ReadGithubPullRequestMergeStatus,
   SendMobileWelcomeEmailResponse,
+  SetGithubPullRequestAutoMergeRequest,
   SetGithubPullRequestDraftRequest,
   SetGithubPullRequestDraftResponse,
   SetGithubPullRequestStateRequest,
@@ -616,6 +620,41 @@ export const authServiceClient = {
         }
       )
     ).map((result) => result);
+  },
+
+  async getGithubPullRequestMergeStatus(
+    args: ReadGithubPullRequestMergeStatus
+  ) {
+    return fetchWithAuth<MergeGithubPullRequestResponse, GithubMergeErrorCode>(
+      `${authHost}/github_pull_requests/merge_status`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args),
+        errorResponseHandler: githubMergeErrorResponseHandler,
+      }
+    );
+  },
+  async getGithubPullRequestMergeOptions(args: GithubPullRequestNumber) {
+    return fetchWithAuth<GithubPullRequestMergeOptions, GithubMergeErrorCode>(
+      `${authHost}/github_pull_requests/merge_options`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args),
+        errorResponseHandler: githubUpdateErrorResponseHandler,
+      }
+    );
+  },
+  async setGithubPullRequestAutoMerge(
+    args: SetGithubPullRequestAutoMergeRequest
+  ) {
+    return fetchWithAuth<GithubPullRequestMergeOptions, GithubMergeErrorCode>(
+      `${authHost}/github_pull_requests/auto_merge`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args),
+        errorResponseHandler: githubUpdateErrorResponseHandler,
+      }
+    );
   },
   async setGithubPullRequestDraft(args: SetGithubPullRequestDraftRequest) {
     return (

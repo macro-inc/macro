@@ -120,8 +120,8 @@ export function createRecordingConsent() {
 
     /**
      * The call's owner stopped its recording: nothing is recorded any more,
-     * so nobody is asked to agree. A notice still open closes; the
-     * participant turns on what they want themselves.
+     * so nobody is asked to agree until it resumes. A notice still open
+     * closes; the participant turns on what they want themselves.
      */
     stopped(callId: string) {
       setState((current) => ({
@@ -134,6 +134,33 @@ export function createRecordingConsent() {
           current.noticeCallId === callId ? null : current.noticeCallId,
         pending: current.pending?.callId === callId ? null : current.pending,
       }));
+    },
+
+    /**
+     * The call's owner resumed its recording. Someone who never agreed in
+     * this call (`consentRequired`, which the owner never gets) is asked
+     * again before anything of theirs is published: this answers true when
+     * the caller must take down what they publish now, and `media` is what
+     * agreeing turns back on. Agreeing earlier in the call still counts.
+     */
+    resumed(
+      callId: string,
+      consentRequired: boolean,
+      media: ConsentedMedia
+    ): boolean {
+      const recording: CallRecording = {
+        callId,
+        recorded: true,
+        consentRequired,
+      };
+      setState('recordings', (recordings) => [
+        ...recordings.filter((known) => known.callId !== callId),
+        recording,
+      ]);
+      if (!consentRequired || state.consentedCallIds.includes(callId))
+        return false;
+      setState({ pending: { callId, media }, noticeCallId: callId });
+      return true;
     },
 
     /** Records consent for the call and returns the media to publish now. */

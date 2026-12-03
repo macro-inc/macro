@@ -836,9 +836,18 @@ export type EnrichedGithubPullRequest = {
      */
     checks?: Array<GithubPullRequestCheckRun> | null;
     /**
+     * When GitHub closed the pull request, including merges.
+     */
+    closedAt?: string | null;
+    closedBy?: null | GithubPullRequestUser;
+    /**
      * Comments collected from the pull request, when enrichment includes them.
      */
     comments?: Array<GithubPullRequestComment> | null;
+    /**
+     * The base repository's default branch, when known.
+     */
+    defaultBranch?: string | null;
     /**
      * The number of deleted lines reported by GitHub, when enrichment succeeds.
      */
@@ -852,6 +861,14 @@ export type EnrichedGithubPullRequest = {
      */
     displayName: string;
     /**
+     * Whether the pull request is a draft, when known.
+     */
+    draft?: boolean | null;
+    /**
+     * When GitHub opened the pull request, when known.
+     */
+    githubCreatedAt?: string | null;
+    /**
      * The stored GitHub association key, in `owner/repo/pull/number` format.
      */
     githubKey: string;
@@ -859,6 +876,11 @@ export type EnrichedGithubPullRequest = {
      * The pull request's labels, when known.
      */
     labels?: Array<GithubPullRequestLabel> | null;
+    /**
+     * When GitHub merged the pull request.
+     */
+    mergedAt?: string | null;
+    mergedBy?: null | GithubPullRequestUser;
     /**
      * The GitHub pull request title, when enrichment succeeds.
      */
@@ -881,6 +903,14 @@ export type EnrichedGithubPullRequest = {
      * The GitHub repository name.
      */
     repo: string;
+    /**
+     * Stable numeric GitHub user ids (as strings) of the users asked to review, when known.
+     */
+    requestedReviewerGithubUserIds?: Array<string> | null;
+    /**
+     * The users asked to review, when known.
+     */
+    requestedReviewers?: Array<GithubPullRequestUser> | null;
     /**
      * Each reviewer's latest submitted review, when known. Stored metadata merges this per
      * reviewer, so a write that knows one review keeps the others.
@@ -1000,6 +1030,69 @@ export type GetUserInfo = {
     user_id: string;
 };
 
+/**
+ * GitHub's asynchronous merge result. Pending and enqueued never mean merged.
+ */
+export type GithubAsyncMergeResult = {
+    /**
+     * The head bound to the accepted operation.
+     */
+    expectedHeadSha: string;
+    /**
+     * GitHub's actual action, including `default` for existing requests.
+     */
+    mergeAction: string;
+    /**
+     * GitHub's actual method, including `default` for queue requests.
+     */
+    mergeMethod: string;
+    /**
+     * GitHub's description.
+     */
+    message: string;
+    status: 'pending';
+    /**
+     * The opaque operation handle, retained by GitHub for 24 hours after its last update.
+     */
+    uuid: string;
+} | {
+    /**
+     * GitHub's description.
+     */
+    message: string;
+    /**
+     * The resulting commit.
+     */
+    sha: string;
+    status: 'merged';
+} | {
+    /**
+     * GitHub's description.
+     */
+    message: string;
+    status: 'enqueued';
+} | {
+    /**
+     * GitHub's reason.
+     */
+    message: string;
+    status: 'failed';
+};
+
+/**
+ * Active native auto-merge request.
+ */
+export type GithubAutoMerge = {
+    /**
+     * GitHub login of the enabler, when present.
+     */
+    enabledByLogin?: string | null;
+    /**
+     * Selected merge method.
+     */
+    mergeMethod: GithubMergeMethod;
+};
+
 export type GithubLinkStatusResponse = {
     /**
      * Stable ID of the authenticated user's linked GitHub account.
@@ -1019,6 +1112,32 @@ export type GithubLinkStatusResponse = {
  * How GitHub combines a pull request's commits into its base branch.
  */
 export type GithubMergeMethod = 'merge' | 'squash' | 'rebase';
+
+/**
+ * Base branch queue and its PR membership.
+ */
+export type GithubMergeQueue = {
+    entry?: null | GithubMergeQueueEntry;
+    mergeMethod?: null | GithubMergeMethod;
+    /**
+     * The base branch requires the queue.
+     */
+    required: boolean;
+};
+
+/**
+ * A PR's current queue entry.
+ */
+export type GithubMergeQueueEntry = {
+    /**
+     * GitHub login of the enqueuer, when present.
+     */
+    enqueuedByLogin?: string | null;
+    /**
+     * Opaque GitHub entry ID.
+     */
+    id: string;
+};
 
 /**
  * A check run associated with a GitHub pull request.
@@ -1107,6 +1226,7 @@ export type GithubPullRequestComment = {
      * Only ever present on `review_comment` sources.
      */
     pullRequestReviewId?: number | null;
+    reviewState?: null | GithubPullRequestReviewState;
     /**
      * The GitHub source for the comment, such as `issue_comment` or `review_comment`.
      */
@@ -1133,6 +1253,39 @@ export type GithubPullRequestLabel = {
      * The label name, unique within its repository regardless of case.
      */
     name: string;
+};
+
+/**
+ * A viewer-authenticated snapshot of repository merge methods and PR state.
+ */
+export type GithubPullRequestMergeOptions = {
+    /**
+     * Methods currently permitted by the repository.
+     */
+    allowedMergeMethods: Array<GithubMergeMethod>;
+    autoMerge?: null | GithubAutoMerge;
+    /**
+     * Repository permits native auto-merge.
+     */
+    autoMergeAllowed: boolean;
+    defaultMergeMethod?: null | GithubMergeMethod;
+    /**
+     * Queue configuration and current entry.
+     */
+    mergeQueue: GithubMergeQueue;
+    mergeRequest?: null | GithubAsyncMergeResult;
+    /**
+     * GitHub reports native stack membership, so writes require explicit stack scope.
+     */
+    nativeStack?: boolean;
+    /**
+     * GitHub permits this viewer to disable auto-merge.
+     */
+    viewerCanDisableAutoMerge: boolean;
+    /**
+     * GitHub permits this viewer to enable auto-merge.
+     */
+    viewerCanEnableAutoMerge: boolean;
 };
 
 /**
@@ -1519,6 +1672,10 @@ export type MacroApiTokenResponse = {
  * A request to merge one pull request on the user's behalf.
  */
 export type MergeGithubPullRequestRequest = {
+    /**
+     * Explicit consent to merge this PR and all eligible open downstack PRs.
+     */
+    includeStack?: boolean;
     mergeMethod?: null | GithubMergeMethod;
     /**
      * The GitHub pull request number.
@@ -1535,18 +1692,10 @@ export type MergeGithubPullRequestRequest = {
 };
 
 /**
- * Response body for a merged pull request.
+ * A merge's actual state, including accepted work and queue admission.
  */
-export type MergeGithubPullRequestResponse = {
-    /**
-     * GitHub's own summary of the merge.
-     */
-    message: string;
+export type MergeGithubPullRequestResponse = GithubAsyncMergeResult & {
     pullRequest?: null | EnrichedGithubPullRequest;
-    /**
-     * The merge commit's SHA.
-     */
-    sha: string;
 };
 
 export type PasswordRequest = {
@@ -1967,6 +2116,28 @@ export type PutUserNameQueryParams = {
 };
 
 /**
+ * Reads one native asynchronous request using the same linked viewer identity.
+ */
+export type ReadGithubPullRequestMergeStatus = {
+    /**
+     * Pull request number.
+     */
+    number: number;
+    /**
+     * Repository owner.
+     */
+    owner: string;
+    /**
+     * Repository name.
+     */
+    repo: string;
+    /**
+     * The accepted operation handle.
+     */
+    uuid: string;
+};
+
+/**
  * Request body to redeem a link.
  */
 export type RedeemGtmInviteLinkRequest = {
@@ -2060,6 +2231,33 @@ export type SendMobileWelcomeEmailResponse = {
      * Whether the lead was enrolled (false if they were already enrolled previously)
      */
     sent: boolean;
+};
+
+/**
+ * Enables or disables GitHub's native automatic merge or merge queue.
+ */
+export type SetGithubPullRequestAutoMergeRequest = {
+    /**
+     * Whether to enable merging when ready.
+     */
+    enabled: boolean;
+    /**
+     * Explicit consent to include eligible downstack PRs, or cancel their covering request.
+     */
+    includeStack?: boolean;
+    mergeMethod?: null | GithubMergeMethod;
+    /**
+     * Pull request number.
+     */
+    number: number;
+    /**
+     * Repository owner.
+     */
+    owner: string;
+    /**
+     * Repository name.
+     */
+    repo: string;
 };
 
 /**
@@ -3687,6 +3885,33 @@ export type VerifyEmailLinkResponses = {
 
 export type VerifyEmailLinkResponse = VerifyEmailLinkResponses[keyof VerifyEmailLinkResponses];
 
+export type SetGithubPullRequestAutoMergeData = {
+    body: SetGithubPullRequestAutoMergeRequest;
+    path?: never;
+    query?: never;
+    url: '/github_pull_requests/auto_merge';
+};
+
+export type SetGithubPullRequestAutoMergeErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    422: ErrorResponse;
+    428: ErrorResponse;
+    500: ErrorResponse;
+    502: UpstreamErrorResponse;
+    503: UpstreamErrorResponse;
+};
+
+export type SetGithubPullRequestAutoMergeError = SetGithubPullRequestAutoMergeErrors[keyof SetGithubPullRequestAutoMergeErrors];
+
+export type SetGithubPullRequestAutoMergeResponses = {
+    200: GithubPullRequestMergeOptions;
+};
+
+export type SetGithubPullRequestAutoMergeResponse = SetGithubPullRequestAutoMergeResponses[keyof SetGithubPullRequestAutoMergeResponses];
+
 export type SetGithubPullRequestDraftData = {
     body: SetGithubPullRequestDraftRequest;
     path?: never;
@@ -3781,6 +4006,60 @@ export type MergeGithubPullRequestResponses = {
 };
 
 export type MergeGithubPullRequestResponse2 = MergeGithubPullRequestResponses[keyof MergeGithubPullRequestResponses];
+
+export type GetGithubPullRequestMergeOptionsData = {
+    body: GithubPullRequestNumber;
+    path?: never;
+    query?: never;
+    url: '/github_pull_requests/merge_options';
+};
+
+export type GetGithubPullRequestMergeOptionsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    422: ErrorResponse;
+    428: ErrorResponse;
+    500: ErrorResponse;
+    502: UpstreamErrorResponse;
+    503: UpstreamErrorResponse;
+};
+
+export type GetGithubPullRequestMergeOptionsError = GetGithubPullRequestMergeOptionsErrors[keyof GetGithubPullRequestMergeOptionsErrors];
+
+export type GetGithubPullRequestMergeOptionsResponses = {
+    200: GithubPullRequestMergeOptions;
+};
+
+export type GetGithubPullRequestMergeOptionsResponse = GetGithubPullRequestMergeOptionsResponses[keyof GetGithubPullRequestMergeOptionsResponses];
+
+export type GetGithubPullRequestMergeStatusData = {
+    body: ReadGithubPullRequestMergeStatus;
+    path?: never;
+    query?: never;
+    url: '/github_pull_requests/merge_status';
+};
+
+export type GetGithubPullRequestMergeStatusErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    /**
+     * Request expired or is not visible; this does not prove a failed merge
+     */
+    404: ErrorResponse;
+    428: ErrorResponse;
+    500: ErrorResponse;
+    502: UpstreamErrorResponse;
+    503: UpstreamErrorResponse;
+};
+
+export type GetGithubPullRequestMergeStatusError = GetGithubPullRequestMergeStatusErrors[keyof GetGithubPullRequestMergeStatusErrors];
+
+export type GetGithubPullRequestMergeStatusResponses = {
+    200: MergeGithubPullRequestResponse;
+};
+
+export type GetGithubPullRequestMergeStatusResponse = GetGithubPullRequestMergeStatusResponses[keyof GetGithubPullRequestMergeStatusResponses];
 
 export type GetGithubPullRequestMergeabilityData = {
     body: GithubPullRequestMergeabilityRequest;
