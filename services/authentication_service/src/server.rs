@@ -805,6 +805,7 @@ async fn run_server() -> anyhow::Result<()> {
         crate::outbound::agent_addresses::AgentAddresses {
             environment: config.environment,
         },
+        crate::outbound::agent_picture_events::BrokerAgentPictureEvents(macro_event_broker.clone()),
     ));
     let team_agent_oversight = Arc::new(team_agents::domain::oversight::AgentOversight::new(
         team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
