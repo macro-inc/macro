@@ -91,7 +91,7 @@ export function CalendarTasksList() {
               )}
             </Key>
           </div>
-          <Show when={hiddenCount() > 0 || (expanded() && source.hasMore())}>
+          <Show when={hiddenCount() > 0 || source.hasMore()}>
             <div class="flex items-center gap-1">
               <Show when={hiddenCount() > 0}>
                 <Button
@@ -104,14 +104,17 @@ export function CalendarTasksList() {
                   {toggleLabel()}
                 </Button>
               </Show>
-              <Show when={expanded() && source.hasMore()}>
+              <Show
+                when={(expanded() || hiddenCount() <= 0) && source.hasMore()}
+              >
                 <Button
                   variant="ghost"
                   size="xs"
                   disabled={source.loadingMore()}
-                  onClick={() =>
-                    fireAndForget(source.loadMore(), 'calendar.tasks')
-                  }
+                  onClick={() => {
+                    setExpanded(true);
+                    fireAndForget(source.loadMore(), 'calendar.tasks');
+                  }}
                 >
                   {t('common.showMore')}
                 </Button>
