@@ -14,6 +14,7 @@ use crate::loaders::EmailContentMessage;
 use crate::objects::GraphqlSoupEmailMessage;
 use graphql_common::{parse_id, require_authenticated_user};
 use macro_user_id::user_id::MacroUserIdStr;
+use tracing::Instrument;
 use uuid::Uuid;
 
 mod folders;
@@ -633,6 +634,20 @@ pub fn draft_mutation_error(error: &EmailErr) -> async_graphql::Error {
 
 /// A failed response may follow a committed write. Preserve its error code so
 /// callers can offer an explicit retry using the original idempotent handle.
+/// Run a write on its own task and wait for it. A request dropped while the
+/// write runs (a closed tab, a lost connection) then cannot stop it between
+/// committing the change and handing it to the provider.
+async fn run_on_own_task<T: Send + 'static>(
+    work: impl Future<Output = T> + Send + 'static,
+) -> async_graphql::Result<T> {
+    tokio::spawn(agent_correlation::context::capture(work.in_current_span()))
+        .await
+        .map_err(|error| {
+            tracing::error!(error = ?error, "email write task did not finish");
+            internal_email_error(async_graphql::Error::new("email thread mutation failed"))
+        })
+}
+
 fn internal_email_error(error: async_graphql::Error) -> async_graphql::Error {
     error.extend_with(|_, extensions| {
         extensions.set("code", "INTERNAL");

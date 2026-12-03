@@ -10122,6 +10122,7 @@ dependencies = [
 name = "graphql_email"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "async-graphql",
  "chrono",
  "email",

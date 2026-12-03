@@ -64,6 +64,11 @@ types, the `EmailThread` edge resolvers, and draft mutations.
   answers (subscription data outlives a payload) and its span records the
   opaque `viewer_id`, never the email-bearing user id.
 
+- A dropped request (closed tab, lost connection) drops its resolver
+  partway. A write that commits locally and then hands off to the provider
+  runs through `run_on_own_task` in `src/mutation.rs`, so it can't stop
+  between the two; `setEmailThreadFolderStates` does.
+
 ## Related
 
 - Rules: `.agents/rules/rust/architecture.md`

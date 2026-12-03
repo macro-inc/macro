@@ -73,11 +73,20 @@ struct CapturingEmailMutationService {
     thread_load_fails: bool,
     thread_load_missing: bool,
     reject_folder_thread: Option<Uuid>,
+    folder_write_gate: Option<Arc<WriteGate>>,
     attachments: Vec<MessageAttachment>,
     attachments_draft: Vec<AttachmentDraft>,
     attachments_forwarded: Vec<AttachmentForwarded>,
     reject_unread: bool,
     reject_archive: bool,
+}
+
+/// Holds a thread-state write open until the test releases it.
+#[derive(Default)]
+struct WriteGate {
+    started: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    release: tokio::sync::Notify,
+    finished: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
 }
 
 const TEST_THREAD_ID: Uuid = Uuid::from_u128(0x7ead);
@@ -96,6 +105,22 @@ impl EmailMutationService for CapturingEmailMutationService {
         thread_id: Uuid,
         action: email::domain::models::mailbox_action::MailboxAction,
     ) -> Result<(), EmailErr> {
+        if let Some(gate) = &self.folder_write_gate {
+            let finished = gate.finished.lock().unwrap().take();
+            if let Some(started) = gate.started.lock().unwrap().take() {
+                let _ = started.send(());
+            }
+            gate.release.notified().await;
+            self.calls.lock().unwrap().push(CapturedMutation::State {
+                user_id: user_id.to_string(),
+                thread_id,
+                action,
+            });
+            if let Some(finished) = finished {
+                let _ = finished.send(());
+            }
+            return Ok(());
+        }
         self.calls.lock().unwrap().push(CapturedMutation::State {
             user_id: user_id.to_string(),
             thread_id,
@@ -431,6 +456,55 @@ async fn folder_write_acknowledges_a_commit_when_the_mail_row_cannot_load() {
                   "error": "not authorized to update email thread", "effect": null },
             ]
         })
+    );
+}
+
+/// A closed tab drops the request: the Trash it started must still reach the
+/// inbox instead of stopping partway.
+#[tokio::test]
+async fn folder_write_finishes_after_its_request_is_dropped() {
+    let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+    let (finished_tx, finished_rx) = tokio::sync::oneshot::channel();
+    let gate = Arc::new(WriteGate {
+        started: Mutex::new(Some(started_tx)),
+        finished: Mutex::new(Some(finished_tx)),
+        ..Default::default()
+    });
+    let service = Arc::new(CapturingEmailMutationService {
+        folder_write_gate: Some(Arc::clone(&gate)),
+        ..Default::default()
+    });
+    let schema = schema(service.clone());
+    let request = tokio::spawn(async move {
+        schema
+            .execute(format!(
+                r#"mutation {{
+                    setEmailThreadFolderStates(input: {{
+                        threadIds: ["{TEST_THREAD_ID}"], field: TRASHED, value: true
+                    }}) {{ threadId error }}
+                }}"#
+            ))
+            .await
+    });
+
+    started_rx.await.expect("the write should start");
+    request.abort();
+    assert!(
+        request
+            .await
+            .expect_err("the request should be cancelled")
+            .is_cancelled()
+    );
+    gate.release.notify_one();
+
+    assert_eq!(finished_rx.await, Ok(()));
+    assert_eq!(
+        *service.calls.lock().unwrap(),
+        [CapturedMutation::State {
+            user_id: "macro|viewer@example.com".to_string(),
+            thread_id: TEST_THREAD_ID,
+            action: email::domain::models::mailbox_action::MailboxAction::Trashed(true),
+        }]
     );
 }
 
