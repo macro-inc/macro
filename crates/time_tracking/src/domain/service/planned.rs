@@ -189,7 +189,8 @@ where
         Ok(receipts.into_keys().collect())
     }
 
-    /// The entry a session became, when the caller already logged it.
+    /// The entry a session became, when the caller already logged it and can
+    /// still see its task.
     async fn logged_session(
         &self,
         user_id: &MacroUserIdStr<'static>,
@@ -202,6 +203,20 @@ where
             .map_err(repository)?
             .filter(|entry| entry.user_id == *user_id)
             .ok_or(TimeTrackingError::NotFound(MISSING_SESSION))?;
+        let access = self
+            .access
+            .generate_entity_access_receipt::<ViewAccessLevel>(
+                user_id,
+                None,
+                &logged.task_id,
+                EntityType::Document,
+            )
+            .await;
+        granted(
+            access,
+            TimeTrackingError::NotFound(MISSING_SESSION),
+            TimeTrackingError::NotFound(MISSING_SESSION),
+        )?;
         tracing::Span::current().record("outcome", "replayed");
         self.total_with(logged).await
     }
@@ -277,6 +292,12 @@ where
             InsertSessionOutcome::TaskUnavailable => {
                 current.record("outcome", "task_unavailable");
                 Err(TimeTrackingError::NotFound("task"))
+            }
+            InsertSessionOutcome::Logged => {
+                current.record("outcome", "logged");
+                Err(TimeTrackingError::Conflict(
+                    "that session was logged; plan a new one",
+                ))
             }
         }
     }

@@ -496,6 +496,9 @@ impl PlannedSessionRepository for FakeRepo {
         if let Some(existing) = state.sessions.get(&row.id) {
             return Ok(InsertSessionOutcome::Existing(existing.clone()));
         }
+        if state.entries.contains_key(&row.id) {
+            return Ok(InsertSessionOutcome::Logged);
+        }
         let session = session_from(row);
         state.sessions.insert(session.id, session.clone());
         Ok(InsertSessionOutcome::Inserted(session))

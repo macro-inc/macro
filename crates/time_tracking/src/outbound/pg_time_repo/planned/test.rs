@@ -691,3 +691,21 @@ async fn a_release_waits_for_a_stop_replacing_one_of_its_sessions(
     assert_eq!(repo.session(later.id).await?, None);
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("time_tracking"))
+)]
+async fn a_logged_sessions_id_is_not_planned_again(pool: PgPool) -> anyhow::Result<()> {
+    let repo = PgTimeTrackingRepository::new(pool);
+    let session = planned(&repo, 1, AUTHOR, TASK, at(20, 9, 0), at(20, 10, 0)).await;
+    repo.log_session(&session, &entry_row(&session)).await?;
+
+    assert_eq!(
+        repo.insert_session(&row(1, AUTHOR, TASK, at(20, 9, 0), at(20, 10, 0)))
+            .await?,
+        InsertSessionOutcome::Logged
+    );
+    assert_eq!(repo.session(session.id).await?, None);
+    Ok(())
+}

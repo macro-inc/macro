@@ -323,6 +323,17 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
             })?;
             return Ok(InsertSessionOutcome::Existing(stored));
         };
+        // Checked after the insert, which waits for a log deleting a session
+        // under this id to commit, so that log's entry is seen here.
+        let logged = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM time_entry WHERE id = $1) AS "logged!""#,
+            row.id,
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if logged {
+            return Ok(InsertSessionOutcome::Logged);
+        }
         tx.commit().await?;
         Ok(InsertSessionOutcome::Inserted(inserted.try_into()?))
     }
