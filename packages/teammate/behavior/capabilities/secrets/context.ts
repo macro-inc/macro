@@ -6,6 +6,7 @@ import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import { waitForDisplay } from '../../context/desktop-ready.ts';
 import type { Base } from '../../context/index.ts';
+import { workLogPorts } from '../work-log/context.ts';
 import { attributionProblem, mintWakeId } from './attribution.ts';
 import { xClipboard } from './clipboard.ts';
 import { wakeVariable } from './config.ts';
@@ -67,10 +68,18 @@ export const agentVault = (
 };
 
 export const secretsContext = (
-  { macro, shell, clock }: Pick<Base, 'macro' | 'shell' | 'clock'>,
+  {
+    macro,
+    shell,
+    clock,
+    relay,
+    trace,
+    log,
+  }: Pick<Base, 'macro' | 'shell' | 'clock' | 'relay' | 'trace' | 'log'>,
   schedules: Pick<Schedules, 'set' | 'list' | 'remove'>
 ) => {
   const secrets: SecretsPorts = {
+    workLog: workLogPorts({ relay, trace, log }),
     vault: agentVault(
       { macro, clock },
       wakeIds(process.env[wakeVariable], clock)

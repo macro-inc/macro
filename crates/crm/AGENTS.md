@@ -30,10 +30,89 @@ tools/HTTP/GraphQL surfaces over them.
   receipts: companies by domain (personal providers never key one), contacts
   with every free address, and company pipelines whose entries carry `Deal`,
   `Close date` and `Source link` beside the standard Stage, Outcome, Owner
-  and Revenue. Every stage is checked against the select-option rules before
-  the pipeline is created, since its stages are set only after it exists. An
-  existing deal entry is found from its company's entries
+  and Revenue. An existing deal entry is found from its company's entries
   (`record_entries`, indexed by record), never by scanning the pipeline.
+- Import requests (`src/domain/import_requests.rs`, table
+  `crm_import_requests`, SQL in `src/outbound/import_requests.rs`): every
+  import create names a request `{team, id}`, whose team is the one the
+  import captured when its write started. In order: the caller's current
+  team must be that team (else `CrmError::ImportTeamChanged`, nothing read
+  or written) and have CRM access. A company, contact or pipeline write checks the
+  member again inside its transaction, after its lock waits and just before
+  the stamp, with a share lock on the member's `team_user` row held through
+  the commit, so a removal or CRM-access change waits for the write (a
+  shared member lock may follow a domain lock; never an exclusive one). A
+  pipeline's create reports a refusal as `PipelineCreated::Refused`. A
+  viewer in no team any more is a team change.
+  Lock order and timeouts, per write:
+  - Company and contact creates: an optional domain advisory lock, the team
+    row `FOR KEY SHARE` (`team_exists`), the record-id advisory lock and the
+    CRM writes, then the member share lock and the stamp. The five-second
+    `lock_timeout` starts at the member lock.
+  - Pipeline provisioning: the global team-share guard (which team deletion
+    also takes, so it needs no team-row lock for that order), a team-row
+    check, the storage and CRM inserts, then the member and the stamp; the
+    timeout starts at the member lock.
+  - Deal write (`lock_import_write`): the timeout for the whole
+    transaction, the team row `FOR KEY SHARE`, the pipeline row, the
+    receipt, the storage batch, then the member and the stamp.
+  - Contact completion (`complete_request`): the timeout for the whole
+    transaction, the team row, the receipt, then the member. Its further
+    addresses are separate transactions before it.
+  Team deletion locks the team row before it cascades into members,
+  pipelines and receipts, so it waits for an import that holds the row,
+  never a lock cycle. Every outcome of that race is typed: an import that
+  loses to the deletion (its team row, reservation foreign key or receipt
+  gone, or a further address's team) is `ImportTeamChanged`; one that
+  commits first stands. An imported deal reports its reserved row without
+  reading the pipeline back; an imported pipeline is read back, and a miss
+  there is `ImportTeamChanged` once its team is gone, else `NotFound` (or
+  `Unavailable` for the workflow's view, by the receipt). Contact
+  completion reads its receipt, and a contact update the contact, only
+  after the team row. A lock timeout or deadlock (55P03,
+  40P01) on the import statements wrapped for it (the member locks, the
+  company, contact and pipeline stamps, the deal's team, pipeline and
+  receipt locks, and completion's locks and update) is `Contended`; other
+  import statements, the deal's stamp among them, fail as storage errors.
+  A made receipt is resolved as a
+  replay before this call's input is validated; otherwise the request is
+  reserved with a fresh UUIDv7 record id and the record's own transaction
+  stamps it made, only if still unmade for that id. A company or contact
+  write rereads the receipt under the record's id lock before any check it
+  could refuse on, and any refused create (except a classified membership
+  refusal, which stands) rereads it again: a writer whose
+  record another write made meanwhile resolves the replay (never a refusal
+  or another record holding the domain). A deal entry is authorized on its
+  pipeline and its record before it is reserved. A contact is
+  completed separately (checked: made, unfinished, its reserved id).
+  Receipts never expire; they go with the team. Per kind, a replay returns:
+  - company or contact (`CrmService::import_company` / `import_contact`,
+    `CrmRecordImports::create_*` / `requested`): the record, or its merge
+    survivor (`crm_*_aliases`), wherever it is filed now; `Unavailable` once
+    deleted or no longer visible to the viewer (hidden, or under a hidden
+    company). An unfinished contact is finished by its receipt's id with
+    this call's further addresses, without resolving its company again.
+  - pipeline (`PipelineWorkflowService::import_pipeline` /
+    `imported_pipeline`): made with its stages and import fields in the one
+    provisioning transaction (the blueprint's `import` mark); a replay
+    returns it untouched, whatever was edited since and whatever the
+    source's stages are now; `Unavailable` once trashed, deleted or not
+    visible.
+  - deal entry (`import_entry` / `imported_entry`): authorized on the
+    pipeline and the record it tracks (a retired id resolved to its merge
+    survivor) before reserving; under the pipeline guard the receipt is
+    locked before the create-only defaults and stage rules, and a refusal
+    before the guard rereads the receipt, so a stale writer replays; the row (with its reserved id) and the stamp
+    commit in one transaction (`PipelineService::apply_import_entry`, the
+    pipeline write lock's transaction through
+    `DatabaseStorageTransactions::apply_storage_ops_in`, the receipt row
+    locked). `Unavailable` once the row is deleted or its pipeline trashed.
+  Import spans (`crm.import.*`) record `request_id` and `outcome` (or
+  `error.kind`); a failure emits an error event with only its kind
+  (`import_error_kind`), never the message, which can quote a record's
+  name, address or stage, so these spans omit `err` (CS-22).
+  The interactive `create_*_with_request_id` creates keep their own id space
+  (`manual_create_id`) and are unchanged, as is `PipelineWorkflowService::create`.
 - `src/inbound/axum_router.rs` (+ `axum_router/*.rs`): HTTP handlers.
 - `../graphql_crm/src/mutations.rs`: the web's GraphQL company and contact
   creates, company rename, domain edits, and merge commits use these domain
@@ -175,6 +254,21 @@ tools/HTTP/GraphQL surfaces over them.
   one step for every record type (`move_owned_rows`); each type brings its
   own records' locks, state and fold (`companies_repo/merge.rs`,
   `companies_repo/contact_merge.rs`).
+- People under different companies of a company merge who share an address
+  (`plan::same_address_groups`: people linked by shared addresses) are merged
+  in the same commit when it names one people merge per group (`people`;
+  `keepPeople` on the preview chooses whom each keeps). The preview keeps
+  `blocked: same_address_people` beside `people_merges` for older clients, and
+  a commit naming no people is refused as before. `lock_company_merge` locks
+  the domains of every grouped person's addresses with the companies' before
+  any row. Each group is its own people merge (`fold_people`) with its own
+  `crm_merges` row, keyed by a v5 of the commit's request key. Its contacts
+  stay locked from the review; its owned rows and the sharing rules are read
+  again before its fold (and the company's before the company fold), since
+  an earlier group's merge can rewrite a cell naming people of both or a
+  teammate's rules. The teammate gets one notice per commit, about companies
+  when a company rule of theirs changed. At most `MAX_PEOPLE_MERGES` groups;
+  an archived person or more than 11 people blocks a group.
 - A contact merge locks every address's domain, keeps the survivor's name,
   company and primary address (one without a primary takes its oldest after
   the merged contacts are deleted), adds the others' addresses after its own
@@ -358,7 +452,11 @@ tools/HTTP/GraphQL surfaces over them.
   take the exclusive privacy lock before domain/entity locks. Keep locks through
   commit; never wait on a domain or privacy lock after acquiring CRM entity
   rows. Only shared team, mailbox and member row locks may precede a domain lock,
-  and no domain-lock holder may lock those rows exclusively.
+  and no domain-lock holder may lock those rows exclusively. The one shared
+  member lock taken after a domain lock is an import create's `team_user`
+  `FOR SHARE` (with a five-second `lock_timeout`, returning `Contended`): it
+  is the last lock of the transaction, followed only by the receipt stamp,
+  so nothing may be acquired after it.
   A population scans the address history once, inside that transaction:
   `may_contribute_contact` is admission only, `populate_changes_nothing`
   skips a company-domain job before any scan, and a personal-provider address

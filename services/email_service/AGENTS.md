@@ -36,9 +36,19 @@ the gateway `/email` prefix.
   queue send behind the email domain backfill-job service.
 - `src/composition/agent_mailboxes.rs`: agent teammates' own mailboxes
   (`crates/agent_mailbox`) at `/email/agent-mailbox` and the internal
-  `DELETE /internal/agent-mailboxes/user/{user_id}`. `DEADSIMPLE_API_KEY` is
-  required; local stacks get the fake vendor's key and URL. A mailbox follows
-  its agent creator's `enable-agent-teammates` (`agent_credentials`), so
+  `DELETE /internal/agent-mailboxes/user/{user_id}`, plus the read-only
+  internal `GET`s under it that authentication_service's team_agents serves
+  to the agent's team admins, and the provider's
+  signed webhook at `/email/agent-mailbox/webhooks/deadsimple` with the relay
+  loop (`spawn_relay`) that publishes `mail.received` and wakes the agent's
+  computer, and sends queued sends that are due (`send_due`), and the walker
+  (`spawn_walker`) that indexes each mailbox's provider listing once.
+  `DEADSIMPLE_API_KEY` and `DEADSIMPLE_WEBHOOK_SECRET` are required; local
+  stacks get the fake vendor's key, secret and URL. Startup in dev and prod
+  fails unless the provider's webhook to this email_service exists
+  (`ensure_webhook`), and turns it back on if the provider turned it off. A
+  mailbox follows its agent creator's `enable-agent-teammates`
+  (`agent_credentials`), so
   without `POSTHOG_API_KEY` every agent mailbox call answers `not_an_agent`.
 
 - `src/pubsub/`: SQS pubsub workers, one module per concern — `inbox_sync`,

@@ -11,14 +11,36 @@ import {
   allowedOperations,
   decide,
   defaultConfidence,
+  mostQuestion,
   questionsOf,
   sure,
 } from '../fast/decision.ts';
 import { type Answers, runSubgoal, shortGoal } from '../fast/loop.ts';
 import { type Observed, observe } from '../fast/observe.ts';
+import { writeField } from '../fast/platform.ts';
 import { parseText } from '../fast/text.ts';
 
 const viewport = { width: 1280, height: 800 };
+
+test('field text uses a tool-free quick call and validates the response', async () => {
+  const write = writeField(async (call) => {
+    expect(call).toMatchObject({
+      role: 'quick',
+      purpose: 'browser.fast.field_text',
+    });
+    return '{"text":"Ada"}';
+  });
+  expect(
+    parseText(
+      await write({
+        goal: 'Enter Ada',
+        field: { role: 'textbox', name: 'Name', value: '' },
+        page: { title: 'Profile', text: 'Enter your name' },
+        recent: [],
+      })
+    )
+  ).toBe('Ada');
+});
 
 const snapshot = `- generic [ref=e1] [box=0,0,1280,2000]:
   - heading "Create your account" [level=1] [ref=e2] [box=10,10,400,40]
@@ -125,6 +147,22 @@ test('one cycle asks one question per allowed operation and per target', () => {
     expect(question.length).toBeLessThanOrEqual(500);
 });
 
+test('a long option label is cut so its question stays within the limit', () => {
+  const label = `Plan ${'x'.repeat(600)}`;
+  const controls = controlsOf(
+    parseSnapshot(`- combobox "Plan" [ref=e1] [box=0,0,100,20]:
+  - option "${label}" [ref=e2]
+  - option "Free" [ref=e3]`),
+    viewport
+  );
+  const heads = headsOf(controls);
+  const question = questionsOf(heads, controls)['SELECT:e1:0'];
+  expect(question?.length).toBeLessThanOrEqual(mostQuestion);
+  expect(question).toContain('"Plan xxx');
+  expect(question).toEndWith('the single best choice now?');
+  expect(heads.SELECT[0]?.option).toBe(label);
+});
+
 test('an operation without targets is not offered', () => {
   const heads = { CLICK: [], TYPE_TEXT: [], SELECT: [] };
   expect(allowedOperations(heads)).toEqual([
@@ -216,6 +254,22 @@ test('an observation sees a human check, and its fingerprint follows values', ()
       snapshot: `- iframe "Widget containing a Cloudflare security challenge" [ref=e1] [box=0,0,300,60]`,
     }).challenge
   ).toBe(true);
+});
+
+test('text and a human check below the viewport don’t count as seen', () => {
+  const seen = observe({
+    url: 'https://x.test/',
+    title: 'X',
+    viewport,
+    secrets: [],
+    snapshot: `- paragraph [ref=e1] [box=0,1500,300,20]:
+  - text: Saved
+- paragraph [ref=e2] [box=0,10,300,20]:
+  - text: Draft
+- iframe "reCAPTCHA" [ref=e3] [box=0,1600,300,60]`,
+  });
+  expect(seen.text).toBe('Draft');
+  expect(seen.challenge).toBe(false);
 });
 
 /** A scripted browser and models for the loop: each observation in turn, and the answers to give. */
@@ -430,6 +484,7 @@ const ownMail = (codes: readonly (string | undefined)[] = []) => {
   return {
     address: async () => 'jev-agent@agents.example.com',
     code: async () => codes[asked++],
+    entered: () => {},
   };
 };
 
@@ -474,6 +529,7 @@ test('a code field waits for the code in the agent’s mailbox and types it key 
     act: { operation: 'TYPE_TEXT', text: '123456', keys: true },
   });
   expect(JSON.stringify(outcome.steps)).not.toContain('123456');
+  expect(steps.at(-1)).toEqual({ kind: 'snapshot', hidden: ['123456'] });
   const late = scripted({
     pages: [codePage],
     answers: [{ 'op:TYPE_TEXT': 0.9, 'TYPE_TEXT:e1': 0.9 }],
@@ -541,4 +597,88 @@ test('a human check the solver can’t clear hands back once', async () => {
   expect(calls).toBe(1);
   expect(outcome.reason).toBe('captcha');
   expect(outcome.detail).toContain('unsolvable');
+});
+
+test('a subgoal that needs no mail runs while the mailbox is down; an email field hands back', async () => {
+  const down = async () => {
+    throw new Error('mailbox unavailable');
+  };
+  const saved = scripted({
+    pages: [form, page('- text: Saved')],
+    answers: [{ 'op:CLICK': 0.9, 'CLICK:e2': 0.9 }, { 'op:DONE': 0.9 }],
+  });
+  expect(
+    (await runSubgoal({ ...saved.ports, mail: down }, { goal: 'Save it' }))
+      .reason
+  ).toBe('done');
+  const signing = scripted({
+    pages: [signUp],
+    answers: [{ 'op:TYPE_TEXT': 0.9, 'TYPE_TEXT:e1': 0.9 }],
+  });
+  const outcome = await runSubgoal(
+    { ...signing.ports, mail: down },
+    { goal: 'Sign up for Slack' }
+  );
+  expect(outcome.reason).toBe('no_mailbox');
+  expect(outcome.detail).toContain('mailbox unavailable');
+  expect(signing.steps.some((each) => each.kind === 'act')).toBe(false);
+});
+
+test('a final snapshot that fails keeps the steps taken and says the page is unavailable', async () => {
+  const { ports } = scripted({
+    pages: [form, page('- text: Saved')],
+    answers: [{ 'op:CLICK': 0.9, 'CLICK:e2': 0.9 }, { 'op:DONE': 0.9 }],
+  });
+  const outcome = await runSubgoal(
+    {
+      ...ports,
+      step: async (action) => {
+        if (action.kind === 'snapshot')
+          throw new Error('your owner is driving the screen');
+        return ports.step(action);
+      },
+    },
+    { goal: 'Save it' }
+  );
+  expect(outcome.reason).toBe('done');
+  expect(outcome.steps.map((each) => each.operation)).toEqual(['CLICK']);
+  expect(outcome.page).toEqual({
+    unavailable: 'your owner is driving the screen',
+  });
+});
+
+test('a step budget that is not a whole number from 1 is refused before any step', async () => {
+  for (const maxSteps of [Number.NaN, Number.POSITIVE_INFINITY, 0, 2.5]) {
+    const { ports, steps } = scripted({ pages: [form], answers: [] });
+    await expect(runSubgoal(ports, { goal: 'x', maxSteps })).rejects.toThrow(
+      'maxSteps'
+    );
+    expect(steps).toEqual([]);
+  }
+});
+
+test('a text model that fails is told apart from a goal that gives no value', async () => {
+  const failed = scripted({
+    pages: [form],
+    answers: [{ 'op:TYPE_TEXT': 0.9, 'TYPE_TEXT:e1': 0.9 }],
+  });
+  const outcome = await runSubgoal(
+    {
+      ...failed.ports,
+      write: async () => {
+        throw new Error('the text model stopped before answering');
+      },
+    },
+    { goal: 'Save the name Ada' }
+  );
+  expect(outcome.reason).toBe('text_failed');
+  expect(outcome.detail).toContain('stopped before answering');
+  const invalid = scripted({
+    pages: [form],
+    answers: [{ 'op:TYPE_TEXT': 0.9, 'TYPE_TEXT:e1': 0.9 }],
+    texts: [{ name: 'Ada' }],
+  });
+  expect(
+    (await runSubgoal(invalid.ports, { goal: 'Save the name Ada' })).reason
+  ).toBe('text_failed');
 });

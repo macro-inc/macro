@@ -1,4 +1,3 @@
-use crate::domain::models::ComputerSize;
 use hosted_runtimes::domain::models::ComputerStatusKind;
 
 use super::*;
@@ -74,20 +73,20 @@ fn a_purchase_still_confirming_lists_as_purchasing() {
 }
 
 #[test]
-fn no_room_keeps_the_size_it_had_no_room_for() {
+fn no_room_is_its_own_refusal() {
     assert!(matches!(
-        purchase_error(ComputerError::SoldOut(ComputerSize::Large)),
-        TeamAgentError::NoRoom(ComputerSize::Large)
+        purchase_error(ComputerError::SoldOut),
+        TeamAgentError::NoRoom
     ));
 }
 
 #[test]
-fn a_declined_card_is_its_own_refusal() {
+fn a_team_on_a_trial_is_told_why() {
     assert!(matches!(
-        purchase_error(ComputerError::Billing(
-            hosted_runtimes::domain::ports::BillingError::PaymentFailed
+        purchase_error(ComputerError::PaidPlan(
+            hosted_runtimes::domain::ports::PaidPlanError::TeamOnTrial
         )),
-        TeamAgentError::PaymentDeclined
+        TeamAgentError::ComputerUnavailable(message) if message.contains("trial")
     ));
 }
 

@@ -63,8 +63,8 @@ beforeAll(async () => {
       ) {
         sendBodies.push(await request.json());
         return Response.json(
-          { id: 'sent-1', threadId: 't-new' },
-          { status: 201 }
+          { status: 'sent', id: 'sent-1', threadId: 't-new' },
+          { status: 200 }
         );
       }
       if (path.endsWith('/agent-mailbox/messages'))
@@ -230,8 +230,8 @@ test(
           notice: 'fake vendor, not live',
         },
         page: { messages: [{ id: 'in-1', untrusted: { subject: 'Lunch?' } }] },
-        sent: { id: 'sent-1', threadId: 't-new' },
-        again: { id: 'sent-1', threadId: 't-new' },
+        sent: { status: 'sent', id: 'sent-1', threadId: 't-new' },
+        again: { status: 'sent', id: 'sent-1', threadId: 't-new' },
       },
     });
     // Only the agent's own mailbox was reached, and both sends carried one

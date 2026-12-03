@@ -23,6 +23,7 @@ import type { Trace } from '../../behavior/agent/trace.ts';
 import {
   bridgeClient,
   bridgeHandler,
+  saveClient,
 } from '../../behavior/capabilities/browser/bridge.ts';
 import { step } from '../../behavior/capabilities/browser/browse.ts';
 import type { BrowserConfig } from '../../behavior/capabilities/browser/config.ts';
@@ -35,6 +36,7 @@ import { browserModule } from '../../behavior/capabilities/browser/index.ts';
 import { browserSession } from '../../behavior/capabilities/browser/session.ts';
 import { captchaModule as realCaptcha } from '../../behavior/capabilities/captcha/index.ts';
 import { chatModule as realChat } from '../../behavior/capabilities/chat/index.ts';
+import { gitModule as realGit } from '../../behavior/capabilities/git/index.ts';
 import { heartbeatModule as realHeartbeat } from '../../behavior/capabilities/heartbeat/index.ts';
 import { identityModule as realIdentity } from '../../behavior/capabilities/identity/index.ts';
 import { laterModule as realLater } from '../../behavior/capabilities/later/index.ts';
@@ -44,7 +46,7 @@ import { keyHeader } from '../../behavior/context/relay.ts';
 import { captchaModule } from './captcha.ts';
 import { chatModule } from './chat.ts';
 import { mailboxModule } from './mailbox.ts';
-import { heartbeatModule } from './repository.ts';
+import { gitModule, heartbeatModule } from './repository.ts';
 import { identityModule, laterModule, peopleModule } from './self.ts';
 import {
   makeWorld,
@@ -67,6 +69,7 @@ const standIns: readonly (readonly [Module, Module])[] = [
   [peopleModule, realPeople],
   [identityModule, realIdentity],
   [heartbeatModule, realHeartbeat],
+  [gitModule, realGit],
   [captchaModule, realCaptcha],
   [mailboxModule, realMailbox],
 ];
@@ -247,6 +250,11 @@ export const worldContext = (
     keyHeader,
     send: (request) => fetch(request),
   });
+  const save = saveClient({
+    relay: async () => bridge,
+    keyHeader,
+    send: (request) => fetch(request),
+  });
   return {
     world,
     browser: {
@@ -259,6 +267,7 @@ export const worldContext = (
       },
       withTab: (use) => withTab(endpoint, use),
       driving,
+      save: (input) => save(input),
     },
     trace: noTrace,
     join: (...parts) => join(...parts),

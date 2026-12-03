@@ -59,6 +59,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 | SQLx queries, migrations, DB tests, or cache errors | [Database development](docs/development/database.md) |
 | Reviewing a diff before a push: query cost, migration locks | `review` skill |
 | Web frontend | [Web agent guide](apps/web/AGENTS.md) |
+| Writing TypeScript unit tests (`.test.ts` / `.test.tsx`) | `writing-typescript-unit-tests` skill, [web testing rule](.agents/rules/web/testing.md) |
 | iOS App Store releases, breaking Tauri changes, native build floors | [iOS releases](apps/web/docs/ios-releases.md) |
 | Android Play releases from pull requests | [Android development](docs/development/android.md) |
 | Running CI on a pull request | [CI on pull requests](docs/development/ci.md), `run-ci` skill |
@@ -101,6 +102,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Never deploy (`pulumi up`, `wrangler deploy`, workflow dispatch) without
   explicit permission for that deploy.
 - Never reset databases or wipe stack volumes without approval.
+- Use the repository's normal build setup and shared kache/sccache caches; avoid private Cargo target directories or other task-specific large caches under `~/.cache`, and remove large temporary artifacts you create when finished.
 - Never paste or commit secrets, or put customer PII (emails, phones,
   addresses) in commits, PR titles, or PR descriptions.
 - PR titles and bodies, commits, review replies, comments, and docs describe
@@ -135,7 +137,9 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
   and never instead of local checks. A PR is done only when `CI gate` passes on
   its latest commit.
 - Test the affected packages/services individually before committing. Use the
-  relevant guide for setup; there is no root `just test` recipe.
+  relevant guide for setup; there is no root `just test` recipe. PR CI runs
+  none of the web app, workspace Rust, functional or browser suites; they run
+  on `main` after the merge ([Main tests](docs/development/ci.md#main-tests)).
 - For code changes, run `just check` (format/lint/code rules scoped to changes).
   `just check full` adds TypeScript checking and Rust clippy; `just rust-check` is
   the workspace Rust type check. These checks do not replace tests.

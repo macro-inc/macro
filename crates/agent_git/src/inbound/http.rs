@@ -1,6 +1,7 @@
 //! HTTP: the internal create/delete API and public smart HTTP.
 
 pub mod credential;
+pub mod migrations;
 
 use std::str::FromStr;
 use std::sync::Arc;
@@ -14,6 +15,7 @@ use axum::{
     routing::{any, delete, get, post},
 };
 use futures::TryStreamExt;
+use futures::future::BoxFuture;
 use macro_authorization::{
     InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
     UserOnly,
@@ -38,11 +40,20 @@ const GIT_PROTOCOL_HEADER: &str = "git-protocol";
 /// Media type git-lfs reads error messages from.
 const LFS_MEDIA_TYPE: &str = "application/vnd.git-lfs+json";
 
+/// Work to run once git is done with an accepted push, beside the job
+/// index: the brain migration index.
+pub trait AfterPush: Send + Sync + 'static {
+    /// Run for the pushed repo. Failures are the implementation's to record;
+    /// the next push heals what this one missed.
+    fn pushed(&self, agent_user_id: MacroUserIdStr<'static>) -> BoxFuture<'static, ()>;
+}
+
 /// Router state.
 pub struct AgentGitRouterState<Service, Auth> {
     service: Arc<Service>,
     authorization_state: MacroAuthorizationState<Auth>,
     public_base_url: String,
+    after_push: Arc<dyn AfterPush>,
 }
 
 impl<Service, Auth> Clone for AgentGitRouterState<Service, Auth> {
@@ -51,22 +62,26 @@ impl<Service, Auth> Clone for AgentGitRouterState<Service, Auth> {
             service: self.service.clone(),
             authorization_state: self.authorization_state.clone(),
             public_base_url: self.public_base_url.clone(),
+            after_push: self.after_push.clone(),
         }
     }
 }
 
 impl<Service, Auth> AgentGitRouterState<Service, Auth> {
     /// `public_base_url` is where clients reach this router (clone URLs are
-    /// built from it), without a trailing slash.
+    /// built from it), without a trailing slash. `after_push` runs once git
+    /// is done with each accepted push, after the job index.
     pub fn new(
         service: Arc<Service>,
         authorization_state: MacroAuthorizationState<Auth>,
         public_base_url: String,
+        after_push: Arc<dyn AfterPush>,
     ) -> Self {
         Self {
             service,
             authorization_state,
             public_base_url,
+            after_push,
         }
     }
 }
@@ -220,6 +235,7 @@ fn header_string(
 
 async fn serve<Service: AgentGitService>(
     service: &Arc<Service>,
+    after_push: Arc<dyn AfterPush>,
     credential: crate::domain::models::GitCredential,
     repository: &str,
     endpoint: GitEndpoint,
@@ -285,7 +301,7 @@ async fn serve<Service: AgentGitService>(
     };
 
     // Once git is done with a push, the dashboard's job index catches up with
-    // the digests it brought. The push's answer never waits on it, and a
+    // the job files it brought. The push's answer never waits on it, and a
     // failed pass is healed by the next push.
     if let Some(pushed) = response.pushed.take() {
         let service = Arc::clone(service);
@@ -296,6 +312,7 @@ async fn serve<Service: AgentGitService>(
                 pushed.wait().await;
                 // The span records the error.
                 let _ = service.index_jobs(&agent_user_id).await;
+                after_push.pushed(agent_user_id).await;
             }
             .instrument(parent),
         );
@@ -339,6 +356,7 @@ async fn info_refs<Service: AgentGitService, Auth: MacroAuthorizationService>(
 
     serve(
         &state.service,
+        state.after_push.clone(),
         caller.credential,
         &repository,
         GitEndpoint::InfoRefs(git_service),
@@ -358,6 +376,7 @@ async fn upload_pack<Service: AgentGitService, Auth: MacroAuthorizationService>(
 ) -> Response {
     serve(
         &state.service,
+        state.after_push.clone(),
         caller.credential,
         &repository,
         GitEndpoint::Rpc(GitService::UploadPack),
@@ -377,6 +396,7 @@ async fn receive_pack<Service: AgentGitService, Auth: MacroAuthorizationService>
 ) -> Response {
     serve(
         &state.service,
+        state.after_push.clone(),
         caller.credential,
         &repository,
         GitEndpoint::Rpc(GitService::ReceivePack),

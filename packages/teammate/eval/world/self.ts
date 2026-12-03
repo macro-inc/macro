@@ -5,12 +5,21 @@
  */
 import { module } from '@macro-inc/muppet/core/capability';
 import type * as identity from '../../behavior/capabilities/identity/index.ts';
-import type { Delivery } from '../../behavior/capabilities/jobs/digest.ts';
+import type {
+  Delivery,
+  Priority,
+} from '../../behavior/capabilities/jobs/digest.ts';
 import type * as later from '../../behavior/capabilities/later/index.ts';
 import type * as people from '../../behavior/capabilities/people/index.ts';
 import type { Acknowledged } from '../../behavior/contracts.ts';
 import { mirror } from './mirror.ts';
-import { type Handed, identityOf, record, type WorldContext } from './state.ts';
+import {
+  answered,
+  type Handed,
+  identityOf,
+  record,
+  type WorldContext,
+} from './state.ts';
 
 /** Where a task reports, from the tasks handed over before the run or during it. */
 const taskOf = ({ world }: WorldContext, taskId: string): Handed => {
@@ -31,6 +40,8 @@ const deliver = (
   text: string
 ): Delivery['status'] => {
   if (task.channelId === undefined) return 'none';
+  // The ack is the reply run's one answer there; after another, it isn't posted.
+  if (answered(context.world, task.channelId, task.root)) return 'none';
   record(context.world, {
     kind: 'posted',
     channelId: task.channelId,
@@ -55,6 +66,8 @@ export const doLater = async (
     readonly channelId?: string;
     readonly root?: string;
     readonly ack?: string;
+    readonly priority?: Priority;
+    readonly computer?: boolean;
   }
 ): Promise<{ readonly id: string; readonly ack: Acknowledged }> => {
   if (asked.task.trim() === '') throw new Error('task: empty');

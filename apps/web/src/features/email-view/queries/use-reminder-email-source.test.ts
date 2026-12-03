@@ -95,7 +95,11 @@ function mount() {
       tagSets: () => [],
       tagSetsReady: () => true,
     });
-    mocks.view.mockReturnValue({ source, openThread: mocks.open });
+    mocks.view.mockReturnValue({
+      source,
+      openThread: mocks.open,
+      threadShownElsewhere: () => true,
+    });
     const navigation = useEmailDetailListNavigation(() => 'first');
     return {
       source,

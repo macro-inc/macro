@@ -1934,11 +1934,17 @@ When a Cursor run subscribes to something outside the conversation (a CI run,
 a pull request, a Slack thread, a Linear issue, a timer), Cursor feeds the
 event back as a prompt wrapped in `<system_notification …>`. The transcript
 renders that as a full-width event card, not a prompt bubble: a source header
-(e.g. **GitHub · CI checks**), a pass/fail pill when the event carries a
-`conclusion`, the summary line, and chips for the repository, branch, short
-commit and check count (repository and commit chips open GitHub). Attributes
-the card has no face for appear as `name: value` chips; the subscription id
-is hidden. The same tag renders as the same card anywhere internal markdown
+(e.g. **GitHub · CI checks**, or **GitHub · Pull request comment ·
+coderabbitai** naming the sender), a pass/fail pill when the event carries a
+`conclusion` (or a pull request `action` other than created), the body, and
+chips for the repository, branch, short commit, pull request (`#N`) and check
+count, plus **Open** for the event's or comment's link (repository, commit
+and pull request chips open GitHub). Cursor's escaped XML body is decoded; a
+GitHub body (a whole PR comment) renders as markdown, cleaned as the PR block
+cleans comments, and other sources' bodies stay plain text. A body more than
+60px past 240px starts collapsed to 240px behind **Show more**; opening a
+`<details>` inside it opens the card. Attributes the card has no face for appear as `name: value`
+chips; the subscription id is hidden. The same tag renders as the same card anywhere internal markdown
 is shown; a tag inside a code fence stays code. Text between notification
 blocks keeps the message in its author's prompt bubble. Card links accept
 only HTTP or HTTPS URLs; invalid repository links stay as plain chips and
@@ -2403,6 +2409,15 @@ refresh the durable history while preserving live events arriving during the rea
 so a session that has already resumed stays active. Verify that a transient history
 read failure retries automatically while live messages continue, and that closing
 the chat cancels pending retries.
+
+A turn starting or ending does not refetch the log: its update carries
+`logLive`, and its frames arrive over the live follow. Only an update without it
+(crash recovery) rereads the durable log. While a reply streams, the cached log
+is written once the follow has been quiet for five seconds, the fold reports each
+changed message once per run, and the reply's markdown re-renders only its last
+section (`StaticMarkdown`'s `sections`). To check, open a long session beside a
+channel, start a long reply, and type in the channel two minutes in: keystrokes
+should not stall each time a run lands (about every 1.5 s).
 
 When a session reconnects using ACP load, the last committed conversation stays
 visible while history is reconstructed. A successful load replaces the transcript

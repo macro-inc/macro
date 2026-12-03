@@ -4,6 +4,8 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
+
+import type { AccountStatus } from './accountStatus';
 import type { UserNameFirstName } from './userNameFirstName';
 import type { UserNameLastName } from './userNameLastName';
 
@@ -13,4 +15,7 @@ export interface UserName {
   /** Whether this is an agent account rather than a person. */
   is_agent?: boolean;
   last_name?: UserNameLastName;
+  /** Whether the account can still act. A removed agent teammate's account
+is deactivated: it stays, with what it shared, but answers nothing. */
+  status?: AccountStatus;
 }

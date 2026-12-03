@@ -2236,7 +2236,27 @@
             "description": "HTTP body exceeds 384 KiB"
           },
           "500": {
-            "description": "Every decision of the batch failed",
+            "description": "Every decision of the batch failed in its task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Every decision of the batch failed: the classifier could not produce a valid result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every decision of the batch failed: decision capacity, provider, or usage validation unavailable",
             "content": {
               "application/json": {
                 "schema": {

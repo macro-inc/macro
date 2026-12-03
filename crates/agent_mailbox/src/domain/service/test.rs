@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Mutex;
 
 use chrono::{DateTime, Utc};
@@ -7,7 +7,12 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::models::{MessageDirection, ProviderMailboxId};
+use crate::domain::models::{
+    CancelQueued, DueSend, InjectionRisk, MessageDirection, ProviderMailboxId, QueueUse,
+    QueuedMessage, QueuedSend, SendFailure,
+};
+
+mod queued;
 
 /// A provider in memory: mailboxes by create key, addresses taken, and every
 /// call it got.
@@ -25,6 +30,14 @@ struct ProviderState {
     messages: Vec<MailMessage>,
     fail_delete: bool,
     fail_guardrail: bool,
+    fail_reads: bool,
+    /// Lists this many messages a page; all of them when `None`.
+    page_size: Option<usize>,
+    /// Lists no mailbox: as if it were deleted at the provider.
+    mailboxes_gone: bool,
+    fail_lists: bool,
+    /// Each send or reply takes the next of these, and fails with it, while any are left.
+    send_errors: VecDeque<ProviderError>,
 }
 
 impl FakeProvider {
@@ -80,11 +93,29 @@ impl MailProvider for FakeProvider {
     async fn list_messages(
         &self,
         _: &ProviderMailboxId,
-        _: &MessagePage,
+        page: &MessagePage,
     ) -> Result<MessageList, ProviderError> {
+        let state = self.lock();
+        if state.mailboxes_gone {
+            return Err(ProviderError::NotFound);
+        }
+        if state.fail_lists {
+            return Err(ProviderError::Unavailable);
+        }
+        let Some(page_size) = state.page_size else {
+            return Ok(MessageList {
+                messages: state.messages.clone(),
+                next_cursor: None,
+            });
+        };
+        let start: usize = page
+            .cursor
+            .as_deref()
+            .map_or(0, |cursor| cursor.parse().unwrap());
+        let end = (start + page_size).min(state.messages.len());
         Ok(MessageList {
-            messages: self.lock().messages.clone(),
-            next_cursor: None,
+            messages: state.messages[start..end].to_vec(),
+            next_cursor: (end < state.messages.len()).then(|| end.to_string()),
         })
     }
 
@@ -93,6 +124,9 @@ impl MailProvider for FakeProvider {
         _: &ProviderMailboxId,
         message: &ProviderMessageId,
     ) -> Result<MailMessage, ProviderError> {
+        if self.lock().fail_reads {
+            return Err(ProviderError::Unavailable);
+        }
         self.lock()
             .messages
             .iter()
@@ -107,7 +141,11 @@ impl MailProvider for FakeProvider {
         _: &OutgoingMessage,
         idempotency_key: Uuid,
     ) -> Result<SentMessage, ProviderError> {
-        self.lock().sends.push(idempotency_key);
+        let mut state = self.lock();
+        if let Some(error) = state.send_errors.pop_front() {
+            return Err(error);
+        }
+        state.sends.push(idempotency_key);
         Ok(SentMessage {
             id: ProviderMessageId(format!("sent-{idempotency_key}")),
             thread_id: None,
@@ -121,7 +159,11 @@ impl MailProvider for FakeProvider {
         _: &ReplyMessage,
         idempotency_key: Uuid,
     ) -> Result<SentMessage, ProviderError> {
-        self.lock().sends.push(idempotency_key);
+        let mut state = self.lock();
+        if let Some(error) = state.send_errors.pop_front() {
+            return Err(error);
+        }
+        state.sends.push(idempotency_key);
         Ok(SentMessage {
             id: ProviderMessageId(format!("sent-{idempotency_key}")),
             thread_id: None,
@@ -138,7 +180,100 @@ struct FakeRepository {
 #[derive(Default)]
 struct RepositoryState {
     mailboxes: HashMap<String, AgentMailbox>,
-    sends: HashMap<String, Vec<Uuid>>,
+    sends: HashMap<String, Vec<(Uuid, DateTime<Utc>)>>,
+    indexed: Vec<Stored>,
+    walked: Vec<String>,
+}
+
+/// One row of the mailbox index.
+#[derive(Clone)]
+struct Stored {
+    owner: String,
+    mailbox: ProviderMailboxId,
+    message: IndexedMessage,
+    send_key: Option<Uuid>,
+    reply_to: Option<ProviderMessageId>,
+    attempts: u32,
+    failure: Option<SendFailure>,
+}
+
+impl FakeRepository {
+    fn lock(&self) -> std::sync::MutexGuard<'_, RepositoryState> {
+        self.state.lock().unwrap()
+    }
+
+    /// Time passes: every counted send and every queued send's due time
+    /// moves `by` into the past.
+    fn rewind(&self, by: chrono::Duration) {
+        let mut state = self.lock();
+        for sends in state.sends.values_mut() {
+            for (_, counted_at) in sends.iter_mut() {
+                *counted_at -= by;
+            }
+        }
+        for stored in &mut state.indexed {
+            if let Some(send_at) = &mut stored.message.send_at {
+                *send_at -= by;
+            }
+        }
+    }
+
+    /// The queued, sending and failed sends of the index.
+    fn unsent(&self) -> Vec<Stored> {
+        self.lock()
+            .indexed
+            .iter()
+            .filter(|stored| stored.message.send_state != Some(SendState::Sent))
+            .filter(|stored| stored.message.direction == MessageDirection::Outbound)
+            .cloned()
+            .collect()
+    }
+}
+
+fn record_of(stored: &Stored) -> SendRecord {
+    match stored.message.send_state.unwrap() {
+        SendState::Sent => SendRecord::Outcome(SendOutcome::Sent(SentMessage {
+            id: stored.message.message_id.clone(),
+            thread_id: stored.message.thread_id.clone(),
+        })),
+        SendState::Queued | SendState::Sending => {
+            SendRecord::Outcome(SendOutcome::Queued(QueuedSend {
+                id: stored.message.message_id.clone(),
+                send_at: stored.message.send_at.unwrap(),
+            }))
+        }
+        SendState::Failed => SendRecord::Failed,
+    }
+}
+
+/// When a window holding `counted` (oldest first) fits one more of `limit`.
+fn fits_again_at(
+    counted: &[DateTime<Utc>],
+    limit: u32,
+    window: chrono::Duration,
+) -> Option<DateTime<Utc>> {
+    let limit = usize::try_from(limit).unwrap();
+    let leaving = counted.len().checked_sub(limit)?;
+    Some(counted[leaving] + window)
+}
+
+/// An agent's counted sends in the day and the hour before `now`, oldest first.
+fn windows(
+    sends: &[(Uuid, DateTime<Utc>)],
+    now: DateTime<Utc>,
+) -> (Vec<DateTime<Utc>>, Vec<DateTime<Utc>>) {
+    let mut day: Vec<DateTime<Utc>> = sends
+        .iter()
+        .map(|(_, counted_at)| *counted_at)
+        .filter(|counted_at| *counted_at > now - chrono::Duration::hours(24))
+        .collect();
+    day.sort();
+    let hour = day
+        .iter()
+        .copied()
+        .filter(|counted_at| *counted_at > now - chrono::Duration::hours(1))
+        .collect();
+    (day, hour)
 }
 
 impl AgentMailboxRepository for FakeRepository {
@@ -221,25 +356,339 @@ impl AgentMailboxRepository for FakeRepository {
         Ok(unchanged)
     }
 
+    async fn claim_unwalked(&self, _: chrono::Duration) -> Result<Option<MailboxWalk>, Self::Err> {
+        let state = self.state.lock().unwrap();
+        let mut due: Vec<&AgentMailbox> = state
+            .mailboxes
+            .values()
+            .filter(|mailbox| {
+                mailbox.ready && !state.walked.contains(&mailbox.agent.as_ref().to_owned())
+            })
+            .collect();
+        due.sort_by_key(|mailbox| mailbox.agent.as_ref().to_owned());
+        Ok(due.first().and_then(|mailbox| {
+            Some(MailboxWalk {
+                agent: mailbox.agent.clone(),
+                mailbox: mailbox.provider.as_ref()?.id.clone(),
+            })
+        }))
+    }
+
+    async fn record_walked(&self, walk: &MailboxWalk) -> Result<(), Self::Err> {
+        self.state
+            .lock()
+            .unwrap()
+            .walked
+            .push(walk.agent.as_ref().to_owned());
+        Ok(())
+    }
+
+    async fn wake_arrivals(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Option<Uuid>,
+        _: u8,
+    ) -> Result<Vec<crate::domain::models::WakeArrival>, Self::Err> {
+        Ok(Vec::new())
+    }
+
+    async fn index_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        mailbox: &ProviderMailboxId,
+        message: &IndexedMessage,
+        send_key: Option<Uuid>,
+    ) -> Result<(), Self::Err> {
+        let mut state = self.state.lock().unwrap();
+        state
+            .indexed
+            .retain(|stored| stored.message.message_id != message.message_id);
+        state.indexed.push(Stored {
+            owner: agent.as_ref().to_owned(),
+            mailbox: mailbox.clone(),
+            message: message.clone(),
+            send_key,
+            reply_to: None,
+            attempts: 0,
+            failure: None,
+        });
+        Ok(())
+    }
+
+    async fn indexed_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        _: Option<&IndexCursor>,
+        limit: u8,
+    ) -> Result<Vec<IndexedMessage>, Self::Err> {
+        let state = self.state.lock().unwrap();
+        let mut messages: Vec<IndexedMessage> = state
+            .indexed
+            .iter()
+            .filter(|stored| stored.owner == agent.as_ref())
+            .map(|stored| IndexedMessage {
+                text_body: None,
+                ..stored.message.clone()
+            })
+            .collect();
+        messages.sort_by(|a, b| (b.at, &b.message_id.0).cmp(&(a.at, &a.message_id.0)));
+        messages.truncate(usize::from(limit));
+        Ok(messages)
+    }
+
+    async fn indexed_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> Result<Option<IndexedMessage>, Self::Err> {
+        Ok(self
+            .state
+            .lock()
+            .unwrap()
+            .indexed
+            .iter()
+            .find(|stored| stored.owner == agent.as_ref() && &stored.message.message_id == message)
+            .map(|stored| stored.message.clone()))
+    }
+
     async fn reserve_send(
         &self,
         agent: &MacroUserIdStr<'_>,
         idempotency_key: Uuid,
-        per_day: u32,
+        limits: SendLimits,
         now: DateTime<Utc>,
     ) -> Result<SendReservation, Self::Err> {
         let mut state = self.state.lock().unwrap();
         let sends = state.sends.entry(agent.as_ref().to_owned()).or_default();
-        if sends.contains(&idempotency_key) {
+        if sends.iter().any(|(key, _)| *key == idempotency_key) {
             return Ok(SendReservation::Proceed);
         }
-        if sends.len() >= usize::try_from(per_day).unwrap() {
-            return Ok(SendReservation::LimitReached {
-                retry_at: now + chrono::Duration::hours(24),
+        let (day, hour) = windows(sends, now);
+        let retry_at = [
+            fits_again_at(&hour, limits.per_hour, chrono::Duration::hours(1)),
+            fits_again_at(&day, limits.per_day, chrono::Duration::hours(24)),
+        ]
+        .into_iter()
+        .flatten()
+        .max();
+        if let Some(retry_at) = retry_at {
+            return Ok(SendReservation::LimitReached { retry_at });
+        }
+        sends.push((idempotency_key, now));
+        Ok(SendReservation::Proceed)
+    }
+
+    async fn send_by_key(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        send_key: Uuid,
+    ) -> Result<Option<SendRecord>, Self::Err> {
+        Ok(self
+            .lock()
+            .indexed
+            .iter()
+            .find(|stored| stored.owner == agent.as_ref() && stored.send_key == Some(send_key))
+            .map(record_of))
+    }
+
+    async fn queue_send(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        mailbox: &ProviderMailboxId,
+        entry: &QueueEntry,
+        queue_limit: u32,
+    ) -> Result<Option<SendRecord>, Self::Err> {
+        let mut state = self.lock();
+        let mine = |stored: &&Stored| stored.owner == agent.as_ref();
+        if let Some(existing) = state
+            .indexed
+            .iter()
+            .filter(mine)
+            .find(|stored| stored.send_key == Some(entry.send_key))
+        {
+            return Ok(Some(record_of(existing)));
+        }
+        let queued = state
+            .indexed
+            .iter()
+            .filter(mine)
+            .filter(|stored| {
+                matches!(
+                    stored.message.send_state,
+                    Some(SendState::Queued | SendState::Sending)
+                )
+            })
+            .count();
+        if queued >= usize::try_from(queue_limit).unwrap() {
+            return Ok(None);
+        }
+        let stored = Stored {
+            owner: agent.as_ref().to_owned(),
+            mailbox: mailbox.clone(),
+            message: entry.message.clone(),
+            send_key: Some(entry.send_key),
+            reply_to: entry.reply_to.clone(),
+            attempts: 0,
+            failure: None,
+        };
+        let record = record_of(&stored);
+        state.indexed.push(stored);
+        Ok(Some(record))
+    }
+
+    async fn claim_due_sends(
+        &self,
+        limit: u16,
+        lease: chrono::Duration,
+    ) -> Result<Vec<DueSend>, Self::Err> {
+        let now = Utc::now();
+        let mut state = self.lock();
+        let mut claimed = Vec::new();
+        for stored in &mut state.indexed {
+            let due = matches!(
+                stored.message.send_state,
+                Some(SendState::Queued | SendState::Sending)
+            ) && stored.message.send_at.is_some_and(|send_at| send_at <= now);
+            if !due || claimed.len() == usize::from(limit) {
+                continue;
+            }
+            stored.message.send_state = Some(SendState::Sending);
+            stored.message.send_at = Some(now + lease);
+            let text_body = stored.message.text_body.clone().unwrap();
+            let message = match &stored.reply_to {
+                Some(reply_to) => QueuedMessage::Reply {
+                    message: reply_to.clone(),
+                    reply: ReplyMessage { text_body },
+                },
+                None => QueuedMessage::New(OutgoingMessage {
+                    to: stored.message.to.clone(),
+                    cc: stored.message.cc.clone(),
+                    subject: stored.message.subject.clone(),
+                    text_body,
+                }),
+            };
+            claimed.push(DueSend {
+                agent: user(&stored.owner),
+                mailbox: stored.mailbox.clone(),
+                id: stored.message.message_id.clone(),
+                send_key: stored.send_key.unwrap(),
+                attempts: stored.attempts,
+                message,
             });
         }
-        sends.push(idempotency_key);
-        Ok(SendReservation::Proceed)
+        Ok(claimed)
+    }
+
+    async fn mark_queued_sent(
+        &self,
+        due: &DueSend,
+        sent: &SentMessage,
+        sent_at: DateTime<Utc>,
+    ) -> Result<bool, Self::Err> {
+        let mut state = self.lock();
+        let Some(stored) = state.indexed.iter_mut().find(|stored| {
+            stored.message.message_id == due.id
+                && stored.message.send_state == Some(SendState::Sending)
+        }) else {
+            return Ok(false);
+        };
+        stored.message.message_id = sent.id.clone();
+        stored.message.at = sent_at;
+        stored.message.send_state = Some(SendState::Sent);
+        stored.message.send_at = None;
+        Ok(true)
+    }
+
+    async fn reschedule_queued(
+        &self,
+        due: &DueSend,
+        send_at: DateTime<Utc>,
+        attempts: u32,
+    ) -> Result<(), Self::Err> {
+        let mut state = self.lock();
+        let stored = state
+            .indexed
+            .iter_mut()
+            .find(|stored| stored.message.message_id == due.id)
+            .unwrap();
+        stored.message.send_state = Some(SendState::Queued);
+        stored.message.send_at = Some(send_at);
+        stored.attempts = attempts;
+        Ok(())
+    }
+
+    async fn fail_queued(&self, due: &DueSend, failure: SendFailure) -> Result<(), Self::Err> {
+        let mut state = self.lock();
+        let stored = state
+            .indexed
+            .iter_mut()
+            .find(|stored| stored.message.message_id == due.id)
+            .unwrap();
+        stored.message.send_state = Some(SendState::Failed);
+        stored.message.send_at = None;
+        stored.failure = Some(failure);
+        Ok(())
+    }
+
+    async fn cancel_queued(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        queued: &ProviderMessageId,
+    ) -> Result<CancelQueued, Self::Err> {
+        let mut state = self.lock();
+        let found = state.indexed.iter().position(|stored| {
+            stored.owner == agent.as_ref() && &stored.message.message_id == queued
+        });
+        let Some(found) = found else {
+            return Ok(CancelQueued::NotQueued);
+        };
+        match state.indexed[found].message.send_state {
+            Some(SendState::Queued) => {
+                state.indexed.remove(found);
+                Ok(CancelQueued::Cancelled)
+            }
+            Some(SendState::Sending) => Ok(CancelQueued::InProgress),
+            Some(SendState::Sent | SendState::Failed) | None => Ok(CancelQueued::NotQueued),
+        }
+    }
+
+    async fn send_caps(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        limits: SendLimits,
+        queue_limit: u32,
+        now: DateTime<Utc>,
+    ) -> Result<SendCaps, Self::Err> {
+        let state = self.lock();
+        let sends = state.sends.get(agent.as_ref()).cloned().unwrap_or_default();
+        let (day, hour) = windows(&sends, now);
+        let queued = state
+            .indexed
+            .iter()
+            .filter(|stored| {
+                stored.owner == agent.as_ref()
+                    && matches!(
+                        stored.message.send_state,
+                        Some(SendState::Queued | SendState::Sending)
+                    )
+            })
+            .count();
+        Ok(SendCaps {
+            hour: crate::domain::models::CapUse {
+                used: u32::try_from(hour.len()).unwrap(),
+                limit: limits.per_hour,
+                resets_at: hour.first().map(|at| *at + chrono::Duration::hours(1)),
+            },
+            day: crate::domain::models::CapUse {
+                used: u32::try_from(day.len()).unwrap(),
+                limit: limits.per_day,
+                resets_at: day.first().map(|at| *at + chrono::Duration::hours(24)),
+            },
+            queued: QueueUse {
+                count: u32::try_from(queued).unwrap(),
+                limit: queue_limit,
+            },
+        })
     }
 }
 
@@ -385,12 +834,12 @@ async fn a_retried_send_counts_once_and_reuses_the_provider_key() {
     let ada = user("macro|ada@agents.macro.invalid");
     let key = Uuid::from_u128(1);
 
-    service.send(&ada, key, message()).await.unwrap();
-    service.send(&ada, key, message()).await.unwrap();
+    let first = service.send(&ada, key, message()).await.unwrap();
+    let retried = service.send(&ada, key, message()).await.unwrap();
 
     let sends = service.provider.lock().sends.clone();
-    assert_eq!(sends.len(), 2);
-    assert_eq!(sends[0], sends[1]);
+    assert_eq!(retried, first, "a retry answers the send already made");
+    assert_eq!(sends.len(), 1);
     assert_ne!(
         sends[0], key,
         "the caller's key never reaches the provider raw"
@@ -398,26 +847,6 @@ async fn a_retried_send_counts_once_and_reuses_the_provider_key() {
     assert_eq!(
         service.repository.state.lock().unwrap().sends[ada.as_ref()].len(),
         1
-    );
-}
-
-#[tokio::test]
-async fn the_daily_cap_refuses_the_next_new_send() {
-    let service = service();
-    let ada = user("macro|ada@agents.macro.invalid");
-    for key in 0..u128::from(SENDS_PER_DAY) {
-        service
-            .send(&ada, Uuid::from_u128(key), message())
-            .await
-            .unwrap();
-    }
-
-    let over = service.send(&ada, Uuid::from_u128(1000), message()).await;
-
-    assert!(matches!(over, Err(AgentMailboxError::SendLimit { .. })));
-    assert_eq!(
-        service.provider.lock().sends.len(),
-        usize::try_from(SENDS_PER_DAY).unwrap()
     );
 }
 
@@ -437,6 +866,8 @@ async fn a_reply_to_a_message_from_another_mailbox_is_not_found() {
         subject: "Hi".to_owned(),
         text_body: Some("Hi".to_owned()),
         created_at: None,
+        injection_risk: InjectionRisk::None,
+        headers: BTreeMap::new(),
     });
 
     let listed = service
@@ -457,6 +888,421 @@ async fn a_reply_to_a_message_from_another_mailbox_is_not_found() {
     assert!(listed.messages.is_empty());
     assert!(matches!(reply, Err(AgentMailboxError::NotFound)));
     assert!(service.provider.lock().sends.is_empty());
+}
+
+/// The team admins' read-only views never make a mailbox, and once the agent
+/// has one they see only what is in it.
+#[tokio::test]
+async fn the_read_only_views_never_make_a_mailbox() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    let message_id = ProviderMessageId("msg-1".to_owned());
+
+    let address = service.existing_address(&ada).await.unwrap();
+    let page = service
+        .existing_messages(&ada, MessagePage::default())
+        .await
+        .unwrap();
+    let message = service.existing_message(&ada, &message_id).await;
+
+    assert_eq!(address, None);
+    assert!(page.messages.is_empty());
+    assert!(matches!(message, Err(AgentMailboxError::NotFound)));
+    assert!(service.provider.lock().created.is_empty());
+    assert!(
+        service
+            .repository
+            .state
+            .lock()
+            .unwrap()
+            .mailboxes
+            .is_empty()
+    );
+
+    let made = service.address(&ada).await.unwrap();
+    service.provider.lock().messages.extend([
+        MailMessage {
+            id: message_id.clone(),
+            mailbox: ProviderMailboxId("inbox-ada-lovelace".to_owned()),
+            thread_id: None,
+            direction: MessageDirection::Inbound,
+            from: "x@example.com".to_owned(),
+            to: vec![],
+            cc: vec![],
+            subject: "Hi".to_owned(),
+            text_body: Some("Hi".to_owned()),
+            created_at: None,
+            injection_risk: InjectionRisk::None,
+            headers: BTreeMap::new(),
+        },
+        MailMessage {
+            id: ProviderMessageId("msg-2".to_owned()),
+            mailbox: ProviderMailboxId("inbox-someone-else".to_owned()),
+            thread_id: None,
+            direction: MessageDirection::Inbound,
+            from: "x@example.com".to_owned(),
+            to: vec![],
+            cc: vec![],
+            subject: "Not Ada's".to_owned(),
+            text_body: None,
+            created_at: None,
+            injection_risk: InjectionRisk::None,
+            headers: BTreeMap::new(),
+        },
+    ]);
+
+    assert_eq!(service.existing_address(&ada).await.unwrap(), Some(made));
+    let page = service
+        .existing_messages(&ada, MessagePage::default())
+        .await
+        .unwrap();
+    assert_eq!(page.messages.len(), 1);
+    assert_eq!(page.messages[0].id, message_id);
+    assert!(matches!(
+        service
+            .existing_message(&ada, &ProviderMessageId("msg-2".to_owned()))
+            .await,
+        Err(AgentMailboxError::NotFound)
+    ));
+}
+
+#[tokio::test]
+async fn sent_mail_and_a_reply_are_indexed_as_sent_and_listed_newest_first() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    service.provider.lock().messages.push(MailMessage {
+        id: ProviderMessageId("msg-1".to_owned()),
+        mailbox: ProviderMailboxId("inbox-ada-lovelace".to_owned()),
+        thread_id: Some("thread-1".to_owned()),
+        direction: MessageDirection::Inbound,
+        from: "grace@example.com".to_owned(),
+        to: vec!["ada-lovelace@example.net".to_owned()],
+        cc: vec![],
+        subject: "Lunch?".to_owned(),
+        text_body: Some("Lunch?".to_owned()),
+        created_at: None,
+        injection_risk: InjectionRisk::None,
+        headers: BTreeMap::new(),
+    });
+
+    let SendOutcome::Sent(sent) = service
+        .send(
+            &ada,
+            Uuid::from_u128(1),
+            OutgoingMessage {
+                to: vec!["someone@example.com".to_owned()],
+                cc: vec!["copy@example.com".to_owned()],
+                subject: "Hello".to_owned(),
+                text_body: "\n  First line of the body  \nSecond line".to_owned(),
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("not sent");
+    };
+    let SendOutcome::Sent(replied) = service
+        .reply(
+            &ada,
+            &ProviderMessageId("msg-1".to_owned()),
+            Uuid::from_u128(2),
+            ReplyMessage {
+                text_body: "Yes".to_owned(),
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("not sent");
+    };
+    let page = service.indexed_messages(&ada, None).await.unwrap();
+    let opened = service.indexed_message(&ada, &sent.id).await.unwrap();
+
+    let listed: Vec<_> = page
+        .messages
+        .iter()
+        .map(|message| {
+            (
+                message.message_id.0.as_str(),
+                message.direction,
+                message.from.as_str(),
+                message.to.clone(),
+                message.cc.clone(),
+                message.subject.as_str(),
+                message.preview.as_str(),
+                message.thread_id.as_deref(),
+                message.text_body.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            (
+                replied.id.0.as_str(),
+                MessageDirection::Outbound,
+                "ada-lovelace@example.net",
+                vec!["grace@example.com".to_owned()],
+                vec![],
+                "Re: Lunch?",
+                "Yes",
+                Some("thread-1"),
+                None,
+            ),
+            (
+                sent.id.0.as_str(),
+                MessageDirection::Outbound,
+                "ada-lovelace@example.net",
+                vec!["someone@example.com".to_owned()],
+                vec!["copy@example.com".to_owned()],
+                "Hello",
+                "First line of the body",
+                None,
+                None,
+            ),
+        ]
+    );
+    assert_eq!(page.next, None);
+    assert_eq!(
+        opened.text_body.as_deref(),
+        Some("\n  First line of the body  \nSecond line")
+    );
+}
+
+#[tokio::test]
+async fn a_mailbox_is_walked_once_and_indexes_only_its_own_mail() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    let listed = |id: &str, mailbox: &str| MailMessage {
+        id: ProviderMessageId(id.to_owned()),
+        mailbox: ProviderMailboxId(mailbox.to_owned()),
+        thread_id: None,
+        direction: MessageDirection::Inbound,
+        from: "grace@example.com".to_owned(),
+        to: vec!["ada-lovelace@example.net".to_owned()],
+        cc: vec![],
+        subject: "Old news".to_owned(),
+        text_body: Some("From before the webhook".to_owned()),
+        created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
+        injection_risk: InjectionRisk::Low,
+        headers: BTreeMap::new(),
+    };
+
+    service.provider.lock().messages = vec![
+        listed("old-1", "inbox-ada-lovelace"),
+        listed("stray-1", "inbox-someone-else"),
+    ];
+
+    let walked = service.walk_next().await.unwrap();
+    let again = service.walk_next().await.unwrap();
+    let page = service.indexed_messages(&ada, None).await.unwrap();
+    let stray = service
+        .indexed_message(&ada, &ProviderMessageId("stray-1".to_owned()))
+        .await;
+
+    assert_eq!(
+        page.messages,
+        vec![IndexedMessage {
+            message_id: ProviderMessageId("old-1".to_owned()),
+            thread_id: None,
+            direction: MessageDirection::Inbound,
+            from: "grace@example.com".to_owned(),
+            to: vec!["ada-lovelace@example.net".to_owned()],
+            cc: vec![],
+            subject: "Old news".to_owned(),
+            preview: "From before the webhook".to_owned(),
+            text_body: None,
+            at: "2026-11-01T09:00:00Z".parse().unwrap(),
+            injection_risk: InjectionRisk::Low,
+            send_state: None,
+            send_at: None,
+        }]
+    );
+    assert!(matches!(stray, Err(AgentMailboxError::NotFound)));
+    assert_eq!(walked, WalkRound::Walked(WalkOutcome::Walked));
+    assert_eq!(
+        again,
+        WalkRound::NothingDue,
+        "a walked mailbox is not walked again"
+    );
+}
+
+#[tokio::test]
+async fn a_walked_message_gets_its_body_from_the_provider_on_first_open_and_keeps_it() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    let listed = MailMessage {
+        id: ProviderMessageId("old-1".to_owned()),
+        mailbox: ProviderMailboxId("inbox-ada-lovelace".to_owned()),
+        thread_id: None,
+        direction: MessageDirection::Inbound,
+        from: "grace@example.com".to_owned(),
+        to: vec!["ada-lovelace@example.net".to_owned()],
+        cc: vec![],
+        subject: "Old news".to_owned(),
+        text_body: None,
+        created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
+        injection_risk: InjectionRisk::Low,
+        headers: BTreeMap::new(),
+    };
+    service.provider.lock().messages.push(listed.clone());
+    service.walk_next().await.unwrap();
+    service.provider.lock().messages = vec![MailMessage {
+        text_body: Some("\nThe body, read on open\nMore".to_owned()),
+        ..listed
+    }];
+
+    let first = service
+        .indexed_message(&ada, &ProviderMessageId("old-1".to_owned()))
+        .await
+        .unwrap();
+    service.provider.lock().messages.clear();
+    let second = service
+        .indexed_message(&ada, &ProviderMessageId("old-1".to_owned()))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        first.text_body.as_deref(),
+        Some("\nThe body, read on open\nMore")
+    );
+    assert_eq!(first.preview, "The body, read on open");
+    assert_eq!(second, first, "the second open is local");
+}
+
+#[tokio::test]
+async fn opening_a_body_less_message_while_the_provider_is_down_is_unavailable() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    service.provider.lock().messages = vec![MailMessage {
+        id: ProviderMessageId("old-1".to_owned()),
+        mailbox: ProviderMailboxId("inbox-ada-lovelace".to_owned()),
+        thread_id: None,
+        direction: MessageDirection::Inbound,
+        from: "grace@example.com".to_owned(),
+        to: vec![],
+        cc: vec![],
+        subject: "Old news".to_owned(),
+        text_body: None,
+        created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
+        injection_risk: InjectionRisk::Low,
+        headers: BTreeMap::new(),
+    }];
+    service.walk_next().await.unwrap();
+    service.provider.lock().fail_reads = true;
+
+    let opened = service
+        .indexed_message(&ada, &ProviderMessageId("old-1".to_owned()))
+        .await;
+
+    assert!(matches!(opened, Err(AgentMailboxError::Unavailable)));
+}
+
+fn old_mail(count: usize) -> Vec<MailMessage> {
+    (0..count)
+        .map(|number| MailMessage {
+            id: ProviderMessageId(format!("old-{number}")),
+            mailbox: ProviderMailboxId("inbox-ada-lovelace".to_owned()),
+            thread_id: None,
+            direction: MessageDirection::Inbound,
+            from: "grace@example.com".to_owned(),
+            to: vec![],
+            cc: vec![],
+            subject: "Old news".to_owned(),
+            text_body: None,
+            created_at: Some("2026-11-01T09:00:00Z".parse().unwrap()),
+            injection_risk: InjectionRisk::None,
+            headers: BTreeMap::new(),
+        })
+        .collect()
+}
+
+async fn indexed_count(service: &Service, agent: &MacroUserIdStr<'_>) -> usize {
+    service
+        .repository
+        .state
+        .lock()
+        .unwrap()
+        .indexed
+        .iter()
+        .filter(|stored| stored.owner == agent.as_ref())
+        .count()
+}
+
+#[tokio::test]
+async fn a_walk_reads_every_page_of_the_listing() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    {
+        let mut provider = service.provider.lock();
+        provider.messages = old_mail(5);
+        provider.page_size = Some(2);
+    }
+
+    let walked = service.walk_next().await.unwrap();
+
+    assert_eq!(walked, WalkRound::Walked(WalkOutcome::Walked));
+    assert_eq!(indexed_count(&service, &ada).await, 5);
+}
+
+#[tokio::test]
+async fn a_walk_stops_at_its_page_limit_and_still_marks_the_mailbox_walked() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    {
+        let mut provider = service.provider.lock();
+        provider.messages = old_mail(usize::from(WALK_PAGES) + 1);
+        provider.page_size = Some(1);
+    }
+
+    let walked = service.walk_next().await.unwrap();
+    let again = service.walk_next().await.unwrap();
+
+    assert_eq!(walked, WalkRound::Walked(WalkOutcome::CutShort));
+    assert_eq!(indexed_count(&service, &ada).await, usize::from(WALK_PAGES));
+    assert_eq!(again, WalkRound::NothingDue);
+}
+
+#[tokio::test]
+async fn a_mailbox_gone_at_the_provider_is_marked_walked() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    service.provider.lock().mailboxes_gone = true;
+
+    let gone = service.walk_next().await.unwrap();
+    let again = service.walk_next().await.unwrap();
+
+    assert_eq!(gone, WalkRound::Walked(WalkOutcome::MailboxGone));
+    assert_eq!(again, WalkRound::NothingDue);
+}
+
+#[tokio::test]
+async fn a_failed_walk_leaves_the_mailbox_to_walk_again() {
+    let service = service();
+    let ada = user("macro|ada@agents.macro.invalid");
+    service.address(&ada).await.unwrap();
+    service.provider.lock().fail_lists = true;
+
+    let failed = service.walk_next().await.unwrap();
+    service.provider.lock().fail_lists = false;
+    let retried = service.walk_next().await.unwrap();
+
+    assert_eq!(failed, WalkRound::Walked(WalkOutcome::Failed));
+    assert_eq!(retried, WalkRound::Walked(WalkOutcome::Walked));
+}
+
+#[test]
+fn a_reply_subject_is_prefixed_once() {
+    assert_eq!(reply_subject("Lunch?"), "Re: Lunch?");
+    assert_eq!(reply_subject("RE: Lunch?"), "RE: Lunch?");
+    assert_eq!(reply_subject(""), "Re: ");
 }
 
 #[tokio::test]

@@ -4,17 +4,10 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
-
-import type { ComputerSize } from './computerSize';
-import type { ComputerStatusBilling } from './computerStatusBilling';
-import type { ComputerStatusCancelsAt } from './computerStatusCancelsAt';
-import type { ComputerStatusCompReason } from './computerStatusCompReason';
 import type { ComputerStatusDefaultAgentId } from './computerStatusDefaultAgentId';
 import type { ComputerStatusFailureReason } from './computerStatusFailureReason';
 import type { ComputerStatusHarnessId } from './computerStatusHarnessId';
 import type { ComputerStatusKind } from './computerStatusKind';
-import type { ComputerStatusPastDueSince } from './computerStatusPastDueSince';
-import type { ComputerStatusRetainedUntil } from './computerStatusRetainedUntil';
 import type { ComputerStatusSetup } from './computerStatusSetup';
 import type { ComputerStatusSetupCompletedAt } from './computerStatusSetupCompletedAt';
 
@@ -28,18 +21,8 @@ included: the ones releasing it deletes.
    * @minimum 0
    */
   agentCount: number;
-  billing?: ComputerStatusBilling;
-  /** Whether the computer can be restored (`POST .../restore`): billing
-ended and the disk is still retained. */
-  canRestore: boolean;
-  /** Whether a cancel at period end can still be undone (until `cancelsAt`). */
-  canUndoCancel: boolean;
-  /** When billing stops, for a computer canceled at period end. */
-  cancelsAt?: ComputerStatusCancelsAt;
   /** Versioned catalog entry saved at purchase. */
   catalogEntry: string;
-  /** Present for a comped purchase, including after release. */
-  compReason?: ComputerStatusCompReason;
   /** Time the computer was reserved. */
   createdAt: string;
   /** Bot id of the coding agent the computer came with; null until macrod
@@ -58,20 +41,14 @@ when it failed and the cause is known. The full error is only in the logs. */
   memoryGib: number;
   /** Display name. */
   name: string;
-  /** Since when the team subscription is past due. */
-  pastDueSince?: ComputerStatusPastDueSince;
   /** Whether validated state requests power on; false for quarantined records. */
   poweredOn: boolean;
   /** The Macro user who bought it. The team's owner and admins, not the
 buyer, finish its setup and manage its Claude account. */
   purchasedBy: string;
-  /** When the disk is destroyed, for a computer whose billing ended. */
-  retainedUntil?: ComputerStatusRetainedUntil;
   setup?: ComputerStatusSetup;
   /** When the team finished the guided setup; null while it is unfinished. */
   setupCompletedAt?: ComputerStatusSetupCompletedAt;
-  /** Purchased catalog size. */
-  size: ComputerSize;
   /** Observed guest status. */
   status: ComputerStatusKind;
   /** Virtual CPU count. */

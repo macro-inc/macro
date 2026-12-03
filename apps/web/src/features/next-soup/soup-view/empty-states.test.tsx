@@ -27,6 +27,9 @@ const view = vi.hoisted(() => ({
   awaiting: false,
   people: undefined as SearchOperatorValues['people'] | undefined,
   channelsLoading: false,
+  // Every channel joined, as the server names them, while the channel list
+  // still pages in.
+  joined: [] as { id: string; name: string | null }[],
 
   setSearchText: vi.fn(),
   focusSearchField: vi.fn(),
@@ -104,6 +107,13 @@ vi.mock('./filters-bar/search-operator-values', () => ({
 }));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'macro|me@example.com',
+  useIsAuthenticated: () => () => true,
+}));
+vi.mock('@queries/channel/joined-names', () => ({
+  joinedChannelNamesQueryOptions: (userId: string) => ({
+    queryKey: ['joined-channel-names', userId],
+    queryFn: async () => view.joined,
+  }),
 }));
 // The contacts directory the people resolver reads: whom each name names, or
 // a failed read. A name it doesn't list names nobody.
@@ -129,6 +139,7 @@ beforeEach(() => {
   view.awaiting = false;
   view.people = undefined;
   view.channelsLoading = false;
+  view.joined = [];
   directory.people = {};
   directory.asked = [];
   view.setSearchText.mockReset();
@@ -208,6 +219,19 @@ describe('Search with nothing found', () => {
     );
     expect(view.setSearchText).toHaveBeenCalledWith('budget in:#launchpad');
     expect(view.focusSearchField).toHaveBeenCalled();
+  });
+
+  it('offers the closest channel before the channel list has paged it in', async () => {
+    view.text = 'budget in:#boatz';
+    view.joined = [{ id: 'c9', name: 'boats' }];
+    renderSearch();
+    expect(screen.getByRole('status').textContent).toContain(
+      'No channel named “boatz”.'
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Did you mean #boats?' })
+    );
+    expect(view.setSearchText).toHaveBeenCalledWith('budget in:#boats');
   });
 
   it('names a channel or label for in: without #, with the closest', () => {

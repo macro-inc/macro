@@ -414,10 +414,13 @@ pub trait AgentSessionService: Send + Sync + 'static {
         id: AgentSessionId,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>>> + Send;
 
-    /// The user-message id the next prompt appended to this session will fold to.
+    /// The user-message id the next prompt appended to this session will fold
+    /// to. With the prompt's `action`, a resend of an action whose earlier
+    /// delivery failed after it was logged folds to its first send's turn.
     fn next_prompt_message_id(
         &self,
         id: AgentSessionId,
+        action: Option<AgentActionId>,
     ) -> impl Future<Output = Result<MessageId>> + Send;
 
     /// The effective ACP history of one session, oldest first, with the agent
@@ -435,6 +438,14 @@ pub trait AgentSessionService: Send + Sync + 'static {
         id: AgentSessionId,
         action: AgentActionId,
     ) -> impl Future<Output = Result<Option<super::action_history::RecordedAction>>> + Send;
+
+    /// The turns the durable log recorded up to and including `action`'s,
+    /// oldest first, read from the same snapshot as [`Self::recorded_action`].
+    fn recorded_turns(
+        &self,
+        id: AgentSessionId,
+        action: AgentActionId,
+    ) -> impl Future<Output = Result<Vec<super::action_history::RecordedTurn>>> + Send;
 
     /// The same history as [`Self::session_log`], folded server-side into
     /// renderable messages for readers that do not run the fold themselves,
@@ -1404,9 +1415,13 @@ where
         self.repo.participants(id).await
     }
 
-    async fn next_prompt_message_id(&self, id: AgentSessionId) -> Result<MessageId> {
+    async fn next_prompt_message_id(
+        &self,
+        id: AgentSessionId,
+        action: Option<AgentActionId>,
+    ) -> Result<MessageId> {
         Ok(MessageId {
-            turn: self.folds.next_turn_id(id).await?,
+            turn: self.folds.next_turn_id(id, action).await?,
             author: AuthorKind::User,
         })
     }
@@ -1429,6 +1444,16 @@ where
     ) -> Result<Option<super::action_history::RecordedAction>> {
         let entries = self.repo.list_action_history(id, action).await?;
         Ok(super::action_history::recorded_action(entries, action))
+    }
+
+    #[tracing::instrument(err, skip(self))]
+    async fn recorded_turns(
+        &self,
+        id: AgentSessionId,
+        action: AgentActionId,
+    ) -> Result<Vec<super::action_history::RecordedTurn>> {
+        let entries = self.repo.list_action_history(id, action).await?;
+        Ok(super::action_history::recorded_turns(entries, action))
     }
 
     #[tracing::instrument(err, skip(self))]
@@ -2000,6 +2025,10 @@ where
         boundary: Option<crate::domain::model::HistoryBoundary>,
     ) -> Result<Appended> {
         let session = log.agent_session_id;
+        let log = AgentSessionLog {
+            content: log.content.redacted().map_err(anyhow::Error::from)?,
+            ..log
+        };
 
         // The wire tap: every frame of every session, both directions,
         // crosses here exactly once. Enable with RUST_LOG=agent_session=trace.
@@ -2107,7 +2136,7 @@ where
         }
 
         if turn_state.is_some()
-            && let Err(error) = self.realtime.publish_updated(session).await
+            && let Err(error) = self.realtime.publish_turn_updated(session).await
         {
             tracing::error!(error = ?error, %session, "failed to publish agent session turn update");
         }

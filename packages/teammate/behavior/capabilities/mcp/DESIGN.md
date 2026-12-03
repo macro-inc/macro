@@ -40,7 +40,7 @@ image's allowlist.
 `context/index.ts` builds the gate with the agent's relay, and names a server for it from the
 harness's listing (span `agent.mcp.server_name`).
 
-- **No tool per app.** Claude Code's tool list stays fixed; a connected app's tools are data the
+- **No tool per app.** The brain's tool list stays fixed; a connected app's tools are data the
   agent finds with `search`/`tools` and calls through one function. A new connection needs no
   restart and no change to the prompt.
 - **No key here.** In a script's process the SDK client points at the relay with its capability, so
@@ -57,7 +57,7 @@ harness's listing (span `agent.mcp.server_name`).
   The relay's own answers carry `x-muppet-relay-refusal`, so its 403 (a guard or a cap, with the
   reason) isn't taken for the harness's.
 - **Guards first.** Each call goes through the agent's guard list as the tool
-  `mcp:<kind>/<key>/<tool> (<name>)` with its arguments as input, as a Claude Code tool call does.
+  `mcp:<kind>/<key>/<tool> (<name>)` with its arguments as input, as a tool call of the brain does.
   The gate takes the name from the harness's listing, so `no-email` sees a mail server added by
   URL, whose key is only an id. A refused call is not sent or counted.
 - **Caps.** Counted by the gate when it lets a call go, whatever the answer. The agent's process is

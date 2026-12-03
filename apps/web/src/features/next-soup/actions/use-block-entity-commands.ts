@@ -21,7 +21,7 @@ import { type EntityData, isEmailEntity, isTaskEntity } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { Property, PropertyDefinitionDomain } from '@property/types';
-import { useIsTeamAdmin } from '@queries/team/teams';
+import { useIsAdminOfTeammate, useIsTeamAdmin } from '@queries/team/teams';
 import { createEffect, onCleanup } from 'solid-js';
 import type { EntityActionNavigationEvent } from './entity-action-context';
 import {
@@ -82,6 +82,7 @@ export const useBlockEntityCommands = (
   const quickAccess = useQuickAccess();
   const userId = useUserId();
   const isTeamAdmin = useIsTeamAdmin();
+  const isAdminOfTeammate = useIsAdminOfTeammate();
   const notificationSource = useGlobalNotificationSource();
   const soup = useMaybeSoup();
   const splitPanel = useSplitPanel();
@@ -93,6 +94,7 @@ export const useBlockEntityCommands = (
 
   const deleteAction = makeDeleteAction({
     isTeamAdmin,
+    isAdminOfTeammate,
     userId: () => userId(),
     onDeleted: options.onDeleted,
   });

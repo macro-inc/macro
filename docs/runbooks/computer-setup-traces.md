@@ -12,14 +12,11 @@ an agent teammate lasts until the agent reports online ([Macro computers: Observ
 
 | Span | Service | Meaning |
 | --- | --- | --- |
-| `team-agent.add` → `team-agent.invite`, `team-agent.add.wait_online` | web app | Click until the dialog's wait ended. `add.outcome` is `online`, `slow` (the wait timed out), `failed`, `gone`, a refusal (`declined`, `no_room`, `refused` with `add.refusal`) or `disposed`: the dialog went away (closed, navigated, remounted) during `add.disposed_during` (`request` or `wait`), so the result was never shown (`add.observed=false`). The wait records `wait.polls`, `wait.ended` (`settled`, `timeout`, `stopped`) and the last `wait.agent_status`. |
-| `team_agents.create` | authentication_service | The invite request. `outcome` is `created`, `repeated` (a retry with the same purchase key), or the refusal's kind (`no_room`, `payment_declined`, `repo_unavailable`, `computer_unavailable`, ...). Children: `team_agents.ensure_enabled`, `require_purchase_rollout`, `create_account`, `team_agents.membership.add_agent`, then `team_agents.invite.undo` after a failure. |
+| `team-agent.add` → `team-agent.invite`, `team-agent.add.wait_online` | web app | Click until the dialog's wait ended. `add.outcome` is `online`, `slow` (the wait timed out), `failed`, `gone`, a refusal (`no_room`, `refused` with `add.refusal`) or `disposed`: the dialog went away (closed, navigated, remounted) during `add.disposed_during` (`request` or `wait`), so the result was never shown (`add.observed=false`). The wait records `wait.polls`, `wait.ended` (`settled`, `timeout`, `stopped`) and the last `wait.agent_status`. |
+| `team_agents.create` | authentication_service | The invite request. `outcome` is `created`, `repeated` (a retry with the same purchase key), or the refusal's kind (`no_room`, `repo_unavailable`, `computer_unavailable`, ...). Children: `team_agents.ensure_enabled`, `require_purchase_rollout`, `create_account`, `team_agents.membership.add_agent`, then `team_agents.invite.undo` after a failure. |
 | `team_agents.invite.repo_seed` | authentication_service | Invite-only repository create round trip, including seeding. Below it, agent_harness_service's `agent_git.create_repo` holds `agent_git.lock_repo`, `find_repo`, `agent_git.repo.create` and `upsert_repo`; `agent_git.repo.create` has `created` and one child per step, `agent_git.repo.staging`, `.init`, `.template` (with `agent_git.repo.write_files`, `files`, `bytes`), `.publish` and `.cleanup`, and every git subprocess is an `agent_git.git` with `git.command` (`init`, `add`, `commit`). |
 | `team_agents.invite.purchase` → `reserve` | authentication_service | Purchase; `reserve` holds the persisted parent. |
-| `computer.purchase.invite_phase` | authentication_service | Teammate purchases add `phase=price` for paid price resolution, `phase=billing_lock` for acquisition of the paid purchase guard, and `phase=commit` for the Postgres commit after the computer row and outbox effects are staged. |
-| `computer.purchase.charge` | authentication_service | The purchase's subscription update, run while the guest is created; `outcome` is `charged`, `refused` or `unknown`. |
-| `computer.setup.payment` | authentication_service | Reservation until the charge settled or the comp; overlaps `computer.setup.create`. |
-| `computer.billing.effect` → `computer.billing.charge` / `computer.billing.settle_charge` | authentication_service | Delayed payment recovery, when the request did not settle the charge, and the fence of a computer released while charging. |
+| `computer.purchase.invite_phase` | authentication_service | Teammate purchases add `phase=paid_plan` for the team plan check, `phase=convert` for the reservation's conversion, and `phase=commit` for the Postgres commit after the computer row and outbox effects are staged. |
 | `computer.setup.create` | agent_harness_service | Conversion until the guest boots: outbox wait, fleet create, capacity wait (`capacity_waited`). |
 | `computer.fleet.work` → `firecracker_fleet.create` / `docker_fleet.create` → `computer.enrollment.issue` | agent_harness_service | The fleet create effect itself. |
 | `computer.setup.boot` | agent_harness_service | Guest boot until macrod first connects (boot, `macrod enroll`, harness claim, connect). |
@@ -27,7 +24,7 @@ an agent teammate lasts until the agent reports online ([Macro computers: Observ
 | `computer.macrod.connected` | agent_harness_service | The first connection being recorded. |
 | `computer.setup` | agent_harness_service | Total, reservation until macrod first connected. |
 | `run_enroll`, `macrod.enroll.claim` | macrod | Guest-side detail, exported to the enrollment's telemetry intake (`Deployment.telemetry_url`). |
-| `computer.setup.agent_handoff` | agent_harness_service | Agent teammate: macrod connected until macrod took the agent (the queued hand-off ran; it does not wait for the charge). |
+| `computer.setup.agent_handoff` | agent_harness_service | Agent teammate: macrod connected until macrod took the agent (the queued hand-off ran). |
 | `computer.agent.deliver` → `computers.agent_enrollment.issue` | agent_harness_service, authentication_service | The hand-off: the agent's environment issued and sent down macrod's socket. |
 | `macrod.agent.apply` | macrod | macrod staging the environment (and the setup `traceparent`) for the guest. |
 | `computer.setup.agent_start` | agent_harness_service | Hand-off until the agent reports online: guest install, `start-agent` (clone, lock check), the runtime's start. Missing if the agent came online before its hand-off was recorded as finished. |
@@ -60,8 +57,8 @@ In Datadog, use `operation_name:computer.setup @computer_id:<computer uuid>`,
 and the `computer.setup.phase.duration` / `computer.setup.duration`
 histograms (by `phase`) for distributions.
 
-For teammate invites, read the seed, price, reserve, billing lock, conversion
-and charge spans on the request trace when the purchase settles there. If the
+For teammate invites, read the seed, plan check, reserve and conversion spans
+on the request trace when the purchase converts there. If the
 confirmation worker converts the reservation later, find the commit span
 under its recovery trace using the computer ID on the conversion parent.
 The commit phase measures the Postgres commit call and its acknowledgment.

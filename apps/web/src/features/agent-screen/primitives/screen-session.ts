@@ -27,6 +27,7 @@ import {
   viewerCloseReason,
 } from '../transports/attempt-telemetry';
 import type {
+  ScreenActivity,
   ScreenError,
   ScreenErrorCode,
   ScreenFrameSize,
@@ -84,6 +85,8 @@ export type ScreenSessionOptions = {
   parentSpan?: () => Span;
   transport: Accessor<ScreenTransportKind>;
   capabilities: ScreenCapabilities;
+  /** The guest's clipboard changed while this viewer drives (`createGuestClipboard`). */
+  onGuestClipboard?: (text: string) => void;
 };
 
 type SessionStore = {
@@ -497,6 +500,12 @@ export function createScreenSession(options: ScreenSessionOptions) {
           onFrameSize: (size) => {
             if (current === generation) setStore('frame', size);
           },
+          onClipboard: (text) => {
+            // The harness sends it only to the driver; a late one from a
+            // drive that just ended goes nowhere.
+            if (current === generation && drivingMe())
+              options.onGuestClipboard?.(text);
+          },
           onError: (error) => {
             if (current !== generation) return;
             record('computer.screen.error', { code: error.code });
@@ -861,6 +870,15 @@ export function createScreenSession(options: ScreenSessionOptions) {
   };
 
   /**
+   * The agent's status line, while the picture is live: a dropped connection's
+   * line may be old by the time it comes back.
+   */
+  const activity = (): ScreenActivity | undefined => {
+    if (store.status.kind !== 'live') return undefined;
+    return store.server?.activity ?? undefined;
+  };
+
+  /**
    * Nobody drives and this viewer may: a click or key on the picture offers
    * to take over (`createTakeOverPrompt`).
    */
@@ -874,6 +892,7 @@ export function createScreenSession(options: ScreenSessionOptions) {
 
   return {
     store,
+    activity,
     drivingMe,
     drivingElsewhere,
     offersTakeOver,

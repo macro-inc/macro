@@ -163,8 +163,14 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
 
     #[tracing::instrument(skip_all, err)]
     async fn remove_seat(&self, user_id: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
+        // One statement: the seat goes and the account reads as deactivated
+        // together. A repeat keeps the first deactivation time.
         sqlx::query!(
-            "DELETE FROM team_agents WHERE user_id = $1",
+            r#"
+            WITH seat AS (DELETE FROM team_agents WHERE user_id = $1)
+            UPDATE "User" SET "deactivatedAt" = COALESCE("deactivatedAt", now())
+            WHERE id = $1
+            "#,
             user_id.as_ref()
         )
         .execute(&self.pool)

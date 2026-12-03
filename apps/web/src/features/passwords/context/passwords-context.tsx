@@ -65,6 +65,8 @@ export type PasswordSource = {
   setFavorite(id: string, favorite: boolean): PasswordResult<void>;
   grants(id: string): PasswordResult<PasswordGrant[]>;
   remove(id: string): PasswordResult<void>;
+  /** Unpin where agents may send the value; needs edit access. */
+  clearCredentialUse(id: string): PasswordResult<void>;
   username(id: string): PasswordResult<{ username: string; version: number }>;
   copyUsername(
     id: string

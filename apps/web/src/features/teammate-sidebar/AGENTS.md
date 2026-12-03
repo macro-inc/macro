@@ -1,0 +1,51 @@
+# Teammate sidebar
+
+## What it is
+
+The right sidebar in a 1:1 DM with an agent teammate (`enable-agent-teammates`):
+face header, status, and one pane at a time (Tasks, Computer, Mail, Access,
+Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
+
+## Start here
+
+- `views/teammate-sidebar.tsx`: `useDmTeammate`, the provider (open state and
+  pane, persisted on desktop), the header toggle, and the frame around the
+  conversation that measures whether the sidebar docks.
+- `teammate-sidebar-panel.tsx`: the device switch: the desktop column
+  (`views/teammate-sidebar-panel.tsx`) or the bottom sheet
+  (`views/mobile/teammate-sidebar.tsx`).
+- The desktop column is built from the left sidebar's parts: a
+  `Resize.Panel` in the frame's `Resize.Zone` (1px dragging divider,
+  `collapsed` when hidden, width saved in `macro:pref:teammate-sidebar:width`,
+  bounds in `core/layout.ts`), `ViewSidebar.Root`/`Header`/`Control`, and in
+  a narrow pane `ViewShell`'s overlay (backdrop, `CollapseTransition`).
+  Don't give it a one-off container or handle.
+- `views/shared/teammate-sidebar-body.tsx`: header, pane switcher, panes.
+- `views/panes/`: one file per pane.
+
+## Scope
+
+- Owns: the sidebar's frame, state and panes.
+- Not here: the task list (`features/tasks-view`, embedded through
+  `TasksViewProvider`), the screen session (`features/agent-screen`,
+  `AgentScreenScope` + `ScreenControls`), password review requests
+  (`features/passwords/queries/agent-requests.ts`, `forAgent`), the teammate
+  mailbox and costs reads (`lib/queries/team-agents`).
+
+## Gotchas
+
+- Hosts (`ChannelDetail`, the channel block) mount the provider and frame
+  around the whole conversation so opening the sidebar never remounts it.
+- The agent creator's draft DM mounts `TeammateSidebarProvider` with a
+  `draft` (no `teammate`): `teammateSubject` is then the draft, and
+  `TeammateSidebarBody` shows its face, role and "Not added yet", with no
+  panes until the agent exists.
+- In a teammate DM the floating Work panel (`DmWorkProvider disabled`) is off;
+  the sidebar replaces it.
+- Mail and Costs are owner/admin reads through `/team_agents/{agent}/…`;
+  agents still only reach their own mailbox (`crates/agent_mailbox/AGENTS.md`).
+
+## Checks
+
+- `bun run test src/features/teammate-sidebar` (from `apps/web`)
+- Browser: `bunx playwright test --config src/features/teammate-sidebar/browser-test/playwright.config.ts`

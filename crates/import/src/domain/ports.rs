@@ -73,6 +73,16 @@ pub enum ImportError {
     /// A CRM import needs a team whose CRM the user may use.
     #[error("importing into the CRM needs a team with CRM access")]
     CrmAccessRequired,
+    /// The user's team is no longer the one captured when this CRM write
+    /// started (the request's team).
+    #[error("your team changed since this import was planned; plan it again")]
+    CrmTeamChanged,
+    /// The CRM record an earlier write of this object made was deleted in
+    /// Macro since, or the user can no longer see it; it is not made again.
+    #[error(
+        "an earlier import made this record, and it was deleted in Macro since or you can no longer see it, so it is not made again"
+    )]
+    CrmRecordUnavailable,
     /// AI work was refused or usage validation is temporarily unavailable.
     #[error(transparent)]
     Admission(#[from] ai_billing::AiAdmissionError),
@@ -1668,6 +1678,93 @@ impl ImportRollout for ImportsOff {
     }
 }
 
+/// What makes one CRM create safe to repeat: the same source object, created
+/// for the same team, carries the same request, so a retry after a create whose
+/// answer was lost, or a teammate taking over a stopped write, gets back the
+/// record the first create made instead of a second one. CRM keeps a receipt
+/// per request (`crm_import_requests`) and refuses a request whose team is not
+/// the caller's current team.
+///
+/// Its id is `UUIDv5(namespace: team id, name: "<source>:<ledger key>")`,
+/// for example `hubspot:248109388:pipeline:default`. Changing the source's
+/// serialized name, its ledger key format or this derivation strands every
+/// receipt made before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CrmCreateRequest {
+    team: Uuid,
+    id: Uuid,
+}
+
+impl CrmCreateRequest {
+    /// The request for the source object `key` (its ledger key) of `source`,
+    /// written into `team`'s CRM.
+    pub fn for_object(team: Uuid, source: crate::domain::models::ImportSource, key: &str) -> Self {
+        Self {
+            team,
+            id: Uuid::new_v5(&team, format!("{}:{key}", source.as_ref()).as_bytes()),
+        }
+    }
+
+    /// The team whose CRM the request writes.
+    pub fn team(self) -> Uuid {
+        self.team
+    }
+
+    /// The request id CRM keys the create by.
+    pub fn as_uuid(self) -> Uuid {
+        self.id
+    }
+}
+
+/// What kind of CRM record a request is looked up for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmRecordKind {
+    /// A company.
+    Company,
+    /// A contact.
+    Contact,
+    /// A deal's pipeline entry.
+    DealEntry,
+}
+
+/// What a CRM create request made before, read ahead of any natural key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmRequested {
+    /// Nothing yet: look for an existing record, then create.
+    Fresh,
+    /// A contact whose further addresses were not all added: create again to
+    /// finish it.
+    Unfinished(Uuid),
+    /// The record it made, as it is now (its merge survivor).
+    Made(Uuid),
+    /// The record it made was deleted since, or the user can no longer see
+    /// it; it is not made again.
+    Unavailable,
+    /// The user's team is not the one the request was planned for: their
+    /// membership changed since. Nothing was read or written.
+    TeamChanged,
+}
+
+/// What a CRM create got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmCreated {
+    /// The record this call made.
+    Created(Uuid),
+    /// The record the request made before, as it is now (its merge
+    /// survivor).
+    Replayed(Uuid),
+    /// The contact the request made before but did not finish, finished now.
+    Resumed(Uuid),
+    /// A company: the one already holding its domain.
+    Matched(Uuid),
+    /// The record the request made before was deleted since, or the user can
+    /// no longer see it; it is not made again.
+    Unavailable,
+    /// The user's team is not the one the request was planned for: their
+    /// membership changed since. Nothing was written.
+    TeamChanged,
+}
+
 /// A team's CRM as a CRM import writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrmTeam {
@@ -1752,32 +1849,38 @@ pub trait CrmImportWriter: Send + Sync + 'static {
         domain: &str,
     ) -> anyhow::Result<Option<Uuid>>;
     /// Create a company; `domain` was accepted by [`Self::company_domain`].
+    /// A repeated `request` returns the company the first one made.
     async fn create_company(
         &self,
         user: &MacroUserIdStr<'static>,
         name: &str,
         domain: Option<&str>,
-    ) -> anyhow::Result<Uuid>;
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated>;
     /// The team's contact holding `email` as any of its addresses.
     async fn contact_by_email(
         &self,
         user: &MacroUserIdStr<'static>,
         email: &str,
     ) -> anyhow::Result<Option<Uuid>>;
-    /// Create a contact with every address it can take.
+    /// Create a contact with every address it can take. A repeated `request`
+    /// returns the contact the first one made.
     async fn create_contact(
         &self,
         user: &MacroUserIdStr<'static>,
         contact: &NewCrmContact,
-    ) -> anyhow::Result<Uuid>;
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated>;
     /// Create a company-tracking pipeline with these stages, in order, and
-    /// the fields deal entries fill.
+    /// the fields deal entries fill. A repeated `request` returns the pipeline
+    /// the first one made, with what it did not get to set.
     async fn create_deal_pipeline(
         &self,
         user: &MacroUserIdStr<'static>,
         name: &str,
         stages: &[String],
-    ) -> anyhow::Result<Uuid>;
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated>;
     /// The entries of `pipeline` tracking `company`, by the deal link each
     /// carries: deals a stopped write already added. Read once per company
     /// and pipeline per write.
@@ -1787,11 +1890,25 @@ pub trait CrmImportWriter: Send + Sync + 'static {
         pipeline: Uuid,
         company: Uuid,
     ) -> anyhow::Result<HashMap<String, Uuid>>;
-    /// Add a deal as a pipeline entry.
+    /// Add a deal as a pipeline entry. A repeated `request` returns the entry
+    /// the first one added.
     async fn add_deal_entry(
         &self,
         user: &MacroUserIdStr<'static>,
         pipeline: Uuid,
         deal: &NewDealEntry,
-    ) -> anyhow::Result<Uuid>;
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated>;
+    /// What `request` made before, if anything (a deal entry's in
+    /// `pipeline`); looked up before any natural key.
+    async fn requested(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        kind: CrmRecordKind,
+        request: CrmCreateRequest,
+        pipeline: Option<Uuid>,
+    ) -> anyhow::Result<CrmRequested>;
 }
+
+#[cfg(test)]
+mod test;

@@ -12,7 +12,13 @@ import type { Entry } from '../memory/entry.ts';
 import type { Line } from '../memory/index.ts';
 import type { SecretItem } from '../secrets/index.ts';
 import type { SecretField } from '../secrets/wire.ts';
+import type { LayerChange } from '../self/gates.ts';
 import type { Applied, History, Proposal, ScheduleView } from './self.ts';
+
+/** How a change to the teammate's own layer went. */
+export type Developed =
+  | { readonly kind: 'landed'; readonly sha: string }
+  | { readonly kind: 'refused'; readonly reason: string };
 
 /** One memory area's policy, as a self skill reads it from `config/memory.json`. */
 export type MemoryPolicy = {
@@ -161,6 +167,12 @@ export type Kit = {
      * not; either way it goes in the changes log.
      */
     readonly propose: (proposal: Proposal) => Promise<Applied>;
+    /**
+     * Changes its own layer (principles, persona, and what its owner said
+     * in AGENT.md) through the self area's gates: a refusal names the gate.
+     * A change that lands restarts the agent.
+     */
+    readonly develop: (change: LayerChange) => Promise<Developed>;
     /** Its memory, through the memory capability: what tidying reads and rewrites. */
     readonly memory: {
       readonly policy: () => Promise<Readonly<Record<Scope, MemoryPolicy>>>;

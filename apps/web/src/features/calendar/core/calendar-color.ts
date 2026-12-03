@@ -1,4 +1,5 @@
 import Color from 'colorjs.io';
+import type { CalendarSource } from '../types';
 
 export type CalendarColor = {
   hue: number;
@@ -33,4 +34,20 @@ export function normalizeCalendarHex(value: string): string | undefined {
   const hex = value.trim().replace(/^#/, '');
   if (!/^(?:[\da-f]{3}|[\da-f]{6})$/i.test(hex)) return;
   return `#${hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex}`.toLowerCase();
+}
+
+/**
+ * The CSS custom properties that color an event of `calendar`. The stylesheet
+ * evens out a provider's color so dark text reads on it, but fills an event
+ * with a color the person picked exactly, so it matches their swatch.
+ */
+export function calendarEventColorStyle(
+  calendar: Pick<CalendarSource, 'color' | 'hasPickedColor'>
+): Record<string, string | undefined> {
+  return {
+    '--event-calendar-color': calendar.color,
+    '--event-calendar-picked-color': calendar.hasPickedColor
+      ? calendar.color
+      : undefined,
+  };
 }

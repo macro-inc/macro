@@ -109,3 +109,19 @@ impl std::fmt::Debug for CloneTokenResponse {
             .finish_non_exhaustive()
     }
 }
+
+/// How many agents a listing returns.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnansweredQuery {
+    /// At most this many.
+    pub limit: u32,
+}
+
+/// A list of agents.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentsResponse {
+    /// The agents' Macro users.
+    pub agents: Vec<MacroUserIdStr<'static>>,
+}

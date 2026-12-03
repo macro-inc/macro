@@ -1,5 +1,5 @@
 import { useEmailLinksContext } from '@core/context/emailLinks';
-import { ApiLabelType } from '@service-email/generated/schemas';
+import { ApiLabelType } from '@service-email/generated/schemas/apiLabelType';
 import { type Accessor, createMemo } from 'solid-js';
 import { queryReadyGate } from '../gate';
 import { useEmailUserLabelsQuery } from './labels';

@@ -894,7 +894,7 @@ async fn non_managers_cannot_review_and_see_no_requests() {
         .pending_requests(
             &teammate,
             TEAM,
-            service::review::ReviewQuery::parse(None, None, None),
+            service::review::ReviewQuery::parse(None, None, None, None),
         )
         .await
         .unwrap();
@@ -1274,7 +1274,7 @@ async fn item_review_lists_a_creator_grant_without_a_request() {
         .pending_requests(
             &admin,
             TEAM,
-            service::review::ReviewQuery::parse(Some(item.0.to_string()), None, None),
+            service::review::ReviewQuery::parse(Some(item.0.to_string()), None, None, None),
         )
         .await
         .unwrap();
@@ -1293,10 +1293,118 @@ async fn item_review_lists_a_creator_grant_without_a_request() {
         .pending_requests(
             &teammate,
             TEAM,
-            service::review::ReviewQuery::parse(Some(item.0.to_string()), None, None),
+            service::review::ReviewQuery::parse(Some(item.0.to_string()), None, None, None),
         )
         .await;
     assert!(matches!(denied, Err(AgentError::Forbidden)));
+}
+
+#[tokio::test]
+async fn agent_review_lists_one_agents_requests_and_access_on_managed_items() {
+    let vault = vault();
+    let granted = creator_login(&vault, 1);
+    let requested = insert(
+        &vault,
+        2,
+        HUMAN,
+        ItemKind::Login,
+        vec![team_edit()],
+        values("u", "p"),
+    );
+    insert(
+        &vault,
+        3,
+        HUMAN,
+        ItemKind::Login,
+        vec![team_edit()],
+        values("u", "p"),
+    );
+    vault
+        .service
+        .request_access(
+            call(),
+            requested,
+            Ok(AccessRequestBody {
+                permission: Permission::View,
+            }),
+        )
+        .await
+        .unwrap();
+    let admin = Actor {
+        user_id: user(ADMIN),
+    };
+
+    let first = vault
+        .service
+        .pending_requests(
+            &admin,
+            TEAM,
+            service::review::ReviewQuery::parse(None, Some(AGENT.into()), Some("1".into()), None),
+        )
+        .await
+        .unwrap();
+    let second = vault
+        .service
+        .pending_requests(
+            &admin,
+            TEAM,
+            service::review::ReviewQuery::parse(
+                None,
+                Some(AGENT.into()),
+                Some("1".into()),
+                first.next_cursor.clone(),
+            ),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(first.requests.len(), 1);
+    assert_eq!(first.requests[0].item_id, granted);
+    assert_eq!(first.requests[0].status, RequestStatus::None);
+    assert_eq!(
+        first.requests[0].access.use_basis,
+        Some(UseBasis::CreatorGrant)
+    );
+    assert_eq!(
+        first.requests[0].access.grant_permission,
+        Some(Permission::Edit)
+    );
+    assert_eq!(first.next_cursor, Some(granted.0.to_string()));
+    assert_eq!(second.requests.len(), 1);
+    assert_eq!(second.requests[0].item_id, requested);
+    assert_eq!(second.requests[0].status, RequestStatus::Pending);
+    assert_eq!(second.next_cursor, None);
+
+    // A member manages only the items they created.
+    let teammate = Actor {
+        user_id: user(HUMAN),
+    };
+    let own = vault
+        .service
+        .pending_requests(
+            &teammate,
+            TEAM,
+            service::review::ReviewQuery::parse(None, Some(AGENT.into()), None, None),
+        )
+        .await
+        .unwrap();
+    assert_eq!(own.requests.len(), 1);
+    assert_eq!(own.requests[0].item_id, requested);
+
+    let both = vault
+        .service
+        .pending_requests(
+            &admin,
+            TEAM,
+            service::review::ReviewQuery::parse(
+                Some(granted.0.to_string()),
+                Some(AGENT.into()),
+                None,
+                None,
+            ),
+        )
+        .await;
+    assert!(matches!(both, Err(AgentError::Invalid)));
 }
 
 #[tokio::test]
@@ -1742,7 +1850,7 @@ async fn reviewed_access(vault: &Vault, item: ItemId) -> serde_json::Value {
         .pending_requests(
             &admin,
             TEAM,
-            service::review::ReviewQuery::parse(Some(item.0.to_string()), None, None),
+            service::review::ReviewQuery::parse(Some(item.0.to_string()), None, None, None),
         )
         .await
         .unwrap();

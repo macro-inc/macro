@@ -704,10 +704,6 @@ export default {
     updateWebFailedLoadDescription:
       'En del av Macro kunne ikke lastes fordi en ny versjon er ute. Last inn siden på nytt for å bruke den.',
     updateReload: 'Last inn på nytt',
-    updateReadyTitle: 'Oppdatering klar',
-    updateBundleDescription:
-      'En ny versjon av Macro-skrivebordsappen er lastet ned. Oppdater for å ta den i bruk.',
-    updateAction: 'Oppdater',
     updateDesktopReadyTitle: 'Oppdatering av skrivebordsappen er klar',
     updateNativeDescription:
       'Start Macro på nytt for å installere den, eller fortsett å jobbe, så installeres den når du avslutter.',

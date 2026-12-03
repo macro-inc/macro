@@ -1,7 +1,7 @@
 /**
  * One observation for the fast loop, from one AI snapshot with boxes: the
  * visible controls, the visible text, which fields take a secret, whether a
- * human check shows, and a fingerprint to tell whether a step changed
+ * human check shows in the viewport, and a fingerprint to tell whether a step changed
  * anything. Pure: the session reads the page, this reads the snapshot.
  */
 import { createHash } from 'node:crypto';
@@ -60,17 +60,36 @@ const textRoles = new Set([
 const challenge =
   /recaptcha|hcaptcha|turnstile|security challenge|verify you are (a )?human|i'?m not a robot|are you a robot/i;
 
+/**
+ * Whether each node shows in the viewport: by its own box, or, for a bare
+ * text line with no box, by its nearest boxed ancestor's.
+ */
+const shownNodes = (
+  nodes: readonly SnapshotNode[],
+  viewport: Viewport
+): readonly boolean[] => {
+  // Whether the node last seen at each depth shows: the ancestors of the next one.
+  const shownAt: boolean[] = [];
+  return nodes.map((node) => {
+    const parentShown =
+      node.depth === 0 ? true : (shownAt[node.depth - 1] ?? true);
+    const shown =
+      node.box === undefined ? parentShown : inView(node.box, viewport);
+    shownAt.length = node.depth;
+    shownAt[node.depth] = shown;
+    return shown;
+  });
+};
+
 /** Visible text in page order: what a text node or a heading says, or its name. */
 const visibleText = (
   nodes: readonly SnapshotNode[],
-  viewport: Viewport
+  shown: readonly boolean[]
 ): string => {
   const parts: string[] = [];
   let length = 0;
-  for (const node of nodes) {
-    if (!textRoles.has(node.role)) continue;
-    // A bare text line has no box of its own: keep it, its parent was kept or not on its own.
-    if (node.box !== undefined && !inView(node.box, viewport)) continue;
+  for (const [index, node] of nodes.entries()) {
+    if (!textRoles.has(node.role) || shown[index] !== true) continue;
     const said = node.value !== '' ? node.value : node.name;
     if (said === '') continue;
     parts.push(said);
@@ -151,7 +170,8 @@ export const observe = ({
   );
   const hidden = new Set([...passwords, ...codeFields]);
   const controls = seen.map((control) => masked(control, hidden));
-  const text = visibleText(nodes, viewport);
+  const shown = shownNodes(nodes, viewport);
+  const text = visibleText(nodes, shown);
   return {
     url,
     title: title.slice(0, mostTitle),
@@ -164,7 +184,8 @@ export const observe = ({
       (ref) => !hidden.has(ref)
     ),
     challenge: nodes.some(
-      (node) =>
+      (node, index) =>
+        shown[index] === true &&
         (node.role === 'iframe' ||
           node.role === 'checkbox' ||
           node.role === 'text' ||

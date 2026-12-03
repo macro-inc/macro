@@ -35,7 +35,6 @@ import { toast } from '@core/component/Toast/Toast';
 import { enableChannelTags } from '@core/constant/featureFlags';
 import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
-
 import { createHotkeyGroup, registerHotkey } from '@core/hotkey/hotkeys';
 import { isModality } from '@core/mobile/inputModality';
 import { thrownResultErrorHasCode } from '@core/util/result';
@@ -92,6 +91,10 @@ import type {
   ChannelsRailSection,
   ChannelsTab,
 } from '../../types';
+import {
+  agentDraftChannels,
+  forgetListedAgentDrafts,
+} from './agent-draft-rows';
 import {
   buildChannelRailRows as buildOriginalChannelRailRows,
   buildChannelSectionRows as buildOriginalChannelSectionRows,
@@ -368,10 +371,16 @@ export function ChannelsRail(props: ChannelsRailProps) {
 
   const channelCalls = useChannelCalls();
 
+  // An added agent's draft row goes once the list has its DM.
+  createEffect(() =>
+    forgetListedAgentDrafts(props.sources.direct_messages.items())
+  );
+
   const channels = createMemo(() =>
     deduplicateChannels([
       props.sources.team_channels.items(),
       props.sources.channels.items(),
+      agentDraftChannels(props.sources.direct_messages.items()),
       props.sources.direct_messages.items(),
       props.sources.recents.items(),
       props.sources.search.items(),
@@ -869,6 +878,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
         ),
       ]),
       direct_messages: deduplicateChannels([
+        agentDraftChannels(props.sources.direct_messages.items()),
         props.sources.direct_messages.items(),
         unreadForCollapsedGroup('direct_messages').filter(
           (channel) => channel.channelType === 'direct_message'
@@ -1661,6 +1671,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
   const rail: ChannelsRailContext = {
     railId: listDomId,
     list,
+    focusList: () => listRoot()?.focus({ preventScroll: true }),
     sectionsEnabled,
     tab,
     selectTab,

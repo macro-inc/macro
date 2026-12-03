@@ -585,6 +585,23 @@ export function NotificationsView(props: NotificationsViewProps) {
   };
 
   /**
+   * A clear is chosen from the list's header, so as it is undone the list
+   * takes the keyboard back, as a list does as a done's undo starts, unless
+   * its split is no longer the active one or the keyboard has left the list's
+   * column (for a preview, or another split).
+   */
+  const returnToListOnUndo = () => {
+    if (!panel.isPanelActive() || !listRoot?.isConnected) return;
+    const active = document.activeElement;
+    if (active && listRoot.contains(active)) return;
+    const column = listRoot.closest('[data-view-shell-aside]');
+    if (active && active !== document.body && !column?.contains(active)) {
+      return;
+    }
+    focusList();
+  };
+
+  /**
    * Clear what the reader chose, under their filters. A preview of a row the
    * clear takes closes, as the list leaves it.
    */
@@ -592,7 +609,10 @@ export function NotificationsView(props: NotificationsViewProps) {
     const request = clearFor(choice, filters.filters(), new Date());
     const shown = selection.selected();
     if (shown && clearIncludes(request, shown)) closePreview();
-    fireAndForget(inbox.clear(request), 'notifications-inbox');
+    fireAndForget(
+      inbox.clear(request, returnToListOnUndo),
+      'notifications-inbox'
+    );
   };
 
   const markDone = (rows: readonly NotificationInboxRow[]) => {
@@ -1033,7 +1053,7 @@ export function NotificationsView(props: NotificationsViewProps) {
       </div>
       <InboxClearMenu
         unreadOnly={filters.filters().status === 'unread'}
-        isShown={filters.isShown}
+        filteredKinds={filters.filters().selectedCategories}
         onClear={clear}
       />
     </>
@@ -1059,7 +1079,7 @@ export function NotificationsView(props: NotificationsViewProps) {
                   <InboxFilterDrawer {...filterControls} />
                   <InboxClearDrawer
                     unreadOnly={filters.filters().status === 'unread'}
-                    isShown={filters.isShown}
+                    filteredKinds={filters.filters().selectedCategories}
                     onClear={clear}
                   />
                 </>

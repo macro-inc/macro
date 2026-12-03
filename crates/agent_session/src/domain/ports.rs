@@ -1057,6 +1057,19 @@ pub trait AgentSessionRealtime {
         async { Ok(()) }
     }
 
+    /// Tell viewers a turn started or ended: they refetch the session's
+    /// metadata, but the frame that changed it reaches them through
+    /// [`Self::publish`], so a viewer following the log need not refetch it.
+    /// Refetching a long session's whole log on every turn cost its viewers
+    /// a megabytes-long read and parse twice a turn. Defaults to
+    /// [`Self::publish_updated`].
+    fn publish_turn_updated(
+        &self,
+        session: AgentSessionId,
+    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send {
+        self.publish_updated(session)
+    }
+
     /// Publish a user-facing name change to the session's viewers.
     fn publish_renamed(
         &self,

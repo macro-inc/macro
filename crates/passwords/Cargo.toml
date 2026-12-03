@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+agent_wake = { path = "../agent_wake" }
 futures = { workspace = true }
 openbao_client = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time"] }

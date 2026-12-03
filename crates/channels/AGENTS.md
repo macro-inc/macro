@@ -67,10 +67,12 @@ DMs, and the shared message store other domains discuss things on.
 ## Gotchas
 
 - Deletion is authorized in `ChannelServiceImpl::delete_channel`: the channel
-  participant owner may delete it; a team owner/admin may delete only a `team`
-  channel whose `team_id` matches their membership. Membership in a channel or
-  the channel creator's team never grants deletion authority on its own. Both
-  REST deletion and permanent entity deletion call this policy.
+  participant owner may delete any channel; a team owner/admin may delete a
+  `team` channel whose `team_id` matches their membership, or a `private` or
+  `public` channel they actively participate in whose active owner belongs to
+  their team. Direct messages and direct agent conversations stay with the
+  channel owner. Both REST deletion and permanent entity deletion call this
+  policy.
   It reads the active members before the delete removes them, and
   `channel.deleted` carries them so `soup_realtime` can drop the channel from
   their open lists.

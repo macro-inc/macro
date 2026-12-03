@@ -4,7 +4,8 @@
 
 Part of agent teammates: the harness routes a teammate's brain (Pi, in
 `@macro-inc/teammate`) calls for providers other than Anthropic, on Macro
-credits: `/brain/openai/v1/responses` and
+credits, billed as the agent's creator's AI usage (`BrainCaller::payer`)
+and kept per agent: `/brain/openai/v1/responses` and
 `/brain/google/v1beta/models/{model}:generateContent|streamGenerateContent`.
 `/brain/anthropic` is still
 `services/agent_harness_service/src/anthropic_gateway.rs`.
