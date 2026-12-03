@@ -5865,6 +5865,104 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": ["team-agents"],
+        "summary": "Change an agent teammate's name, picture or job description, at least\none; each is checked as at invite. The name and picture show wherever\nMacro shows the agent; the name and job description are also committed to\nits workspace repository, where the agent reads them. Requires a team\nadmin or owner. Answers with the agent as the list shows it.",
+        "operationId": "update_team_agent",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTeamAgent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamAgent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Saved for Macro, but the agent's repository did not take it; saving again finishes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/team_agents/{agent_user_id}/costs": {
@@ -11595,6 +11693,25 @@
             "description": "Per-period cap on overage spend, cents. Required when enabling."
           }
         }
+      },
+      "UpdateTeamAgent": {
+        "type": "object",
+        "description": "A team admin's edit of an existing agent: any of its name, picture and\njob description, at least one.",
+        "properties": {
+          "avatarUrl": {
+            "type": ["string", "null"],
+            "description": "New profile picture URL (a static file the caller uploaded); `null`\nremoves the picture, leaving it out keeps it."
+          },
+          "jobDescription": {
+            "type": ["string", "null"],
+            "description": "What the agent is now responsible for; may be empty."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "New display name, checked as at invite."
+          }
+        },
+        "additionalProperties": false
       },
       "UpstreamErrorCode": {
         "type": "string",

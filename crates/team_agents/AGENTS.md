@@ -60,6 +60,29 @@ flag) read and commit it through agent_git; the agent's next call uses it.
 admins behind the same flag; agent_harness_service implements its
 `VoiceProvider` and mounts it at `/voices`.
 
+`PATCH /team_agents/{agent_user_id}` (team admin, flag, as the voice routes;
+`domain/service/profile.rs`) changes any of `name`, `avatarUrl` (`null`
+removes the picture) and `jobDescription`, at least one, each checked as at
+invite (`AgentName`, the profile length, `https://`), and answers with the
+agent as the list shows it. One transaction updates the seat's
+`persona_seed` (only the changed keys) and the account as invite wrote it:
+`"User".name`/`"firstName"` and `macro_user_info.first_name` for the name,
+`macro_user_info.profile_picture` for the picture, which is where every names
+and pictures read finds the agent (DM title, mentions, member list). A picture
+change publishes `user.picture_changed` (the `AgentPictureEvents` port,
+authentication_service's `outbound/agent_picture_events.rs`), so contacts'
+clients refresh it live as for a person; a name change has no event, so other
+clients show it when they next read names. Then a name or job change is
+committed to the agent's repo through agent_git (`agent.json`'s `name`,
+`config/persona.json`'s `jobDescription`, every other key kept), which the
+agent picks up as it does a voice change; a repo not created yet is skipped,
+as its seed now carries the change. A failed commit is a 502 with Macro's copy
+already saved, and saving again finishes it. An agent that has written its
+own identity (`state/memory/identity/identity.md`) is prompted from that
+instead of `persona.json`, so for it a job change lands in the file but not
+in its prompt until it rewrites its identity; the rename always reaches it
+through `agent.json`.
+
 `domain::admission::AgentAdmission::admit(agent, team)` answers whether an
 account is an agent the vault may admit, from current facts each call: its
 `team_agents` row is for that team, `"User"."isAgent"` is set, it is still a
@@ -133,6 +156,7 @@ the report's trace.
 
 - `src/domain/service.rs`: invite, list and enrollment issuance.
 - `src/domain/service/removal.rs`: removing an agent and finishing a removal.
+- `src/domain/service/profile.rs`: an admin's edit of name, picture and job.
 - `src/domain/ports.rs`: what the service needs from other crates, and
   `TeamAgentManagers`, which other services ask who manages a teammate (its
   inviter while on its team; `PgTeamAgentsRepo` answers). The harness uses it

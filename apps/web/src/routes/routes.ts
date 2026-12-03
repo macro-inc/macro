@@ -493,6 +493,17 @@ export const agentChatsRoute = defineRoute({
   toReference: ({ id }) => uuidRouteReference(id, 'chat'),
 });
 
+/** The Agents workspace with an agent's direct message beside its sidebar. */
+export const agentDmsRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: 'agent-dms',
+  path: 'agents/dm/:id',
+  params: z.object({ id: z.string() }),
+  mountKey: AGENTS_WORKSPACE_MOUNT,
+  claim: ({ id }) => ({ namespace: 'block', id: `channel:${id}` }),
+  toReference: ({ id }) => uuidRouteReference(id, 'channel'),
+});
+
 export const channelDetailRoute = defineRoute({
   info: OPEN_TO_AGENTS,
   id: 'channels-channel',
@@ -1126,6 +1137,9 @@ export const legacyContentRoute = defineRoute({
 
     if (content.type === 'component') {
       const [section, conversationId] = agentsRouteSegments(content.id) ?? [];
+      if (section === 'agent-dms' && conversationId) {
+        return { namespace: 'block', id: `channel:${conversationId}` };
+      }
       if (section && conversationId) {
         return {
           namespace: section === 'agent-chats' ? 'chat' : 'agent',

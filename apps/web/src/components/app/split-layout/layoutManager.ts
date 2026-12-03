@@ -1,5 +1,8 @@
 import { LIST_VIEW_ID, type ListView } from '@app/constants/list-views';
-import { parseAgentsRoute } from '@app/features/agents-view/core/route';
+import {
+  parseAgentDmRoute,
+  parseAgentsRoute,
+} from '@app/features/agents-view/core/route';
 import type {
   Entry,
   NavigationResult,
@@ -624,6 +627,10 @@ function createPinnedMount(
 }
 
 function contentIdentity(content: SplitContent) {
+  const dm =
+    content.type === 'component' ? parseAgentDmRoute(content.id) : undefined;
+  if (dm) return { type: 'channel' as const, id: dm.channelId };
+
   const route =
     content.type === 'component' ? parseAgentsRoute(content.id) : undefined;
   return route

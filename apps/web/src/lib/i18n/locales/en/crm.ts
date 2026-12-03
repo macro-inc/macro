@@ -617,4 +617,10 @@ export default {
     one: '{{names}} is merged into {{name}}.',
     other: '{{names}} are merged into {{name}}.',
   },
+  // A contact chip whose address matches no one in the team's CRM.
+  mentionContactNotFound: 'This person isn’t in your CRM.',
+  mentionCompanyNotFound: 'This company isn’t in your CRM.',
+  // A contact chip whose CRM lookup failed (offline, or the server refused).
+  mentionContactLookupFailed: 'Couldn’t open this person.',
+  mentionCompanyLookupFailed: 'Couldn’t open this company.',
 };

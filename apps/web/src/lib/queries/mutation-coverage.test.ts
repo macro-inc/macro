@@ -25,6 +25,7 @@ const policies = {
   SavedViewAppearanceCacheWrite:
     'custom: cache-only identity patch; appearance writer owns rollback',
   MarkEmailThreadSeen: 'resolver',
+  MarkEmailThreadSeenWithMessages: 'resolver',
   MarkEmailThreadUnread: 'resolver',
   SetEmailThreadArchived: 'resolver',
   SetEmailThreadFolderStates: 'resolver',

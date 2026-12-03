@@ -126,6 +126,76 @@
         }
       }
     },
+    "/account-managers/with/{counterparty_id}": {
+      "get": {
+        "tags": ["account-managers"],
+        "summary": "Read the newest grant between the caller and another account, whichever\nside manages, in any status.",
+        "operationId": "get_account_manager_pair",
+        "parameters": [
+          {
+            "name": "counterparty_id",
+            "in": "path",
+            "description": "The other account (`macro|...`).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountManagerPair"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account-managers/{id}": {
       "get": {
         "tags": ["account-managers"],
@@ -33973,6 +34043,23 @@
           "revoked",
           "expired"
         ]
+      },
+      "AccountManagerPair": {
+        "type": "object",
+        "description": "Where the caller and one other account stand.",
+        "properties": {
+          "grant": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountManagerGrant",
+                "description": "The newest grant between the two, in either direction and any status;\n`null` when they have never had one."
+              }
+            ]
+          }
+        }
       },
       "AccountManagerRole": {
         "type": "string",

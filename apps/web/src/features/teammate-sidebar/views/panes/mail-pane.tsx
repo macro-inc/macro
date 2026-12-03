@@ -9,18 +9,34 @@ import {
   useTeamAgentMailMessageQuery,
   useTeamAgentMailQuery,
 } from '@queries/team-agents/oversight';
+import type { TeamAgentMailboxFailure } from '@service-auth/generated/schemas/teamAgentMailboxFailure';
 import type {
   TeamAgent,
   TeamAgentMailSummary,
 } from '@service-auth/team-agents';
 import { Button, CopyButton, Item } from '@ui';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
+import { match } from 'ts-pattern';
+import { retryWhen } from '../../core/mailbox-setup';
 import {
   PaneError,
   PaneHeading,
   PaneLoading,
   PaneMessage,
 } from './pane-states';
+
+function failureReason(reason: TeamAgentMailboxFailure): string {
+  return match(reason)
+    .with('mailbox_limit', () => t('teammateSidebar.mailFailureLimit'))
+    .with('provider_unavailable', () =>
+      t('teammateSidebar.mailFailureUnavailable')
+    )
+    .with('rejected', () => t('teammateSidebar.mailFailureRejected'))
+    .with('key_refused', () => t('teammateSidebar.mailFailureKey'))
+    .with('teammates_off', () => t('teammateSidebar.mailFailureOff'))
+    .with('internal', () => t('teammateSidebar.mailFailureInternal'))
+    .exhaustive(() => t('teammateSidebar.mailFailureInternal'));
+}
 
 function formatMailTime(value: string | null | undefined): string {
   if (!value) return '';
@@ -44,6 +60,10 @@ export function MailPane(props: { agent: TeamAgent }) {
   const mail = useTeamAgentMailQuery(agentUserId);
   const [openId, setOpenId] = createSignal<string>();
   const address = () => (mailbox.isSuccess ? mailbox.data.address : undefined);
+  const failedSetup = () => {
+    const setup = mailbox.isSuccess ? mailbox.data.setup : undefined;
+    return setup?.state === 'failed' ? setup : undefined;
+  };
 
   return (
     <div data-teammate-mail class="flex min-h-0 flex-1 flex-col">
@@ -64,6 +84,19 @@ export function MailPane(props: { agent: TeamAgent }) {
             title={t('teammateSidebar.mailFailed')}
             onRetry={() => mailbox.refetch()}
           />
+        </Match>
+        <Match when={!address() && failedSetup()}>
+          {(failed) => (
+            <PaneMessage
+              title={t('teammateSidebar.mailSetupFailed', {
+                name: props.agent.name,
+              })}
+              description={t('teammateSidebar.mailSetupRetry', {
+                reason: failureReason(failed().reason),
+                when: retryWhen(failed().retry_at, new Date(), formatLocale()),
+              })}
+            />
+          )}
         </Match>
         <Match when={!address()}>
           <PaneMessage
