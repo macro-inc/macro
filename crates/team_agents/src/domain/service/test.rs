@@ -9,8 +9,8 @@ use rootcause::Report;
 
 use super::*;
 use crate::domain::models::{
-    AgentApiKey, AgentReady, AgentRepo, ComputerDetails, ComputerState, MAX_NAME_CHARS, RepoToken,
-    VoiceModel,
+    AgentApiKey, AgentPortrait, AgentReady, AgentRepo, ComputerDetails, ComputerState,
+    MAX_NAME_CHARS, PortraitBackground, PortraitColour, RepoToken, VoiceModel,
 };
 
 mod finish_removal;
@@ -36,6 +36,7 @@ fn request() -> CreateTeamAgent {
         job_description: "Runs vendor relations.".to_owned(),
         personality: "Dry, direct, kind.".to_owned(),
         avatar_url: None,
+        portrait: None,
         voice: None,
     }
 }
@@ -159,10 +160,13 @@ impl TeamAgentRepository for FakeRepository {
         if let Some(job_description) = &change.job_description {
             job_description.clone_into(&mut record.persona_seed.job_description);
         }
+        if let Some(picture) = &change.picture {
+            record.persona_seed.portrait = picture.portrait;
+        }
         self.journal.record(format!(
             "account.update name={:?} picture={:?} job={:?}",
             change.name.as_ref().map(AgentName::as_str),
-            change.avatar_url,
+            change.picture.as_ref().map(|picture| &picture.url),
             change.job_description
         ));
         Ok(true)
@@ -690,6 +694,7 @@ async fn a_repeated_invite_before_the_first_bought_its_computer_is_refused_and_c
                 job_description: "Runs vendor relations.".to_owned(),
                 personality: "Dry, direct, kind.".to_owned(),
                 voice: None,
+                portrait: None,
             },
             created_at: chrono::DateTime::UNIX_EPOCH,
             first_online_at: None,
@@ -1205,6 +1210,33 @@ async fn an_admin_can_remove_an_agent_with_the_rollout_off_so_billing_can_always
 }
 
 #[tokio::test]
+async fn an_invite_stores_the_portrait_its_picture_was_drawn_from() {
+    let (service, _journal) = service(true, FakeComputers::default());
+    let magenta_orbit = AgentPortrait {
+        colour: PortraitColour::Magenta,
+        background: PortraitBackground::Orbit,
+    };
+
+    let created = service
+        .create(
+            receipt(),
+            CreateTeamAgent {
+                avatar_url: Some("https://static.example.com/drawn.png".to_owned()),
+                portrait: Some(magenta_orbit),
+                ..request()
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(created.portrait, Some(magenta_orbit));
+    assert_eq!(
+        service.list(receipt()).await.unwrap().agents[0].portrait,
+        Some(magenta_orbit)
+    );
+}
+
+#[tokio::test]
 async fn the_invite_voice_seeds_the_repo_and_admins_change_it_later() {
     let (service, journal) = service(true, FakeComputers::default());
     let thalia = VoiceModel::parse("aura-2-thalia-en").unwrap();
@@ -1487,6 +1519,7 @@ fn agent_without_a_computer(created_at: chrono::DateTime<chrono::Utc>) -> TeamAg
             job_description: "Runs vendor relations.".to_owned(),
             personality: "Dry, direct, kind.".to_owned(),
             voice: None,
+            portrait: None,
         },
         created_at,
         first_online_at: None,

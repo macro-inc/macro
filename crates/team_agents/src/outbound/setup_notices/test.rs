@@ -142,6 +142,7 @@ fn ada(created_by: Option<&str>) -> TeamAgentRecord {
             job_description: "Triage support email.".to_owned(),
             personality: "Warm.".to_owned(),
             voice: None,
+            portrait: None,
         },
         created_at: chrono::DateTime::UNIX_EPOCH,
         first_online_at: None,

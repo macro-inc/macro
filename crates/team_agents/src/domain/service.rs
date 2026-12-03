@@ -202,6 +202,7 @@ fn validate(request: CreateTeamAgent) -> Result<TeamAgentInvite, TeamAgentError>
         job_description: profile_text(&request.job_description)?,
         personality: profile_text(&request.personality)?,
         avatar_url: avatar_url(request.avatar_url)?,
+        portrait: request.portrait,
         voice: request.voice,
     })
 }
@@ -409,6 +410,7 @@ where
             job_description: request.job_description.clone(),
             personality: request.personality.clone(),
             voice: request.voice.clone(),
+            portrait: request.portrait,
         };
 
         let created = self
@@ -508,6 +510,7 @@ where
             computer_id: Some(computer_id),
             status: TeamAgentStatus::Provisioning,
             activity: None,
+            portrait: seed.portrait,
             created_at: chrono::Utc::now(),
         }))
     }
@@ -640,6 +643,7 @@ where
             computer_id,
             status,
             activity: record.activity,
+            portrait: record.persona_seed.portrait,
             created_at: record.created_at,
         })
     }

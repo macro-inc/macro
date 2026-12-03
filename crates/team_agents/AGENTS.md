@@ -72,7 +72,13 @@ and pictures read finds the agent (DM title, mentions, member list). A picture
 change publishes `user.picture_changed` (the `AgentPictureEvents` port,
 authentication_service's `outbound/agent_picture_events.rs`), so contacts'
 clients refresh it live as for a person; a name change has no event, so other
-clients show it when they next read names. Then a name or job change is
+clients show it when they next read names. A generated face is drawn by
+the client; the look it was drawn from (`portrait`: a colour and a
+background) rides with `avatarUrl` at invite and on edit, is kept in
+`persona_seed.portrait` (only the list reads it, as `TeamAgent.portrait`, so
+the editor reopens on it), and is replaced whenever the picture changes: a
+picture without one (an upload, or `null`) clears it, and a `portrait`
+without `avatarUrl` is a 400. Then a name or job change is
 committed to the agent's repo through agent_git (`agent.json`'s `name`,
 `config/persona.json`'s `jobDescription`, every other key kept), which the
 agent picks up as it does a voice change; a repo not created yet is skipped,

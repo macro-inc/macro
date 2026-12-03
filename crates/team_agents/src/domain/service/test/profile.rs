@@ -23,6 +23,7 @@ async fn an_admin_renames_an_agent_repictures_it_and_changes_its_job() {
             UpdateTeamAgent {
                 name: Some("  Ada Lovelace ".to_owned()),
                 avatar_url: Some(Some("https://static.example.com/ada.png".to_owned())),
+                portrait: None,
                 job_description: Some(" Runs payroll. ".to_owned()),
             },
         )
@@ -74,6 +75,85 @@ async fn removing_the_picture_changes_only_the_account() {
     );
 }
 
+const TEAL_DUNES: AgentPortrait = AgentPortrait {
+    colour: PortraitColour::Teal,
+    background: PortraitBackground::Dunes,
+};
+
+/// A drawn picture keeps the look it was drawn from, so the editor reopens
+/// on it; the list shows it too.
+#[tokio::test]
+async fn a_drawn_picture_keeps_its_portrait() {
+    let (service, _journal) = service(true, FakeComputers::default());
+    let created = service.create(receipt(), request()).await.unwrap();
+    assert_eq!(created.portrait, None);
+
+    let updated = service
+        .update(
+            receipt(),
+            &created.user_id,
+            UpdateTeamAgent {
+                avatar_url: Some(Some("https://static.example.com/drawn.png".to_owned())),
+                portrait: Some(Some(TEAL_DUNES)),
+                ..UpdateTeamAgent::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(updated.portrait, Some(TEAL_DUNES));
+    assert_eq!(
+        service.list(receipt()).await.unwrap().agents[0].portrait,
+        Some(TEAL_DUNES)
+    );
+}
+
+/// An uploaded picture has no look: a picture sent without a portrait
+/// clears the stored one, and an edit that leaves the picture alone keeps it.
+#[tokio::test]
+async fn a_picture_without_a_portrait_clears_the_stored_one() {
+    let (service, _journal) = service(true, FakeComputers::default());
+    let created = service.create(receipt(), request()).await.unwrap();
+    service
+        .update(
+            receipt(),
+            &created.user_id,
+            UpdateTeamAgent {
+                avatar_url: Some(Some("https://static.example.com/drawn.png".to_owned())),
+                portrait: Some(Some(TEAL_DUNES)),
+                ..UpdateTeamAgent::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let renamed = service
+        .update(
+            receipt(),
+            &created.user_id,
+            UpdateTeamAgent {
+                name: Some("Ada Lovelace".to_owned()),
+                ..UpdateTeamAgent::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(renamed.portrait, Some(TEAL_DUNES));
+
+    let uploaded = service
+        .update(
+            receipt(),
+            &created.user_id,
+            UpdateTeamAgent {
+                avatar_url: Some(Some("https://static.example.com/photo.png".to_owned())),
+                ..UpdateTeamAgent::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(uploaded.portrait, None);
+}
+
 #[tokio::test]
 async fn an_edit_is_checked_as_an_invite_is_before_anything_changes() {
     let (service, journal) = service(true, FakeComputers::default());
@@ -108,6 +188,14 @@ async fn an_edit_is_checked_as_an_invite_is_before_anything_changes() {
                 ..UpdateTeamAgent::default()
             },
             "invalid_profile",
+        ),
+        (
+            UpdateTeamAgent {
+                name: Some("Ada Lovelace".to_owned()),
+                portrait: Some(Some(TEAL_DUNES)),
+                ..UpdateTeamAgent::default()
+            },
+            "portrait_without_picture",
         ),
         (UpdateTeamAgent::default(), "nothing_to_change"),
     ] {

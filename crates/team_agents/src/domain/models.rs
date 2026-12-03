@@ -59,6 +59,50 @@ pub enum TeamAgentStatus {
     Released,
 }
 
+/// A generated portrait's colour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum PortraitColour {
+    /// Blue.
+    Blue,
+    /// Teal.
+    Teal,
+    /// Magenta.
+    Magenta,
+    /// Amber.
+    Amber,
+    /// Rose.
+    Rose,
+    /// Slate.
+    Slate,
+}
+
+/// A generated portrait's background.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum PortraitBackground {
+    /// Waves.
+    Waves,
+    /// Dunes.
+    Dunes,
+    /// Orbit.
+    Orbit,
+}
+
+/// The look an agent's generated portrait was drawn from. The client draws
+/// the picture; this lets its editor reopen on the same look.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentPortrait {
+    /// Its colour.
+    pub colour: PortraitColour,
+    /// Its background.
+    pub background: PortraitBackground,
+}
+
 /// An agent teammate: an AI member of a team with its own Macro account and
 /// its own Macro computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +130,9 @@ pub struct TeamAgent {
     pub status: TeamAgentStatus,
     /// The agent's last status line, if it ever wrote one.
     pub activity: Option<Activity>,
+    /// The look its picture was drawn from; `None` when the picture was
+    /// uploaded, or set before looks were stored.
+    pub portrait: Option<AgentPortrait>,
     /// When the agent was invited.
     pub created_at: DateTime<Utc>,
 }
@@ -118,6 +165,10 @@ pub struct CreateTeamAgent {
     pub personality: String,
     /// Profile picture URL (a static file the caller uploaded).
     pub avatar_url: Option<String>,
+    /// The look `avatar_url` was drawn from, when it is a generated
+    /// portrait.
+    #[serde(default)]
+    pub portrait: Option<AgentPortrait>,
     /// The call voice picked in the invite; `None` keeps the starter
     /// agent's default.
     #[serde(default)]
@@ -139,6 +190,12 @@ pub struct UpdateTeamAgent {
     #[serde(default, deserialize_with = "present")]
     #[cfg_attr(feature = "inbound", schema(value_type = Option<String>, required = false))]
     pub avatar_url: Option<Option<String>>,
+    /// The look the new picture was drawn from. Only with `avatarUrl`, which
+    /// replaces the stored look with this one; leaving it out or `null`
+    /// stores none (an uploaded picture has no look).
+    #[serde(default, deserialize_with = "present")]
+    #[cfg_attr(feature = "inbound", schema(value_type = Option<AgentPortrait>, required = false))]
+    pub portrait: Option<Option<AgentPortrait>>,
     /// What the agent is now responsible for; may be empty.
     #[serde(default)]
     pub job_description: Option<String>,
@@ -161,10 +218,19 @@ where
 pub struct TeamAgentProfileChange {
     /// New display name.
     pub name: Option<AgentName>,
-    /// New picture, `https://`; `Some(None)` removes it.
-    pub avatar_url: Option<Option<String>>,
+    /// New picture, if it changes.
+    pub picture: Option<AgentPicture>,
     /// New job description, trimmed; may be empty.
     pub job_description: Option<String>,
+}
+
+/// An agent's new profile picture and the look it was drawn from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentPicture {
+    /// The picture, `https://`; `None` removes it.
+    pub url: Option<String>,
+    /// The look it was drawn from; `None` for an uploaded picture or none.
+    pub portrait: Option<AgentPortrait>,
 }
 
 /// An agent's display name: trimmed, 1 to [`MAX_NAME_CHARS`] characters.
@@ -206,6 +272,8 @@ pub struct TeamAgentInvite {
     pub personality: String,
     /// Profile picture URL, `https://`.
     pub avatar_url: Option<String>,
+    /// The look the picture was drawn from.
+    pub portrait: Option<AgentPortrait>,
     /// The call voice picked in the invite.
     pub voice: Option<VoiceModel>,
 }
@@ -225,6 +293,10 @@ pub struct PersonaSeed {
     /// none.
     #[serde(default)]
     pub voice: Option<VoiceModel>,
+    /// The look the agent's picture was drawn from, if it is a generated
+    /// portrait. Only the list reads it; the repository doesn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portrait: Option<AgentPortrait>,
 }
 
 /// An account to create for a new agent.
@@ -404,6 +476,9 @@ pub enum TeamAgentError {
     /// An edit that changes nothing.
     #[error("give a name, picture or job description to change")]
     NothingToChange,
+    /// A portrait sent without the picture it describes.
+    #[error("a portrait is only accepted with the avatarUrl it was drawn as")]
+    PortraitWithoutPicture,
     /// The path is not a Macro user id.
     #[error("that is not a user id")]
     InvalidAgentId,

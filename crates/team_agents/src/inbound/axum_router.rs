@@ -78,7 +78,8 @@ impl IntoResponse for TeamAgentError {
             | Self::InvalidAvatar
             | Self::InvalidPurchaseKey
             | Self::InvalidAgentId
-            | Self::NothingToChange => StatusCode::BAD_REQUEST,
+            | Self::NothingToChange
+            | Self::PortraitWithoutPicture => StatusCode::BAD_REQUEST,
             Self::UnknownVoice | Self::InvalidMonth | Self::InvalidMailPage => {
                 StatusCode::BAD_REQUEST
             }

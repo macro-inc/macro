@@ -56,6 +56,7 @@ impl TeamAgentRepository for OneAgent {
                 job_description: String::new(),
                 personality: String::new(),
                 voice: None,
+                portrait: None,
             },
             created_at: Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap(),
             first_online_at: None,
