@@ -23,6 +23,7 @@ export type {
   AgentVoice,
   CreateTeamAgent,
   TeamAgent,
+  TeamAgentActivity,
   TeamAgentCostDay,
   TeamAgentCosts,
   TeamAgentMail,

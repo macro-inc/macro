@@ -6036,6 +6036,8 @@ fn mock_empty_ast() -> EntityFilterAst {
         agent_session_filter: None,
         initiative_filter: None,
         database_row_filter: None,
+        database_filter: None,
+        form_filter: None,
         properties_filter: None,
         favorites_only: None,
     }

@@ -2,6 +2,10 @@
 
 Task templates store a name and typed task configuration. Personal templates are private to the authenticated account. Team templates are visible to current team members, including after the creator leaves. Team admins and the creator, while still a member, can manage team templates. Ownership cannot change after creation.
 
+`crates/task_templates` owns task-template CRUD and persistence. Shared ownership,
+revision guards, calendar arithmetic, and reusable field configuration live in
+`crates/entity_templates`; the existing JSON and OpenAPI contracts stay unchanged.
+
 ## Rollout
 
 The web composer uses the PostHog flag `enable-task-templates`, enabled by default
@@ -15,23 +19,49 @@ ready. Create More does not reapply saved templates while disabled. Property
 pinning remains available. REST and SDK authorization are unchanged; the flag
 controls the web experience, not API access.
 
+Deploy the DSS reader that accepts `dates` before releasing dated writers. Keep
+web template authoring disabled during that rollout and do not publish SDK date
+support until all DSS instances use the compatible reader. Once a dated
+configuration is stored, rollback must retain that reader: older
+`deny_unknown_fields` readers reject the stored key. Disabling writers alone does
+not make older readers safe again.
+
 ## Composer
 
 The secondary template selector opens a searchable desktop dropdown or the existing touch picker sheet. No template is the default. Search is followed by No template, saved templates grouped under Personal and the team name, and New template at the bottom. The trigger shows the selected template's name, or No template with the menu's blank-page icon when none is applied; a trailing check marks its row. Managers get a row edit action on hover or keyboard focus, always available on touch.
 
 Selecting a saved template replaces untouched template fields, default task title, and description. Switching away from edited fields or prefilled task text requires confirmation. Launch-context property presets remain intact. A changed-field accent dot appears on the trigger and selected row, without modifying the shared property pills. Managers get Reset and Update template at the bottom of the picker. Task sharing counts as a field: changing the footer switch sets the dot, Reset restores its applied value, and Update template saves it. These actions leave the task title and description intact; Update template retains their saved defaults.
 
-New template and Edit open template mode over a preserved task draft without a replacement confirmation. The header has one New template or Edit template back action. An unframed row above the task title contains the template icon, a borderless shared name input, and template visibility. New templates start with an empty, focused Template name input and a Share with team switch when a team is available; editing keeps team ownership fixed, showing the team avatar and name, with no ownership label for personal templates. Name changes persist while typing, and blank names keep Save disabled. On phones visibility stacks below the unframed name row. The ordinary task title remains below the row without a leading icon. New template captures the draft's task title, fields, and description, but not attachments.
+New template and Edit open an independent dialog over the preserved task draft after the picker finishes closing. Its header contains a neutral layout-icon tile, a wide name input with matched placeholder sizing and a persistent underline, and the existing Share with team switch. Names are limited to 120 characters; empty names keep Save disabled. Editing keeps ownership fixed, with no ownership menu or editor avatars. The underlying task returns unchanged after cancellation. New template captures its title, fields, and description, but not attachments.
 
-Edit starts from saved defaults and keeps ownership fixed. Attachments and Create More are hidden. The footer switch edits the template's task-sharing default, independently of template visibility in the name strip. New template captures the draft's current switch. Applying a stored value sets the task switch; omitted or null values leave it alone. Without a team the switch stays hidden and the stored value is ignored. Back and Cancel restore the task draft and task sharing unchanged, without changing the global default. Save template saves no task, then returns with the saved fields applied. Existing task title, prose, and attachments remain intact; blank title or description takes the corresponding saved default. Source values remain contextual and are not captured as reusable defaults. Delete template is a small secondary header action, icon-only on touch, that opens the existing confirmation dialog; deletion detaches the selection without resetting the task draft.
+Edit starts from saved defaults and keeps ownership fixed. Attachments and Create More are hidden. The body sharing switch edits the template's task-sharing default, independently of template visibility in the name strip. New template captures the draft's current switch. Applying a stored value sets the task switch; omitted or null values leave it alone. Without a team the switch stays hidden and the stored value is ignored. Close, Cancel, Escape, and outside interaction ask before discarding dirty template edits; pristine editors close directly. Confirmed cancellation restores the task draft and sharing without changing the global default. Save template saves no task, then returns with the saved fields applied. Existing task title, prose, and attachments remain intact; blank title or description takes the corresponding saved default. Source values remain contextual and are not captured as reusable defaults. Delete template sits with the header actions: a secondary text action on desktop and a trash button on phones. Cancel and Save stay together at the footer's right. Deletion confirms, removes the viewer-scoped cached choice immediately, and restores it if the request fails.
 
-Create More retains the selection and starts each fresh task's fields and text from the saved template, not edits specific to the submitted task. A task-specific sharing override applies only to the submitted task; Create another restores the saved template's sharing default. If the template has no sharing default, the current switch remains unchanged. Task and template-editor sharing values also survive draft recovery. Launch-context property presets, including grouped-view values and explicit assignees, remain authoritative. Its task action reads Create another. Desktop places expansion immediately left of Close. Touch keeps the existing tall composer with Save in its reachable header and Cancel in the footer.
+Create More retains the selection and starts each fresh task's fields and text from the saved template, not edits specific to the submitted task. A task-specific sharing override applies only to the submitted task; Create another restores the saved template's sharing default. If the template has no sharing default, the current switch remains unchanged. Task and template-editor sharing values also survive draft recovery. Launch-context property presets, including grouped-view values and explicit assignees, remain authoritative. Its task action reads Create another. Desktop places expansion immediately left of Close. Ordinary task creation keeps its desktop/touch layout; independent template dialogs place Cancel and Save together in the footer.
 
 Durable task submissions are not recovery candidates while their mutation is idle or pending. This prevents the unconfirmed-draft warning from appearing below the header during Create More. Unconfirmed settled attempts remain recoverable, including after restarting the app.
 
 Template saves retain their immutable creation request inside the separate editor
 buffer. Task submissions have no template-save checkpoint; saving a template and
 creating a task are independent operations.
+
+## Fixed and relative dates
+
+Date defaults use the shared flat searchable date list inside the existing property popover or filling touch sheet. Relative rules show their calculated dates on the right, and fixed choices show Fixed date. Typing a number offers days, weeks, and a fixed day of the current month. Custom date opens the calendar; Clear date removes the default. The phone sheet keeps picks tentative until Done. Nonzero multiples of seven display as weeks, negative offsets read before the anchor, and offsets remain stored as whole days. New template starts default to apply day (+0). Fixed dates store a `YYYY-MM-DD` calendar label.
+The date triggers stay adjacent in one nonwrapping group without duplicate Start controls. Once set, they show only their value. Start rules read Same day, Day after, 3 days after, or 1 week after; due rules read Start + 2 weeks or Start + 3 days. Full rules stay in tooltips. Relative-to-use-day/start and Fixed date group headers distinguish rules from calendar dates, with muted resolved examples. Custom date and Clear date stay pinned below scrolling options. A flag-shaped due icon differs from the calendar start icon.
+Relative start dates count from the apply day, and relative due dates count from
+the current draft start (or apply day when start is absent). Whole-day arithmetic
+uses the applying device's time zone, including daylight-saving transitions.
+A direct due edit detaches only that draft's due date. Saved template rules remain
+unchanged. Task and template-editor draft recovery retain their own apply anchors
+and active rules; resuming an editor after local midnight does not shift its dates.
+
+The additive `dates` configuration has `start` and `due` values, each null,
+`{ "type": "fixed", "date": "2026-12-01" }`, or
+`{ "type": "relative", "days": 14 }`. Offsets are bounded to ±3660 days.
+Configurations without `dates` continue to decode and apply their original
+absolute property defaults as fixed values; no stored template is migrated.
+The SDK accepts the same tagged values through `dates` and exposes `template.dates()`;
+MCP derives its schema from those public SDK types.
 
 ## Markdown initialization
 

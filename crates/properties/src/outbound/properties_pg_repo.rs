@@ -662,6 +662,22 @@ impl PropertiesRepo for PropertiesPgRepo {
         metadata_queries::get_project_metadata(&self.pool, project_id).await
     }
 
+    #[tracing::instrument(skip(self, property_ids), err)]
+    async fn get_entity_property_values(
+        &self,
+        entity_id: &str,
+        entity_type: EntityType,
+        property_ids: &[Uuid],
+    ) -> Result<HashMap<Uuid, PropertyValue>, Self::Err> {
+        entity_property_queries::get_entity_property_values(
+            &self.pool,
+            entity_id,
+            entity_type,
+            property_ids,
+        )
+        .await
+    }
+
     #[tracing::instrument(skip(self))]
     async fn get_entity_property_value(
         &self,

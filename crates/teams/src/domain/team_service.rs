@@ -4,7 +4,7 @@ mod admission;
 mod invite_link;
 #[cfg(feature = "ports")]
 pub mod invite_reminders;
-mod subscription_items;
+mod subscription_terms;
 #[cfg(test)]
 mod test;
 

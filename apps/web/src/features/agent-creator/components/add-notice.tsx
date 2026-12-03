@@ -21,7 +21,6 @@ function refusalText(reason: AddRefusal): string {
 function noticeText(state: AddState): string | undefined {
   return match(state)
     .with({ kind: 'editing' }, { kind: 'adding' }, () => undefined)
-    .with({ kind: 'declined' }, () => t('agentCreator.declined'))
     .with({ kind: 'no_room' }, () => t('agentCreator.noRoom'))
     .with({ kind: 'no_computer' }, () => t('agentCreator.noComputer'))
     .with({ kind: 'added' }, ({ agent }) =>

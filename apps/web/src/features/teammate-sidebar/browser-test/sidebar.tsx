@@ -126,8 +126,6 @@ const computer = {
   purchasedBy: 'macro|wolf@example.test',
   catalogEntry: 'standard-v1',
   agentCount: 1,
-  canRestore: false,
-  canUndoCancel: false,
   createdAt: '2026-11-20T00:00:00Z',
 } satisfies ComputerStatus;
 queryClient.setQueryData(computerKeys.list.queryKey, [computer]);
@@ -146,7 +144,10 @@ queryClient.setQueryData(teamKeys.currentTeam.queryKey, {
 });
 
 const address = 'atlas-7f2c@agents.macro.test';
-const mailbox: TeamAgentMailbox = { address: EMPTY ? null : address };
+const mailbox: TeamAgentMailbox = {
+  address: EMPTY ? null : address,
+  setup: EMPTY ? { state: 'pending' } : { state: 'ready' },
+};
 queryClient.setQueryData(teamAgentKeys.mailbox(AGENT).queryKey, mailbox);
 const mail: TeamAgentMail[] = [
   {

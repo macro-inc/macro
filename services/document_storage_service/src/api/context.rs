@@ -1059,6 +1059,11 @@ pub(crate) struct ApiContext {
     pub slack_state: DssSlackState,
     pub external_chat_state: crate::external_chat::State,
     pub initiative_state: DssInitiativeState,
+    /// Shared initiative service used by project-template application.
+    pub initiative_service: Arc<InitiativeServiceType>,
+    /// Shared ledger and bounded, separate guard pool for template application.
+    pub project_template_applications:
+        Arc<project_templates::outbound::application::PgProjectApplications>,
     pub initiative_activity_state: DssInitiativeActivityState,
     pub graphql_crm_context: graphql_crm::CrmGraphqlContext,
     pub graphql_crm_mutation_context: graphql_crm::CrmMutationContext,
@@ -1236,5 +1241,11 @@ impl FromRef<ApiContext>
 {
     fn from_ref(ctx: &ApiContext) -> Self {
         FromRef::from_ref(&ctx.soup_router_state)
+    }
+}
+
+impl FromRef<ApiContext> for entity_registry::NonUserOwners {
+    fn from_ref(ctx: &ApiContext) -> Self {
+        ctx.documents_state.non_user_owners
     }
 }

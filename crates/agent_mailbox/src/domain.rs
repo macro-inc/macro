@@ -1,5 +1,6 @@
 //! Models, ports, and the agent mailbox service.
 
+pub mod admin;
 pub mod arrivals;
 pub mod models;
 pub mod ports;

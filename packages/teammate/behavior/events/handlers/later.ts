@@ -57,12 +57,14 @@ import tasksText from '../../capabilities/later/handed.md' with {
 };
 import { deliver, type LaterContext } from '../../capabilities/later/index.ts';
 import type { StatusPorts } from '../../capabilities/status/context.ts';
+import type { Job, RunningWakes } from '../../capabilities/steer/running.ts';
 import type { Log } from '../../context/log.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
 import { fill } from '../../prompt/fill.ts';
 import type { chatSources } from '../sources/chat.ts';
 import { recordOutcome, wakeOutcome } from './outcome.ts';
 import type { Section } from './prompt.ts';
+import { answerOrphans, type Orphans } from './steer.ts';
 
 /** What a rescue of an unanswered conversation is named. */
 const rescueLabel = 'answer a conversation a reply run left unanswered';
@@ -102,6 +104,11 @@ export type Runner = Pick<LaterContext, 'jobs' | 'post' | 'clock'> & {
   readonly tasks: JobTasks;
   /** What was done to each job's Macro task. */
   readonly synced: Map<string, Synced>;
+  /** Where the wake running a job is found, so a message for the job reaches that wake; and the messages a finished job left unread (`steer`). */
+  readonly steer: Orphans['steer'] & {
+    readonly running: Pick<RunningWakes, 'expect' | 'unexpect'>;
+  };
+  readonly work: Orphans['work'];
   /** The status line, told which job runs. */
   readonly status: Pick<StatusPorts, 'signal' | 'jobEnded'>;
 };
@@ -120,6 +127,18 @@ export const pool = (size: number): Pool => ({
   running: new Set(),
   picking: false,
   again: false,
+});
+
+/** A job as the steer area knows it: its id, label, and where it reports back. */
+const steerJobOf = (job: Digest): Job => ({
+  taskId: job.id,
+  label: job.label,
+  ...(job.asker === undefined
+    ? {}
+    : {
+        channelId: job.asker.channelId,
+        ...(job.asker.root === undefined ? {} : { root: job.asker.root }),
+      }),
 });
 
 /** How a run's wake ended, for the job. */
@@ -256,6 +275,8 @@ const runJob = async (
         )
       );
       await scheduleQuietCheck(context, job.id, quietAfter);
+      // The wake asked this is the job's: a message in its thread finds it.
+      await context.steer.running.expect(asked, steerJobOf(job));
       context.status.signal({ kind: 'job', label: job.label });
       const woke = await context
         .wake(asked)
@@ -263,9 +284,27 @@ const runJob = async (
           (error: unknown): Woke => ({ kind: 'failed', error: String(error) })
         )
         .finally(() => context.status.jobEnded());
+      // Its wake is over. A filing left behind only names a request no wake
+      // is asked again; it is logged, and the run still settles.
+      await context.steer.running.unexpect(asked).catch((error: unknown) => {
+        span.set('agent.job.unfile_failed', true);
+        return context.log.event(laterLog, {
+          unfile: job.id,
+          error: String(error),
+        });
+      });
       recordOutcome(span, 'agent.schedule', woke);
       const after = await settle(context, job.id, wokeAs(woke));
       span.set('agent.job.status', after?.status ?? 'missing');
+      // Finished with messages for it unread: a run of its own answers them.
+      // A job waiting on a person keeps them for its next run.
+      if (after !== undefined && finished(after))
+        await answerOrphans(steerJobOf(after), context).catch((error) =>
+          context.log.event(laterLog, {
+            orphans: job.id,
+            error: String(error),
+          })
+        );
       if (after?.run?.fallback?.status === 'failed')
         span.fail?.('final_not_delivered');
     },
