@@ -25,13 +25,14 @@ import {
 } from '../../agent/pi/index.ts';
 import { modelName } from '../../agent/pi/models.ts';
 import { guardCall, hostToolDefinitions } from '../../agent/pi/tools.ts';
-import { type ToolAnswer, wakeHeader } from '../../agent/wake.ts';
+import type { ToolAnswer } from '../../agent/wake.ts';
 import { childEnvironment } from '../../context/children.ts';
 import type { Config } from '../../context/config.ts';
 import type { Disk } from '../../context/disk.ts';
 import type { Shell } from '../../context/shell.ts';
 import type { State } from '../../context/state.ts';
 import type { Transcripts } from '../../context/transcripts.ts';
+import { wakeHeader } from '../../context/wake-header.ts';
 import type { Work } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
 import { givenName, known, unknown } from '../identity/prompt.ts';
@@ -480,7 +481,7 @@ export type BrainNeeds = {
 };
 
 const said = (text: string, isError = false): ToolAnswer => ({
-  text,
+  content: [{ type: 'text', text }],
   isError,
 });
 

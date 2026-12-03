@@ -91,6 +91,8 @@ export const variables = {
   webAppUrl: 'MUPPET_WEB_APP_URL',
   /** The computer's Chromium's DevTools, which the browser capability drives. */
   browser: 'MUPPET_BROWSER_CDP_URL',
+  /** Where a use of the browser marks it busy, so the image restarts it only when quiet; unset off a computer. */
+  browserBusy: 'MUPPET_BROWSER_BUSY_DIRECTORY',
   /** Set only in a script's process: the wake it runs in, and the tool call that ran it. */
   wake: 'MUPPET_WAKE_ID',
   invocation: 'MUPPET_INVOCATION_ID',
@@ -132,6 +134,8 @@ export type Startup = {
   readonly sandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser. */
   readonly browserEndpoint: string;
+  /** The image's browser busy directory, when the image watches it. */
+  readonly browserBusy?: string;
   /** In a script's process run by a wake's tool call: which, so its side effects are recorded in that run's session. */
   readonly invocation?: {
     readonly wakeId: string;
@@ -262,6 +266,9 @@ export const startup = (environment: Environment): Configured<Startup> => {
   const browser = given(environment, variables.browser) ?? defaultBrowser;
   if (!isHttpUrl(browser))
     return invalid(`${variables.browser} is not an http(s) URL`);
+  const busy = given(environment, variables.browserBusy);
+  if (busy !== undefined && !busy.startsWith('/'))
+    return invalid(`${variables.browserBusy} is not an absolute path`);
   return {
     kind: 'configured',
     value: {
@@ -270,6 +277,7 @@ export const startup = (environment: Environment): Configured<Startup> => {
       mcpServers: servers.value,
       sandbox: hidden === undefined ? [] : hiding(hidden),
       browserEndpoint: browser,
+      ...(busy === undefined ? {} : { browserBusy: busy }),
       ...invocationOf(environment),
     },
   };

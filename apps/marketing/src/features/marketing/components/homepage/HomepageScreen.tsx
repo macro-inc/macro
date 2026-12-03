@@ -1,5 +1,6 @@
 import ArrowRight from '@icon/system/regular/arrow-right.svg';
 import { Show } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import {
   TUTORIAL_VIDEOS,
   type TutorialVideoId,
@@ -13,6 +14,8 @@ import './homepage-screen.css';
  * run off the right and bottom edges; `full` keeps the whole window in view.
  */
 export function HomepageScreen(props: {
+  product: string;
+  icon: typeof ArrowRight;
   tutorial: TutorialVideoId;
   src: string;
   alt: string;
@@ -31,6 +34,10 @@ export function HomepageScreen(props: {
 
   return (
     <figure class="homepage-screen" data-fit={props.fit ?? 'bleed'}>
+      <figcaption class="homepage-screen-label">
+        <Dynamic component={props.icon} aria-hidden="true" />
+        {props.product}
+      </figcaption>
       <div class="homepage-screen-wallpaper" aria-hidden="true">
         <TutorialWallpaper tutorial={props.tutorial} />
       </div>

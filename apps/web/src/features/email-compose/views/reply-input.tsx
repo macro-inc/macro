@@ -548,16 +548,20 @@ function LoadedReplyInputView(
     </Show>
   );
 
+  const discardLabel = () => (savedDraftId() ? 'Delete draft' : 'Discard');
+
   const AttachButton = () => (
     <Button
       variant="ghost"
       ref={(el) =>
         fileSelector(el, () => ({
           multiple: true,
+          nativeUpload: true,
           onSelect: handleAddAttachments,
         }))
       }
       size="icon-md"
+      aria-label="Attach"
       tooltip="Attach"
       disabled={editingDisabled()}
     >
@@ -640,9 +644,16 @@ function LoadedReplyInputView(
         <Show when={isMobileCompose()}>
           <MobileReplyToolbar
             onBack={requestClose}
+            discard={{
+              label: discardLabel(),
+              disabled: editingDisabled(),
+              onDiscard: () =>
+                fireAndForget(deleteDraftAndReset(), 'email-compose'),
+            }}
             attachRef={(element) =>
               fileSelector(element, () => ({
                 multiple: true,
+                nativeUpload: true,
                 onSelect: handleAddAttachments,
               }))
             }
@@ -869,7 +880,8 @@ function LoadedReplyInputView(
                 <Button
                   variant="ghost"
                   onClick={deleteDraftAndReset}
-                  tooltip={savedDraftId() ? 'Delete draft' : 'Discard'}
+                  aria-label={discardLabel()}
+                  tooltip={discardLabel()}
                   size="icon-md"
                   disabled={editingDisabled()}
                 >

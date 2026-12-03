@@ -33,6 +33,9 @@ export type AgentSessionState = {
   /** Unsent context from the action that opened this session. */
   initialInput?: string;
   startupError: Accessor<string | undefined>;
+  /** Starts the failed create behind `startupError` again; absent when the
+   *  create succeeded and a later step failed. */
+  retryStartup: Accessor<(() => void) | undefined>;
   /** Session metadata, absent until the load resolves. */
   session: Accessor<AgentSessionResponse | undefined>;
   /** The bot the session runs as, absent until the fold is acquired. */

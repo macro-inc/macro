@@ -54,9 +54,20 @@ pub struct UpsertCalendarEventArgs {
     /// Exclusive local end date of an all-day series, as `YYYY-MM-DD`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end_date: Option<String>,
-    /// Organizer email, for the organizer filter
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Organizer email, lowercased, for the organizer filter
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "lowercase_address"
+    )]
     pub organizer_email: Option<String>,
+    /// Who made the event, lowercased. Google names a group calendar as the
+    /// organizer of every event made on it, so the creator is what names the
+    /// person on those events.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "lowercase_address"
+    )]
+    pub creator_email: Option<String>,
     /// Attendee emails, for the attendee filter
     pub attendee_emails: Vec<String>,
     /// The created at time of the event, in milliseconds
@@ -65,6 +76,18 @@ pub struct UpsertCalendarEventArgs {
     pub updated_at_millis: EpochMillis,
     /// Entity properties (tags, custom) used for search filtering.
     pub properties: Vec<IndexedProperty>,
+}
+
+/// Writes an address lowercased. The organizer filter matches the keyword
+/// exactly, and Google keeps the case an invitation's sender used.
+fn lowercase_address<S: serde::Serializer>(
+    address: &Option<String>,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    match address {
+        Some(address) => serializer.serialize_some(&address.to_lowercase()),
+        None => serializer.serialize_none(),
+    }
 }
 
 /// Resolve `index_override` to the physical/alias name we'll write to.

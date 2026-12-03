@@ -149,11 +149,11 @@ kafka	macro.email:ThreadSpamChanged	both	/event_type=email.thread_spam_changed	c
 kafka	macro.email:ThreadStarred	both	/event_type=email.thread_starred	crates/email/src/domain/events.rs:515
 kafka	macro.email:ThreadTrashed	both	/event_type=email.thread_trashed	crates/email/src/domain/events.rs:505
 kafka	macro.email:ThreadsReindexRequested	both	/event_type=email.threads_reindex_requested	crates/email/src/domain/events.rs:540
-lambda	email_refresh_handler	gmail		services/email_refresh_handler/src/handler.rs:9
-lambda	email_scheduled_handler	both		services/email_scheduled_handler/src/handler.rs:6
-lambda	email_sfs_delete_handler	both		services/email_sfs_delete_handler/src/handler.rs:9
-lambda	email_suppression_handler	both		services/email_suppression_handler/src/handler.rs:15
-lambda	user_link_cleanup_handler	both		services/user_link_cleanup_handler/src/main.rs:40
+lambda	email_refresh_handler	gmail		services/email_refresh_service/src/handler.rs:9
+lambda	email_scheduled_handler	both		services/email_scheduled_service/src/handler.rs:6
+lambda	email_sfs_delete_handler	both		services/email_sfs_delete_service/src/handler.rs:9
+lambda	email_suppression_handler	both		services/email_suppression_service/src/handler.rs:15
+lambda	user_link_cleanup_handler	both		services/user_link_cleanup_service/src/main.rs:40
 loop	backfill_outbox::run	both		services/email_service/src/backfill_outbox.rs:7
 loop	crm_enrichment_worker::run	both		services/email_service/src/crm_enrichment_worker.rs:13
 loop	email_policy_worker::run	both		services/email_service/src/email_policy_worker.rs:5

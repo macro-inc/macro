@@ -1,5 +1,4 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { refreshSharedAccess } from '@queries/access-requests/requests';
 import { calendarKeys } from '@queries/calendar/keys';
 import { queryClient } from '@queries/client';
 import { computerKeys } from '@queries/computers/keys';
@@ -11,7 +10,6 @@ import { refreshEmailFollowup } from '@queries/reminders/email-refresh';
 import { teamKeys } from '@queries/team/keys';
 import { onCleanup } from 'solid-js';
 import { match, P } from 'ts-pattern';
-import { shareEntity } from '../access-requests/core/types';
 import { passwordKeys } from '../passwords/queries/keys';
 import { scheduledActionKeys } from '../routines/queries/keys';
 import type { NotificationSource } from './notification-source';
@@ -45,15 +43,11 @@ async function refreshDeliveredEmailReminder(threadId: string) {
  */
 export function handleNotificationUpdate(notification: UnifiedNotification) {
   match(notification.notification_metadata)
+    // The access_requests_changed push sent with each of these refreshes
+    // what it changed (`useAccessRequestInvalidations`).
     .with(
       { tag: P.union('entity_access_requested', 'entity_access_granted') },
-      () => {
-        const entity = shareEntity(
-          notification.entity_type,
-          notification.entity_id
-        );
-        if (entity) refreshSharedAccess(entity);
-      }
+      () => {}
     )
     .with(
       { tag: 'channel_mention' },

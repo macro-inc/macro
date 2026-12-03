@@ -304,54 +304,19 @@ function stageInput(initial: { width: number; height: number }) {
   });
 }
 
-describe('createScreenInput fillStage', () => {
-  it('fills a portrait stage and fits a landscape one as the stage resizes, until the person sets the view', () => {
-    const { input, setContainer, dispose } = stageInput({
-      width: 0,
-      height: 0,
-    });
-    input.fillStage();
-
-    // Not measured yet: nothing to fill.
-    expect(input.viewport()).toEqual({ zoom: 1, panX: 0, panY: 0 });
-
-    // A phone in portrait: the picture covers the stage, top-left in view.
-    setContainer({ width: 390, height: 600 });
-    expect(input.pictureBox()).toEqual({
-      left: 0,
-      top: 0,
-      width: 390,
-      height: 600,
-    });
-    expect(input.viewport().zoom).toBeCloseTo(600 / 800 / (390 / 1280));
-
-    // Turned to landscape: the whole picture again.
-    setContainer({ width: 600, height: 300 });
-    expect(input.viewport()).toEqual({ zoom: 1, panX: 0, panY: 0 });
-
-    // Back to portrait, a taller stage: filled for its new size.
-    setContainer({ width: 390, height: 700 });
-    expect(input.pictureBox()?.height).toBe(700);
-
-    // Once the person zooms, a resize leaves their view alone.
-    input.zoomBy(1.5);
-    const chosen = input.viewport();
-    setContainer({ width: 390, height: 650 });
-    expect(input.viewport()).toEqual(chosen);
-    dispose();
-  });
-
-  it('stops following the stage once the person picks Fit', () => {
+describe('createScreenInput on a phone', () => {
+  it('starts at fit, the picture as wide as the phone, through resizes', () => {
     const { input, setContainer, dispose } = stageInput({
       width: 390,
       height: 600,
     });
-    input.fillStage();
-    expect(input.viewport().zoom).toBeGreaterThan(1);
-
-    input.fit();
-    setContainer({ width: 390, height: 700 });
     expect(input.viewport()).toEqual({ zoom: 1, panX: 0, panY: 0 });
+    expect(input.pictureBox()?.width).toBe(390);
+
+    // The key bar takes some of the stage once the person drives.
+    setContainer({ width: 390, height: 420 });
+    expect(input.viewport()).toEqual({ zoom: 1, panX: 0, panY: 0 });
+    expect(input.pictureBox()?.width).toBe(390);
     dispose();
   });
 });
@@ -499,5 +464,45 @@ describe('createScreenInput while watching with Take over on offer', () => {
     expect(key({ key: 'h', code: 'KeyH' }).defaultPrevented).toBe(false);
     expect(asked).not.toHaveBeenCalled();
     dispose();
+  });
+});
+
+describe('createScreenInput copying out of the guest', () => {
+  it("copies in the guest as typed and says so once per press, on a Mac's Cmd too", () => {
+    for (const isMac of [false, true]) {
+      const sent: ScreenInputEvent[] = [];
+      const copies = vi.fn();
+      createRoot((dispose) => {
+        const input = createScreenInput({
+          frame: () => ({ width: 1920, height: 1080 }),
+          container: () => ({ width: 960, height: 540 }),
+          rotation: () => 0,
+          sendsInput: () => true,
+          send: (event) => sent.push(event),
+          onHandBackHold: () => {},
+          onCopy: copies,
+          isMac,
+        });
+        const modifier = isMac
+          ? { key: 'Meta', code: 'MetaLeft', metaKey: true }
+          : { key: 'Control', code: 'ControlLeft', ctrlKey: true };
+        const held = isMac ? { metaKey: true } : { ctrlKey: true };
+        const key = (init: KeyboardEventInit) =>
+          input.onKeyDown(
+            new KeyboardEvent('keydown', { cancelable: true, ...init })
+          );
+        key(modifier);
+        key({ key: 'c', code: 'KeyC', ...held });
+        key({ key: 'c', code: 'KeyC', repeat: true, ...held });
+        key({ key: 'x', code: 'KeyX', ...held });
+        key({ key: 'v', code: 'KeyV', ...held });
+        key({ key: 'a', code: 'KeyA', ...held });
+
+        expect(copies).toHaveBeenCalledTimes(2);
+        // The guest's Ctrl+C reached it.
+        expect(sent).toContainEqual({ kind: 'key', keysym: 0x63, down: true });
+        dispose();
+      });
+    }
   });
 });

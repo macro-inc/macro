@@ -1038,6 +1038,13 @@ images rendered inline in Markdown and attachments visible in the composers.
 Try multiple files and a second drop after the first completes. Discard unsent
 drafts after checking. Also check that the file picker still attaches files.
 
+Large files upload from disk in Rust, never through the page. In the CEF build,
+drop a video of 100 MB or more into Drive and into a channel composer, and pick
+one with Drive's Upload and the composer's paperclip (on macOS and Windows the
+system picker opens). Each should show its progress bar moving, finish, and leave
+the app's memory flat. The traces show `file_upload.stage` and
+`file_upload.native_put`. Delete the test uploads afterwards.
+
 Use an actual Finder drag for this check: synthetic browser events bypass
 Tauri's native interception and cannot verify the desktop window configuration.
 The setting and native rebuild requirement are documented in the
@@ -1624,7 +1631,7 @@ viewer, `?autosave=0` to save only on demand). `window.pptxFixture` exposes
 engine instance and announces the change the way an AI edit does. With `document`, `user`, `worker`, `socket`, and `token` parameters the
 fixture is one collaborator on the real sync service
 (`browser-test/sync-server.ts` boots the compiled sync Worker in Miniflare;
-build it once with `\cd services/sync-service && just worker-build`), and
+build it once with `\cd services/sync_service && just worker-build`), and
 `window.pptxFixture.collab` exposes the connection status, peers, and shared
 entries. Its Playwright suites run with
 `bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts`
@@ -2700,6 +2707,13 @@ To verify, search for a cached company absent from that GraphQL page, select it,
 check that the inserted company mention points to the correct company. Also check
 searching by domain and that an open picker updates when companies finish hydrating.
 Discard unsent test drafts rather than sending them.
+
+Agents write CRM records as contact chips (`<m-contact-mention>`) instead.
+Clicking one, or pressing Enter on it, opens the company or the person by its
+CRM id, in a new split on desktop like other mentions. A company without a
+domain shows its name. Pointing at one shows its hover card; a finger's tap,
+on a phone or a touchscreen laptop, opens the record or says why not, with no
+hover card.
 
 ## Project mentions
 
