@@ -238,6 +238,10 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 		updatedAt
 		viewedAt
 		deletedAt
+		viewerPermission {
+			__typename
+			... on GraphqlAccessLevelPermission { accessLevel }
+		}
 		subType {
 			__typename
 			... on GraphqlTaskSubType {

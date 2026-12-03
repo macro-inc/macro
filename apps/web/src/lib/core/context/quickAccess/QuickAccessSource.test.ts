@@ -91,6 +91,7 @@ const mocks = vi.hoisted(() => ({
   personPolicies: [] as Parameters<typeof createPersonList>[0]['policy'][],
   search: vi.fn<(args: SearchCacheArgs) => Promise<SearchCachePage>>(),
   history: [] as HistoryItem[],
+  projectedPermission: undefined as 'EDIT' | 'VIEW' | undefined,
   channels: vi.fn<() => DirectoryChannel[]>(() => []),
   cachedChannels: (): CachedGraphqlChannel[] => [],
   projectedChannels: [] as CachedGraphqlChannel[],
@@ -211,11 +212,23 @@ vi.mock('@queries/history/graphql', () => ({
     documents: SearchDocumentWire[]
   ): Promise<HistoryItem[]> =>
     documents
-      .filter((document) => document.bucket === 'note')
+      .filter(
+        (document) => document.bucket === 'note' || document.bucket === 'task'
+      )
       .map((document) => ({
         id: document.recordKey.split(':')[1],
         type: 'document',
         fileType: 'md',
+        subType:
+          document.bucket === 'task'
+            ? { type: 'task', is_completed: false }
+            : null,
+        viewerPermission: mocks.projectedPermission
+          ? {
+              __typename: 'GraphqlAccessLevelPermission',
+              accessLevel: mocks.projectedPermission,
+            }
+          : null,
         name: document.searchText,
         ownerId: 'owner',
       })),
@@ -339,6 +352,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
   mocks.history = [];
+  mocks.projectedPermission = undefined;
   mocks.channels.mockReset().mockReturnValue([]);
   mocks.cachedChannels = () => [];
   mocks.projectedChannels = [];
@@ -2060,6 +2074,95 @@ describe('Quick Access source integration', () => {
     expect(list.items()).toBe(listed);
   });
 
+  it('replaces cached task rows when only their grant changes', async () => {
+    mocks.projectedPermission = 'EDIT';
+    mocks.search.mockResolvedValue({
+      documents: [{ ...page(0, 1).documents[0], bucket: 'task' }],
+      nextCursor: null,
+    });
+    const list = setup((source) => source.useList({ buckets: ['task'] }));
+    await vi.waitFor(() => expect(list.items()).toHaveLength(1));
+    const before = list.items()[0];
+    expect(
+      before.kind === 'entity' &&
+        before.data.type === 'document' &&
+        before.data.viewerPermission
+    ).toMatchObject({ accessLevel: 'EDIT' });
+    mocks.projectedPermission = 'VIEW';
+    mocks.changed?.();
+    await vi.waitFor(() => expect(list.items()[0]).not.toBe(before));
+    const after = list.items()[0];
+    expect(
+      after.kind === 'entity' &&
+        after.data.type === 'document' &&
+        after.data.viewerPermission
+    ).toMatchObject({ accessLevel: 'VIEW' });
+    expect(mocks.search.mock.calls[0][0].limit).toBe(50);
+  });
+
+  it.each([501, 1002])(
+    'keeps the current task grant outside recent history at %i cached rows',
+    async (rowCount) => {
+      mocks.history = [
+        ...Array.from(
+          { length: rowCount - 1 },
+          (_, index): HistoryItem => ({
+            id: String(index),
+            type: 'document',
+            name: `Recent ${index}`,
+            fileType: 'md',
+            ownerId: 'owner',
+          })
+        ),
+        {
+          id: 'outside-window',
+          type: 'document',
+          name: 'Older task',
+          fileType: 'md',
+          subType: { type: 'task', is_completed: false },
+          ownerId: 'owner',
+          viewerPermission: {
+            __typename: 'GraphqlAccessLevelPermission',
+            accessLevel: 'EDIT',
+          },
+        },
+      ];
+      mocks.projectedPermission = 'EDIT';
+      mocks.search.mockResolvedValue({
+        documents: [
+          {
+            ...page(0, 1).documents[0],
+            recordKey: 'GraphqlSoupDocument:outside-window',
+            bucket: 'task',
+          },
+        ],
+        nextCursor: null,
+      });
+      const list = setup((source) => source.useList({ buckets: ['task'] }));
+      await vi.waitFor(() =>
+        expect(list.items().map((item) => item.id)).toEqual(['outside-window'])
+      );
+      const before = list.items()[0];
+      expect(
+        before.kind === 'entity' &&
+          before.data.type === 'document' &&
+          before.data.viewerPermission
+      ).toMatchObject({ accessLevel: 'EDIT' });
+
+      mocks.projectedPermission = 'VIEW';
+      mocks.changed?.();
+      await vi.waitFor(() => {
+        const task = list.items().find((item) => item.id === 'outside-window');
+        expect(
+          task?.kind === 'entity' &&
+            task.data.type === 'document' &&
+            task.data.viewerPermission
+        ).toMatchObject({ accessLevel: 'VIEW' });
+      });
+      expect(list.items()[0]).not.toBe(before);
+      expect(mocks.search.mock.calls[0][0].limit).toBe(50);
+    }
+  );
   it('keeps hidden lists stable and refreshes their latest state once on visibility', async () => {
     vi.useFakeTimers();
     const visibility = vi.spyOn(document, 'visibilityState', 'get');

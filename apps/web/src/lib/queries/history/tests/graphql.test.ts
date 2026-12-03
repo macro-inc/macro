@@ -119,22 +119,24 @@ describe('cached GraphQL history', () => {
         })),
         nextCursor: null,
       }),
-      async ({ keys }) =>
-        keys.map((recordKey) => {
-          const entry = entries.find(
-            (entry) => `${entry.typename}:${entry.id}` === recordKey
-          )!;
-          return {
-            recordKey,
-            record: {
-              __typename: entry.typename,
-              name: 'Same title',
-              ownerId: 'owner',
-              createdAt: '2026-09-11T00:00:00Z',
-              subType: entry.subType,
-            },
-          };
-        })
+      async ({ keys, fragmentName }) =>
+        fragmentName === 'GraphqlDocumentQuickAccessPermission'
+          ? []
+          : keys.map((recordKey) => {
+              const entry = entries.find(
+                (entry) => `${entry.typename}:${entry.id}` === recordKey
+              )!;
+              return {
+                recordKey,
+                record: {
+                  __typename: entry.typename,
+                  name: 'Same title',
+                  ownerId: 'owner',
+                  createdAt: '2026-09-11T00:00:00Z',
+                  subType: entry.subType,
+                },
+              };
+            })
     );
     expect(
       (await readCachedGraphqlHistoryItems(host)).map((item) => item.id)
@@ -175,6 +177,19 @@ describe('cached GraphQL history', () => {
     );
     const readRecordsByKeys = vi.fn(async (args: ReadRecordsByKeysArgs) =>
       args.keys.map((recordKey) => {
+        if (args.fragmentName === 'GraphqlDocumentQuickAccessPermission') {
+          return {
+            recordKey,
+            record: {
+              viewerPermission: {
+                __typename: 'GraphqlAccessLevelPermission',
+                accessLevel: recordKey.endsWith('document-task')
+                  ? 'EDIT'
+                  : 'VIEW',
+              },
+            },
+          };
+        }
         const isChat = recordKey === 'GraphqlSoupChat:chat-middle';
         const isTask = recordKey === 'GraphqlSoupDocument:document-task';
         return {
@@ -242,17 +257,29 @@ describe('cached GraphQL history', () => {
       ownerId: 'document-owner',
       createdAt: '2024-12-31T00:00:00.000Z',
       subType: { type: 'task', is_completed: true },
+      viewerPermission: {
+        __typename: 'GraphqlAccessLevelPermission',
+        accessLevel: 'EDIT',
+      },
     });
-    expect(readRecordsByKeys).toHaveBeenCalledTimes(2);
+    expect(readRecordsByKeys).toHaveBeenCalledTimes(3);
     expect(
       readRecordsByKeys.mock.calls.map(([{ fragmentName }]) => fragmentName)
-    ).toEqual(['GraphqlDocumentQuickAccessName', 'GraphqlChatQuickAccessName']);
-    for (const [{ document }] of readRecordsByKeys.mock.calls) {
-      expect(document).toMatch(/QuickAccessName on GraphqlSoup/);
+    ).toEqual([
+      'GraphqlDocumentQuickAccessName',
+      'GraphqlChatQuickAccessName',
+      'GraphqlDocumentQuickAccessPermission',
+    ]);
+    const [documentName, chatName, permission] =
+      readRecordsByKeys.mock.calls.map(([{ document }]) => document);
+    for (const document of [documentName, chatName]) {
+      expect(document).toMatch(/QuickAccess(CachedName|Name) on GraphqlSoup/);
       expect(document).toMatch(/name/);
       expect(document).toMatch(/updatedAt/);
       expect(document).toMatch(/viewedAt/);
+      expect(document).not.toMatch(/viewerPermission/);
     }
+    expect(permission).toMatch(/viewerPermission/);
   });
 
   it.each(['pdf', 'spreadsheet'])(
@@ -274,7 +301,9 @@ describe('cached GraphQL history', () => {
           ],
           nextCursor: null,
         }),
-        async ({ document }) => {
+        async ({ fragmentName, document }) => {
+          if (fragmentName === 'GraphqlDocumentQuickAccessPermission')
+            return [];
           expect(document).toMatch(/fileType/);
           return [
             {
@@ -320,6 +349,73 @@ describe('cached GraphQL history', () => {
       readCachedGraphqlHistoryItems(cacheHost(search, readRecordsByKeys))
     ).resolves.toEqual([]);
   });
+
+  it.each([25, 50])(
+    'keeps %i cached document names when permission is missing, with bounded reads',
+    async (count) => {
+      const keys = Array.from(
+        { length: count },
+        (_, index) => `GraphqlSoupDocument:task-${index}`
+      );
+      const reads = vi.fn(
+        async ({ keys: requested, fragmentName }: ReadRecordsByKeysArgs) =>
+          fragmentName === 'GraphqlDocumentQuickAccessPermission'
+            ? requested.slice(0, 1).map((recordKey) => ({
+                recordKey,
+                record: {
+                  viewerPermission: {
+                    __typename: 'GraphqlAccessLevelPermission',
+                    accessLevel: 'VIEW',
+                  },
+                },
+              }))
+            : requested.map((recordKey) => ({
+                recordKey,
+                record: {
+                  __typename: 'GraphqlSoupDocument',
+                  name: `Task ${recordKey.split(':')[1]}`,
+                  ownerId: 'owner',
+                  createdAt: '2025-01-01T00:00:00Z',
+                  subType: {
+                    __typename: 'GraphqlTaskSubType',
+                    isCompleted: false,
+                  },
+                },
+              }))
+      );
+      const host = cacheHost(
+        async () => ({
+          documents: keys.map((recordKey) => ({
+            profile: 'quick-access-v1',
+            recordKey,
+            bucket: 'task',
+            searchText: recordKey,
+            timestampMs: 1,
+            sourceHash: 'hash',
+          })),
+          nextCursor: null,
+        }),
+        reads
+      );
+
+      const items = await readCachedGraphqlHistoryItems(host);
+      expect(items).toHaveLength(count);
+      expect(items[0]).toMatchObject({
+        name: 'Task task-0',
+        viewerPermission: { accessLevel: 'VIEW' },
+      });
+      expect(items[1]).toMatchObject({
+        name: 'Task task-1',
+        type: 'document',
+        viewerPermission: undefined,
+      });
+      expect(reads).toHaveBeenCalledTimes(2);
+      expect(reads.mock.calls.map(([args]) => args.keys.length)).toEqual([
+        count,
+        count,
+      ]);
+    }
+  );
 });
 
 describe('cached history views', () => {

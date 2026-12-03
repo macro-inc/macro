@@ -338,6 +338,9 @@ export function graphqlSoupEntity(
         viewedAt: record.viewedAt ?? undefined,
         deletedAt: record.deletedAt ?? undefined,
         documentVersionId: 0,
+        ...('viewerPermission' in record
+          ? { viewerPermission: record.viewerPermission }
+          : {}),
         properties: mapGraphqlProperties(
           record.properties,
           record.taskDependencies?.properties

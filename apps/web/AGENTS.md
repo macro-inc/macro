@@ -2609,7 +2609,7 @@ space after the title, which truncates before it; desktop shows it on hover or
 focus, touch always. The backend-free regression for both is
 `bunx playwright test --config src/features/property/editors/inline/browser-test/playwright.config.ts`.
 
-Read `src/features/property/README.md` for dependency editor permissions, retained references, and bounded eligibility reads before changing task property editors.
+Read `src/features/property/README.md` for dependency editor permissions, retained references, and bounded cached Quick Access reads before changing task property editors.
 
 ### Assignee people scope
 

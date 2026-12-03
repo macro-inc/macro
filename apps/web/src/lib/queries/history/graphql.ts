@@ -15,6 +15,8 @@ import {
   GraphqlCrmContactFieldsFragmentDoc,
   type GraphqlDocumentQuickAccessNameFragment,
   GraphqlDocumentQuickAccessNameFragmentDoc,
+  type GraphqlDocumentQuickAccessPermissionFragment,
+  GraphqlDocumentQuickAccessPermissionFragmentDoc,
   type GraphqlProjectQuickAccessNameFragment,
   GraphqlProjectQuickAccessNameFragmentDoc,
   HistoryViewedAtCacheWriteDocument,
@@ -133,6 +135,10 @@ export async function materializeCachedGraphqlHistoryItems(
     )
   );
   const recordsByKey = new Map<string, NameProjection>();
+  const permissionByKey = new Map<
+    string,
+    GraphqlDocumentQuickAccessPermissionFragment['viewerPermission']
+  >();
   await Promise.all(
     HISTORY_TYPENAMES.map(async (typename) => {
       const keys = supported
@@ -150,12 +156,32 @@ export async function materializeCachedGraphqlHistoryItems(
     })
   );
 
+  const documentKeys = supported
+    .filter((document) => document.recordKey.startsWith('GraphqlSoupDocument:'))
+    .map((document) => document.recordKey);
+  if (documentKeys.length) {
+    // Permission is optional in older cached records; an incomplete permission
+    // fragment must not discard the complete name projection.
+    const permissions = await readRecordsByKeys(
+      cacheHost,
+      selectRecords(GraphqlDocumentQuickAccessPermissionFragmentDoc),
+      documentKeys
+    );
+    for (const { recordKey, record } of permissions.records) {
+      permissionByKey.set(recordKey, record.viewerPermission);
+    }
+  }
+
   return supported.flatMap((document) => {
     const record = recordsByKey.get(document.recordKey);
     const item = record
       ? historyItemFromSearchDocument(document, record)
       : undefined;
-    return item ? [item] : [];
+    if (!item) return [];
+    if (item.type === 'document') {
+      item.viewerPermission = permissionByKey.get(document.recordKey);
+    }
+    return [item];
   });
 }
 

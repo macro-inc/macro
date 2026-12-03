@@ -49,7 +49,7 @@ export type EntitySelectorConfig = {
   emptyMessage?: string;
   specificEntityType?: EntityType | EntityType[] | null;
   selfFilter?: { entityType: EntityType; blockId?: string };
-  /** Blocking can select only dependents with fresh Edit or Owner permission. */
+  /** Blocking can select only dependents with cached Edit or Owner permission. */
   requireTaskEdit?: boolean;
   /** Entities already linked to the destination are not selectable again. */
   excludedIds?: Accessor<ReadonlySet<string>>;

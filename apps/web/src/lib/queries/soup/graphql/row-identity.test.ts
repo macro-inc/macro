@@ -38,6 +38,7 @@ type Row = GroupSoupQuery['user']['groupSoup']['bins'][number]['items'][number];
 function row(id: number): Row {
   return {
     __typename: 'GraphqlSoupDocument',
+    viewerPermission: null,
     appearance: null,
     id: String(id),
     entityType: 'DOCUMENT',

@@ -164,6 +164,21 @@ export type CombinedEntity =
   | { kind: 'entity'; id: string; data: EntityData }
   | { kind: 'user'; id: string; data: IUser };
 
+/** A Blocking choice needs a cached editable document grant. */
+export function canEditTask(entity: CombinedEntity): boolean {
+  if (entity.kind !== 'entity' || entity.data.type !== 'document') return false;
+  if (
+    entity.data.subType?.type !== 'task' ||
+    !('viewerPermission' in entity.data)
+  )
+    return false;
+  const permission = entity.data.viewerPermission;
+  return (
+    permission?.__typename === 'GraphqlAccessLevelPermission' &&
+    (permission.accessLevel === 'EDIT' || permission.accessLevel === 'OWNER')
+  );
+}
+
 /** Converts a QuickAccessItem to CombinedEntity */
 export function quickAccessItemToEntity(item: QuickAccessItem): CombinedEntity {
   if (item.kind === 'user') {

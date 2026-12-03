@@ -44,7 +44,6 @@ import {
   Show,
 } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
-import { createTaskDependencyEditAccess } from '../../queries/task-dependency-edit-access';
 import {
   addressedPeople,
   completeAddress,
@@ -58,6 +57,7 @@ import {
 import {
   allowsEntityType,
   type CombinedEntity,
+  canEditTask,
   createEntitySearchConfig,
   createRosterSearch,
   getEntitySearchText,
@@ -288,7 +288,6 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   const emailSearchEnabled = () =>
     needsEmailSearch() && validateSearchServiceText(search().trim());
   const hasMore = () =>
-    (props.config.requireTaskEdit && eligibility?.hasMore()) ||
     quickAccess.hasMore() ||
     (contactSearchEnabled() && serverContacts.hasMore()) ||
     (companySearchEnabled() && serverCompanies.hasMore()) ||
@@ -296,15 +295,12 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       (emailsQuery.hasNextPage ||
         (emailSearchEnabled() && emailSearchQuery.hasNextPage)));
   const isLoadingMore = () =>
-    (props.config.requireTaskEdit && eligibility?.loadingMore()) ||
     quickAccess.isLoadingMore() ||
     (contactSearchEnabled() && serverContacts.isLoadingMore()) ||
     (companySearchEnabled() && serverCompanies.isLoadingMore()) ||
     (needsEmailSearch() &&
       (emailsQuery.isFetchingNextPage || emailSearchQuery.isFetchingNextPage));
   const paginationError = () => {
-    if (props.config.requireTaskEdit && eligibility?.error())
-      return eligibility?.error();
     const quickAccessError = quickAccess.error();
     if (quickAccessError) return quickAccessError;
     const contactError = contactSearchEnabled()
@@ -320,10 +316,6 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     return emailSearchEnabled() ? emailSearchQuery.error : undefined;
   };
   const loadNextPages = async () => {
-    if (props.config.requireTaskEdit && eligibility?.hasMore()) {
-      await eligibility?.loadMore();
-      return;
-    }
     const requests: Promise<unknown>[] = [];
     if (quickAccess.hasMore() && !quickAccess.isLoadingMore()) {
       requests.push(quickAccess.loadMore());
@@ -592,18 +584,9 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     return preserveOrderedWindow(localResults, personal, (entity) => entity.id);
   });
 
-  // Authorization follows the picker page, not every task in Quick Access.
-  const eligibility = props.config.requireTaskEdit
-    ? createTaskDependencyEditAccess(
-        () => filteredEntities().map((entity) => entity.id),
-        () => true
-      )
-    : undefined;
-
   const isLoadingEntities = createMemo(() => {
     if (typedAddress()?.t === 'pending') return true;
     if (props.config.users) return false;
-    if (props.config.requireTaskEdit && eligibility?.pending()) return true;
     if (needsEmailSearch()) {
       return (
         emailsQuery.isLoading ||
@@ -621,14 +604,12 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   // Selected rows stay first without dropping retained, inaccessible references.
   const selectableEntities = createMemo(() =>
     props.config.requireTaskEdit
-      ? filteredEntities().filter((entity) =>
-          eligibility?.isEligible(entity.id)
-        )
+      ? filteredEntities().filter((entity) => canEditTask(entity))
       : filteredEntities()
   );
   const selectablePool = createMemo(() =>
     props.config.requireTaskEdit
-      ? entities().filter((entity) => eligibility?.isEligible(entity.id))
+      ? entities().filter((entity) => canEditTask(entity))
       : entities()
   );
   const sortedEntities = useSelectedFirst({
@@ -641,10 +622,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
 
   const toggleEntity = (entity: CombinedEntity, custom = false) => {
     const entityType = getEntityType(entity);
-    if (
-      !entityType ||
-      (props.config.requireTaskEdit && !eligibility?.isEligible(entity.id))
-    )
+    if (!entityType || (props.config.requireTaskEdit && !canEditTask(entity)))
       return;
     const newSelected = new Set(props.selectedOptions());
     const isCurrentlySelected = newSelected.has(entity.id);
@@ -807,9 +785,6 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   const retryPages = () =>
     fireAndForget(
       Promise.all([
-        props.config.requireTaskEdit && eligibility?.error()
-          ? eligibility?.retry()
-          : undefined,
         quickAccess.error() ? quickAccess.retry() : undefined,
         contactSearchEnabled() && serverContacts.error()
           ? serverContacts.retry()

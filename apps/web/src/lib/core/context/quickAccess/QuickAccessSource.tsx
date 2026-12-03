@@ -169,6 +169,7 @@ function historyItemToEntity(item: HistoryItem): QuickAccessEntity {
         type: 'document',
         fileType,
         subType: item.subType,
+        viewerPermission: item.viewerPermission,
       } as QuickAccessEntity;
     }
 
@@ -288,7 +289,7 @@ function getHistoryItemVersion(
   item: HistoryItem,
   viewedAt?: DateValue | null
 ): string {
-  return `${item.name}|${item.updatedAt}|${viewedAt}|${item.deletedAt}|${JSON.stringify(item.appearance)}`;
+  return `${item.name}|${item.updatedAt}|${viewedAt}|${item.deletedAt}|${JSON.stringify(item.appearance)}|${JSON.stringify(item.type === 'document' ? item.viewerPermission : null)}`;
 }
 
 function getCrmCompanySearchText(company: CrmCompanyEntity): string {
@@ -1303,8 +1304,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
               const rowHost = searchRowHost(projectionHost, query);
               const idOf = (recordKey: string) =>
                 recordKey.slice(recordKey.indexOf(':') + 1);
+              // Document permissions can change without names or timestamps changing.
               const missing = documents.filter(
-                ({ recordKey }) => !itemCache.has(idOf(recordKey))
+                ({ recordKey }) =>
+                  recordKey.startsWith('GraphqlSoupDocument:') ||
+                  !itemCache.has(idOf(recordKey))
               );
               // Like its rows, a typed search's inbox and share reads run
               // with it; a browse's wait behind queued writes.
@@ -1390,8 +1394,22 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                   ];
                 }
                 const cached = itemCache.get(id)?.item;
-                if (cached) return [cached];
                 const historyItem = historyById.get(id);
+                if (
+                  cached &&
+                  document.recordKey.startsWith('GraphqlSoupDocument:') &&
+                  cached.kind === 'entity' &&
+                  cached.data.type === 'document'
+                ) {
+                  const viewerPermission =
+                    historyItem?.type === 'document'
+                      ? historyItem.viewerPermission
+                      : undefined;
+                  return [
+                    { ...cached, data: { ...cached.data, viewerPermission } },
+                  ];
+                }
+                if (cached) return [cached];
                 if (historyItem) {
                   const viewedAt = latestDate(
                     soupViewedAtMap().get(id),
@@ -1487,6 +1505,23 @@ export function createQuickAccessValue(): QuickAccessContextValue {
         .map((item) => {
           const cached = itemCache.get(item.id)?.item;
           if (!cached) return item;
+          if (
+            item.kind === 'entity' &&
+            item.data.type === 'document' &&
+            cached.kind === 'entity' &&
+            cached.data.type === 'document'
+          ) {
+            return {
+              ...cached,
+              data: {
+                ...cached.data,
+                viewerPermission:
+                  'viewerPermission' in item.data
+                    ? item.data.viewerPermission
+                    : undefined,
+              },
+            };
+          }
           // Projected channels and projects carry current cache metadata even
           // when their REST list still has an older name. Only overlay newer
           // views.

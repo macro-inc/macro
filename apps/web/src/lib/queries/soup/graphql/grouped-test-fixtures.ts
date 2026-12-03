@@ -7,6 +7,7 @@ export function groupedDocument(
   return {
     __typename: 'GraphqlSoupDocument',
     taskDependencies: null,
+    viewerPermission: null,
     appearance: null,
     id,
     entityType: 'DOCUMENT',

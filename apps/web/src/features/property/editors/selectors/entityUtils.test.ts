@@ -1,5 +1,5 @@
 import type { QuickAccessList } from '@core/context/quickAccess/types';
-import type { EntityData } from '@entity';
+import type { EntityData, TaskEntity } from '@entity';
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -25,6 +25,7 @@ vi.mock('@core/context/quickAccess', () => ({
 import type { IUser } from '@core/user';
 import type { CombinedEntity } from './entityUtils';
 import {
+  canEditTask,
   createEntitySearchConfig,
   getEntityType,
   sortEntitiesWithSelfFirst,
@@ -66,6 +67,59 @@ describe('getEntityType', () => {
     };
 
     expect(getEntityType(call)).toBe('CALL_RECORD');
+  });
+});
+
+describe('Blocking cached access', () => {
+  it('updates eligibility when permission changes and rejects missing or opaque grants', () => {
+    const task: { kind: 'entity'; id: string; data: TaskEntity } = {
+      kind: 'entity',
+      id: 'task',
+      data: {
+        type: 'document',
+        id: 'task',
+        name: 'Task',
+        ownerId: 'owner',
+        fileType: 'md',
+        subType: { type: 'task' },
+      },
+    };
+    expect(canEditTask(task)).toBe(false);
+    task.data.viewerPermission = {
+      __typename: 'GraphqlAccessLevelPermission',
+      accessLevel: 'EDIT',
+    };
+    expect(canEditTask(task)).toBe(true);
+    task.data.viewerPermission = {
+      __typename: 'GraphqlAccessLevelPermission',
+      accessLevel: 'OWNER',
+    };
+    expect(canEditTask(task)).toBe(true);
+    task.data.viewerPermission = {
+      __typename: 'GraphqlAccessLevelPermission',
+      accessLevel: 'VIEW',
+    };
+    expect(canEditTask(task)).toBe(false);
+    task.data.viewerPermission = { __typename: 'GraphqlTeamRolePermission' };
+    expect(canEditTask(task)).toBe(false);
+    task.data.viewerPermission = null;
+    expect(canEditTask(task)).toBe(false);
+  });
+
+  it('does not treat an opaque selected reference as an editable choice', () => {
+    const selected: CombinedEntity = {
+      kind: 'entity',
+      id: 'unreadable',
+      data: {
+        type: 'document',
+        id: 'unreadable',
+        name: '',
+        ownerId: '',
+        fileType: 'md',
+        subType: { type: 'task' },
+      },
+    };
+    expect(canEditTask(selected)).toBe(false);
   });
 });
 
