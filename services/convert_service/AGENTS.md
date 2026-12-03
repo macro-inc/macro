@@ -78,6 +78,12 @@ synchronously via HTTP or asynchronously via SQS.
 - The convert queue's visibility timeout (`infra/stacks/convert-service`)
   must stay above `conversion_timeout`; failed messages go to the DLQ after
   their second receive.
+- `/health` runs on the same tokio runtime as the worker, and the target
+  group replaces a task after two 5 s health-check timeouts 10 s apart, with
+  no grace period. Never block a runtime thread for the length of a
+  conversion: a blocking wait let four slow or hung conversions hold all of a
+  4 vCPU task's runtime threads, and production replaced tasks that were
+  nearly idle. Waits go through `spawn_blocking`.
 - A failed attempt keeps its message for the visibility timeout, which holds
   the queue's oldest-message age near ten minutes even with nothing waiting:
   judge the backlog by visible messages, as the stack's scaling policy does
