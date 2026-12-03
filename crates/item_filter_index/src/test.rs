@@ -20,6 +20,7 @@ use predicate_index::{PredicateExpr, RangeBound};
 
 use super::*;
 
+mod agent_sessions;
 mod channels;
 mod confinement;
 mod crm;

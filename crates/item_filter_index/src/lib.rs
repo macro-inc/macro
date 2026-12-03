@@ -29,6 +29,7 @@ use uuid::Uuid;
 #[cfg(test)]
 mod test;
 
+pub mod agent_sessions;
 pub mod calls;
 mod channels;
 pub mod crm;
