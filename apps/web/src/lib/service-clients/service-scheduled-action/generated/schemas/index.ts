@@ -7,6 +7,7 @@
  */
 
 export * from './acceptSuggestionRequest';
+export * from './acceptTemplateUpdate';
 export * from './actionConfiguration';
 export * from './actionConfigurationUpdate';
 export * from './actionConfigurationUpdateDescription';
@@ -149,6 +150,7 @@ export * from './generationState';
 export * from './generationStatus';
 export * from './generationTrigger';
 export * from './githubSelector';
+export * from './ignoreTemplateUpdate';
 export * from './inProgressExecution';
 export * from './inProgressExecutionChatId';
 export * from './inProgressExecutionResource';
@@ -257,6 +259,12 @@ export * from './routineSuggestionCard';
 export * from './routineSuggestions';
 export * from './routineTask';
 export * from './routineTemplate';
+export * from './routineTemplateUpdate';
+export * from './routineTemplateUpdateAcceptedVersion';
+export * from './routineTemplateUpdateIgnoredVersion';
+export * from './routineTemplateUpdatePrevious';
+export * from './routineTemplateUpdateResponse';
+export * from './routineTemplateUpdateResponseUpdate';
 export * from './routineText';
 export * from './routineTrigger';
 export * from './routineTriggerOneOf';

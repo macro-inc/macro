@@ -1603,6 +1603,13 @@ export type NotifEvent = {
      */
     content: RuntimeAccessRemovedMetadata;
     tag: 'runtime_access_removed';
+} | {
+    /**
+     * The template one of the user's routines was activated from has a
+     * new version to accept or ignore.
+     */
+    content: RoutineTemplateUpdatedMetadata;
+    tag: 'routine_template_updated';
 };
 
 /**
@@ -1947,6 +1954,30 @@ export type RoutineRunFinishedMetadata = {
  * How a routine run ended, as its notification reports it.
  */
 export type RoutineRunOutcome = 'succeeded' | 'failed';
+
+/**
+ * The template one of the recipient's routines was activated from has a
+ * new version, which they can accept into the routine or ignore. One per
+ * routine activated from the template.
+ */
+export type RoutineTemplateUpdatedMetadata = {
+    /**
+     * The recipient's routine that can take the update.
+     */
+    routineId: string;
+    /**
+     * The routine's name when the update was published.
+     */
+    routineName: string;
+    /**
+     * The template, keyed by the routine it was shared from.
+     */
+    templateId: string;
+    /**
+     * The template's name in its new version.
+     */
+    templateName: string;
+};
 
 /**
  * A runtime's owner removed the recipient's access to it, or lowered it to

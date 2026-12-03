@@ -32,4 +32,8 @@ export interface RoutineTemplate {
   trigger: ActionTrigger;
   updated_at: string;
   variables: TemplateVariable[];
+  /** Starts at 1 and goes up by one each time its author republishes a
+changed name, description, trigger or work. Variables and appearance
+alone don't change it. */
+  version: number;
 }

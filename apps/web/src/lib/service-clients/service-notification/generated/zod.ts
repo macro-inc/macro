@@ -3097,6 +3097,39 @@ export const listTypedNotificationsResponse = zod
                     .describe(
                       "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          routineId: zod
+                            .uuid()
+                            .describe(
+                              "The recipient's routine that can take the update."
+                            ),
+                          routineName: zod
+                            .string()
+                            .describe(
+                              "The routine's name when the update was published."
+                            ),
+                          templateId: zod
+                            .uuid()
+                            .describe(
+                              'The template, keyed by the routine it was shared from.'
+                            ),
+                          templateName: zod
+                            .string()
+                            .describe(
+                              "The template's name in its new version."
+                            ),
+                        })
+                        .describe(
+                          "The template one of the recipient's routines was activated from has a\nnew version, which they can accept into the routine or ignore. One per\nroutine activated from the template."
+                        ),
+                      tag: zod.enum(['routine_template_updated']),
+                    })
+                    .describe(
+                      "The template one of the user's routines was activated from has a\nnew version to accept or ignore."
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -5554,6 +5587,39 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                     .describe(
                       "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          routineId: zod
+                            .uuid()
+                            .describe(
+                              "The recipient's routine that can take the update."
+                            ),
+                          routineName: zod
+                            .string()
+                            .describe(
+                              "The routine's name when the update was published."
+                            ),
+                          templateId: zod
+                            .uuid()
+                            .describe(
+                              'The template, keyed by the routine it was shared from.'
+                            ),
+                          templateName: zod
+                            .string()
+                            .describe(
+                              "The template's name in its new version."
+                            ),
+                        })
+                        .describe(
+                          "The template one of the recipient's routines was activated from has a\nnew version, which they can accept into the routine or ignore. One per\nroutine activated from the template."
+                        ),
+                      tag: zod.enum(['routine_template_updated']),
+                    })
+                    .describe(
+                      "The template one of the user's routines was activated from has a\nnew version to accept or ignore."
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -7961,6 +8027,39 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                     .describe(
                       "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          routineId: zod
+                            .uuid()
+                            .describe(
+                              "The recipient's routine that can take the update."
+                            ),
+                          routineName: zod
+                            .string()
+                            .describe(
+                              "The routine's name when the update was published."
+                            ),
+                          templateId: zod
+                            .uuid()
+                            .describe(
+                              'The template, keyed by the routine it was shared from.'
+                            ),
+                          templateName: zod
+                            .string()
+                            .describe(
+                              "The template's name in its new version."
+                            ),
+                        })
+                        .describe(
+                          "The template one of the recipient's routines was activated from has a\nnew version, which they can accept into the routine or ignore. One per\nroutine activated from the template."
+                        ),
+                      tag: zod.enum(['routine_template_updated']),
+                    })
+                    .describe(
+                      "The template one of the user's routines was activated from has a\nnew version to accept or ignore."
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -10274,6 +10373,37 @@ export const getTypedNotificationByIdResponse = zod
             })
             .describe(
               "A runtime's owner removed the user's access to it, and agents of\ntheirs living there stopped."
+            ),
+          zod
+            .object({
+              content: zod
+                .object({
+                  routineId: zod
+                    .uuid()
+                    .describe(
+                      "The recipient's routine that can take the update."
+                    ),
+                  routineName: zod
+                    .string()
+                    .describe(
+                      "The routine's name when the update was published."
+                    ),
+                  templateId: zod
+                    .uuid()
+                    .describe(
+                      'The template, keyed by the routine it was shared from.'
+                    ),
+                  templateName: zod
+                    .string()
+                    .describe("The template's name in its new version."),
+                })
+                .describe(
+                  "The template one of the recipient's routines was activated from has a\nnew version, which they can accept into the routine or ignore. One per\nroutine activated from the template."
+                ),
+              tag: zod.enum(['routine_template_updated']),
+            })
+            .describe(
+              "The template one of the user's routines was activated from has a\nnew version to accept or ignore."
             ),
         ])
         .describe(
