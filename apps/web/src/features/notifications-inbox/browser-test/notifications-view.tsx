@@ -41,12 +41,13 @@ import { queryClient } from '@queries/client';
 import { MutationUndoProvider, useMutationUndoContext } from '@queries/undo';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal, Show } from 'solid-js';
+import { type Accessor, createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import type {
   InboxDoneResult,
   InboxFeedSource,
+  InboxScope,
   NotificationInboxRow,
   NotificationsInboxContext,
 } from '../context/notifications-inbox-context';
@@ -305,7 +306,7 @@ window.__reactFromOutsider = () =>
   ]);
 
 /** A feed over `rows` that hides done rows at once, as the real one does. */
-function createFixtureFeed(): InboxFeedSource {
+function createFixtureFeed(scope: Accessor<InboxScope>): InboxFeedSource {
   // Hidden row and notification ids.
   const [hidden, setHidden] = createSignal<readonly string[]>([]);
   const hide = (ids: readonly string[]): InboxDoneResult => {
@@ -319,7 +320,15 @@ function createFixtureFeed(): InboxFeedSource {
   return {
     rows: () =>
       withoutDoneNotifications(
-        rows().filter((row) => !hidden().includes(row.id)),
+        rows().filter(
+          (row) =>
+            !hidden().includes(row.id) &&
+            (scope().allKinds ||
+              scope().rowTypes.some(
+                (type) => type === row.type || row.alsoListedAs.includes(type)
+              )) &&
+            (!scope().unreadOnly || row.unseen)
+        ),
         hidden()
       ),
     isLoading: () => false,
@@ -361,7 +370,10 @@ const inboxContext: NotificationsInboxContext = {
     [...PEOPLE, OUTSIDER].find((name) => idOf(name) === userId),
   senderName: () => undefined,
   openUrl: () => {},
-  filterStorage: { read: () => null, write: () => {} },
+  filterStorage: {
+    read: () => localStorage.getItem('inbox-fixture-filters'),
+    write: (value) => localStorage.setItem('inbox-fixture-filters', value),
+  },
   displayStorage: { read: () => null, write: () => {} },
 };
 

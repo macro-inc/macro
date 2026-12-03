@@ -37,6 +37,7 @@ import noReport from './no-report.md' with { type: 'text' };
 import reportText from './report.md' with { type: 'text' };
 import reportThread from './report-thread.md' with { type: 'text' };
 import taskText from './task.md' with { type: 'text' };
+import { taskBody, taskTitle } from './task-text.ts';
 
 /** Posts a line where a job reports: its thread, or the conversation. Resolves to the posted message's id. */
 export type Post = (
@@ -130,7 +131,7 @@ export const later = ({
       const traceparent = span.traceparent();
       const digest = created({
         id: jobId,
-        label: asked.label,
+        label: taskTitle(asked.label),
         request: request(asked, jobId),
         ...(asked.channelId === undefined
           ? {}
@@ -166,7 +167,10 @@ export const later = ({
       // task that can't be made leaves the job as it is, said on the span.
       if (tasks !== undefined && asked.channelId !== undefined)
         try {
-          const taskId = await tasks.create(asked.label, asked.task);
+          const taskId = await tasks.create(
+            taskTitle(asked.label),
+            taskBody(asked.task)
+          );
           await jobs.change(jobId, (now) =>
             now === undefined
               ? undefined
@@ -213,8 +217,9 @@ export const later = ({
  * the desktop): a reply run or a call only talks, and is ended after a few
  * minutes. `task` must stand alone (what was asked, by whom, the facts you
  * already have, what done looks like), because the run that does it won't
- * remember this one. `label` is a few words
- * naming it. With `channelId`, and `root` for a thread, the run reports back
+ * remember this one. `label` is the task's title: a short imperative about
+ * the work, naming people by first name ("Ask Bo about leaving calls when
+ * alone"). With `channelId`, and `root` for a thread, the run reports back
  * there, and `ack` is required: the line saying you're on it (or that it is
  * next, after what you are doing now), which is posted there for you only
  * once the task is saved. Don't post your own: a reply run answers once, so

@@ -576,6 +576,7 @@ fn company_review(
         },
         shared_pipelines: pipelines.shared,
         conflicts: values.conflicts.clone(),
+        linkedin_conflict: None,
         email_sync: MergeEmailSync {
             survivor_syncs: state.survivor.email_sync,
             kept_out: state.kept_out(),
@@ -685,6 +686,7 @@ fn contact_review(targets: &MergeTargets, facts: &ContactFacts) -> Review {
         },
         shared_pipelines: pipelines.shared,
         conflicts: values.conflicts.clone(),
+        linkedin_conflict: plan::plan_linkedin(&survivor, &sources).conflict,
         // Mail from every address follows the company of the contact that
         // stays, as mail from its own addresses does.
         email_sync: MergeEmailSync {
@@ -702,7 +704,7 @@ fn contact_review(targets: &MergeTargets, facts: &ContactFacts) -> Review {
         reference_holders: facts.owned.references.clone(),
     };
     // Which contact holds each address, and under which company, is not
-    // shown either.
+    // shown either, nor a LinkedIn profile the person who stays takes.
     let unshown: Vec<String> = sharing_revisions(&facts.sharing)
         .chain(
             std::iter::once(&state.survivor)
@@ -713,6 +715,14 @@ fn contact_review(targets: &MergeTargets, facts: &ContactFacts) -> Review {
                         .as_ref()
                         .map_or_else(String::new, |(id, _)| id.to_string());
                     format!("{}:{}:{}", contact.id, company, contact.addresses.join(","))
+                }),
+        )
+        .chain(
+            std::iter::once(&state.survivor)
+                .chain(&state.sources)
+                .filter_map(|contact| {
+                    let url = contact.linkedin_url.as_deref()?;
+                    Some(format!("linkedin:{}:{url}", contact.id))
                 }),
         )
         .collect();

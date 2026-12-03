@@ -7,6 +7,7 @@
  * call is what rings: its first caller rings every other channel member.
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
+import { mention } from '../later/task-text.ts';
 import { finished, mayPlace, type Target } from './arbiter.ts';
 import { elapsed, placePrefix } from './config.ts';
 import type { IdList, Ledger } from './ledger.ts';
@@ -113,9 +114,6 @@ export const openingLine = (name: string, reason: string): string =>
   `Hi, it's ${name}. ${reason.trim()}`;
 export const noAnswerLine = (reason: string): string =>
   `Called, no answer. ${reason.trim()}`;
-
-const mention = (id: string): string =>
-  `<m-user-mention>${JSON.stringify({ userId: id, email: id.replace(/^macro\|/, '') })}</m-user-mention>`;
 
 export const askerLine = (
   target: string,
