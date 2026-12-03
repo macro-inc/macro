@@ -303,27 +303,49 @@ fn doc_and_docs_name_documents() {
 
 #[test]
 fn what_a_person_did_names_the_type_that_can_hold_them() {
-    for (scope, expected) in [
+    let prompt = include_str!("../../../prompts/typed_search_scope_prompt.txt");
+    // Every verb the scope prompt lists reads as a type.
+    for (verb, expected) in [
         ("wrote", SearchType::DocumentOrFile),
         ("written", SearchType::DocumentOrFile),
-        ("Shared", SearchType::DocumentOrFile),
-        ("sent", SearchType::DocumentOrFile),
+        ("write", SearchType::DocumentOrFile),
         ("made", SearchType::DocumentOrFile),
+        ("created", SearchType::DocumentOrFile),
+        ("shared", SearchType::DocumentOrFile),
+        ("sent", SearchType::DocumentOrFile),
         ("put together", SearchType::DocumentOrFile),
         ("emailed", SearchType::Email),
         ("messaged", SearchType::Channels),
         ("posted", SearchType::Channels),
         ("said", SearchType::Channels),
-        ("null", SearchType::All),
     ] {
+        assert!(prompt.contains(verb), "{verb}");
         assert_eq!(
-            SearchType::from_scope(Some(scope)).unwrap(),
+            SearchType::from_scope(Some(verb)).unwrap(),
             expected,
-            "{scope}"
+            "{verb}"
         );
     }
-    // A word that names neither a category nor what someone did is still refused.
-    for scope in ["contract", "everything", "slides"] {
+    assert_eq!(
+        SearchType::from_scope(Some("Shared")).unwrap(),
+        SearchType::DocumentOrFile
+    );
+    assert_eq!(
+        SearchType::from_scope(Some("null")).unwrap(),
+        SearchType::All
+    );
+    // Neither a category nor a listed verb, including words that start like one.
+    for scope in [
+        "contract",
+        "everything",
+        "forwarded",
+        "postmortem",
+        "textbook",
+        "sentiment",
+        "sender",
+        "sent emails",
+        "shared folders",
+    ] {
         assert!(SearchType::from_scope(Some(scope)).is_err(), "{scope}");
     }
 }

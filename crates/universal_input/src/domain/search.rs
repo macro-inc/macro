@@ -53,38 +53,23 @@ impl SearchType {
             Some("calendar" | "event" | "events" | "calendar event" | "calendar events") => {
                 Ok(Self::Calendar)
             }
-            // A draft naming no category answers with what the person did, in
-            // its own words ("wrote", "written", "sent"); Clairic can only answer
-            // words the draft holds. Mail and messages keep their own types;
-            // anything else they wrote, made, shared or sent is a document, the
-            // only one of these types whose search can be narrowed to them.
-            Some(verb) if ["email", "mail"].iter().any(|stem| verb.starts_with(stem)) => {
-                Ok(Self::Email)
-            }
-            Some(verb)
-                if ["messag", "post", "said", "say", "text"]
-                    .iter()
-                    .any(|stem| verb.starts_with(stem)) =>
-            {
+            // A draft naming no category answers what the person did, in its
+            // own words, when the scope prompt lists the verb; Clairic can only
+            // answer words the draft holds. Mail and messages keep their own
+            // types; what they wrote, made, shared or sent is a document, whose
+            // author is the person. Whole words only, so that "postmortem" or
+            // "sent emails" is still refused.
+            Some("emailed" | "mailed") => Ok(Self::Email),
+            Some("messaged" | "posted" | "post" | "posts" | "said" | "say" | "says") => {
                 Ok(Self::Channels)
             }
-            Some(verb)
-                if [
-                    "wrote",
-                    "writ",
-                    "made",
-                    "mak",
-                    "creat",
-                    "shar",
-                    "sent",
-                    "send",
-                    "put together",
-                ]
-                .iter()
-                .any(|stem| verb.starts_with(stem)) =>
-            {
-                Ok(Self::DocumentOrFile)
-            }
+            Some(
+                "wrote" | "write" | "writes" | "written" | "made" | "make" | "makes" | "created"
+                | "create" | "creates" | "shared" | "share" | "shares" | "sent" | "send" | "sends"
+                | "put together"
+                // Clairic has cut "write" short to this.
+                | "writ",
+            ) => Ok(Self::DocumentOrFile),
             _ => Err(InputError::Extraction),
         }
     }
