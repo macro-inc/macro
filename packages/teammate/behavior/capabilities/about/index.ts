@@ -1,0 +1,39 @@
+/**
+ * What the agent is and can do, now: its account, owner and team, its
+ * computer, its email, Macro, its tasks and schedules, the apps its owner
+ * connected, its team's passwords, its models and budget, and how to ask its
+ * owner. Read from the areas that own each part (`picture.ts`), so it never
+ * lists what isn't there. The short form is on every wake
+ * (`events/handlers/about.ts`).
+ */
+import { behavior } from '@macro-inc/muppet/core/behavior';
+import { module } from '@macro-inc/muppet/core/capability';
+import type { Base } from '../../context/index.ts';
+import { aboutFacts } from './context.ts';
+import { type AboutMe, type AboutPorts, picture } from './picture.ts';
+
+export type AboutNeeds = Pick<Base, 'config'> & {
+  readonly about: AboutPorts;
+};
+
+/**
+ * Everything you are and can do right now, read live: who you are and work
+ * for, your computer, your email address, what you use in Macro, your tasks
+ * and schedules, the apps and MCP servers connected for you, your team's
+ * passwords, your models, your budget and today's spend, your skills, and
+ * how to ask your owner. Only what is available is listed; `unavailable`
+ * says what isn't, and why. Use it to answer "what can you do?", and before
+ * saying you can't do something.
+ */
+export const aboutMe = (context: AboutNeeds): Promise<AboutMe> =>
+  picture(context.about, aboutFacts(context));
+
+export const aboutModule = module({
+  name: 'about',
+  summary:
+    'What you are and can do right now: your computer, email, Macro, tasks, connected apps, passwords, models and budget.',
+  file: import.meta.path,
+  functions: { aboutMe },
+});
+
+export const aboutCapabilities = behavior<AboutNeeds>().capability(aboutModule);
