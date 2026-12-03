@@ -1197,6 +1197,7 @@ fn crm_error_kind(error: &ImportError) -> &'static str {
     match error {
         ImportError::CrmTeamChanged => "team_changed",
         ImportError::CrmRecordUnavailable => "unavailable",
+        ImportError::LedgerBusy => "busy",
         ImportError::CrmAccessRequired => "crm_access",
         ImportError::NotReady(_) => "not_ready",
         ImportError::Other(error) if error.downcast_ref::<CrmContended>().is_some() => "contended",

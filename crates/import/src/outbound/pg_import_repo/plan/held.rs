@@ -14,7 +14,40 @@ use uuid::Uuid;
 
 use super::super::{ImportEntityDbRow, PgImportRepo};
 use crate::domain::models::{ImportEntity, WrittenObject};
-use crate::domain::ports::{HeldClaim, HeldFinish, HeldWrite, Result, RunLease};
+use crate::domain::ports::{HeldClaim, HeldFinish, HeldWrite, ImportError, Result, RunLease};
+
+/// Begin a ledger transaction; a fenced one is bounded as reviewed approval
+/// is, so it never holds its run row's share lock, which renewal, release,
+/// cancellation and settlement wait for, past a few seconds of lock waits.
+async fn begin_held(
+    pool: &sqlx::PgPool,
+    fenced: bool,
+) -> sqlx::Result<sqlx::Transaction<'static, sqlx::Postgres>> {
+    let mut transaction = pool.begin().await?;
+    if fenced {
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *transaction)
+            .await?;
+    }
+    Ok(transaction)
+}
+
+/// A lock wait past its timeout (55P03), a statement past its timeout
+/// (57014) or a deadlock victim (40P01) is [`ImportError::LedgerBusy`]: the
+/// write changed nothing and can be retried; any other error stays one.
+fn bounded(error: sqlx::Error) -> ImportError {
+    let code = error
+        .as_database_error()
+        .and_then(|error| error.code())
+        .map(|code| code.into_owned());
+    match code.as_deref() {
+        Some("55P03" | "57014" | "40P01") => ImportError::LedgerBusy,
+        _ => error.into(),
+    }
+}
 
 /// Share-lock the run of the user's ledger row `import_id` while `lease`
 /// still holds it: the run is `importing` under that owner and adoption
@@ -59,8 +92,11 @@ impl PgImportRepo {
         object: &WrittenObject,
         held: HeldClaim,
     ) -> Result<HeldWrite<()>> {
-        let mut transaction = self.pool.begin().await?;
-        if !lock_lease(&mut transaction, user, object.import_id, held.lease).await? {
+        let mut transaction = begin_held(&self.pool, true).await.map_err(bounded)?;
+        if !lock_lease(&mut transaction, user, object.import_id, held.lease)
+            .await
+            .map_err(bounded)?
+        {
             return Ok(HeldWrite::LeaseLost);
         }
         let held_row = sqlx::query_scalar!(
@@ -86,8 +122,9 @@ impl PgImportRepo {
             held.team,
         )
         .fetch_one(&mut *transaction)
-        .await?;
-        transaction.commit().await?;
+        .await
+        .map_err(bounded)?;
+        transaction.commit().await.map_err(bounded)?;
         Ok(if held_row {
             HeldWrite::Done(())
         } else {
@@ -109,9 +146,13 @@ impl PgImportRepo {
         team_id: Option<Uuid>,
         held: Option<HeldClaim>,
     ) -> Result<HeldWrite<HeldFinish>> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = begin_held(&self.pool, held.is_some())
+            .await
+            .map_err(bounded)?;
         if let Some(held) = held
-            && !lock_lease(&mut transaction, user, id, held.lease).await?
+            && !lock_lease(&mut transaction, user, id, held.lease)
+                .await
+                .map_err(bounded)?
         {
             return Ok(HeldWrite::LeaseLost);
         }
@@ -138,7 +179,7 @@ impl PgImportRepo {
             held.and_then(|held| held.team),
         )
         .fetch_optional(&mut *transaction)
-        .await?;
+        .await.map_err(bounded)?;
         let Some(row) = row else {
             return Ok(HeldWrite::Skipped);
         };
@@ -159,7 +200,8 @@ impl PgImportRepo {
                 id,
             )
             .fetch_all(&mut *transaction)
-            .await?
+            .await
+            .map_err(bounded)?
         } else {
             sqlx::query!(
                 r#"
@@ -173,10 +215,11 @@ impl PgImportRepo {
                 entity_type,
             )
             .execute(&mut *transaction)
-            .await?;
+            .await
+            .map_err(bounded)?;
             Vec::new()
         };
-        transaction.commit().await?;
+        transaction.commit().await.map_err(bounded)?;
         Ok(HeldWrite::Done(HeldFinish {
             row: ImportEntity::try_from(row)?,
             waiters: waiters
@@ -196,9 +239,13 @@ impl PgImportRepo {
         error: &str,
         lease: Option<RunLease>,
     ) -> Result<HeldWrite<()>> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = begin_held(&self.pool, lease.is_some())
+            .await
+            .map_err(bounded)?;
         if let Some(lease) = lease
-            && !lock_lease(&mut transaction, user, id, lease).await?
+            && !lock_lease(&mut transaction, user, id, lease)
+                .await
+                .map_err(bounded)?
         {
             return Ok(HeldWrite::LeaseLost);
         }
@@ -214,12 +261,15 @@ impl PgImportRepo {
             error,
         )
         .execute(&mut *transaction)
-        .await?;
+        .await
+        .map_err(bounded)?;
         if result.rows_affected() == 0 {
             return Ok(HeldWrite::Skipped);
         }
-        super::super::release_waiters(&mut transaction, &[id]).await?;
-        transaction.commit().await?;
+        super::super::release_waiters(&mut transaction, &[id])
+            .await
+            .map_err(bounded)?;
+        transaction.commit().await.map_err(bounded)?;
         Ok(HeldWrite::Done(()))
     }
 }

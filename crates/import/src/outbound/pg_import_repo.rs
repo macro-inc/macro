@@ -205,7 +205,7 @@ fn run_status_strings(statuses: &[RunStatus]) -> Vec<String> {
 async fn release_waiters(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     holders: &[Uuid],
-) -> Result<u64> {
+) -> sqlx::Result<u64> {
     let result = sqlx::query!(
         r#"
         UPDATE import_entity

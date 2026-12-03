@@ -477,3 +477,68 @@ async fn a_finish_waiting_on_its_row_keeps_its_run_from_being_adopted(pool: PgPo
         "it finished under the lease it held"
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_fenced_write_gives_up_on_a_held_row_and_frees_its_run(pool: PgPool) {
+    let repo = PgImportRepo::new(pool.clone());
+    let team = Uuid::now_v7();
+    let ana = member(&pool, "bounded-ana", team).await;
+    let anas = roadmap_plan(&repo, &ana).await;
+    let lease = writing_as(&repo, &ana, Uuid::now_v7(), Duration::from_secs(90)).await;
+    repo.claim_importing(&ana, &[anas], &[anas], Some(team))
+        .await
+        .unwrap();
+    let held = HeldClaim {
+        team: Some(team),
+        lease,
+    };
+    // Another statement holds Ana's ledger row and does not let go.
+    let mut blocker = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM import_entity WHERE id = $1 FOR UPDATE",
+        anas
+    )
+    .fetch_one(&mut *blocker)
+    .await
+    .unwrap();
+    let bound = Duration::from_secs(20);
+
+    let journaled = tokio::time::timeout(
+        bound,
+        repo.record_held_written(
+            &ana,
+            &WrittenObject::own(anas, WrittenKind::CrmRecord, Uuid::now_v7()),
+            held,
+        ),
+    )
+    .await
+    .expect("the journal gave up within its bound");
+    let finished = tokio::time::timeout(
+        bound,
+        repo.mark_held_imported(&ana, anas, &Uuid::now_v7().to_string(), "md", held),
+    )
+    .await
+    .expect("the finish gave up within its bound");
+    let failed = tokio::time::timeout(bound, repo.fail_held(&ana, anas, "failed", lease))
+        .await
+        .expect("the failure gave up within its bound");
+    // The run row is free again: the job's heartbeat renews its lease.
+    let renewed = repo
+        .renew_lease(&ana, lease, Duration::from_secs(90))
+        .await
+        .unwrap();
+    blocker.rollback().await.unwrap();
+
+    assert!(
+        matches!(journaled, Err(ImportError::LedgerBusy)),
+        "{journaled:?}"
+    );
+    assert!(
+        matches!(finished, Err(ImportError::LedgerBusy)),
+        "{finished:?}"
+    );
+    assert!(matches!(failed, Err(ImportError::LedgerBusy)), "{failed:?}");
+    assert!(renewed);
+    let row = repo.get(&ana, anas).await.unwrap().unwrap();
+    assert_eq!(row.status, ImportStatus::Importing, "nothing was written");
+}

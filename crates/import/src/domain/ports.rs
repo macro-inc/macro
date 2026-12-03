@@ -83,6 +83,11 @@ pub enum ImportError {
         "an earlier import made this record, and it was deleted in Macro since or you can no longer see it, so it is not made again"
     )]
     CrmRecordUnavailable,
+    /// A fenced ledger write could not take its rows within its lock or
+    /// statement bound, or lost a deadlock: nothing was written, and the
+    /// object can be retried.
+    #[error("the import was busy with this object; plan again to retry it")]
+    LedgerBusy,
     /// AI work was refused or usage validation is temporarily unavailable.
     #[error(transparent)]
     Admission(#[from] ai_billing::AiAdmissionError),
