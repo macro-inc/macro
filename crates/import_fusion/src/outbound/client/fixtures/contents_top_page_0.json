@@ -1,0 +1,202 @@
+{
+  "jsonapi": {
+    "version": "1.0"
+  },
+  "links": {
+    "self": {
+      "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticTopFolder1/contents?page%5Bnumber%5D=0&page%5Blimit%5D=50"
+    },
+    "first": {
+      "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticTopFolder1/contents?page%5Bnumber%5D=0&page%5Blimit%5D=50"
+    },
+    "next": {
+      "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticTopFolder1/contents?page%5Bnumber%5D=1&page%5Blimit%5D=50"
+    }
+  },
+  "data": [
+    {
+      "type": "folders",
+      "id": "urn:adsk.wipprod:fs.folder:co.SyntheticSubFolder1",
+      "attributes": {
+        "name": "Synthetic Assemblies",
+        "displayName": "Synthetic Assemblies",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "objectCount": 0,
+        "hidden": false,
+        "extension": {
+          "type": "folders:autodesk.core:Folder",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/folders%3Aautodesk.core%3AFolder-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticSubFolder1"
+        }
+      },
+      "relationships": {
+        "parent": {
+          "data": {
+            "type": "folders",
+            "id": "urn:adsk.wipprod:fs.folder:co.SyntheticTopFolder1"
+          }
+        },
+        "contents": {
+          "links": {
+            "related": {
+              "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticSubFolder1/contents"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "items",
+      "id": "urn:adsk.wipprod:dm.lineage:SyntheticItemA",
+      "attributes": {
+        "displayName": "Bracket.step",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "hidden": false,
+        "reserved": false,
+        "extension": {
+          "type": "items:autodesk.core:File",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/items%3Aautodesk.core%3AFile-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/items/urn%3Aadsk.wipprod%3Adm.lineage%3ASyntheticItemA"
+        }
+      },
+      "relationships": {
+        "tip": {
+          "data": {
+            "type": "versions",
+            "id": "urn:adsk.wipprod:fs.file:vf.SyntheticItemA?version=3"
+          },
+          "links": {
+            "related": {
+              "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/items/urn%3Aadsk.wipprod%3Adm.lineage%3ASyntheticItemA/tip"
+            }
+          }
+        },
+        "parent": {
+          "data": {
+            "type": "folders",
+            "id": "urn:adsk.wipprod:fs.folder:co.SyntheticTopFolder1"
+          }
+        }
+      }
+    }
+  ],
+  "included": [
+    {
+      "type": "versions",
+      "id": "urn:adsk.wipprod:fs.file:vf.SyntheticItemA?version=2",
+      "attributes": {
+        "name": "Bracket-old.step",
+        "displayName": "Bracket-old.step",
+        "versionNumber": 2,
+        "fileType": "step",
+        "storageSize": 1024,
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "extension": {
+          "type": "versions:autodesk.core:File",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/versions%3Aautodesk.core%3AFile-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/versions/urn%3Aadsk.wipprod%3Afs.file%3Avf.SyntheticItemA%3Fversion%3D2"
+        }
+      },
+      "relationships": {
+        "item": {
+          "data": {
+            "type": "items",
+            "id": "urn:adsk.wipprod:dm.lineage:SyntheticItemA"
+          }
+        },
+        "storage": {
+          "data": {
+            "type": "objects",
+            "id": "urn:adsk.objects:os.object:wip.dm.prod/synthetic-a-v2.stp"
+          },
+          "meta": {
+            "link": {
+              "href": "/oss/v2/buckets/wip.dm.prod/objects/synthetic-a-v2.stp"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "versions",
+      "id": "urn:adsk.wipprod:fs.file:vf.SyntheticItemA?version=3",
+      "attributes": {
+        "name": "Bracket.step",
+        "displayName": "Bracket.step",
+        "versionNumber": 3,
+        "fileType": "STEP",
+        "storageSize": 2048,
+        "mimeType": "application/step",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-06T09:30:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "extension": {
+          "type": "versions:autodesk.core:File",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/versions%3Aautodesk.core%3AFile-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/versions/urn%3Aadsk.wipprod%3Afs.file%3Avf.SyntheticItemA%3Fversion%3D3"
+        }
+      },
+      "relationships": {
+        "item": {
+          "data": {
+            "type": "items",
+            "id": "urn:adsk.wipprod:dm.lineage:SyntheticItemA"
+          }
+        },
+        "storage": {
+          "data": {
+            "type": "objects",
+            "id": "urn:adsk.objects:os.object:wip.dm.prod/synthetic-a-v3.stp"
+          },
+          "meta": {
+            "link": {
+              "href": "/oss/v2/buckets/wip.dm.prod/objects/synthetic-a-v3.stp"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
