@@ -944,8 +944,11 @@ and calendar connect together). Calendar's entry points (this item, the setup
 banner's `Connect calendar`, Settings → Calendar's `Connect account`, the
 sidebar card, the phone sidebar's Calendars `+`, Booking links, an invitation
 card and an agent's event draft) title the chooser `Connect calendar` when
-they open it; Booking links opens it only to connect a new account, and goes
-straight to the consent of an inbox without calendar access. Every other
+they open it. Booking links, an invitation card's `Connect calendar` (shown
+when the viewer has no calendar) and an agent draft's (shown when its
+requested calendar's account is gone) open it only to connect a new account,
+and go straight to the consent of the viewer's own inbox without working
+calendar access (`useConnectCalendar`). Every other
 entry point, the universal composer's Connect Google included, titles it
 `Connect email`. A Google consent that leaves the email
 permissions unchecked connects nothing: the callback returns to the calendar
