@@ -1,3 +1,4 @@
+import { deepEqual } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createEffect, createMemo, on } from 'solid-js';
 import type {
@@ -73,7 +74,12 @@ export function createOptimisticThreadSend(
   source: EmailThreadSource,
   compose: Pick<EmailComposeContext, 'delivery' | 'accounts' | 'viewerEmail'>
 ): EmailThreadSource {
-  const outgoing = createMemo(() => compose.delivery.outgoing?.() ?? []);
+  // The outbox lists every send again each time it checks on one. A sent
+  // reply's card must keep its message while nothing changed: its operation
+  // notice remounts with it, and a remount restarts that notice's poll.
+  const outgoing = createMemo(() => compose.delivery.outgoing?.() ?? [], [], {
+    equals: deepEqual,
+  });
   const tracked = createMemo(
     (previous: { pending: PendingSend[]; confirmed: Set<string> }) => {
       const messages = source.thread()?.messages ?? [];

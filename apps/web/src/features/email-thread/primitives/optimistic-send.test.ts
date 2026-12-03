@@ -1,4 +1,4 @@
-import { createRoot, createSignal } from 'solid-js';
+import { createMemo, createRoot, createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { OutgoingEmail } from '../../email-compose/context/compose-capabilities';
 import { createComposeContext } from '../../email-compose/tests/capabilities';
@@ -485,6 +485,47 @@ it("shows the server's copy of a held reply once it reports a problem with the s
     );
     expect(state.source.thread()).toBe(state.snapshot());
   } finally {
+    state.dispose();
+  }
+});
+
+it("keeps a held reply's card, and the server's operation on it, while the outbox lists the same send again", () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const state = setup();
+  const view = createRoot((dispose) => {
+    // The thread view reads the messages through a memo, as this does.
+    const messages = createMemo(() => state.source.thread()?.messages);
+    return { messages, dispose };
+  });
+  try {
+    const received = message('received');
+    const accepted = {
+      ...outgoing,
+      messageIds: ['draft', 'reply'],
+      sendTime: at(10.3),
+    };
+    const operation = { state: 'PENDING' as const, revision: '1' };
+    const sentReply = () =>
+      view.messages()?.find(({ db_id }) => db_id === 'reply');
+
+    vi.setSystemTime(SEND);
+    state.setSends([accepted]);
+    state.setSnapshot(
+      thread([received, { ...inUndoWindow('reply', 0.3, 10.3), operation }])
+    );
+    const shown = sentReply();
+    expect(shown).toMatchObject({ internal_date_ts: at(0), operation });
+
+    state.setSends([
+      {
+        ...accepted,
+        messageIds: [...accepted.messageIds],
+        message: { ...accepted.message },
+      },
+    ]);
+    expect(sentReply()).toBe(shown);
+  } finally {
+    view.dispose();
     state.dispose();
   }
 });
