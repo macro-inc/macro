@@ -229,7 +229,10 @@ fn owners_own_review_events_are_only_the_owners_decisions() {
         &owner
     ));
     assert!(!owners_own_review_events(&[], &owner));
-    assert!(!owners_own_review_events(std::slice::from_ref(&decided), &other));
+    assert!(!owners_own_review_events(
+        std::slice::from_ref(&decided),
+        &other
+    ));
     let planned = review_event(NotificationEvent::ImportPlanned(ImportPlan {
         source: Default::default(),
         copy: 1,
@@ -242,4 +245,16 @@ fn owners_own_review_events_are_only_the_owners_decisions() {
         app: "Notion".into(),
     });
     assert!(!owners_own_review_events(&[settled, connected], &owner));
+    // A settled import names nobody, so it is never the owner's own.
+    let imported = review_event(NotificationEvent::ReviewSettled(ReviewSettlement::Import {
+        import: serde_json::from_value(serde_json::json!({
+            "outcome": "completed",
+            "imported": 0, "planned": 0, "documents": 0, "databases": 0,
+            "databaseRows": 0, "taskLists": 0, "taskRows": 0, "skipped": 0,
+            "notWritten": 0, "sharedWithTeam": 0, "alreadyInMacro": 0,
+            "waitingOnTeammates": 0, "failures": [], "handItems": []
+        }))
+        .unwrap(),
+    }));
+    assert!(!owners_own_review_events(&[imported], &owner));
 }

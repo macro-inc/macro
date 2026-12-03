@@ -478,7 +478,9 @@ where
             Ok(None)
         };
         if !crate::domain::app_connections::continues_for_owner(notifications) {
-            return nobody("not_only_app_connected");
+            // Every other wake (reviews, imports) passes here; keep it quiet.
+            tracing::debug!(%session_id, reason = "not_only_app_connected", "waking batch acts for nobody");
+            return Ok(None);
         }
         let session = self.sessions.get_session(session_id).await?;
         let Some(owner) = session.owner_id.as_user() else {

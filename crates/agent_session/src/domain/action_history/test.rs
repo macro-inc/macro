@@ -226,7 +226,7 @@ fn recorded_turns_reads_the_events_a_system_turn_carried() {
         created_at: "2026-12-03T00:00:00Z".into(),
         event: NotificationEvent::ReviewDecided(ReviewOutcome {
             outcome: DecisionOutcome::Approved,
-            by: "macro|eric@example.com".into(),
+            by: "macro|owner@example.com".into(),
             via: DecisionVia::Card,
             items: Vec::new(),
         }),

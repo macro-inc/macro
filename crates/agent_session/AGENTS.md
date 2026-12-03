@@ -96,7 +96,7 @@ except a batch of only `app.connected` events whose connect buttons the
 owner's turns offered, with no one else's turn and no system turn since
 other than one made only of the owner's own review decisions, which the
 harness records as `Program` for the owner (see `agent_harness`'s
-`continues_for_owner`). `recorded_turns` gives each turn's prompter, whether
+`continues_for_owner`). `recorded_turns` gives each turn's logged actor, whether
 it was a system turn, the events attached to its prompt, and its last prose.
 A prompt from a program (`ControlPrincipal::Program`, including a session
 created with a first prompt) or a routine's agent step, and a queued prompt a
