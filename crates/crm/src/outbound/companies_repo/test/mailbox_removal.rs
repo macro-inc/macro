@@ -8,6 +8,7 @@ use crate::domain::mailbox_removal::{
     RemovalCommand, RemovalError, RemovalScope, RemovedRecord, SharedMailbox,
     service::MailboxRemovalRepository,
 };
+use crate::domain::model::CrmError;
 use crate::outbound::companies_repo::CompaniesRepositoryImpl;
 use crate::outbound::crm_trash::purge_expired_removals;
 
@@ -670,6 +671,10 @@ async fn a_retry_that_waited_on_its_first_attempt_returns_that_removal(pool: PgP
     .fetch_one(&mut *first)
     .await
     .unwrap();
+    let first_pid = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *first)
+        .await
+        .unwrap();
 
     let waiting = tokio::spawn({
         let repo = repo.clone();
@@ -679,20 +684,32 @@ async fn a_retry_that_waited_on_its_first_attempt_returns_that_removal(pool: PgP
                 .await
         }
     });
-    let mut blocked = false;
-    for _ in 0..200 {
-        blocked = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted) AS "blocked!""#
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        if blocked {
-            break;
+    // Only the retry can wait on `first`, and only once its replay lookup
+    // missed and it went on to lock the people it removes.
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            let blocked = sqlx::query_scalar!(
+                r#"SELECT EXISTS (
+                       SELECT 1 FROM pg_stat_activity
+                       WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))
+                   ) AS "blocked!""#,
+                first_pid,
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if blocked {
+                return;
+            }
+            assert!(
+                !waiting.is_finished(),
+                "the retry never waited on the first attempt"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-    }
-    assert!(blocked, "the retry never waited on the first attempt");
+    })
+    .await
+    .expect("the retry never waited on the first attempt");
 
     let first_id = Uuid::now_v7();
     sqlx::query!(
@@ -718,4 +735,49 @@ async fn a_retry_that_waited_on_its_first_attempt_returns_that_removal(pool: PgP
     let answered = waiting.await.unwrap().unwrap();
     assert!(answered.replayed);
     assert_eq!(answered.removal_id, Some(first_id));
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_member_whose_crm_access_was_revoked_removes_and_restores_nothing(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let access = |allowed: bool| {
+        sqlx::query!(
+            "UPDATE team_user SET crm_access = $3 WHERE team_id = $1 AND user_id = $2",
+            TEAM,
+            SAM,
+            allowed,
+        )
+        .execute(&pool)
+    };
+    let retry = command(&repo, SAM_MAILBOX).await;
+    access(false).await.unwrap();
+    assert!(matches!(
+        repo.remove(&scope(SAM, false), &sams_mailbox(), &retry)
+            .await,
+        Err(RemovalError::Crm(CrmError::AccessDenied))
+    ));
+    assert!(repo.removals(TEAM, None).await.unwrap().is_empty());
+
+    access(true).await.unwrap();
+    let removal_id = repo
+        .remove(&scope(SAM, false), &sams_mailbox(), &retry)
+        .await
+        .unwrap()
+        .removal_id
+        .unwrap();
+    access(false).await.unwrap();
+    assert!(matches!(
+        repo.restore(&scope(SAM, false), removal_id, None).await,
+        Err(RemovalError::Crm(CrmError::AccessDenied))
+    ));
+    assert_eq!(
+        repo.removal(TEAM, removal_id, None)
+            .await
+            .unwrap()
+            .map(|r| r.removal.companies),
+        Some(2)
+    );
 }

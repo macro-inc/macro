@@ -25,6 +25,10 @@ use crate::domain::{
     model::CrmError,
 };
 
+struct LockedActor {
+    admin: bool,
+}
+
 fn db(error: sqlx::Error) -> RemovalError {
     match error.as_database_error().and_then(|e| e.code()).as_deref() {
         // A lock wait past the transaction's lock_timeout, a deadlock, or a
@@ -64,21 +68,31 @@ impl CompaniesRepositoryImpl {
         Ok(records)
     }
 
-    /// The actor's role, re-read under a share lock so a demotion or removal
-    /// waits for the transaction. `None` once they left the team.
-    async fn lock_actor_role(
+    /// The actor's role and CRM access, re-read under a share lock so a
+    /// demotion, a revoked access or a removal from the team waits for the
+    /// transaction. `None` once they left the team; a member whose CRM access
+    /// was revoked since the service checked it is refused here.
+    async fn lock_actor(
         conn: &mut PgConnection,
         scope: &RemovalScope,
-    ) -> Result<Option<bool>, RemovalError> {
-        sqlx::query_scalar!(
-            r#"SELECT team_role IN ('admin', 'owner') AS "admin!" FROM team_user
-               WHERE team_id = $1 AND user_id = $2 FOR SHARE"#,
+    ) -> Result<Option<LockedActor>, RemovalError> {
+        let Some(actor) = sqlx::query!(
+            r#"SELECT team_role IN ('admin', 'owner') AS "admin!",
+                      (crm_access OR team_role <> 'member') AS "allowed!"
+               FROM team_user WHERE team_id = $1 AND user_id = $2 FOR SHARE"#,
             scope.team_id,
             scope.actor,
         )
         .fetch_optional(&mut *conn)
         .await
-        .map_err(db)
+        .map_err(db)?
+        else {
+            return Ok(None);
+        };
+        if !actor.allowed {
+            return Err(RemovalError::Crm(CrmError::AccessDenied));
+        }
+        Ok(Some(LockedActor { admin: actor.admin }))
     }
 
     async fn replayed_removal(
@@ -468,7 +482,10 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         // A consent change, like the member's own Stop: exclusive privacy
         // coordination before the consent row.
         Self::lock_email_privacy(&mut tx, scope.team_id, true).await?;
-        if Self::lock_actor_role(&mut tx, scope).await? != Some(true) {
+        if !Self::lock_actor(&mut tx, scope)
+            .await?
+            .is_some_and(|actor| actor.admin)
+        {
             return Err(RemovalError::PermissionRequired);
         }
         let Some(stopped) = sqlx::query!(
@@ -556,8 +573,8 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             return Ok(replayed);
         }
         let own = mailbox.user_id.eq_ignore_ascii_case(&scope.actor);
-        match Self::lock_actor_role(&mut tx, scope).await? {
-            Some(admin) if admin || own => {}
+        match Self::lock_actor(&mut tx, scope).await? {
+            Some(actor) if actor.admin || own => {}
             _ => return Err(RemovalError::PermissionRequired),
         }
         let sharing = sqlx::query_scalar!(
@@ -690,8 +707,14 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         removal_id: Uuid,
         removed_by: Option<&str>,
     ) -> Result<Option<RecordRemovalDetail>, RemovalError> {
-        let mut conn = self.pool.acquire().await.map_err(db)?;
-        let Some(removal) = Self::removal_row(&mut conn, team_id, removal_id, removed_by).await?
+        // One snapshot, so a restore landing between these reads cannot leave
+        // the header counting records the lists no longer hold.
+        let mut tx = self.pool.begin().await.map_err(db)?;
+        sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        let Some(removal) = Self::removal_row(&mut tx, team_id, removal_id, removed_by).await?
         else {
             return Ok(None);
         };
@@ -721,7 +744,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             removal_id,
             TRASH_DETAIL_LIMIT,
         )
-        .fetch_all(&mut *conn)
+        .fetch_all(&mut *tx)
         .await
         .map_err(db)?;
         let contacts = sqlx::query!(
@@ -737,9 +760,10 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             removal_id,
             TRASH_DETAIL_LIMIT,
         )
-        .fetch_all(&mut *conn)
+        .fetch_all(&mut *tx)
         .await
         .map_err(db)?;
+        tx.commit().await.map_err(db)?;
         Ok(Some(RecordRemovalDetail {
             removal,
             companies: companies
@@ -800,8 +824,8 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .map_err(db)?
         .ok_or(RemovalError::RemovalUnavailable)?;
         let own = removal.removed_by == scope.actor;
-        match Self::lock_actor_role(&mut tx, scope).await? {
-            Some(admin) if admin || own => {}
+        match Self::lock_actor(&mut tx, scope).await? {
+            Some(actor) if actor.admin || own => {}
             Some(_) => return Err(RemovalError::RemovalUnavailable),
             None => return Err(RemovalError::PermissionRequired),
         }
