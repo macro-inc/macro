@@ -161,8 +161,9 @@ notifications**. Select **Enable** to request permission through the native
 notification provider on desktop and Android, or browser permissions on the web;
 macOS uses its system permission dialog. **Not now** dismisses the prompt and
 stops it returning on the next load, as does swiping it away on phones. It appears
-with other persistent prompts; on phones it stays under open sheets and their
-pickers.
+with other persistent prompts, only on pages with the app's chrome: booking
+links, calls and sign-in pages never show it, and opening one takes it away until
+you return. On phones it stays under open sheets and their pickers.
 
 ### Notification snoozes
 
