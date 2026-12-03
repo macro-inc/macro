@@ -302,7 +302,8 @@ impl From<RecordedAction> for GraphqlActivityAction {
                 | Action::AppearanceChanged(_)
                 | Action::PictureChanged
                 | Action::CallEnded(_)
-                | Action::AccessRequested(_)),
+                | Action::AccessRequested(_)
+                | Action::AgentRequested(_)),
             ) => {
                 let (tag, payload) = action.to_columns();
                 Self::Unknown(GraphqlActivityUnknownAction {

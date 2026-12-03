@@ -136,7 +136,8 @@ impl ToolActivityAction {
                 | Action::CallEnded(_)
                 | Action::AccessRequested(_)
                 | Action::TimeLogged(_)
-                | Action::RecordMerged(_)),
+                | Action::RecordMerged(_)
+                | Action::AgentRequested(_)),
             ) => {
                 let (tag, payload) = action.to_columns();
                 Self::Unknown {

@@ -8,8 +8,9 @@
 mod test;
 
 use ::activity::{
-    AccessRequest, Action, Activity, ActivitySource, Actor, CommonAction, DomainActivity,
-    EntityType, Ingest, ParticipantChange, event_time,
+    AccessRequest, Action, Activity, ActivitySource, Actor, AgentCredentialNeed, AgentRequest,
+    AgentRequestKind, CommonAction, DomainActivity, EntityType, Ingest, ParticipantChange,
+    event_time,
 };
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -18,6 +19,7 @@ use uuid::Uuid;
 use super::broker_events::ChannelTopicEvent;
 use messages::domain::models::MessageParent;
 use messages::outbound::broker::MessageTopicEvent;
+use password_events::{CredentialNeed, PasswordTopicEvent};
 
 /// Channel-exclusive actions. Common lifecycle actions go through
 /// [`Activity::common`] and need no representation here.
@@ -46,6 +48,9 @@ pub enum ChannelAction {
         /// The requester's profile name when they asked, if they had one.
         requester_name: Option<String>,
     },
+    /// An agent asked the people in the channel for something; the owning
+    /// domain serves the request's current state.
+    AgentRequested(AgentRequest),
 }
 
 /// A channel-exclusive activity: the channel it happened in, paired with an
@@ -83,6 +88,7 @@ impl DomainActivity for ChannelActivity {
                 request_id,
                 requester_name,
             }),
+            ChannelAction::AgentRequested(request) => Action::AgentRequested(request),
         }
     }
 }
@@ -135,6 +141,44 @@ fn participant_activities(
             })
             .collect(),
     )
+}
+
+/// Maps one `macro.passwords` fact to channel activity: an agent's credential
+/// request becomes a request row in the channel it asked in, by the agent.
+/// Every other vault fact is addressed to one account and is not activity.
+pub fn ingest_password_event(event_id: Uuid, event: &PasswordTopicEvent) -> Ingest {
+    match event {
+        PasswordTopicEvent::CredentialRequested(m) => {
+            let need = match m.need {
+                CredentialNeed::Login => AgentCredentialNeed::Login,
+                CredentialNeed::Card => AgentCredentialNeed::Card,
+                CredentialNeed::Code => AgentCredentialNeed::Code,
+                CredentialNeed::ApiKey => AgentCredentialNeed::ApiKey,
+            };
+            Ingest::Insert(vec![exclusive(
+                event_id,
+                0,
+                Actor::new_from_user(m.agent_user_id.clone()),
+                None,
+                m.channel_id,
+                ChannelAction::AgentRequested(AgentRequest {
+                    request_id: m.request_id,
+                    agent_user_id: m.agent_user_id.clone(),
+                    kind: AgentRequestKind::Credential {
+                        need,
+                        host: m.host.clone(),
+                    },
+                    purpose: m.purpose.clone(),
+                    expires_at: m.expires_at,
+                    addressed_to: m.addressed_to.clone(),
+                }),
+                event_time(event_id),
+            )])
+        }
+        PasswordTopicEvent::AccessRequestResolved(_)
+        | PasswordTopicEvent::CredentialChanged(_)
+        | PasswordTopicEvent::CredentialRequestAnswered(_) => Ingest::Ignore,
+    }
 }
 
 /// Maps one `macro.messages` fact to channel activity.
