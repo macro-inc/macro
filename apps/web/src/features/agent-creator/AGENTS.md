@@ -44,8 +44,9 @@ costs, and hands over to the new agent's DM, where its setup shows
 - On phones the creator is a page of its own: an empty `accessory`
   `FloatRegion` stands the floating New button down while it shows.
 - Face, role and personality go on the agent (`avatarUrl`,
-  `jobDescription`, `personality`). Until Add the draft lives only in this
-  tab (`agent-drafts`); a reload loses it. Leaving Face stores the portrait
+  `jobDescription`, `personality`). Until Add the draft is UI state in this
+  tab's memory (`agent-drafts`), never stored: closing the creator without
+  Add (`dismissAgentDraft` on cleanup), its row's X, or a reload ends it. Leaving Face stores the portrait
   as a static file; a failure stays on Face with Retry or going on without a
   picture, never a silent drop. The server refuses a picture that isn't
   `https://`.

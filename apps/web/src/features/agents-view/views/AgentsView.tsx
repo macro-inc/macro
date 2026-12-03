@@ -6,6 +6,7 @@ import { IntegrationsPage } from '@app/features/settings/IntegrationsPage';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { TutorialPill } from '@app/features/video-tutorials';
+import { globalSplitManager } from '@app/signal/splitLayout';
 import {
   useGlobalBlockOrchestrator,
   useGlobalNotificationSource,
@@ -537,6 +538,10 @@ function AgentsWorkspace(props: AgentsViewProps) {
   // A teammate's DM opens beside the sidebar, as the workspace's own entry.
   const teammateDm = createOpenTeammateDm({
     layout,
+    splits: {
+      splits: () => globalSplitManager()?.splits() ?? [],
+      removeSplit: (id) => globalSplitManager()?.removeSplit(id),
+    },
     currentId: () => panel.handle.content().id,
   });
   // A phone opens a teammate's DM, or the creator, on its own page, with
