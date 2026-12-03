@@ -104,6 +104,18 @@ pub(in crate::domain::service) enum CrmObject {
 }
 
 impl CrmObject {
+    /// Whether nothing but its create receipt finds its record again: a
+    /// pipeline, a company with no domain or a contact with no address. A
+    /// deal is found by its link.
+    fn keyless(&self) -> bool {
+        match self {
+            Self::Pipeline { .. } => true,
+            Self::Company { domain } => domain.is_none(),
+            Self::Contact { emails, .. } => emails.is_empty(),
+            Self::Deal(_) => false,
+        }
+    }
+
     /// The Macro entity type the object becomes, as the ledger records it.
     fn entity_type(&self) -> &'static str {
         match self {
@@ -324,6 +336,7 @@ where
                     && row.waiting_on.is_none()
             })
             .collect();
+        let mut failed = 0;
         // The plan is written into the team it was reviewed for, never the
         // one the user is in now: a user who moved since gets every object
         // refused before anything is claimed or asked of CRM. A plan an older
@@ -333,54 +346,22 @@ where
                 .ok()?
                 .team
         });
-        let team = match expected {
-            Some(expected) if current != Some(expected) => {
-                // Fenced like any row failure: a job whose run was adopted
-                // meanwhile must not stage its successor's rows.
-                for row in &todo {
-                    match self
-                        .repo
-                        .fail_held(
-                            user,
-                            row.id,
-                            &ImportError::CrmTeamChanged.to_string(),
-                            control.lease(),
-                        )
-                        .await
-                    {
-                        Ok(HeldWrite::LeaseLost) => {
-                            control.lose_lease();
-                            return Ok(0);
-                        }
-                        Ok(_) => {}
-                        // As in the write itself: a row held past the bound
-                        // stays importing for a retry, and the rest are still
-                        // refused.
-                        Err(ImportError::LedgerBusy) => {
-                            tracing::warn!(
-                                import_id = %row.id,
-                                "a refused CRM object's ledger row stayed busy"
-                            );
-                        }
-                        Err(error) => return Err(error),
-                    }
-                }
-                self.notify(user).await;
-                let span = tracing::Span::current();
-                span.record("written", 0);
-                span.record("failed", todo.len());
-                tracing::warn!(
-                    error.kind = crm_error_kind(&ImportError::CrmTeamChanged),
-                    "the CRM write was refused before it started"
-                );
-                return Ok(todo.len());
+        if expected.is_some() && current != expected {
+            if let Some(refused) = self
+                .refuse_crm_rows(user, &todo, ImportError::CrmTeamChanged, control)
+                .await?
+            {
+                failed += refused;
             }
-            Some(expected) => Some(expected),
-            None => current,
-        };
+            let span = tracing::Span::current();
+            span.record("written", 0);
+            span.record("failed", failed);
+            return Ok(failed);
+        }
+        let team = expected.or(current);
         // Records a stopped write already made, read once for the whole write.
         let ids: Vec<Uuid> = todo.iter().map(|row| row.id).collect();
-        let earlier = self
+        let earlier: HashMap<Uuid, Uuid> = self
             .repo
             .written(user, &ids)
             .await?
@@ -388,6 +369,28 @@ where
             .filter(|object| object.kind == WrittenKind::CrmRecord)
             .map(|object| (object.import_id, object.macro_id))
             .collect();
+        // A build from before CRM create receipts may have held this run and
+        // made a keyless object without recording it: nothing could find
+        // that record again, so the object is not made a second time. One
+        // whose record this import journaled is reused as usual.
+        let todo = if control.unreceipted {
+            let (unsure, todo): (Vec<&ImportEntity>, Vec<&ImportEntity>) =
+                todo.into_iter().partition(|row| {
+                    !earlier.contains_key(&row.id)
+                        && serde_json::from_value::<CrmMeta>(row.metadata.clone())
+                            .is_ok_and(|meta| meta.object.keyless())
+                });
+            match self
+                .refuse_crm_rows(user, &unsure, ImportError::CrmStartedBeforeUpgrade, control)
+                .await?
+            {
+                Some(refused) => failed += refused,
+                None => return Ok(failed),
+            }
+            todo
+        } else {
+            todo
+        };
         let mut known = Known {
             // Records earlier imports made.
             targets: rows
@@ -413,7 +416,6 @@ where
                 .collect(),
             kinds,
         };
-        let mut failed = 0;
         let mut written = 0;
         for kind in kinds.write_order() {
             let span = tracing::info_span!(
@@ -490,6 +492,52 @@ where
         span.record("written", written);
         span.record("failed", failed);
         Ok(failed)
+    }
+
+    /// Fail `rows` with `reason` before anything of theirs is claimed or asked
+    /// of CRM, fenced like any row failure so a job whose run was adopted
+    /// meanwhile never stages its successor's rows. Returns how many were
+    /// refused, or `None` once the job's lease is gone.
+    async fn refuse_crm_rows(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        rows: &[&ImportEntity],
+        reason: ImportError,
+        control: &JobControl,
+    ) -> Result<Option<usize>> {
+        if rows.is_empty() {
+            return Ok(Some(0));
+        }
+        let message = reason.to_string();
+        for row in rows {
+            match self
+                .repo
+                .fail_held(user, row.id, &message, control.lease())
+                .await
+            {
+                Ok(HeldWrite::LeaseLost) => {
+                    control.lose_lease();
+                    return Ok(None);
+                }
+                Ok(_) => {}
+                // As in the write itself: a row held past the bound stays
+                // importing for a retry, and the rest are still refused.
+                Err(ImportError::LedgerBusy) => {
+                    tracing::warn!(
+                        import_id = %row.id,
+                        "a refused CRM object's ledger row stayed busy"
+                    );
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        self.notify(user).await;
+        tracing::warn!(
+            error.kind = crm_error_kind(&reason),
+            refused = rows.len(),
+            "CRM objects were refused before they were written"
+        );
+        Ok(Some(rows.len()))
     }
 
     /// Write one CRM object. Its span records the outcome, and for a failure
@@ -1175,6 +1223,7 @@ impl WriteOutcome {
 fn crm_error_kind(error: &ImportError) -> &'static str {
     match error {
         ImportError::CrmTeamChanged => "team_changed",
+        ImportError::CrmStartedBeforeUpgrade => "started_before_upgrade",
         ImportError::CrmRecordUnavailable => "unavailable",
         ImportError::LedgerBusy => "busy",
         ImportError::CrmAccessRequired => "crm_access",

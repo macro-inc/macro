@@ -360,6 +360,7 @@ async fn audit_reservations_run_four_sources_at_once_with_a_fixed_bound(pool: Pg
         review_id: Uuid::now_v7(),
         pending: all.clone(),
         all,
+        unreceipted: false,
     };
     let control = JobControl::new(
         CancellationToken::new(),
@@ -511,6 +512,7 @@ async fn audit_adopted_dependency_cannot_use_another_reviews_inclusion_marker(po
         review_id: review,
         pending: all.clone(),
         all,
+        unreceipted: false,
     };
     let failed = service
         .try_write_plan(

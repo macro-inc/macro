@@ -70,6 +70,9 @@ pub(in crate::domain::service) struct JobControl {
     pub cancel: Arc<write::Cancel>,
     /// The job's lease on its run, which its fenced ledger writes name.
     lease: RunLease,
+    /// Whether a holder before this job may have made CRM records without
+    /// create receipts (see [`crate::domain::models::AdoptedRun`]).
+    pub unreceipted: bool,
 }
 
 impl JobControl {
@@ -80,6 +83,7 @@ impl JobControl {
             shutdown,
             cancel: Arc::new(write::Cancel::default()),
             lease,
+            unreceipted: false,
         }
     }
 
@@ -134,6 +138,9 @@ pub(in crate::domain::service) struct WriteSet {
     pub all: Vec<write::WriteItem>,
     /// The objects still to write.
     pub pending: Vec<write::WriteItem>,
+    /// Whether the adopted run's holder before may have made CRM records
+    /// without create receipts.
+    pub unreceipted: bool,
 }
 
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
@@ -191,8 +198,12 @@ where
         &self,
         user: &MacroUserIdStr<'static>,
         lease: RunLease,
+        unreceipted: bool,
     ) -> (Arc<JobControl>, AbortOnDrop) {
-        let control = Arc::new(JobControl::new(self.jobs.shutdown.clone(), lease));
+        let control = Arc::new(JobControl {
+            unreceipted,
+            ..JobControl::new(self.jobs.shutdown.clone(), lease)
+        });
         let service = self.clone();
         let user = user.clone();
         let watched = Arc::clone(&control);
@@ -315,6 +326,7 @@ where
             source = self.workspace_source.as_ref(),
             status = run.status.as_ref(),
             adoptions = run.adoptions,
+            unreceipted = run.unreceipted,
             job,
             review_id = tracing::field::Empty,
             pending = tracing::field::Empty,
@@ -337,7 +349,8 @@ where
                 Some(NotionJob::Write { review_id }) if run.adoptions <= MAX_ADOPTIONS => {
                     tracing::Span::current().record("review_id", tracing::field::display(review_id));
                     match self.resumable_write(&user, review_id).await {
-                        Ok(set) => {
+                        Ok(mut set) => {
+                            set.unreceipted = run.unreceipted;
                             let span = tracing::Span::current();
                             span.record("pending", set.pending.len());
                             let writes = set.all.iter().filter(|item| item.writes()).count();

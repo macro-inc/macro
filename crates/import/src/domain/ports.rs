@@ -78,6 +78,13 @@ pub enum ImportError {
     /// (the team every request, lookup and resolve of the write names).
     #[error("your team changed since this import was planned; plan it again")]
     CrmTeamChanged,
+    /// An object a build from before CRM create receipts may already have
+    /// made: it has no natural key to find it again by, so it is not made
+    /// again.
+    #[error(
+        "This was started before an upgrade and may already be in Macro. Check for a copy, then plan it again."
+    )]
+    CrmStartedBeforeUpgrade,
     /// The CRM record an earlier write of this object made was deleted in
     /// Macro since, or the user can no longer see it; it is not made again.
     #[error(

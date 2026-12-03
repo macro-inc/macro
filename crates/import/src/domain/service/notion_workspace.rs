@@ -396,7 +396,7 @@ where
             stopped = tracing::field::Empty,
         );
         async move {
-            let (control, _held) = self.hold_run(user, lease);
+            let (control, _held) = self.hold_run(user, lease, false);
             let outcome = tokio::select! {
                 outcome = Importer::plan(self, user, scope, sharing, &control) => Some(outcome),
                 () = control.stopped() => None,
@@ -594,7 +594,7 @@ where
         lease: RunLease,
         set: WriteSet,
     ) {
-        let (control, _held) = self.hold_run(user, lease);
+        let (control, _held) = self.hold_run(user, lease, set.unreceipted);
         let outcome = Importer::write(self, user, set.review_id, &control).await;
         if let Some(reason) = control.reason() {
             tracing::Span::current().record("stopped", reason.as_ref());
@@ -1031,6 +1031,7 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         | ImportError::RunNotReviewable(_)
         | ImportError::CrmAccessRequired
         | ImportError::CrmTeamChanged
+        | ImportError::CrmStartedBeforeUpgrade
         | ImportError::CrmRecordUnavailable
         | ImportError::LedgerBusy
         // A run adopted after its source's rollout was turned off.

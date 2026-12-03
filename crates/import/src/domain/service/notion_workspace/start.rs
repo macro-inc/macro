@@ -221,6 +221,7 @@ where
             review_id,
             all: to_write.clone(),
             pending: to_write,
+            unreceipted: false,
         };
         self.jobs
             .tracker

@@ -701,6 +701,22 @@ which CRM answers only while that team is still the user's, else
 `CrmMatch::TeamChanged`) and `resolve` all name that team. A row an older
 build staged names no team and is written for the user's team at write
 start.
+A run a build from before CRM create receipts may have held is guarded on
+adoption. Taking or adopting a run records that lease in the same UPDATE as
+the receipts marker (`import_run.crm_receipts_owner`, `crm_receipts_epoch`;
+`crm_receipts_released_at` once released, equal to the released lease's
+expiry), and every statement that resets adoptions or clears the lease
+clears it. Adoption reads the run under its row lock and reports it
+`AdoptedRun::unreceipted` unless the marker names the lease it takes over:
+the same owner and adoption count, or, once released, the same count and
+expiry. An older build moves the lease without touching the marker, so one
+holding the run at any point since a newer build counts. The adopted write
+(`JobControl::unreceipted`) then refuses every keyless object still
+`importing` (`CrmObject::keyless`: a pipeline, a company with no domain, a
+contact with no address) with `ImportError::CrmStartedBeforeUpgrade` before
+claiming it, unless the import journaled its record, since nothing could find
+a record that build made again; the report counts them as failures for the
+user to check for a copy. Objects with a natural key and deals proceed.
 A held object's `CrmRecord` marker and its finish go through
 `record_held_written` and `mark_held_imported` with a `HeldClaim` (the team and
 the job's `RunLease`): each first share-locks the run row and checks there
