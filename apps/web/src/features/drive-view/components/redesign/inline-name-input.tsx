@@ -15,6 +15,15 @@ export type InlineNameInputProps = {
 };
 
 /**
+ * Where the field stands. While `settling`, just after it mounts, a menu that
+ * closed to open it can still take focus back, so a blur refocuses it instead
+ * of committing. A field `committing` or `closed` ignores Enter, Escape and
+ * blur; a commit that settles without closing it hands it back to `editing`.
+ * A field is also `closed` once it unmounts.
+ */
+type InlineNamePhase = 'settling' | 'editing' | 'committing' | 'closed';
+
+/**
  * Finder-style inline name field. Auto-focuses on mount, selects only the
  * filename stem before the extension for files (and the whole name for
  * folders), commits on Enter or blur, and cancels on Escape.
@@ -22,15 +31,13 @@ export type InlineNameInputProps = {
 export function InlineNameInput(props: InlineNameInputProps) {
   const [value, setValue] = createSignal(props.initialValue);
   let inputRef: HTMLInputElement | undefined;
-  let settled = false;
-  let readyForBlur = false;
-  let unmounted = false;
+  let phase: InlineNamePhase = 'settling';
   let mountRaf: number | undefined;
   let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
   const focusAndSelect = () => {
     const el = inputRef;
-    if (!el || settled) return;
+    if (!el || phase === 'committing' || phase === 'closed') return;
     el.focus();
     const { start, end } = renameSelectionRange(
       props.initialValue,
@@ -57,13 +64,13 @@ export function InlineNameInput(props: InlineNameInputProps) {
         ) {
           focusAndSelect();
         }
-        readyForBlur = true;
+        if (phase === 'settling') phase = 'editing';
       }, 60);
     });
   });
 
   onCleanup(() => {
-    unmounted = true;
+    phase = 'closed';
     if (mountRaf !== undefined) cancelAnimationFrame(mountRaf);
     if (settleTimer !== undefined) clearTimeout(settleTimer);
   });
@@ -77,24 +84,26 @@ export function InlineNameInput(props: InlineNameInputProps) {
     try {
       await pending;
     } finally {
-      if (unmounted) {
+      if (phase === 'closed') {
         props.onCancel();
       } else {
-        settled = false;
-        readyForBlur = true;
+        phase = 'editing';
         if (inputRef?.isConnected) inputRef.focus();
       }
     }
   };
 
+  const isOpen = () => phase === 'settling' || phase === 'editing';
+
   const commit = () => {
-    if (settled || props.disabled) return;
-    settled = true;
+    if (!isOpen() || props.disabled) return;
     const trimmed = value().trim();
     if (!trimmed) {
+      phase = 'closed';
       props.onCancel();
       return;
     }
+    phase = 'committing';
     const result = props.onCommit(trimmed);
     if (result instanceof Promise) {
       fireAndForget(awaitCommit(result), 'drive-inline-name');
@@ -102,8 +111,8 @@ export function InlineNameInput(props: InlineNameInputProps) {
   };
 
   const cancel = () => {
-    if (settled) return;
-    settled = true;
+    if (!isOpen()) return;
+    phase = 'closed';
     props.onCancel();
   };
 
@@ -135,7 +144,7 @@ export function InlineNameInput(props: InlineNameInputProps) {
         }
       }}
       onBlur={() => {
-        if (!readyForBlur) {
+        if (phase === 'settling') {
           focusAndSelect();
           return;
         }

@@ -72,6 +72,40 @@ describe('drive-inline-edit', () => {
   });
 });
 
+describe('drive-inline-edit, when a write fails', () => {
+  it('keeps the field open for another try and rethrows', async () => {
+    await createRoot(async (dispose) => {
+      const edit = createDriveInlineEdit({ visit: () => undefined });
+      edit.startRename({
+        id: 'd1',
+        name: 'Doc.md',
+        isFolder: false,
+        surface: 'list',
+      });
+
+      await expect(
+        edit.runCommit(() => Promise.reject(new Error('down')))
+      ).rejects.toThrow('down');
+      expect(edit.isPending()).toBe(false);
+      expect(edit.renaming()?.id).toBe('d1');
+
+      expect(await edit.runCommit(async () => true)).toBe(true);
+      expect(edit.isEditing()).toBe(false);
+      dispose();
+    });
+  });
+
+  it('writes nothing without an open field', async () => {
+    await createRoot(async (dispose) => {
+      const edit = createDriveInlineEdit({ visit: () => undefined });
+      const write = vi.fn(async () => true);
+      expect(await edit.runCommit(write)).toBe(false);
+      expect(write).not.toHaveBeenCalled();
+      dispose();
+    });
+  });
+});
+
 describe('drive-undo manager', () => {
   it('executes undoById and undoLatest and restores failed actions to the stack', async () => {
     await createRoot(async (dispose) => {
