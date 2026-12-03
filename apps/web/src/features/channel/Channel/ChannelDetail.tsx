@@ -26,6 +26,7 @@ import {
   useDmTeammate,
 } from '@app/features/teammate-sidebar/views/teammate-sidebar';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
+import { t } from '@app/lib/i18n';
 import { TraceFlow } from '@app/observability/flow';
 import { ChannelAttachmentsTab } from '@channel/Attachments/ChannelAttachmentsTab';
 import { useChannelBotManagement } from '@channel/Bots/use-channel-bot-management';
@@ -259,14 +260,6 @@ export function ChannelDetailActions(
       class="header-actions group/header-labels ml-auto flex shrink-0 items-center gap-2 touch:gap-1"
       data-labels-hidden={labelsHidden() ? '' : undefined}
     >
-      <Show when={channelType() === ChannelType.direct_message}>
-        <DebugSuspense name="ChannelDetail.agent-status">
-          <TeamAgentDmStatusChip
-            channelId={props.channelId}
-            collapser={props.collapser}
-          />
-        </DebugSuspense>
-      </Show>
       <DebugSuspense name="ChannelDetail.live-indicators">
         <ChannelLiveIndicators channelId={props.channelId} />
       </DebugSuspense>
@@ -316,7 +309,6 @@ export function ChannelDetailActions(
         </DebugSuspense>
       </Show>
       <HeaderActionGroup label="Conversation actions">
-        <TeammateSidebarToggle grouped />
         <Show when={screenHarnessId()}>
           {(harnessId) => (
             <DebugSuspense name="ChannelDetail.screen-button">
@@ -332,6 +324,12 @@ export function ChannelDetailActions(
           </DebugSuspense>
         </Show>
       </HeaderActionGroup>
+      {/* A teammate DM's side panel: its own button, framed like Call, right of it. */}
+      <Show when={teammateSidebar?.teammate()}>
+        <HeaderActionGroup label={t('teammateSidebar.panes')}>
+          <TeammateSidebarToggle grouped />
+        </HeaderActionGroup>
+      </Show>
     </div>
   );
 }
@@ -347,6 +345,7 @@ function DesktopChannelDetailTopBar(
 ) {
   const collapse = createPriorityCollapseController();
   const find = useChannelFind();
+  const channelType = useChannelType(props.channelId);
 
   return (
     <ViewShell.TopBar
@@ -384,6 +383,15 @@ function DesktopChannelDetailTopBar(
             collapser={collapse.collapser}
           />
         </DebugSuspense>
+        {/* An agent teammate's status line, right after the tabs. */}
+        <Show when={channelType() === ChannelType.direct_message}>
+          <DebugSuspense name="ChannelDetail.agent-status">
+            <TeamAgentDmStatusChip
+              channelId={props.channelId}
+              collapser={collapse.collapser}
+            />
+          </DebugSuspense>
+        </Show>
       </PriorityCollapseOverflowSensor>
       <DebugSuspense name="ChannelDetail.actions">
         <ChannelDetailActions
@@ -447,11 +455,6 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
         </DebugSuspense>
       </HeaderIsland>
       <div class="ml-auto flex shrink-0 items-center gap-2">
-        <Show when={teammateSidebar?.teammate()}>
-          <HeaderIsland class="px-1">
-            <TeammateSidebarToggle />
-          </HeaderIsland>
-        </Show>
         <DebugSuspense name="ChannelDetail.touch-screen">
           <Show when={screenHarnessId()}>
             {(harnessId) => (
@@ -468,6 +471,12 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
             <DebugSuspense name="ChannelDetail.touch-call">
               <ChannelCallButton channelId={props.channelId} />
             </DebugSuspense>
+          </HeaderIsland>
+        </Show>
+        {/* A teammate DM's side panel: its own island, right of Call. */}
+        <Show when={teammateSidebar?.teammate()}>
+          <HeaderIsland class="px-1">
+            <TeammateSidebarToggle />
           </HeaderIsland>
         </Show>
         <Show when={activeTab() !== 'call' || !call.isInThisChannel()}>

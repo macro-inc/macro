@@ -332,28 +332,31 @@ function StatusChip(props: {
   collapser: PriorityCollapser | undefined;
   label: string;
   /**
-   * The label's own fixed width, cut with an ellipsis: a label whose length
-   * changes (a status line) then never moves where the header collapses.
-   * Its full text is the tooltip.
+   * The label gives up room as the header runs out, cut with an ellipsis
+   * (a status line); its full text is the tooltip.
    */
-  fixedWidth?: boolean;
+  shrinks?: boolean;
   marker: JSX.Element;
   attributes: Record<`data-${string}`, string>;
 }) {
-  const compact = props.collapser
-    ? useRegisterPriorityCollapseItem(props.collapser, {
-        id: 'team-agent-status',
-        priority: 2,
-      })
-    : () => false;
+  // A chip that shrinks gives up width instead of collapsing to its dot.
+  const compact =
+    props.collapser && !props.shrinks
+      ? useRegisterPriorityCollapseItem(props.collapser, {
+          id: 'team-agent-status',
+          priority: 2,
+        })
+      : () => false;
 
   return (
     <span
       {...props.attributes}
       data-compact={compact() ? '' : undefined}
-      title={compact() || props.fixedWidth ? props.label : undefined}
+      title={compact() || props.shrinks ? props.label : undefined}
       class={cn(
-        'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-edge-muted py-0.5 text-xs text-ink-muted',
+        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-edge-muted py-0.5 text-xs text-ink-muted',
+        // Gives up width before anything beside it (the title, the tabs).
+        props.shrinks && !compact() ? 'min-w-0 shrink-[1000]' : 'shrink-0',
         compact() ? 'h-5 px-1.5' : 'px-2'
       )}
     >
@@ -361,7 +364,7 @@ function StatusChip(props: {
       <span
         classList={{
           'sr-only': compact(),
-          'w-52 truncate': props.fixedWidth && !compact(),
+          'min-w-0 truncate': props.shrinks && !compact(),
         }}
       >
         {props.label}
@@ -409,7 +412,7 @@ export function TeamAgentActivityChip(props: {
     <StatusChip
       collapser={props.collapser}
       label={props.activity.line}
-      fixedWidth
+      shrinks
       attributes={{
         'data-agent-dm-chip': 'activity',
         'data-activity-kind': props.activity.kind,
