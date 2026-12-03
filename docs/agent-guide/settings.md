@@ -292,11 +292,11 @@ the same viewers. Members, and everyone while a flag is off or still loading,
 see only the people invite. **Invite Human** and **Invite your team** open the
 people invite dialog. **Invite Agent** and **Invite agents** open the agent
 creator (`features/agent-creator`) as a DM with the agent being invited, in
-the pane they were pressed in: a channel under a temporary `agent-draft-` id
-kept only in that tab (a reload returns to the Chat list). The DM's header
-shows the agent's face and name as they are typed (**New agent** until
-named), the Chat list shows the same row at the top of **Direct messages**,
-and the teammate sidebar sits beside it from the start with the face, role
+the Agents view in the pane they were pressed in: a channel under a
+temporary `agent-draft-` id kept only in that tab (a reload shows the Agents
+view without it). The DM's header shows the agent's face and name as they
+are typed (**New agent** until named), the Agents sidebar shows the same row
+at the top of its **Agents** section, and the teammate sidebar sits beside it from the start with the face, role
 and "Not added yet". Where the conversation will be, the agent's face and
 name sit over one compact card: a step list (**Name**, **Face**, **Role**,
 **Personality**, **Confirm**), the current step, and "Pay as it works",
@@ -322,8 +322,9 @@ agent's `avatarUrl`, so mentions and messages show the same face (the server
 takes only
 `https://` pictures). If storing fails, Face stays with "Couldn't save its
 picture.", **Try again** and **Continue without a picture** (the agent then
-shows its initials). Once added, the agent's DM keeps the draft's row in the
-Chat list until the list has the DM itself. **Role** is free text, sent as
+shows its initials). Once added, the agent's DM replaces the creator in the
+same pane and keeps the draft's row in the Agents section until the
+teammate's own row has the DM. **Role** is free text, sent as
 `jobDescription`. **Personality** offers **Concise**, **Friendly** and
 **Thorough**, each filling the field with a start to edit, sent as
 `personality`. All three are stored on the agent; left empty, the agent asks

@@ -504,7 +504,14 @@ the shimmer.
   teammate's DM in the Agents main pane at `/app/agents/dm/<channelId>`, with
   the teammate's right sidebar; in a narrow pane that link opens the channel
   itself. **Invite agent** (`+`, for admins and owners) opens the agent
-  creator there. Backend-free regression:
+  creator there, as a DM under a temporary `agent-draft-` id, with a row at
+  the top of the section showing the agent's face and its name as it is typed
+  (**New agent** until named) and "Not added yet". Add replaces the creator
+  with the agent's DM in the same pane, and the row then opens that DM until
+  the teammate's own row has it; a reload of the draft shows the Agents view
+  without it. On a phone the section heads the Agents list and its rows and
+  `+` open the DM, or the creator, as a page. Teammates' DMs are listed here,
+  not in Chat. Backend-free regression:
   `bunx playwright test --config src/features/agents-view/browser-test/teammate-agents/playwright.config.ts`.
 
 - If session creation fails, the session view shows **Unable to start this agent**
