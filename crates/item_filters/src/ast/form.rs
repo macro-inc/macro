@@ -3,7 +3,10 @@ use model_owner::Owner;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::presence::{literal_anywhere, literal_outside_not};
+use super::{
+    presence::{literal_anywhere, literal_outside_not},
+    share_source::ShareSource,
+};
 
 /// A Macro form filter literal. Forms are off by default: only a positive
 /// literal outside a `NOT` opts a query into them.
@@ -32,6 +35,9 @@ pub enum FormLiteral {
     /// Forms kept out of Drive (`true`) or not (`false`).
     #[serde(rename = "hid")]
     HiddenInDrive(bool),
+    /// Forms the viewer holds a grant on through this kind of source.
+    #[serde(rename = "ss")]
+    ShareSource(ShareSource),
 }
 
 /// Whether the expression asks for forms at all: a positive literal outside

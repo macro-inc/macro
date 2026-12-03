@@ -27,6 +27,9 @@ export interface EmailReplySession {
    *  which the viewer cannot send from. */
   ownsThreadInbox: Accessor<boolean>;
   isPersonalReply: Accessor<boolean>;
+  /** The id the replied-to message has now: the server's copy of a sent
+   *  reply can take its place under another id while the reply stays open. */
+  replyTargetId?: Accessor<string | undefined>;
   onDraftRemoved(): void;
   exitToThread(target: 'last' | 'selected'): boolean;
   replyRequest: {

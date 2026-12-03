@@ -15,6 +15,8 @@ export type MeetingCredentials = {
   recordingEnabled: boolean;
   /** Whether this participant must agree to be recorded before publishing. */
   consentRequired: boolean;
+  /** Whether this participant may stop the recording (its owner). */
+  canStopRecording: boolean;
 };
 
 /** Live waiting-room capture tracks; whoever holds them must stop them. */

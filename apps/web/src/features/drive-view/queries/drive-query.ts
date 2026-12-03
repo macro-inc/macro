@@ -18,10 +18,15 @@ import type {
   GraphqlDatabaseLiteral,
   GraphqlDocumentLiteral,
   GraphqlFormLiteral,
+  GraphqlShareSource,
   SoupInitialInput,
 } from '@service-storage/graphql/generated/graphql';
 import type { DriveSelection } from '../context/drive-source';
 import { resolveCreatorOptionIds } from '../core/drive-filters';
+import {
+  DRIVE_SHARE_SOURCE_FACET_ID,
+  isDriveShareSourceFilter,
+} from '../core/drive-share-provenance';
 import type { DriveSortDirection } from '../core/drive-view-mode';
 import { DRIVE_FACETS, type DriveFacetContext } from '../filters/drive-facets';
 
@@ -53,6 +58,18 @@ function hasExplicitCreatorFilter(
 }
 
 type DocumentTree = FilterTree<GraphqlDocumentLiteral>;
+
+/**
+ * Shared with me's share-source filter as Soup's literal, or none when every
+ * share is listed. Soup decides it from the viewer's grants on each item.
+ */
+function shareSourceFilter(
+  selection: DriveSelection
+): GraphqlShareSource | undefined {
+  const value = selection.facets[DRIVE_SHARE_SOURCE_FACET_ID]?.[0];
+  if (!isDriveShareSourceFilter(value)) return undefined;
+  return value === 'direct' ? 'DIRECT' : 'TEAM_OR_CHANNEL';
+}
 
 type DriveSoupTrees = {
   trees: FacetFilterTrees;
@@ -125,6 +142,9 @@ function tabDocumentScopeTree(
     if (!userId) return documentTree({ id: NIL_UUID });
 
     trees.push(notTree(documentTree({ owner: userId })));
+
+    const shareSource = shareSourceFilter(selection);
+    if (shareSource) trees.push(documentTree({ shareSource }));
   }
 
   return andAll(trees);
@@ -199,9 +219,11 @@ function catalogTrees(options: BuildDriveQueryOptions): CatalogTrees {
 
   if (location.kind === 'folder' && location.id)
     trees.push(literalTree({ projectId: location.id }));
-  else if (location.kind === 'tab' && location.tab === 'shared')
+  else if (location.kind === 'tab' && location.tab === 'shared') {
     trees.push(notTree(literalTree({ owner: userId })));
-  else if (
+    const shareSource = shareSourceFilter(selection);
+    if (shareSource) trees.push(literalTree<CatalogLiteral>({ shareSource }));
+  } else if (
     location.kind === 'tab' &&
     location.tab === 'owned' &&
     scope === 'default' &&

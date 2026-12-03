@@ -305,7 +305,10 @@ The list controller's `element` option across Tasks, Home, Chat and Reviews
 header and tutorial row, pill and sidebar item), and tutorial entries beside
 the Soup list keys, have a backend-free regression: Enter on a tutorial plays
 or dismisses it, Enter on a pane control or column header does what a click
-does, a row's checkbox or Chat's row button still leaves Enter to the list, a
+does (beside the Soup list keys too: Filter, Sort, the selection toolbar's
+Actions and Clear, and a row's reminder button, while Home or End after a
+click on Sort brings the keyboard back to the list), a row's checkbox or
+Chat's row button still leaves Enter to the list, a
 Retry marked `data-owns-enter` on Tasks' load-more row answers its own Enter,
 an arrow after a click, held while a page loads or with Shift, moves the
 keyboard into the list, and one at either end of Home's list leaves it in the
@@ -559,6 +562,10 @@ again on unmute, no notice when the owner did not ask, no pill when the call
 isn't recorded) have a backend-free desktop/phone regression over a scripted
 call service, light and dark:
 `bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`.
+The owner stopping a call's recording (clicking or tapping the Recording pill,
+which is a button only for the owner, or the More menu's item on desktop; the
+confirm, a failed stop, and the pill saying Recording stopped then leaving for
+everyone) runs in the full call host: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts`.
 
 A call's own chat on a meeting page has backend-free desktop and phone
 regressions for both `CallDiscussionContent` and `CallChat` under only the
@@ -630,6 +637,14 @@ service. `TEAM_AGENTS_SCREENSHOT_DIR` also copies its screenshots there. It laun
 `bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`.
 
 Members rows (owners, admins, members and agents) share one shape at every width, like a Machines row: picture, name, email, one summary line (role · plan, plus **Pro at renewal** or **No CRM access** when they apply; an agent's status), and a ⋯ that holds everything the viewer can change in the order plan, role, CRM access (named `CRM access for <name>`), Remove. The ⋯ is a `Dropdown` on desktop and a `MobileDrawer` sheet on touch, switched in `TeamMembers.tsx`. The person rows, their ⋯ and the Remove confirmation are `TeamMemberRoster` there, driven by props; Billing Lab's Team settings renders it over fixtures, so keep the page's queries and mutations out of it. A setting the viewer can't change stays in place, disabled, with its reason written under it; don't use `disabledReason` there, whose tooltip takes the Escape that should close the menu. Names and emails wrap on rows under 480px, as Machines' names do, breaking an address before its `@`. Person rows are keyed by `user_id` (`Key`), so a refetch keeps each row and an open ⋯; don't give `useTeamQuery` `reconcile`, which writes into TanStack's cached object and so into the remove mutation's rollback snapshot. The same suite checks the rows at 1440, 820 (touch), 390, 360 and 320px, and each ⋯ item for owner, admin, member and agent rows. CRM settings' **Who can use CRM** (`views/crm-member-access.tsx`, which CRM receives as `CrmContext.MemberAccess`) lists the same person rows with `TeamMemberRow` and a CRM access switch, sharing Members' roster helpers in `primitives/team-roster.ts`; keep the two lists on those helpers. The suite's `?crm` page checks a change there seen in the ⋯ and back, a failed save and its retry, admins, and that members and flag-off owners see no list.
+
+The account chooser that adding an inbox opens has a backend-free regression
+over the real add-inbox flow, with the test answering the auth service's token
+and provider reads: a calendar entry point (`purpose: 'calendar'`) titles it
+`Connect calendar`, the universal composer's Connect Google (calendar scopes,
+no purpose) keeps `Connect email`, and Escape or Cancel closes it without
+starting a consent:
+`bunx playwright test --config src/lib/core/email-link/browser-test/playwright.config.ts`.
 
 A task's phone Time sheet (the real `TaskTimeSheet` over entries held in
 memory) has a backend-free light/dark regression: every entry, one's own
@@ -819,7 +834,10 @@ booking whose answer is lost shows Finishing your booking and resends the same
 request by itself (Playwright's clock runs the backoff), says it is taking
 longer after four unanswered retries, stops after six until Try again, fits a
 phone, and a receipt still
-processing says the page updates by itself. Its receipt cases: one that can't be
+processing says the page updates by itself. Its booking page cases: a page
+that can't be read offers Try again, which the keyboard reaches, on desktop and
+phone, and a link that names no page says it is unavailable without Try again.
+Its receipt cases: one that can't be
 read offers Try again, one whose link names no booking says it isn't valid
 without Try again, and a cancellation whose answer was lost reads
 Cancelling your booking until the booking reads cancelled, then drops the
@@ -1537,7 +1555,9 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   [Bots walkthrough](../../docs/agent-guide/settings.md#bots).
 - Label the notification permission toast **Enable notifications** on every
   platform, and keep the desktop and Android Enable actions on the native
-  notification provider.
+  notification provider. Mount it in `AppChrome` with the app's other prompts,
+  so pages without the app's chrome (booking links, calls, sign-in) never show
+  it over their content.
 - Share one notification mute menu across entity rows, detail headers, conversations, and sections; offer permanent mute, timed presets, and the existing custom-time picker, with icon-free mute and unmute actions, matching mobile drill-in choices, and no separate Snooze notifications row. Channels other than one-to-one DMs also get **Only @mentions** at the top of that menu (`mentionsOnly` on the menu props, from `makeMuteAction`); a mentions-only item is not muted (`isMutedItem` is false, `isMentionsOnlyItem` true), so give it the `@` indicator, never the muted bell. With `enable-channel-notification-settings`, Mute drops Only @mentions and covers section mute, and channels and sections get a **Notification settings** choice (`NotificationSettingsMenu`, `notificationSettingsMenuFor`, `sectionNotificationMenus`); resolve both through `createChannelNotificationSettings`, which mirrors ingress's `channel_delivery`, and show no row indicator for settings.
 - Keep toast behavior in `@core/component/Toast/Toast`: desktop notices stack, mobile transients replace, and persistent notices use their own regions. A process that moves through states (an email send) shows one toast and passes its id as `replace` to change it in place, never dismissing and reopening it. A toast changed in place keeps its place in the region, so a notice that other toasts may open in front of checks `toast.isNewest` first and otherwise opens fresh, as the shared mark-done notice does (`next-soup/actions/marked-done-notice.ts`: one notice for a run of dones, its Undo always the latest done's). An action that hands the keyboard on itself sets `keepFocus`, so a click leaves the keyboard where it was instead of on a button that closes with its notice (the mark-done notice's Undo, which returns it as Cmd+Z does); a click on the × or Dismiss never takes it, and neither does a press on a notice's text, of any button, unless its content opts into text selection (`notice-press-focus.ts`), so the region's timers, which hold while a notice has the keyboard, run on. Mobile notices omit the close icon and support swiping left or right. Follow the [toast presentation contract](../../.agents/rules/web/design-system.md) for shared surfaces, compact mobile notices, aligned content, and optional close controls.
   Review current toast specimens under **Current app toasts** at `/app/component/ui?ui=toast`; keep the gallery's actions inert, regions isolated, and account details synthetic.

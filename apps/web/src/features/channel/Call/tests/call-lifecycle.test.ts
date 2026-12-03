@@ -29,6 +29,7 @@ const token: CallTokenResponse = {
   shareToken: null,
   recordingEnabled: true,
   consentRequired: false,
+  canStopRecording: false,
 } satisfies CallTokenResponse;
 const cleanups: (() => void)[] = [];
 
