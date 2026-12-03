@@ -23,6 +23,7 @@ fn owner_and_grants_are_scoped_to_the_team_and_permission() {
 
         revision: 0,
         totp_key_id: None,
+        credential_use: None,
         metadata: ItemMetadata {
             id: ItemId(Uuid::from_u128(2)),
             team_id: team,

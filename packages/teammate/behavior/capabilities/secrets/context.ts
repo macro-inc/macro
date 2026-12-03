@@ -4,7 +4,9 @@
  */
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { waitForDisplay } from '../../context/desktop-ready.ts';
 import type { Base } from '../../context/index.ts';
+import { workLogPorts } from '../work-log/context.ts';
 import { attributionProblem, mintWakeId } from './attribution.ts';
 import { xClipboard } from './clipboard.ts';
 import { wakeVariable } from './config.ts';
@@ -33,11 +35,19 @@ const wakeIds = (
 };
 
 export const secretsContext = (
-  { macro, shell, clock }: Pick<Base, 'macro' | 'shell' | 'clock'>,
+  {
+    macro,
+    shell,
+    clock,
+    relay,
+    trace,
+    log,
+  }: Pick<Base, 'macro' | 'shell' | 'clock' | 'relay' | 'trace' | 'log'>,
   schedules: Pick<Schedules, 'set' | 'list' | 'remove'>
 ) => {
   let team: Promise<string> | undefined;
   const secrets: SecretsPorts = {
+    workLog: workLogPorts({ relay, trace, log }),
     vault: vault({
       fetch: (request) => fetch(request),
       // In a script's process this is the relay, which swaps its capability for the agent's key.
@@ -60,7 +70,11 @@ export const secretsContext = (
       jitter: () =>
         (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) / 2 ** 32,
     }),
-    clipboard: xClipboard({ shell, clock }),
+    clipboard: xClipboard({
+      shell,
+      clock,
+      ready: () => waitForDisplay(process.env.DISPLAY),
+    }),
     monotonic: () => performance.now(),
     polling: polling(schedules),
   };

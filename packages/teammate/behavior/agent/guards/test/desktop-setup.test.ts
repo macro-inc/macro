@@ -17,7 +17,7 @@ test('every other desktop tool, and a setup-named tool elsewhere, is let by', ()
   for (const action of ['screenshot', 'click', 'type_text', 'doctor'])
     expect(call(desktop(action))).toBeUndefined();
   expect(call('mcp__other__setup_accessibility')).toBeUndefined();
-  expect(call('Bash')).toBeUndefined();
+  expect(call('bash')).toBeUndefined();
 });
 
 test('it is one of the guards every tool call is held to', () => {

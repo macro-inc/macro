@@ -38,6 +38,12 @@ function moduleCachePath(): string {
   const dir = join(root, key);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, '.last-used'), '');
+  // A cold cache loads every module two to three times slower; the CI log
+  // says which this run had.
+  if (process.env.CI)
+    console.log(
+      `vitest module cache: key ${key}, ${readdirSync(dir).length - 1} entries`
+    );
   for (const entry of readdirSync(root)) {
     if (entry === key) continue;
     const stale = join(root, entry);
@@ -81,8 +87,6 @@ const APP_DEFAULT_POOL = [
   'src/features/calendar-view/calendar-view.test.tsx',
   'src/features/calendar-view/components/EventJoinRequests.test.tsx',
   'src/features/calendar/components/CalendarPagerContext.test.tsx',
-  'src/features/calendar/components/EventContent.test.tsx',
-  'src/features/calendar/components/composer/EventForm.calendar-refetch.test.tsx',
   'src/features/crm/queries/pipeline-data.test.tsx',
   'src/features/tours/ViewTour.test.tsx',
   'src/lib/analytics/analytics.test.ts',

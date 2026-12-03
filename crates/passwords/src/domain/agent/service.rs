@@ -8,7 +8,7 @@ use super::{
     AccessRequestBody, AdmittedAgent, AgentAccessRequestState, AgentAction, AgentCreateItem,
     AgentError, AgentKind, AgentPatchItem, AgentPolicy, AgentSearchHit, AgentSearchPage,
     AgentSetTotp, AgentTotpCode, AgentWriteResult, DirectoryAgent, DiscloseRequest, Disclosed,
-    Slot, TotpCodeRequest, WakeId, hit, ports::*, request_state, requestable, totp,
+    Slot, TotpCodeRequest, hit, ports::*, request_state, requestable, totp,
 };
 use crate::domain::{
     models::{
@@ -17,20 +17,22 @@ use crate::domain::{
     ports::IntentOrigin,
     service::PasswordService,
 };
+use agent_wake::WakeId;
 use chrono::{DateTime, TimeDelta, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::{future::Future, sync::Arc};
 use uuid::Uuid;
 
+pub mod credential;
 pub mod review;
 
 /// One original deadline per agent call, starting after key extraction.
 const DEADLINE: std::time::Duration = std::time::Duration::from_secs(30);
 /// Timing-only verification-code attempts sharing that deadline.
 const TOTP_ATTEMPTS: usize = 2;
-/// Accepted wake timestamps: `[now - 24h, now + 5m]`, inclusive.
-const WAKE_PAST: TimeDelta = TimeDelta::hours(24);
-const WAKE_FUTURE: TimeDelta = TimeDelta::minutes(5);
+/// A run id names a process that may outlive many wakes: `[now - 30d, now +
+/// agent_wake::WAKE_FUTURE]`.
+const RUN_PAST: TimeDelta = TimeDelta::days(30);
 const SEARCH_DEFAULT_LIMIT: u8 = 50;
 const SEARCH_MAX_LIMIT: u8 = 100;
 const MAX_NAME: usize = 200;
@@ -68,6 +70,9 @@ pub struct AgentCall {
     pub team: TeamId,
     /// Raw `X-Macro-Agent-Session-Id` header, when present.
     pub wake: Option<String>,
+    /// Raw `X-Macro-Agent-Run-Id` header, when present; read only by the
+    /// credential fetch.
+    pub run: Option<String>,
 }
 
 /// Search parameters, parsed after admission.
@@ -143,20 +148,7 @@ impl AgentVaultService {
     /// failed lookup is `unavailable` for every caller alike.
     #[tracing::instrument(skip_all, err, name = "passwords.agent.admit", fields(team_id = %call.team.0, wake.id = tracing::field::Empty))]
     async fn admit(&self, call: &AgentCall) -> Result<AdmittedAgent, AgentError> {
-        let agent = self
-            .directory_agent(&call.key_user)
-            .await?
-            .ok_or(AgentError::NotFound)?;
-        if !self
-            .availability
-            .agent_vault_enabled(&agent.owner_user_id)
-            .await
-        {
-            return Err(AgentError::NotFound);
-        }
-        if !admits(&agent, call.team) {
-            return Err(AgentError::InvalidAgent);
-        }
+        self.admit_principal(call).await?;
         let wake = self.wake(call.wake.as_deref())?;
         tracing::Span::current().record("wake.id", tracing::field::display(wake.0));
         if !self.availability.provider_configured() {
@@ -165,7 +157,7 @@ impl AgentVaultService {
         Ok(AdmittedAgent {
             agent_user_id: call.key_user.clone(),
             team: call.team,
-            wake,
+            attribution: wake,
         })
     }
 
@@ -183,6 +175,26 @@ impl AgentVaultService {
             .filter(|agent| agent.agent_user_id.as_ref() == key_user.as_ref()))
     }
 
+    /// The admission steps before attribution: the directory lookup, the
+    /// rollout on the agent's responsible human, then directory admission.
+    async fn admit_principal(&self, call: &AgentCall) -> Result<(), AgentError> {
+        let agent = self
+            .directory_agent(&call.key_user)
+            .await?
+            .ok_or(AgentError::NotFound)?;
+        if !self
+            .availability
+            .agent_vault_enabled(&agent.owner_user_id)
+            .await
+        {
+            return Err(AgentError::NotFound);
+        }
+        if !admits(&agent, call.team) {
+            return Err(AgentError::InvalidAgent);
+        }
+        Ok(())
+    }
+
     /// Current directory admission, for the rechecks after provider reads.
     async fn directory_admits(
         &self,
@@ -195,7 +207,19 @@ impl AgentVaultService {
         }
     }
 
+    /// The wake a call names: a UUIDv7 inside `agent_wake`'s window.
     fn wake(&self, header: Option<&str>) -> Result<WakeId, AgentError> {
+        let header = header.ok_or(AgentError::InvalidSessionAttribution)?;
+        WakeId::parse(header, (self.clock)()).map_err(|_| AgentError::InvalidSessionAttribution)
+    }
+
+    fn run(&self, header: Option<&str>) -> Result<super::RunId, AgentError> {
+        self.recent_v7(header, RUN_PAST).map(super::RunId)
+    }
+
+    /// A UUIDv7 whose timestamp lies in `[now - past, now + 5m]` (the run id's
+    /// window; a wake's is `agent_wake`'s).
+    fn recent_v7(&self, header: Option<&str>, past: TimeDelta) -> Result<Uuid, AgentError> {
         let id = header
             .and_then(|header| Uuid::parse_str(header).ok())
             .filter(|id| id.get_version_num() == 7)
@@ -209,17 +233,17 @@ impl AgentVaultService {
             .and_then(|seconds| DateTime::from_timestamp(seconds, nanos))
             .ok_or(AgentError::InvalidSessionAttribution)?;
         let now = (self.clock)();
-        if at < now - WAKE_PAST || at > now + WAKE_FUTURE {
+        if at < now - past || at > now + agent_wake::WAKE_FUTURE {
             return Err(AgentError::InvalidSessionAttribution);
         }
-        Ok(WakeId(id))
+        Ok(id)
     }
 
     /// Catalog then policy facts. Items outside the agent's catalog are an
     /// opaque `not_found`.
-    async fn load(
+    async fn load<Attribution>(
         &self,
-        agent: &AdmittedAgent,
+        agent: &AdmittedAgent<Attribution>,
         item: ItemId,
     ) -> Result<(Record, AgentPolicy), AgentError> {
         let record = self.vault.repository.get(agent.team, item).await?;
@@ -244,10 +268,22 @@ impl AgentVaultService {
         agent: &AdmittedAgent,
         authorized: &Record,
     ) -> Result<(Record, AgentPolicy), AgentError> {
+        self.recheck_with(agent, authorized, |policy| policy.require_use().map(drop))
+            .await
+    }
+
+    /// Current directory admission and `authority` after provider I/O, then
+    /// the record must still be the one the action authorized.
+    async fn recheck_with<Attribution>(
+        &self,
+        agent: &AdmittedAgent<Attribution>,
+        authorized: &Record,
+        authority: impl FnOnce(&AgentPolicy) -> Result<(), AgentError>,
+    ) -> Result<(Record, AgentPolicy), AgentError> {
         self.directory_admits(&agent.agent_user_id, agent.team)
             .await?;
         let (current, policy) = self.load(agent, authorized.metadata.id).await?;
-        policy.require_use()?;
+        authority(&policy)?;
         if current.revision != authorized.revision
             || current.metadata.version != authorized.metadata.version
         {
@@ -268,9 +304,10 @@ impl AgentVaultService {
             item,
             actor: agent.agent_user_id.clone(),
             agent: agent.agent_user_id.clone(),
-            wake: Some(agent.wake),
+            attribution: Some(super::Attribution::Wake(agent.attribution)),
             action,
             permission_revision: None,
+            item_version: None,
             event_id,
         }
     }
@@ -461,6 +498,7 @@ impl AgentVaultService {
                 return Err(AgentError::Invalid);
             }
             let name = Self::name(body.name)?;
+            let credential_use = body.credential_use;
             let kind = body.secret.kind();
             let values = body.secret.into_values()?;
             let id = ItemId(body.operation_id);
@@ -505,6 +543,7 @@ impl AgentVaultService {
                 deleting: false,
                 revision: 0,
                 totp_key_id: None,
+                credential_use,
                 metadata: ItemMetadata {
                     id,
                     team_id: team,
@@ -592,7 +631,7 @@ impl AgentVaultService {
     fn publisher(agent: &AdmittedAgent, action: AgentAction) -> IntentAgent {
         IntentAgent {
             agent: agent.agent_user_id.clone(),
-            wake: agent.wake,
+            wake: agent.attribution,
             action,
         }
     }
@@ -619,10 +658,13 @@ impl AgentVaultService {
             let agent = self.admit(&call).await?;
             let body = body?;
             if body.operation_id.get_version_num() != 7
-                || (body.secret_patch.is_none() && body.metadata_patch.is_none())
+                || (body.secret_patch.is_none()
+                    && body.metadata_patch.is_none()
+                    && body.credential_use.is_none())
             {
                 return Err(AgentError::Invalid);
             }
+            let credential_use = body.credential_use;
             let team = agent.team;
             let _lock = self.vault.repository.lock(team, item).await?;
             self.load(&agent, item).await?.1.require_update()?;
@@ -691,6 +733,14 @@ impl AgentVaultService {
             }
             if let Some(patch) = body.secret_patch {
                 patch.apply(&mut values)?;
+            }
+            // A pinned use is fixed for agents; only a human clears it.
+            if let Some(credential_use) = credential_use {
+                match &record.credential_use {
+                    None => record.credential_use = Some(credential_use),
+                    Some(pinned) if *pinned == credential_use => {}
+                    Some(_) => return Err(AgentError::Forbidden),
+                }
             }
             record.metadata.version = expected.checked_add(1).ok_or(AgentError::Invalid)?;
             record.metadata.updated_at = Utc::now();
@@ -832,7 +882,7 @@ impl AgentVaultService {
                     team: agent.team,
                     item,
                     agent: agent.agent_user_id.clone(),
-                    wake: agent.wake,
+                    wake: agent.attribution,
                     permission: body.permission,
                     human_creator,
                     request_id: Uuid::now_v7(),
@@ -922,6 +972,19 @@ impl AgentVaultService {
                     // Back off this event so it cannot hold the batch's head.
                     self.agents.defer(event.id).await?;
                     tracing::warn!(event_id = %event.id, error = %error, "passwords agent access event delivery failed; retained for retry");
+                }
+            }
+        }
+        for event in self.agents.undelivered_credential_events().await? {
+            match self.events.deliver_credential_changed(&event).await {
+                Ok(()) => {
+                    self.agents.credential_event_delivered(event.id).await?;
+                    delivered += 1;
+                }
+                Err(error) => {
+                    failed += 1;
+                    self.agents.defer_credential_event(event.id).await?;
+                    tracing::warn!(event_id = %event.id, error = %error, "passwords agent credential hint delivery failed; retained for retry");
                 }
             }
         }

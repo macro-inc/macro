@@ -935,10 +935,6 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	display: none;
 }
 
-.calendar-view .fc .fc-timeGridWeek-view .fc-timegrid-axis {
-	width: 4.5rem;
-}
-
 .calendar-view .fc .calendar-now-axis-indicator {
 	z-index: 7;
 	display: inline-flex;
@@ -973,9 +969,11 @@ html:not([data-touch-device="true"]) .calendar-view .fc .fc-more-popover:has(.ca
 	transform: translateY(calc(-50% + 0.5px));
 }
 
+/* The hour gutter is narrower than the expanded time, so today's first column, the Day view's only one, opens it inside the column. */
 .calendar-view
 	.fc
-	.fc-timeGridDay-view
+	.fc-timegrid-axis
+	+ .fc-timegrid-col
 	.fc-timegrid-now-indicator-line
 	> .calendar-now-axis-indicator {
 	right: auto;

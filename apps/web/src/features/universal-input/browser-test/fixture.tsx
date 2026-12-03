@@ -385,6 +385,11 @@ export function UniversalInputFixture(
   const cacheSearch = new URLSearchParams(window.location.search).has(
     'cache-search'
   );
+  // `stalled-cache` stands for a cache that is starting or changing owner: a
+  // typed search stays pending and lists nothing.
+  const stalledCache = new URLSearchParams(window.location.search).has(
+    'stalled-cache'
+  );
   if (cacheSearch)
     records.push({
       id: 'long-chat',
@@ -438,8 +443,10 @@ export function UniversalInputFixture(
       conversation: () => undefined,
       excluded: () => false,
     });
+    const stalled = () =>
+      stalledCache && Boolean(options?.searchTerm?.().trim());
     const items = () =>
-      enabled()
+      enabled() && !stalled()
         ? [
             ...records.filter(
               (record) =>
@@ -459,6 +466,7 @@ export function UniversalInputFixture(
       totalCount: () => items().length,
       hasMore: people.hasMore,
       isLoading: people.isLoading,
+      isSearching: () => enabled() && stalled(),
       isLoadingMore: people.isLoadingMore,
       error: people.error,
       loadMore: people.loadMore,

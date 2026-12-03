@@ -99,6 +99,7 @@ export function RoutineNewView(props: {
         creating
         draft={draft()}
         appearance={draft().appearance}
+        off={draft().enabled === false}
         onChange={change}
         disabled={pending()}
         tab="settings"

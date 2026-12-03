@@ -2,6 +2,7 @@ import { ItemDndProvider } from '@components/app/ItemDragAndDrop';
 import '@app/index.css';
 import { FloatRegionHost } from '@components/app/mobile/float-regions/FloatRegionHost';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
+import { UserContextProvider } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { parseExportFile } from '@core/password-import/client';
 import { getDisplayName, tryMacroId } from '@core/user';
@@ -24,7 +25,37 @@ if (!root) throw new Error('Missing fixture root');
 // Shared with the viewer for viewing only: revealable, never editable.
 const AGENT_ITEM = '019a0000-0000-7000-8000-0000000000bb';
 const AGENT_REQUEST = '019a0000-0000-7000-8000-0000000000cc';
+const PINNED_ITEM = '019a0000-0000-7000-8000-0000000000dd';
 const source = createFakePasswordSource([
+  // An agent pinned it to Slack; the viewer can edit it, so may clear the pin.
+  {
+    item: {
+      id: PINNED_ITEM,
+      teamId: 'fixture-team',
+      name: 'Slack bot token',
+      kind: 'api',
+      url: null,
+      folderId: null,
+      favorite: false,
+      version: 1,
+      hasTotp: false,
+      shared: false,
+      shareCount: 0,
+      sharedWithTeam: true,
+      canManage: true,
+      canEdit: true,
+      credentialUse: { hosts: ['slack.com'], scheme: 'bearer' },
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+      lastUsedAt: null,
+    },
+    values: {
+      username: '',
+      password: '',
+      notes: '',
+      fields: [{ label: 'Secret', value: 'fixture-bot-token' }],
+    },
+  },
   // Managed by the viewer; an agent has asked to edit it.
   {
     item: {
@@ -42,6 +73,7 @@ const source = createFakePasswordSource([
       sharedWithTeam: true,
       canManage: true,
       canEdit: true,
+      credentialUse: null,
       createdAt: '2026-01-01T00:00:00Z',
       updatedAt: '2026-01-01T00:00:00Z',
       lastUsedAt: null,
@@ -69,6 +101,7 @@ const source = createFakePasswordSource([
       sharedWithTeam: false,
       canManage: false,
       canEdit: false,
+      credentialUse: null,
       createdAt: '2026-01-01T00:00:00Z',
       updatedAt: '2026-01-01T00:00:00Z',
       lastUsedAt: null,
@@ -238,33 +271,36 @@ const View = () => (
   <QueryClientProvider
     client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
   >
-    <PasswordsProvider
-      value={{
-        scope: FIXTURE_SCOPE,
-        source,
-        recipients: () => [
-          { id: 'fixture-person', name: 'Avery Lee', kind: 'user' },
-          { id: 'fixture-team', name: 'Product team', kind: 'team' },
-        ],
-        recipientsLoading: () => false,
-        recipientsError: () => false,
-        writeClipboard: async (value) => {
-          document.body.dataset.copied = value;
-        },
-        displayName: (accountId) => getDisplayName(tryMacroId(accountId)),
-        // The real wasm parser in its worker (`just ensure-password-import-wasm`).
-        parseExport: parseExportFile,
-        importResume: createMemoryImportResume(),
-      }}
-    >
-      <ItemDndProvider>
-        <div class="relative h-dvh bg-panel text-ink">
-          <VaultView agentRequests={agentRequests} focus={focus} />
-          <FloatRegionHost />
-          <ToastRegion />
-        </div>
-      </ItemDndProvider>
-    </PasswordsProvider>
+    {/* The vault's sidebar reads the signed-in user (`useUserId`). */}
+    <UserContextProvider>
+      <PasswordsProvider
+        value={{
+          scope: FIXTURE_SCOPE,
+          source,
+          recipients: () => [
+            { id: 'fixture-person', name: 'Avery Lee', kind: 'user' },
+            { id: 'fixture-team', name: 'Product team', kind: 'team' },
+          ],
+          recipientsLoading: () => false,
+          recipientsError: () => false,
+          writeClipboard: async (value) => {
+            document.body.dataset.copied = value;
+          },
+          displayName: (accountId) => getDisplayName(tryMacroId(accountId)),
+          // The real wasm parser in its worker (`just ensure-password-import-wasm`).
+          parseExport: parseExportFile,
+          importResume: createMemoryImportResume(),
+        }}
+      >
+        <ItemDndProvider>
+          <div class="relative h-dvh bg-panel text-ink">
+            <VaultView agentRequests={agentRequests} focus={focus} />
+            <FloatRegionHost />
+            <ToastRegion />
+          </div>
+        </ItemDndProvider>
+      </PasswordsProvider>
+    </UserContextProvider>
   </QueryClientProvider>
 );
 render(() => <View />, root);

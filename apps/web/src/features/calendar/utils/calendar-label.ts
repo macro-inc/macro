@@ -43,9 +43,12 @@ export function spansMultipleInboxes(
 }
 
 /** Localized month/year heading shared by calendar navigation controls. */
-export function calendarMonthLabel(date: Date): string {
+export function calendarMonthLabel(
+  date: Date,
+  format: 'full' | 'short' | 'month' = 'full'
+): string {
   return new Intl.DateTimeFormat(formatLocale(), {
-    month: 'long',
-    year: 'numeric',
+    month: format === 'full' ? 'long' : 'short',
+    ...(format !== 'month' ? { year: 'numeric' as const } : {}),
   }).format(date);
 }

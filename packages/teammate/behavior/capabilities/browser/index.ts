@@ -8,11 +8,59 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Page } from 'playwright-core';
 import { fill as fillPrompt } from '../../prompt/fill.ts';
+import { solveCaptcha } from '../captcha/index.ts';
+import type { MailboxContext } from '../mailbox/index.ts';
 import { onPage, type Stepped, type Target } from './browse.ts';
-import type { BrowserContext } from './context.ts';
+import type { BrowserContext, Saved, SaveToVault } from './context.ts';
+import { type Outcome, runSubgoal as runFast } from './fast/loop.ts';
+import { beginMail } from './fast/mailbox.ts';
+import { decideThroughMacro } from './fast/platform.ts';
 import docs from './prompt.md' with { type: 'text' };
 
 type Needs = Pick<BrowserContext, 'browser' | 'trace' | 'join' | 'clock'>;
+
+/** What `solveCaptcha` needs from the context. */
+type SolverNeeds = Parameters<typeof solveCaptcha>[0];
+
+type FastNeeds = Needs &
+  Pick<BrowserContext, 'macro' | 'writeBrowserField'> &
+  MailboxContext &
+  SolverNeeds;
+
+/**
+ * Hands a subgoal to your fast browser loop: it looks at the current tab,
+ * picks one operation and element at a time with a fast decision model,
+ * types what the goal gives, and stops when the subgoal looks done or it
+ * needs you. One concrete subgoal with where to stop ("sign up for Slack
+ * with ada@example.com; stop when it asks for the code"), never a whole
+ * errand. `done` means it believes the subgoal is met: check `page` before
+ * relying on it. `handed_back` says why in `reason` and `detail` (a password
+ * field, a human check, a value the goal doesn't give, unsure, stuck); do
+ * that part yourself, then carry on by hand or with another subgoal. It never
+ * types a password (paste it with pasteInto); an email field gets your own
+ * address and a code field the code your own mailbox receives.
+ */
+export const runSubgoal = (
+  needs: FastNeeds,
+  { goal, maxSteps }: { readonly goal: string; readonly maxSteps?: number }
+): Promise<Outcome> =>
+  runFast(
+    {
+      step: needs.browser.step,
+      decide: decideThroughMacro(needs.macro),
+      write: needs.writeBrowserField,
+      mail: () =>
+        beginMail({
+          mailbox: needs.mailbox,
+          sleep: needs.clock.sleep,
+          now: () => needs.clock.now().epochMilliseconds,
+        }),
+      solve: (reason: string) => solveCaptcha(needs, { reason }),
+      trace: needs.trace,
+      now: () => needs.clock.now().epochMilliseconds,
+    },
+    { goal, ...(maxSteps === undefined ? {} : { maxSteps }) }
+  );
 
 /** Opens a page in your current tab (http or https only) and returns its snapshot. */
 export const openPage = (
@@ -59,6 +107,17 @@ export const type = (
  */
 export const pasteInto = (needs: Needs, target: Target): Promise<Stepped> =>
   needs.browser.step({ kind: 'paste', target });
+
+/**
+ * Stores what a field on the page holds (a token a page shows you, masked)
+ * in your team's vault, by its snapshot `ref`, without it passing through
+ * you: your running process reads it and stores it. `item` is a new one
+ * (`{ name, kind: 'api' | 'login', url?, use? }`, created with its `secret`
+ * or `password`) or a hit you may edit; `field` is which of its fields the
+ * value is. Returns the stored item, never the value.
+ */
+export const saveToVault = (needs: Needs, input: SaveToVault): Promise<Saved> =>
+  needs.browser.save(input);
 
 /** Picks options of a native `<select>` by value or label. */
 export const select = (
@@ -181,16 +240,18 @@ export const withPage = (
 export const browserModule = module({
   name: 'browser',
   summary:
-    'Your own browser, on your screen, signed in to what you sign in to: open pages, see them as snapshots, click, fill, upload, answer dialogs, switch tabs, paste a vault secret into a login form, screenshot, and withPage for anything else. Use it for anything on a web page.',
+    'Your own browser, on your screen, signed in to what you sign in to: hand a page subgoal to the fast loop (runSubgoal), or open pages, see them as snapshots, click, fill, upload, answer dialogs, switch tabs, paste a vault secret into a login form, screenshot, and withPage for anything else. Use it for anything on a web page.',
   docs: fillPrompt(docs),
   file: import.meta.path,
   functions: {
+    runSubgoal,
     openPage,
     snapshot,
     click,
     fill,
     type,
     pasteInto,
+    saveToVault,
     select,
     check,
     hover,

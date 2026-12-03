@@ -84,6 +84,8 @@ export type ScreenSessionOptions = {
   parentSpan?: () => Span;
   transport: Accessor<ScreenTransportKind>;
   capabilities: ScreenCapabilities;
+  /** The guest's clipboard changed while this viewer drives (`createGuestClipboard`). */
+  onGuestClipboard?: (text: string) => void;
 };
 
 type SessionStore = {
@@ -497,6 +499,12 @@ export function createScreenSession(options: ScreenSessionOptions) {
           onFrameSize: (size) => {
             if (current === generation) setStore('frame', size);
           },
+          onClipboard: (text) => {
+            // The harness sends it only to the driver; a late one from a
+            // drive that just ended goes nowhere.
+            if (current === generation && drivingMe())
+              options.onGuestClipboard?.(text);
+          },
           onError: (error) => {
             if (current !== generation) return;
             record('computer.screen.error', { code: error.code });
@@ -860,10 +868,23 @@ export function createScreenSession(options: ScreenSessionOptions) {
     };
   };
 
+  /**
+   * Nobody drives and this viewer may: a click or key on the picture offers
+   * to take over (`createTakeOverPrompt`).
+   */
+  const offersTakeOver = () =>
+    store.status.kind === 'live' &&
+    !!store.server &&
+    store.server.driver === null &&
+    !store.takingOver &&
+    !resumingDrive() &&
+    options.canDrive();
+
   return {
     store,
     drivingMe,
     drivingElsewhere,
+    offersTakeOver,
     controlLost,
     holdsKeyboard,
     resumingDrive,

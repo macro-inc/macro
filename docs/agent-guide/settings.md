@@ -215,6 +215,20 @@ roles. Teams with an existing paid subscription retain their per-seat billing;
 enterprise teams retain their billing bypass.
 A team created or invited from while its owner is on a Pro trial bills through
 that trial, so members who join get Pro, like on an active subscription.
+A team is entirely free or entirely paid, and only its owner buys: nobody else
+on a team buys a plan for themself. Joining any team ends the joiner's
+personal paid plan at once, refunding the unused time to their card (a plan
+still in its free trial just ends); a paid team then pays for their seat at
+the plan new members get, and on a free team they become free. Before any
+join (an emailed invite's **Accept Invitation**, an invite link's **Join
+Team**, **Join** under **Team → Invitations**, or onboarding's team step), a
+person with a personal paid plan sees **Joining ends your <plan> plan**:
+"When you join <team>, your personal <plan> plan ends right away and the
+unused time is refunded to your card. If you're still in your free trial, the
+trial just ends. If <team> pays for its members, it pays for your seat; if
+it's on the free plan, you move to the free plan too." **Join team** joins,
+**Cancel** keeps the plan. Whether the team pays isn't known before joining,
+so the copy covers both (`features/team-invitations/confirm-join-team.ts`).
 
 On a local stack started with `--no-doppler`, verify free-team creation from a
 fresh passwordless signup. It must work without Stripe credentials.
@@ -253,7 +267,7 @@ Finishing onboarding after joining opens Home, never the invite again: the
 app shell sends a first-run user to onboarding with the page the split
 router shows as `?next`, not Solid Router's location, which can still be the
 invite; once the location shows that page, its query (a lifecycle email's
-`?step`) is kept too (`components/app/first-run-from-invite.test.tsx`).
+`?step`) is kept too.
 Someone who opens the link of the team they're already on is told so instead
 of being asked to join; the page reads their team itself first, so neither a
 cached team nor a read another view started hides **Join Team**, and offline
@@ -275,50 +289,54 @@ behind `enable-agent-teammates` (on in dev) and the Macro computers rollout,
 narrow page the two invite buttons wrap, together, onto their own line. The
 desktop settings sidebar lists **Invite agents** under **Invite your team** for
 the same viewers. Members, and everyone while a flag is off or still loading,
-see only the people invite. Each entry opens its own form: **Invite Human** and
-**Invite your team** the people invite, **Invite Agent** and **Invite agents**
-the agent form, and neither has a People/Agent switch. **Invite an agent**
-asks only for a name and the agent's computer size: the field headed **Name
-it**, with the agent's avatar beside it, then **Give it a computer**. The
+see only the people invite. **Invite Human** and **Invite your team** open the
+people invite dialog. **Invite Agent** and **Invite agents** open the agent
+creator (`features/agent-creator`, split component `agent-creator`) in place
+of the pane they were pressed in: no dialog. On desktop it is a centered
+column with **Invite an agent**, a step list (**Name**, **Confirm**) and a
+footer bar ("Pay as it works", "Step n of 2", **Back**, **Next** / **Add
+agent**); on touch the header reads **Invite an agent** and "Name · 1 of 2",
+with the same footer pinned above the safe area. The character steps (face,
+role, personality) are not built yet; they slot into `CREATOR_STEPS`.
+
+**Name** asks only for the name, with the agent's avatar beside it. The
 avatar is the name's first character, upper-cased (`agentInitial`: one
 grapheme, after any invisible marks or punctuation, so "Ada Lovelace" is
-**A** and an emoji or CJK character stays whole; the example name's **M** while the field is
-cleared), redrawn as it is typed. A new invite starts named **Macronaught**,
-a real value the admin can keep (Add then adds Macronaught) or change; a
-cleared field still needs a name. The agent's Members row draws the same letter;
-people keep their two initials. Agents have no picture editor. Under the sizes, one line says
-what Add charges for: "Its own computer, always on. $X/month is added to your
-team subscription, prorated for the rest of this billing period. The agent's
-seat costs nothing extra." (for an included size, "Nothing is added to your
-team subscription…"). Voice and role come later. Once online, the agent uses
-its invite name and asks what to take on.
+**A** and an emoji or CJK character stays whole; the placeholder
+**Macronaught**'s **M** while the field is empty), redrawn as it is typed.
+**Next** (or Enter) with no name marks the field, says "Give your agent a
+name to continue." and moves the caret there; a name over 64 characters is
+marked at once. The agent's Members row draws the same letter; people keep
+their two initials.
 
-Sizes come from the same catalog and prices as Buy a computer
-(sold-out sizes are disabled and marked **Sold out**; Add with every size sold
-out says so under the sizes and sends nothing). The submit button reads
-**Add agent · $X/month** when it will buy a paid size and
-**Add agent** when there is no price to show. The price updates when the size
-changes. The agent name stays in the name field.
-Pressing **Add agent** with no name marks the name field invalid, says
-"Give your agent a name to continue.", and moves the caret there; a name too
-long is marked the same way; either sends nothing. Adding calls
-`POST /team_agents` with `jobDescription` and `personality` empty, then waits
-in the dialog (**Add agent** with a spinner) reading
-`GET /team_agents` every 500 ms until the agent reports itself online, and
-closes into the agent's DM, where it has said hi; no toast. Past five seconds
-it closes into the DM anyway, where the banner says it is still being set up
-and its Members row shows the setup step. Every failure stays in the dialog
-with the name and size kept: a declined card (402 `payment_declined`;
-nothing was bought) with **Update card** (Settings → Billing; the name and size are kept in
-the tab's sessionStorage, so the next Invite an agent for that team starts
-from them until the agent is added or Cancel is pressed) and **Add agent ·
-$X/month**, which sends a new purchase key; no room for the size (409
-`no_room`, checked before any charge), which marks the size sold out and picks
-the next one on sale; a computer that didn't start, whose **Add agent** is the
-computer's own retry (`POST /team/computers/{id}/retry`, no new charge); and a
-second failed start, which the server undoes (computer released, charge
-refunded, agent taken back), with **Add agent** buying afresh. Other refusals
-(a trial, an invite already in flight, a failed workspace) show in place.
+**Confirm** shows the agent's name, its one **Computer** (from
+`GET /team/computers/offer`), "4 vCPU · 8 GB · 100 GB", and
+**Model usage** at "API prices, from your AI allowance". Computers are free,
+so Confirm names no computer price and no card: nothing is charged when the
+agent is added.
+
+**Add agent** calls `POST /team_agents` (`jobDescription` and `personality`
+empty) and, once the server answers, opens the agent's DM in the same pane;
+no toast and no dialog. Refusals stay on Confirm with the name kept: a
+declined card (402 `payment_declined`, "Nothing was charged"; the next
+**Add agent** sends a new purchase key), no room (409 `no_room`), and other
+refusals (a trial, an invite already in flight, a failed workspace). If
+the agent was added but its DM didn't open,
+Confirm says so, **Back** turns off, and **Add agent** opens that agent's DM
+without adding another. A team that can't load shows "Couldn't load your
+team." with **Try again**.
+
+An empty DM with an agent teammate that is not running yet shows its setup
+in the middle (`TeamAgentDmSetup`) instead of the banner above the composer:
+**Setting up <name>** with the computer's stages (**Billing updated**,
+**Creating the computer**, **Starting up**, **Connecting to Macro**) and
+**Says hello**; the header chip reads **Setting up**. When the agent reports
+itself running the panel and chip go and its hello is the DM's first message.
+A failed setup shows "<name> didn't
+start on its computer" with the failed stage, **Retry** (the computer's own
+retry, no new charge) and **Remove agent**. Actions are for owners and
+admins. Once the DM has messages the banner above the composer says the same.
+
 The new agent appears in **Team → Members** as its own row (name, **Agent**
 tag) with a status on the summary line where a person's role and plan are: **Setting up** with a spinner while its
 computer provisions, with the computer's setup step under it (**Creating the
@@ -335,21 +353,22 @@ agent's repository and applies from its next call; a failed save keeps the
 pick for retry.
 
 When the agent itself first reports online (not when its computer connects),
-its inviter (the team agent's `created_by`) gets the `computer_setup` notification with the agent's
-`agent { userId, name }`: "<name> is ready", in-app as a one-minute notice
-with **Message <name>** and, for owners and admins (who own the computer's runtime), **Connect
-Claude plan**. A failed first setup notifies "<name> couldn't be set up" with the
-reason and **Retry**. Clicking the notification opens the DM (ready) or
-**Team → Members** (failed). **Message <name>**, the notification, and the end
-of adding an agent all open the agent's real DM, created if it doesn't exist
-yet (`openTeamAgentDirectMessage`, `POST /channels/get_or_create_dm`), because
+its inviter (the team agent's `created_by`) gets the `computer_setup`
+notification with the agent's `agent { userId, name }`, and a failed first
+setup the same with the reason. Neither shows an in-app toast: the agent's DM
+already shows its setup, its hello and a failure's **Retry**. The
+notification still lists in the inbox; clicking it opens the DM (ready) or
+**Team → Members** (failed). The notification and the end of adding an agent
+open the agent's real DM, created if it doesn't exist yet
+(`openTeamAgentDirectMessage`, `POST /channels/get_or_create_dm`), because
 the agent says hi first; a person's DM would wait for the viewer's first
 message (see [Empty direct messages](channels.md#empty-direct-messages)). If it
-can't be opened, a "Couldn't open the conversation. Try again." toast says so.
+can't be opened, a "Couldn't open the conversation. Try again." toast says so,
+and the creator offers **Add agent** again to open it, without adding twice.
 The agent flow has no **Chat with <agent>**; that stays in
 the computer purchase flow. With `enable-macro-computers` on, **Connect
 <name> to your Claude plan** is the Claude sign-in for the agent's computer,
-opened from the notification or the row, never as a step of the invite. One
+opened from the agent's Members row, never as a step of the invite. One
 screen, two steps: **Open claude.ai** (a button with "Preparing the sign-in
 link…" until the computer has made the link, then the link; **Open again**
 once used), then the code field with **Complete sign-in**, which is primary
@@ -373,22 +392,26 @@ Connect Claude plan** (offered only while the computer is connected),
 **Claude: your plan · Switch to Macro credits** (a confirmation, then
 sign-out), or
 **Claude sign-in expired · Reconnect Claude plan**. The sign-in spans carry
-`claude.sign_in.entry` (`team_agent_row`, `notification`).
+`claude.sign_in.entry` (`team_agent_row`).
 
 A DM with an agent teammate that isn't running says so in its header (a
 short chip) and above the composer; messages still send. **Setting up** (also
 while the agent is **Starting**): "<name>
 is still being set up. It'll answer once it's ready."; a failed setup:
-"<name> isn't running: setup failed." with **Retry** for owners and admins;
-a powered-off computer, or one that is **Not responding**: "<name> isn't
+"<name> isn't running: setup failed." with **Retry** for owners and admins.
+A powered-off computer, or one that is **Not responding**: "<name> isn't
 running: its computer is offline."; a released one: "<name> isn't running
-right now." The state comes from the team's agents, the same source as the
-Members row, so every member sees the same banner.
+right now."; a removed one (its account deactivated: the name data's
+`status` is `deactivated`): a **Removed** chip and "This agent was removed
+from the team. It won't answer messages here." The other states come from
+the team's agents, the same source as the Members row, so every member sees the same banner.
 
 Owners and admins remove an agent with its trash button and a destructive
-confirmation, **Remove <name>?** ("Its computer and files are deleted. This
-can't be undone."), with **Cancel** and **Remove**; removing releases its
-computer and deletes its account.
+confirmation, **Remove <name>?** ("Its computer, mailbox and workspace are
+deleted, and its connected apps are disconnected. What it shared stays. This
+can't be undone."), with **Cancel** and
+**Remove**; removing releases its computer, revokes its connections, deletes
+its mailbox and repo, and deactivates its account, so what it shared stays.
 
 An agent teammate is reached only by DM or in channels, like any member: its
 computer's runtime (`team_agent_user_id` on `/harnesses`) never appears in
@@ -396,10 +419,11 @@ computer's runtime (`team_agent_user_id` on `/harnesses`) never appears in
 Settings → Runtimes, or teammates' machines; its computer setup offers no
 **Chat with <agent>** or **Add another agent**; and the API refuses saving an agent or
 opening a session on it (409). Connect Claude plan and the DM banner still read it
-from the full `/harnesses` list. On phones the dialog and
-confirmation are sheets and rows stay touch rows. Backend-free check (invite,
-Members row, notifications, Connect Claude plan and its failure states, and
-the DM banner):
+from the full `/harnesses` list. On phones the creator is a page under the
+header, the confirmations are sheets and rows stay touch rows. Backend-free
+check (the creator, the new agent's DM setup panel, Members row,
+notifications, Connect Claude plan and its failure states, and the DM
+banner):
 `bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`
 from `apps/web` (desktop 1440 and phone 390).
 
@@ -416,9 +440,10 @@ same-domain signup is not added automatically.
 
 On the existing **Billing** page, billing admins with an active provider
 subscription see **Subscription breakdown** below their plan. It shows actual
-paid **Human seats**, each mapped computer's size, status,
+paid **Human seats**, each mapped computer by name with its status
 and current subscription price, and any other provider subscription items.
-Each computer appears once, with recorded specifications when available; there is
+Each computer appears once, with its recorded specifications when available
+(`4 vCPU · 8 GB · 100 GB`, else **Computer**); there is
 no duplicate Computers subtotal. Included rows say **Included**, with an
 **Included for Macro** note. If today’s catalog price differs from an existing
 charge, the row keeps the actual subscribed amount and explains the new-computer price.
@@ -457,7 +482,7 @@ sidebar matches Email and Tasks: a **Settings** title bar, a rounded
 searching): **Invite your team** with its icon and label in a soft pink-to-indigo gradient (opens the invite dialog;
 hidden for members when the team limits invites to admins), then, for owners
 and admins with agent teammates and Macro computers on, **Invite agents** in
-the same style (opens **Invite an agent**), or, with no team,
+the same style (opens the agent creator), or, with no team,
 **Create a team** (opens the create-team dialog), then the grouped section
 pills. Above 720px, **Hide navigation** beside the title collapses the sidebar;
 **Show navigation** restores it. Wide touch panes always dock the sidebar left
@@ -483,9 +508,11 @@ the sidebar rail above the Downloads (in a browser) and settings icons. Its
 popover (a title, a short description, and one action) opens by itself once
 per update until dismissed (click outside or Escape); the button stays until
 the update is applied. Its wording and action depend on the update: **New version available**
-/ **Reload** for a newer web build, **Update ready** / **Update** for a
-downloaded bundle in the desktop app, and **Desktop app update ready** /
-**Restart and update** for a native desktop update. When part of the app fails
+/ **Reload** for a newer web build, and **Desktop app update ready** /
+**Restart and update** for a native desktop update. A web bundle the desktop
+app downloaded offers nothing there: it applies by itself while the window
+is in the background or after a minute without input, once nothing a reload
+would lose is in progress, and the reloaded app says so in a toast. When part of the app fails
 to load because a newer web build replaced it, the same button appears and its
 popover opens again (even if dismissed) with **Reload**; there is no blocking
 alert. Touch layouts have no rail, so a newer web build shows a **Reload** toast
@@ -498,7 +525,7 @@ local persistence; active calls, uploads, and imports must finish first. It also
 waits up to 10 seconds for the deployed web bundle to download, so the new
 version can open on it instead of asking for another restart; if the download
 takes longer or a check is already queued, it restarts without it and the new
-version may still offer **Update ready**. A ready
+version downloads and applies it by itself. A ready
 update also installs on normal app quit. Closing a window only triggers
 installation if it exits the app. Browser, mobile, and development builds do not
 show this native updater row.
@@ -598,8 +625,7 @@ per-mode theme selectors. Light or Dark shows its own theme selector. Each selec
 retains theme search, editing, copying, custom theme creation, and importing
 themes from the clipboard. The pencil beside a theme pill opens the inline theme
 editor under that row: a custom theme is edited in place, a default theme opens
-as a `<name> copy` fork. `features/settings/Appearance.test.tsx` covers opening
-it for both default themes, whose hex grays once crashed the editor's color pickers.
+as a `<name> copy` fork.
 
 The default Macro Dark theme uses a neutral `#0E0E0E` outer background and
 `#121212` inset content panels. The app rail follows the outer background;
@@ -736,7 +762,7 @@ Free and paid previews can be combined with this state, and `Reset preview`
 restores the normal dev view.
 
 Local **Developer tools → Open Billing Lab** opens `/billing-lab.html`, a
-standalone simulator with no login or billing API calls. Its 20 presets include
+standalone simulator with no login or billing API calls. Its 26 presets include
 Max with a pending Pro downgrade, exhausted allowances, credits, payment
 failures, team roles, loading, and errors. Select **Max → Pro at renewal**
 to start with a scheduled downgrade, and choose **Advance to
@@ -759,7 +785,17 @@ previews shared credits and enabled reload for one Max and three Pro seats;
 limit** exercise the owner's purchase, payment-recovery, and cap controls through
 the same Usage dialogs. Credit purchases add to the shared balance, while the
 included-usage meter remains scoped to the viewer's own seat. **Team-paid Max
-member** previews the notice-only member view. The simulator does not meter
+member** previews the notice-only member view, and **Free team member** the
+free team's note. A team owner's scenarios add a **Team settings** preview:
+the real Members rows and ⋯ menus over the lab's roster. **Team owner changing
+seats** opens on it: raising a seat asks to confirm, then applies at once with
+the prorated charge in the event history, lowering one shows **<plan> at
+renewal** until **Advance to renewal**, and **Remove from team** credits the
+unused time; Billing's seat description follows the roster. **Team on a Pro
+trial** (four Pro seats) shows the trial-ending warning from a raised seat in
+Team settings and from Business or Max in Billing; **Pro trial, upgrading**
+shows the solo one. **Joining a team with Pro** opens the invite
+page; **Join Team** shows the join warning. The simulator does not meter
 other members' activity or perform automatic charges.
 See [Billing Lab setup and boundaries](../../apps/web/src/features/billing-lab/README.md).
 
@@ -785,9 +821,13 @@ and [subscription recovery](media/billing/subscription-recovery.png). These show
 phone-width layouts; payment-provider interactions are covered separately.
 
 `Get Business` and `Get Max` keep standard paid terms and never offer a trial. A
-Pro trial that upgrades to Business or Max is charged today; the card says
-`Charged today. The Pro trial ends.` A paid upgrade stays prorated for the rest
-of the period. Before a first purchase, Business ($80/mo) and Max ($200/mo)
+Pro trial (`trialEnd` in `GET /user/stripe/subscription_status`) that upgrades
+to Business or Max ends at once and is charged today; the card says `Ends your
+free trial: charged today at full price.` (a team owner's: `Ends the team's free
+trial: every seat is charged today at full price.`), and choosing it first asks
+to confirm in **Upgrading ends your free trial** (a team owner's: **This ends
+the team's free trial**). A paid upgrade stays prorated for the rest of the
+period and asks nothing. Before a first purchase, Business ($80/mo) and Max ($200/mo)
 cards display the annual rate with the monthly rate noted (`$90 monthly` /
 `$220 monthly`), and clicking `Get Business` or `Get Max` opens a compact
 billing-cycle dialog (centered modal on desktop, bottom drawer on mobile) to
@@ -796,17 +836,22 @@ and skips the dialog. After purchase, cards price at the subscription's own
 interval, and an annual subscription offers no Pro card. Each paid card names
 its service (`Self-serve` for Pro, `White-glove onboarding` for Business and
 Max). Prices read `/ month` for solo users and `per seat / month` for team
-accounts, with `, billed annually` on annual prices. Each card puts its button
+accounts, with `, billed annually` on annual prices. A free team's owner
+reads `Upgrades your whole team: one seat for each member.` under each card:
+checkout buys a seat per member (agent teammates excluded), and once it
+completes every member is on that plan. Each card puts its button
 beside the price when wide enough and below the price when narrow. Free lists 2
 connected email accounts; Pro and Max list unlimited connected email accounts.
 Each card lists its active routine limit: 10 on Free, 1,000 on Pro, 3,000 on
 Business, and 10,000 on Max. Pro users see Business and Max cards
 (`Upgrade to Business`, `Upgrade to Max`), Business users a Max card, and Max
 users keep their current plan; a card for a cheaper plan reads `Switch to …`. Cards appear only for users who can
-manage their subscription. Team-paid members see no plan options, including
-on Free seats. Member options stay hidden until the billing summary confirms
-they pay for their own seat. On a team, a plan change moves only the viewer's
-own seat. Business lists "3x more AI usage than Pro" and its security, billing
+manage their subscription. Only a team's owner sees plan options: a member
+who isn't the owner sees none, even one still paying for a plan of their own
+(they keep `Manage`), and the server refuses their checkout (409). A free
+team's member reads `Your team is on the free plan. Only the team owner can
+upgrade, and the upgrade covers every member.` On a team, a plan change moves
+only the viewer's own seat. Business lists "3x more AI usage than Pro" and its security, billing
 and onboarding benefits; Max lists "10x more AI usage than Pro". Usage controls live in Usage.
 The upgrade modal and Billing use the same plan cards and benefits, including
 the same flag-gated AI usage label and responsive card layout. The modal offers
@@ -842,6 +887,12 @@ on desktop and a sheet on touch, like Machines. Admins/owners move a seat
 between Pro, Business and Max under the ⋯'s **Plan**, each described by its AI
 usage; upgrades are immediate and prorated, except the first Business or Max
 seat on a trialing team, which ends the trial and bills a new cycle today.
+Choosing a higher plan first asks to confirm (**Move <name> to <plan>?**: the
+team's card pays the prorated difference now, the seat's price from the next
+renewal, and that moving it back down later waits for renewal unrefunded; on a
+trialing team **This ends the team's free trial** instead); Cancel changes
+nothing. Plan choices wait for the subscription status, which supplies the
+renewal date and the trial.
 Downgrades start at renewal, and the row's summary says **<plan> at renewal**
 until then. An annual team has no Pro seats: members joining it start on Business.
 **Keep <plan>** appears in the ⋯ only for a confirmed pending downgrade and cancels it;
@@ -947,7 +998,8 @@ GitHub's connection is the GitHub account link (the same GitHub App), the
 server answers with `/app/connect/github`, which starts the link and returns
 to Integrations; someone on Macro Connect gets Connect's consent page instead,
 and a linked account then reads Not connected. A link needing reauthorization
-reads as such, and disconnecting GitHub (`DELETE /connectors/app/github`)
+reads as such, with **Reconnect** and, in its menu, **Disconnect** (needed to
+link a different account); disconnecting GitHub (`DELETE /connectors/app/github`)
 unlinks the account.
 The Agents workspace opens this same Integrations page. The list includes featured providers, a searchable catalog,
 and `Add Custom`. Slack is available in production and development from the
@@ -1027,7 +1079,7 @@ New macrod sessions use the agent's saved model before sending the first prompt.
 Changing that default applies to new sessions; existing sessions keep their selected model.
 If the runtime rejects the saved model, the prompt fails instead of using a different model.
 
-Under its title and description, the `Machines` section shows the MacroD `TutorialPill` (from `features/video-tutorials`) once that video is in its catalog, except on touch devices. The `Machines` section shows built-in Macro, Cursor, and Codex configuration (under `Built-in machines`), followed by paired macrod machines. Codex's card appears only within the agents and Codex rollouts. On the desktop app only, a “This computer” card appears above the built-in machines: the bundled macrod daemon is set up from here with one click. `Set up` scans the machine for installed agents and names the one it will use (Claude Code first, then Codex, OpenCode, OpenClaw, Hermes); `Options` changes the agent, workspace folder, and a larger Full access choice labeled Suggested (unchecked until explicitly selected). `Set up <agent>` then walks a three-step checklist — Find an agent, Connect this computer (start, install the connector, link to the account; the pairing is approved automatically, no code is typed), Create your agent (a private `@<agent>` coding agent bound to this machine) — and ends on `@<agent> is ready` with `Start a session`, which opens the Agents composer in Auto with that agent as the usual coding agent. A failed step shows its error and `Try again`, which resumes at the failed step. When this computer's daemon is paired to another Macro account (it keeps the first pairing made on the computer, whoever is signed in), Create your agent fails at once with “This computer is connected to another Macro account. Sign in with that account to run agents here.” and no `Try again`. A desktop app that was never set up also shows a one-time “Run agents on this computer” prompt whose `Set up` runs the same flow in a dialog; closing the prompt sticks. Before this computer is paired, a dismissible “Run agents on this computer” invitation also appears above the Home input and the Agents new-conversation and active-session inputs; its `Set up` runs the same flow in a dialog in place, and dismissal applies only to this user on this computer. The Machines settings tab stays available in the desktop app even if the newer Agents view is disabled. A running machine with no agent bound to it offers `Create agent`. The daemon runs with the user's interactive login-shell environment (variables exported from `.zshrc` and the like), so agents authenticate as they do in a terminal. The app then keeps the daemon up: it restarts after any unexpected exit (with backoff) and on every launch until the user presses `Stop`, and any re-pairing is approved from wherever the user is in the app, not only on this card. While running the card shows the bound agent and workspace with a `Stop` action; a stopped machine offers `Start`. The web app never shows this card. The “Bring your own agent” card sits above the Agents / Machines navigation and is visible on both sections. It rotates Claude Code, OpenCode, OpenClaw, and Hermes; reduced motion keeps a static name. Its `New machine` action opens the full-page pairing flow from either section: enter the code, look up the request, review the machine, name, sharing and permission bypass, then Approve and Done. `Pending requests`, at the top and only while any wait, lists teammates' requests to use machines the viewer owns (`<person> requested to use <machine>`, with `Deny` and `Approve`) and the viewer's own requests on teammates' machines (`Your access: Requested`, whose `Requested` button cancels); the `Machines` entry in the settings sidebar and the phone settings sheet shows how many incoming requests wait. `Your machines` lists every machine the viewer owns, offline ones included. Each row shows a status dot before the name, then a meta line (`Private` or `Team machine`, the count of waiting access requests in accent ink, and the last connection), with `Share`, `Options`, `Rename` and `Remove` at the top right; on narrow rows the name wraps, the meta line sits under it and the actions get their own line. `Options` opens a small menu on desktop and a sheet on touch with one toggle, `Don't ask before acting` (the machine's permission bypass: turning it on asks for confirmation and applies from each session's next turn). Only the owner can change it; everyone else sees it disabled with its current value. A machine's name and this toggle are set only here, and its sharing through Share; macrod.toml holds only machine-local config, and macrod refuses a file that still sets `[identity]` or a credentials `scope`. Desktop setup's Full access choice turns the toggle on for the new machine. Back/Cancel returns to the machine list. Destructive removal still requires confirmation. Every paired machine has one person as its owner; its `Team machine` or `Private` label says whether every teammate is a user of it. Everyone else on the team can see it and holds a role: No Access, Read (sees what is on it but cannot run agents), or User (can run agents); non-coding agents bound to it are Residents. `Share` opens the machine Share menu: the `Team machine` switch, the owner, residents, people with a `Read` or `User` role picker, access requests (each reads `Requested to use <machine>`) with `Approve` and `Deny`, and a filterable list of teammates to `Add` as users. It has no link, channel or outside sharing. Removing or lowering access a resident depends on first warns that it shuts the agent down. `Teammates' machines`, below, groups the team's other machines by owner. Each row uses the same layout: status dot and name, a meta line with `Online`/`Offline` and `Your access: None/Read/User/Requested`, `Request access` (or the pending `Requested`, which cancels) when the viewer cannot run agents on it, and the read-only `Options`; the team's owner also gets `Remove` on team machines. People never show machines: user cards, hover cards, drawers and chips list none. Agent cards and the agent session pane still show the machine an agent runs or lives on (`Runs on <machine>` / `Lives on <machine>`), with `Request access`, and so do the agent and routine pickers. When an agent's owner loses access to the machine it lives on, the agent stops: its session pane and DM header say `Stopped: no access to <machine>` with `Request access` for the owner, a prompt to it leaves a refusal line in the transcript instead of running, and the owner gets a notification ("<person> removed your access to <machine>" / "<agent> has stopped.") that opens this section with that machine pointed out. These notifications are filed under the machine and listed in Notifications (Access); clicking the row opens what its newest notification opens. An access-request notification ("requested to use <machine>") opens this section with that machine's row highlighted and its Share menu open; a grant notification highlights the row only. `/settings/runtimes` opens this section; legacy `/settings/harness?pair=…` links remain supported. A Macro computer is listed only under **Macro computers**, not here.
+The `Machines` section shows built-in Macro, Cursor, and Codex configuration (under `Built-in machines`), followed by paired macrod machines. Codex's card appears only within the agents and Codex rollouts. The Machines settings tab stays available in the desktop app even if the newer Agents view is disabled. The “Bring your own agent” card sits above the Agents / Machines navigation and is visible on both sections. It rotates Claude Code, OpenCode, OpenClaw, and Hermes; reduced motion keeps a static name. Its `New machine` action opens the full-page pairing flow from either section: enter the code, look up the request, review the machine, name, sharing and permission bypass, then Approve and Done. `Pending requests`, at the top and only while any wait, lists teammates' requests to use machines the viewer owns (`<person> requested to use <machine>`, with `Deny` and `Approve`) and the viewer's own requests on teammates' machines (`Your access: Requested`, whose `Requested` button cancels); the `Machines` entry in the settings sidebar and the phone settings sheet shows how many incoming requests wait. `Your machines` lists every machine the viewer owns, offline ones included. Each row shows a status dot before the name, then a meta line (`Private` or `Team machine`, the count of waiting access requests in accent ink, and the last connection), with `Share`, `Options`, `Rename` and `Remove` at the top right; on narrow rows the name wraps, the meta line sits under it and the actions get their own line. `Options` opens a small menu on desktop and a sheet on touch with one toggle, `Don't ask before acting` (the machine's permission bypass: turning it on asks for confirmation and applies from each session's next turn). Only the owner can change it; everyone else sees it disabled with its current value. A machine's name and this toggle are set only here, and its sharing through Share; macrod.toml holds only machine-local config, and macrod refuses a file that still sets `[identity]` or a credentials `scope`. Back/Cancel returns to the machine list. Destructive removal still requires confirmation. Every paired machine has one person as its owner; its `Team machine` or `Private` label says whether every teammate is a user of it. Everyone else on the team can see it and holds a role: No Access, Read (sees what is on it but cannot run agents), or User (can run agents); non-coding agents bound to it are Residents. `Share` opens the machine Share menu: the `Team machine` switch, the owner, residents, people with a `Read` or `User` role picker, access requests (each reads `Requested to use <machine>`) with `Approve` and `Deny`, and a filterable list of teammates to `Add` as users. It has no link, channel or outside sharing. Removing or lowering access a resident depends on first warns that it shuts the agent down. `Teammates' machines`, below, groups the team's other machines by owner. Each row uses the same layout: status dot and name, a meta line with `Online`/`Offline` and `Your access: None/Read/User/Requested`, `Request access` (or the pending `Requested`, which cancels) when the viewer cannot run agents on it, and the read-only `Options`; the team's owner also gets `Remove` on team machines. People never show machines: user cards, hover cards, drawers and chips list none. Agent cards and the agent session pane still show the machine an agent runs or lives on (`Runs on <machine>` / `Lives on <machine>`), with `Request access`, and so do the agent and routine pickers. When an agent's owner loses access to the machine it lives on, the agent stops: its session pane and DM header say `Stopped: no access to <machine>` with `Request access` for the owner, a prompt to it leaves a refusal line in the transcript instead of running, and the owner gets a notification ("<person> removed your access to <machine>" / "<agent> has stopped.") that opens this section with that machine pointed out. These notifications are filed under the machine and listed in Notifications (Access); clicking the row opens what its newest notification opens. An access-request notification ("requested to use <machine>") opens this section with that machine's row highlighted and its Share menu open; a grant notification highlights the row only. `/settings/runtimes` opens this section; legacy `/settings/harness?pair=…` links remain supported. A Macro computer is listed only under **Macro computers**, not here.
 Connection chips in agent replies open this page, including before any account is connected. Cursor's default-model picker uses
 the same live model discovery and retains its existing save action. Beside it,
 the composer's labeled Effort control (the bottom sheet on touch) offers the
@@ -1080,8 +1132,9 @@ service from starting.
 **Macro computers** lists every team computer once; its runtime is not listed
 again under **Your machines**. Each row uses the same layout as a Your machines
 row: status dot, name, one muted line, at most one action, and **⋯** (a sheet
-on touch) for the rest. The line is the size and the resources recorded at
-purchase (`Standard · 4 vCPU · 8 GB · 100 GB`), then one state: setup progress
+on touch) for the rest. The line is the resources recorded at
+purchase (`4 vCPU · 8 GB · 100 GB`; a computer bought when there were
+larger sizes keeps its own), then one state: setup progress
 (`Setting up · Starting up (2 of 3)`, or **Waiting for space on the
 host**), **Starting…** while a power-on runs, **Powered off**, **Not responding**
 (past setup but unreachable or restarting after a crash; it comes back by
@@ -1137,41 +1190,41 @@ To buy one as a team admin:
    of the page, above every other section, is the **Get a Macro computer**
    panel: "A hosted computer where your team's agents run.", three facts
    (**Always on, never sleeps**, **Runs on your Claude plan or Macro
-   credits**, **From <price>/month** from the cheapest size on sale, or
-   **Included**), and a large primary **Get a computer** (full width on
-   phones). It stays the same once the team has computers; a compact
-   one-row variant (`variant="compact"`: "Hosted, always on · from
-   <price>/month" with a small **Get a computer**) exists for comparison. In **Settings →
+   credits**, and the computer's **<price>/month**, or **Included**; no
+   price while it is sold out), and a large primary **Get a computer** (full
+   width on phones). It stays the same once the team has computers; a compact
+   one-row variant (`variant="compact"`: "Hosted, always on · <price>/month"
+   with a small **Get a computer**) exists for comparison. In **Settings →
    Agents**, a team without a computer also sees **Run coding agents on a Macro
    computer** in the agents list, and **Where it runs** ends with **New Macro
    computer**. Computers are for paying teams: on a trialing subscription the
    panel instead reads "Computers can be added once your trial ends and your
-   team is on a paid plan." and on a team with no paid plan (offers answers
-   422) "Computers need a paid Macro plan. Your team does not have one yet.",
+   team is on a paid plan." and on a team with no paid plan (the offer
+   answers 422) "Computers need a paid Macro plan. Your team does not have one yet.",
    each with **Go to Billing**, and the Agents entries are hidden. The API
-   answers 403 with `code: "team_on_trial"` to offers, purchase, undo and
-   restore. Showing the panel loads the offers, so the dialog opens with the
-   sizes already there.
+   answers 403 with `code: "team_on_trial"` to the offer, purchase, undo and
+   restore. Showing the panel loads the offer (`GET /team/computers/offer`,
+   the one computer Macro sells), so the dialog opens with it already there.
 2. **Get a computer** opens the Buy dialog (a sheet on phones), titled **Get a
-   Macro computer**: the size radios (**Standard**, **Large**, **XL**) with
-   price per interval, a sold-out size disabled and marked **Sold out**, a size
-   too large for every host left out (with none left the step shows only "No
-   computer sizes are available right now." and "Macro's hosts have no room
-   for a new computer. Try again later.", with **Close** and no Name, price
-   line, heads-up or Buy); **Name**, prefilled "<first name>'s Agent Box"
+   Macro computer**: one line with the computer's specs and price from the
+   offer (`4 vCPU · 8 GB · 100 GB · $40.00/month`, or **· Included**), with
+   no size to pick. A sold-out computer leaves the step showing only "No
+   computers are available right now." and "Macro's hosts have no room for a
+   new computer. Try again later.", with **Close** and no Name, price line,
+   heads-up or Buy. Otherwise: **Name**, prefilled "<first name>'s Agent Box"
    (**Agent Box** without a first name); the price line; and under **Buy** the
    heads-up "It's ready in a couple of seconds, on the list with the team's
-   other computers." While the sizes load, three shimmering size cards stand
-   in for the radios and **Buy** is disabled. Every computer request gives up
-   after 15 seconds; the sizes request retries once on a 5xx or a dropped
-   connection and never on a 4xx or a timeout. When the sizes cannot load the
-   step says why, in place of the cards: no paid plan (422) or a trial (403
+   other computers." While the offer loads, one shimmering line stands in for
+   it and **Buy** is disabled. Every computer request gives up after 15
+   seconds; the offer request retries once on a 5xx or a dropped connection
+   and never on a 4xx or a timeout. When the offer cannot load the step says
+   why, in place of the computer: no paid plan (422) or a trial (403
    `team_on_trial`) with **Go to Billing**; an account outside the rollout (any
    other 403, "Computers aren't available for this account yet.") with only
    **Close**; computers unavailable (503, "Computers aren't available right
    now. Try again later."), the billing provider failing (502, "Macro's
    billing provider didn't answer. Try again in a moment."), a timeout
-   ("Loading computer sizes took too long. Try again.") or a dropped
+   ("Loading the computer took too long. Try again.") or a dropped
    connection ("Couldn't reach Macro. Check your connection and try again."),
    each with **Retry**.
 3. **Buy · <price>/month** (or **Buy** for an included offer) adds it, then
@@ -1184,8 +1237,10 @@ To buy one as a team admin:
    makes one `purchaseKey`, sent again on every retry, so a retried Buy never
    charges twice. Every refusal means nothing was charged and stays in the
    dialog: a declined card (402 `payment_declined`) with **Update card** and
-   **Try again · <price>/month**, which uses a new key; no room for the size
-   (409 `no_room`), which marks it sold out and picks the next size on sale;
+   **Try again · <price>/month**, which uses a new key; no room for the
+   computer (409 `no_room`): "No room for a computer right now. Nothing was
+   charged. Try again later.", the line reading **Sold out** and **Buy**
+   disabled until the offer, read again after the refusal, answers (or the name is edited);
    a key used for another purchase (409), a trial (403 `team_on_trial`), a
    subscription that can't add computers (422), the billing provider failing
    (502), a timeout, or sales unavailable (503). Agents are added through
@@ -1215,7 +1270,7 @@ case after the colon), with **Retry setup** (`POST .../retry`) and
 **Details** ("Retry sets it up again at no extra charge. Contact support if
 it fails again."); `needs_attention` reads "Needs attention — contact
 support" with neither. The agent form below stays usable. Disabled controls
-say why beside them (**Buy**: sizes loading; **Complete sign-in**: paste the
+say why beside them (**Buy**: the computer loading; **Complete sign-in**: paste the
 code), except **Continue**, whose two fields sit right above it. The row in Machines shows the same live line, `Setting up ·
 Starting up (2 of 3) · 0:42`. The dialog closes at any time while setup
 carries on; the row's **Finish setup** reopens the same dialog where it left

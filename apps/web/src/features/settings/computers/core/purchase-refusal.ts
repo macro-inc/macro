@@ -22,3 +22,17 @@ export function purchaseRefusalOf(
     )
     .otherwise(() => undefined);
 }
+
+/**
+ * Whether a no-room refusal made at `refusedAt` still stands for the offer
+ * last fetched at `offerUpdatedAt`. With one computer for sale there is
+ * nothing else to pick, so the refusal holds only until an offer read
+ * answers at or after it: every read still under way when it is recorded
+ * started after the server refused.
+ */
+export function noRoomStands(
+  refusedAt: number | undefined,
+  offerUpdatedAt: number
+): boolean {
+  return refusedAt !== undefined && offerUpdatedAt < refusedAt;
+}

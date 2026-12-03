@@ -16,11 +16,12 @@ use crate::domain::models::{
     PurchaseRequest, SubscriptionItem,
 };
 use crate::domain::ports::{ChargeStatus, ItemCharge, StaticFleetAttachment};
+use crate::domain::size::ComputerSize;
 
 mod charging;
 mod comped;
 mod first_start;
-mod purchase_offers;
+mod purchase_offer;
 mod quarantine;
 pub(crate) mod rollout;
 mod runtime_update_downtime;
@@ -366,7 +367,6 @@ pub(crate) fn standard_purchase(purchase_key: &str) -> PurchaseRequest {
         purchase_key: key(purchase_key),
         team_id: TEAM,
         created_by: admin(),
-        size: ComputerSize::Standard,
         name: None,
         extra_items: vec![],
     }
@@ -389,13 +389,12 @@ pub(crate) fn computer(id: ComputerId, phase: Phase, billing: BillingState) -> C
         id,
         team_id: TEAM,
         name: ComputerName::try_new("Build box").unwrap(),
-        size: ComputerSize::Standard,
-        resources: crate::domain::size::ComputerResources {
-            vcpus: crate::domain::size::Vcpus::new(4),
-            memory_gib: crate::domain::size::MemoryGib::new(8),
-            disk_gib: crate::domain::size::DiskGib::new(100),
+        resources: crate::domain::spec::ComputerResources {
+            vcpus: crate::domain::spec::Vcpus::new(4),
+            memory_gib: crate::domain::spec::MemoryGib::new(8),
+            disk_gib: crate::domain::spec::DiskGib::new(100),
         },
-        catalog_entry: crate::domain::size::CatalogEntryId::try_new("standard@2026-11".to_owned())
+        catalog_entry: crate::domain::spec::CatalogEntryId::try_new("standard@2026-11".to_owned())
             .unwrap(),
         funding,
         host: HOST,
@@ -468,7 +467,6 @@ async fn purchase_bills_the_computer_and_the_seat_in_one_update_then_provisions(
             purchase_key: key("buy-dialog-1"),
             team_id: TEAM,
             created_by: admin(),
-            size: ComputerSize::Standard,
             name: Some("Ada".to_owned()),
             extra_items: vec![SubscriptionItem {
                 price_id: stripe::PriceId::from_str("price_agent_seat").unwrap(),
@@ -818,15 +816,12 @@ async fn a_used_purchase_key_from_another_team_is_a_conflict() {
 }
 
 #[tokio::test]
-async fn sold_out_size_is_not_billed() {
+async fn a_sold_out_computer_is_not_billed() {
     let service = service_with(FakeRepo::default(), FakeBilling::default());
 
     let result = service.purchase(standard_purchase("buy-dialog-1")).await;
 
-    assert!(matches!(
-        result,
-        Err(ComputerError::SoldOut(ComputerSize::Standard))
-    ));
+    assert!(matches!(result, Err(ComputerError::SoldOut)));
     assert!(service.billing.adds.lock().unwrap().is_empty());
 }
 

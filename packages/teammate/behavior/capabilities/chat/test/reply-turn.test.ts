@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { Woke } from '@macro-inc/muppet/core/agent';
-import { passthrough } from '../../../agent/claude.ts';
+import { passthrough } from '../../../agent/trace.ts';
 import { wakes } from '../../../agent/wakes.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
 import { replyTurn } from '../../../events/handlers/chat.ts';

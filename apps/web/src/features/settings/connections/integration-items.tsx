@@ -240,11 +240,26 @@ export function useGithubItem(
           />
         </Match>
         <Match when={capability()?.status === 'action-required'}>
-          <ConnectAction
-            label="Reconnect"
-            ariaLabel="Reconnect GitHub"
-            onClick={startConnect}
-            loading={busy()}
+          {/* Disconnect stays here: reconnecting as a different GitHub
+              account is refused until the dead link is removed. */}
+          <ConnectionRowActions
+            primary={
+              <ConnectAction
+                label="Reconnect"
+                ariaLabel="Reconnect GitHub"
+                onClick={startConnect}
+                loading={busy()}
+              />
+            }
+            items={[
+              {
+                label: 'Disconnect',
+                icon: 'disconnect',
+                danger: true,
+                disabled: remove.isPending,
+                onSelect: disconnect,
+              },
+            ]}
           />
         </Match>
       </Switch>

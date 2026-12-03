@@ -25,14 +25,13 @@ use uuid::Uuid;
 
 use crate::domain::ids::ComputerId;
 use crate::domain::models::{
-    ComputerStatus, Purchase, PurchaseBilling, PurchaseKey, PurchaseOffers, PurchaseRefusalCode,
-    PurchaseRequest, SizeOffer,
+    ComputerOffer, ComputerStatus, Purchase, PurchaseBilling, PurchaseKey, PurchaseOffer,
+    PurchaseRefusalCode, PurchaseRequest,
 };
 use crate::domain::ports::{
     Billing, BillingError, CompPolicy, ComputerRepo, FleetAttachmentSource, NoComps, UsageHistory,
 };
 use crate::domain::service::{Clock, ComputerError, ComputerService};
-use crate::domain::size::ComputerSize;
 use crate::domain::usage::ComputerUsage;
 
 /// Router state: the computer service plus what team access checks need.
@@ -100,16 +99,16 @@ where
                 .post(purchase::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
         )
         .route(
-            "/team/computers/offers",
-            get(offers::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
+            "/team/computers/offer",
+            get(offer::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
         )
         .route(
             "/team/computers/usage",
             get(usage::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
         )
         .route(
-            "/team/computers/purchase-offers",
-            get(purchase_offers::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
+            "/team/computers/purchase-offer",
+            get(purchase_offer::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
         )
         .route(
             "/team/computers/rollout",
@@ -222,15 +221,22 @@ pub async fn usage<
     Ok(Json(state.service.usage(team_id).await?))
 }
 
-/// Every size with its price and availability.
+/// The computer on sale, with its price and availability.
 #[utoipa::path(
     get,
-    path = "/team/computers/offers",
-    operation_id = "list_team_computer_offers",
-    responses((status = 200, body = Vec<SizeOffer>), (status = 503, body = ErrorResponse)),
+    path = "/team/computers/offer",
+    operation_id = "get_team_computer_offer",
+    responses(
+        (status = 200, body = ComputerOffer),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 422, body = ErrorResponse),
+        (status = 502, body = ErrorResponse),
+        (status = 503, body = ErrorResponse),
+    ),
 )]
 #[tracing::instrument(skip_all, err)]
-pub async fn offers<
+pub async fn offer<
     Repo: ComputerRepo,
     Bill: Billing,
     Time: Clock,
@@ -243,25 +249,25 @@ pub async fn offers<
     State(state): State<
         ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
     >,
-) -> Result<Json<Vec<SizeOffer>>, ComputersHttpError> {
+) -> Result<Json<ComputerOffer>, ComputersHttpError> {
     let receipt = &access.entity_access_receipt;
     Ok(Json(
         state
             .service
-            .offers(team_id(receipt)?, user_id(receipt)?)
+            .offer_for(team_id(receipt)?, user_id(receipt)?)
             .await?,
     ))
 }
 
-/// Every size with its price and availability, what buying it charges
+/// The computer with its price and availability, what buying it charges
 /// today, the renewal date and the card charged: what the buy dialog shows.
 /// For the team's owner and admins, who may buy: it names the team's card.
 #[utoipa::path(
     get,
-    path = "/team/computers/purchase-offers",
-    operation_id = "list_team_computer_purchase_offers",
+    path = "/team/computers/purchase-offer",
+    operation_id = "get_team_computer_purchase_offer",
     responses(
-        (status = 200, body = PurchaseOffers),
+        (status = 200, body = PurchaseOffer),
         (status = 401, body = ErrorResponse),
         (status = 403, body = ErrorResponse),
         (status = 422, body = ErrorResponse),
@@ -270,7 +276,7 @@ pub async fn offers<
     ),
 )]
 #[tracing::instrument(skip_all, err)]
-pub async fn purchase_offers<
+pub async fn purchase_offer<
     Repo: ComputerRepo,
     Bill: Billing,
     Time: Clock,
@@ -283,12 +289,12 @@ pub async fn purchase_offers<
     State(state): State<
         ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
     >,
-) -> Result<Json<PurchaseOffers>, ComputersHttpError> {
+) -> Result<Json<PurchaseOffer>, ComputersHttpError> {
     let receipt = &access.entity_access_receipt;
     Ok(Json(
         state
             .service
-            .purchase_offers(team_id(receipt)?, user_id(receipt)?)
+            .purchase_offer(team_id(receipt)?, user_id(receipt)?)
             .await?,
     ))
 }
@@ -338,8 +344,6 @@ pub struct PurchaseBody {
     /// when the purchase is retried, so a retry never charges twice.
     #[schema(value_type = String)]
     pub purchase_key: PurchaseKey,
-    /// Purchased catalog size.
-    pub size: ComputerSize,
     /// Display name.
     pub name: Option<String>,
 }
@@ -399,6 +403,7 @@ impl From<Purchase> for Purchased {
         (status = 200, body = Purchased),
         (status = 202, body = Purchased),
         (status = 402, body = ErrorResponse),
+        (status = 422, body = ErrorResponse, description = "The team's subscription can't bill a computer"),
         (status = 409, body = ErrorResponse),
         (status = 503, body = ErrorResponse),
     ),
@@ -427,7 +432,6 @@ pub async fn purchase<
             purchase_key: body.purchase_key,
             team_id: team_id(receipt)?,
             created_by: user_id(receipt)?,
-            size: body.size,
             name: body.name,
             extra_items: vec![],
         })
@@ -703,14 +707,13 @@ impl IntoResponse for ComputersHttpError {
             ComputerError::FleetUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             ComputerError::RolloutDisabled => StatusCode::FORBIDDEN,
             ComputerError::NotFound => StatusCode::NOT_FOUND,
-            ComputerError::SoldOut(_)
+            ComputerError::SoldOut
             | ComputerError::NotPurchased
             | ComputerError::PurchaseKeyConflict
             | ComputerError::NeedsAttention
             | ComputerError::Rejected(_) => StatusCode::CONFLICT,
             ComputerError::BadRequest(_)
             | ComputerError::ConfirmationMismatch
-            | ComputerError::SizeNotOffered
             | ComputerError::InvalidName(_)
             | ComputerError::CompedExtraItems => StatusCode::BAD_REQUEST,
             ComputerError::Billing(BillingError::NotAvailable) => StatusCode::SERVICE_UNAVAILABLE,
@@ -738,11 +741,7 @@ impl IntoResponse for ComputersHttpError {
             ComputerError::Billing(BillingError::PaymentFailed) => {
                 Some(PurchaseRefusalCode::PaymentDeclined)
             }
-            ComputerError::SoldOut(_) => Some(PurchaseRefusalCode::NoRoom),
-            _ => None,
-        };
-        let size = match &self.0 {
-            ComputerError::SoldOut(size) => Some(*size),
+            ComputerError::SoldOut => Some(PurchaseRefusalCode::NoRoom),
             _ => None,
         };
         (
@@ -750,7 +749,6 @@ impl IntoResponse for ComputersHttpError {
             Json(ComputersErrorBody {
                 message: message.into(),
                 code,
-                size,
             }),
         )
             .into_response()
@@ -764,9 +762,6 @@ struct ComputersErrorBody {
     message: std::borrow::Cow<'static, str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<PurchaseRefusalCode>,
-    /// The size there was no room for, with [`PurchaseRefusalCode::NoRoom`].
-    #[serde(skip_serializing_if = "Option::is_none")]
-    size: Option<ComputerSize>,
 }
 
 #[cfg(test)]

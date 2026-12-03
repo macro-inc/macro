@@ -211,6 +211,13 @@ export default {
   agentRevokeGrant: 'Remove access',
   agentStale: 'This request changed. Showing the latest.',
   agentActionFailed: 'That did not go through. Try again.',
+  credentialUse: 'Agent use',
+  credentialUseHosts: 'Agents may send this to: {{hosts}} ({{scheme}})',
+  credentialSchemeBearer: 'Bearer',
+  credentialUseClear: 'Clear',
+  credentialUseClearLabel: 'Clear agent hosts',
+  credentialUseClearHint:
+    'Stop agents sending this to these hosts. The next agent to use it pins new hosts.',
   import: 'Import…',
   importTitle: 'Import passwords',
   importIntro:
