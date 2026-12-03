@@ -3,7 +3,7 @@ import {
   useRegisterPriorityCollapseItem,
 } from '@app/components/priority-collapse/createPriorityCollapser';
 import { t } from '@app/lib/i18n';
-import { isDeactivatedAccount, tryMacroId } from '@core/user';
+import { getDisplayName, isDeactivatedAccount, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import { useComputersQuery } from '@queries/computers/computers';
@@ -13,7 +13,14 @@ import type { ComputerStatus } from '@service-auth/computers';
 import type { TeamAgent, TeamAgentActivity } from '@service-auth/team-agents';
 import { Button, cn, Spinner } from '@ui';
 import { EmptyStatePanel } from '@ui/components/EmptyStatePanel';
-import { createSignal, type JSX, Match, Show, Switch } from 'solid-js';
+import {
+  createSignal,
+  type JSX,
+  Match,
+  type ParentProps,
+  Show,
+  Switch,
+} from 'solid-js';
 import { match } from 'ts-pattern';
 import { SetupProgressList } from '../computers/components/setup-progress-header';
 import { useSetupElapsed } from '../computers/primitives/setup-elapsed';
@@ -59,6 +66,11 @@ export type NotRunning = Exclude<TeamAgentRunState, 'running'>;
 /** What a DM says about its agent: not running, or removed from the team. */
 export type DmAgentState = NotRunning | 'removed';
 
+/** Whether the agent account `userId` was removed from its team. */
+function isRemovedAgent(userId: string | undefined): userId is string {
+  return !!userId && isDeactivatedAccount(tryMacroId(userId));
+}
+
 /**
  * The state worth showing for the agent account `userId`, which `status`
  * reads, if any: removed when its account is deactivated.
@@ -67,18 +79,17 @@ function dmAgentState(
   userId: string | undefined,
   status: ReturnType<typeof useTeamAgentStatus>
 ): DmAgentState | undefined {
-  if (userId && isDeactivatedAccount(tryMacroId(userId))) return 'removed';
+  if (isRemovedAgent(userId)) return 'removed';
   const state = status.state();
   return state === undefined || state === 'running' ? undefined : state;
 }
 
-function bannerText(state: DmAgentState, name: string): string {
+function bannerText(state: NotRunning, name: string): string {
   return match(state)
     .with('setting_up', () => t('teamAgents.dmSettingUp', { name }))
     .with('setup_failed', () => t('teamAgents.dmSetupFailed', { name }))
     .with('offline', () => t('teamAgents.dmOffline', { name }))
     .with('not_running', () => t('teamAgents.dmNotRunning', { name }))
-    .with('removed', () => t('teamAgents.dmRemoved'))
     .exhaustive();
 }
 
@@ -93,9 +104,10 @@ function chipText(state: DmAgentState): string {
 }
 
 /**
- * Above the composer in a DM with an agent teammate that isn't running, or
- * was removed from the team: what to expect from a message sent now.
- * Messages still send; owners and admins can retry a failed setup from here.
+ * Above the composer in a DM with an agent teammate that isn't running: what
+ * to expect from a message sent now. Messages still send; owners and admins
+ * can retry a failed setup from here. A removed teammate's DM has no
+ * composer; `TeamAgentDmComposer` says so in its place.
  */
 export function TeamAgentDmBanner(props: {
   channelId: string;
@@ -119,8 +131,9 @@ export function TeamAgentStatusBanner(props: {
   const status = useTeamAgentStatus(() => props.userId);
   const isAdmin = useIsTeamAdmin();
   const retry = useRetryTeamAgentSetup();
-  const state = () => {
+  const state = (): NotRunning | undefined => {
     const current = dmAgentState(props.userId, status);
+    if (current === 'removed') return undefined;
     // An empty DM's setup panel says it instead.
     if (props.setupShown && setupPanelState(current)) return undefined;
     return current;
@@ -166,6 +179,44 @@ export function TeamAgentStatusBanner(props: {
             </Show>
           </div>
         </div>
+      )}
+    </Show>
+  );
+}
+
+/**
+ * The composer of a DM, given as children: in a 1:1 DM with an agent
+ * teammate that was removed from the team, a note in its place, since the
+ * conversation stays to read but nothing sent reaches the agent.
+ */
+export function TeamAgentDmComposer(props: ParentProps<{ channelId: string }>) {
+  const agentUserId = useDmAgentAccount(() => props.channelId);
+  return (
+    <RemovedTeamAgentGate userId={agentUserId()}>
+      {props.children}
+    </RemovedTeamAgentGate>
+  );
+}
+
+/** The composer, or the note for the agent account `userId` once removed. */
+export function RemovedTeamAgentGate(
+  props: ParentProps<{ userId: string | undefined }>
+) {
+  const removed = () =>
+    isRemovedAgent(props.userId) ? props.userId : undefined;
+
+  return (
+    <Show when={removed()} fallback={props.children}>
+      {(userId) => (
+        <p
+          role="status"
+          data-agent-dm-removed=""
+          class="macro-message-width w-full min-w-0 rounded-2xl border border-edge-muted bg-panel px-3 py-2.5 text-center text-sm text-ink-muted"
+        >
+          {t('teamAgents.dmRemoved', {
+            name: getDisplayName(tryMacroId(userId())),
+          })}
+        </p>
       )}
     </Show>
   );

@@ -43,6 +43,7 @@ import { SettingsPage } from '../../primitives';
 import { TeamMembers } from '../../TeamMembers';
 import { CrmMemberAccessSection } from '../../views/crm-member-access';
 import {
+  RemovedTeamAgentGate,
   TeamAgentSetupPanel,
   TeamAgentStatusBanner,
   TeamAgentStatusChip,
@@ -246,8 +247,15 @@ function DirectMessage(props: { userId: string; empty: boolean }) {
       </Show>
       <div class="px-4 pb-4">
         <TeamAgentStatusBanner userId={props.userId} setupShown={props.empty} />
-        <div class="macro-message-width mx-auto rounded-2xl border border-edge-muted px-3 py-2.5 text-sm text-ink-muted">
-          Message Ada
+        <div class="flex justify-center">
+          <RemovedTeamAgentGate userId={props.userId}>
+            <div
+              data-dm-composer=""
+              class="macro-message-width mx-auto rounded-2xl border border-edge-muted px-3 py-2.5 text-sm text-ink-muted"
+            >
+              Message Ada
+            </div>
+          </RemovedTeamAgentGate>
         </div>
       </div>
     </section>

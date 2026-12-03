@@ -904,6 +904,34 @@ test('a setup that fails shows in the DM, and Retry sets the same computer up ag
   expect(backend.created).toHaveLength(1);
 });
 
+test("removing an agent from its DM's failed setup leaves the DM to read, with no composer", async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 0, {
+    agents: [ada('failed')],
+  });
+  await page.goto('/');
+  await page.evaluate(
+    (userId) => window.teamAgentsFixture.openDm(userId, true),
+    ADA
+  );
+
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  const failed = dm.locator('[data-agent-dm-setup="setup_failed"]');
+  await failed.getByRole('button', { name: 'Remove agent' }).click();
+  // The same confirmation as Members' ⋯.
+  const confirm = page.getByRole('dialog').filter({ hasText: 'Remove Ada?' });
+  await confirm.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(confirm).toBeHidden();
+  expect(backend.removed).toEqual([ADA]);
+
+  await expect(dm.locator('[data-agent-dm-removed]')).toHaveText(
+    'Ada was removed from the team. You can still read this conversation.'
+  );
+  await expect(dm.locator('[data-dm-composer]')).toHaveCount(0);
+  await screenshot(page, testInfo, 'dm-removed-from-setup');
+});
+
 test('no room for a computer says so, and Add agent tries again', async ({
   page,
 }, testInfo) => {
@@ -1127,7 +1155,7 @@ test('a DM with an agent teammate that is not running says so', async ({
   await expect(dm.locator('[data-agent-dm-chip]')).toHaveCount(0);
 });
 
-test('a DM with a removed agent teammate says it was removed', async ({
+test('a DM with a removed agent teammate says it was removed, and has no composer', async ({
   page,
 }, testInfo) => {
   // Removed: its seat is gone and its account deactivated, so the names
@@ -1137,9 +1165,12 @@ test('a DM with a removed agent teammate says it was removed', async ({
   await page.evaluate((userId) => window.teamAgentsFixture.openDm(userId), ADA);
 
   const dm = page.getByRole('region', { name: 'Direct message' });
-  await expect(dm.locator('[data-agent-dm-status]')).toHaveText(
-    "This agent was removed from the team. It won't answer messages here."
+  // A note in the composer's place: the conversation stays to read.
+  await expect(dm.locator('[data-agent-dm-removed]')).toHaveText(
+    'Ada was removed from the team. You can still read this conversation.'
   );
+  await expect(dm.locator('[data-dm-composer]')).toHaveCount(0);
+  await expect(dm.locator('[data-agent-dm-status]')).toHaveCount(0);
   await expect(dm.locator('[data-agent-dm-chip]')).toHaveText('Removed');
   await screenshot(page, testInfo, 'dm-removed');
 });

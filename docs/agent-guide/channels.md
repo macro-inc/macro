@@ -165,7 +165,9 @@ the Agents view (see [ai-chat.md](ai-chat.md)), not in Chat's lists: with
 `enable-agent-teammates` on, **Direct messages** and the recent feed leave out
 a DM with one of the team's agent teammates, on desktop and phone, and a DM
 with a removed teammate (its account deactivated) is listed nowhere. Chat
-search still finds them.
+search still finds them. A removed teammate's DM is read only: a note
+("<name> was removed from the team. You can still read this conversation.")
+takes the composer's place.
 
 A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
 teammate's sidebar, toggled from the header's sidebar button (an island on

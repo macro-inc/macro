@@ -412,7 +412,8 @@ offer none, and the harness's Claude routes (`claude-sign-in`, `-complete`,
 `claude-sign-out`, `claude-mode`) refuse its computer with 400.
 
 A DM with an agent teammate that isn't running says so in its header (a
-short chip) and above the composer; messages still send. **Setting up** (also
+short chip) and above the composer; messages still send, except to a removed
+one. **Setting up** (also
 while the agent is **Starting**): "<name>
 is still being set up. It'll answer once it's ready."; a failed setup:
 "<name> isn't running: setup failed." with **Retry** for owners and admins.
