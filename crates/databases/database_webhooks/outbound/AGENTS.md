@@ -7,7 +7,7 @@ Part of `database_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the ou
 ## Boundaries
 
 - Depends on: `database_webhooks_core`.
-- Used by: the `database_webhooks` facade and composition roots.
+- Used by: composition roots.
 
 ## Scope
 

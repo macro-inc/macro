@@ -7,7 +7,7 @@ Part of `static_file` (see [the family's AGENTS.md](../AGENTS.md)): the inbound 
 ## Boundaries
 
 - Depends on: `static_file_core`.
-- Used by: the `static_file` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

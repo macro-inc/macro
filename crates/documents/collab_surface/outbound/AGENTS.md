@@ -7,7 +7,7 @@ Part of `collab_surface` (see [the family's AGENTS.md](../AGENTS.md)): the outbo
 ## Boundaries
 
 - Depends on: `collab_surface_core`.
-- Used by: the `collab_surface` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

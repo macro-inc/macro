@@ -13,7 +13,7 @@ instructions an agent follows when the skill is referenced in its input.
   default implementation.
 - `inbound/src/toolset.rs`: the three AI tools — `search_skills.rs`,
   `list_skills.rs`, `read_skill.rs`.
-- `inbound/src/axum_router.rs` (`axum` feature): the same use cases over HTTP
+- `inbound/src/axum_router.rs`: the same use cases over HTTP
   for the SDK — `GET /skills[?query=&matchType=]` and `GET /skills/{id}`,
   mounted on cognition by `agent_harness_service`. Code mode hides the three
   tools in favour of `macro.documents.skills()` and `SystemSkill.content()`.
@@ -46,7 +46,7 @@ instructions an agent follows when the skill is referenced in its input.
 
 ## Checks
 
-- `cargo test -p skills` (`SQLX_OFFLINE` unset).
+- `cargo test -p skills_core -p skills_inbound -p skills_outbound` (`SQLX_OFFLINE` unset).
 
 ## Related
 

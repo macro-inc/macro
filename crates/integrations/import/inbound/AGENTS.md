@@ -7,7 +7,7 @@ Part of `import` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapt
 ## Boundaries
 
 - Depends on: `import_core`.
-- Used by: the `import` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

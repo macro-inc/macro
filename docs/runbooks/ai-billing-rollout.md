@@ -27,9 +27,9 @@ Injection alone is **not** coverage: code bypassing those boundaries remains out
 this accounting view. `rig_engine` explicitly carries task-local context into its
 spawned turn; each session still binds its trusted owner/feature independently.
 
-Production composition roots use `ai_usage::outbound::composition::pg_recorder_with_enforcement`, which
+Production composition roots use `ai_usage_outbound::composition::pg_recorder_with_enforcement`, which
 constructs configured prospective analytics counting alongside the owning-domain
-observation service and adapter, or `ai_billing::outbound::composition::pg_settling_recorder`,
+observation service and adapter, or `ai_billing_outbound::composition::pg_settling_recorder`,
 which wraps the same counting in the settling recorder. The default-disabled
 `pg_recorder` remains for internal/evaluation callers. DCS, the agent harness,
 MCP, and scheduled action wrap their configured settling recorder with

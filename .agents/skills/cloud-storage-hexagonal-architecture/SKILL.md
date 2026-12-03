@@ -9,13 +9,17 @@ Use this skill whenever you add, change, or review domain code, adapters, or com
 
 This repository follows the ports-and-adapters / hexagonal style described in _Master Hexagonal Architecture in Rust_ and the `howtocodeit/hexarch` `3-simple-service` branch: domain models + ports + services are the center; inbound and outbound adapters are replaceable shells around that center.
 
-Reusable families live in `crates/<group>/<name>/`. The family root is a
-facade containing re-exports and feature gates. Its layer packages live in
-`core/`, `inbound/`, and `outbound/`, with package names `<name>_core`,
-`<name>_inbound`, and `<name>_outbound`. Record an absent adapter side with
-the applicable reason in `checks/crate_hex_split.py`. Run
-`python3 checks/run.py` to validate the layout, facade, and dependency
-boundaries. Deployable services compose the adapters under `services/<name>_service`.
+Reusable families live in `crates/<group>/<name>/` with `core/`, `inbound/`,
+and `outbound/` packages named `<name>_core`, `<name>_inbound`, and
+`<name>_outbound`. Depend directly on the layers you use. Keep guidance and
+shared assets at the family root. Put operational binaries in `cli/`
+(`<name>_cli`) and export schemas from their owning layer.
+
+Record an absent adapter side in `checks/checks/python/crate_hex_split.py`.
+Features switch optional behaviour within a layer. Run
+`python3 checks/run.py` to validate the layout, features, and dependency
+boundaries. Deployable services compose adapters under
+`services/<name>_service`.
 
 ## Non-negotiable dependency rule
 
@@ -45,7 +49,7 @@ Put the following here:
 
 ### Inbound adapters (`inbound/src/**`)
 
-Axum handlers, AI tools, Kafka/listener handlers, lambda handlers, and CLI entrypoints are adapters. Keep them thin:
+Axum handlers, AI tools, Kafka/listener handlers and Lambda handlers are adapters. Keep them thin:
 
 - Extract authentication/identity from transport (`MacroAuthorizationExtractor`, `OptionalMacroAuthorizationExtractor`, JWT, signed internal header, request context).
 - Parse path/query/body/header data and perform transport/syntax validation.
@@ -125,11 +129,11 @@ pub async fn edit_document_handler(
         .ok_or(DocumentError::Unauthorized)?;
 
     if access_level < AccessLevel::Edit {
-        return Err(DocumentError::Unauthorized);
+            return Err(DocumentError::Unauthorized);
     }
 
     if args.share_permission.is_some() && access_level != AccessLevel::Owner {
-        return Err(DocumentError::Unauthorized);
+            return Err(DocumentError::Unauthorized);
     }
 
     state.document_repo.update_document(args).await?;
@@ -169,11 +173,11 @@ async fn edit_document(
     if let EntityPermission::AccessLevel { access_level } = receipt.entity_permission() {
         if args.project_id.is_some() && *access_level != AccessLevel::Owner {
             return Err(DocumentError::Unauthorized);
-        }
+    }
 
         if args.share_permission.is_some() && *access_level != AccessLevel::Owner {
             return Err(DocumentError::Unauthorized);
-        }
+    }
     }
 
     let document_id = receipt.entity().entity_id.clone();

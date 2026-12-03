@@ -9,7 +9,7 @@ Part of `stripe_inbox` (see [the family's AGENTS.md](../AGENTS.md)): the domain:
 - Depends on: nothing in the family; `stripe_provider` for the Stripe
   types it is generic over (`P: StripeTypes`). Tests use the SDK binding
   `stripe_sdk_types::StripeSdk` as a dev-dependency.
-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
+- Used by: the other layers of the family and callers that need its models or ports.
 
 ## Checks
 

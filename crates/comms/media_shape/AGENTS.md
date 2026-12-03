@@ -21,7 +21,7 @@ chat sends.
 
 - Owns: parsing sizes and lengths out of file bytes. Pure: no I/O.
 - Not here: fetching the bytes → the caller's outbound adapter (for example
-  `messages::outbound::static_media_sizes`, which reads ranges of a static
+  `messages_outbound::static_media_sizes`, which reads ranges of a static
   file and walks top-level boxes with `mp4::box_header`).
 
 ## Boundaries

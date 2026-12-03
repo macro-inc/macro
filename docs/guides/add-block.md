@@ -351,7 +351,7 @@ PORT=3003 bun run dev                           # any free port in 3000-3009
 ```
 
 ```sh
-cargo test -p <x>_engine -p documents -p search_processing_service -p model_file_type
+cargo test -p <x>_engine -p documents_core -p documents_inbound -p documents_outbound -p documents_cli -p search_processing_service -p model_file_type
 just check
 ```
 

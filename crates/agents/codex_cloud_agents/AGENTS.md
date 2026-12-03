@@ -16,7 +16,7 @@ sessions.
 - `outbound/src/openai.rs` + `outbound/src/openai/tasks.rs`: the OpenAI cloud-
   task HTTP client and its streaming adapter.
 - `inbound/src/acp.rs`: ACP protocol adapter (citations, session updates).
-- `src/main.rs` / `src/bin/codex_acp.rs`: two composition roots — a direct-
+- `cli/src/main.rs` / `cli/src/bin/codex_acp.rs`: two composition roots — a direct-
   OAuth probe CLI and the stdio ACP binary for Zed.
 
 ## Scope
@@ -43,8 +43,8 @@ sessions.
 
 ## Checks
 
-- `cargo test -p codex_cloud_agents` (`SQLX_OFFLINE` unset).
-- With Postgres journal: `cargo test -p codex_cloud_agents --features postgres`.
+- `cargo test -p codex_cloud_agents_core -p codex_cloud_agents_inbound -p codex_cloud_agents_outbound -p codex_cloud_agents_cli` (`SQLX_OFFLINE` unset).
+- With Postgres journal: `cargo test -p codex_cloud_agents_outbound --features postgres`.
 
 ## Gotchas
 

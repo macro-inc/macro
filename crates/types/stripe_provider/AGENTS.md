@@ -25,6 +25,6 @@ runtime the core layer forbids.
 ## Gotchas
 
 - Never add a second implementation or a hand-written id type. Parsing,
-  serde and errors must stay the SDK's; facades pin `P` to `StripeSdk`.
+  serde and errors must stay the SDK's; composition roots pin `P` to `StripeSdk`.
 - Add a bound or status constant only when a core needs it; each is a
   contract every binding has to keep.

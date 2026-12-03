@@ -7,7 +7,7 @@ Part of `user_language` (see [the family's AGENTS.md](../AGENTS.md)): the inboun
 ## Boundaries
 
 - Depends on: `user_language_core`.
-- Used by: the `user_language` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

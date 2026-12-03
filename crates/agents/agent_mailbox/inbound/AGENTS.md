@@ -7,7 +7,7 @@ Part of `agent_mailbox` (see [the family's AGENTS.md](../AGENTS.md)): the inboun
 ## Boundaries
 
 - Depends on: `agent_mailbox_core`.
-- Used by: the `agent_mailbox` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

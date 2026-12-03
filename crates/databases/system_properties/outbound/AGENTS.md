@@ -8,7 +8,7 @@ Part of `system_properties` (see [the family's AGENTS.md](../AGENTS.md)): the ou
 
 - Owns PostgreSQL query and error mapping for system properties.
 - Time logged is written under the caller's task lock, in the caller's transaction.
-- Used by: the `system_properties` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

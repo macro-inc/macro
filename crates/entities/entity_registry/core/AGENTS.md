@@ -7,7 +7,7 @@ Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the doma
 ## Boundaries
 
 - Depends on: nothing in the family.
-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
+- Used by: the other layers of the family and callers that need its models or ports.
 
 ## Scope
 
@@ -16,7 +16,7 @@ Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the doma
   core never activates credential adapters or extractors.
 - Root convenience exports keep the original nominal shared types.
 - Compatibility feature aliases `axum` and `postgres` activate no adapters
-  or SQLx traits here; the facade and adapters retain those activations.
+  or SQLx traits here.
 
 ## Checks
 

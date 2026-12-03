@@ -35,7 +35,7 @@ They share no HTTP: only MacroDB rows and `NOTIFY` (`external_chat`'s
   owner's chat with them, else their phone number). Each stored sender
   records a `whatsapp.ingest.person` span (chat kind, LID or not, paired,
   `message_named`, `person_created`, `person_named`; no names or addresses).
-- Structured content (`external_chat::domain::rich::RichContent`: poll, poll
+- Structured content (`external_chat_core::rich::RichContent`: poll, poll
   vote, location, contact cards, event, system line) is stored in
   `external_chat_message.rich`; `kind = 'system'` rows never notify or count
   as unread. `GroupRepository::people` names the WhatsApp ids in mentions and
@@ -129,10 +129,10 @@ They share no HTTP: only MacroDB rows and `NOTIFY` (`external_chat`'s
 
 ## Checks
 
-- `cargo test -p whatsapp_linked --all-features` (`SQLX_OFFLINE` unset); its
-  Postgres tests in `tests/http.rs` cover credential rules for WhatsApp and
+- `cargo test -p whatsapp_linked_core -p whatsapp_linked_inbound -p whatsapp_linked_outbound --all-features` (`SQLX_OFFLINE` unset); its
+  Postgres tests in `inbound/tests/http.rs` cover credential rules for WhatsApp and
   external chat routes end to end.
-- Check `--no-default-features --features ports` and `inbound` independently; domain dependencies must be enabled by `ports`, not only by the Postgres adapter.
+- Check `whatsapp_linked_core` and `whatsapp_linked_inbound` independently.
 
 ## Gotchas
 

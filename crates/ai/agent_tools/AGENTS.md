@@ -141,7 +141,7 @@ projects via `InitiativeServiceImpl::create_imported`, with Macro AI attribution
 project, parent and label writes pass through the owning property services.
 `src/crm_import.rs` (`CrmRecordWriter`) is the CRM imports' (HubSpot,
 Attio) `CrmImportWriter`: CRM records and pipeline entries through
-`crm::domain::record_import` as Macro AI for the user, with the team roster
+`crm_core::record_import` as Macro AI for the user, with the team roster
 for owner matching. It maps the import's `CrmCreateRequest` (team and id) to
 CRM's `ImportRequest`, CRM's `Imported`/`Requested` to the port's
 `CrmCreated`/`CrmRequested`, the team-bound natural-key lookups to

@@ -9,7 +9,7 @@ Part of `call` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapte
 - Depends on: `call_core`; SQLx errors map locally to the original domain
   Internal variant. Typed team-share outcomes remain unchanged. Enrollment
   integration coverage uses a default-off core test wrapper and unchanged fixtures.
-- Used by: the `call` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

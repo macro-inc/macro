@@ -7,7 +7,7 @@ Part of `favorites` (see [the family's AGENTS.md](../AGENTS.md)): the outbound a
 ## Boundaries
 
 - Depends on: `favorites_core`.
-- Used by: the `favorites` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

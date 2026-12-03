@@ -118,7 +118,7 @@ before acting"); paired machines keep it off until their owner turns it on.
 
 ## Checks
 
-- `cargo test -p harnesses` (`SQLX_OFFLINE` unset).
+- `cargo test -p harnesses_core -p harnesses_inbound -p harnesses_outbound` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

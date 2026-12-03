@@ -62,8 +62,8 @@ routes: `/internal/repos/{id}/migrations` and
 
 ## Checks
 
-- `TMPDIR=/home/wolf/tmp cargo test -p agent_git` (`SQLX_OFFLINE` unset; needs
-  `git` on `PATH`). `tests/smart_http.rs` runs real `git clone`/`push`.
+- `TMPDIR=/home/wolf/tmp cargo test -p agent_git_core -p agent_git_inbound -p agent_git_outbound -p agent_git_cli` (`SQLX_OFFLINE` unset; needs
+  `git` on `PATH`). `cli/tests/smart_http.rs` runs real `git clone`/`push`.
 - `nix build .#checks.x86_64-linux.pruned-deploy-src-starter-agent` verifies
   that full and pruned service sources preserve every template file.
 

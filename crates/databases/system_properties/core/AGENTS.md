@@ -7,7 +7,7 @@ Part of `system_properties` (see [the family's AGENTS.md](../AGENTS.md)): the do
 ## Boundaries
 
 - Owns models, validation, and service ports for system-managed properties.
-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
+- Used by: the other layers of the family and callers that need its models or ports.
 
 ## Checks
 

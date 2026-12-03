@@ -63,7 +63,7 @@ Choose the surface per client in `initialize`, `list_tools` and `call_tool`
 
 - Off: unchanged.
 - On: `tools/list` is `ExecuteCode`, `DescribeCodeTools` and `ReadCodeDocs` only
-  (`agent_code_mode::inbound::toolset::user_toolset`). Individual Macro tools
+  (`agent_code_mode_inbound::toolset::user_toolset`). Individual Macro tools
   are not advertised. `initialize` (which, unlike `get_info`, sees the
   request) replaces the standard tool-catalog instructions with code-mode
   instructions.

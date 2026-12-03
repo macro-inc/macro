@@ -37,7 +37,7 @@ remembers a dismissal by that id.
 
 ## Checks
 
-- `cargo test -p system_status --all-features` (`SQLX_OFFLINE` unset).
+- `cargo test -p system_status_core -p system_status_inbound -p system_status_outbound --all-features` (`SQLX_OFFLINE` unset).
 - `nix develop --command just prepare_db` from the repo root after query changes.
 
 ## Gotchas

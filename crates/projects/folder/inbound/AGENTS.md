@@ -7,7 +7,7 @@ Part of `folder` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapt
 ## Boundaries
 
 - Depends on: `folder_core`.
-- Used by: the `folder` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

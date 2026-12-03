@@ -365,7 +365,7 @@ Use the appropriate DSS/cloud-storage target too if its generated OpenAPI expose
 Run focused validation before workspace-wide checks:
 
 ```bash
-cargo test -p properties
+cargo test -p properties_core -p properties_inbound -p properties_outbound
 cargo test -p graphql_properties
 cargo test -p complete_graph
 cargo test -p document_storage_service

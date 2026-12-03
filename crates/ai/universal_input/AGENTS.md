@@ -92,16 +92,16 @@ See `eval/README.md` for read-only local quality and latency evaluation.
 
 ## Checks
 
-- `cargo test -p universal_input` from the repository root with `SQLX_OFFLINE`
+- `cargo test -p universal_input_core -p universal_input_inbound -p universal_input_outbound` from the repository root with `SQLX_OFFLINE`
   unset.
 - `just check`.
 - With model credentials configured, run the opt-in prompt regressions with
-  `cargo test -p universal_input search_query_excludes_consumed_filters -- --ignored`
-  `cargo test -p universal_input document_search_reads_its_author -- --ignored`,
-  `cargo test -p universal_input message_search_reads_who_posted_said_or_messaged -- --ignored`
-  and `cargo test -p universal_input search_type_reads_documents_written_by_a_person -- --ignored`
+  `cargo test -p universal_input_core -p universal_input_inbound -p universal_input_outbound search_query_excludes_consumed_filters -- --ignored`
+  `cargo test -p universal_input_core -p universal_input_inbound -p universal_input_outbound document_search_reads_its_author -- --ignored`,
+  `cargo test -p universal_input_core -p universal_input_inbound -p universal_input_outbound message_search_reads_who_posted_said_or_messaged -- --ignored`
+  and `cargo test -p universal_input_core -p universal_input_inbound -p universal_input_outbound search_type_reads_documents_written_by_a_person -- --ignored`
   (the last three check the composed extractor and each adapter on its own).
 - `python3 -m unittest discover -s crates/ai/universal_input/eval -p 'test_*.py'`
   checks the baseline comparison logic without calling providers.
 - With model credentials configured, measure the thread due date's quality with
-  `cargo run -p universal_input --example thread_due_date_eval`.
+  `cargo run -p universal_input_inbound --example thread_due_date_eval`.

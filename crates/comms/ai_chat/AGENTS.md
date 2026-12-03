@@ -13,7 +13,7 @@ adapters, and lifecycle events. See `README.md` for the Kafka event schema.
   `macro.chats` (schema in `README.md`).
 - `inbound/src/attachment.rs`: the `AttachmentService` impl for chat messages.
 - `inbound/src/toolset.rs`: AI tools over chats (feature `ai_tools`).
-- `outbound/src/postgres.rs`: storage (feature `outbound`).
+- `outbound/src/postgres.rs`: storage.
 - `PLAN.md`: in-progress plan for user-level resolved attachments — check its
   "What's Broken" section before assuming it's finished.
 
@@ -38,7 +38,7 @@ adapters, and lifecycle events. See `README.md` for the Kafka event schema.
 
 ## Checks
 
-- `cargo test -p ai_chat` (`SQLX_OFFLINE` unset).
+- `cargo test -p ai_chat_core -p ai_chat_inbound -p ai_chat_outbound` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

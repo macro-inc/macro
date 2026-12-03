@@ -7,7 +7,7 @@ Part of `access_requests` (see [the family's AGENTS.md](../AGENTS.md)): the inbo
 ## Boundaries
 
 - Depends on: `access_requests_core`.
-- Used by: the `access_requests` facade and composition roots.
+- Used by: composition roots.
 
 ## Scope
 

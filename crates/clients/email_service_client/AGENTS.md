@@ -24,7 +24,7 @@ preview endpoint.
 
 ## Boundaries
 
-- Depends on: `email` (features `axum`, `inbound`), `macro_tower_layers`,
+- Depends on: `email_inbound`, `macro_tower_layers`,
   `model`, `email_types`.
 - Used by: `crates/ai/memory`, `crates/ai/agent_tools`, `services/agent_harness_service`,
   `services/agent_harness_service`.

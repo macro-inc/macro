@@ -3,7 +3,7 @@
 ## What it is
 
 Part of Notifications: the inbound adapters for `notification_core`. The HTTP
-routes (feature `axum`), the AI notification tool (`ai_tool`), the ingress and
+routes, the AI notification tool (`ai_tool`), the ingress and
 push-event queue workers, and the PostgreSQL LISTEN adapter that forwards
 delete events.
 

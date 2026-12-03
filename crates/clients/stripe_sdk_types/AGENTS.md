@@ -3,7 +3,7 @@
 ## What it is
 
 Billing: binds `stripe_provider::StripeTypes` to the `async-stripe` SDK's own
-ids and subscription status (`StripeSdk`). Facades pin their generic cores to
+ids and subscription status (`StripeSdk`). Adapter composition pins its generic cores to
 it, so callers keep exactly the SDK types.
 
 ## Start here
@@ -16,7 +16,7 @@ it, so callers keep exactly the SDK types.
 ## Boundaries
 
 - Depends on: `async-stripe` (workspace features), `stripe_provider`.
-- Used by: billing facades and adapters, and core tests as a dev-dependency.
+- Used by: billing adapters, and core tests as a dev-dependency.
 
 ## Checks
 

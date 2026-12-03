@@ -12,7 +12,7 @@ Part of `crm` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapter
 - `test_receipts` is test-only: it binds existing typed internal capabilities
   through checked core factories using a fake entity-access port.
 - DEV-only inbound features follow the original axum/AI-tool test vectors.
-- Used by: the `crm` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

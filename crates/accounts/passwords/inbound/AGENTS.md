@@ -7,7 +7,7 @@ Part of `passwords` (see [the family's AGENTS.md](../AGENTS.md)): the inbound ad
 ## Boundaries
 
 - Depends on: `passwords_core`.
-- Used by: the `passwords` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

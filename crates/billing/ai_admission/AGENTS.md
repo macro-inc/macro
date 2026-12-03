@@ -20,7 +20,7 @@ as `jev_classifier`, need not compile billing, teams and Stripe.
 - Depends on: `ai_usage_core` (for `AiFeature`), `macro_user_id`.
 - Used by: `ai_billing` (re-exports everything at its old paths), `jev_classifier`.
 - Pure cores use `default-features = false`; they must not enable or forward
-  `http`. Legacy facades and HTTP adapters explicitly enable `http` because
+  `http`. HTTP adapters explicitly enable `http` because
   the workspace dependency disables inherited defaults. The error type and
   HTTP implementation stay in this crate.
 

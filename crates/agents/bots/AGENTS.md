@@ -17,7 +17,7 @@ for bot mutations that channel bots, agent triggers, and memory build on.
   `inbound/src/toolset.rs`: HTTP, channel-webhook, and AI-tool adapters.
   `PATCH /agents/{id}` and the `ConfigureAgent` tool share `patch_agent`;
   `PUT` replaces the whole agent, ownership included.
-- `outbound/src/pg_bots_repo.rs`: Postgres repository (feature `outbound`).
+- `outbound/src/pg_bots_repo.rs`: Postgres repository.
 - `core/src/profile_fanout.rs`, `inbound/src/profile_consumer.rs`,
   `outbound/src/connection_gateway_profiles.rs` (feature `realtime`, run by
   DSS): push each changed bot's current profile to its owner, team and channel
@@ -49,8 +49,8 @@ for bot mutations that channel bots, agent triggers, and memory build on.
 
 ## Checks
 
-- `cargo test -p bots --features realtime` (`SQLX_OFFLINE` unset).
-  `tests/axum_router.rs` covers the management routes over HTTP, including
+- `cargo test -p bots_core -p bots_inbound -p bots_outbound --features realtime` (`SQLX_OFFLINE` unset).
+  `inbound/tests/axum_router.rs` covers the management routes over HTTP, including
   cases wired to Postgres and entity access.
 
 ## Gotchas

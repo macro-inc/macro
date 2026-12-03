@@ -15,7 +15,7 @@ composed onto CRM Soup entities.
   (`GraphqlCrmPipelineRowReference`), composed onto initiatives as
   `referencingPipelineRows`.
 - `src/context.rs`: `CrmGraphqlContext` and the object-safe `CrmPipelineApi`
-  forwarding trait over `crm::domain::pipelines::PipelineService`.
+  forwarding trait over `crm_core::pipelines::PipelineService`.
 - `src/mutations.rs`: `createCrmCompany` and `createCrmContact` call the
   same authorized CRM domain methods as the REST routes. Both take a stable
   client request ID for replay and return primary-backed Soup effects.
@@ -47,7 +47,7 @@ composed onto CRM Soup entities.
 
 ## Recipes
 
-- Add a pipeline field: `crm::domain::pipelines` (domain) → `src/objects.rs`
+- Add a pipeline field: `crm_core::pipelines` (domain) → `src/objects.rs`
   → `src/loaders.rs` if it needs batched loading → `src/context.rs`.
 
 ## Checks

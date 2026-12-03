@@ -29,5 +29,5 @@ else the team's, else the browser's when offered, else English.
 
 ## Checks
 
-- `cargo test -p user_language --all-features` (`SQLX_OFFLINE` unset; requires
+- `cargo test -p user_language_core -p user_language_inbound -p user_language_outbound --all-features` (`SQLX_OFFLINE` unset; requires
   local MacroDB).

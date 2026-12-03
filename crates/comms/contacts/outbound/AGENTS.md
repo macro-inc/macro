@@ -29,8 +29,7 @@ announces graph changes.
 ## Boundaries
 
 - Depends on: `contacts_core`.
-- Used by: the composition roots and `agent_tools`, through the `contacts`
-  facade.
+- Used by: composition roots and `agent_tools`.
 
 ## Recipes
 

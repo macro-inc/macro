@@ -7,7 +7,7 @@ Part of `ai_chat` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adap
 ## Boundaries
 
 - Depends on: `ai_chat_core`.
-- Used by: the `ai_chat` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

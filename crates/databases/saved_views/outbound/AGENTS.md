@@ -7,7 +7,7 @@ Part of `saved_views` (see [the family's AGENTS.md](../AGENTS.md)): the outbound
 ## Boundaries
 
 - Depends on: `saved_views_core`.
-- Used by: the `saved_views` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

@@ -9,7 +9,7 @@ Part of `call` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapter
 - Depends on: `call_core`; the local HTTP error wrapper preserves the domain
   error mapping without giving core an HTTP dependency. Soup is an unconditional
   module; HTTP and tool adapters retain their own feature gates.
-- Used by: the `call` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

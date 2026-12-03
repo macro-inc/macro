@@ -7,7 +7,7 @@ Part of `universal_input` (see [the family's AGENTS.md](../AGENTS.md)): the outb
 ## Boundaries
 
 - Depends on: `universal_input_core`.
-- Used by: the `universal_input` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

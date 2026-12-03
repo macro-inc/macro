@@ -7,7 +7,7 @@ Part of `referral` (see [the family's AGENTS.md](../AGENTS.md)): the outbound ad
 ## Boundaries
 
 - Depends on: `referral_core`.
-- Used by: the `referral` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

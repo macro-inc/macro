@@ -7,7 +7,7 @@ Part of `folder` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adap
 ## Boundaries
 
 - Depends on: `folder_core`.
-- Used by: the `folder` facade and composition roots.
+- Used by: composition roots.
 
 - `src/pg_project_repo/sql_types.rs` owns private database codecs; public
   access levels and link sharing remain the domain declarations.
@@ -17,6 +17,6 @@ Part of `folder` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adap
 ## Checks
 
 - `cargo check -p folder_outbound --all-features --tests`
-- `cargo test -p folder_outbound --features service`: PostgreSQL integration
+- `cargo test -p folder_outbound`: PostgreSQL integration
   coverage, including duplication through the public core service and ports.
   Fixtures live in `fixtures/`; SQLX_OFFLINE must be unset and MacroDB available.

@@ -38,10 +38,10 @@ files, notification effects and the `/external-chats` routes, over the
 
 ## Checks
 
-- `cargo test -p external_chat --all-features`; the end-to-end Postgres tests
+- `cargo test -p external_chat_core -p external_chat_inbound -p external_chat_outbound --all-features`; the end-to-end Postgres tests
   of these reads need the WhatsApp ingest and live in `whatsapp_linked`
-  (`cargo test -p whatsapp_linked --all-features`, `SQLX_OFFLINE` unset).
-- Check `--no-default-features --features ports` and `inbound` independently.
+  (`cargo test -p whatsapp_linked_core -p whatsapp_linked_inbound -p whatsapp_linked_outbound --all-features`, `SQLX_OFFLINE` unset).
+- Check `external_chat_core` and `external_chat_inbound` independently.
 
 ## Gotchas
 

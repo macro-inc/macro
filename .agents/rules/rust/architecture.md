@@ -27,10 +27,16 @@ Boundaries between crates and layers in the Rust backend.
   off the email/document service itself, the way the documents crate does.
 - **CS-51** Domain modules reference no infrastructure or transport: no AWS
   SDKs, redis, reqwest, opensearch, kafka, axum, or http types under
-  `src/domain/**` — wrap clients in outbound adapters behind ports; response
-  mapping lives in inbound. Enforced by ast-grep `rust-no-infra-in-domain`
-  warning, `rust-no-transport-in-domain` error.
-- **CS-52** Dependencies point inward: `src/domain/**` never imports
+  `core/src/**` or `src/domain/**`. Wrap clients in outbound adapters behind
+  ports and map responses in inbound. The Cargo check enforces core
+  dependencies. Ast-grep checks reference use in `src/domain/**` with
+  `rust-no-infra-in-domain` and `rust-no-transport-in-domain`.
+- **CS-52** Split families depend directly on their layer packages. Core
+  depends on neither adapter layer, adapters do not depend on the opposite
+  layer, and an inbound test may use its own family's outbound crate as a
+  dev-dependency. Use `cli/` for family binaries that wire concrete adapters.
+  `checks/checks/python/crate_hex_split.py` checks the Cargo boundaries.
+  In service-local modules, `src/domain/**` never imports
   `crate::inbound`/`crate::outbound`, and `src/outbound/**` never imports
   `crate::inbound` — define a port in domain and implement it in the adapter.
   Enforced by ast-grep `rust-domain-no-adapter-imports` warning,

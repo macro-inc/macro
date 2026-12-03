@@ -88,9 +88,9 @@ soft delete/restore/purge, and bulk upload into a project tree.
 
 ## Checks
 
-- `cargo test -p folder` (`SQLX_OFFLINE` unset; requires local MacroDB).
+- `cargo test -p folder_core -p folder_inbound -p folder_outbound` (`SQLX_OFFLINE` unset; requires local MacroDB).
 - `cargo test -p folder_core`: domain behavior without database adapters.
-- `cargo test -p folder_outbound --features service`: repository and folder
+- `cargo test -p folder_outbound`: repository and folder
   duplication integration tests (`SQLX_OFFLINE` unset; requires local MacroDB).
 
 ## Related

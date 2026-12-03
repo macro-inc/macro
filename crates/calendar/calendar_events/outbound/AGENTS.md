@@ -7,7 +7,7 @@ Part of `calendar_events` (see [the family's AGENTS.md](../AGENTS.md)): the outb
 ## Boundaries
 
 - Depends on: `calendar_events_core`.
-- Used by: the `calendar_events` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

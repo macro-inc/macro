@@ -6,8 +6,8 @@ or `contacts_outbound` directly
 ## What it is
 
 The `contacts` family's entry point: it re-exports its layers
-(`contacts::domain` = `contacts_core`, `contacts::inbound` =
-`contacts_inbound`, `contacts::outbound` = `contacts_outbound`). A crate that
+(`contacts_core` = `contacts_core`, `contacts_inbound` =
+`contacts_inbound`, `contacts_outbound` = `contacts_outbound`). A crate that
 depends on it rebuilds whenever any layer changes, so code that needs only one
 layer names that layer crate.
 
@@ -19,4 +19,4 @@ layer names that layer crate.
 
 ## Checks
 
-- `cargo check -p contacts --all-features`
+- `cargo check -p contacts_core -p contacts_inbound -p contacts_outbound --all-features`

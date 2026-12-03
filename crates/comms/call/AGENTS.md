@@ -53,18 +53,17 @@ in-call chat.
 
 - Core consumes the same canonical `activity_core`, `connection_core`,
   `entity_access_core`, `messages_core`, `notification_core`, and
-  `macro_event_broker_core` contracts, with defaults disabled. The facade retains
-  the original feature activation outside core; no constructor or type shim is added.
-- Soup conversion (`core/src/soup.rs`) is pure mapping, so it lives in the core; the facade keeps the unconditional `call::soup` alias.
+  `macro_event_broker_core` contracts.
+- Soup conversion is a pure mapping in `call_core::soup`.
 - HTTP routes return a local `CallHttpError` wrapping the unchanged domain error;
   status, JSON, redaction, refusal helpers, and policy remain unchanged.
 - `test-utils` is a default-off core feature for generated mocks and an adapter-test
   wrapper around the private generic speaker-enrollment helper. Only adapter
-  dev-dependencies enable it; normal facade features do not forward it.
+  dev-dependencies enable it.
 - The Postgres repository keeps AccessLevel SQLx codecs private; decoded values
   return to the canonical public enum before domain policy or public results.
 
-- Depends on: `channels` (feature `outbound`), `agent`/`ai_usage` (call summarization),
+- Depends on: `channels_outbound`, `agent`/`ai_usage` (call summarization),
   `entity_access_db_utils`, `livekit-api`/`livekit-protocol`.
 - Used by: `memory`, `agent_tools`, `soup_types`, `agent_trigger`, `crm`, `soup`,
   `calendar_events` (meeting links).
@@ -82,7 +81,7 @@ in-call chat.
 
 - Test `call_core`, `call_inbound`, and `call_outbound` individually; outbound
   SQLx tests require a separately selected owned database operation.
-- `cargo test -p call` (`SQLX_OFFLINE` unset).
+- `cargo test -p call_core -p call_inbound -p call_outbound` (`SQLX_OFFLINE` unset).
 - `just -f crates/comms/call/justfile check` for an all-features compile check.
 
 ## Gotchas

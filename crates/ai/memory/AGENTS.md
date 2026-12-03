@@ -58,9 +58,9 @@ only pieces an earlier attempt staged; missed days are not caught up on return.
 
 ## Checks
 
-- `cargo test -p memory` with SQLX_OFFLINE unset and a migrated local database.
+- `cargo test -p memory_core -p memory_inbound -p memory_outbound` with SQLX_OFFLINE unset and a migrated local database.
 - Judge questions or thresholds: run the live evaluation with `TYPESAFE_API_KEY`
-  set, `cargo test -p memory --lib jev_judge::eval -- --ignored --nocapture`.
+  set, `cargo test -p memory_outbound --lib jev_judge::eval -- --ignored --nocapture`.
 - After SQL changes: `nix develop --command just prepare_db` at repository root.
 - Tool changes: regenerate schemas with `bun gen-tools` in `apps/web`.
 

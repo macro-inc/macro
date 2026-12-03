@@ -14,8 +14,7 @@ the durable notification/realtime dispatcher.
 
 ## Boundaries
 
-- The facade preserves `domain`, `inbound`, and `outbound` without feature
-  gates. Core uses the actual `entity_access_core` ports; persistence and
+- Core uses the actual `entity_access_core` ports; persistence and
   SQLx error conversion live in outbound, and HTTP errors map in inbound.
 
 - Authorization and workflow policy stay in the domain service. The database
@@ -35,7 +34,7 @@ the durable notification/realtime dispatcher.
 - `cargo test -p access_requests_core` for workflow policy.
 - `cargo test -p access_requests_inbound` for transport code.
 - `cargo test -p access_requests_outbound` for the store adapter.
-- `cargo test -p access_requests` runs the facade workflow integration tests
+- `cargo test -p access_requests_inbound --test workflow` runs the workflow integration tests
   with `SQLX_OFFLINE` unset against a verified, dedicated MacroDB instance.
 - Regenerate root SQLx metadata after changing queries; see the database guide.
 

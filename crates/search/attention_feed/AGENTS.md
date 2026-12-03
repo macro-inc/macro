@@ -38,7 +38,7 @@ whose `DoneReceipt` is the undo token. Subscriptions run `FeedTriggers` through
 ## Boundaries
 
 - Depends on: `notification`, `entity_access` (ports; `inbound` feature);
-  `soup`, `email`, `activity`, `soup_realtime_core` (feature `outbound`).
+  `soup`, `email`, `activity`, `soup_realtime_core`.
 - Used by: `work_feed`, `notification_inbox` and their GraphQL adapters,
   `document_storage_service` (composition), `complete_graph` (tests).
 
@@ -50,7 +50,7 @@ whose `DoneReceipt` is the undo token. Subscriptions run `FeedTriggers` through
 
 ## Checks
 
-- `cargo test -p attention_feed --all-features`
+- `cargo test -p attention_feed_core -p attention_feed_inbound -p attention_feed_outbound --all-features`
 - Feeds' tests use `test_support` (feature `test-utils`) for fixtures and fakes.
 
 ## Gotchas

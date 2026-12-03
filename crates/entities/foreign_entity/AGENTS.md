@@ -24,10 +24,8 @@ third-party system, following the hexagonal architecture pattern.
 
 ## Boundaries
 
-- The facade preserves model-only, `ports`, `service`, `outbound`, `inbound`,
-  and default activation. Core imports the owning entity-access core directly;
-  filter AST types stay pure there. Native filter traits remain on the facade
-  `ports` edge and in outbound, and HTTP error mapping stays in inbound.
+- Core imports the entity-access contracts directly and keeps filter AST types pure.
+  Native filter traits live in outbound and HTTP error mapping lives in inbound.
 
 - Core depends on: `entity_access_core` (ports), `item_filters` (AST only),
   and `pagination_types`.
@@ -47,7 +45,6 @@ third-party system, following the hexagonal architecture pattern.
 - `cargo test -p foreign_entity_inbound --all-features` for HTTP contracts.
 - `cargo test -p foreign_entity_outbound --all-features` with `SQLX_OFFLINE`
   unset against a verified, dedicated MacroDB instance.
-- `cargo test -p foreign_entity --all-features` for the facade.
 
 ## Related
 

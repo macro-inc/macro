@@ -19,5 +19,5 @@ Document PostgreSQL, storage, editing-worker, sync and lexical adapters.
 
 - `cargo test -p documents_outbound --all-features` with `SQLX_OFFLINE`
   unset and separately owned migrated MacroDB and Redis resources.
-- Fixtures remain in the facade directory; keep relative fixture and
+- Fixtures remain in the family root; keep relative fixture and
   embedded snapshot paths valid when moving source.

@@ -7,7 +7,7 @@ Part of `scheduled_action` (see [the family's AGENTS.md](../AGENTS.md)): the dom
 ## Boundaries
 
 - Depends on: nothing in the family.
-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
+- Used by: the other layers of the family and callers that need its models or ports.
 
 ## Checks
 

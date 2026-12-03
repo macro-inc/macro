@@ -7,7 +7,7 @@ Part of `project_templates` (see [the family's AGENTS.md](../AGENTS.md)): the ou
 ## Boundaries
 
 - Depends on: `project_templates_core`.
-- Used by: the `project_templates` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

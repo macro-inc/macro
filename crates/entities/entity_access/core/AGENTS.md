@@ -14,7 +14,7 @@ Part of `entity_access` (see [the family's AGENTS.md](../AGENTS.md)): the domain
   bypass only for these paths; ordinary resolved permissions use `try_new`.
 - Use checked construction as the sole requirement evaluation for each resolved
   grant; keep the public-form View precheck before its lookup.
-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
+- Used by: the other layers of the family and callers that need its models or ports.
 
 ## Checks
 

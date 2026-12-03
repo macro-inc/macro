@@ -321,7 +321,7 @@ the report's trace.
 
 ## Checks
 
-- `cargo test -p team_agents --all-features`
+- `cargo test -p team_agents_core -p team_agents_inbound -p team_agents_outbound --all-features`
 
 ## Gotchas
 

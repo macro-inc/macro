@@ -51,13 +51,13 @@ service.
 
 ## Checks
 
-- `cargo test -p forms_core --features ports` for policy and collaboration.
-- `cargo test -p forms_core --features outbound` for the repository-backed
+- `cargo test -p forms_core` for policy and collaboration.
+- `cargo test -p forms_core` for the repository-backed
   collaboration namespace regression against the canonical adapter source.
 - `cargo test -p forms_inbound --all-features` for routes and tools.
 - `cargo test -p forms_outbound --all-features` (`SQLX_OFFLINE` unset) for
   PostgreSQL and gateway adapters, using separately allocated test resources.
-- `cargo test -p forms --all-features` for facade compatibility.
+- `cargo test -p forms_core -p forms_inbound -p forms_outbound --all-features` for family-wide coverage.
 
 ## Gotchas
 

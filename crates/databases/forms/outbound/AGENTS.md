@@ -10,7 +10,7 @@ Part of `forms` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapt
 - `src/form_ids.rs` owns the repository-backed collaboration namespace adapter;
   `collaborative_layout::RepositoryFormIds` reexports that same type; its
   Postgres test is `pg_forms_repo/test/form_ids.rs`.
-- Used by: the `forms` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

@@ -12,8 +12,8 @@ and the fencing token its writes carry.
   form (a transparent uuid).
 - Not here: the session log and its frames → `crates/agents/agent_fold`; session
   ownership, claims and storage → `crates/agents/agent_session`. Both re-export these
-  types from their old paths (`agent_fold::domain::log`,
-  `agent_session::domain::model`).
+  types from their old paths (`agent_fold_core::log`,
+  `agent_session_core::model`).
 
 ## Boundaries
 

@@ -12,7 +12,7 @@ Part of `crm` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, 
   derive team facts from the checked port.
 - Storage repeats pure email-rule reference validation under its locks.
 - Domain service tests use a local no-op metadata fake.
-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
+- Used by: the other layers of the family and callers that need its models or ports.
 
 ## Checks
 

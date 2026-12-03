@@ -143,7 +143,7 @@ scheduling runtime.
 
 ## Checks
 
-- `cargo test -p suggestion_generation` (live DB, `SQLX_OFFLINE` unset). The
+- `cargo test -p suggestion_generation_core -p suggestion_generation_inbound -p suggestion_generation_outbound` (live DB, `SQLX_OFFLINE` unset). The
   DB tests check each SQL guard against its table, over every pair.
 - `bench/` is the suggestions bench: it runs real generations for synthetic
   personas on a local stack and scores them against answer keys, one section

@@ -7,7 +7,7 @@ Part of `teams` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapte
 ## Boundaries
 
 - Depends on: `teams_core`.
-- Used by: the `teams` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

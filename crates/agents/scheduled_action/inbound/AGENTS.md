@@ -7,7 +7,7 @@ Part of `scheduled_action` (see [the family's AGENTS.md](../AGENTS.md)): the inb
 ## Boundaries
 
 - Depends on: `scheduled_action_core`.
-- Used by: the `scheduled_action` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

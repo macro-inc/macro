@@ -30,7 +30,7 @@ and notification decisions.
 
 ## Checks
 
-- `cargo test -p last_online_tracker` (`SQLX_OFFLINE` unset).
+- `cargo test -p last_online_tracker_core -p last_online_tracker_inbound -p last_online_tracker_outbound` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

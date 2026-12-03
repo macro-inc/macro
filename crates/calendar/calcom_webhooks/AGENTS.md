@@ -11,8 +11,8 @@ in the workspace yet.
 
 - `core/src/service.rs` + `core/src/models.rs`: webhook event parsing and policy.
 - `inbound/src/cal_webhook_router.rs`: HTTP router validating and dispatching
-  cal.com webhook signatures (feature `axum`).
-- `outbound/src/analytics_client.rs`: analytics sink adapter (feature `outbound`).
+  cal.com webhook signatures.
+- `outbound/src/analytics_client.rs`: analytics sink adapter.
 
 ## Scope
 
@@ -23,8 +23,8 @@ in the workspace yet.
 
 ## Boundaries
 
-- Depends on: `analytics_client` (feature `outbound`), `axum`/`utoipa`/`model_error_response`
-  (feature `axum`).
+- Depends on: `analytics_client`, `axum`/`utoipa`/`model_error_response`
+ .
 - Used by: `services/document_storage_service`, its composition root.
 
 ## Recipes
@@ -37,7 +37,7 @@ in the workspace yet.
 - `cargo test -p calcom_webhooks_core`.
 - `cargo test -p calcom_webhooks_inbound`.
 - `cargo test -p calcom_webhooks_outbound`.
-- `cargo test -p calcom_webhooks --all-features`.
+- `cargo test -p calcom_webhooks_core -p calcom_webhooks_inbound -p calcom_webhooks_outbound --all-features`.
 
 ## Gotchas
 
@@ -48,7 +48,4 @@ in the workspace yet.
 
 - Rules: `.agents/rules/rust/architecture.md`
 
-The facade keeps the original `all`, `axum`, and `outbound` activation and
-module paths. Core has no adapter features; HTTP errors are wrapped locally
-in inbound, while analytics remains in outbound. Source checkpoints do not
-replace the package checks or generated dependency artifacts.
+Inbound wraps HTTP errors locally. Outbound owns the analytics adapter.

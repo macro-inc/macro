@@ -22,12 +22,12 @@ service, Redis subscriber, or Pulumi stack.
 - Core owns the frame limit, envelope/router policy and the `DownstreamDialer`
   port; inbound owns socket sessions and dials through that port; the outbound
   `DoDialer` dials the Durable Object, and the document storage service passes
-  it in. The facade preserves `session`.
+  it in.
 
 ## Checks
 
 - Run `cargo test` for `document_sync_router_core`, `document_sync_router_inbound`,
-  and `document_sync_router_outbound` separately, then check the facade and DSS.
+  and `document_sync_router_outbound` separately, then check the document storage service.
   No live external services are required.
 - Session tests exercise real local downstream sockets, isolation, backpressure,
   cancellation, and byte budgets.

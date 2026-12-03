@@ -7,7 +7,7 @@ Part of `roles_and_permissions` (see [the family's AGENTS.md](../AGENTS.md)): th
 ## Boundaries
 
 - Depends on: `roles_and_permissions_core`.
-- Used by: the `roles_and_permissions` facade and composition roots.
+- Used by: composition roots.
 
 ## Scope
 

@@ -7,7 +7,7 @@ Part of `memory` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapt
 ## Boundaries
 
 - Depends on: `memory_core`.
-- Used by: the `memory` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

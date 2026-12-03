@@ -48,7 +48,7 @@ adapters are `crates/comms/contacts/outbound`.
   `chrono`, `tokio` (domain policy and synchronization).
 - Used by: `graphql_contacts` (paged directory reads), `complete_graph`,
   `teams` (backfill on team join), `channels`, `database_sql_runner`, the
-  adapter crates, and through the `contacts` facade the composition roots and
+  adapter crates, composition roots and
   `agent_tools`.
 
 ## Recipes

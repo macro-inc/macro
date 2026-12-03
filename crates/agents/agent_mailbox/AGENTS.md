@@ -34,7 +34,7 @@ port. Design: `docs/design/agent-mailboxes.md`.
   (publish `mail.received`, then wake the computer).
 - `inbound/src/webhook.rs`: the provider's signed webhook
   (`/email/agent-mailbox/webhooks/deadsimple`).
-- `src/bin/register_deadsimple_webhook.rs`: registers the account-wide webhook
+- `cli/src/bin/register_deadsimple_webhook.rs`: registers the account-wide webhook
   (`tooling/scripts/register-deadsimple-webhook.sh`), which always delivers.
   email_service checks it at every startup in dev and prod
   (`DeadSimple::ensure_mail_received_webhook`), turning it back on if the
@@ -59,7 +59,7 @@ port. Design: `docs/design/agent-mailboxes.md`.
 
 ## Checks
 
-- `cargo test -p agent_mailbox --all-features` (`SQLX_OFFLINE` unset, migrated DB).
+- `cargo test -p agent_mailbox_core -p agent_mailbox_inbound -p agent_mailbox_outbound -p agent_mailbox_cli --all-features` (`SQLX_OFFLINE` unset, migrated DB).
 
 ## Gotchas
 

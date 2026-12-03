@@ -20,7 +20,7 @@ DMs, and the shared message store other domains discuss things on.
   requests to join a private or team channel, answered by any participant.
 - The HTTP routes, AI toolset, attachment adapter and teammate-DM consumer are
   `crates/comms/channels/inbound`; the Postgres, gateway, notification and
-  static-file adapters are `crates/comms/channels/outbound`. The facade preserves caller paths; `core/` owns the models, ports and policy.
+  static-file adapters are `crates/comms/channels/outbound`. The `core/` crate owns the models, ports and policy.
 
 ## Scope
 
@@ -33,8 +33,8 @@ DMs, and the shared message store other domains discuss things on.
 
 - Depends on: `entity_access_core` (ports), `messages`, `entity_kind`,
   `channel_types` (`ChannelType` and `ParticipantRole`, re-exported from
-  `domain::models`). The facade feature `sqlx` turns on the `sqlx::Type` impls in
-  `channel_types` and `macro_user_id`; core has no such feature. `schema` and
+  `channels_core::models`). Adapters enable the `sqlx::Type` impls
+  in `channel_types` and `macro_user_id`. `schema` and
   `ai_tools` add the utoipa and JsonSchema derives the adapter crates need.
 - Used by: widely — `bots`, `call`, `teams`, `webhook`, `soup`/`soup_realtime_inbound`,
   `agent_harness`, `agent_trigger`, `macrod`, `comms_db_client`,
@@ -169,7 +169,7 @@ DMs, and the shared message store other domains discuss things on.
   never count, and nothing else posted in a channel does. The two team
   auto-join paths (`auto_join_by_team_id`, turning auto-join on in
   `patch_channel`) dispatch `MembersAutoJoined`, which only feeds contacts.
-  Every host wraps the contacts ingress in `contacts::domain::list_writes::ListWritesGate`,
+  Every host wraps the contacts ingress in `contacts_core::list_writes::ListWritesGate`,
   so these sends wait for the `contacts-list-writes` flag; the legacy
   `enqueue_contacts` sync is unchanged.
 - DM invitation emails must stay distinguishable from channel invites (#7964) —

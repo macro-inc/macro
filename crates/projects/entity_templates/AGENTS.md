@@ -27,7 +27,7 @@ and projects. Document/page templates are a separate feature.
 ## Checks
 
 - `cargo check -p entity_templates` checks shared primitives; this crate has no retained unit-test files.
-- `cargo check -p task_templates -p project_templates` checks both consumers against migrated local MacroDB or current SQLx metadata.
+- `cargo check -p task_templates_core -p task_templates_outbound -p project_templates_core -p project_templates_outbound` checks both consumers against migrated local MacroDB or current SQLx metadata.
 - `cargo fmt --all -- --check` and `just check`.
 
 ## Gotchas

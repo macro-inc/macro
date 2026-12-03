@@ -49,11 +49,9 @@ consumer talks to.
 
 - `core/` owns the current domain models, ports and services, including the
   one `search::AgentSessionSearchMetadata` declaration and search allowlist
-  service. `agent_session::domain` reexports `agent_session_core` directly.
+  service.
 - `inbound/` owns HTTP and tool adapters; `outbound/` owns the database,
-  broker and client implementations. Existing feature names and facade
-  defaults remain the caller API. Concrete adapter activation belongs to
-  these adapters, while domain admission/schema gates stay in Core.
+  broker and client implementations.
 
 - Depends on: `agent_runtime_protocol`, `agent_fold`, `jev_classifier`, `teams`,
   `macro_authorization`.
@@ -214,12 +212,12 @@ skips the turn before any model call; unset or unreadable, summaries run.
 
 ## Checks
 
-- `cargo test -p agent_session` (`SQLX_OFFLINE` unset).
+- `cargo test -p agent_session_core -p agent_session_inbound -p agent_session_outbound -p agent_session_cli` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 
 - MCP credentials never enter the log. `Message`'s serialization applies
-  `agent_fold::domain::log::redact_stored_frame`, which storage and every reader
+  `agent_fold_core::log::redact_stored_frame`, which storage and every reader
   go through, and `LiveSessionLogWriter` also redacts the frame it holds. Older
   rows are not rewritten; readers that serialize `Message` redact them. The
   session's live server list (`attached_mcp_servers`) and the frame sent to the

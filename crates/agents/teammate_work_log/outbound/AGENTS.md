@@ -7,7 +7,7 @@ Part of `teammate_work_log` (see [the family's AGENTS.md](../AGENTS.md)): the ou
 ## Boundaries
 
 - Depends on: `teammate_work_log_core`.
-- Used by: the `teammate_work_log` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

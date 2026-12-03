@@ -7,7 +7,7 @@ Part of `agent_correlation` (see [the family's AGENTS.md](../AGENTS.md)): the ou
 ## Boundaries
 
 - Depends on: `agent_correlation_core`.
-- Used by: the `agent_correlation` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

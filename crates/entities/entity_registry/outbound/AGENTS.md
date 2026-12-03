@@ -7,7 +7,7 @@ Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the outb
 ## Boundaries
 
 - Depends on: `entity_registry_core`.
-- Used by: the `entity_registry` facade and composition roots.
+- Used by: composition roots.
 
 ## Scope
 

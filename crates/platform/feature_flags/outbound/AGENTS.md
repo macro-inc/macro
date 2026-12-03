@@ -7,7 +7,7 @@ Part of `feature_flags` (see [the family's AGENTS.md](../AGENTS.md)): the outbou
 ## Boundaries
 
 - Depends on: `feature_flags_core`.
-- Used by: the `feature_flags` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

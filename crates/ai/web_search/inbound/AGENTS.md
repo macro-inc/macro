@@ -7,7 +7,7 @@ Part of `web_search` (see [the family's AGENTS.md](../AGENTS.md)): the inbound a
 ## Boundaries
 
 - Depends on: `web_search_core`.
-- Used by: the `web_search` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

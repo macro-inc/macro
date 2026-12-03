@@ -7,7 +7,7 @@ Part of `stream` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adap
 ## Boundaries
 
 - Depends on: `stream_core`.
-- Used by: the `stream` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

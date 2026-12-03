@@ -7,7 +7,7 @@ Part of `task_date_firings` (see [the family's AGENTS.md](../AGENTS.md)): the in
 ## Boundaries
 
 - Depends on: `task_date_firings_core`.
-- Used by: the `task_date_firings` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

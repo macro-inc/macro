@@ -25,7 +25,7 @@ milliseconds instead of waiting on container provisioning.
   session presents on a turn's behalf (code-mode views and reviews) never
   reached the agent, so replay skips them: those marked
   `_meta.macro.presented`, and older ones by their shape
-  (`agent_session::domain::model::is_presented`). A replay change that drifts
+  (`agent_session_core::model::is_presented`). A replay change that drifts
   from the live history stops sessions from releasing; the manager tests with
   MCP calls and a failed turn guard it.
 - `core/src/tool_stream.rs`: throttled, bounded argument previews for pending
@@ -120,7 +120,7 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
 
 ## Checks
 
-- `cargo test -p agent_inmem` (`SQLX_OFFLINE` unset).
+- `cargo test -p agent_inmem_core -p agent_inmem_inbound -p agent_inmem_outbound` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 
@@ -147,7 +147,7 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
   (older, expired, compacted, another model's, or opened by the opener's line)
   replay unsigned; nothing refuses a turn for replay.
 - Owners with the `auto-skills` flag route each turn's request to their skills
-  (`skills::domain::selection`, Jev, 1 s). Loaded skills are appended to the
+  (`skills_core::selection`, Jev, 1 s). Loaded skills are appended to the
   user message that loaded them in the model's copy only, and remembered per
   session in `SessionSkills` (memory; lost on restart). Eval:
   `route_evaluation` (ignored; needs `TYPESAFE_API_KEY`).

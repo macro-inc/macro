@@ -7,7 +7,7 @@ Part of `agent_trigger` (see [the family's AGENTS.md](../AGENTS.md)): the outbou
 ## Boundaries
 
 - Depends on: `agent_trigger_core`.
-- Used by: the `agent_trigger` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

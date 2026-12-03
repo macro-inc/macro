@@ -11,7 +11,7 @@ updating them: update checks and version negotiation.
   handlers), `outbound` (port implementations).
 - `core/src/service.rs` + `core/src/ports.rs`: update-check policy and
   the ports it depends on.
-- `tests/native_app.rs`: service-level tests across the three layers.
+- `inbound/tests/native_app.rs`: service-level tests across the three layers.
 
 ## Scope
 
@@ -27,7 +27,7 @@ updating them: update checks and version negotiation.
 
 ## Checks
 
-- `cargo test -p native_app_service` (`SQLX_OFFLINE` unset).
+- `cargo test -p native_app_service_core -p native_app_service_inbound -p native_app_service_outbound` (`SQLX_OFFLINE` unset).
 
 ## Related
 

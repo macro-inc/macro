@@ -7,7 +7,7 @@ Part of `cognition` (see [the family's AGENTS.md](../AGENTS.md)): the inbound ad
 ## Boundaries
 
 - Depends on: `cognition_core`.
-- Used by: the `cognition` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

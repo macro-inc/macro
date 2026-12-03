@@ -10,7 +10,7 @@ item-level sharing — see Scope).
 - `core/src/model.rs`: the role/permission types.
 - `core/src/port.rs` + `core/src/service.rs`: the port trait and its
   default implementation.
-- `outbound/src/pgpool.rs`: the Postgres adapter (`outbound` feature).
+- `outbound/src/pgpool.rs`: the Postgres adapter.
 
 ## Scope
 
@@ -19,10 +19,6 @@ item-level sharing — see Scope).
   authorization decisions for a request → `macro_authorization`.
 
 ## Boundaries
-
-- The facade preserves `domain` and feature-gated `outbound` paths; default
-  activation remains `outbound` + `ports`. Domain callers use
-  `roles_and_permissions_core` with feature `ports`.
 
 - Depends on: `macro_user_id`, `non_empty`.
 - Used by: `agent_inmem`, `ai_billing`, `teams`, and authentication services.
@@ -37,7 +33,6 @@ item-level sharing — see Scope).
 - `cargo test -p roles_and_permissions_core` for domain behavior.
 - `cargo test -p roles_and_permissions_outbound` with `SQLX_OFFLINE` unset
   against a verified, dedicated MacroDB instance; fixtures live in `outbound/fixtures`.
-- `cargo test -p roles_and_permissions` for the facade.
 
 ## Related
 

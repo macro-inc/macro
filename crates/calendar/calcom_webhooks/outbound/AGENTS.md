@@ -7,7 +7,7 @@ Part of `calcom_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the outb
 ## Boundaries
 
 - Depends on: `calcom_webhooks_core`.
-- Used by: the `calcom_webhooks` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

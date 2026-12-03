@@ -7,7 +7,7 @@ Part of `granola_sync` (see [the family's AGENTS.md](../AGENTS.md)): the inbound
 ## Boundaries
 
 - Depends on: `granola_sync_core`.
-- Used by: the `granola_sync` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

@@ -7,7 +7,7 @@ Part of `task_templates` (see [the family's AGENTS.md](../AGENTS.md)): the outbo
 ## Boundaries
 
 - Depends on: `task_templates_core`.
-- Used by: the `task_templates` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

@@ -7,7 +7,7 @@ Part of `reminders` (see [the family's AGENTS.md](../AGENTS.md)): the inbound ad
 ## Boundaries
 
 - Depends on: `reminders_core`.
-- Used by: the `reminders` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

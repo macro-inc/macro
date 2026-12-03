@@ -12,7 +12,7 @@ defining the sync wakeup dispatch port and an axum router shim, used by
 
 - `core/src/models.rs`, `core/src/ports.rs`: bulk wakeup payloads and the
   fire-and-forget dispatch contract.
-- `inbound/src/axum_router.rs` (feature `inbound`): HTTP router shim.
+- `inbound/src/axum_router.rs`: HTTP router shim.
 
 ## Scope
 
@@ -23,15 +23,15 @@ defining the sync wakeup dispatch port and an axum router shim, used by
 
 ## Boundaries
 
-- Depends on: `macro_authorization` (feature `inbound`).
+- Depends on: `macro_authorization_inbound`.
 - Used by: `services/document_storage_service`, `crates/clients/sync_service_client`.
 
 ## Checks
 
 - Check `document_sync_core` separately with no features and `inbound`
-  (schema derives only), then check `document_sync_inbound` and the facade.
+  (schema derives only), then check `document_sync_inbound`.
 - `cargo test -p document_sync_core` and `cargo test -p document_sync_inbound`
-  (`SQLX_OFFLINE` unset), plus the existing facade callers.
+  (`SQLX_OFFLINE` unset), plus its service consumers.
 - Keep DTO and endpoint descriptions unchanged unless regenerating the API
   specs; narrow `missing_docs` expectations preserve those descriptions here.
 

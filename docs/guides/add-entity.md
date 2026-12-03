@@ -500,7 +500,7 @@ covering routes, creation, and editing, and update `ai-chat.md` for new tools.
 ## Verify locally
 
 ```sh
-cargo test -p <kind> -p entity_access -p soup -p complete_graph   # SQLX_OFFLINE unset
+cargo test -p <kind> -p entity_access_core -p entity_access_inbound -p entity_access_outbound -p soup_core -p soup_inbound -p soup_outbound -p complete_graph # SQLX_OFFLINE unset
 just rust-check && just clippy
 cargo x deps --check && cargo x kafka-topics --check
 cd apps/web && bun run gen-api -- --check && bun run check

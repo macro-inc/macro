@@ -21,8 +21,8 @@ viewer and the `registeredWorkUpdates` subscription. Not Home's work feed
 
 - Owns: GraphQL types, resolvers, and the subscription for registered work.
 - Not here: registering, ending, and viewer filtering →
-  `agent_session::domain::work_registration`; HTTP routes →
-  `agent_session::inbound::axum_router::work_registration`; publishing session
+  `agent_session_core::work_registration`; HTTP routes →
+  `agent_session_inbound::axum_router::work_registration`; publishing session
   changes → `soup_realtime_outbound::agent_sessions`.
 
 ## Boundaries

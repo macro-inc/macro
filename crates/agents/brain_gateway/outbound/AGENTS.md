@@ -7,7 +7,7 @@ Part of `brain_gateway` (see [the family's AGENTS.md](../AGENTS.md)): the outbou
 ## Boundaries
 
 - Depends on: `brain_gateway_core`.
-- Used by: the `brain_gateway` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

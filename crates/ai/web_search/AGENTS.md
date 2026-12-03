@@ -31,7 +31,7 @@ agent tools (any model, any host) and cognition's `POST /web/search` and
 
 ## Checks
 
-- `cargo test -p web_search --features axum` (no network: Tavily is mocked with
+- `cargo test -p web_search_core -p web_search_inbound -p web_search_outbound` (no network: Tavily is mocked with
   the fixtures in `outbound/src/tavily/fixtures/`).
 
 ## Gotchas
@@ -42,7 +42,7 @@ agent tools (any model, any host) and cognition's `POST /web/search` and
   Never log the key.
 - Only the HTTP routes are rate limited; tool calls are bounded by agent turns.
 - Usage is recorded only when Tavily reports `usage.credits`; the service warns otherwise.
-- Code mode hides the tools (`agent_code_mode::domain::covered_by_code_sdk`);
+- Code mode hides the tools (`agent_code_mode_core::covered_by_code_sdk`);
   agents there use the SDK.
 
 ## Related

@@ -7,7 +7,7 @@ Part of `computer_screen` (see [the family's AGENTS.md](../AGENTS.md)): the outb
 ## Boundaries
 
 - Depends on: `computer_screen_core`.
-- Used by: the `computer_screen` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

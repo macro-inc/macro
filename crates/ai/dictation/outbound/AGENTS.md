@@ -7,7 +7,7 @@ Part of `dictation` (see [the family's AGENTS.md](../AGENTS.md)): the outbound a
 ## Boundaries
 
 - Depends on: `dictation_core`.
-- Used by: the `dictation` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

@@ -7,7 +7,7 @@ Part of `activity` (see [the family's AGENTS.md](../AGENTS.md)): the outbound ad
 ## Boundaries
 
 - Depends on: `activity_core`.
-- Used by: the `activity` facade and composition roots.
+- Used by: composition roots.
 
 Postgres and broker transports implement the activity ports. Current-access
 audience checks use entity_access_core contracts with the host's primary-backed

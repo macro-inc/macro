@@ -49,7 +49,7 @@ for their fixed property catalogs.
 
 ## Checks
 
-- `cargo test -p system_properties` (`SQLX_OFFLINE` unset).
+- `cargo test -p system_properties_core -p system_properties_outbound` (`SQLX_OFFLINE` unset).
 - After query changes: `nix develop --command just prepare_db` from the repo root.
 
 ## Related

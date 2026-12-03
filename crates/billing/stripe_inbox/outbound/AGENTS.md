@@ -7,7 +7,7 @@ Part of `stripe_inbox` (see [the family's AGENTS.md](../AGENTS.md)): the outboun
 ## Boundaries
 
 - Depends on: `stripe_inbox_core`.
-- Used by: the `stripe_inbox` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

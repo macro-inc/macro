@@ -7,7 +7,7 @@ Part of `attention_feed` (see [the family's AGENTS.md](../AGENTS.md)): the inbou
 ## Boundaries
 
 - Depends on: `attention_feed_core`.
-- Used by: the `attention_feed` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

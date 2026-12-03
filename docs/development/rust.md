@@ -126,34 +126,28 @@ server refuses; the README names the tests that tell.
 Put reusable packages in `crates/<group>/<name>`. A hexagonal family keeps
 the domain models, ports, and services in `core/` (`<name>_core`), transport
 adapters in `inbound/` (`<name>_inbound`), and I/O implementations in
-`outbound/` (`<name>_outbound`). The package at the family root is a facade
-containing re-exports and their feature gates. Compose concrete adapters in
-the service that uses them. A service stays under `services/<name>_service`.
+`outbound/` (`<name>_outbound`). Operational binaries live in `cli/`
+(`<name>_cli`). Type exporters live with their schema and OpenAPI exporters
+with their routes. Keep guidance and shared assets at the family root.
+Depend directly on the layers you use. Cargo features switch optional
+behaviour within a layer. Services live at `services/<name>_service`.
 
 Run `python3 checks/run.py` from the repository root to check package
-placement, service directory names, split families, and their dependency
-boundaries. The layout checks use the root workspace membership and record
-why a package is unsplit or why a family has only one adapter side. See
-the [repository checks guide](../../checks/README.md).
+placement, directory names, split families and their dependency boundaries.
+Its workspace checks read manifests and record why a package is unsplit or
+why a family has only one adapter side. See the
+[repository checks guide](../../checks/README.md).
 
 An inbound crate may use its own family's outbound crate as a dev-dependency.
-Put integration tests that wire outbound adapters across families in the
-family facade or the service that owns the wiring.
+Put integration tests that compose adapters across families in the package
+that owns the wiring.
 
-[`.config/layers.toml`](../../.config/layers.toml) puts every workspace crate
-in a layer (`types`, `platform`, `aws`, `clients`, `engines`, `client`,
-`domain`, `core`, `inbound`, `outbound`, `graphql`, `testing`, `services`,
-`tooling`) by directory glob, and says which layers each may depend on. A
-split crate family (`crates/<group>/<name>/` with `core/`, `inbound/` and
-`outbound/` crates, made by `tooling/scripts/crate_moves/split_hex_crate.py`)
-puts its layer crates in `core`, `inbound` and `outbound`, whose globs
-`override` the group's `domain` or `platform` glob. Four split platform
-facades (`rate_limit`, `stream`, `macro_authorization`, `macro_event_broker`)
-and the user-profile event-model crate `user_events` have explicit domain
-roles. Other platform crates keep their existing restricted dependencies.
-The pure `sync_service_bebop_schema` wire-model library is explicitly `types`
-at its existing `services/sync_service/bebop_schema` path; that role overrides
-`services` only for this leaf. Other services keep their existing restrictions. `cargo x deps` (and CI's
+[`.config/layers.toml`](../../.config/layers.toml) assigns workspace
+packages to dependency layers by directory glob. A crate in `core/`,
+`inbound/`, `outbound/` or `cli/` takes that layer over the group's
+`domain` or `platform` default. The pure `sync_service_bebop_schema`
+wire-model package is explicitly `types` at
+`services/sync_service/bebop_schema`. `cargo x deps` (and CI's
 `cargo x deps --check`) prints the report after regenerating the dependency
 artifacts, and fails on anything it lists below; allowed (baselined) edges
 only print.
@@ -171,7 +165,7 @@ only print.
   removed; update it.
 - **`forbidden`:** a `core` crate turns on I/O: a package or feature its
   `[layer.forbid]` table lists (sqlx, reqwest, AWS SDKs, Redis, Kafka, axum,
-  tokio `net`/`fs`/`process`, …), or a dependency on a split family's facade.
+  tokio `net`/`fs`/`process`, …).
   Move the code into the family's outbound crate behind a port, or depend on
   the other family's core. There are no allows for these.
 

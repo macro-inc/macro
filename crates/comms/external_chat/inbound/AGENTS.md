@@ -7,7 +7,7 @@ Part of `external_chat` (see [the family's AGENTS.md](../AGENTS.md)): the inboun
 ## Boundaries
 
 - Depends on: `external_chat_core`.
-- Used by: the `external_chat` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

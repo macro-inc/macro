@@ -74,7 +74,7 @@ read it before changing behaviour.
   when macrod does not come back), advanced by the upgrade pass (dev only,
   `agent_harness_service`). One unfinished upgrade at a time, leased by one
   replica; computers under way are held like a move's. Recorded by the
-  `image-upgrade` binary (`src/bin/image_upgrade.rs`, feature
+  `image-upgrade` binary (`cli/src/bin/image_upgrade.rs`, feature
   `image-upgrade-cli`), which the Firecracker image rollout workflow runs.
 - Goldens: staging an upgrade also stages on every admitting Firecracker
   host (`operator/hosts.rs` `admitting_firecracker_hosts`) and has each
@@ -122,7 +122,7 @@ read it before changing behaviour.
   of `set_candidate` and `promote_candidate` do;
   `mark_pause_notified` names the pause it paged about (`paused_at`);
   `BatchPlan::batch_sizes` splits computers by cumulative percent. Written
-  by the `release-channel` binary (`src/bin/release_channel.rs`, feature
+  by the `release-channel` binary (`cli/src/bin/release_channel.rs`, feature
   `release-channel-cli`; writes need `--yes`); no operator acts on
   channels yet. See the
   [rollout runbook](../../../docs/runbooks/firecracker-computers-rollout.md).
@@ -146,13 +146,13 @@ read it before changing behaviour.
 
 ## Checks
 
-- `cargo test -p hosted_runtimes` (`SQLX_OFFLINE` unset for DB tests).
+- `cargo test -p hosted_runtimes_core -p hosted_runtimes_inbound -p hosted_runtimes_outbound -p hosted_runtimes_cli` (`SQLX_OFFLINE` unset for DB tests).
 - `cargo run -p hosted_runtimes_cli --example firecracker_fleet_smoke -- …` drives
   create → exec → power → destroy against a Firecracker host agent.
 - With `macro-box:latest` loaded, run the Docker isolation regression with
-  `cargo test -p hosted_runtimes listing_cannot_expose_another_fleets_containers_to_reconciliation -- --ignored`.
+  `cargo test -p hosted_runtimes_outbound listing_cannot_expose_another_fleets_containers_to_reconciliation -- --ignored`.
 - With `busybox:latest` pulled, run the Docker exec regression with
-  `cargo test -p hosted_runtimes exec_streams_stdin_to_stdout_and_reports_the_exit_code -- --ignored`.
+  `cargo test -p hosted_runtimes_outbound exec_streams_stdin_to_stdout_and_reports_the_exit_code -- --ignored`.
 
 ## Gotchas
 

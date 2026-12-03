@@ -7,7 +7,7 @@ Part of `image_generation` (see [the family's AGENTS.md](../AGENTS.md)): the out
 ## Boundaries
 
 - Depends on: `image_generation_core`.
-- Used by: the `image_generation` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

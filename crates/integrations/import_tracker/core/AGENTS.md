@@ -7,7 +7,7 @@ Part of `import_tracker` (see [the family's AGENTS.md](../AGENTS.md)): the domai
 ## Boundaries
 
 - Depends on: nothing in the family.
-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
+- Used by: the other layers of the family and callers that need its models or ports.
 
 ## Checks
 
@@ -17,4 +17,3 @@ Part of `import_tracker` (see [the family's AGENTS.md](../AGENTS.md)): the domai
 
 - Owns the existing source-neutral `model` declarations and read ports.
 - No connector, transport, or provider dependency belongs in the core.
-- The facade re-exports this one `model` module at the existing domain path.

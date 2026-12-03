@@ -7,7 +7,7 @@ Part of `bots` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapter
 ## Boundaries
 
 - Depends on: `bots_core`.
-- Used by: the `bots` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

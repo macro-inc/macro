@@ -74,7 +74,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`computer_screen/core`](computer_screen/core/AGENTS.md) (package `computer_screen_core`) | Part of `computer_screen`: the domain: models, ports and services. No I/O. |
 | [`computer_screen/outbound`](computer_screen/outbound/AGENTS.md) (package `computer_screen_outbound`) | Part of `computer_screen`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | `claude_fold` |  |
-| [`code_execution`](code_execution/AGENTS.md) | Part of agent code mode: a facade over the split bounded JavaScript execution crates, the domain half and the Deno runner. |
+| [`code_execution`](code_execution/AGENTS.md) | Bounded JavaScript execution contracts and Deno runner for agent code mode. |
 | [`code_execution/core`](code_execution/core/AGENTS.md) (package `code_execution_core`) | Part of agent code mode: the domain half of bounded JavaScript execution. |
 | [`code_execution/outbound`](code_execution/outbound/AGENTS.md) (package `code_execution_outbound`) |  |
 | [`code_mode_assets`](code_mode_assets/AGENTS.md) | Agent code mode's generated assets: the public SDK and Handlebars bundled for Deno, the agent SDK documentation catalog, the SDK operation catalog (label, method, path … |
@@ -152,7 +152,7 @@ credentials and session ownership in their adapters.
 - `agent_fold`: ACP protocol frames to Macro messages and lifecycle events;
   also built to wasm for the web app.
 
-Native folds implement `agent_fold::domain::transcript::Fold`. Their fixtures
+Native folds implement `agent_fold_core::transcript::Fold`. Their fixtures
 are synthetic transcripts with pinned output snapshots, plus sanitized
 excerpts of real transcripts for regressions. Runtime adapters consume the
 same events; there is no separate parsing implementation in macrod.

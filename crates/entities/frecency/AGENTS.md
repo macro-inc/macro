@@ -6,8 +6,8 @@ or `frecency_inbound` directly
 ## What it is
 
 The `frecency` family's entry point: it re-exports its layers
-(`frecency::domain` = `frecency_core`, `frecency::outbound` =
-`frecency_outbound`, `frecency::inbound` = `frecency_inbound`). Any crate that
+(`frecency_core` = `frecency_core`, `frecency_outbound` =
+`frecency_outbound`, `frecency_inbound` = `frecency_inbound`). Any crate that
 depends on it rebuilds whenever any layer changes, so code that needs only one
 layer names that layer crate.
 
@@ -19,4 +19,4 @@ layer names that layer crate.
 
 ## Checks
 
-- `cargo check -p frecency --all-features`
+- `cargo check -p frecency_core -p frecency_inbound -p frecency_outbound --all-features`

@@ -12,9 +12,7 @@ Shared read-only issue tracker contracts and the transport over a connected app'
 ## Boundaries
 
 The core owns source-neutral models and read ports without connectors.
-The outbound layer keeps the connectors facade API re-exports and its
-legacy normal provider/default request. The facade keeps the existing
-domain and outbound paths and unconditional adapter activation.
+Provider-specific connection and plan code lives in the outbound package.
 
 Provider adapters read only. Planning, authorization, approval and writes to
 Macro belong to `import`; credentials belong to `connectors`.

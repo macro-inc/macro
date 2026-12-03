@@ -7,7 +7,7 @@ Part of `last_online_tracker` (see [the family's AGENTS.md](../AGENTS.md)): the 
 ## Boundaries
 
 - Depends on: `last_online_tracker_core`.
-- Used by: the `last_online_tracker` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

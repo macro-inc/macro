@@ -11,7 +11,6 @@ a connection.
 
 ## Start here
 
-- `src/lib.rs`: the facade; it only re-exports the layers.
 - `outbound/src/composition.rs` pins the core's MCP session parameter to
   rmcp: `Connectors`, `McpHandle`, `McpConnections` and `Permitted<'a>` are
   the production bindings over `McpServer`; callers name them there.

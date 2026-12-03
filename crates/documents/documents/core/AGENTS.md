@@ -3,7 +3,7 @@
 ## What it is
 
 Document models, receipts-based access policy, lifecycle services, content
-workflows and their ports. The facade reexports this crate as `domain`.
+workflows and their ports.
 
 ## Boundaries
 

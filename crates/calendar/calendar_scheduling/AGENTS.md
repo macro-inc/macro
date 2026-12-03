@@ -49,7 +49,7 @@ MacroDB migrations.
 
 ## Checks
 
-- `cargo test -p calendar_scheduling` (`SQLX_OFFLINE` unset).
+- `cargo test -p calendar_scheduling_core -p calendar_scheduling_inbound -p calendar_scheduling_outbound` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

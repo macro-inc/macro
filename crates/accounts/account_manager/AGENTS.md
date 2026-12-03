@@ -30,7 +30,7 @@ claims a credential once. The managed account revokes it from settings.
 
 ## Checks
 
-- `cargo test -p account_manager --all-features` (`SQLX_OFFLINE` unset).
+- `cargo test -p account_manager_core -p account_manager_inbound -p account_manager_outbound --all-features` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

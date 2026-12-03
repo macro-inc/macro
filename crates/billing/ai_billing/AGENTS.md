@@ -32,7 +32,7 @@ provider cost (plus markup for overage).
 
 - Depends on: `ai_usage` (usage reader port). Team membership arrives
   through the `TeamSeats` port (`core/src/team_seats.rs`), never the
-  `teams` crate: roots pass `teams::outbound::team_repo::TeamRepositoryImpl`
+  `teams` crate: roots pass `teams_outbound::team_repo::TeamRepositoryImpl`
   with `teams`' `ai_billing` feature, which also serves teams'
   `OpenSeatRelease` from `BillingServiceImpl`.
 - Used by: `agent_harness_service`, `document_cognition_service`,

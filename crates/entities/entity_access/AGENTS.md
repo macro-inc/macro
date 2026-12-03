@@ -17,7 +17,7 @@ depended-on crates in the backend.
 - `core/src/receipts.rs`: fixed internal-service and recorded-owner receipt policy;
   credential verification remains in inbound.
 - `inbound/src/axum_extractors.rs`: Axum extractors that resolve a receipt
-  from the request (feature `inbound`).
+  from the request.
 - The Postgres adapter and the `explain_access` CLI live in
   `crates/entities/entity_access/outbound`.
 

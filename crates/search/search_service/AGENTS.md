@@ -50,7 +50,7 @@ per-entity-type search plus a unified search across them — mounted into
 
 - Add search for a new entity type: `inbound/src/api/search/<type>.rs` (handler) →
   `outbound/src/lib.rs` (OpenSearch query) → `inbound/src/api/search.rs` (route) →
-  `src/openapi.rs` → a matching `inbound/src/api/search/simple/simple_<type>.rs` if
+  `inbound/src/bin/openapi.rs` → a matching `inbound/src/api/search/simple/simple_<type>.rs` if
   AI tools need it.
 - Change the unified search ranking/shape: `core/src/unified_search.rs` and
   `core/src/unified_page.rs`, then the response mapping in
@@ -58,8 +58,8 @@ per-entity-type search plus a unified search across them — mounted into
 
 ## Checks
 
-- `cargo test -p search_service` (`SQLX_OFFLINE` unset).
-- `tests/delegated_inbox.rs` searches through both routes
+- `cargo test -p search_service_core -p search_service_inbound -p search_service_outbound` (`SQLX_OFFLINE` unset).
+- `inbound/tests/delegated_inbox.rs` searches through both routes
   against Postgres and OpenSearch, so it is ignored: run it with
   `SEARCH_TEST_OPENSEARCH_URL` set to an OpenSearch with the search indices
   (set up as `opensearch_client`'s AGENTS.md describes) and `--ignored`. It

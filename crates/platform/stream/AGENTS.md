@@ -11,7 +11,7 @@ merges an entity's streams for each subscriber.
 - `core/src/traits.rs`: the stream port(s) consumers implement against.
 - `core/src/types.rs`: stream entry and cursor types.
 - `outbound/src/redis_pg/`: Redis storage and PostgreSQL active-stream indexing.
-- `src/bin/stream_stdin.rs`: a CLI for piping stdin lines onto a stream, handy
+- `cli/src/bin/stream_stdin.rs`: a CLI for piping stdin lines onto a stream, handy
   for manual testing against a local Redis.
 
 ## Scope
@@ -26,7 +26,6 @@ merges an entity's streams for each subscriber.
 - `stream_core` owns the same public models, ports, key parsing/formatting and
   stream-writing extension. `stream_outbound` owns Redis and SQLx, including
   mapping provider errors to the unchanged domain storage-error text.
-- The facade preserves `domain`/`outbound` paths and the `redis-test` feature.
 - Used by: `services/agent_harness_service`, `services/connection_gateway_service`.
 
 ## Checks

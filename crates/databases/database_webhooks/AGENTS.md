@@ -3,8 +3,7 @@
 ## What it is
 
 Incoming database webhooks: a secret URL maps JSON payloads into validated row
-inserts as its creator. The facade preserves `domain`, gated `inbound` and
-`outbound`, and `wiring`, with no default features.
+inserts as its creator.
 
 ## Start here
 
@@ -28,7 +27,7 @@ inserts as its creator. The facade preserves `domain`, gated `inbound` and
 - `cargo test -p database_webhooks_inbound --all-features`
 - `cargo test -p database_webhooks_outbound --all-features` with
   `SQLX_OFFLINE` unset against a verified, dedicated MacroDB instance.
-- `cargo test -p database_webhooks --all-features`
+- `cargo test -p database_webhooks_core -p database_webhooks_inbound -p database_webhooks_outbound --all-features`
 
 ## Related
 

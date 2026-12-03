@@ -7,7 +7,7 @@ Part of `slack_integration` (see [the family's AGENTS.md](../AGENTS.md)): the ou
 ## Boundaries
 
 - Depends on: `slack_integration_core`.
-- Used by: the `slack_integration` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

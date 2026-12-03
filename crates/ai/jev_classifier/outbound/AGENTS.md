@@ -7,7 +7,7 @@ Part of `jev_classifier` (see [the family's AGENTS.md](../AGENTS.md)): the outbo
 ## Boundaries
 
 - Depends on: `jev_classifier_core`.
-- Used by: the `jev_classifier` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

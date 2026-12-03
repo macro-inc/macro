@@ -7,7 +7,7 @@ Part of `agent_git` (see [the family's AGENTS.md](../AGENTS.md)): the outbound a
 ## Boundaries
 
 - Depends on: `agent_git_core`.
-- Used by: the `agent_git` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

@@ -57,7 +57,7 @@ table.
 - `cargo test -p collab_surface_core --all-features` for policy/lifecycle/token cases.
 - Check `collab_surface_inbound` independently; it has no unit tests currently.
 - `cargo test -p collab_surface_outbound --features postgres` (`SQLX_OFFLINE`
-  unset, verified owned MacroDB), plus facade feature checks and each caller.
+  unset, verified owned MacroDB), and check its consumers.
 
 ## Gotchas
 

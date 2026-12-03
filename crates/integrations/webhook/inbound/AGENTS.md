@@ -7,7 +7,7 @@ Part of `webhook` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adap
 ## Boundaries
 
 - Depends on: `webhook_core`.
-- Used by: the `webhook` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

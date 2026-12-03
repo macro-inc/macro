@@ -7,7 +7,7 @@ Part of `time_tracking` (see [the family's AGENTS.md](../AGENTS.md)): the inboun
 ## Boundaries
 
 - Depends on: `time_tracking_core`.
-- Used by: the `time_tracking` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

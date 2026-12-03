@@ -37,7 +37,7 @@ checkout.
 
 ## Checks
 
-- `cargo test -p gtm_invite` (`SQLX_OFFLINE` unset).
+- `cargo test -p gtm_invite_core -p gtm_invite_inbound -p gtm_invite_outbound` (`SQLX_OFFLINE` unset).
 - `nix develop --command just prepare_db` from the repo root after schema changes.
 
 ## Related

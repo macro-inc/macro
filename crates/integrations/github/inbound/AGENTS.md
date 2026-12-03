@@ -9,7 +9,7 @@ Part of `github` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapt
 - Depends on: `github_core`.
 - `GithubApiError` owns the domain-error HTTP mapping. Keep handlers returning
   core errors and adapt them at route registration; core must not depend on Axum.
-- Used by: the `github` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

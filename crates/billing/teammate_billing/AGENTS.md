@@ -61,7 +61,7 @@ priced at API prices in `ai_usage` and charged by `ai_billing` to its creator.
 
 ## Checks
 
-- `cargo test -p teammate_billing --all-features` (`SQLX_OFFLINE` unset).
+- `cargo test -p teammate_billing_core -p teammate_billing_outbound --all-features` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

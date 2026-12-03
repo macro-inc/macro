@@ -8,7 +8,7 @@ Part of `entity_access_management` (see [the family's AGENTS.md](../AGENTS.md)):
 
 - Depends on: `entity_access_management_core`, `entity_access_db_utils`, and
   SQLx. The database utilities enable the shared source-type SQLx traits.
-- Used by: the `entity_access_management` facade and composition roots.
+- Used by: composition roots.
 
 ## Scope
 

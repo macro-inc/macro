@@ -36,7 +36,7 @@ sessions.
 
 ## Checks
 
-- `cargo test -p codex_connection` (`SQLX_OFFLINE` unset).
+- `cargo test -p codex_connection_core -p codex_connection_outbound` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

@@ -37,7 +37,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`connection/outbound`](connection/outbound/AGENTS.md) (package `connection_outbound`) | Part of `connection`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`contacts`](contacts/AGENTS.md) | The contacts family's entry point: re-exports `contacts_core`, `contacts_inbound` and `contacts_outbound` as `domain`, `inbound` and `outbound`. |
 | [`contacts/core`](contacts/core/AGENTS.md) (package `contacts_core`) | Part of Contacts: the contact graph, meaning who each user knows, built from message and call activity and explicit relationships. |
-| [`contacts/inbound`](contacts/inbound/AGENTS.md) (package `contacts_inbound`) | Part of Contacts: the HTTP handlers, router, DTOs and swagger (feature `axum`) and the SQS worker that ingests contact-affecting events (feature `worker`), both driving … |
+| [`contacts/inbound`](contacts/inbound/AGENTS.md) (package `contacts_inbound`) | Part of Contacts: the HTTP handlers, router, DTOs and Swagger, and the SQS worker that ingests contact-affecting events (feature `worker`), both driving … |
 | [`contacts/outbound`](contacts/outbound/AGENTS.md) (package `contacts_outbound`) | Part of Contacts: the adapters behind `contacts_core`'s ports. |
 | [`external_chat`](external_chat/AGENTS.md) | External chats: a chat from another messaging service (WhatsApp is the one provider) added to Macro as an independently shared `ExternalChat` entity. |
 | [`external_chat/core`](external_chat/core/AGENTS.md) (package `external_chat_core`) | Part of `external_chat`: the domain: models, ports and services. No I/O. |

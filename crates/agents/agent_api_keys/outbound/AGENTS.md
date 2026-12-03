@@ -3,8 +3,7 @@
 ## What it is
 
 The Postgres, KMS and billing-plan adapters implementing
-`agent_api_keys_core` ports. The facade re-exports this crate as
-`agent_api_keys::outbound`.
+`agent_api_keys_core` ports.
 
 ## Start here
 

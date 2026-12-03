@@ -5,7 +5,7 @@
 Project-template ownership, capture policy, replay-safe application, and primary
 PostgreSQL persistence. Projects are initiatives, not Drive folders. The
 policy lives in `project_templates_core` and the Postgres stores in
-`project_templates_outbound`; `project_templates` is their facade.
+`project_templates_outbound`.
 
 ## Start here
 

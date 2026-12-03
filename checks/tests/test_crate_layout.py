@@ -1,5 +1,6 @@
 """Each rule fails on the mistake it guards against, in a throwaway tree."""
 import shutil
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -32,7 +33,11 @@ class CrateLayout(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root)
+        self.git("init", "-q")
         write(self.root, "Cargo.toml", '[workspace]\nmembers = ["crates/*/*"]\n')
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", *args], cwd=self.root, check=True)
 
     def layout(self) -> list[str]:
         return crate_layout.problems(self.root)
@@ -89,6 +94,29 @@ class CrateLayout(unittest.TestCase):
         package(self.root, "crates/things/widget/fuzz", "widget_fuzz")
         package(self.root, "crates/things/widget", "widget",
                 '[dev-dependencies]\nwidget_fuzz = { path = "fuzz" }\n')
+        self.assertEqual(self.layout(), [])
+
+    def test_dashes_in_tracked_cargo_directories_or_direct_children_fail(self) -> None:
+        write(self.root, "tooling/extra-tools/scripts/check.py")
+        package(self.root, "services/widget_service/load-test/worker", "widget_worker")
+        package(self.root, "crates/clients/cache-wasm", "cache-wasm")
+        self.git("add", "tooling", "services", "crates")
+        self.assertEqual(crate_layout.dashed_directories(self.root), [
+            "crates/clients/cache-wasm",
+            "services/widget_service/load-test",
+            "tooling/extra-tools",
+        ])
+        self.assertIn("tooling/extra-tools: use underscores in directory names", self.layout())
+
+    def test_dashed_package_names_and_nested_data_paths_pass(self) -> None:
+        package(self.root, "crates/clients/cache_wasm", "cache-wasm")
+        write(self.root, "crates/clients/cache_wasm/fixtures/user-data/part-1.json")
+        self.git("add", "crates")
+        self.assertEqual(self.layout(), [])
+
+    def test_cli_is_a_valid_layer_directory(self) -> None:
+        write(self.root, "Cargo.toml", '[workspace]\nmembers = ["crates/*/*/cli"]\n')
+        package(self.root, "crates/things/widget/cli", "widget_cli")
         self.assertEqual(self.layout(), [])
 
     def test_a_crates_client_directory_fails(self) -> None:

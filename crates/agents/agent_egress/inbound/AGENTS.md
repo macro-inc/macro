@@ -7,7 +7,7 @@ Part of `agent_egress` (see [the family's AGENTS.md](../AGENTS.md)): the inbound
 ## Boundaries
 
 - Depends on: `agent_egress_core`.
-- Used by: the `agent_egress` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

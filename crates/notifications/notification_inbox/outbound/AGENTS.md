@@ -7,7 +7,7 @@ Part of `notification_inbox` (see [the family's AGENTS.md](../AGENTS.md)): the o
 ## Boundaries
 
 - Depends on: `notification_inbox_core`.
-- Used by: the `notification_inbox` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 

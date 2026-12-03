@@ -8,7 +8,6 @@ users, independent of the HTTP client.
 
 ## Start here
 
-- `src/lib.rs`: the facade, re-exporting core and outbound; no inbound.
 - `core/src/ports.rs`: `ConnectionGateway` (outbound trait) and
   `ConnectionService` (the port callers depend on).
 - `core/src/service.rs`: the service implementation adapting a
@@ -25,8 +24,7 @@ users, independent of the HTTP client.
 
 ## Boundaries
 
-- Core depends on `entity_access_core`; the facade retains the original
-  `entity_access` activation and forwards `ports` without enabling defaults.
+- Core depends on `entity_access_core`.
   The outbound adapter owns `connection_gateway_client` and `entity_kind`.
 - Used by: `call`, `documents`, `agent_tools`, `document_storage_service` — a
   composition root constructs the outbound adapter; domain crates depend on
@@ -41,7 +39,6 @@ users, independent of the HTTP client.
 ## Checks
 
 - `cargo test -p connection_core` and `cargo test -p connection_outbound`.
-- `cargo test -p connection` checks the facade.
 
 ## Related
 

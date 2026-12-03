@@ -7,7 +7,7 @@ Part of `github` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adap
 ## Boundaries
 
 - Depends on: `github_core`.
-- Used by: the `github` facade and composition roots.
+- Used by: composition roots.
 
 ## Checks
 
