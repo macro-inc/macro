@@ -1,0 +1,717 @@
+apps/web/src/features/channel/Call/discussion/browser-test/call-overlay-state.tsx
+  s_57a70dadadbd9d::t_c2105b04ffa708 3-4,7-8,209-274,277-285,327-328,330,356-361,366-367
+apps/web/src/features/channel/Call/discussion/browser-test/playwright.config.ts
+  s_57a70dadadbd9d::t_4ff5d3d4dc81d6 10
+apps/web/src/lib/i18n/locales/en/agent-work.ts
+  s_57a70dadadbd9d::t_5ec706b33518ea 65
+.agents/rules/web/design-system.md
+  s_02398198606367::t_639a65c645c752 57-58
+.agents/skills/agent-session-analysis/SKILL.md
+  s_02398198606367::t_0cc8f4698cfbf2 26-29
+.github/workspace-dep-closures.json
+  s_02398198606367::t_cdbdb7b1ac0111 96,262,371,506,668,785,922,1125,1346,1583,1691,1803,1923,2032,2129,2301,2521,2704,2873,3033,3200,3372,3490,3585,3694,3790,3968,4152,4328,4437,4579,4693,4772,4784,4801,4813,4872,5030,5336,5347,5364,5377,5433,5450,5464,5522,5540,5556,5622,5731,6019,6206,6455,6712,6840,6943,6961,6976,7068,7170,7301,7442,7660,7788,7909,8028,8039,8056,8068,8286,8501,8664,8879,9024,9113,9211,9222,9239,9252,9361,9527,9665,9810,9976,10142,10354,10621,10780,10942,11134,11301,11543,11641,11658,11671,11748,12225,12237,12254,12266,12392,12483,12493,12508,12518,12557,12567,12582,12592,12708,12719,12736,12748,12821,12833,12850,12862,12984-12987,13081,13182,13192,13207,13217,13465,13595,13696,13915,14153,14432,14443,14460,14475,14633,14922,15034,15126,15278,15414,15564,15709,15836,16010,16235,16375,16494,16627,16767,16906,17052,17246,17359,17514,17709,17873,17888,17899,17973,18111,18211,18387,18604,18615,18632,18644,18709,18833,18924,18985,19035,19174
+.sqlx/query-0563d4e2ef1fd1f49b45645360a6b383ccd5ff1a5c746743e9ac57981b875451.json
+  s_02398198606367::t_711bd6a467d4da 3,8-13,19,23-24,27
+.sqlx/query-10b4355dd715ea513b66f2f98d015bca85e6a7c229526b93be094813a94d8554.json
+  s_02398198606367::t_909fb11eea1a4d 3,8-13,19,23-24,27
+.sqlx/query-1d0b562fa000db73a52e7ea487f57670df59a0ce4a5c6938b4035ca427cd43bd.json
+  s_02398198606367::t_cc747d8003fee6 3,8-9,13,18-19,23-24,28,34-35,42-43,46
+.sqlx/query-2125098d6ec47db1a644b6e69256bf99ba1fcdd7e84eca76195264537a7370fa.json
+  s_02398198606367::t_333d31d9c4e9df 3,43-45,57
+.sqlx/query-42defc46b47a17f8a17b0d385b2c2f925483f133eb882e3b776dc65dd00c8ad7.json
+  s_02398198606367::t_0ee3da63ccc5b6 3,63-72,77,82,87,121-122,129
+.sqlx/query-4538b3104c676e8ce90e65c804574f1ce549018e60ddfb965650bb6d31e0dc6e.json
+  s_02398198606367::t_9624766b2de5bd 3,53-62,67,72,77,109-110,117
+.sqlx/query-4d1baa609af40fd27dc070f37220521c585f81d7918695956c3b6bd5b029676a.json
+  s_02398198606367::t_9372c869fc2673 3,8-9,13-14,18-19,23,28-29,33-34,38-39,43-44,48-49,53,58,64,74-77,81
+.sqlx/query-4fa8ea832edfe7b5ada4ac8f0410bbb902d6310c430ed817c6fcf1c10e456b39.json
+  s_02398198606367::t_a5d9cad7d3603c 3,13,18,45
+.sqlx/query-6063c52702b673809ec5290ba7dd37af2340fd5d68ca72bf70ad8c2f5dfe46d7.json
+  s_02398198606367::t_da907df682e801 3,22-24,29
+.sqlx/query-70092fe145c8bdcf9c4d2d4b5b35a0a8cf3875eb08fb1c7f8f9861998d3bf72f.json
+  s_02398198606367::t_32bed56f38065a 3,9-10,15
+.sqlx/query-7926d91513de68d21b42f2437611daa82657eea093887b82fe670f27de8c8dd9.json
+  s_02398198606367::t_2e7432141b61d3 3,8,10-14,23,27
+.sqlx/query-8b4304587d6af2c3393b761631201ecf262b760f3418b1b604d62e19561dd7e1.json
+  s_02398198606367::t_d4bba96fc0f379 3,14
+.sqlx/query-9d154f037effdd65659a93cae6c99e565e782c32883491f7822c90c0b284aa05.json
+  s_02398198606367::t_a72d32ad166abc 3,53-62,67,72,77,98-99,105
+.sqlx/query-b5b1d85c085b38c85999528ae8968223241dff1f79ca0094283c9adcd9c2d014.json
+  s_02398198606367::t_cfd2a51a5338f5 3,14
+.sqlx/query-bbd8ac56575257edd0f54de90aeca38f589e809428911d46d5652db887f85ba9.json
+  s_02398198606367::t_363a5787fb3096 3,8-9,14,22
+.sqlx/query-e5f0bb169b3a4477a52b2a988671e4c4106a92efe47262ebe19ff682cda5c7eb.json
+  s_02398198606367::t_8fe6c2805f91f9 3,63-72,77,82,87,104,109,114,119,159-160,168
+.sqlx/query-f412b164fcb18cc744507b18cfdabb96bce16a4ac80b6bc353962e40c0e20030.json
+  s_02398198606367::t_00fd24b25e86c8 3,8,10-19,28-30,33
+.sqlx/query-f5278b33069bc8fa3a161f20332e77fa3545d085273df4def103909c626315aa.json
+  s_02398198606367::t_6b1682ca8a19a8 3,10-13,15-19,24
+.sqlx/query-f5c1b064590f0135c980ca1a2bd55a16b2a0ebad29a7d7821a1c91386d329360.json
+  s_02398198606367::t_2af0ca0f4051e2 3,43-45,57
+Cargo.lock
+  s_02398198606367::t_a2719131003f01 5842,5850,5870,8787,13967-13975,14083,14092,14111,14118,18502,20970,20972,21838,21841,21843,21845
+Cargo.toml
+  s_02398198606367::t_3919618342dc8f 165
+apps/docs/product/booking-links.mdx
+  s_02398198606367::t_979ab2f1661087 50-52,60,84-85
+apps/docs/product/calendar.mdx
+  s_02398198606367::t_0eb616a4ddec83 23-24,39
+apps/docs/product/email.mdx
+  s_02398198606367::t_33314a74c52d47 58-59,102-105
+apps/docs/product/search.mdx
+  s_02398198606367::t_cea896e82bcf46 62,66
+apps/docs/product/tasks.mdx
+  s_02398198606367::t_e63c12b14c83fd 39-44
+apps/web/AGENTS.md
+  s_02398198606367::t_b222f9f1d7dcab 308-311,558-569,593-598,641-648,788-793,837-840,1356-1361,1384-1390,1411-1415,1558-1560,1865
+apps/web/src/components/app/Layout.tsx
+  s_02398198606367::t_ef913a4f53ac12 68,284
+apps/web/src/components/icon/system/README.md
+  s_02398198606367::t_d39202e58ac53b 144
+apps/web/src/components/list/browser-test/list-enter.browser.e2e.ts
+  s_02398198606367::t_4d97931235351f 314-378
+apps/web/src/components/list/browser-test/list-enter.tsx
+  s_02398198606367::t_90296fb4e92603 10-13,384-387,390-391,395,397,410-411,415-422,428-449
+apps/web/src/components/ui/components/ConfirmDialog.tsx
+  s_02398198606367::t_1dc3d141d5ce8b 32-33,58
+apps/web/src/features/agent-creator/AGENTS.md
+  s_02398198606367::t_aee2944bcfa265 47-49
+apps/web/src/features/agent-creator/agent-creator-view.tsx
+  s_02398198606367::t_597a73f0c4b0ba 29,167-168,200
+apps/web/src/features/agent-creator/primitives/agent-drafts.test.ts
+  s_02398198606367::t_f8299006635f4c 5,43-58
+apps/web/src/features/agent-creator/primitives/agent-drafts.ts
+  s_02398198606367::t_6d8a696d873b60 12-15,81-85
+apps/web/src/features/agent-session-activity/components/activity-row.tsx
+  s_02398198606367::t_c09c11e65f792b 2-3,17,20-34,36-40,42-48,50-53
+apps/web/src/features/agent-session-activity/views/agent-activity-section.test.tsx
+  s_02398198606367::t_e7705041f84346 128,134-140,153,158,170
+apps/web/src/features/agent-session-activity/views/agent-activity-section.tsx
+  s_02398198606367::t_d466622bb322e8 68,177
+apps/web/src/features/agents-view/AGENTS.md
+  s_02398198606367::t_9dafad393e5e43 17,45,105
+apps/web/src/features/agents-view/browser-test/playwright.config.ts
+  s_02398198606367::t_52cf029b3082d2 31-32,41,46
+apps/web/src/features/agents-view/browser-test/session-composer.browser.e2e.ts
+  s_02398198606367::t_659dcfb0aef201 1-90
+apps/web/src/features/agents-view/browser-test/session-composer.html
+  s_02398198606367::t_2fefce287af406 1-5
+apps/web/src/features/agents-view/browser-test/session-composer.tsx
+  s_02398198606367::t_9dacd1a46f771d 1-146
+apps/web/src/features/agents-view/browser-test/teammate-agents/teammate-agents.browser.e2e.ts
+  s_02398198606367::t_4a4785a5143b9f 101,118-124,128
+apps/web/src/features/agents-view/primitives/open-teammate-dm.test.ts
+  s_02398198606367::t_a11afc27e4dd92 2,4,6-24,27-34,36-38,40-48,50-52,55-62,64-65
+apps/web/src/features/agents-view/primitives/open-teammate-dm.ts
+  s_02398198606367::t_6b0e779c060f69 1-2,18-19,33-38
+apps/web/src/features/agents-view/primitives/routed-conversation.test.ts
+  s_02398198606367::t_91b19806c7f14c 1-49
+apps/web/src/features/agents-view/primitives/routed-conversation.ts
+  s_02398198606367::t_29c739c8eb529b 1-42
+apps/web/src/features/agents-view/views/AgentsView.tsx
+  s_02398198606367::t_9298e072f2d332 9,101,191-193,219-224,529-532
+apps/web/src/features/agents-view/views/agents-sidebar/teammate-agents-section.tsx
+  s_02398198606367::t_7b8f06da8acac2 9,28,202,227-239
+apps/web/src/features/agents-view/views/shared/model-trigger-content.tsx
+  s_02398198606367::t_0950546968c06b 52-55
+apps/web/src/features/block-agent/AGENTS.md
+  s_02398198606367::t_37efb95bea7561 18-20
+apps/web/src/features/block-agent/component/sidepanel/AgentSidePanelSections.tsx
+  s_02398198606367::t_aeba4697058d06 204
+apps/web/src/features/block-agent/ui/AgentInput.tsx
+  s_02398198606367::t_7f5a3ad481c490 461-463
+apps/web/src/features/block-calendar/components/EventComposerSplit.test.tsx
+  s_02398198606367::t_77fc8459723e6a 72-74
+apps/web/src/features/block-call/component/CallRecording/CallRecordingBody.tsx
+  s_02398198606367::t_5a6db8f5af6b68 3,373-380,431-439
+apps/web/src/features/block-call/component/CallTranscript.tsx
+  s_02398198606367::t_62ca265aa3097b 38-41,104-106,237-246
+apps/web/src/features/block-call/queries/recording-download.test.ts
+  s_02398198606367::t_ae39bee6b97031 18
+apps/web/src/features/block-database/component/TopBar.tsx
+  s_02398198606367::t_2f904ab55db756 66
+apps/web/src/features/block-database/views/database-page-actions.test.tsx
+  s_02398198606367::t_2b3ae97f4356fa 113-134,150-170,291-302
+apps/web/src/features/block-database/views/database-page-actions.tsx
+  s_02398198606367::t_cb170cb418bf2b 40
+apps/web/src/features/block-database/views/mobile/database-header.tsx
+  s_02398198606367::t_ff2e18f7ada8c2 116
+apps/web/src/features/block-database/views/shared/database-transfers.tsx
+  s_02398198606367::t_dcf96e2a432e44 42-43,48,115,148
+apps/web/src/features/block-email/browser-test/sent-reply.browser.e2e.ts
+  s_02398198606367::t_f2d75d6e8cf8ed 1-107
+apps/web/src/features/block-email/browser-test/sent-reply.html
+  s_02398198606367::t_c40d6af5057d49 1-12
+apps/web/src/features/block-email/browser-test/sent-reply.tsx
+  s_02398198606367::t_54c512cb02521d 1-143
+apps/web/src/features/block-email/browser-test/thread-fixture.tsx
+  s_02398198606367::t_1d92d8467270c2 15,28,111-117,123,193,207,221-224,227
+apps/web/src/features/calendar-view/browser-test/header/fixture-state.ts
+  s_02398198606367::t_9ef07ba941495c 1,3-9,11-16
+apps/web/src/features/calendar-view/browser-test/header/fixture.tsx
+  s_02398198606367::t_5e0449b21739eb 1-103
+apps/web/src/features/calendar-view/browser-test/header/header.browser.e2e.ts
+  s_02398198606367::t_496c7ac03454ca 1-223
+apps/web/src/features/calendar-view/browser-test/header/index.html
+  s_02398198606367::t_d838e248f30a51 1-5
+apps/web/src/features/calendar-view/browser-test/header/port.ts
+  s_02398198606367::t_cfe19eb0344120 1-3
+apps/web/src/features/calendar-view/browser-test/header/stubs/calendar-hotkeys.ts
+  s_02398198606367::t_5e3bf931baf6be 1-3
+apps/web/src/features/calendar-view/browser-test/header/stubs/calendar-search.tsx
+  s_02398198606367::t_328ee13639c9ee 1-29
+apps/web/src/features/calendar-view/browser-test/header/stubs/calendar-ui-flag.ts
+  s_02398198606367::t_014c249833abc3 1,3-6
+apps/web/src/features/calendar-view/browser-test/header/stubs/calendar-view-context.ts
+  s_02398198606367::t_51263a8f97c303 1,3-11
+apps/web/src/features/calendar-view/browser-test/header/stubs/layout-utils.ts
+  s_02398198606367::t_a2559b07ad8b26 1,3-5
+apps/web/src/features/calendar-view/browser-test/header/stubs/split-router.ts
+  s_02398198606367::t_bd1ed49a12fe88 1-5
+apps/web/src/features/calendar-view/browser-test/header/stubs/view-shell.tsx
+  s_02398198606367::t_64a615d091ea80 1-4,6,8-10,12-14,16-28
+apps/web/src/features/calendar-view/browser-test/header/vite.config.ts
+  s_02398198606367::t_bf801a09b88347 1-73
+apps/web/src/features/calendar-view/browser-test/playwright.config.ts
+  s_02398198606367::t_b7684441c80dc0 3,22-37,50-51
+apps/web/src/features/calendar-view/browser-test/vite.config.ts
+  s_02398198606367::t_924f58207d632c 62-64,70
+apps/web/src/features/calendar-view/components/ConnectCalendarsPromotion.test.tsx
+  s_02398198606367::t_1dde00ded04e96 81,115,169,223
+apps/web/src/features/calendar-view/components/ConnectCalendarsPromotion.tsx
+  s_02398198606367::t_485d1de085832e 98-101,113
+apps/web/src/features/calendar-view/components/Header.tsx
+  s_02398198606367::t_4cff2b1d84a9ea 21,68,200-203,205-211,370,395,401-420
+apps/web/src/features/calendar-view/components/SetupStatus.test.tsx
+  s_02398198606367::t_1733dffaa67644 155,228,277
+apps/web/src/features/calendar-view/components/SetupStatus.tsx
+  s_02398198606367::t_2ab362125c8ae2 153
+apps/web/src/features/calendar-view/components/month-title-width.tsx
+  s_02398198606367::t_42fcb6b95e3e10 1-43
+apps/web/src/features/calendar-view/views/CalendarMainSkeleton.tsx
+  s_02398198606367::t_0b948a05f88d45 1,4,7,11,13-23,29-42,44-52,54-60,62-68,70-95,97-115,117-118,120-122
+apps/web/src/features/calendar-view/views/mobile/calendar-sidebar.tsx
+  s_02398198606367::t_9d0c49d21cde68 10,50,120,226-229
+apps/web/src/features/calendar/AGENTS.md
+  s_02398198606367::t_f670bd438bda3b 39
+apps/web/src/features/calendar/browser-test/calendar-routes.ts
+  s_02398198606367::t_f4dd03d544b05d 153-154,195,227
+apps/web/src/features/calendar/browser-test/composer.browser.e2e.ts
+  s_02398198606367::t_0e472420f52e2b 1-7,11,16-19,21,434-577
+apps/web/src/features/calendar/browser-test/composer.tsx
+  s_02398198606367::t_8b3e68bc8bb09c 10,30,42-46
+apps/web/src/features/calendar/calendar-settings.tsx
+  s_02398198606367::t_f8d69a92237964 121
+apps/web/src/features/calendar/components/CalendarSettingsDropdown.tsx
+  s_02398198606367::t_4ee5ba9ba9b8d4 115
+apps/web/src/features/calendar/components/composer/actions/ComposerSubmit.tsx
+  s_02398198606367::t_84e76adbc8b1e7 25-44
+apps/web/src/features/calendar/components/composer/desktop/DesktopComposerFields.tsx
+  s_02398198606367::t_a48a0b8b6ce376 272-287,289,295-302
+apps/web/src/features/calendar/components/composer/desktop/DesktopComposerFooter.tsx
+  s_02398198606367::t_2284116a857260 29
+apps/web/src/features/calendar/core/composer.ts
+  s_02398198606367::t_2e8700a3113eee 25-26
+apps/web/src/features/calendar/hooks/use-connect-calendar.test.ts
+  s_02398198606367::t_97485e7abb2e35 1-185
+apps/web/src/features/calendar/hooks/use-connect-calendar.ts
+  s_02398198606367::t_268ebeda78a59e 1-72
+apps/web/src/features/calendar/primitives/create-calendar-composer-setup.ts
+  s_02398198606367::t_93a8c0b7f9f3f9 1,22-24,26-34
+apps/web/src/features/calendar/primitives/create-calendar-composer.ts
+  s_02398198606367::t_7ba34965df0cb1 34,244,297
+apps/web/src/features/calendar/utils/calendar-label.ts
+  s_02398198606367::t_e07c02a3176a9d 45-47,51
+apps/web/src/features/calendar/views/composer/mobile/MobileComposerCalendar.tsx
+  s_02398198606367::t_5b9c14397a7400 21-61
+apps/web/src/features/call-settings/browser-test/call-recording.browser.e2e.ts
+  s_02398198606367::t_05224e61c8e0c1 1-229
+apps/web/src/features/call-settings/browser-test/fixture.tsx
+  s_02398198606367::t_143866b2b18982 1-8,11-39,42-103,105-108,110-123,125-127
+apps/web/src/features/call-settings/browser-test/index.html
+  s_02398198606367::t_501528583e492a 1
+apps/web/src/features/call-settings/browser-test/playwright.config.ts
+  s_02398198606367::t_084a41b96e321a 1-48
+apps/web/src/features/call-settings/browser-test/preview-service.ts
+  s_02398198606367::t_bb67ba373f741c 1-7,9-10,12-19,21-26,29-62
+apps/web/src/features/call-settings/browser-test/vite.config.ts
+  s_02398198606367::t_3db35d2917e9ea 1-33
+apps/web/src/features/call-settings/call-settings.tsx
+  s_02398198606367::t_442eba58c6e5eb 1-42
+apps/web/src/features/call-settings/components/recording-settings.tsx
+  s_02398198606367::t_92cad2ed90cddf 1-92
+apps/web/src/features/channel/Call/CallContext.tsx
+  s_02398198606367::t_6e94981a747554 18,71-72,80,440-452,512-513,516-520,544,587-601,1361-1385,1394-1401,1403,1426,1429-1433,1516-1532,1566,1601,1666,1731,1769-1805,1879-1902,2073-2078,2114-2119,2133
+apps/web/src/features/channel/Call/CallEventSync.tsx
+  s_02398198606367::t_fdab963df89af4 26
+apps/web/src/features/channel/Call/CallOverlay.tsx
+  s_02398198606367::t_71a5766c4102a5 7,44-45,55,93-97,457-464,801-804,879-886
+apps/web/src/features/channel/Call/call-events.ts
+  s_02398198606367::t_0c904d61ba2ad8 35-39,89-97,105-106,116,206-211,226,289-294
+apps/web/src/features/channel/Call/components/CallMoreMenu.tsx
+  s_02398198606367::t_0be91f75589507 9,382-392,400
+apps/web/src/features/channel/Call/components/RecordingConsentNotice.tsx
+  s_02398198606367::t_9375733bc46810 1-34
+apps/web/src/features/channel/Call/components/RecordingIndicator.tsx
+  s_02398198606367::t_aba627fbc59cc8 1-98
+apps/web/src/features/channel/Call/components/StopRecordingDialog.tsx
+  s_02398198606367::t_5763fb74f8bd34 1-24
+apps/web/src/features/channel/Call/discussion/browser-test/call-overlay.tsx
+  s_02398198606367::t_83a68eefec5b08 16,44,124,213
+apps/web/src/features/channel/Call/discussion/browser-test/recording-consent.browser.e2e.ts
+  s_02398198606367::t_8c991b1c36118d 1-158
+apps/web/src/features/channel/Call/discussion/browser-test/stop-recording.browser.e2e.ts
+  s_02398198606367::t_575ba8be93327d 1-249
+apps/web/src/features/channel/Call/livekit-loader.ts
+  s_02398198606367::t_f4ea44f6889d73 84
+apps/web/src/features/channel/Call/primitives/call-hotkeys.ts
+  s_02398198606367::t_dbbcc9a8b36047 26,38-46,48,125,127,130-133,140-143
+apps/web/src/features/channel/Call/primitives/create-call-recording.ts
+  s_02398198606367::t_c25a0cf90f630d 1-7,9-17,19-22,25-27,29,31-36,38-53,55-60,62,66-91,94-99,101-113,116-119,121-126,128-141,143-146,148-155,157-185
+apps/web/src/features/channel/Call/primitives/create-recording-consent.ts
+  s_02398198606367::t_8c349943ffbbb8 1-177
+apps/web/src/features/channel/Call/tests/call-lifecycle.test.ts
+  s_02398198606367::t_c839e74bfa1ee5 30-32
+apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx
+  s_02398198606367::t_f3e5a6b6ac934c 205-211
+apps/web/src/features/channel/Call/tests/call-session-controller.test.ts
+  s_02398198606367::t_94daca870e2e25 27-29
+apps/web/src/features/channel/Call/tests/create-call-recording.test.ts
+  s_02398198606367::t_884b2a3751b3dc 2-14,16,18-34,36-51,54-75,78-117,119,121,123-126,128-130,132,134-136,138-141,143-150,152-192,194-213,215-273
+apps/web/src/features/channel/Call/tests/create-recording-consent.test.ts
+  s_02398198606367::t_757bff2d206c56 1-123
+apps/web/src/features/channel/Call/tests/native-call-lifecycle.test.ts
+  s_02398198606367::t_4015943cac49bb 60-62,72-74,544-546,605-607,684-686
+apps/web/src/features/channel/Call/views/RecordingConsentHost.tsx
+  s_02398198606367::t_25a2ecf438e97b 1-37
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_02398198606367::t_3c5235e913692a 176-179,375,378-387,1067
+apps/web/src/features/channel/Channel/UnreadNotificationsOverlay.tsx
+  s_02398198606367::t_1a2fea3e8e3554 6-14,35-37
+apps/web/src/features/channel/Channel/channel-find-query.test.ts
+  s_02398198606367::t_2f367d7585bce8 61
+apps/web/src/features/channel/Channel/create-channel-unread-navigation.ts
+  s_02398198606367::t_a24b5b47f1c341 33-34,106-107
+apps/web/src/features/channel/Channel/tests/create-channel-unread-navigation.test.tsx
+  s_02398198606367::t_06f6c2f1d64594 109,191,238,271,275,277,355-360,447
+apps/web/src/features/channel/Channel/tests/unread-thread-navigation.test.ts
+  s_02398198606367::t_78897db56b472c 176-196
+apps/web/src/features/channel/Channel/unread-thread-navigation.ts
+  s_02398198606367::t_1d477fa44eed9b 80-84,89-90,113
+apps/web/src/features/channel/Media/MediaGrid.tsx
+  s_02398198606367::t_8eade316635a3e 28-31,59-80,181,184-191,198,204,223
+apps/web/src/features/channel/Message/MentionedImages.test.tsx
+  s_02398198606367::t_5be688ac8b58a8 22-40,45-47,59-62,67,70,130,138,146-195,213
+apps/web/src/features/channel/Message/MentionedImages.tsx
+  s_02398198606367::t_0be6b3cd1cf780 1-4,22-33,35-37,46-53,56-64,75-78,80,82-85,91-96
+apps/web/src/features/channel/browser-test/document-images.browser.e2e.ts
+  s_02398198606367::t_07d3678ddf370b 2
+apps/web/src/features/channel/browser-test/document-images/preview-adapter.ts
+  s_02398198606367::t_01ef48da346e0d 1-6,10-30,36-46
+apps/web/src/features/channel/browser-test/fixture-files.ts
+  s_02398198606367::t_2f0bf03b4d1abb 1-61
+apps/web/src/features/channel/browser-test/media-boxes.browser.e2e.ts
+  s_02398198606367::t_f412981a298a76 1-36,39,42-46,48-73,76-82,85-91,94-96,98-99,101-104,107-132,134-149,151-192,195-225,227
+apps/web/src/features/channel/browser-test/media-boxes.html
+  s_02398198606367::t_83dbc5e297a0c2 1-12
+apps/web/src/features/channel/browser-test/media-boxes.tsx
+  s_02398198606367::t_9b5b1c14d545e8 1-15,17-18,20-33,35-40,42-47,50-105,108-109
+apps/web/src/features/channel/browser-test/playwright.config.ts
+  s_02398198606367::t_cf0060925cb78f 34-47
+apps/web/src/features/command/core/universal-input-mode.test.ts
+  s_02398198606367::t_5395f544986db9 40-77
+apps/web/src/features/command/core/universal-input-mode.ts
+  s_02398198606367::t_8fa3559da9a721 1-5,8,27-28,45,51-53,59-81
+apps/web/src/features/crm/README.md
+  s_02398198606367::t_43958778b6b621 134-140
+apps/web/src/features/crm/browser-test/member-access/soup-list-keys.tsx
+  s_02398198606367::t_a2f56ae624511e 39-43
+apps/web/src/features/crm/components/crm-sidebar.tsx
+  s_02398198606367::t_fe1b7e0f8aeca1 66,90,129
+apps/web/src/features/crm/components/pipeline-sidebar.tsx
+  s_02398198606367::t_33f9d53867ecfd 27,59
+apps/web/src/features/crm/views/email-privacy.tsx
+  s_02398198606367::t_33f11577093939 831
+apps/web/src/features/drive-view/AGENTS.md
+  s_02398198606367::t_7caf1d1dfd41fb 1-78
+apps/web/src/features/drive-view/browser-test/drive-redesign.browser.e2e.ts
+  s_02398198606367::t_179dd0d55d5f0a 1-397
+apps/web/src/features/drive-view/browser-test/drive-redesign.html
+  s_02398198606367::t_e99a14f3139433 1-12
+apps/web/src/features/drive-view/browser-test/drive-redesign.tsx
+  s_02398198606367::t_c62c4f00ee7424 1-1256
+apps/web/src/features/drive-view/browser-test/playwright.config.ts
+  s_02398198606367::t_33f70cab46a29d 5-6,13,20,22
+apps/web/src/features/drive-view/browser-test/vite.config.ts
+  s_02398198606367::t_e2e0f370d58e50 5-26
+apps/web/src/features/drive-view/components/drive-navigation.tsx
+  s_02398198606367::t_cab6c6802a7e77 4-5,11-17
+apps/web/src/features/drive-view/components/redesign/active-filter-chips.tsx
+  s_02398198606367::t_bfb9eba587f733 1-56
+apps/web/src/features/drive-view/components/redesign/drive-empty-state.tsx
+  s_02398198606367::t_f3f4f840db892b 1-275
+apps/web/src/features/drive-view/components/redesign/drive-group-header.tsx
+  s_02398198606367::t_28d5aba80d97cc 1-3,6-8,10,12-75
+apps/web/src/features/drive-view/components/redesign/drive-selection-toolbar.tsx
+  s_02398198606367::t_24dd6ef9f79201 1-97
+apps/web/src/features/drive-view/components/redesign/inline-name-input.tsx
+  s_02398198606367::t_c05bf36cfd9c3f 1-127
+apps/web/src/features/drive-view/components/redesign/kind-label.ts
+  s_02398198606367::t_8b9b54a77c9f42 1-57
+apps/web/src/features/drive-view/components/redesign/redesign-breadcrumbs.tsx
+  s_02398198606367::t_dcf4e1521adf1e 1,3-9,11-17,19-26,28-53,55-68,71-73,75-115,117-142,144-145,147-164,166-172
+apps/web/src/features/drive-view/components/redesign/redesign-folder-tree.tsx
+  s_02398198606367::t_22334492452fd1 1-251
+apps/web/src/features/drive-view/components/redesign/share-provenance-badge.tsx
+  s_02398198606367::t_d094af05d306b1 1-103
+apps/web/src/features/drive-view/context/drive-context.tsx
+  s_02398198606367::t_c23f7b2a56ef62 44-45
+apps/web/src/features/drive-view/context/drive-redesign-context.tsx
+  s_02398198606367::t_876e7a68a27761 1-109
+apps/web/src/features/drive-view/core/drive-filters.test.ts
+  s_02398198606367::t_32d49183f597d2 1,3-12,14-20,22-23,26-32,34-40,42-46,49-53,55-56,58-64,68-87,89-93,96-100,102-115
+apps/web/src/features/drive-view/core/drive-filters.ts
+  s_02398198606367::t_55807977c0a319 1-198
+apps/web/src/features/drive-view/core/drive-optimistic-folders.test.ts
+  s_02398198606367::t_ad8c01d1b5a345 1-65
+apps/web/src/features/drive-view/core/drive-optimistic-folders.ts
+  s_02398198606367::t_e6eb0394765d81 1-144
+apps/web/src/features/drive-view/core/drive-share-provenance.test.ts
+  s_02398198606367::t_71a2e9022f9b9c 1-108
+apps/web/src/features/drive-view/core/drive-share-provenance.ts
+  s_02398198606367::t_70212dc413b7fd 1-3,42-139
+apps/web/src/features/drive-view/core/drive-view-mode.ts
+  s_02398198606367::t_7a7b58b01340bb 2,10-35
+apps/web/src/features/drive-view/core/location-label.test.ts
+  s_02398198606367::t_b3c3a8dc8b8d5a 1-41
+apps/web/src/features/drive-view/core/location-label.ts
+  s_02398198606367::t_47ae605c3b840b 10-11
+apps/web/src/features/drive-view/core/types.ts
+  s_02398198606367::t_208d0bc2455f27 4
+apps/web/src/features/drive-view/drive-detail-navigation.tsx
+  s_02398198606367::t_38128be89431d7 267-272
+apps/web/src/features/drive-view/drive-folder-actions.tsx
+  s_02398198606367::t_95e6c6900df25b 26,34,40,87-98,103-114,135-138,168,172-177
+apps/web/src/features/drive-view/drive-redesign-create-menu.tsx
+  s_02398198606367::t_5836ee7385c944 1-130
+apps/web/src/features/drive-view/drive-redesign-entry.tsx
+  s_02398198606367::t_d49ffbff26e6cd 1-4,7-9,11-19
+apps/web/src/features/drive-view/drive-redesign-host.ts
+  s_02398198606367::t_258ae09aa9d135 1-74,77-85,88-95,98-115,118-260,262-330,332-345,347,349-353,355-469,472-497,499-528,531-542,544-546,548-549,552-579,582-583,586-587,589-595,597-610,612-615,617-629,631-653,656-657,659-663,666-684,686-715,718-725,727-728,731-767,769-770,772-814,816-869,871-893,895-913,915-928
+apps/web/src/features/drive-view/drive-view.tsx
+  s_02398198606367::t_9fb098649584b9 9,17,22,31,33,36,40,44-50,57-59,64,71-72,74,80,101-103,105-139,152,154,161,163-174,190-191,195-196,198-199,206-208,214-243,345-425,436,440-455
+apps/web/src/features/drive-view/filters/drive-facets.ts
+  s_02398198606367::t_62647dca3ca759 13-21,39-43,206-222,226-237,239-240,244-273,286
+apps/web/src/features/drive-view/filters/use-drive-filters.tsx
+  s_02398198606367::t_beec9151153d74 2,4-7,11-22,24-29,31,47-138,140-141,147,152,158-176,180-220,228-229,236-271,276,280-282,299-310,335-339,343-372,376-378,387-392,399
+apps/web/src/features/drive-view/primitives/drive-ask-ai.ts
+  s_02398198606367::t_5f595d6f59993b 1-3,5-6,9-10,12-22,24-26,28-29
+apps/web/src/features/drive-view/primitives/drive-inline-edit.ts
+  s_02398198606367::t_b7061dfa3a8ed7 8
+apps/web/src/features/drive-view/primitives/drive-optimistic-folders.test.ts
+  s_02398198606367::t_fbe48f6e9778db 1-66
+apps/web/src/features/drive-view/primitives/drive-optimistic-folders.ts
+  s_02398198606367::t_bff0af2355a53c 1-145
+apps/web/src/features/drive-view/primitives/drive-route-state.ts
+  s_02398198606367::t_b84aad17943fc2 10,12,28-32,43,82-96
+apps/web/src/features/drive-view/primitives/drive-state.ts
+  s_02398198606367::t_c6b8d1916aeb1b 32-38,53,55,94-104
+apps/web/src/features/drive-view/primitives/drive-undo.test.ts
+  s_02398198606367::t_00367a020c01d6 101-102,115-288
+apps/web/src/features/drive-view/primitives/drive-undo.ts
+  s_02398198606367::t_96330bd8d64268 11-20,22-28,31-33,40,81-188,190-192,197,199-200,202,204,255-256,259,264-266,268,270-274,277-279
+apps/web/src/features/drive-view/primitives/use-drive-agents.ts
+  s_02398198606367::t_2fe6076aa6840c 1-62
+apps/web/src/features/drive-view/queries/drive-data-source.ts
+  s_02398198606367::t_44fc09faf94e8f 17,20-21,41-43,47-48,51-53,59-62,64-65,71-72,77-85,96-99,109-115,117-121,130,154-158,169-173,178,187,199,204,243
+apps/web/src/features/drive-view/queries/drive-folder-contents.ts
+  s_02398198606367::t_8c45d218a42024 5,17,37-39
+apps/web/src/features/drive-view/queries/drive-query.test.ts
+  s_02398198606367::t_1d9073f780ce5f 320-464
+apps/web/src/features/drive-view/queries/drive-query.ts
+  s_02398198606367::t_106f64822ba1ea 21,25-31,36-46,49-59,62-73,118-119,131-135,145-147,156-157,164-168,203-204,208-215,222,224-226,229-233,239-250,252-257,259,286-290,317-324,328,341
+apps/web/src/features/drive-view/queries/drive-results.ts
+  s_02398198606367::t_9e2e9dbffa6392 11-12,16-18,49-52,66-69,74-75,80-84,89-95
+apps/web/src/features/drive-view/queries/drive-search.test.ts
+  s_02398198606367::t_9b2e0383933297 1-76
+apps/web/src/features/drive-view/queries/drive-search.ts
+  s_02398198606367::t_c97c93b98774af 9-13,18,21-29,55-60,62,64-70,73-75,82,102-103,112,139-140,145,148,154,190-197
+apps/web/src/features/drive-view/queries/drive-share-provenance-source.test.ts
+  s_02398198606367::t_e582f18dafb5c3 112-128
+apps/web/src/features/drive-view/queries/drive-share-provenance.ts
+  s_02398198606367::t_216398f7f7b212 35,43,46-50,80,92-98,155-156,172-173,179,194,258-262,298,331
+apps/web/src/features/drive-view/queries/drive-trash.test.ts
+  s_02398198606367::t_ca511db18aea4e 6-8,25-38,155-164
+apps/web/src/features/drive-view/queries/drive-trash.ts
+  s_02398198606367::t_154a5b7826e411 1-6,71-72,75-76,83,87,112,115-116,118,122,125-129,140,147-151,162
+apps/web/src/features/drive-view/views/mobile/drive-redesign-mobile-filter-drawer.tsx
+  s_02398198606367::t_45ef26055f0dc0 1,3-9,11-19,22-24,28,31-34,36-42,44-54,56-128,131-150
+apps/web/src/features/drive-view/views/mobile/drive-redesign-mobile-filter-strip.tsx
+  s_02398198606367::t_b5d72f62364b8d 1-390
+apps/web/src/features/drive-view/views/mobile/drive-redesign-mobile-item-sheet.tsx
+  s_02398198606367::t_6358c2554c98fd 1-374
+apps/web/src/features/drive-view/views/mobile/drive-redesign-mobile-sidebar.tsx
+  s_02398198606367::t_9ab2a6a4c2e83d 1-392
+apps/web/src/features/drive-view/views/mobile/drive-redesign-mobile.tsx
+  s_02398198606367::t_5047ddc81d27b9 1-101,104-107,110-123,125-155,158-188,190-214,216-258,260-315,317-403,405-413,416-452,455-544,547-658,661-670,673-696,699-745,747-748,750-751,753-756,758-774,776-1502
+apps/web/src/features/drive-view/views/redesign/drive-filter-bar.tsx
+  s_02398198606367::t_3bf3060340b98e 1-521
+apps/web/src/features/drive-view/views/redesign/drive-redesign-columns.tsx
+  s_02398198606367::t_0c309437692d37 1-683
+apps/web/src/features/drive-view/views/redesign/drive-redesign-grid.tsx
+  s_02398198606367::t_8a00e00ca4632f 1-65,67-73,75-137,140-167,169-181,183-186,188-196,198-204,206-229,231-268,270-317,319-337,339-369,371-383,385-388,390-398,400-417,419-430,432-434,436-450,452-453,455-469,471-485,487-509,511-513,515-543,545-558,560-563,565-570,572-580,582-587,589-600,602-605,607-618,620-627,629-630,632-635,637-643,645-647,649-653,655-659,661-665,667-678,680-683,685-694,696-705,707-710,712-715,717-719,721-726,728-729,731-748,750-758,760-769,771,773-783,785-791,793-794,796-814,817-818,820-821,823-833,835-844,846-987,989-1234
+apps/web/src/features/drive-view/views/redesign/drive-redesign-header.tsx
+  s_02398198606367::t_8dbf9e5315cfec 1-481
+apps/web/src/features/drive-view/views/redesign/drive-redesign-list.tsx
+  s_02398198606367::t_b944494c493e83 1-76,78,80-91,93-112,114-132,134-151,153,155-263,265-295,297-315,317-320,322-336,338-342,344-352,354-384,386-426,428-495,497-513,515-539,541-544,546-557,559-562,564-654,656-675,678-692,694-696,698-709,711-719,721-729,731-732,734-741,743-745,747-753,755-757,759-769,771-783,785-787,789-793,795-802,804-810,812-825,827,829-837,839,841-851,853-868,870-879,881-890,892-904,906-917,919-931,933,935-961,963-989,991-998,1000-1001,1003-1010,1012-1022,1024-1031,1033-1034,1036-1161,1163-1182,1184-1227,1229-1248,1250-1270,1272-1297,1299-1356,1358-1471,1473-1508
+apps/web/src/features/drive-view/views/redesign/drive-redesign-sidebar.tsx
+  s_02398198606367::t_ae04921dbf03ff 1-592
+apps/web/src/features/drive-view/views/redesign/drive-redesign-starred.tsx
+  s_02398198606367::t_5b87b3c778539b 1,3-13,15-17,20-30,33-63,67-78,80-113,119-127,130-135,139,141-145,148-158,160-169
+apps/web/src/features/drive-view/views/redesign/drive-redesign-trash.tsx
+  s_02398198606367::t_b3e91951442998 2,5-8,10-14,16-27,29-32,35-45,48-52,54,56-79,81-90,92,94-103,105-121,124-126,128,130-150,152,155-166,168-174,177-242,246-307,309-440
+apps/web/src/features/drive-view/views/redesign/drive-redesign-workspace.tsx
+  s_02398198606367::t_1504f71ae95b33 1-149
+apps/web/src/features/drive-view/views/shared/drive-tab-title.ts
+  s_02398198606367::t_97f7d8697bb8d5 1-14
+apps/web/src/features/drive-view/views/shared/use-drive-display-items.ts
+  s_02398198606367::t_a12e4065220a31 1-8,10-15,17-29,31-42,46-51,53-64,66,69-70,73-75,77-78,80-86,88-91,93-96,98-127,130-180,182-204,206-212,214-221,223-230,232-250,253-257,259-266,268-276,278-285,287-292,295-296,299-313,316-334
+apps/web/src/features/email-compose/components/mobile-compose-actions.tsx
+  s_02398198606367::t_a341b99d589dfb 3,9,21-34
+apps/web/src/features/email-compose/components/mobile-reply-toolbar.tsx
+  s_02398198606367::t_7f6156197573ef 10
+apps/web/src/features/email-compose/compose-adapter.ts
+  s_02398198606367::t_57196a3abea9a3 477
+apps/web/src/features/email-compose/context/compose-capabilities.ts
+  s_02398198606367::t_46fba29d9b94ed 225-226
+apps/web/src/features/email-compose/context/email-form-inputs.ts
+  s_02398198606367::t_e357fd80fad45c 30-32
+apps/web/src/features/email-compose/core/recipient-conversion.test.ts
+  s_02398198606367::t_3ce66227c333e8 3-7,54-104
+apps/web/src/features/email-compose/core/recipient-conversion.ts
+  s_02398198606367::t_d6b014ca54f3fd 46-53
+apps/web/src/features/email-compose/primitives/reply-composer.ts
+  s_02398198606367::t_82a0bde8638c12 20,189,212-214,280,493-501,504,554,557,697,857-858,1203,1363
+apps/web/src/features/email-compose/primitives/reply-undo-restoration.test.ts
+  s_02398198606367::t_79866b444bbcf5 3-4,113-161
+apps/web/src/features/email-compose/tests/reply.ts
+  s_02398198606367::t_86ca92e0057f67 32,65
+apps/web/src/features/email-compose/views/compose-toolbar.tsx
+  s_02398198606367::t_557de40d2a6088 183-191,214
+apps/web/src/features/email-compose/views/reply-input.tsx
+  s_02398198606367::t_d0604b6ca3fd9b 646-651
+apps/web/src/features/email-thread/calendar-invitation.tsx
+  s_02398198606367::t_8b39f953f78ca4 181-184
+apps/web/src/features/email-thread/core/thread-messages.test.ts
+  s_02398198606367::t_699dde40f4c96e 176-206
+apps/web/src/features/email-thread/core/thread-messages.ts
+  s_02398198606367::t_d9d77b47b3116a 70-77,79
+apps/web/src/features/email-thread/primitives/email-thread-state.test.ts
+  s_02398198606367::t_ea028a60a9f5e3 642-742
+apps/web/src/features/email-thread/primitives/email-thread-state.ts
+  s_02398198606367::t_931f263c6fcff8 63-76,270-335,338-342,357,375,420-441,544,553-558
+apps/web/src/features/email-thread/primitives/optimistic-send.test.ts
+  s_02398198606367::t_12525503e78867 2,5-6,10-11,216-371
+apps/web/src/features/email-thread/primitives/optimistic-send.ts
+  s_02398198606367::t_02a6c48620c62c 10,84-88,112,140-160
+apps/web/src/features/email-thread/primitives/thread-navigation.ts
+  s_02398198606367::t_7fc8586f0ad14f 625-630
+apps/web/src/features/email-thread/views/message-container.tsx
+  s_02398198606367::t_eaa59e07e57967 52-55,90-93
+apps/web/src/features/email-thread/views/message-list.tsx
+  s_02398198606367::t_2fdee2f8784258 200-205
+apps/web/src/features/email-thread/views/mobile-email-compose.tsx
+  s_02398198606367::t_32926128df125d 17,20-21,25
+apps/web/src/features/email-thread/views/thread-reply-input.tsx
+  s_02398198606367::t_3886b5531e5e59 6,12,15,37-42,44,53-64,111-119,133,135,159,177-180
+apps/web/src/features/entity/queries/dss.ts
+  s_02398198606367::t_21178569cf9031 789-797
+apps/web/src/features/entity/utils/draggable.ts
+  s_02398198606367::t_7baa64b45cffcd 24-27,34-39
+apps/web/src/features/meetings/context/meeting-session.ts
+  s_02398198606367::t_f228a90178f275 14-19
+apps/web/src/features/meetings/primitives/meeting-session.test.ts
+  s_02398198606367::t_5c8faaae9aae89 22-24
+apps/web/src/features/meetings/primitives/new-meeting.test.ts
+  s_02398198606367::t_e4708ca5991e28 32-34
+apps/web/src/features/meetings/views/meeting-page-auth.test.tsx
+  s_02398198606367::t_bd3e1589ec0e34 111-113
+apps/web/src/features/next-soup/actions/folder-drop-zone.tsx
+  s_02398198606367::t_08e360b36c1cf1 47-57,68-70,103-110,182-185,188-190
+apps/web/src/features/next-soup/actions/make-discard-draft-action.test.ts
+  s_02398198606367::t_9e07c2578d8f23 91-99
+apps/web/src/features/next-soup/actions/make-discard-draft-action.ts
+  s_02398198606367::t_a6714335cc4ef8 41-42,44
+apps/web/src/features/next-soup/core/search-operator-completions.test.ts
+  s_02398198606367::t_5a981c1497cea0 173-197,383-385
+apps/web/src/features/next-soup/core/search-operator-completions.ts
+  s_02398198606367::t_9a31999acdff5c 143-157,167,178-182,193,196,207-210,214,217-219,232,374,419,435,443
+apps/web/src/features/next-soup/core/search-operator-filters.test.ts
+  s_02398198606367::t_50fe697d186c5b 11,323-383
+apps/web/src/features/next-soup/core/search-operator-filters.ts
+  s_02398198606367::t_09c83764d8a2b9 166-171,356,358,363-376,456-460,512-541,556,579-584
+apps/web/src/features/next-soup/core/search-operators.test.ts
+  s_02398198606367::t_55bc4443c57326 122-126,128-138,144,284-360,661-671,709-717
+apps/web/src/features/next-soup/core/search-operators.ts
+  s_02398198606367::t_fd1ecbb9f2ad35 303-304,496-513,516-518,520-528,573-591,618,649,671,719-722,725-730,735-750,786-788,799-800,802,815-819,917-918,924-925
+apps/web/src/features/next-soup/soup-view/soup-view.tsx
+  s_02398198606367::t_aed56b6ff6d211 144-147,833-835,851,896-897
+apps/web/src/features/next-soup/soup-view/use-soup-navigation-hotkeys.test.ts
+  s_02398198606367::t_b24b8a7d6680b4 161,271,355,386
+apps/web/src/features/next-soup/soup-view/use-soup-navigation-hotkeys.ts
+  s_02398198606367::t_8608bdf25c9cfc 36-43,47-48,50-54,60,140,167,224-226,229-230,244,259
+apps/web/src/features/next-soup/soup-view/use-soup-view-hotkeys.test.ts
+  s_02398198606367::t_5f94a7dafd76b3 131-132
+apps/web/src/features/next-soup/soup-view/use-soup-view-hotkeys.ts
+  s_02398198606367::t_e3e9b219aa9ec3 50-55,58-98,186,205,222,271-274,284,410
+apps/web/src/features/notifications/components/BrowserNotificationModal.tsx
+  s_02398198606367::t_edb99cc890dc8f 8,77-79
+apps/web/src/features/property/core/Root.test.tsx
+  s_02398198606367::t_3d5fb351882244 240,275-293
+apps/web/src/features/property/core/Root.tsx
+  s_02398198606367::t_9554cbe6a5cf18 213
+apps/web/src/features/property/core/context.ts
+  s_02398198606367::t_be94d9517fdbd8 38-42
+apps/web/src/features/property/editor/entity-property-editor.tsx
+  s_02398198606367::t_5509614f0eb838 26,190,195,219-234,367,388-395
+apps/web/src/features/property/editor/hooks/useEntitiesForProperty.ts
+  s_02398198606367::t_eba9b071ee423a 19-23,47-48,173-183,201-207,250
+apps/web/src/features/property/editor/saved-value-guard.test.tsx
+  s_02398198606367::t_794cc96a4341fd 80
+apps/web/src/features/property/editors/popover/EntityEditor.test.tsx
+  s_02398198606367::t_4ba393f22f0baa 35-42,74-102,289,297,321,332-335,708,768-933
+apps/web/src/features/property/editors/popover/EntityEditor.tsx
+  s_02398198606367::t_889bdca4821be1 4,8,38-42,60-61,64-107,115,117-127,279,332,347,349-361,379
+apps/web/src/features/property/editors/popover/SelectEditor.test.tsx
+  s_02398198606367::t_e0178a3920db2b 101
+apps/web/src/features/property/editors/popover/StartDueEditor.test.tsx
+  s_02398198606367::t_f7306d0680400e 75
+apps/web/src/features/property/editors/popover/task-share-invite.test.tsx
+  s_02398198606367::t_b581412879867f 1-119
+apps/web/src/features/property/editors/popover/task-share-invite.tsx
+  s_02398198606367::t_eefe8cd4493c6f 1-78
+apps/web/src/features/property/editors/selectors/PropertyEntitySelector.tsx
+  s_02398198606367::t_a6e797a73ea511 38,47-52,97-104,447-478,512-516,518-525,661-705,815,963-964,972,977,985-986,992,1015-1016
+apps/web/src/features/property/editors/selectors/address-lookup.ts
+  s_02398198606367::t_de9dcec9e13c24 1-80
+apps/web/src/features/property/editors/selectors/types.ts
+  s_02398198606367::t_1cde35bf87c904 57-60
+apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts
+  s_02398198606367::t_faa68b2eb06a99 160-203,275-308
+apps/web/src/features/scheduling/browser-test/fixture.tsx
+  s_02398198606367::t_0b0d5a89c41b42 4,29,62,67-73,447-460,535-543
+apps/web/src/features/scheduling/components/booking-page-fallback.tsx
+  s_02398198606367::t_e0f747878ed193 1-25
+apps/web/src/features/scheduling/components/connect-calendar-prompt.tsx
+  s_02398198606367::t_bd40fccd6ff0bd 1-19
+apps/web/src/features/scheduling/core/booking-error.ts
+  s_02398198606367::t_2f5d763e0b170c 8,11
+apps/web/src/features/scheduling/public-booking.test.tsx
+  s_02398198606367::t_d6d0029fc3185a 27-30
+apps/web/src/features/scheduling/public-booking.tsx
+  s_02398198606367::t_4b32fd886d9451 4,8,24,28,30-33
+apps/web/src/features/scheduling/queries/public.test.ts
+  s_02398198606367::t_e201ad309fe81e 1-2,6,8,10,13,90-243
+apps/web/src/features/scheduling/queries/public.ts
+  s_02398198606367::t_a88579e7d77a64 26,29-34,113-115,129-142,144-161,175,353
+apps/web/src/features/scheduling/scheduling.tsx
+  s_02398198606367::t_67375bcf6632e3 2,39,95
+apps/web/src/features/scheduling/views/booking-receipt-view.tsx
+  s_02398198606367::t_f1c2c16fbf907e 7,62,91
+apps/web/src/features/scheduling/views/owner-settings-section.tsx
+  s_02398198606367::t_4c5431cf1ae26e 1,5,17,174-176,231-247
+apps/web/src/features/scheduling/views/settings-view.test.tsx
+  s_02398198606367::t_3d5bfb15a9f606 830-874
+apps/web/src/features/settings/SettingsTabContent.tsx
+  s_02398198606367::t_b4508dd350ba20 6,62-64
+apps/web/src/features/settings/browser-test/team-agents/team-agents.browser.e2e.ts
+  s_02398198606367::t_cefd92a5f51980 717
+apps/web/src/features/settings/core/team-agent-setup.test.ts
+  s_02398198606367::t_73e9880844e81f 85,93,123,134
+apps/web/src/features/settings/core/team-agent-setup.ts
+  s_02398198606367::t_2528ea736805c1 75,81-82,118-119
+apps/web/src/features/soup/createSoupEntityActions.test.ts
+  s_02398198606367::t_e836096ebc86c7 12,34,55-59,162,449-488
+apps/web/src/features/soup/createSoupEntityActions.ts
+  s_02398198606367::t_5817a30f93137e 17,90,254,812-824
+apps/web/src/features/teammate-sidebar/core/browser-network.test.ts
+  s_02398198606367::t_b746342614f0ef 1-54
+apps/web/src/features/teammate-sidebar/core/browser-network.ts
+  s_02398198606367::t_e6c186181a7553 1-4,7-18,20-23,25-50
+apps/web/src/features/teammate-sidebar/views/panes/computer-pane.tsx
+  s_02398198606367::t_58cecdab73226f 17,21,23-26,31-32,39-46,116-130,147-172
+apps/web/src/features/universal-input/core/input.test.ts
+  s_02398198606367::t_8fe5b917101c75 223-243
+apps/web/src/features/universal-input/core/input.ts
+  s_02398198606367::t_1aff8a13f2b0e0 1,139,141-151
+apps/web/src/features/universal-input/core/search.test.ts
+  s_02398198606367::t_8077cf204d0216 165-190,396-417,427
+apps/web/src/features/universal-input/core/search.ts
+  s_02398198606367::t_baa925e4a3c90f 193,201
+apps/web/src/lib/analytics/app-events.ts
+  s_02398198606367::t_3261dcc5162468 358-360
+apps/web/src/lib/core/component/AI/component/tool/calendar/DraftComposer.test.tsx
+  s_02398198606367::t_658b4b3eda4193 63-65,438,473
+apps/web/src/lib/core/component/AI/component/tool/calendar/DraftComposer.tsx
+  s_02398198606367::t_00470a53e7f4bd 331,347-350
+apps/web/src/lib/core/component/ForwardToChannel.test.tsx
+  s_02398198606367::t_3eff6f7470533b 539-583
+apps/web/src/lib/core/component/ForwardToChannel.tsx
+  s_02398198606367::t_db0059a960d6bb 184-185,213
+apps/web/src/lib/core/component/HoverCard.tsx
+  s_02398198606367::t_3f79b5153e406a 44-52
+apps/web/src/lib/core/component/ImageDocumentCard.tsx
+  s_02398198606367::t_fbe381b9e45766 7,27,42-74,105,109-123
+apps/web/src/lib/core/component/TopBar/ShareButton.tsx
+  s_02398198606367::t_1b79e4a8d2a0a2 56,330-332,656,687-692,694,791,1543,1629
+apps/web/src/lib/core/component/TopBar/shareModal.tsx
+  s_02398198606367::t_12c4f2eb7d4e00 40-54,63,76-78,81-83,109,112-113,136,138
+apps/web/src/lib/core/constant/SettingsState.tsx
+  s_02398198606367::t_d0470dd375afba 17
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_02398198606367::t_e33237397f233f 199-201
+apps/web/src/lib/core/constant/settingsTabsConfig.tsx
+  s_02398198606367::t_1982679f29ecb6 18,187-191,373,436
+apps/web/src/lib/core/email-link/ProviderDialog.tsx
+  s_02398198606367::t_1bd778dc83028a 14-16,19-21,28,41-43,95-96,120
+apps/web/src/lib/core/email-link/browser-test/account-chooser.browser.e2e.ts
+  s_02398198606367::t_011c2a977016cc 1-89
+apps/web/src/lib/core/email-link/browser-test/account-chooser.html
+  s_02398198606367::t_7b289b6b0d922d 1-12
+apps/web/src/lib/core/email-link/browser-test/account-chooser.tsx
+  s_02398198606367::t_c6eec5cbe3e36d 1-66
+apps/web/src/lib/core/email-link/browser-test/playwright.config.ts
+  s_02398198606367::t_f51bfbc29c7382 1-2,4,6-26
+apps/web/src/lib/core/email-link/index.ts
+  s_02398198606367::t_d14d0afbd476e2 49,275-276,435-436
+apps/web/src/lib/core/util/documentMentions.test.ts
+  s_02398198606367::t_cce28d5e9bc1f7 4,7,13-14,16-17,24,37,45-49,57
+apps/web/src/lib/core/util/documentMentions.ts
+  s_02398198606367::t_ea5a58a7a89cff 7-8,35-38
+apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts
+  s_02398198606367::t_c2a372d31e0be8 7567-7568,7575-7576
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0508d3a33ccfb8519be4e21280e016ea54b87e9d",
+  "prompts": {},
+  "sessions": {
+    "s_02398198606367": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a7e6f08b-f68b-4e28-8e04-4554939c40dc",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_57a70dadadbd9d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aaa3f48d-956c-4186-8444-8967e01d123d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

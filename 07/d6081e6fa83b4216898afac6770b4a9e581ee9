@@ -1,0 +1,33 @@
+crates/import_fusion/AGENTS.md
+  s_18123dab2c0804::t_cc184dac1c712e 52-55
+crates/import_fusion/src/domain.rs
+  s_18123dab2c0804::t_ad8f9305dae0a7 136-137
+crates/import_fusion/src/outbound/client.rs
+  s_18123dab2c0804::t_5517640b187cec 438,454,466,471,481-484,490,493-494,500-503,505-508,513-514,519,551
+crates/import_fusion/src/outbound/client/fixtures/README.md
+  s_18123dab2c0804::t_29205d6044b1ea 12
+crates/import_fusion/src/outbound/client/fixtures/top_folders_project_root.json
+  s_18123dab2c0804::t_8a5384fb39faa6 1-48
+crates/import_fusion/src/outbound/client/test.rs
+  s_18123dab2c0804::t_606d6de75667d7 26,42-43,305-356
+crates/import_fusion/src/outbound/client/wire.rs
+  s_18123dab2c0804::t_c62835b82ced5a 113-114,119-120,141-149,201-213,221,265
+crates/import_fusion/src/outbound/client/wire/test.rs
+  s_18123dab2c0804::t_a8b1483aaf01db 117,149,155,187,302-337
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "07d6081e6fa83b4216898afac6770b4a9e581ee9",
+  "prompts": {},
+  "sessions": {
+    "s_18123dab2c0804": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "372cf700-73d0-4b94-9f85-8ba19e8604d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

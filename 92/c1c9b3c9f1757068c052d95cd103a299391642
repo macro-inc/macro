@@ -1,0 +1,107 @@
+apps/web/src/macrocn/stories/curated/tasks-view/TaskGroupHeader.story.tsx
+  s_5765fc8bb40a85::t_c62d45d6db5075 9-26
+  s_5765fc8bb40a85::t_4c17c3ddbb88ec 1-8,27-109
+apps/web/src/macrocn/fixtures/tag-catalog.ts
+  s_5765fc8bb40a85::t_1dbfa64dc3b335 78
+apps/web/src/macrocn/stories/curated/property/PropertyEditorModal.story.tsx
+  s_5765fc8bb40a85::t_66e9f3683a13ec 1-9,14-60,64-74,88-101
+  s_5765fc8bb40a85::t_c62d45d6db5075 10-13,61-63,75-87
+apps/web/src/macrocn/fixtures/item-previews.ts
+  s_5765fc8bb40a85::t_96f70f56bce6b5 32,36-44
+  s_5765fc8bb40a85::t_361dbb6d00f8e2 45-46
+apps/web/src/macrocn/fixtures/property-catalog.ts
+  s_5765fc8bb40a85::t_1dbfa64dc3b335 1-25,27-30,32-35,37-61,63-175
+  s_5765fc8bb40a85::t_a8fd1248271e67 62
+  s_5765fc8bb40a85::t_d6efb25f94bf12 26,31,36
+apps/web/src/macrocn/fixtures/media.ts
+  s_5765fc8bb40a85::t_22ce4f5306f031 1-53
+apps/web/src/macrocn/stories/curated/block-canvas/EmbeddedItems.story.tsx
+  s_5765fc8bb40a85::t_c62d45d6db5075 1,7-140
+  s_5765fc8bb40a85::t_80401e6265d2d5 2-6,141-208
+apps/web/src/macrocn/stories/curated/core/AccountManagerRequest.story.tsx
+  s_5765fc8bb40a85::t_c62d45d6db5075 1-69
+apps/web/src/macrocn/stories/curated/components-app/FileSidePanelSections.story.tsx
+  s_5765fc8bb40a85::t_959304365115ea 33,36-37,39-77,106-127
+  s_5765fc8bb40a85::t_add4fc642d12eb 1-32,34-35,38,78-105,128-136
+apps/web/src/macrocn/stories/curated/core/DocumentCard.story.tsx
+  s_5765fc8bb40a85::t_902f27335e75cb 1-2,7-18,21-68
+  s_5765fc8bb40a85::t_c62d45d6db5075 3-6,19-20
+apps/web/src/macrocn/stories/curated/tasks-view/TaskBoardProperty.story.tsx
+  s_5765fc8bb40a85::t_c62d45d6db5075 34-77
+  s_5765fc8bb40a85::t_b2286cce21c86a 1-33,78-102
+apps/web/src/macrocn/stories/curated/property/EntityPropertiesSection.story.tsx
+  s_5765fc8bb40a85::t_a6b055f4797de6 13-65
+  s_5765fc8bb40a85::t_37dbcc5de17f67 1-12,66-109
+apps/web/src/macrocn/stories/curated/next-soup/EmbeddedSearch.story.tsx
+  s_5765fc8bb40a85::t_c62d45d6db5075 1-40
+apps/web/src/macrocn/stories/curated/core/ItemPreview.story.tsx
+  s_5765fc8bb40a85::t_c62d45d6db5075 202-205
+  s_5765fc8bb40a85::t_ec8cd13fe5a9c0 7,9,120-121,180-182,195-201,206-256
+  s_5765fc8bb40a85::t_63f497a3aaa93d 257-258,327-328,379-382
+apps/web/src/macrocn/stories/curated/core/BlameTooltip.story.tsx
+  s_5765fc8bb40a85::t_48512f8a15e445 1-64
+apps/web/src/macrocn/stories/curated/core/GlobalIndicators.story.tsx
+  s_5765fc8bb40a85::t_9f23be5bdf46fd 1-17,23-146,155-163
+  s_5765fc8bb40a85::t_c62d45d6db5075 18-22,147-154
+apps/web/src/macrocn/stories/curated/side-panel-open.tsx
+  s_5765fc8bb40a85::t_a6b055f4797de6 1-13
+apps/web/src/macrocn/stories/curated/property/PropertyEntitySelector.story.tsx
+  s_5765fc8bb40a85::t_c62d45d6db5075 1-75
+apps/web/src/macrocn/stories/curated/property/PropertyUsers.story.tsx
+  s_5765fc8bb40a85::t_96f70f56bce6b5 1-29,31-113
+  s_5765fc8bb40a85::t_abe4e1326f52ba 30
+apps/web/src/macrocn/fixtures/message-threads.ts
+  s_5765fc8bb40a85::t_1db815787312aa 62-64,97-100
+apps/web/src/macrocn/fixtures/seed-helpers.ts
+  s_5765fc8bb40a85::t_1b3bb9fd4985b5 15-16,34
+apps/web/src/macrocn/stories/curated/block-database/DatabaseMentionValue.story.tsx
+  s_5765fc8bb40a85::t_db6391e64aeb09 2-5,25-28,30-33,42-45,52-55
+apps/web/src/macrocn/stories/curated/block-pr/PrLinkChips.story.tsx
+  s_5765fc8bb40a85::t_777b1544787617 102-104
+apps/web/src/macrocn/stories/curated/core/ImageDocumentCard.story.tsx
+  s_5bda9977027cd5::t_42f8bf2efc3c66 1-65
+apps/web/src/macrocn/stories/curated/core/MessageThread.story.tsx
+  s_5765fc8bb40a85::t_82811deff1cc7e 16-19,38-41
+apps/web/src/macrocn/stories/curated/core/PullRequestMention.story.tsx
+  s_5765fc8bb40a85::t_29f006d933ea3b 9-12,38,82-83,103,108-110,120-122
+apps/web/src/macrocn/stories/curated/core/References.story.tsx
+  s_5765fc8bb40a85::t_7e7800269712b5 4-7,57-63
+apps/web/src/macrocn/stories/curated/core/TaskPropertiesPreview.story.tsx
+  s_5765fc8bb40a85::t_1a7cf49aef0c44 31-34
+apps/web/src/macrocn/stories/curated/property/Tags.story.tsx
+  s_5765fc8bb40a85::t_820bb7e8dea127 30-34,58-60,111-114
+apps/web/src/macrocn/stories/curated/reviews-view/RepositoriesPromotion.story.tsx
+  s_4363a1d35ee6a3::t_854800b0ac013e 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "92c1c9b3c9f1757068c052d95cd103a299391642",
+  "prompts": {},
+  "sessions": {
+    "s_4363a1d35ee6a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58b1bd62-279f-4278-93e5-0111c6073660",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5765fc8bb40a85": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103fe21d-ae58-4638-8e3d-3a02cd5163ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5bda9977027cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5f1963aa-8f5f-4ea2-8599-73b946ed86f5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+apps/web/AGENTS.md
+  s_36d005bdf2edd9::t_2f08a82dd1164e 1262-1264
+apps/web/src/lib/queries/connectors/connect.test.ts
+  s_36d005bdf2edd9::t_8c70dd9b78d58e 515-517,520-522,527,534-545
+apps/web/src/lib/queries/connectors/connect.ts
+  s_36d005bdf2edd9::t_131b496877abc9 210-211,213-216,292-294,300,390-391,393-394,397,409
+apps/web/src/lib/queries/connectors/connectors.ts
+  s_36d005bdf2edd9::t_63fa58268593e6 214-215,217
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2014a343fd2a1fc3006a79ef15b5cf06a2e74b6d",
+  "prompts": {},
+  "sessions": {
+    "s_36d005bdf2edd9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "82c94c30-8b5c-4f0d-a629-3f9b400ce5ed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

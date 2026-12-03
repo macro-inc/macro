@@ -1,0 +1,52 @@
+docs/agent-guide/ai-chat.md
+  s_ada6782a9d1618::t_a804bb55049c57 650-651,654-658
+apps/web/src/features/agents-view/browser-test/usage-fixture.ts
+  s_ada6782a9d1618::t_166bbbdf483de3 1-32
+apps/web/src/features/usage/core/chat-usage.test.ts
+  s_ada6782a9d1618::t_e60e664a7c9af0 28-43,75-118
+  s_ada6782a9d1618::t_1e1f1d18974b11 1-4
+  s_ada6782a9d1618::t_9118e645b8ddc5 119
+apps/web/src/features/agents-view/views/NewChatPage.test.tsx
+  s_ada6782a9d1618::t_e60e664a7c9af0 145-148
+apps/web/src/features/agents-view/browser-test/session-composer.tsx
+  s_ada6782a9d1618::t_41f51e7e34f2f2 100
+  s_ada6782a9d1618::t_166bbbdf483de3 22,61-62,132
+apps/web/src/features/block-agent/component/AgentComposer.tsx
+  s_ada6782a9d1618::t_92619f6817d460 217-218
+  s_ada6782a9d1618::t_41f51e7e34f2f2 419
+apps/web/src/features/usage/chat-usage.tsx
+  s_ada6782a9d1618::t_1da75f04f0cf85 47-48,50-52
+apps/web/src/features/usage/core/chat-usage.ts
+  s_ada6782a9d1618::t_de9691642f7a78 2,7-8,14-20,26-27,35,38-39,46-49,57-82
+apps/web/src/lib/i18n/locales/en/ai-usage.ts
+  s_ada6782a9d1618::t_cc93124b493ac4 7-11
+apps/web/src/features/agents-view/AGENTS.md
+  s_ada6782a9d1618::t_a804bb55049c57 105
+apps/web/src/features/agents-view/browser-test/session-composer.browser.e2e.ts
+  s_ada6782a9d1618::t_dbd47c6f5912a5 136-159
+apps/web/src/features/agents-view/views/NewChatPage.tsx
+  s_ada6782a9d1618::t_1da75f04f0cf85 852-860
+apps/web/src/features/usage/components/chat-usage-notice.tsx
+  s_ada6782a9d1618::t_b9f83d47539680 1,4-18
+  s_ada6782a9d1618::t_1da75f04f0cf85 23-24,29,31-47,50-54
+apps/web/src/features/agents-view/browser-test/new-conversation.tsx
+  s_ada6782a9d1618::t_166bbbdf483de3 29,87-88,134
+apps/web/src/features/usage/components/chat-usage-meter.tsx
+  s_ada6782a9d1618::t_41f51e7e34f2f2 4,21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "98989465e90d34edd49bfb6aa69e38e58e2d7306",
+  "prompts": {},
+  "sessions": {
+    "s_ada6782a9d1618": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "76bcb32e-7bb5-4b80-94da-321f721a38f8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

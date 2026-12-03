@@ -1,0 +1,19 @@
+crates/agent_inmem/src/outbound/rig_engine/test.rs
+  s_975b3cf6328b3d::t_c0cd7757f2cd10 506-513
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1740c85dad636057cb376ac5759aa66cf3157067",
+  "prompts": {},
+  "sessions": {
+    "s_975b3cf6328b3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6dfd4d19-38de-4064-8b5f-7e02e73ba573",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

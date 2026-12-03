@@ -1,0 +1,21 @@
+apps/web/src/features/agents-view/views/NewChatPage.test.tsx
+  s_cd396360d75c69::t_a3593a31d166a6 2,1000-1002,1018-1020
+apps/web/src/features/settings/CursorConnectPage.test.tsx
+  s_cd396360d75c69::t_a3593a31d166a6 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2a72eff95191b440e52e2f9bcecd0b7a959767bd",
+  "prompts": {},
+  "sessions": {
+    "s_cd396360d75c69": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d861462-2da2-4ef8-aa26-143399b0c2d3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

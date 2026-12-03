@@ -1,0 +1,34 @@
+apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts
+  s_f9428878e579d5::t_2d4d5076b0faf8 4408,4765,5615,6506,7393,7521,7943,8797,9651,10505,11359,12772,13201,14054,15015,15869,16723,17577,18431,19285,20139,20994,22310,23479,23652,23836,24021,24224,24404,24584,25427,26280,27129,27978,28827,28961,29095,29948,30796,31671,32548,32711,33588,34519,35392,37768,37941,38125,38310,38490,38677,38682,38684,38697,38699,38703,38706-38708,38724-38725,38741-38742,38757-38758,38769,38784-38785,38787,38791,38806-38810,38822-38826,38829-38830,38834,38837-38844,38854,38867,38869,38873-38875,38907-38914,38931,38934,38936-38937
+static_assets/schema.graphql
+  s_f9428878e579d5::t_d603115b817b5e 9518-9519,9521
+  s_0f6b55f3050857::t_4c1e38d87ea961 9520,9522
+apps/web/src/lib/service-clients/service-storage/graphql/soup.graphql
+  s_f9428878e579d5::t_a1fa6512d904c5 468
+crates/soup_sync_stream/src/catalog/test/client_queries.json
+  s_f9428878e579d5::t_63e3c8b8142549 4,7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "10325335d57c6c5bfa6cf0d42242aec05c4e7f00",
+  "prompts": {},
+  "sessions": {
+    "s_0f6b55f3050857": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7db8d260-b3b7-4024-936c-2e2b5e3b17a2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f9428878e579d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e91d93c-e2af-4924-96cf-eec7fc81d132",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,67 @@
+crates/coding_agent_worker/src/service.rs
+  s_7653959566160f::t_fbca4697a1fdef 128-139,148-149,158-159
+crates/coding_agent_worker/src/turns.rs
+  s_7653959566160f::t_fbca4697a1fdef 10,16,19-29,59,70,72,85,100-101,103-114
+crates/coding_agent_worker/src/monitor.rs
+  s_7653959566160f::t_4cb2b1127ea516 127
+  s_7653959566160f::t_fbca4697a1fdef 1-126,128-675
+crates/coding_agent_worker/AGENTS.md
+  s_7653959566160f::t_fbca4697a1fdef 139-146,241-243
+  s_7653959566160f::t_589bd171bfc4a5 294-295
+crates/coding_agent_worker/src/daemon/test.rs
+  s_7653959566160f::t_fbca4697a1fdef 88-91
+crates/coding_agent_worker/README.md
+  s_7653959566160f::t_fbca4697a1fdef 233-336
+crates/coding_agent_worker/src/main.rs
+  s_7653959566160f::t_fbca4697a1fdef 36-37,174-177,369-370
+crates/coding_agent_worker/src/config.rs
+  s_7653959566160f::t_fbca4697a1fdef 51-133,352-357,360,367,372
+crates/coding_agent_worker/src/config/test.rs
+  s_7653959566160f::t_fbca4697a1fdef 187,189-190,193-194,197-198,200
+crates/coding_agent_worker/src/telemetry.rs
+  s_7653959566160f::t_87b8bcea2fc917 1-2
+  s_7653959566160f::t_74ae073873f399 177-178
+crates/coding_agent_worker/src/tui/runner.rs
+  s_7653959566160f::t_fbca4697a1fdef 225,289,300
+crates/coding_agent_worker/src/profiles.rs
+  s_7653959566160f::t_fbca4697a1fdef 116-124
+crates/coding_agent_worker/src/daemon.rs
+  s_7653959566160f::t_fbca4697a1fdef 61-65,224-227,249-259
+  s_7653959566160f::t_5667d31ba6875b 260-261
+crates/coding_agent_worker/src/monitor/daemon_source.rs
+  s_7653959566160f::t_fbca4697a1fdef 1-150
+crates/coding_agent_worker/src/tui/config_form.rs
+  s_7653959566160f::t_fbca4697a1fdef 46-47,60,74-78,92,184-189,208,253,319-322
+  s_7653959566160f::t_ec984937414714 323-324
+crates/coding_agent_worker/Cargo.toml
+  s_7653959566160f::t_fbca4697a1fdef 80-82
+crates/coding_agent_worker/config.example.toml
+  s_7653959566160f::t_fbca4697a1fdef 49-63
+.github/workspace-dep-closures.json
+  s_7653959566160f::t_0f4d23ef5bfe75 1426-1436,4380-4381,4465,12912-12915
+crates/coding_agent_worker/src/tui/app.rs
+  s_7653959566160f::t_fbca4697a1fdef 129-131,176-177,217-218,237-249,614,683-684
+  s_7653959566160f::t_38767ead2e6170 685-686
+crates/coding_agent_worker/src/monitor/test.rs
+  s_7653959566160f::t_fbca4697a1fdef 1-314
+Cargo.lock
+  s_7653959566160f::t_f959ac6d1c0f46 978-1039,5035-5036,5041,9809-9814,12064-12083,12625-12644,14050-14061,15189-15216,15527-15536,17313-17314,17434-17453,22316,22319,22328,22338-22349,22361-22376,22658-22667,24882,24971,24988-24989,25046
+crates/workspace-hack/Cargo.toml
+  s_7653959566160f::t_a7f366d943bc95 36,168,171,211,303-304,355,358,436,459
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a4473d3c2d8eca6fbbee4b02eff54b8f1cd687c3",
+  "prompts": {},
+  "sessions": {
+    "s_7653959566160f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c057b8a1-c39c-4daf-8508-14259b472906",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

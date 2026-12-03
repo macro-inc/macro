@@ -1,0 +1,39 @@
+apps/web/src/features/agents-view/components/ChatComposer.test.tsx
+  s_678d5908c0296e::t_3f04f4f8bfa46c 1305
+apps/web/src/features/home/home-agent-composer.test.tsx
+  s_678d5908c0296e::t_3f04f4f8bfa46c 302-305,307
+apps/web/src/features/agents-view/views/NewChatPage.test.tsx
+  s_678d5908c0296e::t_3f04f4f8bfa46c 1019-1025,1027-1029,1043,1045,1047-1048,1109-1114,1127-1134,2543-2545,2805,2928-2930,2934
+apps/web/src/features/agents-view/AGENTS.md
+  s_f69d513643539a::t_fbbf86113f454c 58
+apps/web/src/features/agents-view/components/unified-model-selector/model-rows.tsx
+  s_678d5908c0296e::t_d4f4f0a88ff323 1,4,44-53
+apps/web/src/lib/i18n/locales/en/agent-controls.ts
+  s_f69d513643539a::t_966e6f0393d07e 48
+docs/agent-guide/ai-chat.md
+  s_f69d513643539a::t_c6fbc8bf7c91bd 317,669
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dcfe17bf511cc79cdb767ea55979b5ca309146c4",
+  "prompts": {},
+  "sessions": {
+    "s_678d5908c0296e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1d927df0-a668-4149-b0b1-d08345fcb772",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f69d513643539a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5da38d44-1c22-4b32-919d-c63e794bee9d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
