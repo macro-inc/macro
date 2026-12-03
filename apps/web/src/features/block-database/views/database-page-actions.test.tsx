@@ -38,7 +38,6 @@ vi.mock('@core/block', () => ({
   useBlockAliasedName: () => 'database',
 }));
 vi.mock('@core/component/EntityIcon', () => ({ EntityIcon: () => null }));
-vi.mock('@core/context/user', () => ({ useUserId: () => () => 'user-1' }));
 vi.mock('@core/signal/load', () => ({ blockMetadataSignal: () => undefined }));
 vi.mock('@core/signal/permissions', () => ({
   useIsDocumentOwner: () => () => true,
@@ -60,17 +59,6 @@ const mocks = vi.hoisted(() => ({
   csv: vi.fn(),
   listWebhooks: vi.fn(),
   createWebhook: vi.fn(),
-  listSyncs: vi.fn(),
-  listSyncSources: vi.fn(),
-}));
-vi.mock('@service-cognition/database-syncs', () => ({
-  databaseSyncsClient: {
-    list: mocks.listSyncs,
-    listSources: mocks.listSyncSources,
-  },
-}));
-vi.mock('@core/constant/SettingsState', () => ({
-  useSettingsState: () => ({ openSettings: vi.fn() }),
 }));
 vi.mock('../../../lib/core/component/Toast/Toast', () => ({
   toast: { failure: vi.fn(), success: vi.fn() },
@@ -93,13 +81,6 @@ let presenceStyles: HTMLStyleElement;
 beforeEach(() => {
   queryClient.clear();
   mocks.listWebhooks.mockReset().mockReturnValue(okAsync({ webhooks: [] }));
-  mocks.listSyncs.mockReset().mockReturnValue(okAsync([]));
-  mocks.listSyncSources.mockReset().mockReturnValue(
-    okAsync({
-      granola: { connected: false },
-      notion: { connected: false, dataSources: [] },
-    })
-  );
   mocks.createWebhook.mockReset().mockImplementation(({ tableId }) =>
     okAsync({
       webhook: {
@@ -129,6 +110,28 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const customers: DatabaseDetail['database'] = {
+  id: 'db',
+  name: 'Customers',
+  owner_id: 'owner',
+  created_at: '2026-01-01T00:00:00Z',
+  project_id: null,
+  trashed_at: null,
+};
+
+const contacts: TableDetail = {
+  table: {
+    id: 'table',
+    database_id: customers.id,
+    name: 'Contacts',
+    position: 'a',
+    version: 1,
+  },
+  columns: [],
+  views: [],
+  sql_name: '"Customers"."Contacts"',
+};
+
 function setup(
   grant: DatabaseDetail['grant'] = 'owner',
   remove = vi.fn(
@@ -144,38 +147,27 @@ function setup(
   const [loaded, setLoaded] = createSignal(false);
   render(() => (
     <QueryClientProvider client={queryClient}>
-      <>
-        <BlockItemSplitLabel
-          name={() => 'Customers'}
-          title={
-            <Show when={loaded()}>
-              <DatabaseTitle
-                name="Customers"
-                canEdit={grant !== 'view'}
-                onRename={vi.fn()}
-                onEditReady={editReady}
-              />
-            </Show>
-          }
-        />
-        <DatabasePageActions
-          detail={
-            {
-              database: { id: 'db', name: 'Customers', owner_id: 'owner' },
-              grant,
-              tables: [],
-            } as unknown as DatabaseDetail
-          }
-          table={
-            selectedTable?.() ??
-            ({ table: { id: 'table', name: 'Contacts' } } as TableDetail)
-          }
-          entityActions={entityActions}
-          onTableAdded={vi.fn()}
-          onRename={() => editTitle?.()}
-          onDelete={remove}
-        />
-      </>
+      <BlockItemSplitLabel
+        name={() => 'Customers'}
+        title={
+          <Show when={loaded()}>
+            <DatabaseTitle
+              name="Customers"
+              canEdit={grant !== 'view'}
+              onRename={vi.fn()}
+              onEditReady={editReady}
+            />
+          </Show>
+        }
+      />
+      <DatabasePageActions
+        detail={{ database: customers, grant, tables: [] }}
+        table={selectedTable?.() ?? contacts}
+        entityActions={entityActions}
+        onImported={vi.fn()}
+        onRename={() => editTitle?.()}
+        onDelete={remove}
+      />
     </QueryClientProvider>
   ));
   setLoaded(true);
@@ -222,21 +214,6 @@ describe('database page actions', () => {
       expect(screen.getByRole('menuitem', { name: 'Download' })).toBeTruthy();
     }
   );
-  it('opens the synced tables dialog from Sync from… and closes it with Done', async () => {
-    setup();
-    await openMenu();
-    selectItem('Sync from…');
-    const dialog = await screen.findByRole('dialog', { name: 'Synced tables' });
-    await within(dialog).findByText('No tables here are synced yet.');
-    expect(mocks.listSyncs).toHaveBeenCalledWith('db');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  });
-  it('offers Sync from… to editors only', async () => {
-    setup('view');
-    await openMenu();
-    expect(screen.queryByRole('menuitem', { name: 'Sync from…' })).toBeNull();
-  });
   it('downloads the current table as CSV from the nested menu, with no other format', async () => {
     setup();
     await openMenu();
@@ -311,14 +288,18 @@ describe('database page actions', () => {
   it('names an imported table apart from existing names, ignoring case and spaces', async () => {
     render(() => (
       <DatabasePageActions
-        detail={
-          {
-            database: { id: 'db', name: 'Customers', owner_id: 'owner' },
-            grant: 'owner',
-            tables: [{ table: { id: 'contacts', name: ' contacts ' } }],
-          } as unknown as DatabaseDetail
-        }
-        onTableAdded={vi.fn()}
+        detail={{
+          database: customers,
+          grant: 'owner',
+          tables: [
+            {
+              ...contacts,
+              table: { ...contacts.table, id: 'contacts', name: ' contacts ' },
+              sql_name: '"Customers"." contacts "',
+            },
+          ],
+        }}
+        onImported={vi.fn()}
         onRename={vi.fn()}
         onDelete={vi.fn(() => okAsync(undefined))}
       />
