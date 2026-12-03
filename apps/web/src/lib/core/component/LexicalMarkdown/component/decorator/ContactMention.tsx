@@ -110,8 +110,10 @@ export function ContactMention(props: ContactMentionDecoratorProps) {
           isSelectedAsNode() && 'bg-active'
         )}
         {...navHandlers}
-        onMouseEnter={() => setPopupOpen(true)}
-        onMouseLeave={() => setPopupOpen(false)}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== 'touch') setPopupOpen(true);
+        }}
+        onPointerLeave={() => setPopupOpen(false)}
       >
         <span
           data-contact-id={props.contactId}
@@ -138,6 +140,7 @@ export function ContactMention(props: ContactMentionDecoratorProps) {
       <Show when={popupOpen() && !isTouchDevice()}>
         <Portal>
           <div
+            data-contact-card
             class="absolute select-none overflow-hidden z-toast-region w-64 border border-edge bg-surface text-ink rounded-lg p-3"
             use:floatWithElement={{ element: () => mentionRef }}
           >

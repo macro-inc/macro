@@ -104,13 +104,9 @@ for (const layout of LAYOUTS) {
       if (layout.touch)
         await page.evaluate(() => {
           new MutationObserver(() => {
-            if (document.body.textContent?.includes('Click to view'))
+            if (document.querySelector('[data-contact-card]'))
               document.body.dataset.hoverCardShown = 'true';
-          }).observe(document.body, {
-            subtree: true,
-            childList: true,
-            characterData: true,
-          });
+          }).observe(document.body, { subtree: true, childList: true });
         });
       // Touch taps; a pointer clicks, then leaves so the chip's hover card
       // can't cover the next one.
@@ -170,6 +166,24 @@ for (const layout of LAYOUTS) {
         await expect(page.locator('body')).not.toHaveAttribute(
           'data-hover-card-shown'
         );
+    });
+
+    test(`a finger on a touchscreen laptop gets no hover card on ${layout.name}`, async ({
+      page,
+    }) => {
+      // A phone's own taps are covered above; here the mouse is the main
+      // pointer, so only the event's pointer type says a finger touched.
+      if (layout.touch) return;
+      await page.route('https://**', (route) => route.abort());
+      await page.goto(`${fixture}${layout.query}`);
+      const chip = page
+        .getByRole('region', { name: 'Person', exact: true })
+        .locator('[data-contact-mention]');
+      await expect(chip).toBeVisible({ timeout: 30_000 });
+      // A tap fires a touch pointer's enter, then the compatibility mouse enter.
+      await chip.dispatchEvent('pointerenter', { pointerType: 'touch' });
+      await chip.dispatchEvent('mouseenter');
+      await expect(page.locator('[data-contact-card]')).toHaveCount(0);
     });
 
     test(`a long contact mention fits the message on ${layout.name}`, async ({
