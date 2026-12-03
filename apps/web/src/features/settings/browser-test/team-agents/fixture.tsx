@@ -316,7 +316,7 @@ if (root)
                         <button
                           type="button"
                           data-page-new=""
-                          class="pointer-events-auto rounded-full bg-accent px-4 py-2 text-sm text-white"
+                          class="pointer-events-auto rounded-full bg-accent px-4 py-2 text-sm text-accent-contrast"
                         >
                           New
                         </button>
