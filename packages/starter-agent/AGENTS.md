@@ -55,4 +55,7 @@ runs: input a function doesn't take is refused with the compiler's error.
 - Never start a second `bin/agent run`: two would answer the same messages.
 - Nothing in this repository names a particular agent, owner or product,
   outside `agent.json` and `state/`. Keep it that way: it is a template.
+- A key added to `agent.example.json` is a setting of the teammate package's
+  `Settings` first (its settings test checks), and reaches computers whose
+  runtime may be older: see the README's "How one is made".
 - Check before committing: `bun run check`.

@@ -212,14 +212,23 @@ from this import's other databases into it are not linked.
   (`with_job_shutdown`) and survive their process (`workspace/run.rs`):
   the running process holds a lease on the run row (`lease_owner`,
   `lease_expires_at`, renewed by the heartbeat, recording the job: `scope` or
-  `review_id`). Every take and adoption also sets a new `attempt_id`, which
-  `take_run` and `AdoptedRun` return; an admitted retry clears it. Only
-  Drive fences on it today. A cancel from any process flips the run to `dismissed`; on
+  `review_id`). Every take and adoption also sets a new `attempt_id`, carried
+  on the job's `RunLease` (`take_run`, `AdoptedRun::lease`); an admitted
+  retry clears it. A cancel from any process dismisses the run and settles its
+  write in the same transaction (below); on
   shutdown the job stops at its next checkpoint and releases the lease. A run
   whose lease lapsed is adopted (`FOR UPDATE SKIP LOCKED`) by the next report
   read for that user or by the harness's sweeper (`agent_harness_service::cognition`): planning
   restarts, writing continues with the rows still `importing`. After five
-  adoptions the run fails. Stale-run and stale-row reapers skip Notion
+  adoptions the run fails. A job's lease is a `RunLease`: the owner, the
+  run's `adoptions` when the job took it, and for a write job its review
+  (`review_id`; a planning job has none, since its run is presented while it
+  plans). Every adoption bumps that count, and a new plan resets it and
+  replaces the review, so renewing, releasing, the write's settlement and its
+  fenced ledger writes (CRM's, and every writer's row failure through
+  `fail_row`) match all three: a job whose run its own process adopted again,
+  or whose review was cancelled and replaced, loses the lease (`LeaseLost`)
+  and hands over. Stale-run and stale-row reapers skip Notion
   workspace imports for this reason.
 - Resumed documents, row bodies and tasks use UUIDv5 ids from their ledger
   generation. Databases, starter tables, title columns and saved views also
@@ -291,13 +300,20 @@ from this import's other databases into it are not linked.
   its write ends however it ended; both carry the workspace (`source`:
   Notion, Linear or Jira, Notion when absent) so tracker counts read as
   projects and tasks, including a resumed write and a stalled
-  one given up on. A cancel from another process keeps the run `dismissed`,
-  so the write's end reports it cancelled. `attach_review` records the
+  one given up on. A cancel settles a write itself, whatever its job does
+  or whether it started: `cancel_reviewed_run` dismisses the run, sends the
+  review's rows still `importing` (parked ones too) back to staged as
+  `Cancelled`, releases teammates' rows waiting on them
+  (`TEAMMATE_STOPPED`, their users nudged) and produces `review.settled` as
+  cancelled, in one transaction bounded like a fenced write and locking the
+  run, then the waiters, then the review's rows. A cancel that finds them
+  locked past the bound changes nothing and answers 503 "The import is busy;
+  try cancelling again." (`CANCEL_BUSY`, also the tools' answer).
+  `attach_review` records the
   session (`import_run.review_session_id`, returned on the run by
   `/import/state` so the web's import tray can open it); hosts that run Notion imports
   build the ledger with `ai_tools::build_import_repo`, which wires the
-  writer. Left open: a writer whose process dies after a cancel never ends,
-  so that cancel is not reported.
+  writer.
 - The inventory counts each data source's rows, and takes its sample titles,
   from the pages `/v1/search` already returned (every row is a page there);
   only a data source search showed no rows for (a root fetched by id, or an
@@ -652,8 +668,11 @@ import treats an HTTPS record page (`/contacts/{portal}/record/{type}/{id}`,
 default port, no query) on any HubSpot app host (`app.hubspot.com`,
 `app-<region>.hubspot.com`) as the same deal by its path, since that host
 follows the portal's region (`CrmKinds::deal_link`). Stage labels are shortened to fit a select option, suffix included,
-and told apart without case. A company or pipeline a teammate links during
-the write is read again before its contacts and deals are refused. A shutdown leaves the
+and told apart without case. A company or pipeline this write parked on a
+teammate's write is not supplied by that write: the teammate's held finish
+sends it back to staged with `TEAMMATE_IMPORTED` and nudges its owner, so
+its contacts and deals fail as not yet imported and retry, with it, on a
+fresh plan. A shutdown leaves the
 object it cut short importing for the adopting process, and only a row the
 write marked imported becomes a link target.
 A contact or deal whose company is not imported yet fails and retries;
@@ -669,17 +688,60 @@ company, contact, deal entry) carries a `CrmCreateRequest`: the team and
 changing the source spelling, key format or derivation strands every receipt).
 `write_crm_object` (span `import.crm.write_object`, with `request_id` and
 `outcome`: created, replayed, resumed, matched, journaled, linked, waiting,
-unavailable or failed, carried from CRM through `CrmCreated`; a failure
+fenced_out, unavailable or failed, carried from CRM through `CrmCreated`; a failure
 records only its kind) asks CRM what the request made
 before any natural key, so a record the request made is found again even
 after a merge, a rename or a moved address; an unfinished contact is finished
 by its id, without resolving its company; a record deleted in Macro (or no
 longer visible) fails the object (`CrmRecordUnavailable`) and is never made
-again; a user whose team is no longer the one captured when the write
-started (the plan itself is staged against the roster and does not carry
-the team yet) gets `ImportError::CrmTeamChanged` and nothing is written.
-CRM keeps the receipts forever (`crates/crm/AGENTS.md`). Deleted CRM copies
-whose marker was recorded are not re-imported (their targets read as live).
+again. Every plan row records the CRM team it was staged for
+(`CrmMeta::team`), and the write is bound to it: a user whose current team
+differs when the write starts has every object refused with
+`ImportError::CrmTeamChanged` before anything is claimed or asked of CRM;
+requests, natural-key lookups (`company_by_domain`, `contact_by_email`,
+which CRM answers only while that team is still the user's, else
+`CrmMatch::TeamChanged`) and `resolve` all name that team. A row an older
+build staged names no team and is written for the user's team at write
+start.
+A held object's `CrmRecord` marker and its finish go through
+`record_held_written` and `mark_held_imported` with a `HeldClaim` (the team and
+the job's `RunLease`): each first share-locks the run row and checks there
+that the run is still `importing` under that lease and not past its expiry
+by the clock, then locks the ledger row and checks the team claim, and never
+restores the claim. Adoption skips a run row held that way, and renewal,
+release, cancellation and settlement wait for it, so no lease change lands
+between the check and the write. A write fenced out by a teammate's
+takeover leaves the row importing (`fenced_out`) and files nothing; the
+teammate's write replays the same request. A fenced write that finds its
+lease gone (`HeldWrite::LeaseLost`, adopted or lapsed) stops the job as
+`LeaseLost`: it hands over without cleanup or settlement, and its row
+failures, linked finishes, cancellation cleanup and the run's settlement are
+all fenced on the same lease (`fail_held`, `transition_reviewed_run` with
+the lease), so a superseded job can change nothing of its successor's. A
+cancel settles the write in its own transaction and drops the lease, so the
+cancelled job's fenced writes miss and it stops without cleanup or
+settlement.
+CRM keeps the receipts forever (`crates/crm/AGENTS.md`). A record recorded
+without a request, a stopped write's `CrmRecord` marker or a teammate's
+linked copy, is read through CRM (`CrmImportWriter::resolve`, the way a
+receipt's replay reads it) before it is reused: a merged company or contact
+files its survivor, and a trashed pipeline, a deleted record or one the user
+can no longer see fails the object (`CrmRecordUnavailable`). It is never
+written fresh, since a copy hidden from this user may still be live. Rows
+parked on a teammate's write of the object (`Waiting`) are never linked by
+that write: in the same transaction that finishes the object,
+`mark_held_imported` locks them (waiters before the holder, the order a claim
+takes) and sends them back to staged with `TEAMMATE_IMPORTED`, listed with
+the failures. Planned again, the row links the teammate's copy through its
+own write, which resolves it as its own user for the team its plan was
+staged for. A
+recorded deal whose pipeline this import could not take is resolved in the
+team's copy of that pipeline, only a copy in the team its plan was staged
+for, so a trashed pipeline reports its entry unavailable rather than not
+yet imported. Finding no copy there while the user is no longer in that
+team is `CrmTeamChanged`, not a missing pipeline.
+`ImportedTarget` stays without CRM kinds, so `claim_team_object` never
+renews a teammate's CRM copy.
 
 ## Google Drive imports
 
@@ -904,10 +966,11 @@ every reviewed importer): folder rows and other importers' rows are not
 fenced on the attempt, so a stale worker can still mark a folder row before
 its write ends; Drive's Docs and files are fenced as above, and a folder can
 be made twice.
-A write's end is fenced on its attempt for every importer: `write_plan`
-leaves rows and run to an attempt that took the run over
-(`holds_attempt`), and `end_write`'s terminal update moves an `importing`
-run only under the writer's attempt (a `dismissed` one settles as before).
+A write's end is fenced on its `RunLease` for every importer (see the CRM
+section), and an `importing` run's also on the lease's attempt, so a
+superseded writer whose owner, epoch and review still match (a retry by the
+same process after the adoption count was reset) leaves the run unchanged; a
+`dismissed` one settles as the lease allows.
 Drive's plan staging is fenced on its plan attempt
 (`replace_drive_plan`, under the run's row lock), and a plan that finds
 itself superseded returns as handed over, never ending the run.

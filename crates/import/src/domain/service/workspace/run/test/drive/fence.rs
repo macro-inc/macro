@@ -2,7 +2,7 @@
 //! attempt it started as, so it publishes, settles and removes nothing.
 
 use super::*;
-use crate::domain::ports::{DriveCopy, DriveRowFailure, NotionRunRepo, RunAttempt};
+use crate::domain::ports::{DriveCopy, DriveRowFailure, NotionRunRepo, RunAttempt, RunLease};
 
 const PLAN_DOC: &str = "1DocPlan00000000001";
 const BRIEF: &str = "1PdfBrief0000000001";
@@ -1224,12 +1224,23 @@ async fn a_plan_another_plan_replaced_stages_nothing(pool: PgPool) {
 async fn a_superseded_writer_never_ends_the_run_its_adopter_holds(pool: PgPool) {
     let owner = teammate(&pool, "drive-fence-end", Uuid::now_v7()).await;
     let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::GoogleDrive);
-    let writer = RunAttempt(Uuid::now_v7());
-    let adopter = RunAttempt(Uuid::now_v7());
+    // The same process holds the run again under the same lease epoch (a
+    // retry reset the adoption count), so only the attempt tells the
+    // superseded writer from the one holding the run now.
+    let instance = Uuid::now_v7();
+    let lease = |attempt| RunLease {
+        owner: instance,
+        epoch: 0,
+        review: None,
+        attempt,
+    };
+    let writer = lease(Uuid::now_v7());
+    let adopter = lease(Uuid::now_v7());
     sqlx::query!(
-        "INSERT INTO import_run (user_id, source, status, attempt_id) VALUES ($1, 'google_drive', 'importing', $2)",
+        "INSERT INTO import_run (user_id, source, status, attempt_id, lease_owner, lease_expires_at) VALUES ($1, 'google_drive', 'importing', $2, $3, NOW() + interval '30 seconds')",
         owner.as_ref(),
-        adopter.0
+        adopter.attempt,
+        instance
     )
     .execute(&pool)
     .await
@@ -1270,8 +1281,9 @@ async fn a_superseded_writer_never_ends_the_run_its_adopter_holds(pool: PgPool) 
     );
     // The attempt holding the run ends it.
     sqlx::query!(
-        "UPDATE import_run SET status = 'importing' WHERE user_id = $1 AND source = 'google_drive'",
-        owner.as_ref()
+        "UPDATE import_run SET status = 'importing', lease_owner = $2 WHERE user_id = $1 AND source = 'google_drive'",
+        owner.as_ref(),
+        instance
     )
     .execute(&pool)
     .await

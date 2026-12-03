@@ -97,9 +97,10 @@ See `eval/README.md` for read-only local quality and latency evaluation.
 - `just check`.
 - With model credentials configured, run the opt-in prompt regressions with
   `cargo test -p universal_input search_query_excludes_consumed_filters -- --ignored`
-  `cargo test -p universal_input document_search_reads_its_author -- --ignored`
+  `cargo test -p universal_input document_search_reads_its_author -- --ignored`,
+  `cargo test -p universal_input message_search_reads_who_posted_said_or_messaged -- --ignored`
   and `cargo test -p universal_input search_type_reads_documents_written_by_a_person -- --ignored`
-  (the last two check the composed extractor and each adapter on its own).
+  (the last three check the composed extractor and each adapter on its own).
 - `python3 -m unittest discover -s crates/universal_input/eval -p 'test_*.py'`
   checks the baseline comparison logic without calling providers.
 - With model credentials configured, measure the thread due date's quality with

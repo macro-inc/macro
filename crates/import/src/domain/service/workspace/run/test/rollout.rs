@@ -75,7 +75,15 @@ async fn a_source_the_rollout_leaves_out_is_refused_and_an_adopted_run_reads_not
             &owner,
             import_notion::domain::model::ImportScope::Everything,
             NotionSharing::Team,
-            &JobControl::new(CancellationToken::new()),
+            &JobControl::new(
+                CancellationToken::new(),
+                crate::domain::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                    review: None,
+                    attempt: uuid::Uuid::nil(),
+                },
+            ),
         )
         .await
         .unwrap_err();
@@ -147,7 +155,15 @@ async fn asana_waits_on_its_rollout_and_other_trackers_do_not(pool: PgPool) {
             &owner,
             import_notion::domain::model::ImportScope::Everything,
             NotionSharing::Personal,
-            &JobControl::new(CancellationToken::new()),
+            &JobControl::new(
+                CancellationToken::new(),
+                crate::domain::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                    review: None,
+                    attempt: uuid::Uuid::nil(),
+                },
+            ),
         )
         .await
         .unwrap_err();
@@ -157,7 +173,15 @@ async fn asana_waits_on_its_rollout_and_other_trackers_do_not(pool: PgPool) {
             &owner,
             import_notion::domain::model::ImportScope::Everything,
             NotionSharing::Personal,
-            &JobControl::new(CancellationToken::new()),
+            &JobControl::new(
+                CancellationToken::new(),
+                crate::domain::ports::RunLease {
+                    owner: Uuid::nil(),
+                    epoch: 0,
+                    review: None,
+                    attempt: uuid::Uuid::nil(),
+                },
+            ),
         )
         .await
         .unwrap();

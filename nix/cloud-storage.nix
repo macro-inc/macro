@@ -89,7 +89,7 @@
       routineCatalogFilter =
         path: _type: builtins.match ".*/crates/routine_program/src/catalog/[^/]*\\.ts$" (toString path) != null;
       # Rust templates (askama, minijinja) include their stylesheets, such as
-      # `services/mcp_auth_proxy/templates/broker_page.css`. Only `templates/`
+      # `services/mcp_auth_proxy_service/templates/broker_page.css`. Only `templates/`
       # stylesheets under Rust crates and services: matching every `.css` would
       # pull the web app into the Rust source hash.
       templateCssFilter =
@@ -1044,7 +1044,7 @@
                 # ./pdfium-lib/linux/libpdfium.so relative to the Lambda task
                 # root, so the blob has to ride along in bootstrap.zip at that
                 # same relative path.
-                ( cd services/${lambdaName} && ${pkgs.zip}/bin/zip -r -X "$out/${lambdaName}/bootstrap.zip" pdfium-lib/linux )
+                ( cd services/document_text_extractor_service && ${pkgs.zip}/bin/zip -r -X "$out/${lambdaName}/bootstrap.zip" pdfium-lib/linux )
               ''}
               ${pkgs.lib.optionalString (lambdaName == "call_recording_preview_handler") ''
                 cp "${callRecordingPreviewFfmpegLayer}/${lambdaName}/ffmpeg-layer.zip" "$out/${lambdaName}/ffmpeg-layer.zip"

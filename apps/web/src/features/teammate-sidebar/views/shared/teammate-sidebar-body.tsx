@@ -2,6 +2,8 @@ import { teamAgentRunState } from '@app/features/settings/core/team-agent-setup'
 import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { isMobile } from '@core/mobile/isMobile';
+import { agentInitial } from '@core/user/agent-initial';
+import { lazyNamed } from '@core/util/lazyNamed';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Tabs } from '@ui';
 import { Match, Show, Suspense, Switch } from 'solid-js';
@@ -16,12 +18,23 @@ import {
   useTeammateSidebarOrThrow,
 } from '../../context/teammate-sidebar';
 import { TEAMMATE_PANES, type TeammatePane } from '../../core/panes';
-import { AccessPane } from '../panes/access-pane';
-import { ComputerPane } from '../panes/computer-pane';
-import { CostsPane } from '../panes/costs-pane';
-import { MailPane } from '../panes/mail-pane';
+import { createTeammateEdits } from '../../primitives/teammate-edits';
 import { PaneLoading, PaneMessage } from '../panes/pane-states';
-import { TasksPane } from '../panes/tasks-pane';
+import { TeammateFaceDialog } from './teammate-face-dialog';
+
+// The frame and head render with the conversation; each pane's code loads
+// behind its own loading state, so the conversation's bundle stays small.
+const TasksPane = lazyNamed(() => import('../panes/tasks-pane'), 'TasksPane');
+const ComputerPane = lazyNamed(
+  () => import('../panes/computer-pane'),
+  'ComputerPane'
+);
+const MailPane = lazyNamed(() => import('../panes/mail-pane'), 'MailPane');
+const AccessPane = lazyNamed(
+  () => import('../panes/access-pane'),
+  'AccessPane'
+);
+const CostsPane = lazyNamed(() => import('../panes/costs-pane'), 'CostsPane');
 
 function paneLabel(pane: TeammatePane): string {
   return match(pane)
@@ -115,6 +128,7 @@ function DraftTeammateBody(props: { draft: TeammateDraft }) {
 
 function AgentTeammateBody(props: { agent: TeamAgent }) {
   const sidebar = useTeammateSidebarOrThrow();
+  const editing = createTeammateEdits(() => props.agent);
   const status = () => statusOf(props.agent);
   const options = () =>
     TEAMMATE_PANES.map((pane) => ({ value: pane, label: paneLabel(pane) }));
@@ -130,6 +144,7 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
         role={props.agent.jobDescription}
         status={status().text}
         tone={status().tone}
+        edits={editing.edits()}
         face={
           <UserIcon
             id={props.agent.userId}
@@ -139,6 +154,13 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
             showTooltip={false}
           />
         }
+      />
+      <TeammateFaceDialog
+        open={editing.faceOpen()}
+        pictureUrl={editing.pictureUrl()}
+        initial={agentInitial(props.agent.name)}
+        onClose={editing.closeFace}
+        onSave={editing.saveFace}
       />
       <nav
         aria-label={t('teammateSidebar.panes')}

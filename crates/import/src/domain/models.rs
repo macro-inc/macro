@@ -24,9 +24,9 @@ pub use notion_report::{
     NotionViewChangeKind,
 };
 pub use notion_run::{
-    AdoptedRun, NOTION_OUTAGE_PREFIX, NotionJob, ReviewedRun, RunReview, TEAMMATE_STOPPED,
-    TaskImportNotice, TaskImportNoticeCount, TaskImportNoticeReason, TeamClaim, WrittenKind,
-    WrittenObject,
+    AdoptedRun, CANCEL_BUSY, CancelledRun, NOTION_OUTAGE_PREFIX, NotionJob, ReviewedRun, RunReview,
+    TEAMMATE_IMPORTED, TEAMMATE_STOPPED, TaskImportNotice, TaskImportNoticeCount,
+    TaskImportNoticeReason, TeamClaim, WrittenKind, WrittenObject,
 };
 
 pub use notion_sharing::{

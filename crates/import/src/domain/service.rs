@@ -583,6 +583,21 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             notifier(user.clone()).await;
         }
     }
+
+    /// Nudge the users whose waiting rows a finish or a cancel released, so
+    /// a review of theirs that already stopped polling shows the release.
+    async fn notify_released(&self, released: &[String]) {
+        let users: std::collections::HashSet<&str> = released.iter().map(String::as_str).collect();
+        for user in users {
+            match MacroUserIdStr::parse_from_str(user) {
+                Ok(user) => {
+                    self.notify(&macro_user_id::cowlike::CowLike::into_owned(user))
+                        .await;
+                }
+                Err(_) => tracing::warn!("a released row's user could not be read"),
+            }
+        }
+    }
 }
 
 impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceImpl<R, S, C, W, N>

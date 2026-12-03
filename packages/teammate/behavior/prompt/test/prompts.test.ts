@@ -46,6 +46,7 @@ import {
 } from '../../capabilities/steer/index.ts';
 import { diagnosisRequest } from '../../capabilities/telemetry/diagnosis.ts';
 import { ourMessage } from '../../capabilities/telemetry/failures.ts';
+import { settingsSection } from '../../context/settings.ts';
 import { charter } from '../charter.ts';
 import { fill } from '../fill.ts';
 
@@ -403,6 +404,9 @@ test('notes for a running wake', () => {
       },
     ])
   ).toMatchSnapshot('tasks running now');
+  expect(settingsSection(['mcpCallsPerWake', 'nmae'])).toMatchSnapshot(
+    'agent.json keys the runtime ignores'
+  );
   expect(
     orphanedWork({ taskId: 'later-1', label: 'sign up for Slack' }, [
       {

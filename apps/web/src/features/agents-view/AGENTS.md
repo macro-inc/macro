@@ -14,6 +14,7 @@ The Agents workspace owns conversation navigation, the agent roster, and new-cha
 - `core/phone-list.ts`: phone waiting/favorite partition (over the shared `partitionPinnedConversations`) and startable agent selection.
 - `primitives/mobile-agent-request.ts`: selection handoff to the mounted accessory composer.
 - `views/agents-sidebar/agents-sidebar.tsx`: redesigned desktop list composition.
+- `views/agents-sidebar/teammate-agents-section.tsx` and `core/teammate-agents.ts`: the team's agent teammates above the desktop lists (layout from #12978); a row opens the DM beside the sidebar (`primitives/open-teammate-dm.ts`, `views/agent-dm-pane.tsx`, route `/agents/dm/<channelId>`). + opens the agent creator there under an `agent-draft-` id, whose row (face, name as typed) heads the section until the added teammate's row has its DM.
 - `views/archived-conversations/archived-conversations.tsx`: archived conversations in the main pane.
 - `archive-navigation.ts`: durable `/agents/archive` route identity and migration from legacy in-place Archived state.
 - `core/conversation-list.ts` and `primitives/conversation-list-view.ts`: sorting, waiting/favorite partition, and user-scoped preferences.
@@ -102,6 +103,7 @@ From `apps/web`:
 - `bun run test --project app src/features/agents-view`
 - New-conversation composer in a browser, backend-free (real `NewChatPage` and @ menu, mocked catalogs): `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/path/to/chrome bunx playwright test --config src/features/agents-view/browser-test/playwright.config.ts`. Mention chips render empty there; the started-prompt log shows the mention markup. Its phone and tablet projects (`model-selector.touch.browser.e2e.ts`, the phone accessory composer at `?compact`) open and close the touch model selector with taps, again and again: the card closes on a tap outside, the sheet on its backdrop, a pick and Back, and nothing of it stays on screen.
 - `bun run test --project app src/lib/i18n`
+- Teammates list in a browser, backend-free: `bunx playwright test --config src/features/agents-view/browser-test/teammate-agents/playwright.config.ts`.
 - `bun run type-check`
 
 From the repository root, run `just check`. Exercise the sidebar, archive actions, PR/branch previews, phone flows, and unchanged Home consumers before release.

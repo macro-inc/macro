@@ -7,7 +7,7 @@ use sqlx::PgPool;
 
 use super::*;
 use crate::domain::models::{ImportKind, ImportSource, ImportStatus};
-use crate::domain::ports::{ImportRepo, NotionPlanRepo, PlanRow};
+use crate::domain::ports::{ImportRepo, NotionPlanRepo, PlanRow, RunLease};
 
 fn user(label: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(&format!("macro|{label}@example.com"))
@@ -39,12 +39,26 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
     repo.start_run(&alice, ImportSource::Notion, &[])
         .await
         .unwrap();
-    assert!(
-        repo.take_run(&alice, owner, LEASE, &job)
-            .await
-            .unwrap()
-            .is_some()
+    let held = repo
+        .take_run(&alice, owner, LEASE, &job)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        held,
+        RunLease {
+            owner,
+            epoch: 0,
+            review: None,
+            attempt: held.attempt,
+        }
     );
+    let others = RunLease {
+        owner: other,
+        epoch: 0,
+        review: None,
+        attempt: held.attempt,
+    };
     assert!(
         repo.take_run(&alice, other, LEASE, &job)
             .await
@@ -52,8 +66,8 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
             .is_none(),
         "a held run is not taken again"
     );
-    assert!(repo.renew_lease(&alice, owner, LEASE).await.unwrap());
-    assert!(!repo.renew_lease(&alice, other, LEASE).await.unwrap());
+    assert!(repo.renew_lease(&alice, held, LEASE).await.unwrap());
+    assert!(!repo.renew_lease(&alice, others, LEASE).await.unwrap());
     assert!(
         repo.adopt_stalled_runs(Some(&alice), other, LEASE, STALE, 10)
             .await
@@ -62,10 +76,10 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
         "a live lease is never adopted"
     );
 
-    assert!(!repo.release_lease(&alice, other).await.unwrap());
-    assert!(repo.release_lease(&alice, owner).await.unwrap());
+    assert!(!repo.release_lease(&alice, others).await.unwrap());
+    assert!(repo.release_lease(&alice, held).await.unwrap());
     assert!(
-        !repo.renew_lease(&alice, owner, LEASE).await.unwrap(),
+        !repo.renew_lease(&alice, held, LEASE).await.unwrap(),
         "a released lease is gone"
     );
     let adopted = repo
@@ -79,11 +93,20 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
             status: RunStatus::Running,
             job: Some(job),
             adoptions: 1,
-            attempt: adopted[0].attempt,
+            lease: RunLease {
+                owner: other,
+                epoch: 1,
+                review: None,
+                attempt: adopted[0].lease.attempt,
+            },
         }],
         "a released run is adopted at once, with its job"
     );
-    assert!(repo.renew_lease(&alice, other, LEASE).await.unwrap());
+    assert!(
+        repo.renew_lease(&alice, adopted[0].lease, LEASE)
+            .await
+            .unwrap()
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -108,17 +131,16 @@ async fn an_expired_lease_is_adopted_once_and_a_finished_run_never(pool: PgPool)
         .unwrap();
     }
     // A lease of zero has lapsed by the next statement: the process died.
-    assert!(
-        repo.take_run(
+    let dead_lease = repo
+        .take_run(
             &alice,
             dead,
             Duration::ZERO,
-            &NotionJob::Write { review_id }
+            &NotionJob::Write { review_id },
         )
         .await
         .unwrap()
-        .is_some()
-    );
+        .unwrap();
     repo.take_run(&bob, dead, Duration::ZERO, &NotionJob::Write { review_id })
         .await
         .unwrap();
@@ -153,7 +175,7 @@ async fn an_expired_lease_is_adopted_once_and_a_finished_run_never(pool: PgPool)
         "the adopter holds it now"
     );
     assert!(
-        !repo.renew_lease(&alice, dead, LEASE).await.unwrap(),
+        !repo.renew_lease(&alice, dead_lease, LEASE).await.unwrap(),
         "the dead owner lost it"
     );
 }
@@ -530,24 +552,21 @@ async fn workspace_sources_have_independent_leases_roots_and_adoption(pool: PgPo
     let job = NotionJob::TrackerPlan {
         sharing: NotionSharing::Personal,
     };
-    assert!(
-        linear
-            .take_run(&owner, holder, LEASE, &job)
-            .await
-            .unwrap()
-            .is_some()
-    );
-    assert!(
-        jira.take_run(&owner, holder, LEASE, &job)
-            .await
-            .unwrap()
-            .is_some()
-    );
+    let linear_lease = linear
+        .take_run(&owner, holder, LEASE, &job)
+        .await
+        .unwrap()
+        .unwrap();
+    let jira_lease = jira
+        .take_run(&owner, holder, LEASE, &job)
+        .await
+        .unwrap()
+        .unwrap();
     let root = Uuid::now_v7();
     linear.set_root_folder(&owner, root).await.unwrap();
     assert_eq!(jira.root_folder(&owner).await.unwrap(), None);
-    assert!(linear.release_lease(&owner, holder).await.unwrap());
-    assert!(jira.renew_lease(&owner, holder, LEASE).await.unwrap());
+    assert!(linear.release_lease(&owner, linear_lease).await.unwrap());
+    assert!(jira.renew_lease(&owner, jira_lease, LEASE).await.unwrap());
     assert!(
         jira.adopt_stalled_runs(Some(&owner), Uuid::now_v7(), LEASE, STALE, 10)
             .await

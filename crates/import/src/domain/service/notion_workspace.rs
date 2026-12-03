@@ -32,8 +32,9 @@ use crate::domain::models::{
     explain_failure,
 };
 use crate::domain::ports::{
-    CanonicalImportRepo, EntityCreator, ImportError, ImportRepo, ImportVisibility, NotionPlanRepo,
-    NotionRunRepo, Result, RunAttempt, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    CanonicalImportRepo, EntityCreator, HeldWrite, ImportError, ImportRepo, ImportVisibility,
+    NotionPlanRepo, NotionRunRepo, Result, RunLease, SlackWorkspaceSource, WorkspaceWriter,
+    WrittenObjects,
 };
 use connectors::McpConnectionsService;
 use object::{Outcome, Target};
@@ -226,25 +227,26 @@ where
                 "A workspace import is already being planned or written. Check its status, or cancel it first.",
             ));
         }
-        self.hold_new_run(
-            user,
-            RunStatus::Running,
-            &if self.workspace_source == ImportSource::Notion {
-                NotionJob::Plan {
-                    scope: scope.clone(),
-                    sharing,
-                }
-            } else {
-                NotionJob::TrackerPlan { sharing }
-            },
-        )
-        .await
-        .map(|_| ())?;
+        let lease = self
+            .hold_new_run(
+                user,
+                RunStatus::Running,
+                &if self.workspace_source == ImportSource::Notion {
+                    NotionJob::Plan {
+                        scope: scope.clone(),
+                        sharing,
+                    }
+                } else {
+                    NotionJob::TrackerPlan { sharing }
+                },
+            )
+            .await?;
         self.notify(user).await;
         let service = self.clone();
         let owner = user.clone();
         let job = self.jobs.tracker.spawn(
-            async move { service.plan_workspace(&owner, scope, sharing).await }.in_current_span(),
+            async move { service.plan_workspace(&owner, lease, scope, sharing).await }
+                .in_current_span(),
         );
         // The job keeps going if the wait runs out or the caller goes away.
         let _ = tokio::time::timeout(wait, job).await;
@@ -295,18 +297,12 @@ where
     }
 
     async fn cancel_notion_import(&self, user: &MacroUserIdStr<'static>) -> Result<bool> {
-        let cancelled = self
-            .repo
-            .transition_run(
-                user,
-                self.workspace_source,
-                &[RunStatus::Running, RunStatus::Importing],
-                RunStatus::Dismissed,
-                Some("Cancelled"),
-            )
-            .await?;
+        let cancelled = self.cancel_write(user).await?;
         self.notify(user).await;
-        Ok(cancelled)
+        if let Some(cancelled) = &cancelled {
+            self.notify_released(&cancelled.released).await;
+        }
+        Ok(cancelled.is_some())
     }
 }
 
@@ -363,9 +359,9 @@ where
         user: &MacroUserIdStr<'static>,
         status: RunStatus,
         job: &NotionJob,
-    ) -> Result<Uuid> {
-        if let Some(attempt) = self.take_run(user, job).await? {
-            return Ok(attempt);
+    ) -> Result<RunLease> {
+        if let Some(lease) = self.take_run(user, job).await? {
+            return Ok(lease);
         }
         self.repo
             .transition_reviewed_run(
@@ -379,7 +375,7 @@ where
             )
             .await?;
         Err(ImportError::NotReady(
-            "The Notion import could not start. Try it again.",
+            "The import could not start. Try it again.",
         ))
     }
 
@@ -387,6 +383,7 @@ where
     pub(super) fn plan_workspace<'a>(
         &'a self,
         user: &'a MacroUserIdStr<'static>,
+        lease: RunLease,
         scope: ImportScope,
         sharing: NotionSharing,
     ) -> futures::future::BoxFuture<'a, ()> {
@@ -404,7 +401,7 @@ where
             stopped = tracing::field::Empty,
         );
         async move {
-            let (control, _held) = self.hold_run(user);
+            let (control, _held) = self.hold_run(user, lease);
             let outcome = tokio::select! {
                 outcome = Importer::plan(self, user, scope, sharing, &control) => Some(outcome),
                 () = control.stopped() => None,
@@ -419,7 +416,7 @@ where
                 _ if control.handed_over() => {
                     tracing::Span::current().record("outcome", "handed_over");
                     if control.reason() == Some(Stop::Shutdown) {
-                        self.release_run(user).await;
+                        self.release_run(user, lease).await;
                     }
                     return;
                 }
@@ -586,11 +583,11 @@ where
         Ok(())
     }
 
-    /// Write the plan's pending objects as `attempt` (the attempt that took
-    /// or adopted the run for it, `import_run.attempt_id`) and record the
-    /// outcome on the run.
+    /// Write the plan's pending objects under `lease` (the lease, and
+    /// attempt, that took or adopted the run for it) and record the outcome
+    /// on the run.
     #[tracing::instrument(
-        skip(self, user, set, attempt),
+        skip(self, user, set),
         fields(
             review_id = %set.review_id,
             items = set.all.len(),
@@ -603,84 +600,67 @@ where
     pub(super) async fn write_plan(
         &self,
         user: &MacroUserIdStr<'static>,
+        lease: RunLease,
         set: WriteSet,
-        attempt: Uuid,
     ) {
-        let (control, _held) = self.hold_run(user);
-        control.start_as(attempt);
+        let (control, _held) = self.hold_run(user, lease);
         let outcome = Importer::write(self, user, set.review_id, &control).await;
         if let Some(reason) = control.reason() {
             tracing::Span::current().record("stopped", reason.as_ref());
         }
+        // The cancel settled the write, its rows and its review when it
+        // dismissed the run, and dropped the lease, so every fenced write
+        // below would miss: nothing is left for this job to do.
+        if control.reason() == Some(Stop::Cancelled) {
+            return;
+        }
         // The rows still `importing` belong to whoever resumes the write.
         if control.handed_over() {
             if control.reason() == Some(Stop::Shutdown) {
-                self.release_run(user).await;
+                self.release_run(user, lease).await;
             }
             return;
         }
-        let cancelled = control.cancel.stopped() || self.cancelled(user).await;
-        // Another attempt took the run after this writer's last fenced step,
-        // before the lease watcher noticed: its rows and its end are that
-        // attempt's. (The run's end below is fenced on the attempt too.)
-        if !cancelled {
-            match self
-                .repo
-                .holds_attempt(user, self.workspace_source, RunAttempt(attempt))
-                .await
+        let (to, error, kind) = match &outcome {
+            Ok(0) => (RunStatus::Completed, None, None),
+            Ok(failed)
+                if matches!(
+                    self.workspace_source,
+                    ImportSource::Hubspot | ImportSource::Attio | ImportSource::GoogleDrive
+                ) =>
             {
-                Ok(true) => {}
-                Ok(false) => {
-                    tracing::warn!("workspace import write was taken over before it ended");
-                    return;
-                }
-                Err(error) => {
-                    tracing::warn!(error = ?error, "could not check the write still holds its run");
-                }
-            }
-        }
-        let (to, error, kind) = if cancelled {
-            (RunStatus::Dismissed, Some("Cancelled".to_owned()), None)
-        } else {
-            match &outcome {
-                Ok(0) => (RunStatus::Completed, None, None),
-                Ok(failed)
-                    if matches!(
-                        self.workspace_source,
-                        ImportSource::Hubspot | ImportSource::Attio | ImportSource::GoogleDrive
-                    ) =>
-                {
-                    (
-                        RunStatus::Completed,
-                        Some(format!(
-                            "{failed} objects could not be imported. Plan again to retry them."
-                        )),
-                        None,
-                    )
-                }
-                Ok(failed) => (
+                (
                     RunStatus::Completed,
-                    Some(report::partial_write_error(*failed)),
+                    Some(format!(
+                        "{failed} objects could not be imported. Plan again to retry them."
+                    )),
                     None,
-                ),
-                Err(error) => {
-                    let kind = failure_kind(error);
-                    tracing::warn!(
-                        retryable = true,
-                        kind = kind.as_ref(),
-                        "notion import write failed; details retained in the report"
-                    );
-                    (
-                        RunStatus::Failed,
-                        Some(failure_text(error, self.workspace_source)),
-                        Some(kind),
-                    )
-                }
+                )
+            }
+            Ok(failed) => (
+                RunStatus::Completed,
+                Some(report::partial_write_error(*failed)),
+                None,
+            ),
+            Err(error) => {
+                let kind = failure_kind(error);
+                tracing::warn!(
+                    retryable = true,
+                    kind = kind.as_ref(),
+                    "notion import write failed; details retained in the report"
+                );
+                (
+                    RunStatus::Failed,
+                    Some(failure_text(error, self.workspace_source)),
+                    Some(kind),
+                )
             }
         };
         // Anything still claimed (a cancel, or a failure part way) goes back
         // to staged so it can be imported later.
-        // Rows waiting on a teammate's copy stay, and link once it is written.
+        // Rows waiting on a teammate's copy stay: a Notion or tracker waiter
+        // links once the copy is written, a CRM waiter is released to staged
+        // to be planned again.
         for item in &set.pending {
             if let Ok(Some(row)) = self.repo.get(user, item.import_id).await
                 && row.status == ImportStatus::Importing
@@ -691,19 +671,24 @@ where
                 } else {
                     "The import stopped"
                 };
-                let _ = self
+                // A job whose lease was taken over leaves the rows, and the
+                // run, to the job that holds it now.
+                if let Ok(HeldWrite::LeaseLost) = self
                     .repo
-                    .mark_import_failed(user, item.import_id, reason)
-                    .await;
+                    .fail_held(user, item.import_id, reason, lease)
+                    .await
+                {
+                    return;
+                }
             }
         }
-        if let Err(error) = self
-            .end_write(user, to, error.as_deref(), kind, Some(RunAttempt(attempt)))
-            .await
-        {
+        let settled = self
+            .end_write(user, to, error.as_deref(), kind, Some(lease))
+            .await;
+        if let Err(error) = &settled {
             tracing::warn!(error = ?error, "could not record the notion write outcome");
         }
-        if self.workspace_source != ImportSource::Notion {
+        if self.workspace_source != ImportSource::Notion && matches!(settled, Ok(true)) {
             let _ = self
                 .repo
                 .settle_importing(user, "The import stopped before this object finished")
@@ -749,9 +734,12 @@ where
                 let progress = write::Progress::new(&self.repo, user, item.import_id, &written);
                 progress.source_stopped(&item.title, reason).await?;
                 progress.flush_warnings().await?;
-                self.repo
-                    .mark_import_failed(user, item.import_id, &reason.to_string())
-                    .await?;
+                if !self
+                    .fail_row(user, item.import_id, &reason.to_string(), control)
+                    .await?
+                {
+                    control.cancel.ensure_running()?;
+                }
             }
         }
         set.pending
@@ -1054,6 +1042,7 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         | ImportError::CrmAccessRequired
         | ImportError::CrmTeamChanged
         | ImportError::CrmRecordUnavailable
+        | ImportError::LedgerBusy
         // A run adopted after its source's rollout was turned off.
         | ImportError::NotRolledOut(_) => RunErrorKind::Internal,
         ImportError::CopyNotRecorded => RunErrorKind::Internal,

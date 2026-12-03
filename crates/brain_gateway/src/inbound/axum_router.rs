@@ -18,7 +18,7 @@ use tracing::{Instrument, Span, field::Empty};
 
 use crate::domain::models::Provider;
 use crate::domain::ports::{BrainCallers, ProviderWire, ScreenNotices};
-use crate::domain::rejection::{Rejection, RejectionKind};
+use crate::domain::rejection::{REFUSAL_HEADER, Rejection, RejectionKind};
 use crate::domain::request::Target;
 use crate::domain::service::{BrainAnswer, BrainGateway, BrainRequest};
 
@@ -269,13 +269,19 @@ fn refusal(provider: Provider, rejection: Rejection) -> Response {
             HeaderValue::from(retry_after.as_secs()),
         );
     }
+    if let Some(code) = rejection.kind.refusal_code() {
+        response.headers_mut().insert(
+            header::HeaderName::from_static(REFUSAL_HEADER),
+            HeaderValue::from_static(code.as_str()),
+        );
+    }
     response
 }
 
 fn openai_error_type(kind: RejectionKind) -> &'static str {
     match kind {
         RejectionKind::Unauthenticated => "authentication_error",
-        RejectionKind::Forbidden => "permission_error",
+        RejectionKind::Forbidden | RejectionKind::OutOfAiCredits => "permission_error",
         RejectionKind::InvalidRequest | RejectionKind::ModelNotAllowed => "invalid_request_error",
         RejectionKind::UnsupportedEndpoint => "not_found_error",
         RejectionKind::AgentHeld
@@ -289,7 +295,7 @@ fn openai_error_type(kind: RejectionKind) -> &'static str {
 fn google_status(kind: RejectionKind) -> &'static str {
     match kind {
         RejectionKind::Unauthenticated => "UNAUTHENTICATED",
-        RejectionKind::Forbidden => "PERMISSION_DENIED",
+        RejectionKind::Forbidden | RejectionKind::OutOfAiCredits => "PERMISSION_DENIED",
         RejectionKind::InvalidRequest | RejectionKind::ModelNotAllowed => "INVALID_ARGUMENT",
         RejectionKind::UnsupportedEndpoint => "NOT_FOUND",
         RejectionKind::AgentHeld

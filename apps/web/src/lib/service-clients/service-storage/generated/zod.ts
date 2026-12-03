@@ -101,6 +101,63 @@ export const requestAccountManagerResponse = zod
   .describe('A request for manager access and what became of it.');
 
 /**
+ * @summary Read the newest grant between the caller and another account, whichever
+side manages, in any status.
+ */
+export const getAccountManagerPairParams = zod.object({
+  counterparty_id: zod.string().describe('The other account (`macro|...`).'),
+});
+
+export const getAccountManagerPairResponse = zod
+  .object({
+    grant: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            claimedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the manager claimed the credential.'),
+            createdAt: zod.iso
+              .datetime({})
+              .describe('When the request was made.'),
+            expiresAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe(
+                'When the pending request or unclaimed approval stops being usable.'
+              ),
+            id: zod.uuid().describe('Grant id.'),
+            lastUsedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the credential was last used, to the minute.'),
+            managedUserId: zod.string().describe('The account being managed.'),
+            managerUserId: zod
+              .string()
+              .describe('The agent account doing the managing.'),
+            requestedBy: zod
+              .enum(['managed', 'manager'])
+              .describe('One side of a grant.'),
+            status: zod
+              .enum([
+                'pending',
+                'approved',
+                'declined',
+                'active',
+                'revoked',
+                'expired',
+              ])
+              .describe('Where a grant is in its lifecycle.'),
+          })
+          .describe('A request for manager access and what became of it.'),
+      ])
+      .optional(),
+  })
+  .describe('Where the caller and one other account stand.');
+
+/**
  * @summary Read a grant the caller is part of.
  */
 export const getAccountManagerGrantParams = zod.object({
@@ -19668,7 +19725,8 @@ export const listDatabasesResponse = zod.array(listDatabasesResponseItem);
 
 /**
  * @summary Create a database owned by the caller; its first table, "Table 1" unless
-`firstTable` names it, holds a "Name" text column.
+`firstTable` names it, holds a "Name" text column. With an `id`, a retry
+by the same owner answers the database the first attempt made.
  */
 export const createDatabaseBody = zod
   .object({
@@ -19677,6 +19735,12 @@ export const createDatabaseBody = zod
       .nullish()
       .describe(
         'The first table\'s display name; \"Table 1\" when omitted. Name it when\nyou are about to fill a table, and build into it rather than adding a\nsecond table beside an empty \"Table 1\".'
+      ),
+    id: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'An id the client mints (UUIDv7) so a retry is safe: a create repeated\nwith it by the same owner answers the database the first one made.'
       ),
     name: zod.string().describe('Display name.'),
   })

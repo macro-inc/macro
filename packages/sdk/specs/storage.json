@@ -126,6 +126,76 @@
         }
       }
     },
+    "/account-managers/with/{counterparty_id}": {
+      "get": {
+        "tags": ["account-managers"],
+        "summary": "Read the newest grant between the caller and another account, whichever\nside manages, in any status.",
+        "operationId": "get_account_manager_pair",
+        "parameters": [
+          {
+            "name": "counterparty_id",
+            "in": "path",
+            "description": "The other account (`macro|...`).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountManagerPair"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account-managers/{id}": {
       "get": {
         "tags": ["account-managers"],
@@ -12203,7 +12273,7 @@
       },
       "post": {
         "tags": ["databases"],
-        "summary": "Create a database owned by the caller; its first table, \"Table 1\" unless\n`firstTable` names it, holds a \"Name\" text column.",
+        "summary": "Create a database owned by the caller; its first table, \"Table 1\" unless\n`firstTable` names it, holds a \"Name\" text column. With an `id`, a retry\nby the same owner answers the database the first attempt made.",
         "operationId": "create_database",
         "requestBody": {
           "content": {
@@ -12238,6 +12308,16 @@
           },
           "401": {
             "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The id names a database the caller does not own, or one in the trash",
             "content": {
               "application/json": {
                 "schema": {
@@ -33610,6 +33690,23 @@
           "expired"
         ]
       },
+      "AccountManagerPair": {
+        "type": "object",
+        "description": "Where the caller and one other account stand.",
+        "properties": {
+          "grant": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountManagerGrant",
+                "description": "The newest grant between the two, in either direction and any status;\n`null` when they have never had one."
+              }
+            ]
+          }
+        }
+      },
       "AccountManagerRole": {
         "type": "string",
         "description": "One side of a grant.",
@@ -41430,6 +41527,11 @@
           "firstTable": {
             "type": ["string", "null"],
             "description": "The first table's display name; \"Table 1\" when omitted. Name it when\nyou are about to fill a table, and build into it rather than adding a\nsecond table beside an empty \"Table 1\"."
+          },
+          "id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "An id the client mints (UUIDv7) so a retry is safe: a create repeated\nwith it by the same owner answers the database the first one made."
           },
           "name": {
             "type": "string",

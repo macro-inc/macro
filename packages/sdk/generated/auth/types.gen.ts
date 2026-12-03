@@ -354,6 +354,7 @@ export type ComputerStatus = {
      * Root disk limit saved at purchase.
      */
     diskGib: number;
+    failure?: null | Failure;
     /**
      * Why the computer failed, as a short sentence safe to show; present
      * when it failed and the cause is known. The full error is only in the logs.
@@ -875,6 +876,12 @@ export type ErrorResponse = {
      */
     message: string;
 };
+
+/**
+ * Why a computer gave up, in terms the team may see. The full error
+ * stays in the logs and the operator page.
+ */
+export type Failure = 'create' | 'power' | 'kept_crashing' | 'host_lost' | 'setup_exhausted' | 'agent_not_started' | 'agent_unsupported';
 
 export type GenerateEmailLinkRequest = {
     /**
@@ -2829,6 +2836,26 @@ export type UpdateOverageRequest = {
      * Per-period cap on overage spend, cents. Required when enabling.
      */
     limitCents?: number;
+};
+
+/**
+ * A team admin's edit of an existing agent: any of its name, picture and
+ * job description, at least one.
+ */
+export type UpdateTeamAgent = {
+    /**
+     * New profile picture URL (a static file the caller uploaded); `null`
+     * removes the picture, leaving it out keeps it.
+     */
+    avatarUrl?: string | null;
+    /**
+     * What the agent is now responsible for; may be empty.
+     */
+    jobDescription?: string | null;
+    /**
+     * New display name, checked as at invite.
+     */
+    name?: string | null;
 };
 
 /**
@@ -5442,6 +5469,38 @@ export type DeleteTeamAgentResponses = {
 };
 
 export type DeleteTeamAgentResponse = DeleteTeamAgentResponses[keyof DeleteTeamAgentResponses];
+
+export type UpdateTeamAgentData = {
+    body: UpdateTeamAgent;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}';
+};
+
+export type UpdateTeamAgentErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+    /**
+     * Saved for Macro, but the agent's repository did not take it; saving again finishes
+     */
+    502: ErrorResponse;
+};
+
+export type UpdateTeamAgentError = UpdateTeamAgentErrors[keyof UpdateTeamAgentErrors];
+
+export type UpdateTeamAgentResponses = {
+    200: TeamAgent;
+};
+
+export type UpdateTeamAgentResponse = UpdateTeamAgentResponses[keyof UpdateTeamAgentResponses];
 
 export type GetTeamAgentCostsData = {
     body?: never;

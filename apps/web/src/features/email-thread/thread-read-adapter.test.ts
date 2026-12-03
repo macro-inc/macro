@@ -60,7 +60,7 @@ describe('createThreadReadAdapter', () => {
       expect(adapter.isThreadMarkedUnread()).toBe(true);
       expect(adapter.markThreadRead()).toBe(true);
       expect(mocks.markSeen).toHaveBeenCalledExactlyOnceWith(
-        { threadId: 'thread-1' },
+        { threadId: 'thread-1', unread: true },
         expect.anything()
       );
       expect(adapter.isThreadMarkedUnread()).toBe(false);

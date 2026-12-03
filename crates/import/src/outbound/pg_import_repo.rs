@@ -6,9 +6,9 @@
 
 use crate::domain::models::{
     ImportEntity, ImportKind, ImportRun, ImportSource, ImportStatus, Initiator, RunErrorKind,
-    RunStatus, ScanCounts, TEAMMATE_STOPPED,
+    RunStatus, ScanCounts,
 };
-use crate::domain::ports::{ImportError, ImportRepo, Result};
+use crate::domain::ports::{HeldWrite, ImportError, ImportRepo, Result};
 use agent_session::domain::notifications::NotificationWriter;
 use chrono::{DateTime, Utc};
 use macro_user_id::cowlike::CowLike;
@@ -203,23 +203,25 @@ fn run_status_strings(statuses: &[RunStatus]) -> Vec<String> {
 
 /// Send the rows waiting on `holders`, which stopped being written, back to
 /// staged. Run after the update that moved the holders, as its own
-/// statement, so it sees waiters that committed meanwhile.
+/// statement, so it sees waiters that committed meanwhile. Returns the
+/// users whose rows were released.
 async fn release_waiters(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     holders: &[Uuid],
-) -> Result<u64> {
-    let result = sqlx::query!(
+    message: &str,
+) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar!(
         r#"
         UPDATE import_entity
         SET status = 'staged', waiting_on = NULL, last_error = $2, updated_at = NOW()
         WHERE waiting_on = ANY($1::uuid[]) AND status = 'importing'
+        RETURNING user_id
         "#,
         holders,
-        TEAMMATE_STOPPED,
+        message,
     )
-    .execute(&mut **transaction)
-    .await?;
-    Ok(result.rows_affected())
+    .fetch_all(&mut **transaction)
+    .await
 }
 
 impl ImportRepo for PgImportRepo {
@@ -500,46 +502,15 @@ impl ImportRepo for PgImportRepo {
         entity_type: &str,
         team_id: Option<Uuid>,
     ) -> Result<Option<ImportEntity>> {
-        let mut transaction = self.pool.begin().await?;
-        let row = sqlx::query_as!(
-            ImportEntityDbRow,
-            r#"
-            UPDATE import_entity
-            SET status = 'imported', entity_id = $3, entity_type = $4,
-                team_id = COALESCE($5, team_id), waiting_on = NULL,
-                last_error = NULL, updated_at = NOW()
-            WHERE user_id = $1 AND id = $2 AND status = 'importing'
-            RETURNING id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,
-                      initiator, metadata, entity_id, entity_type, last_error, waiting_on, created_at,
-                      updated_at
-            "#,
-            user.as_ref(),
-            id,
-            entity_id,
-            entity_type,
-            team_id,
+        Ok(
+            match self
+                .finish_importing(user, id, entity_id, entity_type, team_id, None)
+                .await?
+            {
+                HeldWrite::Done(finish) => Some(finish.row),
+                HeldWrite::Skipped | HeldWrite::LeaseLost => None,
+            },
         )
-        .fetch_optional(&mut *transaction)
-        .await?;
-        if row.is_some() {
-            // Its own statement, so it sees waiters that committed while the
-            // update above waited for their lock on this row.
-            sqlx::query!(
-                r#"
-                UPDATE import_entity
-                SET status = 'imported', entity_id = $2, entity_type = $3, waiting_on = NULL,
-                    last_error = NULL, updated_at = NOW()
-                WHERE waiting_on = $1 AND status = 'importing'
-                "#,
-                id,
-                entity_id,
-                entity_type,
-            )
-            .execute(&mut *transaction)
-            .await?;
-        }
-        transaction.commit().await?;
-        row.map(ImportEntity::try_from).transpose()
     }
 
     #[tracing::instrument(skip(self, user), err)]
@@ -549,10 +520,10 @@ impl ImportRepo for PgImportRepo {
         id: Uuid,
         error: &str,
     ) -> Result<bool> {
-        let mut transaction = self.pool.begin().await?;
-        let moved = fail_importing_in(&mut transaction, user, id, error).await?;
-        transaction.commit().await?;
-        Ok(moved)
+        Ok(matches!(
+            self.fail_importing(user, id, error, None).await?,
+            HeldWrite::Done(())
+        ))
     }
 
     #[tracing::instrument(skip(self, user), err)]
@@ -786,7 +757,7 @@ async fn fail_importing_in(
     .await?;
     let moved = result.rows_affected() > 0;
     if moved {
-        release_waiters(transaction, &[id]).await?;
+        release_waiters(transaction, &[id], crate::domain::models::TEAMMATE_STOPPED).await?;
     }
     Ok(moved)
 }
