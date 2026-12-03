@@ -40,7 +40,6 @@ import { Key } from '@solid-primitives/keyed';
 import { Button, cn, Dropdown, Tooltip } from '@ui';
 import {
   type Accessor,
-  createEffect,
   createMemo,
   createSignal,
   For,
@@ -70,6 +69,7 @@ import {
 import { isOptimisticFolderId } from '../../core/drive-optimistic-folders';
 import { folderAncestors } from '../../core/folder-tree';
 import type { DriveSort } from '../../core/types';
+import { createDriveBrowseState } from '../../primitives/drive-browse-state';
 import {
   type DriveDisplayRow,
   useDriveDisplayItems,
@@ -114,13 +114,13 @@ function entityTimestamp(
 function InlineExpandedFolderChildren(props: {
   folderId: string;
   depth: number;
-  expandedIds: ReadonlySet<string>;
+  expandedIds: readonly string[];
   onToggleExpand: (folderId: string) => void;
   showLocationColumn: boolean;
   isRecent: boolean;
   sort: DriveSort;
   focusedId: string | undefined;
-  selectedIds: ReadonlySet<string>;
+  selectedIds: readonly string[];
   onFocus: (entity: EntityData) => void;
   onToggleSelect: (id: string, shiftKey: boolean) => void;
   onActivate: (entity: EntityData, event?: MouseEvent) => void;
@@ -208,14 +208,14 @@ function InlineExpandedFolderChildren(props: {
                   row={row()}
                   depth={props.depth}
                   showChevronSlot={childRows().some((child) => child.isFolder)}
-                  hasAnySelection={props.selectedIds.size > 0}
+                  hasAnySelection={props.selectedIds.length > 0}
                   expandedIds={props.expandedIds}
                   onToggleExpand={props.onToggleExpand}
                   showLocationColumn={props.showLocationColumn}
                   isRecent={props.isRecent}
                   sort={props.sort}
                   focused={props.focusedId === row().id}
-                  selected={props.selectedIds.has(row().id)}
+                  selected={props.selectedIds.includes(row().id)}
                   selectedEntities={() => []}
                   onClearSelection={() => {}}
                   onFocus={props.onFocus}
@@ -267,7 +267,7 @@ function DriveListRowItem(props: {
   depth: number;
   showChevronSlot: boolean;
   hasAnySelection: boolean;
-  expandedIds: ReadonlySet<string>;
+  expandedIds: readonly string[];
   onToggleExpand: (folderId: string) => void;
   showLocationColumn: boolean;
   isRecent: boolean;
@@ -299,7 +299,7 @@ function DriveListRowItem(props: {
   const isExpanded = () =>
     props.row.isFolder &&
     !isPendingFolder() &&
-    props.expandedIds.has(props.row.id);
+    props.expandedIds.includes(props.row.id);
   const canExpand = () =>
     props.row.isFolder &&
     !isPendingFolder() &&
@@ -663,7 +663,7 @@ function DriveListRowItem(props: {
           isRecent={props.isRecent}
           sort={props.sort}
           focusedId={props.focused ? props.row.id : undefined}
-          selectedIds={new Set()}
+          selectedIds={[]}
           onFocus={props.onFocus}
           onToggleSelect={props.onToggleSelect}
           onActivate={props.onActivate}
@@ -677,14 +677,8 @@ function DriveListRowItem(props: {
 
 export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
   const { state, source, sidebar, actions } = useDriveView();
-  const {
-    preferences,
-    inlineEdit,
-    host,
-    shareProvenance,
-    setSelectedEntities,
-    registerClearSelection,
-  } = useDriveRedesign();
+  const { preferences, inlineEdit, host, shareProvenance, registerSelection } =
+    useDriveRedesign();
   const display = useDriveDisplayItems();
   const panel = useSplitPanelOrThrow();
   const createDropTarget = createFolderDropTargets({
@@ -695,110 +689,31 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
   const [viewportRef, setViewportRef] = createSignal<HTMLDivElement>();
   createScrollTopFade(viewportRef);
 
-  const [focusedId, setFocusedId] = createSignal<string | undefined>();
-  const [keyboardNavActive, setKeyboardNavActive] = createSignal(false);
-  const [selectedIds, setSelectedIds] = createSignal<Set<string>>(new Set());
-  const [selectionAnchorId, setSelectionAnchorId] = createSignal<
-    string | undefined
-  >();
-  const [expandedFolderIds, setExpandedFolderIds] = createSignal<Set<string>>(
-    new Set()
-  );
-  const [collapsedGroups, setCollapsedGroups] = createSignal<Set<string>>(
-    new Set()
-  );
-
-  const toggleGroupCollapsed = (key: string) => {
-    setCollapsedGroups((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-  const isGroupExpanded = (key: string) => !collapsedGroups().has(key);
-
-  // Reset local selection/expansion when location changes.
-  createEffect(() => {
-    state.value().location;
-    setSelectedIds(new Set<string>());
-    setSelectionAnchorId(undefined);
-    setExpandedFolderIds(new Set<string>());
-    setCollapsedGroups(new Set<string>());
-    setKeyboardNavActive(false);
-  });
-
   const rows = display.items;
   const listHasFolders = createMemo(() => rows().some((row) => row.isFolder));
 
-  // Keep inspected & selected entities synced with the redesign context.
-  const selectedRowEntities = createMemo(() => {
-    const ids = selectedIds();
-    if (ids.size === 0) return [];
-    return rows()
-      .filter((row) => ids.has(row.id))
-      .map((row) => row.entity);
+  // Selection and expanded rows start over with every change of Drive state
+  // (navigation, search, filters, sort): state.value() builds a new object
+  // each time, which the memo keeps until the next change.
+  const browse = createDriveBrowseState({
+    scope: createMemo(() => state.value()),
+    rows,
   });
+  const focusedId = browse.focusedId;
+  const selectedRowEntities = browse.selectedEntities;
+  const clearSelection = browse.clearSelection;
 
-  createEffect(() => {
-    setSelectedEntities(selectedRowEntities());
-  });
-
-  // Maintain valid focus on the first item when rows settle.
-  createEffect(() => {
-    const list = rows();
-    const current = focusedId();
-    if (list.length === 0) {
-      setFocusedId(undefined);
-      return;
-    }
-    const found = current ? list.find((row) => row.id === current) : undefined;
-    if (!found) {
-      setFocusedId(list[0].id);
-    }
-  });
-
-  const clearSelection = () => {
-    setSelectedIds(new Set<string>());
-    setSelectionAnchorId(undefined);
-  };
-
-  onCleanup(() => {
-    setSelectedEntities([]);
-  });
-  onCleanup(registerClearSelection(clearSelection));
+  onCleanup(
+    registerSelection({
+      entities: selectedRowEntities,
+      clear: clearSelection,
+    })
+  );
 
   const toggleSelect = (id: string, shiftKey: boolean) => {
-    const list = rows();
-    const next = new Set(selectedIds());
-    if (shiftKey && selectionAnchorId()) {
-      const anchorIdx = list.findIndex((row) => row.id === selectionAnchorId());
-      const targetIdx = list.findIndex((row) => row.id === id);
-      if (anchorIdx >= 0 && targetIdx >= 0) {
-        const [start, end] =
-          anchorIdx < targetIdx
-            ? [anchorIdx, targetIdx]
-            : [targetIdx, anchorIdx];
-        for (let i = start; i <= end; i += 1) {
-          next.add(list[i].id);
-        }
-        setSelectedIds(next);
-        return;
-      }
-    }
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    setSelectionAnchorId(id);
-    setSelectedIds(next);
-  };
-
-  const toggleExpandFolder = (id: string) => {
-    setExpandedFolderIds((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const anchorId = browse.anchorId();
+    if (shiftKey && anchorId && browse.selectRange(anchorId, id)) return;
+    browse.toggleSelected(id);
   };
 
   const activateEntity = (
@@ -878,10 +793,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
     return true;
   };
 
-  const handleGlobalListShortcut = (
-    event: KeyboardEvent,
-    list: readonly DriveDisplayRow[]
-  ): boolean => {
+  const handleGlobalListShortcut = (event: KeyboardEvent): boolean => {
     const mod = event.metaKey || event.ctrlKey;
     const key = event.key.toLowerCase();
     if (mod && key === 'z' && !event.shiftKey) {
@@ -891,7 +803,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
     }
     if (mod && key === 'a') {
       event.preventDefault();
-      setSelectedIds(new Set(list.map((row) => row.id)));
+      browse.selectAll();
       return true;
     }
     if (mod && event.shiftKey && key === 'n') {
@@ -904,7 +816,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
       return true;
     }
     if (event.key === 'Escape') {
-      if (selectedIds().size > 0) {
+      if (browse.hasSelection()) {
         event.preventDefault();
         clearSelection();
       } else if (state.value().search) {
@@ -923,7 +835,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
   ) => {
     const target = list[index];
     if (!target) return;
-    setFocusedId(target.id);
+    browse.focus(target.id);
     gridRef()
       ?.querySelector(`[data-drive-row-id="${CSS.escape(target.id)}"]`)
       ?.scrollIntoView({ block: 'nearest' });
@@ -948,15 +860,15 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
     }
     if (event.key === 'ArrowRight' && focusedRow.isFolder) {
       event.preventDefault();
-      if (!expandedFolderIds().has(focusedRow.id)) {
-        toggleExpandFolder(focusedRow.id);
+      if (!browse.isExpanded(focusedRow.id)) {
+        browse.toggleExpanded(focusedRow.id);
       }
       return;
     }
     if (event.key === 'ArrowLeft' && focusedRow.isFolder) {
       event.preventDefault();
-      if (expandedFolderIds().has(focusedRow.id)) {
-        toggleExpandFolder(focusedRow.id);
+      if (browse.isExpanded(focusedRow.id)) {
+        browse.toggleExpanded(focusedRow.id);
       }
       return;
     }
@@ -998,12 +910,12 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
       return;
     }
     const list = rows();
-    if (handleGlobalListShortcut(event, list) || list.length === 0) return;
+    if (handleGlobalListShortcut(event) || list.length === 0) return;
 
     const currentIndex = list.findIndex((row) => row.id === focusedId());
     if (event.key === 'ArrowDown' || event.key === 'j') {
       event.preventDefault();
-      setKeyboardNavActive(true);
+      browse.setKeyboardNav(true);
       const nextIdx =
         currentIndex < 0 ? 0 : Math.min(list.length - 1, currentIndex + 1);
       focusListIndex(list, nextIdx, true);
@@ -1011,7 +923,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
     }
     if (event.key === 'ArrowUp' || event.key === 'k') {
       event.preventDefault();
-      setKeyboardNavActive(true);
+      browse.setKeyboardNav(true);
       const prevIdx =
         currentIndex < 0 ? list.length - 1 : Math.max(0, currentIndex - 1);
       focusListIndex(list, prevIdx, false);
@@ -1046,7 +958,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
   });
 
   const allSelected = () =>
-    rows().length > 0 && selectedIds().size === rows().length;
+    rows().length > 0 && browse.selectedIds().length === rows().length;
 
   const emptyReason = () => {
     if (source.error() && !source.hasData()) return 'error' as const;
@@ -1077,28 +989,25 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
       viewedProjectId={state.projectId()}
       onOpenChange={(open) => {
         if (!open) return;
-        const current = row();
-        setFocusedId(current.id);
+        browse.focus(row().id);
       }}
     >
       <DriveListRowItem
         row={row()}
         depth={0}
         showChevronSlot={showChevronSlot()}
-        hasAnySelection={selectedIds().size > 0}
-        expandedIds={expandedFolderIds()}
-        onToggleExpand={toggleExpandFolder}
+        hasAnySelection={browse.hasSelection()}
+        expandedIds={browse.expandedFolderIds()}
+        onToggleExpand={browse.toggleExpanded}
         showLocationColumn={showLocationColumn()}
         isRecent={display.isRecentTab()}
         sort={state.value().sort}
         focused={focusedId() === row().id}
-        keyboardFocused={keyboardNavActive() && focusedId() === row().id}
-        selected={selectedIds().has(row().id)}
+        keyboardFocused={browse.keyboardNav() && focusedId() === row().id}
+        selected={browse.isSelected(row().id)}
         selectedEntities={selectedRowEntities}
         onClearSelection={clearSelection}
-        onFocus={(entity) => {
-          setFocusedId(entity.id);
-        }}
+        onFocus={(entity) => browse.focus(entity.id)}
         onToggleSelect={toggleSelect}
         onActivate={activateEntity}
         createDropTarget={createDropTarget}
@@ -1123,7 +1032,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
         aria-multiselectable="true"
         tabIndex={0}
         class="@container/drive-list relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden outline-none"
-        onPointerDown={() => setKeyboardNavActive(false)}
+        onPointerDown={() => browse.setKeyboardNav(false)}
         onKeyDown={handleKeyDown}
       >
         {/* Structured Column Header */}
@@ -1140,7 +1049,7 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                 checked={allSelected()}
                 onChecked={(checked) => {
                   if (checked) {
-                    setSelectedIds(new Set(rows().map((row) => row.id)));
+                    browse.selectAll();
                   } else {
                     clearSelection();
                   }
@@ -1368,11 +1277,11 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                           <DriveGroupHeader
                             title={label()}
                             count={group.items.length}
-                            expanded={isGroupExpanded(groupKey)}
-                            onToggle={() => toggleGroupCollapsed(groupKey)}
+                            expanded={browse.isGroupExpanded(groupKey)}
+                            onToggle={() => browse.toggleGroup(groupKey)}
                             sticky
                           />
-                          <Show when={isGroupExpanded(groupKey)}>
+                          <Show when={browse.isGroupExpanded(groupKey)}>
                             <Key each={group.items} by="id">
                               {(row) => renderRowWithContext(row)}
                             </Key>
@@ -1426,11 +1335,11 @@ export function DriveRedesignList(props: { onStartInlineFolder: () => void }) {
                                 />
                               )
                             }
-                            expanded={isGroupExpanded(groupKey)}
-                            onToggle={() => toggleGroupCollapsed(groupKey)}
+                            expanded={browse.isGroupExpanded(groupKey)}
+                            onToggle={() => browse.toggleGroup(groupKey)}
                             sticky
                           />
-                          <Show when={isGroupExpanded(groupKey)}>
+                          <Show when={browse.isGroupExpanded(groupKey)}>
                             <Key each={group.items} by="id">
                               {(row) => renderRowWithContext(row)}
                             </Key>

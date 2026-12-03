@@ -76,6 +76,7 @@ import {
 import type { DriveTrashItem } from '../core/drive-trash';
 import { driveLocationKey } from '../core/location-label';
 import type { DriveState } from '../core/types';
+import { createDriveActiveSelection } from '../primitives/drive-browse-state';
 import { createDriveInlineEdit } from '../primitives/drive-inline-edit';
 import { createDriveList } from '../primitives/drive-list';
 import { createDriveState } from '../primitives/drive-state';
@@ -570,10 +571,7 @@ function DriveRedesignFixture() {
   const inlineEdit = createDriveInlineEdit({
     visit: createMemo(on(locationKey, () => ({}))),
   });
-  const [selectedEntities, setSelectedEntities] = createSignal<EntityData[]>(
-    []
-  );
-  let clearSelectionHandler: (() => void) | undefined;
+  const activeSelection = createDriveActiveSelection();
   let focusSearchHandler: (() => void) | undefined;
 
   const undo = createDriveUndoManager({
@@ -1070,18 +1068,7 @@ function DriveRedesignFixture() {
                               };
                             })(),
                             createFolderContents,
-                            selectedEntities,
-                            setSelectedEntities,
-                            clearActiveSelection: () =>
-                              clearSelectionHandler?.(),
-                            registerClearSelection: (handler) => {
-                              clearSelectionHandler = handler;
-                              return () => {
-                                if (clearSelectionHandler === handler) {
-                                  clearSelectionHandler = undefined;
-                                }
-                              };
-                            },
+                            ...activeSelection,
                             focusSearch: () => focusSearchHandler?.(),
                             registerFocusSearch: (handler) => {
                               focusSearchHandler = handler;
