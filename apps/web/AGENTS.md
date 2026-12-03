@@ -839,6 +839,9 @@ phone, and a receipt still
 processing says the page updates by itself. Its booking page cases: a page
 that can't be read offers Try again, which the keyboard reaches, on desktop and
 phone, and a link that names no page says it is unavailable without Try again.
+A day whose times can't be read offers Try again where the times go, which the
+keyboard reaches after Refresh, on desktop and phone; it reads that day again
+and leaves the keyboard on Refresh.
 Its receipt cases: one that can't be
 read offers Try again, one whose link names no booking says it isn't valid
 without Try again, and a cancellation whose answer was lost reads
