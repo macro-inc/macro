@@ -184,6 +184,49 @@ test.describe('team out of office in the calendar sidebar', () => {
     await expect(tripRow).not.toHaveAttribute('aria-current', 'true');
   });
 
+  // Class cal-team-ooo-overlay: when this fails, a weekly absence that ends
+  // while the sidebar stays open keeps its row at the time gone by.
+  test('a weekly absence moves on to its next time once this one ends', async ({
+    page,
+  }) => {
+    await page.clock.install({ time: NOW });
+    await routeTeam(page);
+    // This week's hour off ends half a minute after the list first asks.
+    let endsAt: number | undefined;
+    await page.route(OOO_ROUTE, async (route) => {
+      endsAt ??= (await page.evaluate(() => Date.now())) + 30_000;
+      const items = Array.from({ length: 13 }, (_, week) => {
+        const end = endsAt! + week * 7 * 86_400_000;
+        return {
+          eventId: 'event-weekly',
+          occurrenceKey: new Date(end - 3_600_000).toISOString(),
+          ownerId: BUSY_ONLY,
+          time: {
+            kind: 'timed',
+            startsAt: new Date(end - 3_600_000).toISOString(),
+            endsAt: new Date(end).toISOString(),
+          },
+          recurrenceLines: ['RRULE:FREQ=WEEKLY;BYDAY=WE'],
+        };
+      });
+      await route.fulfill({ json: { hasMore: false, items } });
+    });
+
+    await openFixture(page, '/team-ooo.html');
+    const series = page.getByRole('button', { name: /Blake Busy/ });
+    await expect(series).toContainText('Jan 2');
+
+    // Small steps, so the team's 30-second refreshes land between them and
+    // its one-minute lease never runs out.
+    for (let step = 0; step < 4; step += 1) {
+      await page.clock.fastForward('00:20');
+      await page.waitForLoadState('networkidle');
+    }
+    await expect(series).toContainText('Jan 9');
+    await expect(series).toContainText('Weekly on Wednesday');
+    await expect(page.getByRole('button')).toHaveCount(1);
+  });
+
   // Class cal-team-ooo-overlay: when this fails, a web build that goes live
   // before the server sends repeat rules loses or merges teammates' days off.
   test('without repeat rules from the server, each day off keeps its own row', async ({

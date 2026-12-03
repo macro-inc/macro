@@ -21,7 +21,7 @@ import {
   parseISO,
   startOfDay,
 } from 'date-fns';
-import { type Accessor, createMemo } from 'solid-js';
+import { type Accessor, createMemo, createSignal, onCleanup } from 'solid-js';
 import {
   type CalendarEvent,
   DEFAULT_GUEST_POLICY,
@@ -396,8 +396,15 @@ export interface UpcomingTeamOoo {
   isError: Accessor<boolean>;
 }
 
-/** Teammates' out-of-office windows from today forward, soonest first. */
+/**
+ * Teammates' out-of-office windows that have not ended, soonest first, so a
+ * repeating series' row moves on to its next occurrence while the list stays
+ * open.
+ */
 export function useUpcomingTeamOoo(): UpcomingTeamOoo {
+  const [now, setNow] = createSignal(Date.now());
+  const clock = setInterval(() => setNow(Date.now()), 60_000);
+  onCleanup(() => clearInterval(clock));
   const rangeStart = new Date();
   rangeStart.setHours(0, 0, 0, 0);
   const rangeEnd = new Date(rangeStart);
@@ -405,7 +412,7 @@ export function useUpcomingTeamOoo(): UpcomingTeamOoo {
   const range = createCalendarOccurrenceQueryRange(rangeStart, rangeEnd);
   const teamOoo = useTeamOooItems(() => range);
 
-  const windows = createMemo<TeamOooWindow[]>(() => {
+  const fetched = createMemo<TeamOooWindow[]>(() => {
     // Refresh errors retain same-window rows; isError remains available to
     // show the failure alongside the last known absences.
     return teamOoo.items().map((item) => {
@@ -430,6 +437,10 @@ export function useUpcomingTeamOoo(): UpcomingTeamOoo {
       };
     });
   });
+
+  const windows = createMemo(() =>
+    fetched().filter((window) => window.end.getTime() > now())
+  );
 
   return {
     windows,
