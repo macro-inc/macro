@@ -13,6 +13,7 @@ import {
 import {
   MessageThread,
   type TimelineOptions,
+  type TimelinePage,
   timeline,
 } from '../messages/thread';
 import { Company } from './company';
@@ -39,7 +40,9 @@ export class Contact extends PropertiedEntity<ContactDetail> {
    *
    * @readonly
    */
-  timelinePage(selection?: TimelineOptions<DiscussionComment>) {
+  timelinePage(
+    selection?: TimelineOptions<DiscussionComment>,
+  ): Promise<TimelinePage<DiscussionComment>> {
     return timeline(
       this.client,
       { type: 'crm_contact', entity: this },
@@ -183,10 +186,11 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Set the contact's LinkedIn profile from a profile link such as
-   * `linkedin.com/in/name`; the server stores it as
-   * `https://www.linkedin.com/in/<slug>` and refuses any other link (a company
-   * page, a search result, another site) with a 400.
+   * Set the contact's LinkedIn profile link; anything but a profile is refused.
+   *
+   * Accepts the link as pasted (`linkedin.com/in/name`, with or without
+   * `https://` or `www.`) and stores it as `https://www.linkedin.com/in/<slug>`.
+   * A company page, a search result or another site is refused with a 400.
    *
    * @write
    * @idempotent
@@ -201,7 +205,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Remove the contact's LinkedIn profile link.
+   * Remove the contact's LinkedIn link.
    *
    * @destructive
    * @idempotent
