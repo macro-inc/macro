@@ -886,6 +886,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     onOpenProject: props.onOpenProject,
     onOpenEntity: props.onOpenEntity,
     isKeptRow: isKeptSearchRow,
+    rows: () => localEntityListRef(),
   });
 
   // Create markDone action for swipe/click handlers

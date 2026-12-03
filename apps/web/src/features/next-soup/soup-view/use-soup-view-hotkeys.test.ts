@@ -128,6 +128,7 @@ function mountHotkeys(
       splitHandle: {},
       virtualizerHandle: () => undefined,
       currentView: () => 'mail',
+      rows: () => undefined,
       ...more,
     } as unknown as Parameters<typeof useSoupViewHotkeys>[0]);
   });

@@ -47,6 +47,9 @@ type UseSoupViewHotkeysOptions = {
   /** A row the last search left on screen while the next one loads, which
    * Enter doesn't open. */
   isKeptRow?: (id: string) => boolean;
+  /** The element holding the list's rows, while it has any. A focused button
+   * or link outside it answers Enter itself. */
+  rows: Accessor<HTMLElement | undefined>;
 };
 
 // Escape belongs to the split, not the mounted list. Do not capture view
@@ -218,13 +221,22 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     virtualizerHandle()?.scrollToIndex(index, { align: 'nearest' });
   };
 
-  // Native row controls own Enter. The document hotkey runs during capture,
-  // before the reminder button's propagation guards can handle the event.
-  const nativeControlOwnsEnter = (event?: KeyboardEvent) =>
-    event?.target instanceof Element &&
-    !!event.target.closest(
-      'button[data-reminder-action], button[data-owns-enter]'
-    );
+  // A focused button or link answers Enter itself, as a click would (the
+  // filter bar's Filter or Sort, the selection toolbar's Actions), as in lists
+  // on the list controller, unless it sits in the list's rows: a row's
+  // checkbox that a click left focused still leaves Enter to the list. A
+  // reminder button, or one marked `data-owns-enter`, answers Enter wherever
+  // it is. The document hotkey runs during capture, before the control's own
+  // handlers.
+  const controlOwnsEnter = (event?: KeyboardEvent) => {
+    if (!(event?.target instanceof Element)) return false;
+    const control = event.target.closest('button, a[href]');
+    if (!control) return false;
+    if (control.matches('[data-reminder-action], [data-owns-enter]')) {
+      return true;
+    }
+    return !options.rows()?.contains(control);
+  };
 
   // enter - Open entity in split, toggle group, or load more
   registerHotkey({
@@ -234,7 +246,7 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     description: 'Open',
     hide: true,
     keyDownHandler: (event) => {
-      if (nativeControlOwnsEnter(event)) return false;
+      if (controlOwnsEnter(event)) return false;
       const focusedRow = soup.focus.row();
       if (!focusedRow) return false;
 
@@ -360,7 +372,7 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     description: 'Open in new split',
     condition: () => soup.focus.id() !== undefined,
     keyDownHandler: (event) => {
-      if (nativeControlOwnsEnter(event)) return false;
+      if (controlOwnsEnter(event)) return false;
 
       const kept = soup.focus.item();
       if (kept && options.isKeptRow?.(kept.id)) return true;

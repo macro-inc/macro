@@ -311,6 +311,53 @@ test.describe('beside the Soup list keys', () => {
     await expect(tutorial).toBeEmpty();
   });
 
+  for (const control of ['Filter', 'Sort', 'Actions', 'Clear']) {
+    test(`Enter on ${control} presses it instead of opening the highlighted item`, async ({
+      page,
+    }) => {
+      const { opened, pressed } = await open(page, 'soup');
+
+      await page.getByRole('button', { name: control, exact: true }).focus();
+      await page.keyboard.press('Enter');
+      await expect(pressed).toHaveText(control);
+      await expect(opened).toBeEmpty();
+    });
+  }
+
+  test('Shift+Enter on Filter presses it instead of opening the highlighted item', async ({
+    page,
+  }) => {
+    const { pressed } = await open(page, 'soup');
+
+    await page.getByRole('button', { name: 'Filter', exact: true }).focus();
+    await page.keyboard.press('Shift+Enter');
+    await expect(pressed).toHaveText('Filter');
+  });
+
+  test("Enter on a row's checkbox that a click left focused still opens the item", async ({
+    page,
+  }) => {
+    const { opened, pressed } = await open(page, 'soup');
+    const checkbox = page
+      .getByRole('grid', { name: 'Companies' })
+      .getByRole('checkbox');
+
+    await checkbox.click();
+    await expect(checkbox).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(opened).toHaveText('Budget 2026');
+    await expect(pressed).toBeEmpty();
+  });
+
+  test("Enter on a row's reminder button presses it", async ({ page }) => {
+    const { opened, pressed } = await open(page, 'soup');
+
+    await page.getByRole('button', { name: 'Remind me', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(pressed).toHaveText('Remind me');
+    await expect(opened).toBeEmpty();
+  });
+
   for (const product of ['Docs', 'CRM', 'Calls']) {
     test(`Enter plays the ${product} tutorial and its Dismiss dismisses it`, async ({
       page,

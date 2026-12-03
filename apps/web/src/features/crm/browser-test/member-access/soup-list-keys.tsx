@@ -36,6 +36,10 @@ function SoupListKeys(props: ParentProps<{ scopeId: string }>) {
       setOpenedRow(entity.id);
       return true;
     },
+    rows: () =>
+      document.querySelector<HTMLElement>(
+        '[role="grid"][aria-label="Companies"]'
+      ) ?? undefined,
   });
   return props.children;
 }
