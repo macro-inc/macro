@@ -145,7 +145,7 @@ export function createDriveRedesignHost(options: {
       Promise.allSettled([
         refreshActiveGraphqlSoupQueries({ trace: span }),
         includeFolders
-          ? refreshActiveGraphqlFoldersQueries()
+          ? refreshActiveGraphqlFoldersQueries(span)
           : Promise.resolve(),
       ]);
     await (span ? span.span('drive.refresh', refresh) : refresh());
@@ -191,6 +191,19 @@ export function createDriveRedesignHost(options: {
     }
     return undefined;
   };
+
+  // The undo manager calls its executors from its own queue, so the
+  // running drive.undo span reaches their reads through this slot.
+  let undoSpan: Span | undefined;
+  const runUndo = (run: () => ReturnType<DriveUndoManager['undoLatest']>) =>
+    driveOperation('drive.undo', {}, async (span) => {
+      undoSpan = span;
+      try {
+        reportUndoOutcome(await run());
+      } finally {
+        if (undoSpan === span) undoSpan = undefined;
+      }
+    });
 
   const undo = createDriveUndoManager({
     undoMove: async (
@@ -245,7 +258,7 @@ export function createDriveRedesignHost(options: {
         }
       }
       if (movedAny) {
-        await refreshDriveQueries(touchedFolders);
+        await refreshDriveQueries(touchedFolders, undoSpan);
       }
       return {
         failedItems,
@@ -271,7 +284,10 @@ export function createDriveRedesignHost(options: {
       if (restoredAny) {
         await Promise.allSettled([
           invalidateDeletedItems(),
-          refreshDriveQueries(items.some((item) => item.type === 'project')),
+          refreshDriveQueries(
+            items.some((item) => item.type === 'project'),
+            undoSpan
+          ),
         ]);
       }
       return { failedItems };
@@ -295,7 +311,7 @@ export function createDriveRedesignHost(options: {
           } as EntityData,
           newName: previousName,
         });
-        await refreshDriveQueries(entity.type === 'project');
+        await refreshDriveQueries(entity.type === 'project', undoSpan);
         return result.success;
       } catch {
         return false;
@@ -325,11 +341,7 @@ export function createDriveRedesignHost(options: {
     }
   };
 
-  const runUndoById = (id: string) =>
-    driveOperation('drive.undo', {}, async () => {
-      const result = await undo.undoById(id);
-      reportUndoOutcome(result);
-    });
+  const runUndoById = (id: string) => runUndo(() => undo.undoById(id));
 
   const canMutateEntity = (entity: EntityData): boolean => {
     const viewer = options.userId();
@@ -538,7 +550,7 @@ export function createDriveRedesignHost(options: {
       if (movedAnyFolder) {
         await (span
           ? span.span('drive.refresh_folders', () =>
-              refreshActiveGraphqlFoldersQueries()
+              refreshActiveGraphqlFoldersQueries(span)
             )
           : refreshActiveGraphqlFoldersQueries());
       }
@@ -676,7 +688,7 @@ export function createDriveRedesignHost(options: {
         // cache effects (FE-58); only the folder tree and Trash read again.
         const refreshTrashedFolders = async () => {
           if (!trashedRefs.some((item) => item.type === 'project')) return;
-          const refresh = () => refreshActiveGraphqlFoldersQueries();
+          const refresh = () => refreshActiveGraphqlFoldersQueries(span);
           await (span
             ? span.span('drive.refresh_folders', refresh)
             : refresh());
@@ -815,11 +827,7 @@ export function createDriveRedesignHost(options: {
         await copyLinkAction.execute([entity]);
       },
       createNewItem,
-      undoLatestWithToast: () =>
-        driveOperation('drive.undo', {}, async () => {
-          const result = await undo.undoLatest();
-          reportUndoOutcome(result);
-        }),
+      undoLatestWithToast: () => runUndo(() => undo.undoLatest()),
       canMutateEntity,
       openFolderInNewSplit: options.baseActions.openFolderInNewSplit,
       askAi: (context) =>
