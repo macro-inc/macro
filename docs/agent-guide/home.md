@@ -208,6 +208,9 @@ preview; alternate activation and Shift-click open a split.
 On desktop, before selecting a row, the main pane shows a centered single-line chat
 composer under “What should we get done in Macro?”. Attachment, text, model, and
 send controls share one row; longer prompts expand the input as needed.
+Enter elsewhere on the screen moves into the composer, except on a focused
+button or link, which answers Enter itself as a click would (**Filter Home**,
+**Search Home**, the tutorial and its **Dismiss**, the composer's own buttons).
 Home uses the shared app font and composer theme tokens; hover states use the same semantic colors as other app surfaces.
 Type in “Type @ to reference / for skills”, use the attachment button for
 attachments and the model menu to choose a model, then press Enter or Send to

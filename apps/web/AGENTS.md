@@ -307,7 +307,10 @@ does, a row's checkbox or Chat's row button still leaves Enter to the list, a
 Retry marked `data-owns-enter` on Tasks' load-more row answers its own Enter,
 an arrow after a click, held while a page loads or with Shift, moves the
 keyboard into the list, and one at either end of Home's list leaves it in the
-preview beside the list, on its text or its button, whose own key still answers:
+preview beside the list, on its text or its button, whose own key still answers;
+on Home's start screen, Enter on Filter Home, Search Home, the tutorial or its
+Dismiss presses it, while Enter elsewhere on the screen still moves into the
+chat box:
 `bunx playwright test --config src/components/list/browser-test/playwright.config.ts`.
 
 The universal input's search (operators written into **Search for**, an

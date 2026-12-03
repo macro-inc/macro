@@ -151,6 +151,53 @@ for (const { end, keys } of [
   }
 }
 
+test.describe("Home's start screen", () => {
+  for (const control of ['Filter Home', 'Search Home']) {
+    test(`Enter on ${control} presses it instead of moving into the chat box`, async ({
+      page,
+    }) => {
+      const { pressed } = await open(page, 'home-start');
+
+      await page.getByRole('button', { name: control }).focus();
+      await page.keyboard.press('Enter');
+      await expect(pressed).toHaveText(control);
+      await expect(
+        page.getByRole('textbox', { name: 'Chat' })
+      ).not.toBeFocused();
+    });
+  }
+
+  test('Enter on the tutorial plays it, and on its Dismiss dismisses it', async ({
+    page,
+  }) => {
+    const { tutorial } = await open(page, 'home-start');
+    const chat = page.getByRole('textbox', { name: 'Chat' });
+
+    await page
+      .getByRole('button', { name: /Learn how to use Macro Lists/ })
+      .focus();
+    await page.keyboard.press('Enter');
+    await expect(tutorial).toHaveText('playing');
+    await expect(chat).not.toBeFocused();
+
+    await page.getByRole('button', { name: 'Dismiss' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(tutorial).toHaveText('dismissed');
+    await expect(chat).not.toBeFocused();
+  });
+
+  test('Enter elsewhere on the screen moves into the chat box', async ({
+    page,
+  }) => {
+    const { pressed } = await open(page, 'home-start');
+
+    await page.getByRole('region', { name: 'Start' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('textbox', { name: 'Chat' })).toBeFocused();
+    await expect(pressed).toBeEmpty();
+  });
+});
+
 test('Home: an arrow that moves the highlight from the preview brings the keyboard into the list', async ({
   page,
 }) => {
