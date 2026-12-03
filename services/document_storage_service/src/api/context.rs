@@ -73,7 +73,7 @@ use search_service_inbound::api::context::SearchHandlerState;
 use search_service_outbound::adapters::PgSearchAdapters;
 use {soup_core::service::SoupImpl, soup_inbound::axum_router::SoupRouterState, soup_outbound::pg_soup_repo::PgSoupRepo};
 use soup_realtime_core::service::SoupRealtimeConsumerService;
-use soup_realtime_outbound::soup_consumer::SoupTopicConsumer;
+use soup_realtime_inbound::soup_consumer::SoupTopicConsumer;
 use sqlx::PgPool;
 use std::sync::Arc;
 use sync_service_client::SyncServiceClient;
@@ -188,7 +188,7 @@ pub(crate) type DssSoupRealtimeService = SoupRealtimeConsumerService<SoupTopicCo
 /// Realtime notification consumer service used by GraphQL subscriptions.
 pub(crate) type DssNotificationRealtimeService =
     notification_core::service::WebSocketNotificationConsumerService<
-        notification_outbound::notification_consumer::NotificationTopicConsumer<
+        notification_inbound::notification_consumer::NotificationTopicConsumer<
             model_notifications::NotifEvent,
         >,
         model_notifications::NotifEvent,
@@ -196,7 +196,7 @@ pub(crate) type DssNotificationRealtimeService =
 
 /// Realtime activity consumer service used by GraphQL subscriptions.
 pub(crate) type DssActivityRealtimeService =
-    activity_core::ActivityRealtimeConsumerService<activity_outbound::activity_topic_consumer::ActivityTopicConsumer>;
+    activity_core::ActivityRealtimeConsumerService<activity_inbound::activity_topic_consumer::ActivityTopicConsumer>;
 
 /// GraphQL Soup schema wired to the DSS services; the `ApiContext` state
 /// parameter lets GraphQL resolvers run the same axum extractors as the REST

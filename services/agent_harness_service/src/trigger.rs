@@ -20,7 +20,11 @@ use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, record_span_error};
 use lexical_client::LexicalClient;
-use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService, macro_event_broker_core::MacroEventCollection, macro_event_broker_core::MacroEventConsumerService};
+use macro_event_broker_core::{
+    MacroEventBrokerService, MacroEventCollection, MacroEventConsumerService,
+};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
+use macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher;
 use messages_core::api::MessageServiceApi;
 use messages_outbound::pg_message_repo::PgMessageRepository;
 use {properties_outbound::permission_service::PermissionServiceImpl, properties_outbound::properties_pg_repo::PropertiesPgRepo, properties_core::PropertiesService, properties_core::PropertiesServiceImpl};

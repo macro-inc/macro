@@ -15,7 +15,7 @@ use documents_core::events::DocumentMacroEvent;
 use email_core::events::EmailMacroEvent;
 use forms_core::events::FormMacroEvent;
 use macro_event_broker_core::MacroEvent as _;
-use messages_outbound::broker::MessageMacroEvent;
+use messages_core::events::MessageMacroEvent;
 use project_core::events::InitiativeMacroEvent;
 use folder_core::events::ProjectMacroEvent;
 use properties_core::events::PropertyMacroEvent;

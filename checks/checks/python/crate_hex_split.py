@@ -215,7 +215,6 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/platform/macro_entrypoint": "platform",
     "crates/platform/macro_env": "platform",
     "crates/platform/macro_env_var": "platform",
-    "crates/platform/macro_event_broker": "no_inbound",
     "crates/platform/macro_event_topics": "platform",
     "crates/platform/macro_middleware": "platform",
     "crates/platform/macro_queues": "platform",

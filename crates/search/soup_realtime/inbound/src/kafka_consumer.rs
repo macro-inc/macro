@@ -22,10 +22,13 @@ use entity_kind::{Entity, EntityType};
 use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};
 use {github_pull_requests_core::broker::GithubPullRequestMacroEvent, github_pull_requests_core::broker::GithubPullRequestTopicEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
-use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService};
+use macro_event_broker_core::{
+    MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
+};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use macro_user_id::user_id::MacroUserIdStr;
 use messages_core::models::MessageParent;
-use {messages_outbound::broker::MessageMacroEvent, messages_outbound::broker::MessageTopicEvent};
+use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
 use {project_core::events::InitiativeMacroEvent, project_core::events::InitiativeTopicEvent};
 use {properties_core::events::PropertyMacroEvent, properties_core::events::PropertyTopicEvent};
 use properties_types::EntityType as PropertyEntityType;

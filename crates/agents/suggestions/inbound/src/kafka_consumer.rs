@@ -20,9 +20,12 @@ use {email_core::events::EmailMacroEvent, email_core::events::EmailTopicEvent};
 use entity_kind::EntityType;
 use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
-use {macro_event_broker_core::EventConsumer, macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService, macro_event_broker_core::MessageWrapper};
+use macro_event_broker_core::{
+    EventConsumer, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService, MessageWrapper,
+};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use messages_core::models::MessageParent;
-use {messages_outbound::broker::MessageMacroEvent, messages_outbound::broker::MessageTopicEvent};
+use messages_core::events::{MessageMacroEvent, MessageTopicEvent};
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message};
 use rootcause::Report;
@@ -63,7 +66,7 @@ trait CommittingConsumer: EventConsumer<SuggestionEvent> {
 impl CommittingConsumer for SuggestionKafkaAdapter {
     fn commit(
         &self,
-        message: &macro_event_broker_outbound::KafkaMessage<BorrowedMessage<'_>>,
+        message: &macro_event_broker_inbound::KafkaMessage<BorrowedMessage<'_>>,
     ) -> Result<(), Report> {
         self.commit_message(message, CommitMode::Sync)
     }

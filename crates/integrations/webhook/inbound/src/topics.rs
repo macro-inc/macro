@@ -11,7 +11,7 @@ use agent_trigger_core::broker_events::AgentSessionMacroEvent;
 use call_core::notification_events::CallNotificationMacroEvent;
 use channels_core::broker_events::ChannelMacroEvent;
 use documents_core::events::DocumentMacroEvent;
-use messages_outbound::broker::MessageMacroEvent;
+use messages_core::events::MessageMacroEvent;
 use password_events::PasswordMacroEvent;
 use user_events::UserMacroEvent;
 use webhook_core::events::WebhookMacroEvent;

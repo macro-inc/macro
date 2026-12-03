@@ -74,7 +74,8 @@ use macro_env_var::maybe_env_vars;
 use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
 use macro_sha_count_client::Redis;
 use {notification_core::service::NotificationReaderService, notification_core::service::PlatformArnConfig, notification_core::service::SqsNotificationIngress, notification_core::service::WebSocketNotificationConsumerService};
-use notification_outbound::{notification_consumer::NotificationTopicConsumer, queue::SqsQueue};
+use notification_inbound::notification_consumer::NotificationTopicConsumer;
+use notification_outbound::queue::SqsQueue;
 use opensearch_client::OpensearchClient;
 use {project_core::service::InitiativeServiceImpl, project_inbound::axum_router::InitiativeRouterState, project_outbound::PgInitiativeRepo};
 use {folder_core::service::ProjectServiceImpl, folder_inbound::axum_router::ProjectRouterState, folder_outbound::DynamoBulkUploadAdapter, folder_outbound::PgProjectRepo, folder_outbound::S3ProjectUploadAdapter, folder_outbound::ShaCountAdapter, folder_outbound::SqsProjectSearchIndexer};
@@ -86,10 +87,11 @@ use scheduled_action_outbound::pg_scheduled_action_repo::PgScheduledActionRepo;
 use secretsmanager_client::SecretManager;
 use {soup_core::service::SoupImpl, soup_inbound::axum_router::SoupRouterState, soup_outbound::pg_soup_repo::PgSoupRepo};
 use soup_realtime_core::service::{SoupRealtimeConsumerService, SoupRealtimeServiceImpl};
-use soup_realtime_inbound::kafka_consumer::run_entity_update_consumer;
+use soup_realtime_inbound::{
+    kafka_consumer::run_entity_update_consumer, soup_consumer::SoupTopicConsumer,
+};
 use soup_realtime_outbound::{
     entity_access::EntityAccessExpander, kafka_publisher::KafkaSoupRealtimePublisher,
-    soup_consumer::SoupTopicConsumer,
 };
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use service_urls::{StaticFileServiceUrl, SyncServiceUrl};
@@ -2322,7 +2324,7 @@ async fn run_server() -> anyhow::Result<()> {
     });
 
     let activity_realtime_service = Arc::new(activity_core::ActivityRealtimeConsumerService::new(
-        activity_outbound::activity_topic_consumer::ActivityTopicConsumer::from_env(config.kafka_brokers.as_ref()).map_err(
+        activity_inbound::activity_topic_consumer::ActivityTopicConsumer::from_env(config.kafka_brokers.as_ref()).map_err(
             |error| anyhow::anyhow!("failed to create realtime activity topic consumer: {error:?}"),
         )?,
     ));

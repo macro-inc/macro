@@ -162,7 +162,11 @@ use lexical_client::LexicalClient;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgBotAuthorizationRepo, macro_authorization_outbound::PgBotAuthorizer, macro_authorization_outbound::PgHarnessAuthorizationRepo, macro_authorization_outbound::PgHarnessAuthorizer, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::shutdown_signal;
-use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventBrokerService, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService};
+use macro_event_broker_core::{
+    MacroEvent as _, MacroEventBrokerService, MacroEventCollection as _, MacroEventConsumerService,
+};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
+use macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher;
 use model_providers::{
     CursorModels, InMemoryModels, MacrodModels, PgKnownModels, VisibleHarnessAccess,
 };

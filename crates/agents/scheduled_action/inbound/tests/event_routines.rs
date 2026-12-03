@@ -442,7 +442,7 @@ fn posted_message(mut envelope: Value) -> MessageFact {
     metadata["root_id"] = metadata["message_id"].clone();
     envelope["event_type"] = json!("message.posted");
     match serde_json::from_value(envelope).unwrap() {
-        messages_outbound::broker::MessageTopicEvent::Posted(data) => MessageFact::Posted(data),
+        messages_core::events::MessageTopicEvent::Posted(data) => MessageFact::Posted(data),
         other => panic!("expected a posted message fact, got {other:?}"),
     }
 }

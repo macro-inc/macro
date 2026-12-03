@@ -11,7 +11,10 @@ use agent_session_core::auto_archive::AutoArchive;
 use agent_session_core::work_registration::WorkRegistrations;
 use {github_pull_requests_core::broker::GithubPullRequestMacroEvent, github_pull_requests_core::broker::GithubPullRequestTopicEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, record_span_error};
-use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService};
+use macro_event_broker_core::{
+    MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
+};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::BorrowedMessage;
 use tokio_retry::{Retry, strategy::ExponentialBackoff};

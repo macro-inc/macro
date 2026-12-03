@@ -10,7 +10,8 @@
 use crate::topics::DeclaredMacroEvent;
 use kafka_util::progress::{Progress, ProgressSample, assess};
 use kafka_util::{ConsumerStatistics, InitialOffset, KafkaEventConsumer, Ungrouped};
-use {macro_event_broker_core::EventConsumer, macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventConsumerService};
+use macro_event_broker_core::{EventConsumer, MacroEvent as _, MacroEventConsumerService};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

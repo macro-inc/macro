@@ -6,8 +6,8 @@ version = "0.1.0"
 
 [features]
 default = ["kafka"]
-# The Kafka publishers and consumer.
-kafka = ["dep:kafka_util", "dep:rdkafka"]
+# The Kafka publishers.
+kafka = ["dep:macro_event_broker_core"]
 redis-tests = []
 
 [dependencies]
@@ -19,15 +19,12 @@ chrono = { workspace = true }
 cowlike = { workspace = true }
 futures = { workspace = true }
 hmac = { workspace = true }
-kafka_util = { workspace = true, optional = true }
-macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 entity_kind = { workspace = true }
 pagination_types = { workspace = true }
 notification_state = { workspace = true, features = ["postgres"] }
 opentelemetry = { workspace = true, features = ["trace"] }
-rdkafka = { workspace = true, optional = true }
 redis = { workspace = true, features = [
   "aio",
   "tokio-comp",
@@ -41,18 +38,17 @@ sha2 = { workspace = true }
 sqlx = { workspace = true }
 strum = { workspace = true }
 tokio = { workspace = true, features = ["time"] }
-tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 last_online_tracker_core = {workspace = true, default-features = false}
-macro_event_broker_core = {workspace = true, default-features = false}
-macro_event_broker_outbound = {workspace = true, default-features = false}
+macro_event_broker_core = { workspace = true, default-features = false, optional = true }
 rate_limit_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+macro_event_topics = { workspace = true }
 notification_inbound = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
 tracing-subscriber = { workspace = true }

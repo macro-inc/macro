@@ -1,6 +1,6 @@
 use super::*;
 use kafka_util::progress::{PartitionProgress, STALE_AFTER};
-use macro_event_broker_outbound::KafkaMessage;
+use macro_event_broker_inbound::KafkaMessage;
 use rdkafka::message::OwnedMessage as KafkaOwnedMessage;
 use std::cell::Cell;
 use webhook_core::stream::FeedItem;

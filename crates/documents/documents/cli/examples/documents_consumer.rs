@@ -1,7 +1,7 @@
 //! Kafka consumer example for the `macro.documents` topic.
 //!
 //! Connects with the same `KAFKA_BROKERS` env var and environment-driven
-//! transport as [`macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher`] (plaintext for
+//! transport as `KafkaEventPublisher` (plaintext for
 //! `ENVIRONMENT=local`, TLS + SASL/OAUTHBEARER with MSK IAM otherwise),
 //! subscribes to the [`DocumentMacroEvent`] topic and prints every document
 //! lifecycle event it receives.
@@ -26,7 +26,10 @@
 use anyhow::Context as _;
 use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentTopicEvent};
 use kafka_util::{GroupName, KafkaEventConsumer};
-use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService};
+use macro_event_broker_core::{
+    MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
+};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::Message;
 use tokio::sync::mpsc;

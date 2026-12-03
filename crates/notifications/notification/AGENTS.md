@@ -2,7 +2,7 @@
 
 ## What it is
 
-`notification_core` fans a domain event out to
+The core fans a domain event out to
 in-app realtime (WebSocket/Kafka), push (mobile/web), and email digests, and
 manages per-item preferences, snoozing, and muting.
 
@@ -18,8 +18,8 @@ through the same service.
 
 - `core/src/service.rs` + `core/src/ports.rs`: the notification policy
   and every port an adapter must implement.
-- The HTTP routes, AI tool and workers are `crates/notifications/notification/inbound`;
-  every adapter is `crates/notifications/notification/outbound`. Core callers depend on `notification_core`.
+- `inbound/` holds the HTTP routes, AI tool, workers, and Kafka listener.
+- `outbound/` holds storage and delivery adapters.
 - `core/src/retention.rs` (+ `notification_outbound`'s `retention.rs`): bounded
   30-day cleanup.
 - `core/src/active_notification_ids.rs` (+ `notification_outbound`'s
@@ -59,7 +59,7 @@ through the same service.
   `ChannelSectionMembershipReader` port, implemented by
   `channel_labels_outbound::section_membership`; ingress without one
   (`NoChannelSections`) applies no section settings.
-- `outbound/src/notification_consumer/health.rs`: periodic per-instance Kafka
+- `inbound/src/notification_consumer/health.rs`: periodic per-instance Kafka
   backlog and telemetry-health logs; offsets stay uncommitted.
 
 ## Scope
@@ -142,8 +142,8 @@ through the same service.
   holding it; `create_notification` copies and delivers the entity the insert
   returns, never the request's.
 - Feature flags gate code: `clear_ios_push`, `schema` and `ai_tool` here, and
-  `axum`/`ai_tool` on `notification_inbound` and the default `kafka` (the Kafka
-  publishers and consumer) on `notification_outbound`. Building without the
+  `ai_tool` on `notification_inbound`. Its `kafka` feature enables the Kafka
+  listener. `notification_outbound` enables Kafka publishers by default. Building without the
   feature a caller needs silently drops the module instead of failing loudly —
   check `Cargo.toml` before assuming an adapter is compiled in.
 - Ingress records publication completion only after the queue accepts the
@@ -162,10 +162,8 @@ through the same service.
   the skipped insert, which returns no row, as nothing to deliver; keep it so.
   The triggers read `requestId` from the stored metadata, so renaming that field
   needs a migration.
-- librdkafka is only in `notification_outbound` (feature `kafka`). Crates on
-  `macrod`'s dependency path (`teams`, `model_notifications`, `invite_email`)
-  depend on this domain crate only; keep `notification_outbound` off that path
-  so librdkafka stays out of the self-hosted daemon.
+- Keep `notification_inbound/kafka` off `macrod`'s dependency path so
+  librdkafka stays out of the self-hosted daemon.
 - Independent Kafka consumers have no durable group lag. Health logs distinguish
   stale/unknown measurements from zero; they are not client-delivery ACKs.
 - `EmailContent` is queued as JSON, so its optional `text`, `from_name` and

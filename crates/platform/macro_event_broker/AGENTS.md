@@ -8,15 +8,11 @@ Macro's event topics.
 
 ## Start here
 
-- `src/lib.rs`: module-level doc maps the whole crate — `domain::models` for
-  `TopicEvent`/`MacroEvent` envelopes, `domain::ports` for `MacroEventBroker`
-  (inbound), `EventPublisher`/`EventConsumer`/`Spawner` (outbound), and
-  `domain::service` for `MacroEventBrokerService` /
-  `MacroEventConsumerService`.
-- `outbound/src/kafka_event_publisher.rs`, `kafka_event_consumer.rs`: the
-  Kafka adapters (feature `outbound`, via `kafka_util`/`rdkafka`).
+- `core/src/lib.rs`: event envelopes, ports, and typed publish and consume services.
+- `inbound/src/kafka_event_consumer.rs`: grouped subscriptions and independent
+  topic assignments.
+- `outbound/src/kafka_event_publisher.rs`: Kafka publication.
 - `outbound/src/spawner.rs`: `GlobalSpawner`, the Tokio task-spawning adapter.
-- `examples/`: runnable usage examples.
 
 ## Scope
 
@@ -34,8 +30,8 @@ Macro's event topics.
 - `KafkaMessage<M>` owns the original Kafka record and implements the core's
   `MessageParts` port. Its `Deref` exposes that record to metadata, commit and
   trace helpers without copying payloads or headers.
-- Depends on: `macro_event_topics`, `agent_correlation`, `kafka_util` (optional, feature
-  `outbound`).
+- The Kafka adapters use `kafka_util`, while the core depends on
+  `macro_event_topics` and `agent_correlation`.
 - Used by: crates and services that publish or consume Macro events
   (`agent_session`, `agent_trigger`, `activity`, `bots`, `calendar_events`,
   `channels`, `chat`, `crm`, `databases`, `documents`, ...).
@@ -43,9 +39,8 @@ Macro's event topics.
 ## Checks
 
 - `cargo test -p macro_event_broker_core` for event, trace and service policy.
-- `cargo test -p macro_event_broker_outbound` for Kafka/runtime adapter tests.
-- Check facade defaults and `--no-default-features`, plus `user_events` and
-  each changed consumer package separately (`SQLX_OFFLINE` unset for tests).
+- `cargo test -p macro_event_broker_inbound -p macro_event_broker_outbound`
+  for Kafka and runtime adapter tests.
 
 ## Gotchas
 
@@ -61,8 +56,6 @@ Macro's event topics.
   the work you spawn; otherwise a routine's own writes can re-trigger it.
 - `NoopMacroEventBroker` exists for tests/local configs without Kafka — don't
   reach for a hand-rolled in-memory broker instead.
-- Default feature is `outbound`; building without it (e.g. `schema`-only
-  consumers of the models) drops the Kafka adapters entirely.
 
 ## Related
 

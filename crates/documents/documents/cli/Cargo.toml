@@ -23,7 +23,7 @@ tracing = {workspace = true}
 [dev-dependencies]
 kafka_util = {workspace = true}
 macro_event_broker_core = {workspace = true}
-macro_event_broker_outbound = {workspace = true }
+macro_event_broker_inbound = { workspace = true }
 rdkafka = {workspace = true, features = ["cmake-build", "libz-static", "ssl-vendored", "tokio"]}
 serde_json = {workspace = true}
 tracing-subscriber = {workspace = true, features = ["env-filter", "json"]}

@@ -7,10 +7,7 @@ Part of `macro_event_broker` (see [the family's AGENTS.md](../AGENTS.md)): the o
 ## Boundaries
 
 - Depends on: `macro_event_broker_core`.
-- Used by: the `macro_event_broker` facade and composition roots.
-
-`KafkaConsumerAdapter::new` wraps grouped consumers. Use `new_ungrouped` to
-manually assign the declared topics for independent consumers.
+- Used by: composition roots that publish events or spawn publication tasks.
 
 ## Checks
 

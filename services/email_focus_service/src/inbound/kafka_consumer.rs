@@ -25,7 +25,10 @@ use std::{future::Future, pin::pin, sync::Arc, time::Duration};
 use chrono::Utc;
 use {email_core::events::EmailMacroEvent, email_core::events::EmailTopicEvent, email_core::focus::ClassifyOutcome, email_core::focus::DueDateExtractor, email_core::focus::FocusClassifier, email_core::focus::FocusEnrollment, email_core::focus::FocusNotifier, email_core::focus::FocusService, email_core::focus::FocusStore, email_core::focus::ProfileSource};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, Prefetch};
-use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService};
+use macro_event_broker_core::{
+    MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
+};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use rdkafka::{Message as _, Offset, TopicPartitionList, consumer::CommitMode};
 use rootcause::Report;
 use tokio::time::MissedTickBehavior;

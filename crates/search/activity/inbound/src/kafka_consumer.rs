@@ -17,7 +17,8 @@ use std::future::Future;
 use std::marker::PhantomData;
 
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
-use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEventCollection, macro_event_broker_core::MacroEventConsumerService};
+use macro_event_broker_core::{MacroEventCollection, MacroEventConsumerService};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
 use rootcause::prelude::{Report, ResultExt as _};

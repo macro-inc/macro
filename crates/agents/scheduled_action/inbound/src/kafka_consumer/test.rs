@@ -8,7 +8,7 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
 
-type OwnedMessage = macro_event_broker_outbound::KafkaMessage<KafkaOwnedMessage>;
+type OwnedMessage = macro_event_broker_inbound::KafkaMessage<KafkaOwnedMessage>;
 
 const EVENT_ID: &str = "01900000-0000-7000-8000-000000000003";
 const ENTITY_ID: &str = "01900000-0000-7000-8000-000000000001";
@@ -132,7 +132,7 @@ fn message(
     key: Option<Vec<u8>>,
     offset: i64,
 ) -> OwnedMessage {
-    macro_event_broker_outbound::KafkaMessage::new(KafkaOwnedMessage::new(
+    macro_event_broker_inbound::KafkaMessage::new(KafkaOwnedMessage::new(
         payload,
         key,
         topic.to_owned(),
