@@ -390,7 +390,7 @@ No customer data is migrated: there is none.
 - Recovery: [Firecracker runbook](firecracker-computers.md) (agent
   down, golden refused, out of memory, slow restores, create, hibernate and wake
   failures, drift, evacuating a host).
-- A computer that gave up (paged, status failed): after fixing the cause,
+- A computer that gave up (status failed): after fixing the cause,
   retry it with `POST /internal/computers/<computer-id>/retry` on the harness
   (`x-internal-auth-key`); 200 answers its status, 409 means it has not given up.
 - Capacity and overcommit: [computer capacity](computer-capacity.md).
