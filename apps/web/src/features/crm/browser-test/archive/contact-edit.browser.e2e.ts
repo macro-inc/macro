@@ -1016,6 +1016,10 @@ test('a LinkedIn profile opens from the header, and Record details edits, refuse
     'Enter a LinkedIn profile link, such as linkedin.com/in/name.'
   );
   await expect(input).toHaveValue('linkedin.com/company/example');
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(input).toHaveAccessibleDescription(
+    'Enter a LinkedIn profile link, such as linkedin.com/in/name.'
+  );
   expect(await storedLinkedin(page)).toBe(profile);
   await page.screenshot({
     animations: 'disabled',
@@ -1023,15 +1027,31 @@ test('a LinkedIn profile opens from the header, and Record details edits, refuse
   });
 
   // A pasted profile link is stored, and shown, in its one form.
-  await input.fill('https://uk.linkedin.com/in/new-name/?trk=share');
+  await input.fill(
+    'https://uk.linkedin.com/in/example-person-with-a-much-longer-profile-name/?trk=share'
+  );
   await expect(page.getByRole('alert')).toBeHidden();
+  await expect(input).not.toHaveAttribute('aria-invalid', 'true');
   await input.press('Enter');
   await expect(input).toBeHidden();
-  await expect(link).toHaveText('linkedin.com/in/new-name');
-  expect(await storedLinkedin(page)).toBe(
-    'https://www.linkedin.com/in/new-name'
+  await expect(link).toHaveText(
+    'linkedin.com/in/example-person-with-a-much-longer-profile-name'
   );
-  if (!isMobile) await expect(edit).toBeFocused();
+  expect(await storedLinkedin(page)).toBe(
+    'https://www.linkedin.com/in/example-person-with-a-much-longer-profile-name'
+  );
+  if (!isMobile) {
+    await expect(edit).toBeFocused();
+    expect(
+      await link
+        .locator('span')
+        .evaluate((element) => element.scrollWidth > element.clientWidth)
+    ).toBe(true);
+    await link.hover();
+    await expect(page.getByRole('tooltip')).toContainText(
+      'linkedin.com/in/example-person-with-a-much-longer-profile-name'
+    );
+  }
 
   await (await rowAction(field, 'Remove LinkedIn', isMobile)).click();
   const add = field.getByRole('button', { name: 'Add LinkedIn', exact: true });

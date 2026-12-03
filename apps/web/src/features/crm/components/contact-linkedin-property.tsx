@@ -8,8 +8,8 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { propertyPillClasses } from '@property/extractors/property-pill-classes';
 import { useSearchInputFocus } from '@property/utils';
-import { Button, badgeTriggerClasses, cn, Input } from '@ui';
-import { createSignal, type JSX, Show } from 'solid-js';
+import { Button, badgeTriggerClasses, cn, Input, Tooltip } from '@ui';
+import { createSignal, createUniqueId, type JSX, Show } from 'solid-js';
 import { linkedinLinkLabel } from '../core/contact';
 import { ValueEditor } from './contact-email-property';
 import { contactPropertyTouchTarget } from './contact-property-styles';
@@ -67,6 +67,7 @@ function LinkedinEditor(props: {
 }) {
   const [draft, setDraft] = createSignal(props.url ?? '');
   const [input, setInput] = createSignal<HTMLInputElement>();
+  const errorId = createUniqueId();
   useSearchInputFocus(input, () => !isTouchDevice());
   const save = async () => {
     if (await props.request.run(draft().trim(), 'set')) props.onClose();
@@ -88,6 +89,8 @@ function LinkedinEditor(props: {
           size="sm"
           required
           aria-label={t('crm.linkedin')}
+          aria-invalid={!!props.request.error()}
+          aria-describedby={props.request.error() ? errorId : undefined}
           placeholder={t('crm.linkedinPlaceholder')}
           value={draft()}
           readOnly={props.request.saving()}
@@ -114,7 +117,7 @@ function LinkedinEditor(props: {
       </div>
       <Show when={props.request.error()}>
         {(message) => (
-          <p role="alert" class="px-1 text-xs text-failure">
+          <p id={errorId} role="alert" class="px-1 text-xs text-failure">
             {message()}
           </p>
         )}
@@ -195,14 +198,16 @@ export function ContactLinkedinList(props: {
           >
             {(url) => (
               <div class="group/value flex min-w-0 items-center rounded-full not-touch:hover:bg-button-tertiary-hover not-touch:focus-within:bg-button-tertiary-hover">
-                <ProfileLink
-                  url={url()}
-                  class="inline-flex h-6 min-w-0 items-center gap-1 rounded-full pl-2 text-xs text-ink-muted outline-none focus-visible:ring-2 focus-visible:ring-accent/20 not-touch:group-hover/value:text-ink touch:h-9"
-                >
-                  <span class="min-w-0 truncate">
-                    {linkedinLinkLabel(url())}
-                  </span>
-                </ProfileLink>
+                <Tooltip label={linkedinLinkLabel(url())} class="min-w-0">
+                  <ProfileLink
+                    url={url()}
+                    class="inline-flex h-6 min-w-0 items-center gap-1 rounded-full pl-2 text-xs text-ink-muted outline-none focus-visible:ring-2 focus-visible:ring-accent/20 not-touch:group-hover/value:text-ink touch:h-9"
+                  >
+                    <span class="min-w-0 truncate">
+                      {linkedinLinkLabel(url())}
+                    </span>
+                  </ProfileLink>
+                </Tooltip>
                 <div class="ml-auto flex shrink-0 items-center gap-0.5 overflow-hidden pr-0.5 not-touch:w-0 not-touch:pr-0 not-touch:group-hover/value:w-auto not-touch:group-hover/value:pr-0.5 not-touch:group-focus-within/value:w-auto not-touch:group-focus-within/value:pr-0.5">
                   <Button
                     variant="danger-ghost"
