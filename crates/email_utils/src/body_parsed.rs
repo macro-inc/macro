@@ -1,5 +1,5 @@
 use html2text::config::Config;
-use html2text::render::PlainDecorator;
+use html2text::render::{PlainDecorator, TextDecorator};
 use html2text::{Element, Handle};
 use html5ever::tree_builder::QuirksMode;
 use scraper::Html;
@@ -96,6 +96,129 @@ pub fn html_to_plaintext(html: &str) -> Option<String> {
     parse_html_to_text(html, config)
 }
 
+/// Convert an HTML fragment to block-aware plaintext like
+/// [`html_to_plaintext`], keeping each link's address beside its text as a
+/// markdown link (`[text](https://…)`). Only `http`, `https` and `mailto`
+/// addresses are kept; any other link keeps its text alone. Suitable for a
+/// body that will be read as markdown.
+pub fn html_to_linked_plaintext(html: &str) -> Option<String> {
+    let config = html2text::config::with_decorator(LinkedDecorator::default())
+        .do_decorate()
+        .no_table_borders()
+        .link_footnotes(false)
+        .no_link_wrapping();
+
+    parse_html_to_text(html, config)
+}
+
+/// [`PlainDecorator`], with a link's address written after its text.
+#[derive(Clone, Debug, Default)]
+struct LinkedDecorator {
+    /// The addresses of the links that are open, innermost last.
+    open: Vec<Option<String>>,
+}
+
+/// `url` as a markdown link's destination, when it is one a reader may follow.
+fn link_destination(url: &str) -> Option<String> {
+    let url = url.trim();
+    let lower = url.to_ascii_lowercase();
+    if !["http://", "https://", "mailto:"]
+        .iter()
+        .any(|scheme| lower.starts_with(scheme))
+    {
+        return None;
+    }
+    let mut destination = String::with_capacity(url.len());
+    for character in url.chars() {
+        match character {
+            ' ' => destination.push_str("%20"),
+            '(' => destination.push_str("%28"),
+            ')' => destination.push_str("%29"),
+            '<' => destination.push_str("%3C"),
+            '>' => destination.push_str("%3E"),
+            c if c.is_control() => {}
+            c => destination.push(c),
+        }
+    }
+    Some(destination)
+}
+
+impl TextDecorator for LinkedDecorator {
+    type Annotation = ();
+
+    fn decorate_link_start(&mut self, url: &str) -> (String, Self::Annotation) {
+        self.open.push(link_destination(url));
+        ("[".to_string(), ())
+    }
+
+    fn decorate_link_end(&mut self) -> String {
+        match self.open.pop().flatten() {
+            Some(destination) => format!("]({destination})"),
+            None => "]".to_string(),
+        }
+    }
+
+    fn decorate_em_start(&self) -> (String, Self::Annotation) {
+        PlainDecorator::new().decorate_em_start()
+    }
+
+    fn decorate_em_end(&self) -> String {
+        PlainDecorator::new().decorate_em_end()
+    }
+
+    fn decorate_strong_start(&self) -> (String, Self::Annotation) {
+        PlainDecorator::new().decorate_strong_start()
+    }
+
+    fn decorate_strong_end(&self) -> String {
+        PlainDecorator::new().decorate_strong_end()
+    }
+
+    fn decorate_strikeout_start(&self) -> (String, Self::Annotation) {
+        PlainDecorator::new().decorate_strikeout_start()
+    }
+
+    fn decorate_strikeout_end(&self) -> String {
+        PlainDecorator::new().decorate_strikeout_end()
+    }
+
+    fn decorate_code_start(&self) -> (String, Self::Annotation) {
+        PlainDecorator::new().decorate_code_start()
+    }
+
+    fn decorate_code_end(&self) -> String {
+        PlainDecorator::new().decorate_code_end()
+    }
+
+    fn decorate_preformat_first(&self) -> Self::Annotation {}
+
+    fn decorate_preformat_cont(&self) -> Self::Annotation {}
+
+    fn decorate_image(&mut self, src: &str, title: &str) -> (String, Self::Annotation) {
+        PlainDecorator::new().decorate_image(src, title)
+    }
+
+    fn header_prefix(&self, level: usize) -> String {
+        PlainDecorator::new().header_prefix(level)
+    }
+
+    fn quote_prefix(&self) -> String {
+        PlainDecorator::new().quote_prefix()
+    }
+
+    fn unordered_item_prefix(&self) -> String {
+        PlainDecorator::new().unordered_item_prefix()
+    }
+
+    fn ordered_item_prefix(&self, i: i64) -> String {
+        PlainDecorator::new().ordered_item_prefix(i)
+    }
+
+    fn make_subblock_decorator(&self) -> Self {
+        Self::default()
+    }
+}
+
 /// Convert an HTML fragment to the words a reader sees: like
 /// [`html_to_plaintext`], with no emphasis marks for bold or italic text and,
 /// as in [`compute_body_parsed_linkless`], no square brackets. Suitable for
@@ -112,7 +235,7 @@ pub fn html_to_undecorated_text(html: &str) -> Option<String> {
     })
 }
 
-fn parse_html_to_text(html: &str, config: Config<PlainDecorator>) -> Option<String> {
+fn parse_html_to_text<D: TextDecorator>(html: &str, config: Config<D>) -> Option<String> {
     // Raw mode stacks a table's cells in reading order instead of laying them
     // out in columns. Laid out, a column was as wide as its longest cell and
     // every row was padded to it, so one long cell over many rows took
