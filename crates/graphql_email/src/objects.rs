@@ -212,6 +212,13 @@ impl GraphqlSoupEmailMessage {
         self.parsed().has_attachments
     }
 
+    /// Whether the provider files the message in its focused inbox (Outlook's
+    /// Focused tab). Gmail marks this with the `CATEGORY_PERSONAL` label instead,
+    /// so it is false for Gmail messages.
+    async fn provider_focused(&self) -> bool {
+        self.parsed().provider_focused
+    }
+
     /// When this draft is scheduled to be sent, in RFC 3339 format.
     async fn scheduled_send_time(&self) -> async_graphql::Result<Option<String>> {
         Ok(self
@@ -688,6 +695,7 @@ mod tests {
             is_sent: false,
             is_draft: false,
             has_attachments: false,
+            provider_focused: false,
             created_at: now,
             updated_at: now,
         }

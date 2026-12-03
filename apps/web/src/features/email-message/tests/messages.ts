@@ -20,6 +20,7 @@ export function message(
     attachments_draft: [],
     attachments_forwarded: [],
     labels: [],
+    provider_focused: false,
     is_read: true,
     is_draft: false,
     ...overrides,

@@ -588,6 +588,7 @@ fn parsed_message_from_row(
         is_sent: row.is_sent,
         is_draft: row.is_draft,
         has_attachments: row.has_attachments,
+        provider_focused: row.provider_focused,
         created_at: row.created_at,
         updated_at: row.updated_at,
     }

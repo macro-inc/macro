@@ -56,6 +56,7 @@ pub fn message_from_row(
         is_sent: row.is_sent,
         is_draft: row.is_draft,
         has_attachments: row.has_attachments,
+        provider_focused: row.provider_focused,
         scheduled_send_time: scheduled_send.as_ref().map(|schedule| schedule.send_time),
         scheduled_send_status: scheduled_send.map(|schedule| schedule.status),
         from,

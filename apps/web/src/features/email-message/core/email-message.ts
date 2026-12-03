@@ -74,6 +74,8 @@ export interface EmailMessage {
   is_read: boolean;
   labels: EmailLabel[];
   link_id: string;
+  /** The provider files it in its focused inbox (Outlook's Focused tab). */
+  provider_focused: boolean;
   provider_id?: string | null;
   replying_to_id?: string | null;
   scheduled_send_time?: string | null;

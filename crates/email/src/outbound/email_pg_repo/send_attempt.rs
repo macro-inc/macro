@@ -184,7 +184,8 @@ impl EmailSendRepo for EmailPgRepo {
                global_id, link_id, provider_history_id, internal_date_ts, snippet,
                size_estimate, subject, sent_at, has_attachments, is_read, is_starred,
                is_sent, is_draft, body_text, body_html_sanitized, body_macro,
-               headers_jsonb, created_at, updated_at
+               headers_jsonb, created_at, updated_at,
+               COALESCE(mailbox_state->>'attention' = 'primary', false) AS "provider_focused!"
                FROM email_messages WHERE (id, link_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[]))"#,
             message_ids, link_ids,
         ).fetch_all(&self.pool).await.map_err(anyhow::Error::from)?;
@@ -201,7 +202,8 @@ impl EmailSendRepo for EmailPgRepo {
                global_id, link_id, provider_history_id, internal_date_ts, snippet,
                size_estimate, subject, sent_at, has_attachments, is_read, is_starred,
                is_sent, is_draft, body_text, body_html_sanitized, body_macro,
-               headers_jsonb, created_at, updated_at
+               headers_jsonb, created_at, updated_at,
+               COALESCE(mailbox_state->>'attention' = 'primary', false) AS "provider_focused!"
                FROM email_messages WHERE id = $1 AND link_id = $2"#,
             message_id,
             link_id,

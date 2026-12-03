@@ -184,6 +184,7 @@ function threadMessages(offset: number, count: number) {
     isSent: false,
     isDraft: false,
     hasAttachments: false,
+    providerFocused: false,
     scheduledSendTime: null,
     scheduledSendStatus: null,
     from: null,

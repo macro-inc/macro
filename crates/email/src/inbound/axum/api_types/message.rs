@@ -200,6 +200,9 @@ pub struct ApiMessage {
     pub is_sent: bool,
     pub is_draft: bool,
     pub has_attachments: bool,
+    /// Whether the provider files this message in its focused inbox (Outlook's
+    /// Focused tab). Gmail marks this with the `CATEGORY_PERSONAL` label instead.
+    pub provider_focused: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scheduled_send_time: Option<DateTime<Utc>>,
     /// Delivery state, including failures and unresolved provider outcomes.
@@ -246,6 +249,7 @@ impl From<Message> for ApiMessage {
             is_sent: m.is_sent,
             is_draft: m.is_draft,
             has_attachments: m.has_attachments,
+            provider_focused: m.provider_focused,
             scheduled_send_time: m.scheduled_send_time,
             scheduled_send_status: m.scheduled_send_status,
             from: m.from.map(ApiContactInfo::from),

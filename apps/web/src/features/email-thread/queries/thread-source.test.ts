@@ -33,6 +33,7 @@ function message(id: string, overrides: Partial<ApiMessage> = {}): ApiMessage {
     is_sent: false,
     is_starred: false,
     has_attachments: false,
+    provider_focused: false,
     ...overrides,
   };
 }

@@ -133,6 +133,7 @@ export function mapGraphqlEmailMessage(
       mapMessageLabel(message, label, labelsByProviderId)
     ),
     link_id: message.linkId,
+    provider_focused: message.providerFocused,
     provider_id: optional(message.providerId),
     replying_to_id: optional(message.replyingToId),
     scheduled_send_time: message.scheduledSendTime,

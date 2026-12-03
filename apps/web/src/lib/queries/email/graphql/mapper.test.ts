@@ -24,6 +24,7 @@ const message: EmailThreadMessageFieldsFragment = {
   isSent: false,
   isDraft: true,
   hasAttachments: true,
+  providerFocused: false,
   scheduledSendTime: '2026-08-07T12:00:00Z',
   scheduledSendStatus: 'FAILED',
   from: { email: 'from@example.com', name: 'From', photoUrl: 'from-photo' },

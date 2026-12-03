@@ -242,7 +242,8 @@ pub(super) async fn messages_by_thread_id_paginated(
             global_id, link_id, provider_history_id, internal_date_ts, snippet,
             size_estimate, subject, sent_at, has_attachments, is_read, is_starred,
             is_sent, is_draft, body_text, body_html_sanitized, body_macro,
-            headers_jsonb, created_at, updated_at
+            headers_jsonb, created_at, updated_at,
+            COALESCE(mailbox_state->>'attention' = 'primary', false) AS "provider_focused!"
         FROM email_messages
         WHERE thread_id = $1
           AND NOT COALESCE((mailbox_state->>'provider_missing')::boolean, false)
@@ -280,7 +281,7 @@ pub(super) async fn latest_content_message_rows(
             message.is_read, message.is_starred, message.is_sent,
             message.is_draft, message.body_text, message.body_html_sanitized,
             message.body_macro, message.headers_jsonb, message.created_at,
-            message.updated_at
+            message.updated_at, message.provider_focused
         FROM UNNEST($1::uuid[]) AS requested(thread_id)
         CROSS JOIN LATERAL (
             SELECT
@@ -289,7 +290,8 @@ pub(super) async fn latest_content_message_rows(
                 snippet, size_estimate, subject, sent_at, has_attachments,
                 is_read, is_starred, is_sent, is_draft, body_text,
                 body_html_sanitized, body_macro, headers_jsonb, created_at,
-                updated_at
+                updated_at,
+                COALESCE(mailbox_state->>'attention' = 'primary', false) AS provider_focused
             FROM email_messages
             WHERE thread_id = requested.thread_id
               AND is_draft = false
@@ -327,7 +329,13 @@ pub(super) async fn cross_inbox_reply_drafts(
     let rows = sqlx::query_as!(
         DbMessageRow,
         r#"
-        SELECT m.*
+        SELECT
+            m.draft_generation, m.id, m.provider_id, m.thread_id, m.provider_thread_id,
+            m.replying_to_id, m.global_id, m.link_id, m.provider_history_id,
+            m.internal_date_ts, m.snippet, m.size_estimate, m.subject, m.sent_at,
+            m.has_attachments, m.is_read, m.is_starred, m.is_sent, m.is_draft,
+            m.body_text, m.body_html_sanitized, m.body_macro, m.headers_jsonb,
+            m.created_at, m.updated_at, m.provider_focused AS "provider_focused!"
         FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS links(id)) inbox
         CROSS JOIN (SELECT DISTINCT id FROM unnest($1::uuid[]) AS messages(id)) parent
         CROSS JOIN LATERAL (
@@ -336,7 +344,8 @@ pub(super) async fn cross_inbox_reply_drafts(
                 global_id, link_id, provider_history_id, internal_date_ts, snippet,
                 size_estimate, subject, sent_at, has_attachments, is_read, is_starred,
                 is_sent, is_draft, body_text, body_html_sanitized, body_macro,
-                headers_jsonb, created_at, updated_at
+                headers_jsonb, created_at, updated_at,
+                COALESCE(m.mailbox_state->>'attention' = 'primary', false) AS provider_focused
             FROM email_messages m
             WHERE m.link_id = inbox.id
               AND m.replying_to_id = parent.id

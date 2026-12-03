@@ -67,6 +67,7 @@ function thread(scheduled: boolean): ApiThread {
         thread_db_id: 'thread',
         link_id: 'inbox',
         has_attachments: false,
+        provider_focused: false,
         is_draft: true,
         is_sent: false,
         is_read: true,

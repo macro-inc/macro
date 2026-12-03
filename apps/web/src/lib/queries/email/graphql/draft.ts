@@ -221,6 +221,7 @@ export function optimisticDraftEntity(
     isDraft: true,
     draftGeneration: args.draftGeneration ?? 0,
     hasAttachments: existing?.hasAttachments ?? false,
+    providerFocused: existing?.providerFocused ?? false,
     scheduledSendTime: args.sendTime ?? existing?.scheduledSendTime ?? null,
     scheduledSendStatus: existing?.scheduledSendStatus ?? null,
     bodyText: args.bodyText ?? null,

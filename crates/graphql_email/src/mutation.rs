@@ -558,6 +558,7 @@ fn saved_draft_message(saved: SavedUserDraft) -> Message {
         has_attachments: !attachments.is_empty()
             || !attachments_draft.is_empty()
             || !attachments_forwarded.is_empty(),
+        provider_focused: false,
         scheduled_send_time: draft.send_time,
         scheduled_send_status: None,
         from: Some(sender),

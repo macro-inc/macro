@@ -19,6 +19,7 @@ function message(dbId: string): ApiMessage {
     created_at: '2026-09-21T00:00:00Z',
     db_id: dbId,
     has_attachments: false,
+    provider_focused: false,
     is_draft: dbId === 'late-draft',
     is_read: true,
     is_sent: dbId !== 'late-draft',

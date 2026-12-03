@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT m.*\n        FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS links(id)) inbox\n        CROSS JOIN (SELECT DISTINCT id FROM unnest($1::uuid[]) AS messages(id)) parent\n        CROSS JOIN LATERAL (\n            SELECT\n                draft_generation, m.id, provider_id, thread_id, provider_thread_id, replying_to_id,\n                global_id, link_id, provider_history_id, internal_date_ts, snippet,\n                size_estimate, subject, sent_at, has_attachments, is_read, is_starred,\n                is_sent, is_draft, body_text, body_html_sanitized, body_macro,\n                headers_jsonb, created_at, updated_at\n            FROM email_messages m\n            WHERE m.link_id = inbox.id\n              AND m.replying_to_id = parent.id\n              AND m.thread_id <> $3\n              AND m.is_draft\n              AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)\n            OFFSET 0\n        ) m\n        WHERE m.provider_id IS NULL OR EXISTS (\n            SELECT 1 FROM email_mailbox_drafts d\n            WHERE d.message_id = m.id AND NOT d.delete_requested\n            OFFSET 0\n        )\n        ",
+  "query": "SELECT draft_generation, id, provider_id, thread_id, provider_thread_id, replying_to_id,\n               global_id, link_id, provider_history_id, internal_date_ts, snippet,\n               size_estimate, subject, sent_at, has_attachments, is_read, is_starred,\n               is_sent, is_draft, body_text, body_html_sanitized, body_macro,\n               headers_jsonb, created_at, updated_at,\n               COALESCE(mailbox_state->>'attention' = 'primary', false) AS \"provider_focused!\"\n               FROM email_messages WHERE (id, link_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[]))",
   "describe": {
     "columns": [
       {
@@ -127,13 +127,17 @@
         "ordinal": 24,
         "name": "updated_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 25,
+        "name": "provider_focused!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
       "Left": [
         "UuidArray",
-        "UuidArray",
-        "Uuid"
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -161,8 +165,9 @@
       true,
       true,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "f858fc4256c8b864a974bdbbfc20156d5e87a350964e92c9330cea73e08415eb"
+  "hash": "80efd0b207621fcc1ac47ea572cdcd6da0952ac2935d089a53e7e6b43215eab3"
 }

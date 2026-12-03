@@ -64,6 +64,7 @@ fn email() -> ParsedMessage {
         is_sent: false,
         is_draft: false,
         has_attachments: true,
+        provider_focused: false,
         created_at: at,
         updated_at: at,
     }

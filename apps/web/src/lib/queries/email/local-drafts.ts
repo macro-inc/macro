@@ -227,6 +227,7 @@ export function localDraftMessage(local: LocalDraft): EmailMessage {
     bcc: content.bcc ?? [],
     from: { email: local.senderEmail ?? '' },
     labels: [],
+    provider_focused: false,
     attachments: local.attachments.flatMap((attachment) =>
       attachment.type === 'native'
         ? [

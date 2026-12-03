@@ -11446,6 +11446,12 @@ type GraphqlSoupEmailMessage {
 	"""
 	hasAttachments: Boolean!
 	"""
+	Whether the provider files the message in its focused inbox (Outlook's
+	Focused tab). Gmail marks this with the `CATEGORY_PERSONAL` label instead,
+	so it is false for Gmail messages.
+	"""
+	providerFocused: Boolean!
+	"""
 	When this draft is scheduled to be sent, in RFC 3339 format.
 	"""
 	scheduledSendTime: String

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT draft_generation, id, provider_id, thread_id, provider_thread_id, replying_to_id,\n               global_id, link_id, provider_history_id, internal_date_ts, snippet,\n               size_estimate, subject, sent_at, has_attachments, is_read, is_starred,\n               is_sent, is_draft, body_text, body_html_sanitized, body_macro,\n               headers_jsonb, created_at, updated_at\n               FROM email_messages WHERE (id, link_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[]))",
+  "query": "\n        SELECT\n            m.draft_generation, m.id, m.provider_id, m.thread_id, m.provider_thread_id,\n            m.replying_to_id, m.global_id, m.link_id, m.provider_history_id,\n            m.internal_date_ts, m.snippet, m.size_estimate, m.subject, m.sent_at,\n            m.has_attachments, m.is_read, m.is_starred, m.is_sent, m.is_draft,\n            m.body_text, m.body_html_sanitized, m.body_macro, m.headers_jsonb,\n            m.created_at, m.updated_at, m.provider_focused AS \"provider_focused!\"\n        FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS links(id)) inbox\n        CROSS JOIN (SELECT DISTINCT id FROM unnest($1::uuid[]) AS messages(id)) parent\n        CROSS JOIN LATERAL (\n            SELECT\n                draft_generation, m.id, provider_id, thread_id, provider_thread_id, replying_to_id,\n                global_id, link_id, provider_history_id, internal_date_ts, snippet,\n                size_estimate, subject, sent_at, has_attachments, is_read, is_starred,\n                is_sent, is_draft, body_text, body_html_sanitized, body_macro,\n                headers_jsonb, created_at, updated_at,\n                COALESCE(m.mailbox_state->>'attention' = 'primary', false) AS provider_focused\n            FROM email_messages m\n            WHERE m.link_id = inbox.id\n              AND m.replying_to_id = parent.id\n              AND m.thread_id <> $3\n              AND m.is_draft\n              AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)\n            OFFSET 0\n        ) m\n        WHERE m.provider_id IS NULL OR EXISTS (\n            SELECT 1 FROM email_mailbox_drafts d\n            WHERE d.message_id = m.id AND NOT d.delete_requested\n            OFFSET 0\n        )\n        ",
   "describe": {
     "columns": [
       {
@@ -127,12 +127,18 @@
         "ordinal": 24,
         "name": "updated_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 25,
+        "name": "provider_focused!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
       "Left": [
         "UuidArray",
-        "UuidArray"
+        "UuidArray",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -160,8 +166,9 @@
       true,
       true,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "7a1c166306e445127428704ab62c29c6b1daac51babb3467f6aa5714a821252e"
+  "hash": "f5d1b5e2c24389b2bcb34ee4c606c24eec4ec93cc67e18b735ca43a658ad65a0"
 }

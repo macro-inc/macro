@@ -5107,6 +5107,7 @@
           "is_sent",
           "is_draft",
           "has_attachments",
+          "provider_focused",
           "to",
           "cc",
           "bcc",
@@ -5231,6 +5232,10 @@
                 "$ref": "#/components/schemas/ApiMessageOperation"
               }
             ]
+          },
+          "provider_focused": {
+            "type": "boolean",
+            "description": "Whether the provider files this message in its focused inbox (Outlook's\nFocused tab). Gmail marks this with the `CATEGORY_PERSONAL` label instead."
           },
           "provider_history_id": {
             "type": ["string", "null"]

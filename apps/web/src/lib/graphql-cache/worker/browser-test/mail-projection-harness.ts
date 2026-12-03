@@ -277,6 +277,7 @@ document.querySelector('#create-draft')!.addEventListener('click', async () => {
       isSent: false,
       isDraft: true,
       hasAttachments: false,
+      providerFocused: false,
       scheduledSendTime: null,
       scheduledSendStatus: null,
       from: { email: 'sender@example.com', name: null, photoUrl: null },

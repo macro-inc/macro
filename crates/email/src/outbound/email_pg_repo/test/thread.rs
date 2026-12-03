@@ -328,6 +328,53 @@ async fn test_messages_by_thread_id_paginated_fields_populated(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("email_thread"))
 )]
+async fn message_rows_carry_outlook_focused_attention(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    // Outlook stores Focused/Other as mailbox_state.attention; Gmail rows have
+    // no mailbox_state and are never focused.
+    sqlx::query(
+        r#"
+        UPDATE email_messages SET mailbox_state = CASE provider_id
+            WHEN 'msg-1-newest' THEN '{"attention":"primary"}'::jsonb
+            ELSE '{"attention":"other"}'::jsonb
+        END
+        WHERE provider_id IN ('msg-1-newest', 'msg-1-middle')
+        "#,
+    )
+    .execute(&pool)
+    .await?;
+
+    let repo = EmailPgRepo::new(pool);
+    let thread_id = Uuid::parse_str("11111111-1111-1111-1111-111111111111")?;
+    let focused = |rows: &[MessageRow]| {
+        rows.iter()
+            .map(|row| (row.provider_id.clone(), row.provider_focused))
+            .collect::<Vec<_>>()
+    };
+
+    let page = repo
+        .messages_by_thread_id_paginated(thread_id, 0, 50)
+        .await?;
+    assert_eq!(
+        focused(&page),
+        vec![
+            (Some("msg-1-newest".to_owned()), true),
+            (Some("msg-1-middle".to_owned()), false),
+            (Some("msg-1-oldest".to_owned()), false),
+        ]
+    );
+
+    let latest = repo.latest_content_message_rows(&[thread_id]).await?;
+    assert_eq!(
+        focused(&latest),
+        vec![(Some("msg-1-newest".to_owned()), true)]
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../fixtures", scripts("email_thread"))
+)]
 async fn test_messages_by_thread_id_paginated_dateless_message_not_page_head(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

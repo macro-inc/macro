@@ -380,6 +380,11 @@ export type ApiMessage = {
     labels: Array<ApiMessageLabel>;
     link_id: string;
     operation_status?: null | ApiMessageOperation;
+    /**
+     * Whether the provider files this message in its focused inbox (Outlook's
+     * Focused tab). Gmail marks this with the `CATEGORY_PERSONAL` label instead.
+     */
+    provider_focused: boolean;
     provider_history_id?: string | null;
     provider_id?: string | null;
     provider_thread_id?: string | null;

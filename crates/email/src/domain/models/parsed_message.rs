@@ -63,6 +63,9 @@ pub struct ParsedMessage {
     pub is_draft: bool,
     /// Whether the message has attachments.
     pub has_attachments: bool,
+    /// Whether the provider files this message in its focused inbox
+    /// (Outlook's Focused tab); see `Message::provider_focused`.
+    pub provider_focused: bool,
     /// When the message was created.
     pub created_at: DateTime<Utc>,
     /// When the message was last updated.
@@ -108,6 +111,7 @@ impl From<&Message> for ParsedMessage {
             is_sent: message.is_sent,
             is_draft: message.is_draft,
             has_attachments: message.has_attachments,
+            provider_focused: message.provider_focused,
             created_at: message.created_at,
             updated_at: message.updated_at,
         }

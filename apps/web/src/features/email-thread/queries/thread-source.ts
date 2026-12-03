@@ -90,6 +90,7 @@ export function toEmailThread(thread: ApiThread): EmailThread {
         provider_label_id: label.provider_label_id,
       })),
       link_id: message.link_id,
+      provider_focused: message.provider_focused,
       provider_id: message.provider_id,
       replying_to_id: message.replying_to_id,
       scheduled_send_time: message.scheduled_send_time,

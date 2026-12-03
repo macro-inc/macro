@@ -60,6 +60,9 @@ export interface ApiMessage {
   labels: ApiMessageLabel[];
   link_id: string;
   operation_status?: ApiMessageOperationStatus;
+  /** Whether the provider files this message in its focused inbox (Outlook's
+Focused tab). Gmail marks this with the `CATEGORY_PERSONAL` label instead. */
+  provider_focused: boolean;
   provider_history_id?: ApiMessageProviderHistoryId;
   provider_id?: ApiMessageProviderId;
   provider_thread_id?: ApiMessageProviderThreadId;

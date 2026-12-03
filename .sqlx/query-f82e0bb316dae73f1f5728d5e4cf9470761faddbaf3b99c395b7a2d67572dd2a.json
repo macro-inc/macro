@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT draft_generation, id, provider_id, thread_id, provider_thread_id, replying_to_id,\n               global_id, link_id, provider_history_id, internal_date_ts, snippet,\n               size_estimate, subject, sent_at, has_attachments, is_read, is_starred,\n               is_sent, is_draft, body_text, body_html_sanitized, body_macro,\n               headers_jsonb, created_at, updated_at\n               FROM email_messages WHERE id = $1 AND link_id = $2",
+  "query": "\n        SELECT\n            draft_generation, id, provider_id, thread_id, provider_thread_id, replying_to_id,\n            global_id, link_id, provider_history_id, internal_date_ts, snippet,\n            size_estimate, subject, sent_at, has_attachments, is_read, is_starred,\n            is_sent, is_draft, body_text, body_html_sanitized, body_macro,\n            headers_jsonb, created_at, updated_at,\n            COALESCE(mailbox_state->>'attention' = 'primary', false) AS \"provider_focused!\"\n        FROM email_messages\n        WHERE thread_id = $1\n          AND NOT COALESCE((mailbox_state->>'provider_missing')::boolean, false)\n        ORDER BY COALESCE(internal_date_ts, sent_at, created_at) DESC, id DESC\n        LIMIT $2 OFFSET $3\n        ",
   "describe": {
     "columns": [
       {
@@ -127,12 +127,18 @@
         "ordinal": 24,
         "name": "updated_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 25,
+        "name": "provider_focused!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid"
+        "Int8",
+        "Int8"
       ]
     },
     "nullable": [
@@ -160,8 +166,9 @@
       true,
       true,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "98f56decf90d1b63f7f5b67201cf8c917a01471b84ae23c54c17c961b17c83b1"
+  "hash": "f82e0bb316dae73f1f5728d5e4cf9470761faddbaf3b99c395b7a2d67572dd2a"
 }

@@ -446,6 +446,7 @@ fn a_received_email_carries_its_headers_and_reply_free_body() {
         is_sent: false,
         is_draft: false,
         has_attachments: true,
+        provider_focused: false,
         created_at: received_at,
         updated_at: received_at,
     }));
@@ -714,6 +715,7 @@ fn a_labeled_email_names_only_the_labels_its_thread_gained() {
         is_sent: false,
         is_draft: false,
         has_attachments: false,
+        provider_focused: false,
         created_at: received_at,
         updated_at: received_at,
     }));

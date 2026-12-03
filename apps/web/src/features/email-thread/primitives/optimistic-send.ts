@@ -107,6 +107,7 @@ export function createOptimisticThreadSend(
           }
         : (existing?.from ?? { email: compose.viewerEmail() ?? '' }),
       body_replyless: null,
+      provider_focused: existing?.provider_focused ?? false,
       is_draft: false,
       is_read: existing?.is_read ?? true,
       scheduled_send_time: goesOut,

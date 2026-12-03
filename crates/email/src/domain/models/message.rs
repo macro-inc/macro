@@ -70,6 +70,10 @@ pub struct MessageRow {
     pub is_draft: bool,
     /// Whether the message has attachments.
     pub has_attachments: bool,
+    /// Whether the provider's own inbox classification puts this message in
+    /// its focused inbox: Outlook's Focused tab. Gmail marks the same thing
+    /// with its `CATEGORY_PERSONAL` label instead, so it is false there.
+    pub provider_focused: bool,
     /// Plain text body.
     pub body_text: Option<String>,
     /// Sanitized HTML body.
@@ -178,6 +182,10 @@ pub struct Message {
     pub is_draft: bool,
     /// Whether the message has attachments.
     pub has_attachments: bool,
+    /// Whether the provider's own inbox classification puts this message in
+    /// its focused inbox: Outlook's Focused tab. Gmail marks the same thing
+    /// with its `CATEGORY_PERSONAL` label instead, so it is false there.
+    pub provider_focused: bool,
     /// Scheduled send time for draft messages.
     pub scheduled_send_time: Option<DateTime<Utc>>,
     /// Delivery recovery state for an unsent scheduled message.

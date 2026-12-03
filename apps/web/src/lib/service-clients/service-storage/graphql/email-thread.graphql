@@ -59,6 +59,7 @@ fragment EmailThreadMessageFields on GraphqlSoupEmailMessage {
 	isSent
 	isDraft
 	hasAttachments
+	providerFocused
 	scheduledSendTime
 	scheduledSendStatus
 	from {

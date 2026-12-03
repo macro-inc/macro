@@ -1192,6 +1192,7 @@ fn parsed_message(thread_id: Uuid) -> ParsedMessage {
         is_sent: false,
         is_draft: false,
         has_attachments: false,
+        provider_focused: false,
         created_at: Default::default(),
         updated_at: Default::default(),
     }
@@ -1222,6 +1223,7 @@ fn full_message(thread_id: Uuid) -> Message {
         is_sent: false,
         is_draft: true,
         has_attachments: true,
+        provider_focused: false,
         scheduled_send_time: Some(Default::default()),
         scheduled_send_status: Some(email::domain::models::ScheduledSendStatus::Failed),
         from: None,
