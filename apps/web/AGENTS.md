@@ -1324,9 +1324,9 @@ stays cut off.
 
 - Reuse `InlineTitleEditor` for borderless entity renames; use a bare shared `Input` with focus styling for borderless draft names.
 - Reuse `EntityComposer.Expand` immediately before `EntityComposer.Close` in task/project composer headers; keep both in the shared header's action row.
-- Keep contact removal and restoration beside Copy contact link in both record
-  headers; keep company actions on Overview. Reuse the hidden mutations and
-  confirm company contact/email-sync effects.
+- Keep a visible record's Archive at the foot of the details panel's Record
+  details, never in the top bar; keep company actions on Overview. Reuse the
+  hidden mutations and confirm company contact/email-sync effects.
 
 - Keep selection controls on shared `Checkbox`, `ToggleSwitch`, and `RadioGroup`;
   preserve their native input semantics and use root sizing instead of internal
@@ -1488,7 +1488,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `src/features/crm/README.md` and `docs/agent-guide/crm.md` at the repo root.
   Keep Files scoped to the contact when it has no email; emit one
   email-attachment participant literal per address the contact holds.
-  Put Archive beside Copy link for visible CRM records; put the Archived chip and
+  Put Archive in the details panel for visible CRM records; put the Archived chip and
   separate compact secondary Restore button in the identity heading for archived records.
   Match record metadata to the 24px property-control scale while reserving separate
   44px touch targets; see the CRM README for the visible-face and hit-area contract.
