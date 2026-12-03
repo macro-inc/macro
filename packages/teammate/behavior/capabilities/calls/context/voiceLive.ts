@@ -49,9 +49,9 @@ import { gatewayStt, gatewayTts, type SpeechRelay } from './speech.ts';
  * `VoiceAgent.llmNode`, so this is never called. A class because LiveKit's
  * `llm.LLM` is abstract and the session wants an instance of it.
  */
-export class ClaudeCodeLlm extends llm.LLM {
+export class BrainLlm extends llm.LLM {
   override label(): string {
-    return 'claude-code';
+    return 'teammate-brain';
   }
   override chat(): llm.LLMStream {
     throw new Error('replies come from VoiceAgent.llmNode');
@@ -85,8 +85,7 @@ export class VoiceAgent extends voice.Agent {
   readonly #turns: AgentTurns;
   constructor(turns: AgentTurns) {
     super({
-      instructions:
-        'The real instructions live in the Claude Code session (brain.ts).',
+      instructions: 'The real instructions live in the Pi session of brain.ts.',
     });
     this.#turns = turns;
   }
@@ -278,7 +277,7 @@ export const live = ({
     new voice.AgentSession({
       stt: gatewayStt(relay, name),
       ...(options.voice ? { tts: gatewayTts(relay, spoken) } : {}),
-      llm: new ClaudeCodeLlm(),
+      llm: new BrainLlm(),
       vad: new inference.VAD(),
       ...sessionOptions,
     });

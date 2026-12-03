@@ -12,15 +12,16 @@ use uuid::Uuid;
 use crate::domain::ids::ComputerId;
 use crate::domain::lifecycle::{Event, Rejected};
 use crate::domain::models::{
-    Computer, ComputerName, ComputerRecord, ComputerStatus, FleetUnavailable, HostAllocation,
-    InvalidComputerName, PurchaseBilling, PurchaseOffers, PurchaseQuote, PurchaseSizeOffer, Quote,
-    Reservation, SizeOffer,
+    Computer, ComputerName, ComputerOffer, ComputerRecord, ComputerStatus, FleetUnavailable,
+    HostAllocation, InvalidComputerName, PurchaseBilling, PurchaseOffer, PurchaseQuote, Quote,
+    Reservation,
 };
 use crate::domain::ports::{
     Applied, Billing, BillingError, CompPolicy, ComputerRepo, FleetAttachmentSource, NoComps,
 };
 use crate::domain::runtime_update::RuntimeUpdates;
-use crate::domain::size::{CatalogEntry, ComputerSize};
+use crate::domain::size::ComputerSize;
+use crate::domain::spec::CatalogEntry;
 
 mod agent_invites;
 pub use agent_invites::MAX_AGENT_ATTEMPTS;
@@ -50,19 +51,16 @@ pub enum ComputerError {
     /// The caller is outside the computer rollout.
     #[error("Macro computers are not enabled for this user")]
     RolloutDisabled,
-    /// No host has enough sale capacity for this size.
-    #[error("No capacity for {} right now", .0.label())]
-    SoldOut(ComputerSize),
-    /// The catalog does not offer this size.
-    #[error("size is not offered")]
-    SizeNotOffered,
+    /// No host has enough sale capacity for a computer.
+    #[error("No capacity for a computer right now")]
+    SoldOut,
     /// The display name is empty or too long.
     #[error(transparent)]
     InvalidName(#[from] InvalidComputerName),
     /// Comped purchases cannot carry subscription items.
     #[error("comped purchases cannot add subscription items")]
     CompedExtraItems,
-    /// The purchase key belongs to another team's or another size's purchase.
+    /// The purchase key belongs to another team's purchase.
     #[error("this purchase key was used for a different purchase")]
     PurchaseKeyConflict,
     /// Stored data requires operator repair.
@@ -110,11 +108,10 @@ impl From<rootcause::Report> for ComputerError {
     }
 }
 
-/// A listed size with its price and whether any host can sell it now.
-fn size_offer(entry: &CatalogEntry, quote: Quote, hosts: &[HostAllocation]) -> SizeOffer {
+/// The computer with its price and whether any host can sell it now.
+fn computer_offer(entry: &CatalogEntry, quote: Quote, hosts: &[HostAllocation]) -> ComputerOffer {
     let units = entry.resources.units();
-    SizeOffer {
-        size: entry.size,
+    ComputerOffer {
         vcpus: entry.resources.vcpus.get(),
         memory_gb: entry.resources.memory_gib.get(),
         disk_gb: entry.resources.disk_gib.get(),
@@ -152,7 +149,7 @@ impl Clock for SystemClock {
 pub struct ComputerService<Repo, Bill, Time, Attachment, Policy = NoComps> {
     rollout: crate::domain::rollout::ComputerRollout,
     comp_policy: Policy,
-    catalog: Vec<crate::domain::size::CatalogEntry>,
+    offer: CatalogEntry,
     repo: Repo,
     billing: Bill,
     clock: Time,
@@ -171,7 +168,7 @@ where
         Self {
             rollout: Default::default(),
             comp_policy: NoComps,
-            catalog: crate::domain::size::current_catalog(),
+            offer: crate::domain::spec::COMPUTER_SPEC.catalog_entry(),
             repo,
             billing,
             clock,
@@ -191,7 +188,7 @@ where
             clock: self.clock,
             attachment: self.attachment,
             comp_policy,
-            catalog: self.catalog,
+            offer: self.offer,
         }
     }
 }
@@ -282,26 +279,17 @@ impl<
         Ok(())
     }
 
-    /// Select the purchase catalog at the composition root.
-    pub fn with_catalog(mut self, catalog: Vec<crate::domain::size::CatalogEntry>) -> Self {
-        self.catalog = catalog;
+    /// Sell `offer` instead of [`crate::domain::spec::COMPUTER_SPEC`]; tests
+    /// use it to sell other resources.
+    #[cfg(test)]
+    pub(crate) fn with_offer(mut self, offer: CatalogEntry) -> Self {
+        self.offer = offer;
         self
     }
 
-    /// The purchase catalog selected at composition, independent of billing.
-    pub fn catalog(&self) -> &[crate::domain::size::CatalogEntry] {
-        &self.catalog
-    }
-
-    /// The configured offer for a size, or an error when that size is not offered.
-    pub fn size_spec(
-        &self,
-        size: ComputerSize,
-    ) -> Result<&crate::domain::size::CatalogEntry, ComputerError> {
-        self.catalog
-            .iter()
-            .find(|entry| entry.size == size)
-            .ok_or(ComputerError::SizeNotOffered)
+    /// What every purchase buys.
+    pub fn offer(&self) -> &CatalogEntry {
+        &self.offer
     }
 
     /// Resolve complimentary eligibility on the server.
@@ -320,20 +308,18 @@ impl<
         )
     }
 
-    /// The price of one computer of `size` for the team.
+    /// The price of one computer for the team.
     #[tracing::instrument(skip(self, billing), err)]
     async fn quote(
         &self,
         team_id: Uuid,
-        size: ComputerSize,
         billing: &PurchaseBilling,
     ) -> Result<Quote, ComputerError> {
         self.require_attached().await?;
-        self.size_spec(size)?;
         if let PurchaseBilling::Stripe = billing {
             self.billing.require_paid_plan(team_id).await?;
         }
-        let quote = self.billing.quote(team_id, size).await;
+        let quote = self.billing.quote(team_id, ComputerSize::Standard).await;
         match billing {
             PurchaseBilling::Stripe => Ok(quote?),
             PurchaseBilling::Comped { .. } => {
@@ -344,103 +330,65 @@ impl<
         }
     }
 
-    /// Every size some host can run awake, with its price and availability.
-    /// A size too large for every host is left out rather than sold out:
-    /// waiting for capacity would never make it available.
+    /// The computer on sale, with its price and whether a host can sell one now.
     #[tracing::instrument(skip(self, user_id), err)]
-    pub async fn offers(
+    pub async fn offer_for(
         &self,
         team_id: Uuid,
         user_id: MacroUserIdStr<'static>,
-    ) -> Result<Vec<SizeOffer>, ComputerError> {
+    ) -> Result<ComputerOffer, ComputerError> {
         self.require_rollout(&user_id).await?;
         self.require_attached().await?;
         let hosts = self.repo.allocation().await.map_err(internal)?;
-
         let billing = self.purchase_billing(team_id).await?;
-        let mut offers = Vec::new();
-        for entry in self.listed_sizes(&hosts) {
-            let quote = self.quote(team_id, entry.size, &billing).await?;
-            offers.push(size_offer(entry, quote, &hosts));
-        }
-        Ok(offers)
+        let quote = self.quote(team_id, &billing).await?;
+        Ok(computer_offer(&self.offer, quote, &hosts))
     }
 
-    /// [`Self::offers`] for the buy dialog: each size also says what buying
-    /// it charges today, with the renewal date and the card charged, from
-    /// one read of the team's billing whatever the number of sizes.
-    #[tracing::instrument(
-        skip(self, user_id),
-        fields(sizes = tracing::field::Empty, card = tracing::field::Empty),
-        err
-    )]
-    pub async fn purchase_offers(
+    /// [`Self::offer_for`] for the buy dialog: also what buying it charges
+    /// today, with the renewal date and the card charged, from one read of
+    /// the team's billing.
+    #[tracing::instrument(skip(self, user_id), fields(card = tracing::field::Empty), err)]
+    pub async fn purchase_offer(
         &self,
         team_id: Uuid,
         user_id: MacroUserIdStr<'static>,
-    ) -> Result<PurchaseOffers, ComputerError> {
+    ) -> Result<PurchaseOffer, ComputerError> {
         self.require_rollout(&user_id).await?;
         self.require_attached().await?;
         let hosts = self.repo.allocation().await.map_err(internal)?;
 
         let billing = self.purchase_billing(team_id).await?;
-        let listed = self.listed_sizes(&hosts);
-        let sizes: Vec<ComputerSize> = listed.iter().map(|entry| entry.size).collect();
         let terms = self
             .billing
-            .purchase_terms(team_id, &sizes, &billing)
+            .purchase_terms(team_id, &[ComputerSize::Standard], &billing)
             .await?;
-        if terms.quotes.len() != listed.len() {
-            return Err(ComputerError::Internal(rootcause::report!(
-                "billing quoted {} sizes of {}",
-                terms.quotes.len(),
-                listed.len()
-            )));
-        }
         // A comped team is charged nothing, so no card is named.
         let card = match billing {
             PurchaseBilling::Stripe => terms.card,
             PurchaseBilling::Comped { .. } => None,
         };
-        let span = tracing::Span::current();
-        span.record("sizes", listed.len());
-        span.record("card", card.is_some());
-        Ok(PurchaseOffers {
-            sizes: listed
-                .into_iter()
-                .zip(terms.quotes)
-                .map(
-                    |(
-                        entry,
-                        PurchaseQuote {
-                            mut quote,
-                            due_today,
-                        },
-                    )| {
-                        if let PurchaseBilling::Comped { .. } = billing {
-                            quote.amount = 0;
-                        }
-                        PurchaseSizeOffer {
-                            offer: size_offer(entry, quote, &hosts),
-                            due_today,
-                        }
-                    },
-                )
-                .collect(),
+        tracing::Span::current().record("card", card.is_some());
+        let [
+            PurchaseQuote {
+                mut quote,
+                due_today,
+            },
+        ] = <[PurchaseQuote; 1]>::try_from(terms.quotes).map_err(|quotes| {
+            ComputerError::Internal(rootcause::report!(
+                "billing answered {} quotes for one computer",
+                quotes.len()
+            ))
+        })?;
+        if let PurchaseBilling::Comped { .. } = billing {
+            quote.amount = 0;
+        }
+        Ok(PurchaseOffer {
+            offer: computer_offer(&self.offer, quote, &hosts),
+            due_today,
             renews_at: terms.renews_at,
             card,
         })
-    }
-
-    /// The catalog sizes some host can run awake.
-    fn listed_sizes(&self, hosts: &[HostAllocation]) -> Vec<&CatalogEntry> {
-        self.catalog
-            .iter()
-            .filter(|entry| {
-                let units = entry.resources.units();
-                hosts.iter().any(|host| host.runs(units))
-            })
-            .collect()
     }
 
     /// One of the team's computers, or its purchase while it is being

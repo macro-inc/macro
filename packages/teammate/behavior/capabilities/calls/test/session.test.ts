@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { FlushSentinel, initializeLogger, llm, voice } from '@livekit/agents';
 import { silent, type ToolStart } from '../brain.ts';
-import { ClaudeCodeLlm, VoiceAgent } from '../context/voiceLive.ts';
+import { BrainLlm, VoiceAgent } from '../context/voiceLive.ts';
 import { stubBrain } from '../replay.ts';
 import {
   addressing,
@@ -469,7 +469,7 @@ const realTime: WorkingTime = {
 
 test('a real session replies through the brain (it needs an llm object to reply at all)', async () => {
   const asks: string[] = [];
-  const session = new voice.AgentSession({ llm: new ClaudeCodeLlm() });
+  const session = new voice.AgentSession({ llm: new BrainLlm() });
   await session.start({
     agent: new VoiceAgent(
       agentTurns({

@@ -11,7 +11,19 @@ jump-to-entity; `/` opens workspace search when no editor is focused.
 Typed search is behind the `enable-search-operators` flag: on in dev and local
 builds, the Experimental Features cohort in production. With it off, the Search
 view shows its facet filter row under the header instead (`Type`, then the
-picked type's facets, and `Tags`; `F` opens `Type`); on touch the header holds
+picked type's facets, and `Tags`; `F` opens `Type`). Every chip is in the Tab
+order and opens from `Enter` or `Space`, and from a click with no pointer press
+before it (as assistive tech sends): Type's menu at its first item, the others'
+pickers with their search field focused. Focus comes back to the chip
+when it closes, and after a keyboard clear empties it. Its buttons carry
+`data-owns-enter`, so `Enter` there never opens the highlighted result, and
+take their hover tint on keyboard focus (as Button's row variant does), since
+`ButtonGroup.Button` hides its outline. `chip-focus.browser.e2e.ts` in
+`filters-bar/search/browser-test` Tabs through the chips and compares their
+computed backgrounds in both themes (`bunx playwright test --config
+src/features/next-soup/soup-view/filters-bar/search/browser-test/playwright.config.ts`
+from `apps/web`). `ArrowDown` on a chip
+moves the list, as from anywhere in the pane. On touch the header holds
 an **Open search filters** button whose drawer has the same facets. The app
 doesn't read operators in the field then: it draws, suggests and tips none and
 sends the text as typed, which the search service still parses. A tag or a
@@ -235,7 +247,18 @@ opened at a location goes to the router with `allowDuplicate`, so when a split
 already shows it (`findOpenView`) the row opens it without the hit and that
 split is reused where it is; other opens hand the hit to the split holding the
 result through the router's claim. Shift and a clicked hit keep their
-location, and Enter passes an email's one hit as before. Email rows keep their
+location, and Enter passes an email's one hit as before. Shift-click and
+Shift+Enter open a result beside the list, except when another split already
+shows it: `openEntity` asks `paneShowing` (the split holding the result's
+claim, outside the list's own, so a hosted detail and a preview inside a split
+count too, which `findOpenView` can't tell from a host view) and then opens it
+from the list's pane without `allowDuplicate`, so the router's claim yields to
+that split as a plain click does: it keeps its route, takes the hit and comes
+up, and with `focusShownPane` `openThroughRouter` gives it the keyboard on an
+`activated` outcome, as `bringForward` does (other router opens that bring up
+a pane leave the keyboard where it was). The split the open starts from (the list's, or the
+active one for Command-K) doesn't count, so Home's preview still opens beside,
+and stacked panes on touch keep opening a new pane. Email rows keep their
 own rule, and channel messages and threads keep their own message target. Of
 the kinds Drive files (chats, folders, databases, forms, and documents other
 than tasks; `FILED_TYPES`), a result at
@@ -253,9 +276,13 @@ changes; other name matches start `More Results`. A search narrowed to one type
 by `type:` lists every match without folding. They match the query's words
 only and follow `type:`; they are not listed while another operator narrows the
 search (a status, a tag, a channel, a sender), which name matches cannot be
-checked against. Featured documents and tasks show the same properties as the
-rows below them. Other list views (Home, Chat, Drive) still feature every
-name match under `Featured Results`.
+checked against. Featured documents, tasks, channels, chats and folders show
+the same properties as the rows below them: local name matches carry none, so
+`useFeaturedRows` (`next-soup/queries/featured-rows.ts`) reads the ones the
+list shows as Soup rows by id, cache first (a folder by `projectIdSelf`, since
+`folderId` names its subfolders). The chats folded behind `N more chats` are
+read on their own once that row lists them, so the rows already read stay. Other list views (Home, Chat, Drive) still feature every name
+match under `Featured Results`, and read only their documents back.
 
 Routines are found by name in a typed `Ctrl+K` **All** query, in touch Search's
 **All** name results, and in the desktop Search page's `Best Matches`. They
@@ -284,12 +311,19 @@ pills name every sender or tag the same way, joined as the search reads them
 (You or ana@…; a and b without an `OR`), and tapping one that names several
 keeps them and writes `OR from:` or `OR tag:` after them at the end, so the
 next one is an alternative. Each starter row reads and updates its own Search history entry, including
-while another entry is in front. Name results follow `type:` alone; any other
-operator, Mail's among them, lists full text, which sends operators beside a
+while another entry is in front. Name results follow `type:` alone, listing
+that type only as the Search view does (`type:doc` leaves out the folders,
+databases and forms the Documents category lists, `searchIndexLeavesOut` in
+`command/category-search-filters.ts`, and says Loading while only such rows
+have loaded); any other operator, Mail's among them, lists full text, which sends operators beside a
 word to the search service and lists operators alone through the feed. Typed
 operators don't count toward the length that turns a search into a composer
 draft. Commands and creation shortcuts are excluded. Empty queries show recent
 entities.
+A channel opened from a name or full-text result, a message match included,
+keeps the result's channel name until the channel list loads
+(`channelFallbackName`, as inbox rows pass it), so a slow cache shows the
+channel's name, not **New Channel**.
 Typed name searches also find known teammates and projects before their first
 DM, with or without CRM. Existing one-to-one DMs replace person rows while
 preserving name/email matches; selecting a person opens their DM, which the
@@ -368,9 +402,12 @@ them.
 
 Contacts, agent sessions and commands list before the local cache answers a
 typed query. While it has not, Command-K and phone name search show
-**Searching…** under the listed rows, once the wait passes 300 ms. It is most
-visible right after returning to the tab, when the cache engine restarts; a
-search refused during that restart is repeated as soon as the engine is back.
+**Searching…** under the listed rows, once the wait passes 300 ms. The line
+fades in over 150 ms. A search that answers before it has faded in fades it
+back out from there; once it has faded in, it stays at least 500 ms from when
+it appeared. An answer that lands while the tab is hidden removes it at once.
+If the cache engine restarts after a return to the tab, a search
+refused during that restart is repeated as soon as the engine is back.
 
 Email Quick Access searches cached thread subjects, sender display names, and
 sender addresses, including the thread's earlier senders after someone else

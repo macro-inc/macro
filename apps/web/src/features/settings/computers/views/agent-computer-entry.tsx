@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import HardDrivesIcon from '@icon/system/regular/hard-drives.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import { useComputerOffersQuery } from '@queries/computers/computers';
+import { useComputerOfferQuery } from '@queries/computers/computers';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import { Button } from '@ui';
 import { createEffect, createSignal, type JSX, Show } from 'solid-js';
@@ -10,33 +10,29 @@ import { WhereItRunsOption } from '../../components/where-it-runs-option';
 import { useTeamComputers } from '../primitives/team-computers';
 import { ComputerBuyFlow } from './computer-buy-flow';
 import {
-  fromPriceText,
   GetComputerRow,
-  offersBlockedByPlan,
+  offerBlockedByPlan,
+  offerPriceText,
 } from './MacroComputers';
 
 /**
  * Whether the viewer can buy the team a computer from Settings → Agents, and
- * the line that sells it: "From $20/month · ready in minutes", priced from
- * the cheapest size on sale.
+ * the line that sells it: "$20/month · ready in minutes".
  */
 export function useComputerOffer() {
   const isAdmin = useIsTeamAdmin();
   const { canPurchase, computers } = useTeamComputers();
   const canBuy = () => canPurchase() && isAdmin();
-  const offers = useComputerOffersQuery(canBuy);
-  const fromLine = () => {
-    const price = fromPriceText(
-      offers.isSuccess ? offers.data : undefined,
-      'leading'
-    );
+  const offer = useComputerOfferQuery(canBuy);
+  const priceLine = () => {
+    const price = offerPriceText(offer.isSuccess ? offer.data : undefined);
     return price && `${price} · ${t('computers.readyInMinutes')}`;
   };
   return {
     // A trialing team, or one with no paid plan, can't buy; Settings →
     // Machines says why.
-    canBuy: () => canBuy() && !offersBlockedByPlan(offers),
-    fromLine,
+    canBuy: () => canBuy() && !offerBlockedByPlan(offer),
+    priceLine,
     hasComputers: () => computers().length > 0,
   };
 }
@@ -50,7 +46,7 @@ export function RunOnComputerRow() {
   const [buying, setBuying] = createSignal(false);
   return (
     <>
-      <Show when={offer.canBuy() && !offer.hasComputers() && offer.fromLine()}>
+      <Show when={offer.canBuy() && !offer.hasComputers() && offer.priceLine()}>
         {(line) => (
           <GetComputerRow
             title={t('computers.runAgentsTitle')}
@@ -109,7 +105,7 @@ export function ComputerWhereItRuns(props: {
             <WhereItRunsOption
               value="new-computer"
               title={t('computers.newComputer')}
-              description={offer.fromLine() ?? t('computers.onComputerHint')}
+              description={offer.priceLine() ?? t('computers.onComputerHint')}
               icon={<HardDrivesIcon />}
               checked={false}
               disabled
@@ -157,7 +153,7 @@ export function ComputerWhereItRuns(props: {
               {/* The price line is long on a phone: it truncates rather than
                   widening the form. */}
               <span class="min-w-0 truncate">
-                {[t('computers.newComputer'), offer.fromLine()]
+                {[t('computers.newComputer'), offer.priceLine()]
                   .filter(Boolean)
                   .join(' · ')}
               </span>

@@ -2368,6 +2368,16 @@ export type decisionsBatchResponse500 = {
   status: 500;
 };
 
+export type decisionsBatchResponse502 = {
+  data: DecisionErrorBody;
+  status: 502;
+};
+
+export type decisionsBatchResponse503 = {
+  data: DecisionErrorBody;
+  status: 503;
+};
+
 export type decisionsBatchResponse504 = {
   data: DecisionErrorBody;
   status: 504;
@@ -2382,6 +2392,8 @@ export type decisionsBatchResponseError = (
   | decisionsBatchResponse402
   | decisionsBatchResponse413
   | decisionsBatchResponse500
+  | decisionsBatchResponse502
+  | decisionsBatchResponse503
   | decisionsBatchResponse504
 ) & {
   headers: Headers;

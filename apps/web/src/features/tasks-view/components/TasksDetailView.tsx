@@ -22,7 +22,8 @@ export function TasksDetailView(props: {
   /** False where no task list sits beside the task, so j/k step nothing. */
   listNavigation?: boolean;
 }) {
-  const { source, openTask, closeTask, selectedTask } = useTasksView();
+  const { source, openTask, taskShownElsewhere, closeTask, selectedTask } =
+    useTasksView();
   const panel = useSplitPanelOrThrow();
   const listNavigation = useListDetailNavigation({
     currentId: () => props.task.id,
@@ -37,6 +38,7 @@ export function TasksDetailView(props: {
     },
     open: (task) =>
       openTask({ id: task.id, fallbackName: task.name }, { keepActive: true }),
+    isHeldElsewhere: (task) => taskShownElsewhere(task.id),
     onError: () => toast.failure('Unable to open the next or previous task'),
   });
   useListNavigationHotkeys({

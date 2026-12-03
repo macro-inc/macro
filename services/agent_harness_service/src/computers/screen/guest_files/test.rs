@@ -4,62 +4,51 @@ use std::sync::Mutex;
 
 use chrono::Utc;
 use computer_screen::domain::models::{Driver, SessionId};
-use harness_id::HarnessId;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;
-use crate::computers::screen::tunnel::{ComputerPower, GuestProgram, TunnelError, Woken};
+use crate::computers::screen::tunnel::{GuestProgram, TunnelError};
 
 const COMPUTER: ComputerId = ComputerId::new_from_uuid(uuid::Uuid::from_u128(0xC0));
 
-/// A guest whose pause helper answers each verb as told, and records the
-/// `verb drive` requests it got.
-struct FakeHelper {
-    answers: Mutex<HashMap<&'static str, &'static str>>,
-    asked: Mutex<Vec<String>>,
+/// A guest that answers telling the agent of a take-over as set, and records
+/// each tell's advisory and record and each hand-back's record.
+struct FakeGuest {
+    /// What telling the agent answers (`TELL_SCRIPT`): empty fails.
+    tell: &'static str,
+    told: Mutex<Vec<(String, String)>>,
+    released: Mutex<Vec<String>>,
+    /// Woken on each hand-back's write.
+    wrote_release: tokio::sync::Notify,
 }
 
-impl FakeHelper {
-    /// Freezes answer `freeze`, everything else what the helper says when it
-    /// works.
-    fn answering(freeze: &'static str) -> Self {
-        Self {
-            answers: Mutex::new(HashMap::from([
-                ("freeze", freeze),
-                ("keep", "frozen"),
-                ("thaw", "running"),
-            ])),
-            asked: Mutex::new(Vec::new()),
-        }
-    }
-
-    fn answer(&self, verb: &'static str, answer: &'static str) {
-        self.answers.lock().unwrap().insert(verb, answer);
-    }
-
-    fn asked(&self) -> Vec<String> {
-        self.asked.lock().unwrap().clone()
+impl FakeGuest {
+    fn telling(tell: &'static str) -> Arc<Self> {
+        Arc::new(Self {
+            tell,
+            told: Mutex::new(Vec::new()),
+            released: Mutex::new(Vec::new()),
+            wrote_release: tokio::sync::Notify::new(),
+        })
     }
 }
 
-impl GuestExec for FakeHelper {
+impl GuestExec for FakeGuest {
     fn exec<'a>(
         &'a self,
         _computer: ComputerId,
         argv: &'a [&'a str],
     ) -> Pin<Box<dyn Future<Output = Result<GuestProgram, TunnelError>> + Send + 'a>> {
         Box::pin(async move {
-            let answer = if argv.get(2) == Some(&PAUSE_SCRIPT) {
-                let verb = argv.get(4).copied().unwrap_or_default();
-                let drive = argv.get(5).copied().unwrap_or_default();
-                self.asked.lock().unwrap().push(format!("{verb} {drive}"));
-                self.answers
-                    .lock()
-                    .unwrap()
-                    .get(verb)
-                    .copied()
-                    .unwrap_or("refused")
+            let arg = |index: usize| argv.get(index).copied().unwrap_or_default().to_owned();
+            let answer = if argv.get(2) == Some(&TELL_SCRIPT) {
+                self.told.lock().unwrap().push((arg(5), arg(6)));
+                self.tell
             } else {
+                if argv.get(2) == Some(&RELEASE_SCRIPT) {
+                    self.released.lock().unwrap().push(arg(5));
+                    self.wrote_release.notify_one();
+                }
                 ""
             };
             Ok(GuestProgram {
@@ -71,51 +60,13 @@ impl GuestExec for FakeHelper {
     }
 }
 
-/// Whether the computer runs, as set.
-struct Power(Mutex<ComputerPower>);
-
-impl ScreenWaker for Power {
-    fn wake(
-        &self,
-        _harness: HarnessId,
-    ) -> Pin<Box<dyn Future<Output = Result<Woken, TunnelError>> + Send + '_>> {
-        Box::pin(async { Ok(Woken::Up) })
-    }
-
-    fn power(
-        &self,
-        _computer: ComputerId,
-    ) -> Pin<Box<dyn Future<Output = Result<ComputerPower, TunnelError>> + Send + '_>> {
-        let power = *self.0.lock().unwrap();
-        Box::pin(async move { Ok(power) })
-    }
-
-    fn awake(
-        &self,
-    ) -> Pin<
-        Box<
-            dyn Future<Output = Result<std::collections::HashSet<ComputerId>, TunnelError>>
-                + Send
-                + '_,
-        >,
-    > {
-        let power = *self.0.lock().unwrap();
-        Box::pin(async move {
-            Ok(match power {
-                ComputerPower::Running => std::collections::HashSet::from([COMPUTER]),
-                ComputerPower::NotRunning => std::collections::HashSet::new(),
-            })
-        })
-    }
-}
-
 fn lease() -> Lease {
     Lease {
         computer_id: COMPUTER,
         session_id: SessionId::new(),
         driver: Driver {
             user_id: MacroUserIdStr::try_from("macro|alice@example.com".to_owned()).unwrap(),
-            name: None,
+            name: Some("Alex Rivera".to_owned()),
         },
         agent_user_id: None,
         started_at: Utc::now(),
@@ -123,17 +74,11 @@ fn lease() -> Lease {
     }
 }
 
-/// The guest files over `helper` on a computer whose power `power` says,
-/// with the shutdown that stops their worker.
-fn files(
-    helper: &Arc<FakeHelper>,
-    power: &Arc<Power>,
-    tasks: &TaskTracker,
-) -> (GuestFiles, CancellationToken) {
+/// The guest files over `guest`, with the shutdown that stops their worker.
+fn files(guest: &Arc<FakeGuest>, tasks: &TaskTracker) -> (GuestFiles, CancellationToken) {
     let shutdown = CancellationToken::new();
     let guest = Guest {
-        exec: helper.clone(),
-        power: power.clone(),
+        exec: guest.clone(),
     };
     (
         GuestFiles::new(Some(guest), tasks, shutdown.clone()),
@@ -141,215 +86,159 @@ fn files(
     )
 }
 
-fn running() -> Arc<Power> {
-    Arc::new(Power(Mutex::new(ComputerPower::Running)))
-}
-
-/// Wait for every task `tasks` started, once the worker is told to stop.
-async fn settle(tasks: &TaskTracker, shutdown: &CancellationToken) {
-    shutdown.cancel();
-    tasks.close();
-    tasks.wait().await;
-}
-
 #[tokio::test]
-async fn a_take_over_freezes_the_agent_for_its_drive() {
-    let helper = Arc::new(FakeHelper::answering("frozen"));
+async fn the_agent_is_told_before_the_take_over_counts() {
+    let guest = FakeGuest::telling("told");
     let tasks = TaskTracker::new();
     let lease = lease();
-
-    let (files, _) = files(&helper, &running(), &tasks);
+    let (files, _) = files(&guest, &tasks);
 
     assert_eq!(files.driving(&lease).await, Ok(()));
+
+    let drive = lease.drive_id();
     assert_eq!(
-        helper.asked(),
-        [format!("freeze {}", lease.drive_id().as_str())]
+        *guest.told.lock().unwrap(),
+        [(
+            format!(
+                "human:{}:{}",
+                drive.as_str(),
+                lease.started_at.timestamp_millis()
+            ),
+            format!(
+                r#"{{"driveId":"{}","driver":{{"name":"Alex Rivera"}},"takenAt":"{}"}}"#,
+                drive.as_str(),
+                lease
+                    .started_at
+                    .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+            ),
+        )]
     );
 }
 
 #[tokio::test]
-async fn an_agent_that_cannot_be_frozen_refuses_the_take_over() {
-    for answer in ["failed", "running", "superseded", "something else"] {
-        let helper = Arc::new(FakeHelper::answering(answer));
-        let tasks = TaskTracker::new();
-        let (files, _) = files(&helper, &running(), &tasks);
-
-        assert_eq!(
-            files.driving(&lease()).await,
-            Err(AgentNotPaused),
-            "{answer}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn a_computer_without_a_running_agent_has_nothing_to_freeze() {
-    let helper = Arc::new(FakeHelper::answering("idle"));
+async fn a_computer_that_is_not_an_agents_has_nothing_to_tell() {
+    let guest = FakeGuest::telling("absent");
     let tasks = TaskTracker::new();
-    let (files, _) = files(&helper, &running(), &tasks);
+    let (files, _) = files(&guest, &tasks);
 
     assert_eq!(files.driving(&lease()).await, Ok(()));
 }
 
 #[tokio::test]
-async fn a_renewal_keeps_the_drive_frozen_in_the_guest() {
-    let helper = Arc::new(FakeHelper::answering("frozen"));
-    let tasks = TaskTracker::new();
-    let (files, shutdown) = files(&helper, &running(), &tasks);
-    let lease = lease();
-    files.driving(&lease).await.unwrap();
-
-    files.renewed(&lease).await;
-    settle(&tasks, &shutdown).await;
-
-    let drive = lease.drive_id();
-    assert_eq!(
-        helper.asked(),
-        [
-            format!("freeze {}", drive.as_str()),
-            format!("keep {}", drive.as_str())
-        ]
-    );
-}
-
-#[tokio::test]
-async fn a_hand_back_thaws_the_agent_for_its_drive() {
-    let helper = Arc::new(FakeHelper::answering("frozen"));
-    let tasks = TaskTracker::new();
-    let (files, shutdown) = files(&helper, &running(), &tasks);
-    let lease = lease();
-    files.driving(&lease).await.unwrap();
-
-    files.released(COMPUTER, lease.drive_id()).await;
-    settle(&tasks, &shutdown).await;
-
-    let drive = lease.drive_id();
-    assert_eq!(
-        helper.asked(),
-        [
-            format!("freeze {}", drive.as_str()),
-            format!("thaw {}", drive.as_str())
-        ]
-    );
-}
-
-#[tokio::test]
-async fn a_thaw_a_newer_drive_superseded_is_done() {
-    let helper = Arc::new(FakeHelper::answering("frozen"));
-    helper.answer("thaw", "superseded");
-    let tasks = TaskTracker::new();
-    let (files, _) = files(&helper, &running(), &tasks);
-
-    assert_eq!(
-        files.thaw(COMPUTER, &lease().drive_id()).await,
-        Ok(Thawed::Superseded)
-    );
-}
-
-#[tokio::test]
-async fn a_hand_back_on_a_sleeping_computer_is_never_execd_into() {
-    let helper = Arc::new(FakeHelper::answering("frozen"));
-    let tasks = TaskTracker::new();
-    let power = Arc::new(Power(Mutex::new(ComputerPower::NotRunning)));
-    let (files, shutdown) = files(&helper, &power, &tasks);
-
-    files.released(COMPUTER, lease().drive_id()).await;
-    settle(&tasks, &shutdown).await;
-
-    assert!(helper.asked().is_empty());
-    assert!(files.running(&[COMPUTER]).await.unwrap().is_empty());
-}
-
-/// The guest's timer fired during an exec outage, or the unit was thawed
-/// or restarted (keep: thawed), a late freeze of an earlier drive took the
-/// fence (keep: superseded), or the timer couldn't be re-armed (failed): the
-/// drive is reported for the screen service to freeze again while it is
-/// live, never frozen again here.
-#[tokio::test]
-async fn a_keep_that_finds_the_agent_unfrozen_reports_the_drive() {
-    for kept in ["thawed", "superseded", "failed"] {
-        let helper = Arc::new(FakeHelper::answering("frozen"));
-        helper.answer("keep", kept);
+async fn an_agent_that_cannot_be_told_refuses_the_take_over() {
+    for answer in ["", "gated", "something else"] {
+        let guest = FakeGuest::telling(answer);
         let tasks = TaskTracker::new();
-        let (files, shutdown) = files(&helper, &running(), &tasks);
-        let mut unfrozen = files.unfrozen_drives().unwrap();
-        let lease = lease();
-        files.driving(&lease).await.unwrap();
+        let (files, _) = files(&guest, &tasks);
 
-        files.renewed(&lease).await;
-        settle(&tasks, &shutdown).await;
-
-        let drive = lease.drive_id();
         assert_eq!(
-            helper.asked(),
-            [
-                format!("freeze {}", drive.as_str()),
-                format!("keep {}", drive.as_str())
-            ],
-            "{kept}"
-        );
-        assert_eq!(
-            unfrozen.try_recv().unwrap(),
-            UnfrozenDrive {
-                computer_id: COMPUTER,
-                drive: lease.drive_id()
-            },
-            "{kept}"
+            files.driving(&lease()).await,
+            Err(AgentNotPaused),
+            "{answer:?}"
         );
     }
 }
 
 #[tokio::test]
-async fn a_keep_that_finds_the_agent_frozen_reports_nothing() {
-    let helper = Arc::new(FakeHelper::answering("frozen"));
+async fn a_hand_back_writes_the_record_with_its_note_off_the_callers_path() {
+    let guest = FakeGuest::telling("told");
     let tasks = TaskTracker::new();
-    let (files, shutdown) = files(&helper, &running(), &tasks);
-    let mut unfrozen = files.unfrozen_drives().unwrap();
+    let (files, shutdown) = files(&guest, &tasks);
     let lease = lease();
+    files.driving(&lease).await.unwrap();
 
-    files.renewed(&lease).await;
-    settle(&tasks, &shutdown).await;
-
-    assert!(unfrozen.try_recv().is_err());
-}
-
-/// A computer whose image has no helper can't freeze an agent, and has
-/// nothing to keep or thaw.
-#[tokio::test]
-async fn without_the_helper_only_a_freeze_fails() {
-    let state = std::env::temp_dir().join(format!("pause-test-{}", uuid::Uuid::now_v7()));
-    std::fs::create_dir_all(&state).unwrap();
-    for (verb, want) in [("freeze", "failed"), ("keep", "idle"), ("thaw", "idle")] {
-        let output = tokio::process::Command::new("sh")
-            .args(["-c", PAUSE_SCRIPT, "sh", verb, "aa"])
-            .arg(&state)
-            .output()
-            .await
-            .unwrap();
-        assert_eq!(
-            String::from_utf8_lossy(&output.stdout).trim(),
-            want,
-            "{verb}"
-        );
-    }
-    let output = tokio::process::Command::new("sh")
-        .args(["-c", PAUSE_SCRIPT, "sh", "freeze", "aa", "/no/such/agent"])
-        .output()
+    files.released(&lease, Some("done".to_owned())).await;
+    tokio::time::timeout(Duration::from_secs(5), guest.wrote_release.notified())
         .await
-        .unwrap();
-    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "idle");
-    std::fs::remove_dir_all(&state).unwrap();
+        .expect("the hand-back's record was never written");
+    let released = guest.released.lock().unwrap().clone();
+    shutdown.cancel();
+    tasks.close();
+    tasks.wait().await;
+
+    let [released] = released.as_slice() else {
+        panic!("{released:?}");
+    };
+    let record: serde_json::Value = serde_json::from_str(released).unwrap();
+    assert_eq!(record["driveId"], lease.drive_id().as_str());
+    assert_eq!(record["note"], "done");
+    assert!(record["returnedAt"].is_string());
 }
 
+/// The drive files as the agent's computer gets them: the display gate's
+/// driver file, the record, then the advisory, and on hand-back the record
+/// with the note, no advisory and no driver file. A computer that isn't an
+/// agent's is left alone.
 #[tokio::test]
-async fn a_thaw_the_guest_refuses_is_a_failure() {
-    let helper = Arc::new(FakeHelper::answering("frozen"));
-    helper.answer("thaw", "failed");
-    let tasks = TaskTracker::new();
-    let (files, _) = files(&helper, &running(), &tasks);
+async fn the_drive_files_land_where_the_agent_reads_them() {
+    let state = std::env::temp_dir().join(format!("drive-test-{}", uuid::Uuid::now_v7()));
+    let gate = state.join("display-gate");
+    std::fs::create_dir_all(&gate).unwrap();
+    let tell = |state: &std::path::Path| {
+        std::process::Command::new("sh")
+            .args(["-c", TELL_SCRIPT, "sh"])
+            .arg(state)
+            .args(["human:d1:1", r#"{"driveId":"d1"}"#])
+            .arg(&gate)
+            .output()
+            .unwrap()
+    };
+    let read = |file: &str| std::fs::read_to_string(state.join(file)).unwrap();
+
+    assert_eq!(String::from_utf8_lossy(&tell(&state).stdout).trim(), "told");
+    // The display gate's file, out of the agent's view, comes first.
+    assert!(gate.join("driver").exists());
+    assert_eq!(read("screen-driver"), "human:d1:1\n");
+    assert_eq!(read("screen-drive.json"), "{\"driveId\":\"d1\"}\n");
+
+    let released = std::process::Command::new("sh")
+        .args(["-c", RELEASE_SCRIPT, "sh"])
+        .arg(&state)
+        .args([r#"{"driveId":"d1","note":"done"}"#, "human:d1:"])
+        .arg(&gate)
+        .status()
+        .unwrap();
+    assert!(released.success());
+    assert!(!state.join("screen-driver").exists());
+    assert!(!gate.join("driver").exists());
+    assert_eq!(
+        read("screen-drive.json"),
+        "{\"driveId\":\"d1\",\"note\":\"done\"}\n"
+    );
+
+    // A hand-back written after a newer take-over leaves that drive's files,
+    // the display gate's among them.
+    std::fs::write(state.join("screen-driver"), "human:d2:2\n").unwrap();
+    std::fs::write(state.join("screen-drive.json"), "{\"driveId\":\"d2\"}\n").unwrap();
+    std::fs::write(gate.join("driver"), "").unwrap();
+    let late = std::process::Command::new("sh")
+        .args(["-c", RELEASE_SCRIPT, "sh"])
+        .arg(&state)
+        .args([r#"{"driveId":"d1","note":"done"}"#, "human:d1:"])
+        .arg(&gate)
+        .status()
+        .unwrap();
+    assert!(late.success());
+    assert_eq!(read("screen-driver"), "human:d2:2\n");
+    assert_eq!(read("screen-drive.json"), "{\"driveId\":\"d2\"}\n");
+    assert!(gate.join("driver").exists());
 
     assert_eq!(
-        files.thaw(COMPUTER, &lease().drive_id()).await,
-        Err(ThawFailed::Failed)
+        String::from_utf8_lossy(&tell(&state.join("absent")).stdout).trim(),
+        "absent"
     );
+
+    // An agent's computer whose gate can't be shut refuses the take-over and
+    // tells the agent nothing.
+    std::fs::remove_file(state.join("screen-driver")).unwrap();
+    let ungated = std::process::Command::new("sh")
+        .args(["-c", TELL_SCRIPT, "sh"])
+        .arg(&state)
+        .args(["human:d3:3", r#"{"driveId":"d3"}"#])
+        .arg(state.join("no-gate"))
+        .output()
+        .unwrap();
+    assert!(!ungated.status.success());
+    assert!(!state.join("screen-driver").exists());
+    std::fs::remove_dir_all(&state).unwrap();
 }

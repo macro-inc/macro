@@ -6,9 +6,10 @@ import type { Base } from '../../context/index.ts';
 import { batches } from '../../context/stream.ts';
 import type { Conversation, Queued } from './entry.ts';
 import { history } from './history.ts';
+import { sharpShrink } from './image.ts';
 import { Screen } from './listen.ts';
 import { sdkChat } from './macro.ts';
-import { observeOutgoing } from './outgoing.ts';
+import { observeOutgoing, recordOutgoing } from './outgoing.ts';
 import { receipts } from './receipts.ts';
 import { typing } from './typing.ts';
 
@@ -77,7 +78,7 @@ const StreamCursor = z.object({
 
 /** What chat adds to the agent's context: Macro, what it remembers of conversations, and who is waiting on it. */
 export const chatContext = (
-  { macro, config, state, join, disk, log, trace, clock }: Base,
+  { macro, config, state, join, disk, log, trace, clock, effects }: Base,
   /** The agent's function names, from its catalog once it is built. */
   toolNames: () => Iterable<string> = () => []
 ) => {
@@ -98,12 +99,17 @@ export const chatContext = (
       write: (cursor) => disk.write(cursorFile, JSON.stringify(cursor)),
     },
   });
-  const chat = { ...sdk, ...observeOutgoing(sdk, log, toolNames) };
+  const chat = {
+    ...sdk,
+    ...recordOutgoing(observeOutgoing(sdk, log, toolNames), effects),
+  };
   const unanswered = channel<Conversation>();
   const screenPath = join(config.root, configDirectory, screenFile);
   return behavior<Base>().decorate({
     chat,
     typing: typing({ send: chat.typing }),
+    /** Fits an attached image for the model. */
+    shrinkImage: sharpShrink,
     history: history({
       directory: join(state.private(owner), historyDirectory),
       queue: join(state.run(owner), queueDirectory),

@@ -4,14 +4,19 @@ import { parseEmailSearch } from '@app/features/email-view/search/email-search-s
 import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import { useOptionalChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { debouncedDependent } from '@core/util/debounce';
+import { useQueryAccount } from '@queries/auth/use-query-account';
+import { joinedChannelNamesQueryOptions } from '@queries/channel/joined-names';
 import { namedPeopleQueryOptions } from '@queries/contacts/named-people';
 import { useEmailUserLabelsQuery } from '@queries/email/labels';
-import { ApiLabelType } from '@service-email/generated/schemas';
-import { useQueries } from '@tanstack/solid-query';
+import { queryReadyGate } from '@queries/gate';
+import { ApiLabelType } from '@service-email/generated/schemas/apiLabelType';
+import { useQueries, useQuery } from '@tanstack/solid-query';
 import { type Accessor, createMemo } from 'solid-js';
 import { match } from 'ts-pattern';
+import type { SearchOperatorChannel } from '../core/search-operator-completions';
 import type { SearchOperatorLookup } from '../core/search-operator-filters';
 import {
   type SearchOperatorBinding,
@@ -148,12 +153,44 @@ export function createSearchEmptyReading(options: {
     const operator = unmatched();
     return operator?.kind === 'person' ? operator.name : undefined;
   });
+  // Until the channel directory has paged in every channel, the closest
+  // channel is also looked for among the names of every channel joined, read
+  // once from the server under the key the lookup reads them by, so the fix
+  // doesn't wait for the rest of the directory.
+  const directory = useOptionalChannelDirectory();
+  const account = useQueryAccount();
+  const asksJoinedNames = () => {
+    const kind = unmatched()?.kind;
+    if (kind !== 'channel' && kind !== 'channel-or-label') return false;
+    return !directory || (!directory.complete() && !directory.failed());
+  };
+  const joined = useQuery(() => {
+    const accountId = account()?.userId;
+    return {
+      ...joinedChannelNamesQueryOptions(accountId ?? ''),
+      enabled: accountId !== undefined && asksJoinedNames(),
+    };
+  });
+  const fixChannels = (
+    listed: readonly SearchOperatorChannel[]
+  ): SearchOperatorChannel[] => {
+    if (!asksJoinedNames() || !queryReadyGate(joined)) return [...listed];
+    const ids = new Set(listed.map((channel) => channel.id));
+    return [
+      ...listed,
+      ...joined.data.flatMap(({ id, name }) =>
+        name && !ids.has(id) ? [{ id, name }] : []
+      ),
+    ];
+  };
   // Matching a name against every channel is work, read more than once.
   const fix = createMemo(() => {
     const operator = unmatched();
     if (!operator) return undefined;
+    const known = values();
     return searchOperatorFix(options.text(), operator, {
-      ...values(),
+      ...known,
+      channels: fixChannels(known.channels),
       labels: labelNames()?.made ?? [],
     });
   });

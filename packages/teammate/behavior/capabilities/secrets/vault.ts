@@ -7,6 +7,7 @@
  */
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import type { z } from 'zod';
+import type { CredentialUse } from '../../contracts.ts';
 import { busy } from './config.ts';
 import {
   AccessRequestState,
@@ -192,6 +193,7 @@ export const vault = (ports: VaultPorts) => {
         readonly name: string;
         readonly url: string | null;
         readonly secret: ItemSecret;
+        readonly use?: CredentialUse;
       }
     ) =>
       read('POST', `${agentBase(teamId)}/items`, Written, {
@@ -205,6 +207,7 @@ export const vault = (ports: VaultPorts) => {
         readonly expectedVersion: number;
         readonly secretPatch?: ItemSecretPatch;
         readonly metadataPatch?: AgentEditableMetadata;
+        readonly use?: CredentialUse;
       }
     ) =>
       read('PATCH', item(teamId, itemId), Written, {

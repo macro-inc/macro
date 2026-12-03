@@ -22,6 +22,20 @@ export const Entry = z.object({
 });
 export type Entry = z.infer<typeof Entry>;
 
+/**
+ * A W3C `traceparent`. Telemetry only: never part of a prompt. A malformed
+ * one, or one with an all-zero trace or span id, is dropped, not trusted.
+ */
+export const Traceparent = z
+  .string()
+  .regex(/^00-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$/)
+  .optional()
+  .catch(undefined);
+
+/** Whether a well-formed `traceparent` says its trace is sampled (recorded). */
+export const sampled = (traceparent: string): boolean =>
+  (Number.parseInt(traceparent.slice(-2), 16) & 1) === 1;
+
 /** A message as it arrives: its entry, where it was posted, and who it mentions. */
 export const Incoming = z.object({
   channelId: z.string(),
@@ -30,6 +44,11 @@ export const Incoming = z.object({
   entry: Entry,
   /** The ids of everything the message mentions. */
   mentions: z.array(z.string()),
+  /**
+   * The trace of the request that posted it, from the live stream: its
+   * screen continues that trace. A message caught up from history has none.
+   */
+  traceparent: Traceparent,
 });
 export type Incoming = z.infer<typeof Incoming>;
 
@@ -40,15 +59,8 @@ export const Queued = Entry.extend({
   mentioned: z.boolean(),
   /** The relevance screen's probabilities. */
   p: z.record(z.string(), z.number()),
-  /**
-   * The screen span that queued it (W3C `traceparent`): its reply joins that
-   * trace. Telemetry only: never part of a prompt. A malformed one is dropped.
-   */
-  traceparent: z
-    .string()
-    .regex(/^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/)
-    .optional()
-    .catch(undefined),
+  /** The screen span that queued it: its reply joins that trace. */
+  traceparent: Traceparent,
 });
 export type Queued = z.infer<typeof Queued>;
 

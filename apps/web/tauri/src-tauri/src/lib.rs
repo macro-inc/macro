@@ -305,6 +305,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
     #[cfg(target_os = "ios")]
     {
         builder = builder
+            .plugin(tauri_plugin_app_review::init())
             .plugin(tauri_plugin_auth::init())
             .plugin(tauri_plugin_virtual_keyboard::init())
             .plugin(tauri_plugin_edit_menu::init())
@@ -647,6 +648,13 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
                 state.stop_sync();
             }
         }
+        // A window coming to the front checks for a native update the
+        // six-hourly timer may have missed while the computer slept.
+        #[cfg(desktop)]
+        RunEvent::WindowEvent {
+            event: tauri::WindowEvent::Focused(true),
+            ..
+        } => desktop_update::on_focus(app_handle),
         #[cfg(desktop)]
         RunEvent::ExitRequested { api, .. } => {
             window_state::save(app_handle);

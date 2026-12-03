@@ -58,6 +58,10 @@ shows them with `MessageThread`, and posts through
 - A region is stored as fractions of the frame, and `RegionLayer` covers
   exactly the drawn frame (`frameRect`), not the letterboxed stage. Position
   anything on the frame through it.
+- A thread's region fades in `REGION_FADE_MS` before its moment and out as
+  long after (`regionOpacity`). Which regions are on the frame changes only at
+  the edges of a fade; each one's opacity is an accessor read as playback
+  moves, so a box keeps its element. Below half opacity it takes no press.
 - A drawn region remembers the frame it was drawn on (`DraftRegion.timeMs`);
   the comment is posted there even if playback has moved.
 - Playback state is `block-call`'s `createRecordingPlayback`; it accepts only

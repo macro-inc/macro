@@ -49,6 +49,12 @@ export const sandbox = async () => {
 
   const sent: string[] = [];
   const logged: string[] = [];
+  /** Every span the code under test made: its name and what it set. */
+  const spans: {
+    readonly name: string;
+    readonly attributes: Record<string, string | number | boolean>;
+    failed?: string;
+  }[] = [];
   const merges: string[] = [];
   const marker = { sha: '' };
   const lock = { held: false };
@@ -88,6 +94,19 @@ export const sandbox = async () => {
     clock,
     log: async (line) => {
       logged.push(line);
+    },
+    trace: async (name, run) => {
+      const span: (typeof spans)[number] = { name, attributes: {} };
+      spans.push(span);
+      return run({
+        set: (key, value) => {
+          span.attributes[key] = value;
+        },
+        traceparent: () => undefined,
+        fail: (category) => {
+          span.failed = category;
+        },
+      });
     },
     ...over,
   });
@@ -129,6 +148,7 @@ export const sandbox = async () => {
     exists: (path: string) => disk.exists(path),
     sent,
     logged,
+    spans,
     merges,
     marker,
     lock,

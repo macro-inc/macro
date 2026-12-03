@@ -168,11 +168,15 @@ export const authBacklog = [
   'listTeamAgents', // Agent teammates fit a team entity; wrap with the team namespace later.
   'getTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
   'setTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
+  'getTeamAgentMailbox', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'listTeamAgentMail', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'getTeamAgentMailMessage', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'getTeamAgentCosts', // An agent teammate's costs, shown to team admins in the app's teammate sidebar.
   'cancelTeamComputer', // Computer billing and lifecycle controls belong to the app.
   'completeTeamComputerSetup', // The guided computer setup is an app flow.
   'listTeamComputerUsage', // Computer usage graphs belong to the app.
-  'listTeamComputerOffers', // Computer checkout offers belong to the app.
-  'listTeamComputerPurchaseOffers', // The buy dialog's offers belong to the app.
+  'getTeamComputerOffer', // The computer on sale belongs to the app's checkout.
+  'getTeamComputerPurchaseOffer', // The buy dialog's offer belongs to the app.
   'getTeamComputerRollout', // Whether the app shows computers is an app gate.
   'listTeamComputers', // Computer billing and lifecycle controls belong to the app.
   'restoreTeamComputer', // Computer billing and lifecycle controls belong to the app.

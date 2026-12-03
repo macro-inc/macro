@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { textInstructions } from '../../capabilities/browser/fast/text.ts';
 import { weighPrompt } from '../../capabilities/calls/asks.ts';
 import {
   firstMessage,
@@ -20,12 +21,19 @@ import {
   unknown,
 } from '../../capabilities/identity/prompt.ts';
 import { request } from '../../capabilities/later/index.ts';
+import { arrivedWake } from '../../capabilities/mailbox/prompt.ts';
+import { availablePrompt } from '../../capabilities/migrations/prompt.ts';
 import {
   appraisePrompt,
   reflectPrompt,
 } from '../../capabilities/people/appraise.ts';
 import { section } from '../../capabilities/people/card.ts';
+import { returnedWake } from '../../capabilities/screen/wake.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
+import {
+  statusFacts,
+  statusSystem,
+} from '../../capabilities/status/compose.ts';
 import { diagnosisRequest } from '../../capabilities/telemetry/diagnosis.ts';
 import { ourMessage } from '../../capabilities/telemetry/failures.ts';
 import { charter } from '../charter.ts';
@@ -85,7 +93,8 @@ test('identity sections', () => {
   expect(known('# Ada\n\nI keep the launch on track.')).toMatchSnapshot(
     'known'
   );
-  expect(introduce).toMatchSnapshot('introduce');
+  expect(introduce(false)).toMatchSnapshot('introduce');
+  expect(introduce(true)).toMatchSnapshot('introduce, described');
 });
 
 test('wake requests', () => {
@@ -149,6 +158,41 @@ test('wake requests', () => {
   ];
   expect(decidedWake(resolved)).toMatchSnapshot('secrets decided, wake');
   expect(decidedNote(resolved)).toMatchSnapshot('secrets decided, note');
+  const migration = {
+    number: 2,
+    title: 'config/screen.json: rename "size" to "resolution"',
+    why: 'The runtime reads "resolution" from 0.3 on and ignores "size".',
+    ownerMessage:
+      'My runtime now calls my screen size "resolution".\nShall I rename the key? Nothing else changes.',
+    touches: ['config/screen.json'],
+    reversible: true,
+    path: '/runtime/.migrations/02',
+  };
+  expect(
+    availablePrompt({
+      pending: [
+        { ...migration, askOwner: true, askOwnerNow: true },
+        {
+          ...migration,
+          number: 3,
+          title: 'AGENT.md: reword "Calls"',
+          path: '/runtime/.migrations/03',
+          askOwner: true,
+          askedOwnerAt: '2026-11-30T10:00:00Z',
+          askOwnerNow: false,
+        },
+        {
+          ...migration,
+          number: 4,
+          title: 'state: move the call log',
+          reversible: false,
+          path: '/runtime/.migrations/04',
+          askOwner: false,
+          askOwnerNow: false,
+        },
+      ],
+    })
+  ).toMatchSnapshot('migrations available');
   expect(
     diagnosisRequest({
       kind: 'script',
@@ -172,6 +216,30 @@ test('wake requests', () => {
       at: '2026-12-01T14:03:22Z',
     })
   ).toMatchSnapshot('diagnosis of a failure with no trace');
+});
+
+test('a hand-back after a take-over cut work short', () => {
+  const base = {
+    kind: 'controlReturned' as const,
+    driveId: 'd1',
+    at: '2026-12-01T12:05:00Z',
+  };
+  expect(
+    returnedWake({
+      ...base,
+      driver: { name: 'Alex Rivera' },
+      note: 'Signed you in to the bank.',
+    })
+  ).toMatchSnapshot('screen returned, wake');
+  expect(returnedWake({ ...base, driver: { name: null } })).toMatchSnapshot(
+    'screen returned without a name or note, wake'
+  );
+});
+
+test('mail arrived', () => {
+  expect(
+    arrivedWake({ messageId: 'mail-1', injectionRisk: 'medium' })
+  ).toMatchSnapshot('mail arrived, wake');
 });
 
 test('people card', () => {
@@ -219,6 +287,27 @@ test('call brain', () => {
 });
 
 test('side models', () => {
+  expect(statusSystem).toMatchSnapshot('status line, system');
+  expect(
+    statusFacts(
+      {
+        job: 'Sign up for the conference',
+        wakes: [
+          {
+            id: 'wake-1',
+            event: 'conversations',
+            request: 'Reply to the launch thread.',
+            messages: ['Can you sign me up for the conference?'],
+            startedAt: Temporal.Instant.from('2026-11-30T12:00:00Z'),
+            capabilities: ['solveCaptcha'],
+            desktop: 'left_click',
+            captcha: { host: 'conference.example' },
+          },
+        ],
+      },
+      []
+    )
+  ).toMatchSnapshot('status line, facts');
   expect(
     judgePrompt(
       {
@@ -268,6 +357,7 @@ test('side models', () => {
       'Ada'
     )
   ).toMatchSnapshot('reflect');
+  expect(textInstructions).toMatchSnapshot('browser field text');
 });
 
 /** A new teammate's `AGENT.md`: no standing instructions yet. */

@@ -300,3 +300,86 @@ fn doc_and_docs_name_documents() {
         );
     }
 }
+
+/// Answers every search as a document search with the given fields.
+struct Documents(DocumentSearchSuggestions);
+impl FieldExtractor for Documents {
+    async fn extract(
+        &self,
+        _: &ExtractInputRequest,
+        _: UsageContext,
+    ) -> Result<InputSuggestions, InputError> {
+        panic!("search must use the staged port");
+    }
+}
+impl SearchExtractor for Documents {
+    async fn select_search_type(
+        &self,
+        _: &ExtractInputRequest,
+        _: UsageContext,
+    ) -> Result<SearchType, InputError> {
+        Ok(SearchType::DocumentOrFile)
+    }
+    async fn extract_search(
+        &self,
+        _: &ExtractInputRequest,
+        _: SearchType,
+        _: UsageContext,
+    ) -> Result<SearchSuggestions, InputError> {
+        Ok(SearchSuggestions::DocumentOrFile(self.0.clone()))
+    }
+}
+
+#[tokio::test]
+async fn a_document_query_that_only_repeats_its_author_is_dropped() {
+    let input = ExtractInputRequest {
+        text: "search documents".into(),
+        intent: InputIntent::Search,
+        revision: 1,
+        reference_time: "2026-10-27T12:00:00Z".parse().unwrap(),
+        time_zone: "UTC".into(),
+        search_type: None,
+        property_definitions: vec![],
+    };
+    for (query, author, expected) in [
+        ("julia", vec!["julia"], None),
+        ("from Person A", vec!["Person A"], None),
+        ("by Julia", vec!["julia"], None),
+        ("budget", vec!["julia"], Some("budget")),
+        (
+            "budget from julia",
+            vec!["julia"],
+            Some("budget from julia"),
+        ),
+        ("julia notes", vec![], Some("julia notes")),
+        ("juliana", vec!["julia"], Some("juliana")),
+        ("from Julia Smith", vec!["Julia", "Julia Smith"], None),
+        ("from Julia Smith", vec!["Julia Smith", "Julia"], None),
+        ("documents from Person B", vec!["Person B"], None),
+        ("documents", vec!["Person A"], None),
+        ("docs by sam", vec!["sam"], None),
+        ("files", vec![], Some("files")),
+        (
+            "budget documents",
+            vec!["Person B"],
+            Some("budget documents"),
+        ),
+    ] {
+        let extractor = WithSearchExtraction::new(Documents(DocumentSearchSuggestions {
+            query: Some(query.into()),
+            author: author.iter().map(|name| (*name).to_owned()).collect(),
+        }));
+        let InputSuggestions::Search(SearchSuggestions::DocumentOrFile(fields)) = extractor
+            .extract(
+                &input,
+                UsageContext::system(AiFeature::DynamicCompletionsApi),
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("expected a document search");
+        };
+        assert_eq!(fields.query.as_deref(), expected, "{query} by {author:?}");
+        assert_eq!(fields.author, author, "{query}");
+    }
+}

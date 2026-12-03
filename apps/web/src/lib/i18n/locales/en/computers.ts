@@ -67,9 +67,6 @@ export default {
     'Everyone using this computer can use this sign-in. Revoke it any time in claude.ai settings.',
   claudeCredits: 'Claude: Macro credits',
   buying: 'Buying',
-  standard: 'Standard',
-  large: 'Large',
-  xl: 'XL',
   stepCreating: 'Creating the computer',
   stepBooting: 'Starting up',
   stepConnecting: 'Connecting to Macro',
@@ -91,7 +88,9 @@ export default {
   retrying: 'Retrying…',
   retryFailed: "Couldn't retry. Try again.",
   releasedStatus: 'Released',
-  offerSpecs: '{{cpus}} vCPU · {{memory}} GB · {{disk}} GB',
+  specs: '{{cpus}} vCPU · {{memory}} GB · {{disk}} GB',
+  offerLine: '{{specs}} · {{price}}',
+  soldOut: 'Sold out',
   usageCpu: 'CPU',
   usageMemoryName: 'Memory',
   usagePercent: '{{percent}}%',
@@ -103,7 +102,6 @@ export default {
     'Memory this computer uses on its own over the last day, not counting memory shared with its system image',
   usageMemoryHint:
     "Memory this computer uses on its own. Memory it shares with its system image isn't counted.",
-  computerSpecs: '{{size}} · {{cpus}} vCPU · {{memory}} GB · {{disk}} GB',
   priceMonthly: '{{amount}}/month',
   priceYearly: '{{amount}}/year',
   priceInterval: '{{amount}}/{{interval}}',
@@ -142,7 +140,7 @@ export default {
   defaultAgentName: "{{name}}'s Agent",
   defaultAgentNameFallback: 'Agent',
   name: 'Name',
-  sizeTitle: 'Get a Macro computer',
+  buyTitle: 'Get a Macro computer',
   buy: 'Buy',
   buyReadyHeadsUp:
     "It's ready in a couple of seconds, on the list with the team's other computers.",
@@ -152,9 +150,9 @@ export default {
   declined:
     'Your card was declined. Nothing was charged and nothing was set up. Update the card, or try again if your bank has cleared it.',
   declinedCaption:
-    'Try again charges the card on file once more. The size and name are kept.',
+    'Try again charges the card on file once more. The name is kept.',
   noRoom:
-    'No room for a {{size}} computer right now. Nothing was charged. Pick another size.',
+    'No room for a computer right now. Nothing was charged. Try again later.',
   buyHeadsUp:
     "Next you'll name your agent and sign in to Claude (Pro or Max) — have claude.ai handy.",
   stepBuy: 'Buy computer',
@@ -165,9 +163,9 @@ export default {
   stepConfigureAgentShort: 'Agent',
   stepBringAiShort: 'Your AI',
   stepCreateAgentShort: 'Create',
-  loadingSizes: 'Loading computer sizes',
-  noSizes: 'No computer sizes are available right now.',
-  noSizesReason:
+  loadingOffer: 'Loading the computer',
+  soldOutTitle: 'No computers are available right now.',
+  soldOutReason:
     "Macro's hosts have no room for a new computer. Try again later.",
   setupProgressLabel: 'Setup progress',
   stageBilling: 'Updating billing…',
@@ -203,7 +201,7 @@ export default {
   retrySetup: 'Retry setup',
   setupFailedTitle: 'Setup failed',
   signInSkipped: 'Not needed: the agent runs on Macro credits.',
-  buyAfterSizesLoad: 'Buy unlocks once the sizes have loaded.',
+  buyAfterOfferLoads: 'Buy unlocks once the computer has loaded.',
   setupContinuesInBackground:
     'You can close this; setup carries on and the computer’s row shows its progress.',
   signInWaitingBody:
@@ -237,8 +235,6 @@ export default {
   setupFailedNotice: '{{computer}} could not be set up',
   useForThisAgent: 'Use for this agent',
   done: 'Done',
-  fromPrice: 'From {{price}}',
-  fromPriceLower: 'from {{price}}',
   getComputerValue: "A hosted computer where your team's agents run.",
   getComputerValueShort: 'Hosted, always on',
   factAlwaysOn: 'Always on, never sleeps',
@@ -253,14 +249,14 @@ export default {
   errorForbidden: "You can't change this computer. Ask a team owner or admin.",
   trialBillingAction: 'Go to Billing',
   errorPurchaseConflict:
-    'That size just sold out, or an earlier attempt is still being confirmed.',
+    'The computer just sold out, or an earlier attempt is still being confirmed.',
   errorPaymentFailed: "Your team's payment method was declined.",
   errorNotPurchasable:
     "Your team's subscription can't add a computer. Check Billing, or contact support.",
   errorComputersUnavailable:
     "Computers aren't available right now. Try again later.",
-  offersFailed: "Couldn't load computer sizes. Try again.",
-  offersTimedOut: 'Loading computer sizes took too long. Try again.',
+  offerFailed: "Couldn't load the computer. Try again.",
+  offerTimedOut: 'Loading the computer took too long. Try again.',
   errorBillingProvider:
     "Macro's billing provider didn't answer. Try again in a moment.",
   errorTimedOut: 'Macro took too long to answer. Try again.',
@@ -269,7 +265,6 @@ export default {
     "Computers can't be bought right now. Try again later.",
   errorNotRestorable: "This computer can't be restored anymore.",
   errorNameMismatch: "The name you typed doesn't match this computer.",
-  sizeLegend: 'Computer size',
   readyInMinutes: 'ready in minutes',
   runAgentsTitle: 'Run coding agents on a Macro computer',
   newComputer: 'New Macro computer',

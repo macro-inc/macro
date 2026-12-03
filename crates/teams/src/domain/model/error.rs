@@ -23,6 +23,10 @@ pub enum TeamError {
     /// The team is not paying
     #[error("The team is not paying")]
     TeamNotPaying,
+    /// The team is held by another write (a CRM import) past the lock
+    /// timeout; retrying later succeeds.
+    #[error("The team is busy; try again shortly")]
+    Busy,
     /// Preference writes are not enabled for this deployment yet.
     #[error("CRM access changes are not available yet")]
     CrmAccessChangesUnavailable,

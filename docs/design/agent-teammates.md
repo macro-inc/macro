@@ -14,14 +14,14 @@ memory).
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Account, seat, invite | `crates/team_agents`, auth service `/team_agents` | The agent's Macro user, its team seat (included, not billed), its API key, and the invite UI under Settings → Team. |
-| Email mailbox | `crates/agent_mailbox` in email_service | Its own address, made the first time the agent uses it; deleted with its mail when the agent is removed. See `agent-mailboxes.md`. |
+| Email mailbox | `crates/agent_mailbox` in email_service | Its own address, made the first time the agent uses it; new mail wakes the agent (`mail.received`, waking a hibernated computer); deleted with its mail when the agent is removed. See `agent-mailboxes.md`. |
 | Connected apps | `crates/connectors` in document cognition | Held under the agent's own account; each is removed when the agent is removed, before it leaves the team: Pipedream and Connect grants are revoked (a refusal fails the removal for a retry), a GitHub link is unlinked, a native server's stored tokens are deleted. |
 | Computer | `crates/hosted_runtimes` (#10186) | Buys and runs the computer. A computer linked to an agent (`agent_user_id`) is created from the agent image (`macro-box-agent`, `macro.box.agentMode`). |
-| Enrollment | `crates/hosted_runtimes` + `crates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and, in Macro-credits mode, its Anthropic gateway access. The key and repo token rotate with each generation. |
+| Enrollment | `crates/hosted_runtimes` + `crates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and its Anthropic gateway access. The key and repo token rotate with each generation. |
 | Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). Deleted when the agent is removed; the account stays deactivated. |
-| Runtime | `packages/muppet` | Behaviors, event sources, typed capability modules, the code mode, the Claude Code agent. Pure: IO comes from an injected context. |
-| The agent's code | `packages/teammate`, in the agent's `node_modules` | Chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, mailbox (its own email), telemetry (its own recent spans). |
-| Image | `nix/macro-box` | The agent service (a hardened system unit), its launcher, Claude Code, Chromium, Xvnc, ffmpeg, PulseAudio, bubblewrap, xclip, computer-use-linux, OpenCode (the CAPTCHA solver). |
+| Runtime | `packages/muppet` | Behaviors, event sources, typed capability modules, the code mode. Pure: IO comes from an injected context. |
+| The agent's code | `packages/teammate`, in the agent's `node_modules` | The brain (Pi sessions in the agent's process, on model roles), chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, vaultCredentials (vault items as API tokens), mailbox (its own email), telemetry (its own recent spans). |
+| Image | `nix/macro-box` | The agent service (a hardened system unit), its launcher, Chromium, Xvnc, ffmpeg, PulseAudio, bubblewrap, xclip, computer-use-linux, OpenCode (the CAPTCHA solver). |
 
 ## The repo
 
@@ -36,8 +36,15 @@ create/ensure/delete, holds a per-repo Postgres advisory lock (a session of
 its own, released when it closes), so two replicas never write one repo at
 once. git lockfiles on EFS stay as a second guard.
 
-The agent commits after every wake, pulls with `--rebase`, and pushes `main`.
-A rebase conflict aborts, keeps the local commits and tells the owner once.
+The agent commits its own changes itself, often, with Conventional Commit
+messages (the `git` capability's `commit` and `push`, under the repository's
+git lock). The library commits only what it writes (jobs, digests, each
+area's records under `state/`, and `.migrations/`, the brain migrations it staged or answered, an adapted `main.ts` with them; never the agent's other notes or code), in paced
+batches. Syncing `main` fetches, replays local commits onto the remote's in a
+worktree of its own and moves the live checkout with `reset --keep`, so the
+agent's uncommitted work stays put. A replay that conflicts, or an owner's
+change to a file the agent hasn't committed, keeps the local commits and
+tells the owner once. Nothing is ever force-pushed or stashed.
 `state/memory/` and `state/private/` are committed; `state/run/` is volatile
 and ignored, and `state/log/` stays on the computer (traces keep the record).
 Team admins and owners can read the repo with their Macro credential.
@@ -59,12 +66,17 @@ Team admins and owners can read the repo with their Macro credential.
    SDK and the template's locked dependencies), checks that the code needs no
    higher muppet API than the runtime has (`muppetApi` against `apiLevel`; a new
    agent on too old an image stops with exit 79), and starts `bun cli.ts run`.
-5. **Claude Code** reaches Anthropic through the customer's Claude login
-   (harnessd), or through the Macro-credits gateway when `agent.env` says so.
+5. **The brain** reaches its models through the agent's relay: Anthropic
+   through the gateway `agent.env` names, OpenAI and Google through the
+   harness's brain routes.
 6. **The agent boots**: it reads its credentials, shows online, starts its
-   event sources and records the healthy HEAD. With no saved identity, its
-   first wake uses the configured name if present and DMs its owner to ask
-   what to take on.
+   event sources and records the healthy HEAD. On its first start its
+   first wake DMs its owner hello and asks what to take on: by the invite's
+   description when there is one, and otherwise saying it doesn't know yet
+   what it is for. That wake is done only once its own receipts show the
+   DM: one that ends without it wakes again a minute later (three tries),
+   and after the last the owner gets a fixed hello with no model. The next
+   try is set before each wake runs, so a restart mid-wake still leaves one.
 
 `create_default_agent` at the computer's first connection keeps creating the
 default coding agent only on computers without an agent teammate.
@@ -86,7 +98,7 @@ The agent's process is the only one that holds its credentials.
   Macro's `ExecuteCode`) run in a `cli.ts exec` subprocess with a cleared
   environment. They reach Macro through a loopback relay in the agent process
   that adds the key, for HTTP calls and for the call speech WebSockets only.
-- **Claude Code and scripts** run under bubblewrap with the credentials
+- **The model's tools and scripts** run under bubblewrap with the credentials
   directory hidden, so a script that guesses the path finds nothing.
 - **Stdio MCP servers** (computer-use-linux) come from `MUPPET_MCP_SERVERS_JSON`.
 - **Budget**: every wake is capped per run and per owner's day
@@ -134,6 +146,23 @@ by polling. Items the agent created are usable at once; shared ones need the
 owner's approval once. No value reaches the model, logs, traces or disk. Each
 call carries the wake id as `X-Macro-Agent-Session-Id`.
 
+The `vaultCredentials` capability lets the agent's own code use an item as
+an API token without holding it. It needs `enable-agent-teammates` and
+`enable-passwords-v1` on the agent's creator (enforced by the vault).
+`httpRequest`, `socketConnect` and `socketListen` run in the agent's own process,
+which fetches the value with its key (`POST …/items/{item}/credential` with
+`X-Macro-Credential-Delivery: 1`, which the relay strips from scripts),
+keeps it in memory for at most 60 s, and sends it only over https or wss to
+the item's pinned hosts, following no redirect. An item is pinned when the
+agent stores it (`use`) or on its first use; only a person can clear a pin.
+A fetch between wakes (a listener's) carries the run id the process mints at
+start as `X-Macro-Agent-Run-Id`. Listeners are declared in the agent's
+memory, ack each message and wake the agent per message (at most 3 per
+agent, 200 wakes each per day); `passwords.credential.changed` drops a cached
+value at once, and a revoked item stops its listener. The browser's
+`saveToVault` reads a field by its snapshot ref in the agent's process and
+stores it, so a token a page shows never reaches the model.
+
 ## Telemetry
 
 The teammate's own tracer provider (`behavior/context/telemetry.ts`, under
@@ -146,12 +175,20 @@ child per step, in the computer's setup trace when the image passes
 `MACRO_SETUP_TRACEPARENT`; wakes stay traces of their own. A wake is an
 `agent.wake` span (event, wake id, outcome, cost, turns); each script is an
 `agent.capability_script` span whose context reaches the script's process.
-There, `agent.capability_script.exec` (outcome, and on failure why:
-`type_errors`, `no_main`, `load_failed` or `threw`) has a child for
-building the context (`agent.capability_script.context`) and one for the
-script's type check (`agent.capability_script.check`: passed or type
-errors, and how many), whose `agent.script_checker.build` child is the
-cold start every script pays before its first call.
+Its first child is the script's type check (`agent.capability_script.check`:
+passed or type errors, and how many), done in the agent's process by a
+checker on a thread of its own, built and warmed after the start
+(`agent.script_checker.build` and `.warm`), so a check costs only the
+script. A script with type errors never starts a process. One that passes
+runs in the script's process unchecked, if its text hashes to what was
+checked (`MUPPET_SCRIPT_CHECKED`); otherwise that process checks it, cold,
+as it does when the agent's check fails or takes over a minute (that
+checker is then stopped, and the next check makes another). The check and
+the run share the script's timeout.
+There, `agent.capability_script.exec` (outcome, whether it was checked
+before, and on failure why: `type_errors`, `no_main`, `load_failed` or
+`threw`) has a child for building the context
+(`agent.capability_script.context`).
 A message the screen queues keeps the screen span's `traceparent`, and its
 reply run is a `chat.turn` span in that trace (last message and channel
 ids, DM or thread, messages, how long they waited, `posted` or
@@ -163,7 +200,7 @@ trace (task id, lateness, outcome); any other schedule that wakes the agent
 is an `agent.scheduled_wake`. The agent's Macro SDK clients send the active
 trace context (`traceContext`), through the relay too, so each service's
 `http.request` span joins the trace, and so do its model calls: the wake
-sends its `traceparent` with each (`ANTHROPIC_CUSTOM_HEADERS`), and the
+sends its `traceparent` header with each, and the
 harness's model gateways adopt it. That context is the agent's claim;
 who the request really was is the service's own finding, on the same span:
 `auth.credential` (`user_api_key` for an agent), `auth.principal_id` (the
@@ -176,8 +213,13 @@ authentication service beside the intake (`dev`, `prod`, `local`).
 Each message the listener screens is a `chat.screen` span (message and
 channel ids, verdict and its reason category (`own`, `bot`, `no_sender`,
 `dm`, `mention`, `screen`, `screen_failed`), and each probability by
-question, never the text), and each drop of the events
-stream a `chat.events.reconnect` span from the drop until the stream reopens
+question, never the text). A message from the live events stream carries
+a `traceparent` in the trace of the request that posted it (the stream sends
+one only to agent teammates, from a `webhook.stream.deliver` span), so its
+`chat.screen` joins the sender's trace and one trace runs from the send to the
+reply; one caught up from history, or whose trace isn't sampled, starts its
+own. Each drop of the events
+stream is a `chat.events.reconnect` span from the drop until the stream reopens
 (at most a minute, `chat.events.reopened` false if it is still down), with the
 process's running count.
 The agent's account appears only as a hash.

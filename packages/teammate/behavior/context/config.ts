@@ -1,4 +1,6 @@
 import { type Caps, capsOf } from '../agent/budget.ts';
+import type { Roles } from '../agent/roles.ts';
+import { defaultPoolSize } from '../capabilities/jobs/digest.ts';
 import type { Settings } from './settings.ts';
 
 /**
@@ -24,10 +26,12 @@ export type Config = {
   readonly settings: string;
   /** The home directory of the user the agent runs as. */
   readonly home: string;
-  /** The model every run of the agent is pinned to. */
-  readonly model: string;
+  /** The model and reasoning of each role (`agent/roles.ts`): the package's, under the teammate's `config/models.json`. */
+  readonly roles: Roles;
   /** What one run, and one day of the owner's, may spend. */
   readonly budget: Caps;
+  /** How many jobs run at once. */
+  readonly jobPool: number;
   /** Who the agent is in Macro, and who its owner is: the one `agent.json` names while they are on the team, else the team's owner (`agent/authority.ts`). Only the owner's id gives orders. */
   readonly me: string;
   readonly owner: string;
@@ -63,6 +67,7 @@ export const config = ({
   home,
   join,
   settings,
+  roles,
   owner = () => settings.owner,
 }: {
   readonly root: string;
@@ -71,6 +76,7 @@ export const config = ({
   readonly home: string;
   readonly join: (...parts: readonly string[]) => string;
   readonly settings: Settings;
+  readonly roles: Roles;
   /** Who gives orders now; the owner `agent.json` names when not given. */
   readonly owner?: () => string;
 }): Config => ({
@@ -83,8 +89,9 @@ export const config = ({
   scriptType: join(behavior, behaviorFile),
   settings: join(root, settingsFile),
   home,
-  model: settings.model,
+  roles,
   budget: capsOf(settings),
+  jobPool: settings.jobPool ?? defaultPoolSize,
   me: settings.me,
   get owner() {
     return owner();

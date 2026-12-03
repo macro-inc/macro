@@ -189,19 +189,18 @@ fn validate(request: CreateTeamAgent) -> Result<TeamAgentInvite, TeamAgentError>
         name,
         job_description,
         personality,
-        size: request.size,
         avatar_url: request.avatar_url,
         voice: request.voice,
     })
 }
 
-fn team_id<Permission: RequiredPermission>(
+pub(crate) fn team_id<Permission: RequiredPermission>(
     receipt: &EntityAccessReceipt<Permission>,
 ) -> Result<Uuid, TeamAgentError> {
     Uuid::parse_str(&receipt.entity().entity_id).map_err(TeamAgentError::internal)
 }
 
-fn acting_user<Permission: RequiredPermission>(
+pub(crate) fn acting_user<Permission: RequiredPermission>(
     receipt: &EntityAccessReceipt<Permission>,
 ) -> Result<MacroUserIdStr<'static>, TeamAgentError> {
     receipt
@@ -245,7 +244,7 @@ fn env_entry(
 
 /// What [`TeamAgentServiceImpl::prepare`] led to.
 enum Prepared {
-    /// A new account, joined to the team, with its repo.
+    /// A new account, not on the team yet.
     New(MacroUserIdStr<'static>, PersonaSeed),
     /// The invite's purchase key already made this agent.
     Repeat(TeamAgentRecord),
@@ -363,7 +362,8 @@ where
             });
     }
 
-    /// Everything before the purchase, recording each step in `undo`.
+    /// The agent's account, recorded in `undo`; the rest of the invite runs
+    /// in [`Self::join_and_buy`] beside [`Self::seed_repo`].
     async fn prepare(
         &self,
         receipt: &EntityAccessReceipt<AdminTeamRole>,
@@ -421,29 +421,6 @@ where
             return Ok(Prepared::Repeat(*record));
         }
         undo.account = Some(user_id.clone());
-
-        self.membership.add_agent(receipt.clone(), &user_id).await?;
-        undo.joined_team = true;
-
-        // Marked first: a create whose answer is lost may still have made
-        // the repo, and deleting a missing one is a no-op.
-        undo.repo = true;
-        let seed_span = tracing::info_span!(
-            "team_agents.invite.repo_seed",
-            outcome = tracing::field::Empty,
-            otel.status_code = tracing::field::Empty,
-        );
-        let seeded = self
-            .repos
-            .create(&user_id, team_id, &seed)
-            .instrument(seed_span.clone())
-            .await;
-        seed_span.record("outcome", if seeded.is_ok() { "ok" } else { "error" });
-        if seeded.is_err() {
-            seed_span.record("otel.status_code", "ERROR");
-        }
-        seeded?;
-
         Ok(Prepared::New(user_id, seed))
     }
 
@@ -484,14 +461,20 @@ where
             team_id,
             created_by: created_by.clone(),
             agent: user_id.clone(),
-            size: request.size,
             name: request.name.clone(),
         };
         // The computer is handed the agent's credentials as soon as it
         // connects, without waiting for the charge, so a declined charge
         // must revoke them too.
         undo.credentials = true;
-        let computer_id = match self.computers.purchase(purchase).await {
+        // Marked first: a create whose answer is lost may still have made
+        // the repo, and deleting a missing one is a no-op.
+        undo.repo = true;
+        let ((), bought) = futures::join!(
+            self.seed_repo(&user_id, team_id, &seed),
+            self.join_and_buy(&receipt, &user_id, purchase, &mut undo),
+        );
+        let computer_id = match bought {
             Ok(computer_id) => computer_id,
             Err(error) => {
                 // A refused or failed purchase charged nothing (hosted_runtimes
@@ -514,6 +497,49 @@ where
             activity: None,
             created_at: chrono::Utc::now(),
         }))
+    }
+
+    /// Put the agent on the team and buy its computer, recording the join
+    /// in `undo`.
+    async fn join_and_buy(
+        &self,
+        receipt: &EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'static>,
+        purchase: ComputerPurchase,
+        undo: &mut Undo,
+    ) -> Result<ComputerId, TeamAgentError> {
+        self.membership.add_agent(receipt.clone(), agent).await?;
+        undo.joined_team = true;
+        self.computers.purchase(purchase).await
+    }
+
+    /// Create the agent's repository ahead of its enrollment, beside the
+    /// rest of the invite, without a token ([`AgentRepos::seed`]): the
+    /// computer may enroll before this answers, and enrollment's token must
+    /// stay the live one. Best effort: enrollment creates a missing repo,
+    /// so a failure here only moves that work onto the agent's start.
+    async fn seed_repo(&self, agent: &MacroUserIdStr<'_>, team_id: Uuid, seed: &PersonaSeed) {
+        let seed_span = tracing::info_span!(
+            "team_agents.invite.repo_seed",
+            outcome = tracing::field::Empty,
+            otel.status_code = tracing::field::Empty,
+        );
+        let seeded = self
+            .repos
+            .seed(agent, team_id, seed)
+            .instrument(seed_span.clone())
+            .await;
+        match seeded {
+            Ok(()) => {
+                seed_span.record("outcome", "ok");
+            }
+            Err(error) => {
+                seed_span.record("outcome", "error");
+                seed_span.record("otel.status_code", "ERROR");
+                tracing::warn!(parent: &seed_span, error = ?error,
+                    "could not create the agent's repository; its enrollment creates it");
+            }
+        }
     }
 
     /// A repeat of an invite (a double click, or a retry after a lost
@@ -624,7 +650,7 @@ where
         request: CreateTeamAgent,
     ) -> Result<TeamAgent, TeamAgentError> {
         // `created`, `repeated`, or the refusal's kind (`no_room`,
-        // `payment_declined`, `repo_unavailable`, ...), so a slow or failed
+        // `payment_declined`, `computer_unavailable`, ...), so a slow or failed
         // invite can be filtered without logs.
         let created = self.invite(receipt, request).await;
         let outcome = match &created {

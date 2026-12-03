@@ -10,6 +10,7 @@ import { Button, cn, Spinner } from '@ui';
 import type { Component, JSX } from 'solid-js';
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { keepKeyboardOnNoticePress } from './notice-press-focus';
 
 export enum ToastType {
   SUCCESS = 'success',
@@ -48,6 +49,10 @@ interface ToastAction {
   trailingIcon?: boolean;
   variant?: 'primary' | 'secondary' | 'danger' | 'accent';
   onClick: () => void;
+  /** A mouse press leaves the keyboard where it was, for an action that hands
+   *  it on itself: the button would otherwise close with its notice and drop
+   *  the keyboard on the page. */
+  keepFocus?: boolean;
 }
 
 type ToastActionLayout = 'stacked' | 'inline';
@@ -240,6 +245,12 @@ function alert(
   return createToast(message, ToastType.ALERT, options);
 }
 
+/**
+ * Keeps a mouse press on a notice's button from taking the keyboard: the
+ * notice closes under it, and focus would fall to the page.
+ */
+const keepKeyboard = (event: MouseEvent) => event.preventDefault();
+
 function ActionButtons(props: {
   actions: ToastAction[];
   showDismiss: boolean;
@@ -255,6 +266,7 @@ function ActionButtons(props: {
           variant="secondary"
           aria-label={props.dismissLabel}
           onClick={() => props.onDismiss?.()}
+          onMouseDown={keepKeyboard}
         >
           {props.dismissLabel}
         </Toast.CloseButton>
@@ -264,6 +276,7 @@ function ActionButtons(props: {
           <Button
             size="sm"
             onClick={action.onClick}
+            onMouseDown={action.keepFocus ? keepKeyboard : undefined}
             variant={action.variant ?? 'primary'}
             class="max-w-full"
           >
@@ -378,6 +391,7 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
   return (
     <Toast
       toastId={props.toastId}
+      onMouseDown={keepKeyboardOnNoticePress}
       data-macro-toast
       data-toast-id={props.toastId}
       data-replaced={props.replaced ? '' : undefined}
@@ -500,6 +514,7 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
                 singleRow() ? 'top-1/2 -translate-y-1/2' : 'top-2'
               )}
               onClick={() => props.onUserDismiss?.()}
+              onMouseDown={keepKeyboard}
             >
               <XIcon class="size-4" />
             </Toast.CloseButton>

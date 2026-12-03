@@ -7,7 +7,6 @@ import CursorIcon from '@icon/system/regular/cursor.svg';
 import InfoIcon from '@icon/system/regular/info.svg';
 import KeyboardIcon from '@icon/system/regular/keyboard.svg';
 import LockIcon from '@icon/system/regular/lock.svg';
-import PauseIcon from '@icon/system/regular/pause.svg';
 import StopIcon from '@icon/system/regular/stop.svg';
 import { Button } from '@ui/components/Button';
 import { Tabs } from '@ui/components/Tabs';
@@ -131,16 +130,13 @@ export function MobileAgentScreen(props: { model: AgentScreenModel }) {
           {/* The header names the desktop; this line only says what the agent does. */}
           <span class="flex min-w-0 grow items-center gap-1.5 text-sm">
             <Show when={driver() && live()}>
-              <Show
-                when={session.store.server?.agentHeld}
-                fallback={<CursorIcon class="size-4 shrink-0" />}
-              >
-                <PauseIcon class="size-4 shrink-0" />
-              </Show>
+              <CursorIcon class="size-4 shrink-0" />
               <span class="truncate">
                 {agentWhileDriven(
                   session.store.server?.agentHeld ?? false,
-                  props.model.agentName()
+                  session.drivingMe(),
+                  props.model.agentName(),
+                  true
                 )}
               </span>
             </Show>

@@ -1,6 +1,6 @@
 # How the agent is built
 
-The agent is Claude, woken by events, built on the muppet library
+The agent is a model on Pi, woken by events, built on the muppet library
 (`@macro-inc/muppet`). What it does is this package, `@macro-inc/teammate`;
 both are in its repository's `node_modules`. Its charter is
 `behavior/prompt/charter.ts` around the owner's `AGENT.md`; this file is how
@@ -19,11 +19,12 @@ This package:
 
 ```
 index.ts                       builds the real context, the agent and the behavior
+.migrations/<NN>/              brain migrations this release carries, read from here (docs/design/brain-migrations.md); checked by capabilities/migrations/test
 cli.ts                         run the agent, or call any function from a shell (the repository's bin/agent)
 behavior/
   index.ts                     the whole behavior, composed from the areas
   context/                     the one place IO happens: disk, clock, shell, credentials, Macro, the relay
-  agent/                       the agent as Claude Code (Agent SDK), its limits per event, its guards
+  agent/                       Pi, model roles, limits per event, and guards
   events/sources/<area>.ts     where events come from
   events/handlers/<area>.ts    what happens when one fires
   prompt/                      the charter (`charter.ts`, `charter/*.md`) and `fill`
@@ -37,8 +38,9 @@ An agent's repository (rendered from `packages/starter-agent`):
 cli.ts, bin/agent              this package's cli.ts
 agent.json                     who it is in Macro, who owns it, the name it commits under
 AGENT.md                       the owner's standing instructions, part of the charter
-config/                        data it reads: screen.json (tuned by the agent), persona.json (from the invite), skills.json (skills the owner turned off)
+config/                        screen, persona, skill settings, and model role overrides
 capabilities/<name>/index.ts   its own capabilities, exporting `capability`, in its catalog beside these
+MIGRATIONS.md, .migrations/    brain migrations it answered: .migrations/<NN>/{MIGRATION.md,main.ts}, the record, written by applyMigration or declineMigration
 state/
   memory/<owner>/              committed: what the agent knows, and its durable records
   private/<owner>/             committed: people, their messages, screenshots
@@ -46,9 +48,42 @@ state/
   log/<owner>/                 never committed: logs and recordings (telemetry keeps the record)
 ```
 
+## Model roles
+
+`behavior/agent/roles.json` ships with the runtime. Pi uses `brain` for
+wakes, `quick` for short side questions, and `vision` for image reasoning.
+The adapter selects `deep` for a job session after two failed runs. The job
+lane integration supplies that session in production. The wake span records
+the role, model, and thinking level. `decide` is fixed to the platform's Jev
+decision endpoint. Voice calls use their own Pi session on the `call` role.
+
+Side calls made for a wake send its ID to the model gateway so the spending
+cap can recognize work that already started. This includes capability scripts
+and appraisals after a reply. Standalone call-watcher judgments start new work
+and send no wake ID.
+
+A teammate can replace whole role entries in `config/models.json`.
+Each entry has a provider-qualified `model` and a `thinking` level. The
+runtime reads and validates the file at startup, rejecting unknown roles
+or keys. The legacy `agent.json` keys `model` and `thinking` are ignored
+with one startup warning until existing repositories apply migration 01.
+The eval can use the same overrides without changing a teammate's
+repository. `bin/agent eval --role-maps arms.json --arms pi,candidate`
+compares the shipped roles with the `candidate` overrides in the JSON
+file. The file maps arm names to objects in the same format as
+`config/models.json`. Fixtures run independent wakes on `brain` by default.
+Use `--wake-role quick`, `vision`, or `deep` to run the same fixtures with
+that role's model and thinking level. The judge uses a separate model.
+
 `chat` is the worked example of an area. Read these before writing another:
 `behavior/capabilities/chat/*`, `behavior/events/sources/chat.ts`,
 `behavior/events/handlers/chat.ts`, `behavior/index.ts`, `behavior/context/*`.
+
+## Testing
+
+`testing/` is the kit capability tests are written with (fake context, ports,
+scenarios); `TESTING.md` is the guide. Land refuses a new capability with no
+test beside it and records every check in `state/jobs/tests/<day>.jsonl`.
 
 ## An area
 

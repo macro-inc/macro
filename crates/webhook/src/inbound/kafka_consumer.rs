@@ -135,6 +135,9 @@ async fn ingest_with_retry<S: WebhookEventIngestionService>(
                     DeclaredMacroEvent::PasswordMacroEvent(event) => {
                         service.ingest_password_event(event.event().clone()).await
                     }
+                    DeclaredMacroEvent::AgentMailMacroEvent(event) => {
+                        service.ingest_agent_mail_event(event.event().clone()).await
+                    }
                 };
 
                 match &result {

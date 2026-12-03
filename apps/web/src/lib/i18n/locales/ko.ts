@@ -674,10 +674,6 @@ export default {
     updateWebFailedLoadDescription:
       '새 버전이 출시되어 Macro의 일부를 불러오지 못했습니다. 페이지를 새로고침하면 사용할 수 있습니다.',
     updateReload: '새로고침',
-    updateReadyTitle: '업데이트 준비 완료',
-    updateBundleDescription:
-      'Macro 데스크톱 앱의 새 버전을 다운로드했습니다. 업데이트하면 사용할 수 있습니다.',
-    updateAction: '업데이트',
     updateDesktopReadyTitle: '데스크톱 앱 업데이트 준비 완료',
     updateNativeDescription:
       'Macro를 다시 시작해 설치하거나, 계속 작업하면 종료할 때 설치됩니다.',
