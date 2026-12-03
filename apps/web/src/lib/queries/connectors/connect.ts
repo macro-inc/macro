@@ -207,10 +207,13 @@ async function followStep(
  * when another key reports connected, and a moment after the window returns
  * to the foreground (the native apps come back from the system browser that
  * way, as does a tab when its consent tab closes) unless a result came first.
+ * A connect for a managed account settles on such a check: its result is
+ * published to that account, not to the viewer whose stream this is.
  *
- * The consent tab is never read for the outcome: only the server's result or
- * its answer to a check settles the connect. Once settled, `finishTab` retires
- * the tab if it is still open (an app's tab keeps its opener for that alone).
+ * Success is never read from the consent tab: only the server's result or its
+ * answer to a check says the connection exists (a closed tab only ends a wait
+ * the server has nothing for). Once settled, `finishTab` retires the tab if it
+ * is still open; an app's tab keeps its opener for that alone.
  */
 async function awaitConnectResult(
   args: ConnectArgs,
@@ -286,17 +289,15 @@ async function awaitConnectResult(
 
       const onResult = (result: ConnectResult) => {
         if (closeIfSignedOut()) return;
-        if (result.connectorKey !== key) {
+        // The stream carries the viewer's own results, so one for a managed
+        // account's connect, like one under another key, is only a hint.
+        if (result.connectorKey !== key || account !== undefined) {
           if (result.outcome === 'CONNECTED') check();
           return;
         }
         match(result.outcome)
           .with('CONNECTED', () =>
-            settle(
-              'result',
-              'connected',
-              async () => await readConnected(key, account)
-            )
+            settle('result', 'connected', async () => await readConnected(key))
           )
           .with('REJECTED', () =>
             settle('result', 'error', async () => 'closed')
@@ -386,20 +387,14 @@ async function awaitConnectResult(
 }
 
 /**
- * The connector the server reported connected, read from the list (the
- * viewer's, or the managed `account`'s) without recording it again: the
- * server already did.
+ * The connector the server reported connected, read from the list without
+ * recording it again: the server already did.
  */
-async function readConnected(
-  key: string,
-  account: string | undefined
-): Promise<ConnectOutcome> {
-  const connector = (await readConnectors(account)).find(
-    (row) => row.key === key
-  );
+async function readConnected(key: string): Promise<ConnectOutcome> {
+  const connector = (await readConnectors()).find((row) => row.key === key);
   if (!connector)
     throw new Error('The connection was reported but is not listed');
-  upsertConnector(connector, account);
+  upsertConnector(connector);
   if (connector.status !== 'connected')
     throw new Error('The connection was recorded but is not usable');
   return 'connected';
@@ -411,11 +406,7 @@ async function readConnected(
  * only while this tab is the consent tab's opener, so a server's tab, whose
  * opener was cut, stays where it is once it has left Macro's origins.
  */
-function finishTab(
-  tab: Window | null,
-  status: TabStatus,
-  span: Span
-) {
+function finishTab(tab: Window | null, status: TabStatus, span: Span) {
   if (!tab || tab.closed) return;
   // A refusal throws a SecurityError, which must not fail the connect.
   const retired = navigateTab(

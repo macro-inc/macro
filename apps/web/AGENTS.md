@@ -1259,7 +1259,9 @@ A page-based connect of a catalog app keeps its consent tab's opener
 (`reserveOauthPopup({ keepOpener })`): without it the browser refuses to
 navigate or close the tab once it is on the vendor's origin, so it could never
 be retired. A server added by URL picks its own authorization page, so its tab
-stays cut off.
+stays cut off. The opener is only for retiring the tab once the connect has
+settled: the outcome is the server's pushed result (`integrationConnectResults`)
+or its answer to a check, never anything read from the tab.
 
 ### General
 

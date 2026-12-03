@@ -512,26 +512,35 @@ describe('hearing how a page connect finished', () => {
     expectCleanedUp();
   });
 
-  it('reads and asks for the managed account it connects for', async () => {
-    mocks.fetchList.mockResolvedValue([connectorRow('app/linear')]);
+  it('settles a managed account connect on the server, not the stream', async () => {
+    // The stream carries the viewer's own results: the managed account's
+    // result goes to that account, so the viewer's same-key one is a hint.
     const pending = connectConnector({ key: 'app/linear', account: 'agent' });
     await vi.advanceTimersByTimeAsync(0);
-    window.dispatchEvent(new Event('focus'));
-    await vi.advanceTimersByTimeAsync(0);
+    mocks.complete.mockResolvedValue(connector('app/linear'));
+    send('app/linear', 'CONNECTED');
+    expect(await pending).toBe('connected');
     expect(mocks.complete).toHaveBeenCalledWith({
       key: 'app/linear',
       account: 'agent',
     });
-
-    send('app/linear', 'CONNECTED');
-    expect(await pending).toBe('connected');
-    expect(mocks.fetchList).toHaveBeenCalledWith(
-      expect.objectContaining({ queryKey: connectorListKey('agent') })
-    );
+    expect(mocks.fetchList).not.toHaveBeenCalled();
     expect(mocks.setData).toHaveBeenCalledWith(
       connectorListKey('agent'),
       expect.any(Function)
     );
+  });
+
+  it("ignores the viewer's own failure under a managed connect's key", async () => {
+    const pending = connectConnector({ key: 'app/linear', account: 'agent' });
+    await vi.advanceTimersByTimeAsync(0);
+    send('app/linear', 'FAILED');
+    send('app/linear', 'REJECTED');
+    expect(mocks.complete).not.toHaveBeenCalled();
+    mocks.complete.mockResolvedValue(connector('app/linear'));
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await pending).toBe('connected');
   });
 
   describe('when the browser refuses to navigate the tab', () => {

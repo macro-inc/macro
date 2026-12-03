@@ -211,13 +211,10 @@ export function invalidateConnectors(account?: string) {
   });
 }
 
-/**
- * The viewer's connectors, or the managed `account`'s, read fresh, for a
- * decision made on a click.
- */
-export async function readConnectors(account?: string): Promise<Connector[]> {
+/** The viewer's connectors, read fresh, for a decision made on a click. */
+export async function readConnectors(): Promise<Connector[]> {
   return await queryClient.fetchQuery({
-    ...connectorsQueryOptions(account),
+    ...connectorsQueryOptions(),
     staleTime: 0,
   });
 }
