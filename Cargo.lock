@@ -21784,13 +21784,19 @@ dependencies = [
 name = "teammate_billing"
 version = "0.1.0"
 dependencies = [
+ "agent_credentials",
  "agent_wake",
  "chrono",
+ "futures",
  "macro_db_migrator",
  "macro_user_id",
+ "opentelemetry",
  "rootcause",
+ "serde",
  "sqlx",
+ "strum 0.27.2",
  "thiserror 2.0.18",
+ "tokio",
  "tracing",
  "uuid",
  "workspace-hack",
