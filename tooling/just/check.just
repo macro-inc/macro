@@ -7,7 +7,7 @@
 # (typescript/no-floating-promises, --type-aware on apps/web), and FE-78
 # (vitest/* test rules on *.test.ts(x)).
 #
-#   just check        fast: rustfmt + cargo shear + biome + oxlint + ast-grep + PII   (~seconds)
+#   just check        fast: rustfmt + cargo shear + biome + oxlint + ast-grep + checks/ + PII   (~seconds)
 #   just check full   also runs tsc + clippy                      (~minutes)
 #
 # Override the diff base with CHECK_BASE=<ref> (useful in shallow clones,
@@ -106,6 +106,8 @@ check *ARGS:
       echo "── ast-grep code rules (rule ids map to docs/development/style-guide.md)"
       bunx --yes @ast-grep/cli@0.44.1 scan --report-style=short $sg || fail=1
     fi
+    echo "── repository rules (checks/, whole repo)"
+    python3 checks/run.py || fail=1
     echo "── PII scan (added lines vs merge-base)"
     python3 tooling/pii/scan.py --changed --skip-gitleaks || fail=1
     if grep -q '^tooling/pii/' <<<"$changed"; then
