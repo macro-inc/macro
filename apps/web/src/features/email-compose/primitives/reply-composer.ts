@@ -1970,6 +1970,7 @@ export function createReplyComposer(
     setQuoteCollapsed,
     savedDraftId,
     handleEditorConnect,
+    cancelPendingFocus: focus.cancel,
     isSending: () =>
       submitting() || scheduling() || operationSending(currentOperation()),
     recipients,
