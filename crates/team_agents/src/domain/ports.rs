@@ -88,6 +88,16 @@ pub trait TeamAgentRepository: Send + Sync + 'static {
         user_id: &MacroUserIdStr<'_>,
         country: ProxyCountry,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Store the hash of the computer's browser network key
+    /// ([`BrowserNetworkKey`](crate::domain::browser_network::key::BrowserNetworkKey)),
+    /// replacing the last one, or clear it (`None`): the old key stops
+    /// working either way.
+    fn set_browser_network_key(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        key_hash: Option<crate::domain::browser_network::key::BrowserNetworkKeyHash>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
 /// What an agent's own account says about it, for admission.

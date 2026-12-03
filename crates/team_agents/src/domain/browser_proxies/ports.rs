@@ -39,6 +39,13 @@ pub trait BrowserProxyStore: Send + Sync + 'static {
     /// Storage failure.
     type Err: std::error::Error + Send + Sync + 'static;
 
+    /// The agent (on its team, with its team) whose computer's browser
+    /// network key hashes to `key_hash`; `None` for any other.
+    fn computer_for_key(
+        &self,
+        key_hash: crate::domain::browser_network::key::BrowserNetworkKeyHash,
+    ) -> impl Future<Output = Result<Option<super::ComputerCaller>, Self::Err>> + Send;
+
     /// Renew `agent`'s lease without the pool's lock when nothing else can
     /// change: it is fresh ([`LeaseAge::Fresh`](super::lease::LeaseAge)),
     /// usable and in its preferred country. `None` otherwise, for
@@ -61,13 +68,18 @@ pub trait BrowserProxyStore: Send + Sync + 'static {
         pause: ComputerPause,
     ) -> impl Future<Output = Result<Option<HeldLease>, Self::Err>> + Send;
 
-    /// `agent`'s computer says how its browser runs: write the event
+    /// `agent`'s computer says how its browser runs on the lease `on` (the
+    /// proxy and generation it fell back from or runs on; `None` for a
+    /// fallback before it held any): write the event
     /// [`observation_event`](super::lease::observation_event) decides (a
     /// fallback once per id, with its id), in one transaction with the
-    /// agent's row locked. The event written, if any.
+    /// agent's row locked, and only while `agent` still holds `on`: one
+    /// about a lease it lost (it moved, or the lease ended) writes nothing.
+    /// The event written, if any.
     fn record_observation(
         &self,
         agent: &MacroUserIdStr<'_>,
+        on: Option<(Uuid, i64)>,
         observation: Observation,
     ) -> impl Future<Output = Result<Option<NewestEvent>, Self::Err>> + Send;
 

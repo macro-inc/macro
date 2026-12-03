@@ -1,20 +1,18 @@
 //! The routes an agent's computer keeps its browser network with, under
-//! `/team_agents/me/browser_network`, with the agent's own key.
+//! `/team_agents/me/browser_network`, with the computer's browser network
+//! key, never the agent's own.
 
 use std::sync::Arc;
 
 use axum::{
     Json, Router,
-    extract::{FromRef, Path, Query, State},
-    http::{StatusCode, header},
+    extract::{FromRef, FromRequestParts, Path, Query, State},
+    http::{StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 use entity_access::{
-    domain::{
-        models::{AdminTeamRole, MemberTeamRole},
-        ports::EntityAccessService,
-    },
+    domain::{models::AdminTeamRole, ports::EntityAccessService},
     inbound::axum_extractors::MacroUserTeamExtractorV2,
 };
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
@@ -24,12 +22,16 @@ use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::domain::browser_network::key::{BROWSER_NETWORK_KEY_HEADER, BrowserNetworkKey};
 use crate::domain::browser_network::{AgentBrowserNetwork, LeaseRenewed, ProxyFailed, RenewLease};
 use crate::domain::browser_proxies::{
-    BrowserNetworkEvents, BrowserProxyService, EventCursor, MAX_EVENTS_PAGE,
+    BrowserNetworkEvents, BrowserProxyService, ComputerCaller, EventCursor, MAX_EVENTS_PAGE,
 };
 use crate::domain::models::TeamAgentError;
 use crate::inbound::axum_router::AgentPath;
+
+#[cfg(test)]
+mod test;
 
 /// Router state.
 pub struct BrowserNetworkRouterState<S, Eas, Auth> {
@@ -62,6 +64,36 @@ impl<S, Eas, Auth> FromRef<BrowserNetworkRouterState<S, Eas, Auth>>
 {
     fn from_ref(state: &BrowserNetworkRouterState<S, Eas, Auth>) -> Self {
         state.authorization_state.clone()
+    }
+}
+
+/// The calling computer, from its browser network key
+/// ([`BROWSER_NETWORK_KEY_HEADER`]): 403 for a missing or unknown key and
+/// for any other credential, the agent's own Macro key among them.
+pub struct BrowserNetworkComputer(pub ComputerCaller);
+
+impl<S, Eas, Auth> FromRequestParts<BrowserNetworkRouterState<S, Eas, Auth>>
+    for BrowserNetworkComputer
+where
+    S: BrowserProxyService,
+    Eas: Send + Sync + 'static,
+    Auth: Send + Sync + 'static,
+{
+    type Rejection = TeamAgentError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &BrowserNetworkRouterState<S, Eas, Auth>,
+    ) -> Result<Self, Self::Rejection> {
+        let key = parts
+            .headers
+            .get(BROWSER_NETWORK_KEY_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .and_then(BrowserNetworkKey::parse)
+            .ok_or(TeamAgentError::Forbidden(
+                "the browser network takes only its computer's browser network key",
+            ))?;
+        Ok(Self(state.service.computer(&key).await?))
     }
 }
 
@@ -98,15 +130,17 @@ where
         .with_state(state)
 }
 
-/// The calling agent's browser network, with its own credential: the
-/// residential proxy it leases (taken now when one is free), with its
-/// sign-in, or direct while the pool has none free. Never cached. 404 for
-/// an account that isn't an agent of its team.
+/// The calling computer's browser network, with the computer's browser
+/// network key (403 for any other credential): the residential proxy its
+/// agent leases (taken now when one is free), with its sign-in, or direct
+/// while the pool has none free. Never cached. 404 for an agent without a
+/// live computer.
 #[utoipa::path(
     get,
     tag = "team-agents",
     operation_id = "get_own_team_agent_browser_network",
     path = "/team_agents/me/browser_network",
+    params(("x-macro-browser-network-key" = String, Header, description = "The computer's browser network key, issued with its enrollment")),
     responses(
         (status = 200, body = AgentBrowserNetwork),
         (status = 401, body = ErrorResponse),
@@ -117,7 +151,7 @@ where
 )]
 #[tracing::instrument(err, skip_all)]
 pub async fn own_browser_network_handler<S, Eas, Auth>(
-    access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+    BrowserNetworkComputer(caller): BrowserNetworkComputer,
     State(state): State<BrowserNetworkRouterState<S, Eas, Auth>>,
 ) -> Result<Response, TeamAgentError>
 where
@@ -125,10 +159,7 @@ where
     Eas: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
-    let network = state
-        .service
-        .own_network(access.entity_access_receipt)
-        .await?;
+    let network = state.service.own_network(caller).await?;
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(network)).into_response())
 }
 
@@ -141,6 +172,7 @@ where
     tag = "team-agents",
     operation_id = "renew_own_team_agent_browser_proxy",
     path = "/team_agents/me/browser_network/renew",
+    params(("x-macro-browser-network-key" = String, Header, description = "The computer's browser network key, issued with its enrollment")),
     request_body = RenewLease,
     responses(
         (status = 200, body = LeaseRenewed),
@@ -152,7 +184,7 @@ where
 )]
 #[tracing::instrument(err, skip_all)]
 pub async fn renew_browser_proxy_lease_handler<S, Eas, Auth>(
-    access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+    BrowserNetworkComputer(caller): BrowserNetworkComputer,
     State(state): State<BrowserNetworkRouterState<S, Eas, Auth>>,
     Json(renewal): Json<RenewLease>,
 ) -> Result<Json<LeaseRenewed>, TeamAgentError>
@@ -161,12 +193,7 @@ where
     Eas: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
-    Ok(Json(
-        state
-            .service
-            .renew(access.entity_access_receipt, renewal)
-            .await?,
-    ))
+    Ok(Json(state.service.renew(caller, renewal).await?))
 }
 
 /// The computer reports its proxy failing, at the generation it ran on.
@@ -178,6 +205,7 @@ where
     tag = "team-agents",
     operation_id = "report_own_team_agent_browser_proxy_failed",
     path = "/team_agents/me/browser_network/failed",
+    params(("x-macro-browser-network-key" = String, Header, description = "The computer's browser network key, issued with its enrollment")),
     request_body = ProxyFailed,
     responses(
         (status = 202),
@@ -189,7 +217,7 @@ where
 )]
 #[tracing::instrument(err, skip_all)]
 pub async fn report_browser_proxy_failed_handler<S, Eas, Auth>(
-    access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+    BrowserNetworkComputer(caller): BrowserNetworkComputer,
     State(state): State<BrowserNetworkRouterState<S, Eas, Auth>>,
     Json(failed): Json<ProxyFailed>,
 ) -> Result<StatusCode, TeamAgentError>
@@ -198,10 +226,7 @@ where
     Eas: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
-    state
-        .service
-        .report_failed(access.entity_access_receipt, failed)
-        .await?;
+    state.service.report_failed(caller, failed).await?;
     Ok(StatusCode::ACCEPTED)
 }
 

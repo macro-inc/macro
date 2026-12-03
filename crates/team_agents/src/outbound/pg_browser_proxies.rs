@@ -680,7 +680,29 @@ async fn record_release(
 impl BrowserProxyStore for PgBrowserProxyStore {
     type Err = PgBrowserProxiesError;
 
-    #[tracing::instrument(skip_all, fields(assigned = tracing::field::Empty, decision = tracing::field::Empty), err)]
+    #[tracing::instrument(skip_all, fields(found = tracing::field::Empty), err)]
+    async fn computer_for_key(
+        &self,
+        key_hash: crate::domain::browser_network::key::BrowserNetworkKeyHash,
+    ) -> Result<Option<crate::domain::browser_proxies::ComputerCaller>, Self::Err> {
+        // The agent's seat: a removed agent's row is gone, so its key with it.
+        let found = sqlx::query!(
+            r#"SELECT user_id, team_id FROM team_agents WHERE browser_network_key_hash = $1"#,
+            key_hash.as_slice(),
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        tracing::Span::current().record("found", found.is_some());
+        found
+            .map(|row| {
+                Ok(crate::domain::browser_proxies::ComputerCaller {
+                    agent: user_id(row.user_id)?,
+                    team: row.team_id,
+                })
+            })
+            .transpose()
+    }
+
     #[tracing::instrument(skip_all, fields(kept = tracing::field::Empty), err)]
     async fn renew_kept(&self, agent: &MacroUserIdStr<'_>) -> Result<Option<HeldLease>, Self::Err> {
         let kept = self.renew_fresh(agent).await?;
@@ -817,6 +839,7 @@ impl BrowserProxyStore for PgBrowserProxyStore {
     async fn record_observation(
         &self,
         agent: &MacroUserIdStr<'_>,
+        on: Option<(Uuid, i64)>,
         observation: Observation,
     ) -> Result<Option<NewestEvent>, Self::Err> {
         let mut transaction = self.pool.begin().await?;
@@ -830,6 +853,28 @@ impl BrowserProxyStore for PgBrowserProxyStore {
         .await?;
         if found.is_none() {
             return Ok(None);
+        }
+        // Only about the lease the agent still holds: one it lost (it moved,
+        // or the lease ended) is the past, and writes nothing. The lease is
+        // read on its unique `lease_agent_id`.
+        if let Some((proxy_id, generation)) = on {
+            let holds = sqlx::query_scalar!(
+                r#"
+                SELECT EXISTS (
+                    SELECT 1 FROM agent_browser_proxies
+                    WHERE lease_agent_id = $1 AND id = $2 AND generation = $3
+                ) AS "holds!"
+                "#,
+                agent.as_ref(),
+                proxy_id,
+                generation,
+            )
+            .fetch_one(&mut *transaction)
+            .await?;
+            if !holds {
+                tracing::Span::current().record("written", false);
+                return Ok(None);
+            }
         }
         let fallback_id = match observation {
             Observation::Fallback { id, .. } => Some(id),
@@ -877,6 +922,7 @@ impl BrowserProxyStore for PgBrowserProxyStore {
                 r#"
                 INSERT INTO agent_browser_network_events (id, agent_id, at, kind, reason, fallback_id)
                 VALUES ($1, $2, clock_timestamp(), $3, $4, $5)
+                ON CONFLICT (agent_id, fallback_id) WHERE fallback_id IS NOT NULL DO NOTHING
                 "#,
                 Uuid::now_v7(),
                 agent.as_ref(),

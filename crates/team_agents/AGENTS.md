@@ -97,8 +97,16 @@ leased to one agent at a time (`lease_agent_id`, unique; removing the
 teammate ends its lease by the foreign key). Its sign-in is KMS ciphertext
 bound to the proxy's id (`outbound/kms_proxy_credentials.rs`).
 
-The computer reads `GET /team_agents/me/browser_network` (the agent's own key,
-`no-store`) before starting its browser: its lease (the proxy, its
+The browser network routes (`/team_agents/me/browser_network`, `.../renew`,
+`.../failed`) take only the computer's browser network key
+(`x-macro-browser-network-key`, `domain/browser_network/key.rs`), never the
+agent's own Macro key (403), so the agent can't read a proxy's sign-in.
+Each enrollment mints one beside the agent's key (`MACRO_BROWSER_NETWORK_KEY`
+in its environment, which the guest's `macro-agent-apply` moves into the
+browser network's own root-only credential), Macro stores only its SHA-256
+(`team_agents.browser_network_key_hash`, unique), and a new enrollment
+replaces it; releasing the computer, an undone invite and removing the agent
+clear it. The computer reads `GET /team_agents/me/browser_network` (`no-store`) before starting its browser: its lease (the proxy, its
 generation, its country's time zone and locale, its sign-in, and Macro's
 hosts to bypass), taken then if a proxy is free, or `direct`
 (`noResidentialIp`). The browser always starts: whenever residential isn't
@@ -171,9 +179,10 @@ Every change writes an `agent_browser_network_events` row stamped with the
 database's clock (`leased`, `moved` with why, `released` with why, and
 `direct` with `none_free` once per wait, when an agent gets in line and no
 proxy serves it, or with the computer's `unreachable`, `probe_failed` or
-`forwarder_exited` once per fallback, and `resumed` when it is back on its
-lease after one; a computer's report counts only for the lease it still
-holds. Each `direct` is also, once committed, the log line `agent browser
+`forwarder_exited` once per fallback (a partial unique index on `(agent_id, fallback_id)`),
+and `resumed` when it is back on its lease after one; a computer's report
+counts only for the lease it still holds, checked in the observation's own
+transaction, so a fallback from a lease it lost writes nothing. Each `direct` is also, once committed, the log line `agent browser
 runs direct` with its `reason` and the counter `agent_browser_proxy.direct`
 by reason), which team admins and owners page newest first with
 `GET /team_agents/{agent_user_id}/browser_network/events` (cursor

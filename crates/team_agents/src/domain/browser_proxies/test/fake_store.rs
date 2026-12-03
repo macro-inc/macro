@@ -38,6 +38,11 @@ pub(super) struct PoolState {
     pub(super) events: Vec<(MacroUserIdStr<'static>, BrowserNetworkEvent)>,
     /// Fallback ids recorded, by agent.
     pub(super) fallback_ids: Vec<(MacroUserIdStr<'static>, Uuid)>,
+    /// Browser network key hashes, with the computer each was issued to.
+    pub(super) keys: Vec<(
+        crate::domain::browser_network::key::BrowserNetworkKeyHash,
+        ComputerCaller,
+    )>,
 }
 
 #[derive(Clone, Default)]
@@ -254,6 +259,18 @@ impl PoolState {
 impl BrowserProxyStore for FakeStore {
     type Err = FakeError;
 
+    async fn computer_for_key(
+        &self,
+        key_hash: crate::domain::browser_network::key::BrowserNetworkKeyHash,
+    ) -> Result<Option<ComputerCaller>, FakeError> {
+        let state = self.0.lock().unwrap();
+        Ok(state
+            .keys
+            .iter()
+            .find(|(hash, _)| *hash == key_hash)
+            .map(|(_, caller)| caller.clone()))
+    }
+
     async fn renew_kept(&self, _: &MacroUserIdStr<'_>) -> Result<Option<HeldLease>, FakeError> {
         // The fake always takes the locked path; the Postgres store's
         // lockless renewal is tested against Postgres.
@@ -329,10 +346,23 @@ impl BrowserProxyStore for FakeStore {
     async fn record_observation(
         &self,
         agent: &MacroUserIdStr<'_>,
+        on: Option<(Uuid, i64)>,
         observation: Observation,
     ) -> Result<Option<NewestEvent>, FakeError> {
         let mut state = self.0.lock().unwrap();
         let agent = agent.clone().into_owned();
+        // Only about the lease the agent still holds.
+        if let Some(on) = on {
+            let holds = state.proxies.iter().any(|row| {
+                row.lease
+                    .as_ref()
+                    .is_some_and(|(holder, _)| holder == &agent)
+                    && (row.proxy.id, row.generation) == on
+            });
+            if !holds {
+                return Ok(None);
+            }
+        }
         let fallback_id = match observation {
             Observation::Fallback { id, .. } => Some(id),
             Observation::Residential => None,

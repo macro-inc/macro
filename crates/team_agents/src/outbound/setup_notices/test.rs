@@ -138,6 +138,13 @@ impl TeamAgentRepository for Agents {
     ) -> Result<(), Unused> {
         Err(Unused)
     }
+    async fn set_browser_network_key(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Option<crate::domain::browser_network::key::BrowserNetworkKeyHash>,
+    ) -> Result<(), Unused> {
+        Err(Unused)
+    }
 }
 
 fn ada(created_by: Option<&str>) -> TeamAgentRecord {

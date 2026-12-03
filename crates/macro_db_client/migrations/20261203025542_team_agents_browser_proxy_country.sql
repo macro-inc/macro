@@ -20,7 +20,16 @@ ALTER TABLE public.team_agents
     ADD COLUMN browser_network_asked_at TIMESTAMPTZ,
     -- The proxy the agent leased last, which it prefers when it leases again
     -- so it keeps its exit IP. A hint, not a reference: no foreign key.
-    ADD COLUMN browser_last_proxy_id UUID;
+    ADD COLUMN browser_last_proxy_id UUID,
+    -- SHA-256 of the computer's browser network key, the only credential
+    -- the browser network routes take: issued with each enrollment, kept
+    -- from the agent, cleared when the computer is released.
+    ADD COLUMN browser_network_key_hash BYTEA;
+
+-- The browser network routes find the agent by its key's hash.
+CREATE UNIQUE INDEX team_agents_browser_network_key_hash_idx
+    ON public.team_agents (browser_network_key_hash)
+    WHERE browser_network_key_hash IS NOT NULL;
 
 -- The waiting line, oldest first. Every computer browsing directly asks
 -- whether a proxy freed up each time it renews, so the line is read often;
@@ -95,3 +104,8 @@ CREATE TABLE public.agent_browser_network_events (
 -- An agent's events, newest first, paged by (at, id); also its newest event.
 CREATE INDEX agent_browser_network_events_agent_idx
     ON public.agent_browser_network_events (agent_id, at DESC, id DESC);
+
+-- A computer's fallback is recorded once, however often it reports it.
+CREATE UNIQUE INDEX agent_browser_network_events_fallback_idx
+    ON public.agent_browser_network_events (agent_id, fallback_id)
+    WHERE fallback_id IS NOT NULL;

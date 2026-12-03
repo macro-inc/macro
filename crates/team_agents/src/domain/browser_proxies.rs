@@ -17,12 +17,13 @@
 use std::future::Future;
 
 use chrono::Duration;
-use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt, MemberTeamRole};
+use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt};
 use futures::StreamExt;
 use macro_user_id::user_id::MacroUserIdStr;
 use opentelemetry::global;
 use uuid::Uuid;
 
+use super::browser_network::key::BrowserNetworkKey;
 use super::browser_network::{
     AgentBrowserNetwork, DirectReason, LeaseRenewal, LeaseRenewed, ProxyFailed, ProxyUpstream,
     RenewLease, bypass_hosts,
@@ -84,19 +85,27 @@ const IMPORT_ATTEMPTS: u8 = 3;
 
 /// The pool, for agents' computers and for operators.
 pub trait BrowserProxyService: Send + Sync + 'static {
-    /// The calling agent's browser network: its lease (taken now if a proxy
-    /// is free, in line otherwise), or direct while it waits. Refused for an
-    /// account that isn't an agent of the receipt's team.
+    /// The agent whose computer holds `key`, its browser network key:
+    /// [`TeamAgentError::Forbidden`] for any other credential, the agent's own
+    /// key among them, so only that computer's browser network reads a
+    /// proxy's sign-in.
+    fn computer(
+        &self,
+        key: &BrowserNetworkKey,
+    ) -> impl Future<Output = Result<ComputerCaller, TeamAgentError>> + Send;
+
+    /// The calling computer's browser network: its agent's lease (taken now
+    /// if a proxy is free, in line otherwise), or direct while it waits.
     fn own_network(
         &self,
-        receipt: EntityAccessReceipt<MemberTeamRole>,
+        caller: ComputerCaller,
     ) -> impl Future<Output = Result<AgentBrowserNetwork, TeamAgentError>> + Send;
 
     /// The computer renews the lease its browser runs on (or, browsing
     /// directly, asks whether a proxy freed up).
     fn renew(
         &self,
-        receipt: EntityAccessReceipt<MemberTeamRole>,
+        caller: ComputerCaller,
         renewal: RenewLease,
     ) -> impl Future<Output = Result<LeaseRenewed, TeamAgentError>> + Send;
 
@@ -106,7 +115,7 @@ pub trait BrowserProxyService: Send + Sync + 'static {
     /// longer holds (another proxy or generation) is ignored.
     fn report_failed(
         &self,
-        receipt: EntityAccessReceipt<MemberTeamRole>,
+        caller: ComputerCaller,
         failed: ProxyFailed,
     ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
 
@@ -206,15 +215,13 @@ enum NetworkMode {
 #[error("a proxy kept changing during its import; import the list again")]
 struct ImportContended;
 
-fn caller(
-    receipt: &EntityAccessReceipt<MemberTeamRole>,
-) -> Result<(MacroUserIdStr<'static>, Uuid), TeamAgentError> {
-    let agent = receipt
-        .acting_user_id()
-        .cloned()
-        .ok_or(TeamAgentError::NotEnabled)?;
-    let team = Uuid::parse_str(&receipt.entity().entity_id).map_err(TeamAgentError::internal)?;
-    Ok((agent, team))
+/// The agent and team a browser network key was issued for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComputerCaller {
+    /// The agent whose computer holds the key.
+    pub agent: MacroUserIdStr<'static>,
+    /// Its team.
+    pub team: Uuid,
 }
 
 fn telemetry_id(agent: &MacroUserIdStr<'_>) -> String {
@@ -557,11 +564,12 @@ where
     async fn observe(
         &self,
         agent: &MacroUserIdStr<'_>,
+        on: Option<(Uuid, i64)>,
         observation: Observation,
     ) -> Result<(), TeamAgentError> {
         let written = self
             .store
-            .record_observation(agent, observation)
+            .record_observation(agent, on, observation)
             .await
             .map_err(TeamAgentError::internal)?;
         match written {
@@ -690,6 +698,25 @@ where
     Env: EnrollmentEnvironment,
 {
     #[tracing::instrument(
+        name = "team_agents.browser_network.computer",
+        skip_all,
+        fields(agent_user_id = tracing::field::Empty),
+        err
+    )]
+    async fn computer(&self, key: &BrowserNetworkKey) -> Result<ComputerCaller, TeamAgentError> {
+        let caller = self
+            .store
+            .computer_for_key(key.hash())
+            .await
+            .map_err(TeamAgentError::internal)?
+            .ok_or(TeamAgentError::Forbidden(
+                "the browser network takes only its computer's browser network key",
+            ))?;
+        tracing::Span::current().record("agent_user_id", telemetry_id(&caller.agent));
+        Ok(caller)
+    }
+
+    #[tracing::instrument(
         name = "team_agents.browser_network",
         skip_all,
         fields(
@@ -703,9 +730,9 @@ where
     )]
     async fn own_network(
         &self,
-        receipt: EntityAccessReceipt<MemberTeamRole>,
+        caller: ComputerCaller,
     ) -> Result<AgentBrowserNetwork, TeamAgentError> {
-        let (agent, team) = caller(&receipt)?;
+        let ComputerCaller { agent, team } = caller;
         let span = tracing::Span::current();
         span.record("agent_user_id", telemetry_id(&agent));
         let Some(HeldLease {
@@ -759,10 +786,10 @@ where
     )]
     async fn renew(
         &self,
-        receipt: EntityAccessReceipt<MemberTeamRole>,
+        caller: ComputerCaller,
         renewal: RenewLease,
     ) -> Result<LeaseRenewed, TeamAgentError> {
-        let (agent, team) = caller(&receipt)?;
+        let ComputerCaller { agent, team } = caller;
         let span = tracing::Span::current();
         span.record("agent_user_id", telemetry_id(&agent));
         // Settling renews whatever lease the agent ends up with: a computer
@@ -776,18 +803,26 @@ where
                 .map(|current| (current.lease.proxy.id, current.lease.generation)),
         );
         span.record("lease", tracing::field::display(renewed));
-        // A fallback is recorded once by its id, whatever lease it fell back
-        // from; a return to residential only on the lease the agent holds.
+        // A fallback is recorded once by its id, and only while the agent
+        // still holds the lease it fell back from (or, one from before any
+        // lease, whatever it holds); a return to residential only on the
+        // lease the agent holds.
+        let held_lease = held
+            .as_ref()
+            .map(|current| (current.lease.proxy.id, current.lease.generation));
         let observation = match renewal.fallback {
-            Some(fallback) => Some(Observation::Fallback {
-                reason: fallback.reason,
-                id: fallback.id,
-            }),
-            None if renewed == LeaseRenewal::Kept => Some(Observation::Residential),
+            Some(fallback) => Some((
+                fallback.proxy_id.zip(fallback.generation),
+                Observation::Fallback {
+                    reason: fallback.reason,
+                    id: fallback.id,
+                },
+            )),
+            None if renewed == LeaseRenewal::Kept => Some((held_lease, Observation::Residential)),
             None => None,
         };
-        if let Some(observation) = observation {
-            self.observe(&agent, observation).await?;
+        if let Some((on, observation)) = observation {
+            self.observe(&agent, on, observation).await?;
         }
         if renewed != LeaseRenewal::Kept {
             tracing::info!(
@@ -820,15 +855,16 @@ where
     )]
     async fn report_failed(
         &self,
-        receipt: EntityAccessReceipt<MemberTeamRole>,
+        caller: ComputerCaller,
         failed: ProxyFailed,
     ) -> Result<(), TeamAgentError> {
-        let (agent, team) = caller(&receipt)?;
+        let ComputerCaller { agent, team } = caller;
         let span = tracing::Span::current();
         span.record("agent_user_id", telemetry_id(&agent));
         self.agent_with_computer(&agent, team).await?;
         self.observe(
             &agent,
+            Some((failed.proxy_id, failed.generation)),
             Observation::Fallback {
                 reason: failed.reason.into(),
                 id: failed.fallback_id,

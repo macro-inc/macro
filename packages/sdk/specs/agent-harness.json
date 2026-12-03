@@ -4218,8 +4218,19 @@
     "/team_agents/me/browser_network": {
       "get": {
         "tags": ["team-agents"],
-        "summary": "The calling agent's browser network, with its own credential: the\nresidential proxy it leases (taken now when one is free), with its\nsign-in, or direct while the pool has none free. Never cached. 404 for\nan account that isn't an agent of its team.",
+        "summary": "The calling computer's browser network, with the computer's browser\nnetwork key (403 for any other credential): the residential proxy its\nagent leases (taken now when one is free), with its sign-in, or direct\nwhile the pool has none free. Never cached. 404 for an agent without a\nlive computer.",
         "operationId": "get_own_team_agent_browser_network",
+        "parameters": [
+          {
+            "name": "x-macro-browser-network-key",
+            "in": "header",
+            "description": "The computer's browser network key, issued with its enrollment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -4279,6 +4290,17 @@
         "tags": ["team-agents"],
         "summary": "The computer reports its proxy failing, at the generation it ran on.\nMacro checks it at once; a failed check makes it bad and moves the agent\nto another proxy, which its next renewal sees. A report for a lease the\nagent no longer holds is ignored.",
         "operationId": "report_own_team_agent_browser_proxy_failed",
+        "parameters": [
+          {
+            "name": "x-macro-browser-network-key",
+            "in": "header",
+            "description": "The computer's browser network key, issued with its enrollment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -4341,6 +4363,17 @@
         "tags": ["team-agents"],
         "summary": "The computer renews the lease its browser runs on (the proxy and its\ngeneration), every few minutes while it runs, or asks, browsing directly,\nwhether a proxy freed up. `kept` only when both match the agent's lease;\n`changed` means read the network again and restart the browser on it.",
         "operationId": "renew_own_team_agent_browser_proxy",
+        "parameters": [
+          {
+            "name": "x-macro-browser-network-key",
+            "in": "header",
+            "description": "The computer's browser network key, issued with its enrollment",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

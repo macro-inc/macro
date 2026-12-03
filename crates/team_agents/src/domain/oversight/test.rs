@@ -85,6 +85,13 @@ impl TeamAgentRepository for OneAgent {
     ) -> Result<(), Self::Err> {
         unreachable!("oversight never writes")
     }
+    async fn set_browser_network_key(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Option<crate::domain::browser_network::key::BrowserNetworkKeyHash>,
+    ) -> Result<(), Self::Err> {
+        unreachable!("oversight never writes")
+    }
 }
 
 struct Flags(bool);

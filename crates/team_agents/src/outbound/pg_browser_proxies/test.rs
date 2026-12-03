@@ -625,7 +625,9 @@ async fn an_identical_reimport_revives_a_bad_proxy_once(pool: PgPool) {
         .unwrap()
         .unwrap();
     assert_eq!(found.status, ProxyStatus::Healthy);
-    assert_eq!(found.current.generation, 1);
+    // Revived at a new generation, so a report or check from its bad days
+    // no longer applies.
+    assert_eq!(found.current.generation, 2);
     assert_eq!(store.claim_due_checks(10).await.unwrap().len(), 1);
     // The same host:port again adds nothing.
     assert!(
@@ -966,4 +968,92 @@ async fn an_import_that_loses_a_race_writes_nothing(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(count, 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_browser_network_key_finds_its_agent_until_it_is_replaced_or_cleared(pool: PgPool) {
+    use crate::domain::browser_network::key::BrowserNetworkKey;
+    use crate::domain::ports::TeamAgentRepository as _;
+    use crate::outbound::pg_team_agents_repo::PgTeamAgentsRepo;
+
+    insert_team_and_agents(&pool).await;
+    let store = PgBrowserProxyStore::new(pool.clone());
+    let repo = PgTeamAgentsRepo::new(pool.clone());
+    let first = BrowserNetworkKey::mint();
+    repo.set_browser_network_key(&agent(ANN), Some(first.hash()))
+        .await
+        .unwrap();
+    assert_eq!(
+        store.computer_for_key(first.hash()).await.unwrap(),
+        Some(crate::domain::browser_proxies::ComputerCaller {
+            agent: agent(ANN),
+            team: TEAM,
+        })
+    );
+
+    // A new enrollment's key replaces it; a release clears it.
+    let second = BrowserNetworkKey::mint();
+    repo.set_browser_network_key(&agent(ANN), Some(second.hash()))
+        .await
+        .unwrap();
+    assert_eq!(store.computer_for_key(first.hash()).await.unwrap(), None);
+    assert!(
+        store
+            .computer_for_key(second.hash())
+            .await
+            .unwrap()
+            .is_some()
+    );
+    repo.set_browser_network_key(&agent(ANN), None)
+        .await
+        .unwrap();
+    assert_eq!(store.computer_for_key(second.hash()).await.unwrap(), None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_observation_counts_only_for_the_lease_still_held_and_a_fallback_once(pool: PgPool) {
+    insert_team_and_agents(&pool).await;
+    let store = PgBrowserProxyStore::new(pool.clone());
+    assert!(
+        store
+            .add(&proxy(US_1, 8001, ProxyCountry::US))
+            .await
+            .unwrap()
+    );
+    let held = ask(&store, &agent(ANN)).await.unwrap().unwrap();
+    let fallback = |id: u128| Observation::Fallback {
+        reason: crate::domain::browser_network::FallbackReason::ProbeFailed,
+        id: Uuid::from_u128(id),
+    };
+
+    // A fallback from an older generation of it: the past, nothing written.
+    assert_eq!(
+        store
+            .record_observation(&agent(ANN), Some((US_1, held.generation - 1)), fallback(1))
+            .await
+            .unwrap(),
+        None
+    );
+    // From the lease it holds: written once, however often it is told.
+    assert!(
+        store
+            .record_observation(&agent(ANN), Some((US_1, held.generation)), fallback(2))
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(
+        store
+            .record_observation(&agent(ANN), Some((US_1, held.generation)), fallback(2))
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        newest_events(&pool, ANN).await,
+        vec![
+            ("direct".to_owned(), Some("probe_failed".to_owned()), None),
+            ("leased".to_owned(), None, Some("US".to_owned())),
+        ]
+    );
 }

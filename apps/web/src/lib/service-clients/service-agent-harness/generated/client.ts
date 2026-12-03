@@ -4900,10 +4900,11 @@ export const claudeSignOut = async (
 };
 
 /**
- * @summary The calling agent's browser network, with its own credential: the
-residential proxy it leases (taken now when one is free), with its
-sign-in, or direct while the pool has none free. Never cached. 404 for
-an account that isn't an agent of its team.
+ * @summary The calling computer's browser network, with the computer's browser
+network key (403 for any other credential): the residential proxy its
+agent leases (taken now when one is free), with its sign-in, or direct
+while the pool has none free. Never cached. 404 for an agent without a
+live computer.
  */
 export type getOwnTeamAgentBrowserNetworkResponse200 = {
   data: AgentBrowserNetwork;

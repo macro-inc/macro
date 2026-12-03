@@ -16,6 +16,7 @@ use tracing::Instrument as _;
 use uuid::Uuid;
 
 use super::browser_network::BrowserCountry;
+use super::browser_network::key::BrowserNetworkKey;
 use super::models::{
     AGENT_EMAIL_DOMAIN, AgentName, AgentReady, ComputerId, ComputerPurchase, ComputerState,
     CreateTeamAgent, CreatedAccount, MAX_PROFILE_CHARS, NewAgentAccount, PersonaSeed, PurchaseKey,
@@ -58,6 +59,11 @@ pub mod env_keys {
     /// The token Claude calls through Macro's Anthropic gateway with: the
     /// agent's API key, so usage is attributed to it.
     pub const ANTHROPIC_AUTH_TOKEN: &str = "ANTHROPIC_AUTH_TOKEN";
+    /// The computer's browser network key
+    /// ([`BrowserNetworkKey`](crate::domain::browser_network::key::BrowserNetworkKey)).
+    /// The guest takes it out of the agent's environment and gives it only
+    /// to its browser network (`nix/macro-box/_agent-inbox.nix`).
+    pub const BROWSER_NETWORK_KEY: &str = "MACRO_BROWSER_NETWORK_KEY";
 }
 
 /// The agent teammates service, over its ports.
@@ -350,6 +356,13 @@ where
             let _ = self.api_keys.revoke_all(agent).await.inspect_err(|error| {
                 tracing::error!(error = ?error, "could not revoke a partly invited agent's keys");
             });
+            let _ = self
+                .repository
+                .set_browser_network_key(agent, None)
+                .await
+                .inspect_err(|error| {
+                    tracing::error!(error = ?error, "could not revoke a partly invited agent's browser network key");
+                });
             self.release_mailbox(agent).await;
         }
         if undo.repo {
@@ -996,6 +1009,16 @@ where
             tracing::error!(error = ?error, "could not mint the agent's API key");
             AgentEnrollmentError::IssuanceFailed
         })?;
+        // The computer's own credential for its browser network, which the
+        // agent never sees; it replaces the last guest's.
+        let browser_network_key = BrowserNetworkKey::mint();
+        self.repository
+            .set_browser_network_key(&agent, Some(browser_network_key.hash()))
+            .await
+            .map_err(|error| {
+                tracing::error!(error = ?error, "could not store the computer's browser network key");
+                AgentEnrollmentError::IssuanceFailed
+            })?;
         let repo = self
             .repos
             .create(&agent, record.team_id, &record.persona_seed)
@@ -1015,6 +1038,13 @@ where
                 tracing::error!(error = ?error, "could not revoke a released computer's agent key");
                 AgentEnrollmentError::IssuanceFailed
             })?;
+            self.repository
+                .set_browser_network_key(&agent, None)
+                .await
+                .map_err(|error| {
+                    tracing::error!(error = ?error, "could not revoke a released computer's browser network key");
+                    AgentEnrollmentError::IssuanceFailed
+                })?;
             self.repos
                 .create(&agent, record.team_id, &record.persona_seed)
                 .await
@@ -1055,6 +1085,11 @@ where
             &mut values,
             env_keys::REPO_TOKEN,
             repo.token.expose().to_owned(),
+        )?;
+        env_entry(
+            &mut values,
+            env_keys::BROWSER_NETWORK_KEY,
+            browser_network_key.expose().to_owned(),
         )?;
         let env = AgentEnv::new(values).map_err(|_| AgentEnrollmentError::IssuanceFailed)?;
         tracing::info!(generation = generation.get(), "issued agent enrollment");

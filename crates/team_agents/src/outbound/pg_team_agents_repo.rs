@@ -354,6 +354,23 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
 
         Ok(())
     }
+
+    #[tracing::instrument(skip_all, fields(issued = key_hash.is_some()), err)]
+    async fn set_browser_network_key(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        key_hash: Option<crate::domain::browser_network::key::BrowserNetworkKeyHash>,
+    ) -> Result<(), Self::Err> {
+        sqlx::query!(
+            "UPDATE team_agents SET browser_network_key_hash = $2 WHERE user_id = $1",
+            user_id.as_ref(),
+            key_hash.as_ref().map(|hash| hash.as_slice()),
+        )
+        .execute(&self.pool)
+        .await?;
+
+        Ok(())
+    }
 }
 
 impl AgentAccounts for PgTeamAgentsRepo {

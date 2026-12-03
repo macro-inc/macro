@@ -5506,6 +5506,12 @@ export type ClaudeSignOutResponse = ClaudeSignOutResponses[keyof ClaudeSignOutRe
 
 export type GetOwnTeamAgentBrowserNetworkData = {
     body?: never;
+    headers: {
+        /**
+         * The computer's browser network key, issued with its enrollment
+         */
+        'x-macro-browser-network-key': string;
+    };
     path?: never;
     query?: never;
     url: '/team_agents/me/browser_network';
@@ -5528,6 +5534,12 @@ export type GetOwnTeamAgentBrowserNetworkResponse = GetOwnTeamAgentBrowserNetwor
 
 export type ReportOwnTeamAgentBrowserProxyFailedData = {
     body: ProxyFailed;
+    headers: {
+        /**
+         * The computer's browser network key, issued with its enrollment
+         */
+        'x-macro-browser-network-key': string;
+    };
     path?: never;
     query?: never;
     url: '/team_agents/me/browser_network/failed';
@@ -5548,6 +5560,12 @@ export type ReportOwnTeamAgentBrowserProxyFailedResponses = {
 
 export type RenewOwnTeamAgentBrowserProxyData = {
     body: RenewLease;
+    headers: {
+        /**
+         * The computer's browser network key, issued with its enrollment
+         */
+        'x-macro-browser-network-key': string;
+    };
     path?: never;
     query?: never;
     url: '/team_agents/me/browser_network/renew';
