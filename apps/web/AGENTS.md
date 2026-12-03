@@ -278,6 +278,14 @@ and distinct icons, keyboard focus staying on a status as the tabs switch, and
 list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
+Drive's list Enter beside the pane's controls (the real tabs, folder tree,
+tutorial row, row checkbox, Filter, Sort, New and Search over the hotkey engine,
+list controller and `driveListKeyboard`) has a backend-free regression: Enter on
+a control does what a click does, Enter on a checkbox a click left focused
+still opens the file, and Down after clicking a tab moves into the list so
+Enter opens the file it lands on:
+`bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`.
+
 The universal input's search (operators written into **Search for**, an
 extracted person the directory can't match holding the search, through edits
 that leave it as written, while a typed name searches by name and an address
