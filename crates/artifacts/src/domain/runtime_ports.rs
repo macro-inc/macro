@@ -10,7 +10,8 @@ use models_permissions::share_permission::access_level::AccessLevel;
 
 use crate::domain::error::ArtifactError;
 use crate::domain::runtime_models::{
-    Admission, CredentialScope, IssuedCredential, RailPin, ViewerConsent,
+    Admission, CredentialScope, HomeWidget, IssuedCredential, RailPin, ViewerConsent,
+    WidgetSettings,
 };
 
 /// Signs a page's credential. It signs whatever it is asked: the caller
@@ -86,6 +87,50 @@ pub trait RailPins: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'static>,
         document_id: &str,
+    ) -> impl Future<Output = Result<(), ArtifactError>> + Send;
+}
+
+/// The artifacts people show on their Home.
+pub trait HomeWidgets: Send + Sync + 'static {
+    /// `user`'s widgets of artifacts that still exist and are not in the
+    /// trash, in their order on Home.
+    fn list(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<Vec<HomeWidget>, ArtifactError>> + Send;
+
+    /// Add `document_id` last on `user`'s Home with `settings`; adding it
+    /// again changes nothing.
+    fn add(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_id: &str,
+        settings: &WidgetSettings,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<(), ArtifactError>> + Send;
+
+    /// Replace the settings of `user`'s widget of `document_id`. `false` when
+    /// there is none: it never adds one.
+    fn update(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_id: &str,
+        settings: &WidgetSettings,
+    ) -> impl Future<Output = Result<bool, ArtifactError>> + Send;
+
+    /// Remove `user`'s widget of `document_id`, if there is one.
+    fn remove(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_id: &str,
+    ) -> impl Future<Output = Result<(), ArtifactError>> + Send;
+
+    /// Put `user`'s widgets of `document_ids` in that order, ahead of any
+    /// not named. Ids of no widget of theirs are ignored.
+    fn reorder(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        document_ids: &[String],
     ) -> impl Future<Output = Result<(), ArtifactError>> + Send;
 }
 

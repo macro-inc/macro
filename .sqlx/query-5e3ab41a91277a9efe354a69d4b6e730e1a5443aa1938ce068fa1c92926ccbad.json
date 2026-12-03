@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT w.document_id, d.name, d.owner, w.scene,\n                   w.props AS \"props: Json<Map<String, Value>>\", w.height, w.added_at\n            FROM artifact_home_widgets w\n            JOIN \"Document\" d ON d.id = w.document_id\n            WHERE w.user_id = $1\n              AND d.\"fileType\" = 'artifact'\n              AND d.\"deletedAt\" IS NULL\n            ORDER BY w.position, w.added_at, w.document_id\n            LIMIT $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "document_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "owner",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "scene",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "props: Json<Map<String, Value>>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 5,
+        "name": "height",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "added_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "5e3ab41a91277a9efe354a69d4b6e730e1a5443aa1938ce068fa1c92926ccbad"
+}

@@ -28,7 +28,8 @@ const MAX_PATH_CHARS: usize = 512;
 const MAX_SCENES: usize = 64;
 const MAX_SCENE_TITLE_CHARS: usize = 200;
 const MAX_MESSAGE_CHARS: usize = 2000;
-const MAX_PROPS: usize = 32;
+/// The most properties a version declares, and a host sets.
+pub const MAX_PROPS: usize = 32;
 
 /// The most reads a version may ask its owner to share.
 const MAX_SHARED_READS: usize = 20;
@@ -117,6 +118,24 @@ pub fn validate_path(path: &str) -> Result<(), ArtifactError> {
     Ok(())
 }
 
+/// Whether `id` can name a scene: 1 to 64 lowercase letters, digits or `-`,
+/// not starting with `-`.
+pub fn is_scene_id(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id.bytes().enumerate().all(|(index, byte)| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || (byte == b'-' && index > 0)
+        })
+}
+
+/// Whether `name` can name a declared property: 1 to 64 letters, digits or
+/// `_`.
+pub fn is_prop_name(name: &str) -> bool {
+    (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
 /// Whether `sha256` is a lowercase hex SHA-256.
 pub fn is_sha256(sha256: &str) -> bool {
     sha256.len() == 64
@@ -134,11 +153,7 @@ fn validate_scenes(scenes: &[Scene], files: &BTreeSet<&str>) -> Result<(), Artif
 
     let mut ids = BTreeSet::new();
     for scene in scenes {
-        let id_ok = (1..=64).contains(&scene.id.len())
-            && scene.id.bytes().enumerate().all(|(index, byte)| {
-                byte.is_ascii_lowercase() || byte.is_ascii_digit() || (byte == b'-' && index > 0)
-            });
-        if !id_ok {
+        if !is_scene_id(&scene.id) {
             return Err(ArtifactError::InvalidPage(format!(
                 "scene id {:?} must be 1 to 64 lowercase letters, digits or `-`, not starting with `-`",
                 scene.id
@@ -192,11 +207,7 @@ fn validate_declares(declares: &Declares) -> Result<(), ArtifactError> {
         )));
     }
     for name in declares.props.keys() {
-        let name_ok = (1..=64).contains(&name.len())
-            && name
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
-        if !name_ok {
+        if !is_prop_name(name) {
             return Err(ArtifactError::InvalidPage(format!(
                 "property name {name:?} must be 1 to 64 letters, digits or `_`"
             )));

@@ -202,3 +202,134 @@ async fn a_person_keeps_no_more_pins_than_the_list_reads(pool: PgPool) {
     assert_eq!(stored, Some(64));
     assert_eq!(pins.list(&ava()).await.unwrap().len(), 64);
 }
+
+fn widget_settings(scene: Option<&str>, props: Value, height: Option<u32>) -> WidgetSettings {
+    let Value::Object(props) = props else {
+        panic!("props are an object");
+    };
+    WidgetSettings::new(scene.map(str::to_owned), props, height).unwrap()
+}
+
+fn widget_ids(widgets: &[HomeWidget]) -> Vec<&str> {
+    widgets
+        .iter()
+        .map(|widget| widget.document_id.as_str())
+        .collect()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn widgets_list_live_artifacts_in_order_with_their_settings(pool: PgPool) {
+    person(&pool).await;
+    document(&pool, ARTIFACT, "Pipeline", "artifact").await;
+    document(&pool, OTHER, "Gone", "artifact").await;
+    document(&pool, NOTE, "Notes", "md").await;
+    let widgets = PgHomeWidgets::new(pool.clone());
+
+    let settings = widget_settings(
+        Some("week"),
+        serde_json::json!({"project": "p1", "days": 7, "compact": true}),
+        Some(240),
+    );
+    widgets
+        .add(&ava(), ARTIFACT, &settings, at(9))
+        .await
+        .unwrap();
+    widgets
+        .add(&ava(), OTHER, &WidgetSettings::default(), at(10))
+        .await
+        .unwrap();
+    widgets
+        .add(&ava(), NOTE, &WidgetSettings::default(), at(11))
+        .await
+        .unwrap();
+    // Adding again keeps the first settings and place.
+    widgets
+        .add(&ava(), ARTIFACT, &WidgetSettings::default(), at(12))
+        .await
+        .unwrap();
+    sqlx::query!(
+        r#"UPDATE "Document" SET "deletedAt" = now() WHERE id = $1"#,
+        OTHER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let listed = widgets.list(&ava()).await.unwrap();
+    assert_eq!(
+        listed,
+        vec![HomeWidget {
+            document_id: ARTIFACT.to_owned(),
+            name: "Pipeline".to_owned(),
+            owner_id: "macro|ava@example.com".to_owned(),
+            settings,
+            added_at: at(9),
+        }]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn widgets_are_updated_reordered_and_removed_but_never_added_by_an_update(pool: PgPool) {
+    person(&pool).await;
+    for id in [ARTIFACT, OTHER, NOTE] {
+        document(&pool, id, "Widget", "artifact").await;
+    }
+    let widgets = PgHomeWidgets::new(pool.clone());
+    assert!(
+        !widgets
+            .update(&ava(), ARTIFACT, &WidgetSettings::default())
+            .await
+            .unwrap(),
+        "an update never adds a widget"
+    );
+    assert!(widgets.list(&ava()).await.unwrap().is_empty());
+
+    for (hour, id) in [(9, ARTIFACT), (10, OTHER), (11, NOTE)] {
+        widgets
+            .add(&ava(), id, &WidgetSettings::default(), at(hour))
+            .await
+            .unwrap();
+    }
+    let tall = widget_settings(None, serde_json::json!({}), Some(480));
+    assert!(widgets.update(&ava(), OTHER, &tall).await.unwrap());
+
+    // Named ones first, in the order given; the rest keep theirs after them.
+    widgets
+        .reorder(&ava(), &[NOTE.to_owned(), "not-a-widget".to_owned()])
+        .await
+        .unwrap();
+    let listed = widgets.list(&ava()).await.unwrap();
+    assert_eq!(widget_ids(&listed), vec![NOTE, ARTIFACT, OTHER]);
+    assert_eq!(listed[2].settings, tall);
+
+    widgets.remove(&ava(), ARTIFACT).await.unwrap();
+    widgets.remove(&ava(), ARTIFACT).await.unwrap();
+    // A widget added after a reorder goes last.
+    widgets
+        .add(&ava(), ARTIFACT, &WidgetSettings::default(), at(12))
+        .await
+        .unwrap();
+    assert_eq!(
+        widget_ids(&widgets.list(&ava()).await.unwrap()),
+        vec![NOTE, OTHER, ARTIFACT]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_person_keeps_no_more_widgets_than_the_list_reads(pool: PgPool) {
+    person(&pool).await;
+    let widgets = PgHomeWidgets::new(pool.clone());
+    let cap = u32::from(MAX_STORED_HOME_WIDGETS);
+    for index in 0..=cap {
+        let id = format!("0190f5a0-0000-7000-8000-{index:012}");
+        document(&pool, &id, "Widget", "artifact").await;
+        widgets
+            .add(&ava(), &id, &WidgetSettings::default(), at(1))
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        widgets.list(&ava()).await.unwrap().len(),
+        usize::from(MAX_STORED_HOME_WIDGETS)
+    );
+}

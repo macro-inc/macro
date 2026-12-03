@@ -2425,6 +2425,7 @@ async fn run_server() -> anyhow::Result<()> {
                 ),
                 artifacts::outbound::pg_runtime::PgViewerConsents::new(db.clone()),
                 artifacts::outbound::pg_runtime::PgRailPins::new(db.clone()),
+                artifacts::outbound::pg_runtime::PgHomeWidgets::new(db.clone()),
                 crate::outbound::artifacts::DssArtifactAccess::new(db.clone()),
             ),
         ),

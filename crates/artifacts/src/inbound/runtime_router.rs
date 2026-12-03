@@ -1,10 +1,10 @@
 //! The runtime's routes under `/artifacts`: a page's credential, the
-//! viewer's consent, and rail pins.
+//! viewer's consent, rail pins and Home widgets.
 //!
 //! Each is for a person in Macro's own app. A scoped credential (an agent
 //! run's or an artifact page's), an account manager's, a bot, an internal
 //! caller and any program are refused, so a page can never get a credential,
-//! grant itself consent or pin itself.
+//! grant itself consent, pin itself or put itself on someone's Home.
 
 use std::sync::Arc;
 
@@ -22,13 +22,15 @@ use macro_authorization::{
 };
 use model_error_response::ErrorResponse;
 use models_permissions::share_permission::access_level::ViewAccessLevel;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use utoipa::ToSchema;
 
 use crate::domain::error::ArtifactError;
 use crate::domain::runtime_api::ArtifactRuntimeApi;
 use crate::domain::runtime_models::{
-    CredentialScope, PageCredential, RailPin, ViewerConsent, ViewerLevel,
+    CredentialScope, HomeWidget, PageCredential, RailPin, ViewerConsent, ViewerLevel,
+    WidgetSettings,
 };
 use crate::inbound::axum_router::{ArtifactDocumentContext, load_artifact_document};
 
@@ -177,6 +179,77 @@ impl From<RailPin> for ArtifactRailPinResponse {
 pub struct ArtifactRailPinsResponse {
     /// Oldest first; only artifacts the caller can still open.
     pub pins: Vec<ArtifactRailPinResponse>,
+}
+
+/// What a Home widget shows: the settings a document embed keeps.
+#[derive(Debug, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtifactHomeWidgetSettings {
+    /// A scene id; `null` or absent is the main page.
+    #[serde(default)]
+    pub scene: Option<String>,
+    /// Name to string, number or boolean, for the page's `macro.props`. The
+    /// app passes the page only those its version declares, of their type.
+    #[serde(default)]
+    #[schema(value_type = Object)]
+    pub props: Map<String, Value>,
+    /// The page's last measured height in pixels; `null` until measured.
+    #[serde(default)]
+    pub height: Option<u32>,
+}
+
+impl ArtifactHomeWidgetSettings {
+    fn into_settings(self) -> Result<WidgetSettings, ArtifactError> {
+        WidgetSettings::new(self.scene, self.props, self.height)
+    }
+}
+
+/// An artifact on the caller's Home.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtifactHomeWidgetResponse {
+    /// The artifact document.
+    pub document_id: String,
+    /// Its name.
+    pub name: String,
+    /// Its owner.
+    pub owner_id: String,
+    /// What it shows.
+    pub settings: ArtifactHomeWidgetSettings,
+    /// When it was added.
+    pub added_at: DateTime<Utc>,
+}
+
+impl From<HomeWidget> for ArtifactHomeWidgetResponse {
+    fn from(widget: HomeWidget) -> Self {
+        Self {
+            settings: ArtifactHomeWidgetSettings {
+                scene: widget.settings.scene().map(str::to_owned),
+                props: widget.settings.props().clone(),
+                height: widget.settings.height(),
+            },
+            document_id: widget.document_id,
+            name: widget.name,
+            owner_id: widget.owner_id,
+            added_at: widget.added_at,
+        }
+    }
+}
+
+/// `GET /artifacts/home-widgets`.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtifactHomeWidgetsResponse {
+    /// In their order on Home; only artifacts the caller can still open.
+    pub widgets: Vec<ArtifactHomeWidgetResponse>,
+}
+
+/// `PUT /artifacts/home-widgets/order`.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtifactHomeWidgetOrderRequest {
+    /// The caller's widgets in their new order; any not named follow.
+    pub document_ids: Vec<String>,
 }
 
 /// A short-lived credential for Macro's frame to run the caller's requests
@@ -422,6 +495,184 @@ where
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The artifacts on the caller's Home that they can still open, in order.
+#[utoipa::path(
+    tag = "artifacts",
+    get,
+    path = "/artifacts/home-widgets",
+    operation_id = "list_artifact_home_widgets",
+    responses(
+        (status = 200, body = ArtifactHomeWidgetsResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(skip_all)]
+async fn list_home_widgets_handler<R, D, Svc, Auth>(
+    State(state): State<RuntimeRouterState<R, D, Svc, Auth>>,
+    caller: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    headers: HeaderMap,
+) -> Result<Json<ArtifactHomeWidgetsResponse>, ArtifactError>
+where
+    R: ArtifactRuntimeApi,
+    Auth: MacroAuthorizationService,
+{
+    let user = person_in_app(&caller, &headers)?;
+    let widgets = state.runtime.home_widgets(&user.macro_user_id).await?;
+    Ok(Json(ArtifactHomeWidgetsResponse {
+        widgets: widgets.into_iter().map(Into::into).collect(),
+    }))
+}
+
+/// Add the artifact last on the caller's Home. Anyone who can open it can
+/// add it, only for themselves; adding it again keeps it as it is.
+#[utoipa::path(
+    tag = "artifacts",
+    put,
+    path = "/artifacts/{document_id}/home-widget",
+    operation_id = "add_artifact_home_widget",
+    params(("document_id" = String, Path, description = "The artifact document")),
+    request_body = ArtifactHomeWidgetSettings,
+    responses(
+        (status = 204),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 409, description = "Home shows as many artifacts as it holds", body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(skip_all)]
+async fn add_home_widget_handler<R, D, Svc, Auth>(
+    State(state): State<RuntimeRouterState<R, D, Svc, Auth>>,
+    caller: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    headers: HeaderMap,
+    access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
+    Json(body): Json<ArtifactHomeWidgetSettings>,
+) -> Result<StatusCode, ArtifactError>
+where
+    R: ArtifactRuntimeApi,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    person_in_app(&caller, &headers)?;
+    state
+        .runtime
+        .add_home_widget(
+            &access.entity_access_receipt,
+            body.into_settings()?,
+            Utc::now(),
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Replace the settings of the caller's widget of the artifact. Needs no
+/// access to it: it is their own widget. 404 when it is not on their Home.
+#[utoipa::path(
+    tag = "artifacts",
+    patch,
+    path = "/artifacts/{document_id}/home-widget",
+    operation_id = "update_artifact_home_widget",
+    params(("document_id" = String, Path, description = "The artifact document")),
+    request_body = ArtifactHomeWidgetSettings,
+    responses(
+        (status = 204),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(skip_all)]
+async fn update_home_widget_handler<R, D, Svc, Auth>(
+    State(state): State<RuntimeRouterState<R, D, Svc, Auth>>,
+    caller: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    headers: HeaderMap,
+    axum::extract::Path(path): axum::extract::Path<DocumentPath>,
+    Json(body): Json<ArtifactHomeWidgetSettings>,
+) -> Result<StatusCode, ArtifactError>
+where
+    R: ArtifactRuntimeApi,
+    Auth: MacroAuthorizationService,
+{
+    let user = person_in_app(&caller, &headers)?;
+    state
+        .runtime
+        .update_home_widget(
+            &user.macro_user_id,
+            &path.document_id,
+            body.into_settings()?,
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Remove the artifact from the caller's Home. Needs no access to it.
+#[utoipa::path(
+    tag = "artifacts",
+    delete,
+    path = "/artifacts/{document_id}/home-widget",
+    operation_id = "remove_artifact_home_widget",
+    params(("document_id" = String, Path, description = "The artifact document")),
+    responses(
+        (status = 204),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(skip_all)]
+async fn remove_home_widget_handler<R, D, Svc, Auth>(
+    State(state): State<RuntimeRouterState<R, D, Svc, Auth>>,
+    caller: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    headers: HeaderMap,
+    axum::extract::Path(path): axum::extract::Path<DocumentPath>,
+) -> Result<StatusCode, ArtifactError>
+where
+    R: ArtifactRuntimeApi,
+    Auth: MacroAuthorizationService,
+{
+    let user = person_in_app(&caller, &headers)?;
+    state
+        .runtime
+        .remove_home_widget(&user.macro_user_id, &path.document_id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Put the caller's Home widgets in a new order.
+#[utoipa::path(
+    tag = "artifacts",
+    put,
+    path = "/artifacts/home-widgets/order",
+    operation_id = "reorder_artifact_home_widgets",
+    request_body = ArtifactHomeWidgetOrderRequest,
+    responses(
+        (status = 204),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(skip_all)]
+async fn reorder_home_widgets_handler<R, D, Svc, Auth>(
+    State(state): State<RuntimeRouterState<R, D, Svc, Auth>>,
+    caller: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    headers: HeaderMap,
+    Json(body): Json<ArtifactHomeWidgetOrderRequest>,
+) -> Result<StatusCode, ArtifactError>
+where
+    R: ArtifactRuntimeApi,
+    Auth: MacroAuthorizationService,
+{
+    let user = person_in_app(&caller, &headers)?;
+    state
+        .runtime
+        .reorder_home_widgets(&user.macro_user_id, body.document_ids)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// The OpenAPI description of the runtime routes.
 #[derive(utoipa::OpenApi)]
 #[openapi(
@@ -433,6 +684,11 @@ where
         list_pins_handler,
         pin_handler,
         unpin_handler,
+        list_home_widgets_handler,
+        add_home_widget_handler,
+        update_home_widget_handler,
+        remove_home_widget_handler,
+        reorder_home_widgets_handler,
     ),
     components(schemas(
         ArtifactCredentialResponse,
@@ -440,6 +696,10 @@ where
         ArtifactConsentStateResponse,
         ArtifactRailPinResponse,
         ArtifactRailPinsResponse,
+        ArtifactHomeWidgetSettings,
+        ArtifactHomeWidgetResponse,
+        ArtifactHomeWidgetsResponse,
+        ArtifactHomeWidgetOrderRequest,
         CredentialScope,
         ViewerLevel,
     ))
@@ -470,6 +730,12 @@ where
             "/{document_id}/pin",
             put(pin_handler::<R, D, Svc, Auth>).delete(unpin_handler::<R, D, Svc, Auth>),
         )
+        .route(
+            "/{document_id}/home-widget",
+            put(add_home_widget_handler::<R, D, Svc, Auth>)
+                .patch(update_home_widget_handler::<R, D, Svc, Auth>)
+                .delete(remove_home_widget_handler::<R, D, Svc, Auth>),
+        )
         .route_layer(middleware::from_fn_with_state(
             Arc::clone(&state.documents),
             load_artifact_document::<D>,
@@ -477,6 +743,14 @@ where
 
     Router::new()
         .route("/pins", get(list_pins_handler::<R, D, Svc, Auth>))
+        .route(
+            "/home-widgets",
+            get(list_home_widgets_handler::<R, D, Svc, Auth>),
+        )
+        .route(
+            "/home-widgets/order",
+            put(reorder_home_widgets_handler::<R, D, Svc, Auth>),
+        )
         .merge(document_routes)
         .with_state(state)
 }
