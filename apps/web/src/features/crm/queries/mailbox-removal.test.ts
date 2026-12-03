@@ -4,28 +4,18 @@ import { err, ok } from 'neverthrow';
 import { createRoot } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { crmKeys } from './keys';
-import { createMailboxRemovalSource } from './mailbox-removal';
+import {
+  createMailboxRemovalSource,
+  type RemovalEffects,
+} from './mailbox-removal';
 
-const effects = vi.hoisted(() => ({
-  remove: vi.fn(),
-  restore: vi.fn(),
-  forget: vi.fn(async () => {}),
-  contacts: vi.fn(async () => {}),
-  refresh: vi.fn(async () => {}),
-}));
-vi.mock('@service-storage/graphql-crm-edits', () => ({
-  removeGraphqlCrmMailboxRecords: effects.remove,
-  restoreGraphqlCrmTrashRecords: effects.restore,
-}));
-vi.mock('@service-storage/crm-record-merge', () => ({
-  forgetRemovedCrmRecords: effects.forget,
-}));
-vi.mock('@service-storage/crm-contacts', () => ({
-  invalidateCachedCrmContacts: effects.contacts,
-}));
-vi.mock('@queries/soup/graphql/active-queries', () => ({
-  refreshActiveGraphqlSoupQueries: effects.refresh,
-}));
+const effects = {
+  remove: vi.fn<RemovalEffects['remove']>(),
+  restore: vi.fn<RemovalEffects['restore']>(),
+  forget: vi.fn<RemovalEffects['forgetRemoved']>(async () => {}),
+  contacts: vi.fn<RemovalEffects['invalidateContacts']>(async () => {}),
+  refresh: vi.fn<RemovalEffects['refreshLists']>(async () => {}),
+};
 
 const MAILBOX = {
   linkId: 'link-1',
@@ -34,6 +24,7 @@ const MAILBOX = {
   sharing: false,
 };
 const PREVIEW = { mailbox: MAILBOX, companies: 2, contacts: 3, revision: 'r1' };
+const SAVED = { __typename: 'GraphqlMutationSuccess' as const, effects: [] };
 
 let client: QueryClient;
 beforeEach(() => {
@@ -47,6 +38,13 @@ function source(removals: Record<string, unknown> = {}) {
       client,
       hasLiveCache: () => false,
       removals: removals as never,
+      effects: {
+        remove: effects.remove,
+        restore: effects.restore,
+        forgetRemoved: effects.forget,
+        invalidateContacts: effects.contacts,
+        refreshLists: effects.refresh,
+      },
     },
     () => 'team-1',
     () => 'macro|me@acme.example'
@@ -139,6 +137,7 @@ it('drops what a removal took from the cache and the reads it leaves behind', as
       stoppedSharing: true,
       companyIds: ['Company-1'],
       contactIds: ['contact-1'],
+      result: SAVED,
     },
     effectsResolved: false,
     cacheRevalidates: false,
@@ -157,7 +156,6 @@ it('drops what a removal took from the cache and the reads it leaves behind', as
   expect(effects.forget).toHaveBeenCalledWith({
     companies: ['Company-1'],
     contacts: ['contact-1'],
-    removed: true,
   });
   expect(
     client.getQueryData(crmKeys.company('company-1').queryKey)
@@ -172,6 +170,60 @@ it('drops what a removal took from the cache and the reads it leaves behind', as
     id: 'z',
   });
   expect(effects.contacts).toHaveBeenCalled();
+});
+
+it('reads again what a removal changed and leaves other CRM reads alone', async () => {
+  const removed = (stoppedSharing: boolean) => ({
+    payload: {
+      removalId: 'removal-1',
+      stoppedSharing,
+      companyIds: ['company-1'],
+      contactIds: [],
+      result: SAVED,
+    },
+    effectsResolved: true,
+    cacheRevalidates: true,
+    listsReadAgain: false,
+  });
+  const keys = {
+    trash: crmKeys.trash('team-1', 'macro|me@acme.example').queryKey,
+    mailboxes: crmKeys.sharedMailboxes('team-1').queryKey,
+    company: crmKeys.company('company-1').queryKey,
+    privacy: crmKeys.emailPrivacy('team-1', 'macro|me@acme.example').queryKey,
+    views: crmKeys.savedViews.queryKey,
+    positions: crmKeys.pipelinePositions('pipeline-1', undefined).queryKey,
+  };
+  const invalidated = () =>
+    Object.fromEntries(
+      Object.entries(keys).map(([name, key]) => [
+        name,
+        client.getQueryState(key)?.isInvalidated,
+      ])
+    );
+  const seed = () => {
+    for (const key of Object.values(keys)) client.setQueryData(key, []);
+  };
+
+  seed();
+  effects.remove.mockResolvedValueOnce(removed(false));
+  await source().remove({ preview: PREVIEW, requestKey: 'k' });
+  await refreshed();
+  expect(invalidated()).toEqual({
+    trash: true,
+    mailboxes: true,
+    company: undefined,
+    privacy: false,
+    views: false,
+    positions: false,
+  });
+
+  client.clear();
+  effects.contacts.mockClear();
+  seed();
+  effects.remove.mockResolvedValueOnce(removed(true));
+  await source().remove({ preview: PREVIEW, requestKey: 'k2' });
+  await refreshed();
+  expect(invalidated()).toMatchObject({ privacy: true, views: false });
 });
 
 it('reports the counts it was shown for a removal the queue sent later', async () => {
@@ -199,6 +251,7 @@ it('restores what was named and keeps restored records in the cache', async () =
       skippedContacts: 0,
       remainingCompanies: 0,
       remainingContacts: 1,
+      result: SAVED,
     },
     effectsResolved: false,
     cacheRevalidates: false,

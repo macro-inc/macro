@@ -16,11 +16,7 @@ import {
   removeGraphqlCrmMailboxRecords,
   restoreGraphqlCrmTrashRecords,
 } from '@service-storage/graphql-crm-edits';
-import {
-  type QueryClient,
-  queryOptions,
-  useQuery,
-} from '@tanstack/solid-query';
+import { queryOptions, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { MailboxRemovalSource } from '../context/crm-sources';
@@ -33,11 +29,28 @@ import { refreshCrmCreateLists } from './create-refresh';
 import type { CrmCreateDependencies } from './dependencies';
 import { crmKeys } from './keys';
 
+export type RemovalEffects = {
+  remove: typeof removeGraphqlCrmMailboxRecords;
+  restore: typeof restoreGraphqlCrmTrashRecords;
+  forgetRemoved: typeof forgetRemovedCrmRecords;
+  invalidateContacts: typeof invalidateCachedCrmContacts;
+  refreshLists: typeof refreshCrmCreateLists;
+};
+
+const removalEffects: RemovalEffects = {
+  remove: removeGraphqlCrmMailboxRecords,
+  restore: restoreGraphqlCrmTrashRecords,
+  forgetRemoved: forgetRemovedCrmRecords,
+  invalidateContacts: invalidateCachedCrmContacts,
+  refreshLists: refreshCrmCreateLists,
+};
+
 type RemovalDependencies = Pick<
   CrmCreateDependencies,
   'client' | 'hasLiveCache'
 > & {
   removals: typeof crmMailboxRemovalClient;
+  effects?: RemovalEffects;
 };
 
 function refusalOf(code: string | undefined): RemovalRefusal {
@@ -172,16 +185,25 @@ async function readTrashRemoval(
   throw new ThrownResultError(result.error);
 }
 
+type RemovedRecords = {
+  companies: string[];
+  contacts: string[];
+  removed: boolean;
+  /** The removal may have stopped the mailbox's sharing. */
+  sharingChanged: boolean;
+};
+
 /**
- * Everything a removal or restore changed reads again: CRM reads (the Trash,
- * the shared mailboxes and the sharing a removal may have stopped), Soup
- * lists, and contacts' company summaries. A removed record's unopened reads
- * go. When the answer could not drop the removed records from the cache, they
- * are dropped here.
+ * Everything a removal or restore changed reads again: the Trash, the shared
+ * mailboxes, blocked domains, the records' own reads and lookups by address,
+ * the sharing a removal may have stopped, Soup lists, and contacts' company
+ * summaries. A removed record's unopened reads go. When the answer could not
+ * drop the removed records from the cache, they are dropped here.
  */
 async function refreshAfterRemoval(
   deps: RemovalDependencies,
-  records: { companies: string[]; contacts: string[]; removed: boolean },
+  effects: RemovalEffects,
+  records: RemovedRecords,
   outcome: {
     effectsResolved: boolean;
     cacheRevalidates: boolean;
@@ -190,23 +212,47 @@ async function refreshAfterRemoval(
   },
   span: Span
 ) {
-  forgetRecordReads(deps.client, records);
+  const recordReads = recordReadsOf(records);
+  deps.client.removeQueries({ type: 'inactive', predicate: recordReads });
   if (records.removed && !outcome.effectsResolved) {
     await span.span('crm.mailbox_removal.refresh.forget', () =>
-      forgetRemovedCrmRecords(records)
+      effects.forgetRemoved({
+        companies: records.companies,
+        contacts: records.contacts,
+      })
     );
   }
   await span.span('crm.mailbox_removal.refresh.contacts', () =>
-    invalidateCachedCrmContacts()
+    effects.invalidateContacts()
   );
+  const changed: (readonly unknown[])[] = [
+    crmKeys.trash._def,
+    crmKeys.trashRemoval._def,
+    crmKeys.sharedMailboxes._def,
+    crmKeys.blockedDomains.queryKey,
+    crmKeys.contactByEmail._def,
+    crmKeys.quickAccessContacts.queryKey,
+    ...(records.sharingChanged
+      ? [
+          crmKeys.emailPrivacy._def,
+          crmKeys.emailConsent._def,
+          crmKeys.emailPolicy._def,
+          crmKeys.emailPolicyHistory._def,
+        ]
+      : []),
+  ];
   await span.span('crm.mailbox_removal.refresh.queries', () =>
     Promise.all([
-      deps.client.invalidateQueries({ queryKey: crmKeys._def }),
+      deps.client.invalidateQueries({
+        predicate: (query) =>
+          changed.some((key) => startsWith(query.queryKey, key)) ||
+          recordReads(query),
+      }),
       deps.client.invalidateQueries({ queryKey: soupKeys._def }),
     ])
   );
   await span.span('crm.mailbox_removal.refresh.soup', async () =>
-    refreshCrmCreateLists(deps.hasLiveCache(), 'any', {
+    effects.refreshLists(deps.hasLiveCache(), 'any', {
       cacheRevalidates: outcome.cacheRevalidates,
       listsReadAgain:
         outcome.listsReadAgain || (await outcome.listsRead) === true,
@@ -214,10 +260,12 @@ async function refreshAfterRemoval(
   );
 }
 
-function forgetRecordReads(
-  client: QueryClient,
-  records: { companies: string[]; contacts: string[] }
-) {
+function startsWith(queryKey: readonly unknown[], prefix: readonly unknown[]) {
+  return prefix.every((part, index) => queryKey[index] === part);
+}
+
+/** Matches the reads of one of the records: a company, its people, a person. */
+function recordReadsOf(records: { companies: string[]; contacts: string[] }) {
   const variants = (ids: string[]) =>
     new Set(ids.flatMap((id) => [id, id.toLowerCase()]));
   const companies = variants(records.companies);
@@ -227,15 +275,11 @@ function forgetRecordReads(
     [crmKeys.companyContacts._def, companies],
     [crmKeys.contact._def, contacts],
   ];
-  client.removeQueries({
-    type: 'inactive',
-    predicate: ({ queryKey }) =>
-      scopes.some(
-        ([scope, ids]) =>
-          scope.every((part, index) => queryKey[index] === part) &&
-          ids.has(String(queryKey[scope.length]))
-      ),
-  });
+  return ({ queryKey }: { queryKey: readonly unknown[] }) =>
+    scopes.some(
+      ([scope, ids]) =>
+        startsWith(queryKey, scope) && ids.has(String(queryKey[scope.length]))
+    );
 }
 
 export function createMailboxRemovalSource(
@@ -243,6 +287,7 @@ export function createMailboxRemovalSource(
   teamId: Accessor<string | undefined>,
   userId: Accessor<string | undefined>
 ): MailboxRemovalSource {
+  const effects = deps.effects ?? removalEffects;
   return {
     createSharedMailboxes: (enabled) =>
       useQuery(
@@ -293,7 +338,7 @@ export function createMailboxRemovalSource(
         const canCache = captureQueryAuthorization();
         const outcome = await span
           .span('crm.mailbox_removal.remove.save', (save) =>
-            removeGraphqlCrmMailboxRecords(
+            effects.remove(
               {
                 linkId: preview.mailbox.linkId,
                 revision: preview.revision,
@@ -323,7 +368,14 @@ export function createMailboxRemovalSource(
             span.span('crm.mailbox_removal.remove.refresh', (refresh) =>
               refreshAfterRemoval(
                 deps,
-                { companies, contacts, removed: true },
+                effects,
+                {
+                  companies,
+                  contacts,
+                  removed: true,
+                  sharingChanged:
+                    outcome.payload?.stoppedSharing ?? preview.mailbox.sharing,
+                },
                 outcome,
                 refresh
               )
@@ -348,7 +400,7 @@ export function createMailboxRemovalSource(
         const canCache = captureQueryAuthorization();
         const outcome = await span
           .span('crm.trash.restore.save', (save) =>
-            restoreGraphqlCrmTrashRecords(
+            effects.restore(
               {
                 removalId,
                 records: records?.map((record) => ({
@@ -375,7 +427,8 @@ export function createMailboxRemovalSource(
             span.span('crm.trash.restore.refresh', (refresh) =>
               refreshAfterRemoval(
                 deps,
-                { companies, contacts, removed: false },
+                effects,
+                { companies, contacts, removed: false, sharingChanged: false },
                 outcome,
                 refresh
               )
