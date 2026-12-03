@@ -2402,10 +2402,9 @@ fn principal_owner(
 /// this session too, and one that has not dials the gateway its own
 /// configuration names. The triggering mention reaches the session as its
 /// first prompt through the control endpoint.
-///
-/// No `err` on the span: a create the owner's AI allowance refuses is the 402
-/// the caller is meant to get, not a fault, so [`log_create_failure`] keeps
-/// it off error status and error logs.
+// No `err` on the span: a create the owner's AI allowance refuses is the 402
+// the caller is meant to get, not a fault, so `log_create_failure` keeps it
+// off error status and error logs.
 #[tracing::instrument(skip_all)]
 pub async fn create_agent_session_handler<
     Opener: SessionOpener,
