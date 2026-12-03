@@ -678,10 +678,6 @@ export default {
     updateWebFailedLoadDescription:
       'Một phần của Macro không tải được vì đã có phiên bản mới. Hãy tải lại trang để sử dụng.',
     updateReload: 'Tải lại',
-    updateReadyTitle: 'Bản cập nhật đã sẵn sàng',
-    updateBundleDescription:
-      'Phiên bản mới của ứng dụng Macro dành cho máy tính đã được tải xuống. Hãy cập nhật để bắt đầu sử dụng.',
-    updateAction: 'Cập nhật',
     updateDesktopReadyTitle: 'Bản cập nhật ứng dụng máy tính đã sẵn sàng',
     updateNativeDescription:
       'Khởi động lại Macro để cài đặt, hoặc tiếp tục làm việc và bản cập nhật sẽ được cài khi bạn thoát.',

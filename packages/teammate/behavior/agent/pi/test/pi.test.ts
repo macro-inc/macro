@@ -30,6 +30,7 @@ import { showImage } from '../../content.ts';
 import type { Guard } from '../../guard.ts';
 import { passthrough, type Trace } from '../../trace.ts';
 import { spannedWakes } from '../../wake.ts';
+import { currentWake } from '../../wakes.ts';
 import { agentPi, wakeEntry } from '../index.ts';
 
 const wakeId = '0190e3b0-0000-7000-8000-0000000000c1';
@@ -415,7 +416,7 @@ test('a wake fails loudly when a skill directory it is given is missing', async 
 
 test('a script runs in the parent with the wake id', async () => {
   const { agent, faux } = await rig();
-  const ran: (string | undefined)[] = [];
+  const ran: { id: string | undefined; active: string | undefined }[] = [];
   faux.setResponses([
     fauxAssistantMessage(
       fauxToolCall('RunCapabilityScript', {
@@ -428,11 +429,12 @@ test('a script runs in the parent with the wake id', async () => {
   ]);
   const woke = await agent.wake(
     wake(async (_source, id) => {
-      ran.push(id);
+      ran.push({ id, active: currentWake() });
       return 42;
     })
   );
-  expect(ran).toEqual([wakeId]);
+  expect(ran).toEqual([{ id: wakeId, active: wakeId }]);
+  expect(currentWake()).toBeUndefined();
   expect(woke).toEqual({
     kind: 'done',
     reply: 'got {"kind":"succeeded","output":42,"logs":""}',
