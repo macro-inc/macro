@@ -282,7 +282,39 @@ impl AgentRepository for PgRepository {
                 .replace('%', "\\%")
                 .replace('_', "\\_")
         );
-        let rows=sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND (grants @> $3 OR grants @> $4 OR user_id=$5) AND ($6::uuid IS NULL OR id < $6) AND (lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) LIKE lower($2) ESCAPE '\' ORDER BY id DESC LIMIT $7"#,team.0,pattern,team_grant,agent_grant,agent.as_ref(),after.map(|item| item.0),i64::from(limit)).fetch_all(&mut *transaction).await.map_err(database_error)?;
+        // Ranked like the vault's own search (contains, then resembles, then
+        // newest); a page resumes after the cursor item's place in that order.
+        let rows = sqlx::query!(
+            r#"WITH ranked AS (
+                 SELECT item.id,item.metadata,item.user_id,item.grants,item.deleting,item.revision,item.totp_key_id,item.credential_use,
+                        row_number() OVER (ORDER BY score.contains DESC, score.likeness DESC, score.closeness DESC, item.id DESC) AS place
+                 FROM password_item_entities item
+                 CROSS JOIN LATERAL (SELECT lower(item.metadata->>'name') AS name_key) name
+                 CROSS JOIN LATERAL (SELECT
+                     (name.name_key || ' ' || lower(COALESCE(item.metadata->>'url',''))) LIKE lower($2) ESCAPE '\' AS contains,
+                     CASE WHEN $8 = '' THEN 0 ELSE GREATEST(similarity(name.name_key, $8), word_similarity($8, name.name_key), word_similarity(name.name_key, $8)) END AS likeness,
+                   similarity(name.name_key, $8) AS closeness) score
+                 WHERE item.team_id=$1 AND item.deleted_at IS NULL AND NOT item.deleting
+                   AND (item.grants @> $3 OR item.grants @> $4 OR item.user_id=$5)
+                   AND (score.contains OR score.likeness >= $9)
+               )
+               SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM ranked
+               WHERE place > COALESCE((SELECT place FROM ranked WHERE id = $6), 0)
+               ORDER BY place
+               LIMIT $7"#,
+            team.0,
+            pattern,
+            team_grant,
+            agent_grant,
+            agent.as_ref(),
+            after.map(|item| item.0),
+            i64::from(limit),
+            query.trim().to_lowercase(),
+            super::NAME_LIKENESS
+        )
+        .fetch_all(&mut *transaction)
+        .await
+        .map_err(database_error)?;
         transaction.commit().await.map_err(database_error)?;
         rows.into_iter()
             .map(|row| {

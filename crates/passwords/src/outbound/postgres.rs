@@ -270,6 +270,12 @@ fn decode(
 // `list` and `matching` spell their row cap (500) as a literal, which sqlx
 // needs; keep it the vault's list and match limits.
 const _: () = assert!(password_import::vault::MAX_LIST_ITEMS == 500);
+
+/// How much an item's name must resemble a search to match it without
+/// containing it: the greatest of pg_trgm's `similarity` and its
+/// `word_similarity` both ways, so a typo ("gogle") or a name inside a
+/// longer search ("google acct") finds "Google". Searches read names only.
+pub(crate) const NAME_LIKENESS: f32 = 0.5;
 const _: () = assert!(password_import::vault::MAX_IMPORT_MATCH_NAMES == 500);
 
 #[async_trait]
@@ -705,7 +711,33 @@ impl Repository for PgRepository {
                 .replace('%', "\\%")
                 .replace('_', "\\_")
         );
-        let rows=sqlx::query!(r#"SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM password_item_entities WHERE team_id=$1 AND deleted_at IS NULL AND NOT deleting AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$3 AND NOT profile."isAgent") AND (user_id=$3 OR grants @> $4 OR grants @> $5 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$3 AND team_role IN ('owner','admin'))) AND (lower(metadata->>'name') || ' ' || lower(COALESCE(metadata->>'url',''))) LIKE lower($2) ESCAPE '\' ORDER BY id DESC LIMIT 500"#,team.0,pattern,actor.user_id.as_ref(),user_grant,team_grant).fetch_all(&mut *transaction).await.map_err(database_error)?;
+        // Names and URLs that contain the search come first, then names it
+        // resembles (a typo, or a name inside a longer search), never values.
+        let rows = sqlx::query!(
+            r#"SELECT item.metadata,item.user_id,item.grants,item.deleting,item.revision,item.totp_key_id,item.credential_use
+               FROM password_item_entities item
+               CROSS JOIN LATERAL (SELECT lower(item.metadata->>'name') AS name_key) name
+               CROSS JOIN LATERAL (SELECT
+                   (name.name_key || ' ' || lower(COALESCE(item.metadata->>'url',''))) LIKE lower($2) ESCAPE '\' AS contains,
+                   CASE WHEN $6 = '' THEN 0 ELSE GREATEST(similarity(name.name_key, $6), word_similarity($6, name.name_key), word_similarity(name.name_key, $6)) END AS likeness,
+                   similarity(name.name_key, $6) AS closeness) score
+               WHERE item.team_id=$1 AND item.deleted_at IS NULL AND NOT item.deleting
+                 AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$3 AND NOT profile."isAgent")
+                 AND (item.user_id=$3 OR item.grants @> $4 OR item.grants @> $5 OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$3 AND team_role IN ('owner','admin')))
+                 AND (score.contains OR score.likeness >= $7)
+               ORDER BY score.contains DESC, score.likeness DESC, score.closeness DESC, item.id DESC
+               LIMIT 500"#,
+            team.0,
+            pattern,
+            actor.user_id.as_ref(),
+            user_grant,
+            team_grant,
+            search.trim().to_lowercase(),
+            NAME_LIKENESS
+        )
+        .fetch_all(&mut *transaction)
+        .await
+        .map_err(database_error)?;
         transaction.commit().await.map_err(database_error)?;
         rows.into_iter()
             .map(|row| {

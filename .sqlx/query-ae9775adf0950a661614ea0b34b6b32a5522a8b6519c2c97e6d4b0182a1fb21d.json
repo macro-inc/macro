@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH ranked AS (\n                 SELECT item.id,item.metadata,item.user_id,item.grants,item.deleting,item.revision,item.totp_key_id,item.credential_use,\n                        row_number() OVER (ORDER BY score.contains DESC, score.likeness DESC, score.closeness DESC, item.id DESC) AS place\n                 FROM password_item_entities item\n                 CROSS JOIN LATERAL (SELECT lower(item.metadata->>'name') AS name_key) name\n                 CROSS JOIN LATERAL (SELECT\n                     (name.name_key || ' ' || lower(COALESCE(item.metadata->>'url',''))) LIKE lower($2) ESCAPE '\\' AS contains,\n                     CASE WHEN $8 = '' THEN 0 ELSE GREATEST(similarity(name.name_key, $8), word_similarity($8, name.name_key), word_similarity(name.name_key, $8)) END AS likeness,\n                   similarity(name.name_key, $8) AS closeness) score\n                 WHERE item.team_id=$1 AND item.deleted_at IS NULL AND NOT item.deleting\n                   AND (item.grants @> $3 OR item.grants @> $4 OR item.user_id=$5)\n                   AND (score.contains OR score.likeness >= $9)\n               )\n               SELECT metadata,user_id,grants,deleting,revision,totp_key_id,credential_use FROM ranked\n               WHERE place > COALESCE((SELECT place FROM ranked WHERE id = $6), 0)\n               ORDER BY place\n               LIMIT $7",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "metadata",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "grants",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "deleting",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "revision",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "totp_key_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "credential_use",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Text",
+        "Uuid",
+        "Int8",
+        "Text",
+        "Float4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "ae9775adf0950a661614ea0b34b6b32a5522a8b6519c2c97e6d4b0182a1fb21d"
+}
