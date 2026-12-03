@@ -36,6 +36,15 @@ type UseSoupNavigationHotkeysOptions = {
   /** From `createKeyboardReturn`: a move brings focus back from a button
    * beside the list. */
   bringKeyboardIn: () => void;
+  /**
+   * In Search, H collapses what is open like ArrowLeft: a result's matches,
+   * and the other matching chats once listed under the best matches.
+   */
+  search?: {
+    active: Accessor<boolean>;
+    shownChatIds: Accessor<string[]>;
+    foldChats: () => void;
+  };
 };
 
 type MountedList = {
@@ -391,17 +400,31 @@ export const useSoupNavigationHotkeys = (
     description: 'Collapse item',
     hotkeyToken: TOKENS.unifiedList.navigation.parent,
     keyDownHandler: (event) => {
+      const search = options.search?.active() ? options.search : undefined;
+      const focusedRow = soup.focus.row();
+      const focusedId = soup.focus.id();
+      const toggle = getCollapsibleToggle();
+      const expandedToggle =
+        toggle?.dataset.collapsibleState === 'expanded' ? toggle : undefined;
+      const inShownChats =
+        !!focusedId && !!search?.shownChatIds().includes(focusedId);
+      // H stays Remind me on other rows, unless Search has something open.
       if (
         event?.key.toLowerCase() === 'h' &&
-        (!soup.focus.row() || !isTaskEntity(soup.focus.row()!.original))
+        !(focusedRow && isTaskEntity(focusedRow.original)) &&
+        !(search && (expandedToggle || inShownChats))
       )
         return false;
       const groupHandled = toggleFocusedGroupHeader(false);
       if (groupHandled !== undefined) return groupHandled;
 
-      const toggle = getCollapsibleToggle();
-      if (toggle?.dataset.collapsibleState === 'expanded') {
-        toggle.click();
+      if (expandedToggle) {
+        expandedToggle.click();
+        return true;
+      }
+
+      if (inShownChats) {
+        search?.foldChats();
         return true;
       }
 

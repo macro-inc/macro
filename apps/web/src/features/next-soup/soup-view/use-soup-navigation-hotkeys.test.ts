@@ -71,6 +71,7 @@ import {
   withListNavigationSource,
 } from '@app/features/soup/collection/list-navigation-source';
 import type { SplitHandle } from '@components/app/split-layout/layoutManager';
+import { ENTITY_ID_DATA_ATTRIBUTE } from '@core/dom-selectors';
 import { withSplitPanelOwner } from '@components/app/split-layout/layoutUtils';
 import { createOwnedSlots } from '@components/app/split-layout/utils/createOwnedSlots';
 import { registerHotkey } from '@core/hotkey/hotkeys';
@@ -149,7 +150,9 @@ const handlerFor = (key: ValidHotkey) => {
   return handler!;
 };
 
-const setupHotkeys = () =>
+const setupHotkeys = (
+  search?: Parameters<typeof useSoupNavigationHotkeys>[0]['search']
+) =>
   createRoot((dispose) => {
     const soup = createSoupState();
     setGroupedRows(soup);
@@ -159,9 +162,39 @@ const setupHotkeys = () =>
       splitHandle: createSplitHandleStub(),
       virtualizerHandle: () => undefined,
       bringKeyboardIn: () => {},
+      search,
     });
     return { soup, dispose };
   });
+
+/** Search's rows: two best matches (an email first), then two chats. */
+const setSearchRows = (soup: SoupState) => {
+  const email = { ...createTestEntity('m1'), type: 'email' } as EntityData;
+  const rows = [email, ...['m2', 'c1', 'c2'].map(createTestEntity)];
+  soup.setRows(
+    rows.map((original, index) =>
+      soup.buildRow({ id: original.id, index, original })
+    )
+  );
+};
+
+/** A result row in the split, its matches shown or hidden. */
+const mountResultRow = (id: string, state: 'expanded' | 'collapsed') => {
+  const split = document.createElement('div');
+  split.dataset.splitId = 'split-test';
+  const row = document.createElement('div');
+  split.append(row);
+  const toggle = document.createElement('button');
+  toggle.dataset.collapsibleToggle = '';
+  toggle.dataset.collapsibleState = state;
+  row.append(toggle);
+  document.body.append(split);
+  row.setAttribute(ENTITY_ID_DATA_ATTRIBUTE, id);
+  const click = vi.spyOn(toggle, 'click');
+  return { click, remove: () => split.remove() };
+};
+
+const pressH = () => new KeyboardEvent('keydown', { key: 'h' });
 
 describe('useSoupNavigationHotkeys', () => {
   beforeEach(() => {
@@ -490,5 +523,67 @@ describe('useSoupNavigationHotkeys', () => {
     expect(soup.selection.selectedIds()).toEqual(new Set(['a2', 'b1']));
 
     dispose();
+  });
+
+  it('folds the chats listed under the best matches in Search with H or ArrowLeft from one of them', () => {
+    const shownChatIds = vi.fn(() => ['c1', 'c2']);
+    const foldChats = vi.fn();
+    let active = true;
+    const { soup, dispose } = setupHotkeys({
+      active: () => active,
+      shownChatIds,
+      foldChats,
+    });
+    try {
+      setSearchRows(soup);
+      soup.focus.set('c2');
+      expect(handlerFor('arrowleft')(pressH())).toBe(true);
+      expect(foldChats).toHaveBeenCalledOnce();
+      expect(handlerFor('arrowleft')()).toBe(true);
+      expect(foldChats).toHaveBeenCalledTimes(2);
+
+      // A best match has nothing listed under it to fold.
+      soup.focus.set('m2');
+      expect(handlerFor('arrowleft')(pressH())).toBe(false);
+      expect(handlerFor('arrowleft')()).toBe(false);
+
+      active = false;
+      soup.focus.set('c1');
+      expect(handlerFor('arrowleft')(pressH())).toBe(false);
+      expect(foldChats).toHaveBeenCalledTimes(2);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('hides the shown matches of a Search result with H, leaving H to reminders elsewhere', () => {
+    let active = true;
+    const { soup, dispose } = setupHotkeys({
+      active: () => active,
+      shownChatIds: () => [],
+      foldChats: vi.fn(),
+    });
+    const expanded = mountResultRow('m1', 'expanded');
+    try {
+      setSearchRows(soup);
+      soup.focus.set('m1');
+      expect(handlerFor('arrowleft')(pressH())).toBe(true);
+      expect(expanded.click).toHaveBeenCalledOnce();
+
+      active = false;
+      expect(handlerFor('arrowleft')(pressH())).toBe(false);
+      expect(expanded.click).toHaveBeenCalledOnce();
+    } finally {
+      expanded.remove();
+    }
+    active = true;
+    const collapsed = mountResultRow('m1', 'collapsed');
+    try {
+      expect(handlerFor('arrowleft')(pressH())).toBe(false);
+      expect(collapsed.click).not.toHaveBeenCalled();
+    } finally {
+      collapsed.remove();
+      dispose();
+    }
   });
 });
