@@ -8,8 +8,9 @@ use calendar_events::domain::{
     labels::{CalendarLabels, attends_meeting},
     meeting_links::{MacroCallEventError, create_event_with_macro_call, first_macro_call_url},
     models::{
-        CalendarAttendeeInput, CalendarEvent, CalendarEventDraft, ConferenceChange, EventTime,
-        EventTransparency, OccurrenceRange, VisibleCalendar,
+        CalendarAttendeeInput, CalendarEvent, CalendarEventDraft, CalendarMentionPreview,
+        CalendarMentionRequestItem, ConferenceChange, EventTime, EventTransparency,
+        OccurrenceRange, VisibleCalendar,
     },
     ports::{
         CalendarCreationRecoveryService, CalendarDeletionScope, CalendarMutationError,
@@ -18,6 +19,7 @@ use calendar_events::domain::{
     },
 };
 use chrono::{DateTime, Duration, Utc};
+use manage_link::{manage_line, manage_url, relabel};
 use std::sync::Arc;
 use sync_health::HostCalendars;
 use teams::domain::{
@@ -145,6 +147,45 @@ where
         .or(created.event.location)
         .unwrap_or_default();
         Ok((created.event.id, url))
+    }
+    /// The event's description with its management line relabeled in the
+    /// booking's language, or `None` to leave the description as it is. The
+    /// line only helps the guest, so a failed read moves the booking without
+    /// touching it.
+    async fn relabeled_description(
+        &self,
+        host: &str,
+        event_id: Uuid,
+        record: &BookingRecord,
+    ) -> Option<String> {
+        let language = record.language?;
+        let url = manage_url(
+            self.management_origin.as_deref()?,
+            record.booking.id,
+            record.token,
+        );
+        let previews = self
+            .occurrences
+            .mention_previews(
+                host,
+                vec![CalendarMentionRequestItem {
+                    event_id,
+                    occurrence_key: None,
+                }],
+            )
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(error = ?error, "failed to read a booking's calendar event description");
+            })
+            .ok()?;
+        match previews.into_iter().next()? {
+            CalendarMentionPreview::Accessible(event)
+                if event.viewer_event_id == Some(event_id) =>
+            {
+                relabel(event.description.as_deref()?, &url, language)
+            }
+            _ => None,
+        }
     }
 }
 impl<O, M, L> Calendars for MacroCalendars<O, M, L>
@@ -338,12 +379,8 @@ where
             .management_origin
             .as_ref()
             .map(|origin| {
-                format!(
-                    "\n\nManage this booking: {}/app/booking/{}#{}",
-                    origin.trim_end_matches('/'),
-                    record.booking.id,
-                    record.token
-                )
+                let url = manage_url(origin, record.booking.id, record.token);
+                format!("\n\n{}", manage_line(record.language, &url))
             })
             .unwrap_or_default();
         let draft = CalendarEventDraft {
@@ -444,13 +481,15 @@ where
     }
     async fn reschedule(&self, record: &BookingRecord) -> Result<(), Error> {
         if let Some(id) = record.calendar_event_id {
+            let host = record
+                .booking
+                .hosts
+                .first()
+                .ok_or(Error::CalendarUnavailable)?;
+            let description = self.relabeled_description(host, id, record).await;
             self.mutations
                 .update_event(
-                    record
-                        .booking
-                        .hosts
-                        .first()
-                        .ok_or(Error::CalendarUnavailable)?,
+                    host,
                     id,
                     None,
                     calendar_events::domain::models::CalendarEventPatch {
@@ -459,6 +498,7 @@ where
                             ends_at: record.booking.ends_at,
                             time_zone: Some(record.booking.time_zone.to_string()),
                         }),
+                        description,
                         ..Default::default()
                     },
                     calendar_events::domain::ports::CalendarUpdateScope::All,
@@ -636,6 +676,7 @@ fn carries_url(location: Option<&str>, description: Option<&str>, url: &str) -> 
         || description.is_some_and(|value| value.contains(url))
 }
 
+mod manage_link;
 mod sync_health;
 #[cfg(test)]
 mod test;

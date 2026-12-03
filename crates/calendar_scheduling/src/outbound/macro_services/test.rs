@@ -15,6 +15,7 @@ use calendar_events::domain::{
 };
 use chrono::TimeZone;
 use rootcause::Report;
+use std::sync::Mutex;
 
 const URL: &str = "https://macro.com/app/meet/join/0123456789abcdef0123456789abcdef";
 const HOST: &str = "macro|host@example.com";
@@ -176,6 +177,9 @@ struct FakeOccurrences {
     listings: Vec<OccurrenceListing>,
     status: CalendarSyncStatus,
     health: CalendarSyncHealth,
+    /// What reading a booking's event resolves to; `None` fails a test that
+    /// reads one.
+    previews: Option<Vec<CalendarMentionPreview>>,
 }
 
 impl CalendarSyncHealthReader for FakeOccurrences {
@@ -214,7 +218,10 @@ impl CalendarOccurrenceService for FakeOccurrences {
         _requester_id: &str,
         _items: Vec<CalendarMentionRequestItem>,
     ) -> Result<Vec<CalendarMentionPreview>, Report> {
-        unreachable!("busy time resolves no mentions")
+        Ok(self
+            .previews
+            .clone()
+            .expect("busy time resolves no mentions"))
     }
 
     async fn list_team_out_of_office(
@@ -252,8 +259,14 @@ impl CalendarOccurrenceService for FakeOccurrences {
 
 /// The calendar service's listing, which only booking creation and form
 /// attachment read: busy time must never read it (see `busy`), so `None`
-/// fails a test that does.
-struct FakeMutations(Option<Vec<VisibleCalendar>>);
+/// fails a test that does. The events a booking creates and the changes it
+/// writes to them are kept in `created` and `updated`.
+#[derive(Default)]
+struct FakeMutations {
+    calendars: Option<Vec<VisibleCalendar>>,
+    created: Mutex<Vec<CalendarEventDraft>>,
+    updated: Mutex<Vec<CalendarEventPatch>>,
+}
 
 impl calendar_events::domain::ports::CalendarMutationService for FakeMutations {
     async fn create_event(
@@ -261,9 +274,10 @@ impl calendar_events::domain::ports::CalendarMutationService for FakeMutations {
         _requester_id: &str,
         _email_link_id: Option<Uuid>,
         _calendar_id: Option<Uuid>,
-        _draft: CalendarEventDraft,
+        draft: CalendarEventDraft,
     ) -> Result<CalendarEvent, CalendarMutationError> {
-        unreachable!("busy time writes nothing")
+        self.created.lock().unwrap().push(draft);
+        Ok(listing(PRIMARY).event)
     }
 
     async fn list_visible_calendars(
@@ -271,7 +285,7 @@ impl calendar_events::domain::ports::CalendarMutationService for FakeMutations {
         _requester_id: &str,
     ) -> Result<Vec<VisibleCalendar>, CalendarMutationError> {
         Ok(self
-            .0
+            .calendars
             .clone()
             .expect("busy time reads calendars in process"))
     }
@@ -290,10 +304,11 @@ impl calendar_events::domain::ports::CalendarMutationService for FakeMutations {
         _requester_id: &str,
         _event_id: Uuid,
         _calendar_id: Option<Uuid>,
-        _patch: CalendarEventPatch,
+        patch: CalendarEventPatch,
         _scope: CalendarUpdateScope,
     ) -> Result<CalendarEvent, CalendarMutationError> {
-        unreachable!("busy time writes nothing")
+        self.updated.lock().unwrap().push(patch);
+        Ok(listing(PRIMARY).event)
     }
 
     async fn delete_event(
@@ -382,8 +397,9 @@ async fn busy_with(coworker_counts: bool, listing: OccurrenceListing) -> Vec<Bus
                 calendars: vec![synced(PRIMARY, None), synced(COWORKER, None)],
                 unlisted_inboxes: Vec::new(),
             },
+            previews: None,
         }),
-        Arc::new(FakeMutations(None)),
+        Arc::new(FakeMutations::default()),
         None,
     );
     calendars
@@ -530,8 +546,12 @@ fn host(
             listings: vec![listing(COWORKER)],
             status,
             health,
+            previews: None,
         }),
-        Arc::new(FakeMutations(Some(calendars))),
+        Arc::new(FakeMutations {
+            calendars: Some(calendars),
+            ..Default::default()
+        }),
         None,
     )
 }
@@ -897,3 +917,5 @@ async fn a_link_whose_inbox_was_removed_offers_no_time() {
         Err(Error::CalendarUnavailable)
     ));
 }
+
+mod booking_event;
