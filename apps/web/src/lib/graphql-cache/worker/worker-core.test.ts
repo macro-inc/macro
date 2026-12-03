@@ -6295,6 +6295,59 @@ describe('CacheWorkerCore', () => {
         undefined
       );
     });
+
+    it('reports where a slow sliced write spent its time', async () => {
+      let monotonicNow = 0;
+      const order: string[] = [];
+      const { engine } = slicedEngine(order);
+      const steps = engine.stepWrite.getMockImplementation();
+      engine.prepareWrite.mockImplementation(async () => {
+        monotonicNow += 100;
+      });
+      engine.stepWrite.mockImplementation(async () => {
+        const ran = await steps?.();
+        if (ran) monotonicNow += order.length === 1 ? 300 : 200;
+        return ran ?? false;
+      });
+      engine.stageWrite.mockImplementation(async () => {
+        order.push('stage');
+        monotonicNow += 250;
+      });
+      engine.commitWrite.mockImplementation(async () => {
+        monotonicNow += 400;
+        return written;
+      });
+      loadCacheWasmMock.mockResolvedValue({
+        openCache: vi.fn().mockResolvedValue(engine),
+      });
+      const observations: Array<Record<string, unknown>> = [];
+      const core = new CacheWorkerCore({
+        monotonicNow: () => monotonicNow,
+        telemetry: {
+          record: (observation) => observations.push(observation),
+          flush: vi.fn(),
+        },
+      });
+      const port = { postMessage: vi.fn() };
+      await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+      await core.handleRequest(port, write(2, 'first'));
+
+      expect(
+        observations.filter(
+          (observation) => observation.name === 'graphql_cache.slow_request'
+        )
+      ).toEqual([
+        expect.objectContaining({
+          requestKind: 'write',
+          durationMs: 1_250,
+          prepareMs: 100,
+          slices: 3,
+          longestSliceMs: 300,
+          writeCommitMs: 400,
+          readsBetweenMs: 0,
+        }),
+      ]);
+    });
   });
 
   describe('streamed sync', () => {

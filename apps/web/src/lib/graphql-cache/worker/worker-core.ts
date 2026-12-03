@@ -133,6 +133,16 @@ type QueuedEngineRequest = {
 // the engine on the way there.
 const SLOW_REQUEST_MS = 1_000;
 
+/** Where the time of a write run in slices went, for `slow_request`. */
+type WriteSlices = {
+  prepareMs: number;
+  /** Projection passes and the stage, each before the commit. */
+  slices: number;
+  longestSliceMs: number;
+  writeCommitMs: number;
+  readsBetweenMs: number;
+};
+
 export interface CacheWorkerCoreOptions {
   /** Atomically recovery-wipes before any Turso open during initialization. */
   recoveryOpen?: boolean;
@@ -369,6 +379,8 @@ export class CacheWorkerCore {
   /** The operations the network write between its slices is about: their
    * reads wait for its commit. */
   private runningWriteOps: readonly string[] = [];
+  /** How each write run in slices spent its time, until it is reported. */
+  private readonly writeSlices = new WeakMap<CacheRequest, WriteSlices>();
   /** A request that can write ran since the last WAL checkpoint. */
   private checkpointPending = false;
   /** The engine may hold Mail attachment facts still to write. */
@@ -1202,6 +1214,7 @@ export class CacheWorkerCore {
       return;
     const failure = 'error' in outcome ? outcome : undefined;
     const proofMs = proof?.ms;
+    const slices = this.writeSlices.get(queued.request);
     this.telemetry.record({
       name: 'graphql_cache.slow_request',
       operationCategory: operationCategoryForRequest(queued.request),
@@ -1213,6 +1226,7 @@ export class CacheWorkerCore {
       queueDepth,
       ...(proofMs === undefined ? {} : { proofMs }),
       ...(proof?.failed === true ? { proofFailed: true } : {}),
+      ...slices,
     });
   }
 
@@ -1441,6 +1455,8 @@ export class CacheWorkerCore {
         request.hydrationScope
       );
     }
+    const startedAt = this.now();
+    const slices = this.startSlices(request);
     await prepare(
       request.query,
       request.operationName,
@@ -1449,8 +1465,9 @@ export class CacheWorkerCore {
       request.identity,
       request.hydrationScope
     );
-    await this.readBetweenSlices(engine);
-    return await commit();
+    slices.prepareMs = this.now() - startedAt;
+    await this.readBetweenSlices(engine, slices);
+    return await this.commitSlices(slices, commit);
   }
 
   /**
@@ -1477,6 +1494,8 @@ export class CacheWorkerCore {
         request.identity
       );
     }
+    const startedAt = this.now();
+    const slices = this.startSlices(request);
     await prepare(
       context,
       request.query,
@@ -1485,13 +1504,39 @@ export class CacheWorkerCore {
       request.data,
       request.identity
     );
+    slices.prepareMs = this.now() - startedAt;
     this.runningWriteOps = operationsOf(request);
     try {
-      await this.readBetweenSlices(engine);
+      await this.readBetweenSlices(engine, slices);
     } finally {
       this.runningWriteOps = [];
     }
-    return await commit();
+    return await this.commitSlices(slices, commit);
+  }
+
+  /** Starts timing the slices of `request`, kept for its `slow_request`. */
+  private startSlices(request: CacheRequest): WriteSlices {
+    const slices = {
+      prepareMs: 0,
+      slices: 0,
+      longestSliceMs: 0,
+      writeCommitMs: 0,
+      readsBetweenMs: 0,
+    };
+    this.writeSlices.set(request, slices);
+    return slices;
+  }
+
+  private async commitSlices<T>(
+    slices: WriteSlices,
+    commit: () => Promise<T>
+  ): Promise<T> {
+    const startedAt = this.now();
+    try {
+      return await commit();
+    } finally {
+      slices.writeCommitMs = this.now() - startedAt;
+    }
   }
 
   /**
@@ -1502,16 +1547,36 @@ export class CacheWorkerCore {
    * found it (the commit writes whole if it does not); a failed slice fails
    * the write before any read runs.
    */
-  private async readBetweenSlices(engine: CacheEngine): Promise<void> {
-    await this.runReadsBeforeWriteCommit();
+  private async readBetweenSlices(
+    engine: CacheEngine,
+    slices: WriteSlices
+  ): Promise<void> {
+    const reads = async (): Promise<void> => {
+      const startedAt = this.now();
+      await this.runReadsBeforeWriteCommit();
+      slices.readsBetweenMs += this.now() - startedAt;
+    };
+    const slice = async <T>(run: () => Promise<T>): Promise<T> => {
+      const startedAt = this.now();
+      const result = await run();
+      // A step that finds no pass left ran none.
+      if (result === false) return result;
+      slices.slices += 1;
+      slices.longestSliceMs = Math.max(
+        slices.longestSliceMs,
+        this.now() - startedAt
+      );
+      return result;
+    };
+    await reads();
     const step = engine.stepWrite?.bind(engine);
     if (step) {
-      while (await step()) await this.runReadsBeforeWriteCommit();
+      while (await slice(step)) await reads();
     }
     const stage = engine.stageWrite?.bind(engine);
     if (stage) {
-      await stage();
-      await this.runReadsBeforeWriteCommit();
+      await slice(stage);
+      await reads();
     }
   }
 
