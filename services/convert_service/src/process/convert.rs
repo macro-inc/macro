@@ -3,7 +3,7 @@ use nix::{
     unistd::{ForkResult, fork},
 };
 use rs_libreoffice_bindings::Office;
-use std::{borrow::Cow, fs::File, io::Write, path::Path, thread, time::Duration};
+use std::{borrow::Cow, fs::File, io::Write, path::Path, time::Duration};
 
 use anyhow::Context;
 use model::convert::ConvertQueueMessage;
@@ -27,7 +27,16 @@ pub(super) fn is_docx_key(key: &str) -> bool {
 /// never created does not error it, so a job that failed before creating its
 /// folder still shows that failure; any other cleanup failure logs an error
 /// and errors the span.
-#[tracing::instrument(err(Debug), skip(worker, s3_client, lambda_client, message), fields(message_id = message.message_id))]
+#[tracing::instrument(
+    err(Debug),
+    skip(worker, s3_client, lambda_client, message),
+    fields(
+        message_id = message.message_id,
+        receive_count = sqs_worker::receive_count(message).map(i64::from),
+        queue_wait_ms = sqs_worker::queue_wait(message, std::time::SystemTime::now())
+            .map(|wait| i64::try_from(wait.as_millis()).unwrap_or(i64::MAX)),
+    )
+)]
 pub async fn process_message(
     worker: &sqs_worker::SQSWorker,
     s3_client: &s3_client::S3,
@@ -177,7 +186,8 @@ pub async fn convert(
         to_file_type.as_str(),
         &filter,
         max_wait,
-    )?;
+    )
+    .await?;
 
     let file_content = std::fs::read(out_file_path).context("unable to read result file")?;
 
@@ -195,7 +205,7 @@ pub async fn convert(
 /// The child process keeps a LibreOffice crash or hang from taking down the
 /// worker. LibreOffice writes its scratch files into the input file's folder,
 /// so removing that folder cleans up after the child however it ended.
-pub(crate) fn run_lok_conversion(
+pub(crate) async fn run_lok_conversion(
     job_id: &str,
     office_path: &str,
     in_file_path: &str,
@@ -210,11 +220,10 @@ pub(crate) fn run_lok_conversion(
         .context("input file should be inside a job folder")?
         .context("unable to resolve job folder")?;
 
-    let mut child_pids = vec![];
-    match unsafe { fork() } {
+    let child = match unsafe { fork() } {
         Ok(ForkResult::Parent { child }) => {
             tracing::info!(job_id=%job_id, "parent process: spawned child with PID: {}", child);
-            child_pids.push(child);
+            child
         }
         Ok(ForkResult::Child) => unsafe {
             tracing::info!(job_id=%job_id, "child process: initializing lok");
@@ -264,58 +273,36 @@ pub(crate) fn run_lok_conversion(
             tracing::error!(job_id=%job_id, error=?err, "fork failed");
             anyhow::bail!("fork failed");
         }
-    }
+    };
 
-    // Assume failure
-    let mut status_code = 1;
-    let start_time = std::time::Instant::now();
-    loop {
-        if child_pids.is_empty() {
-            break;
-        }
-
-        // Check if we've exceeded the timeout
-        if start_time.elapsed() > max_wait {
+    // The wait runs on a blocking thread, so a long conversion holds no
+    // runtime worker and the other conversions, receives and requests keep
+    // running beside it. At the timeout the child is killed, which ends the
+    // wait.
+    let mut exited = tokio::task::spawn_blocking(move || nix::sys::wait::waitpid(child, None));
+    let exited = match tokio::time::timeout(max_wait, &mut exited).await {
+        Ok(exited) => exited,
+        Err(_) => {
             tracing::error!(job_id=%job_id, "conversion timed out");
-            // Kill any remaining child processes
-            for &pid in &child_pids {
-                tracing::trace!(job_id=%job_id, pid=%pid, "killing pid");
-                if let Err(e) = nix::sys::signal::kill(
-                    nix::unistd::Pid::from_raw(pid.into()),
-                    nix::sys::signal::Signal::SIGKILL,
-                ) {
-                    tracing::error!(job_id=%job_id, error=?e, "failed to kill child process {}", pid);
-                }
+            if let Err(e) = nix::sys::signal::kill(child, nix::sys::signal::Signal::SIGKILL) {
+                tracing::error!(job_id=%job_id, error=?e, "failed to kill child process {}", child);
             }
+            exited.await
         }
+    };
 
-        // Prevent locking
-        thread::sleep(Duration::from_millis(200));
-
-        // check for completed children
-        child_pids.retain(|&pid| {
-            match nix::sys::wait::waitpid(
-                nix::unistd::Pid::from_raw(pid.into()),
-                Some(nix::sys::wait::WaitPidFlag::WNOHANG),
-            ) {
-                Ok(nix::sys::wait::WaitStatus::StillAlive) => true,
-                Ok(nix::sys::wait::WaitStatus::Exited(_, status)) => {
-                    tracing::debug!(job_id=%job_id, status=status, "pid {} completed", pid);
-                    status_code = status;
-                    false
-                }
-                _ => {
-                    // This is called when the child process was forcefully killed above.
-                    false
-                }
-            }
-        });
+    match exited.context("waiting for the conversion child failed")? {
+        Ok(nix::sys::wait::WaitStatus::Exited(_, 0)) => {
+            tracing::debug!(job_id=%job_id, "pid {} completed", child);
+            Ok(())
+        }
+        Ok(status) => {
+            tracing::error!(job_id=%job_id, status=?status, "conversion failed with non-zero status code");
+            anyhow::bail!("conversion failed");
+        }
+        Err(e) => {
+            tracing::error!(job_id=%job_id, error=?e, "unable to wait for the conversion child");
+            anyhow::bail!("conversion failed");
+        }
     }
-
-    if status_code != 0 {
-        tracing::error!(job_id=%job_id, status=status_code, "conversion failed with non-zero status code");
-        anyhow::bail!("conversion failed");
-    }
-
-    Ok(())
 }

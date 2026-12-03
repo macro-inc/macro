@@ -72,7 +72,7 @@ mod legacy_upgrade {
         std::fs::write(&input, input_bytes).unwrap();
 
         let filter = get_lok_filter_from_file_types(&from, &to).unwrap();
-        run_lok_conversion(
+        block_on(run_lok_conversion(
             "legacy-upgrade-test",
             lok_path.as_ref(),
             input.to_str().unwrap(),
@@ -80,9 +80,19 @@ mod legacy_upgrade {
             to.as_str(),
             &filter,
             conversion_timeout(&from, &to),
-        )
+        ))
         .unwrap();
         std::fs::read(output).unwrap()
+    }
+
+    /// Runs a conversion to the end on a runtime of its own, so the tests
+    /// keep holding [`LOK`] synchronously.
+    fn block_on<T>(conversion: impl Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap()
+            .block_on(conversion)
     }
 
     fn zip_part(bytes: &[u8], name: &str) -> String {
@@ -246,7 +256,7 @@ mod legacy_upgrade {
         let input = dir.path().join("IN.ppt");
         std::fs::write(&input, b"not a powerpoint file").unwrap();
 
-        let result = run_lok_conversion(
+        let result = block_on(run_lok_conversion(
             "legacy-upgrade-garbage",
             lok_path.as_ref(),
             input.to_str().unwrap(),
@@ -254,9 +264,33 @@ mod legacy_upgrade {
             "pptx",
             "",
             Duration::from_secs(60),
-        );
+        ));
 
         assert!(result.is_err());
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn a_conversion_past_its_timeout_is_killed_and_fails() {
+        let _lok = LOK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let lok_path = LokPath::new().expect("set LOK_PATH to LibreOffice's program directory");
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("IN.doc");
+        std::fs::copy(fixture("memo.doc"), &input).unwrap();
+        let output = dir.path().join("OUT.docx");
+
+        let result = block_on(run_lok_conversion(
+            "legacy-upgrade-timeout",
+            lok_path.as_ref(),
+            input.to_str().unwrap(),
+            output.to_str().unwrap(),
+            "docx",
+            "",
+            Duration::from_millis(1),
+        ));
+
+        assert!(result.is_err());
+        assert!(!output.exists());
     }
 
     #[test]
@@ -641,5 +675,67 @@ mod job_updates {
         .unwrap();
 
         assert!(job_update("job-1", &req, true).is_none());
+    }
+}
+
+mod worker_slots {
+    //! How the worker loop hands out its conversion slots.
+
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    use tokio::sync::{Semaphore, oneshot};
+
+    use crate::process::runner::fill_slots;
+
+    /// A received message: one with a receiver finishes when its sender
+    /// fires, one without finishes at once.
+    type Message = Option<oneshot::Receiver<()>>;
+
+    async fn process(message: Message) {
+        if let Some(finish) = message {
+            let _ = finish.await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_message_holds_only_its_own_slot() {
+        let slots = Arc::new(Semaphore::new(2));
+        let asked = Mutex::new(Vec::new());
+        let (finish_slow, slow) = oneshot::channel();
+
+        let first = |wanted| {
+            asked.lock().unwrap().push(wanted);
+            async move { anyhow::Ok(vec![Some(slow), None]) }
+        };
+        tokio::time::timeout(Duration::from_secs(600), fill_slots(&slots, first, process))
+            .await
+            .expect("starting the messages should not wait for them to finish");
+
+        // The fast message frees its slot while the slow one still runs, so
+        // the next receive goes ahead with that one slot.
+        let next = |wanted| {
+            asked.lock().unwrap().push(wanted);
+            async { anyhow::Ok(Vec::<Message>::new()) }
+        };
+        tokio::time::timeout(Duration::from_secs(600), fill_slots(&slots, next, process))
+            .await
+            .expect("the next receive should not wait for the slow message");
+        assert_eq!(*asked.lock().unwrap(), vec![2, 1]);
+        assert_eq!(slots.available_permits(), 1);
+
+        finish_slow.send(()).unwrap();
+        let all = tokio::time::timeout(Duration::from_secs(600), slots.acquire_many(2)).await;
+        assert!(all.is_ok(), "the slow message's slot frees when it finishes");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_receive_gives_its_slots_back() {
+        let slots = Arc::new(Semaphore::new(3));
+
+        let failing = |_| async { Err::<Vec<Message>, _>(anyhow::anyhow!("queue unavailable")) };
+        fill_slots(&slots, failing, process).await;
+
+        assert_eq!(slots.available_permits(), 3);
     }
 }

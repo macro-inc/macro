@@ -110,7 +110,10 @@ async fn main() -> anyhow::Result<()> {
         let s3_client = s3_client.clone();
         let lambda_client = lambda_client::Lambda::new(aws_sdk_lambda::Client::new(&aws_config));
 
-        tokio::spawn(async move { run_worker(sqs_worker, s3_client, lambda_client).await });
+        let slots = usize::try_from(config.queue_max_messages)
+            .context("QUEUE_MAX_MESSAGES should not be negative")?;
+
+        tokio::spawn(async move { run_worker(sqs_worker, s3_client, lambda_client, slots).await });
     }
 
     api::setup_and_serve(ApiContext {
