@@ -71,6 +71,15 @@ import { EventContent } from './EventContent';
 import { TaskDueChip } from './tasks/TaskDueChip';
 import '../calendar.css';
 
+const TASK_DUE_RANK = 'taskDueRank';
+/**
+ * FullCalendar's own order (start, longest first, title), after one step:
+ * calendar events before task due flags, so a flag never pushes an event of
+ * its day into "+N more". FullCalendar sorts an item without a field after
+ * one with it, so the flags' rank runs descending and only they carry it.
+ */
+const EVENT_ORDER = `-${TASK_DUE_RANK},start,-duration,allDay,title`;
+
 function setCalendarEventColor(el: HTMLElement, event: CalendarEvent) {
   for (const [name, value] of Object.entries(
     calendarEventColorStyle(event.calendar)
@@ -312,8 +321,9 @@ export function CalendarGrid(props: CalendarGridProps) {
   );
   // A due flag sits in the all-day row of its day, whether or not the due
   // date has a time; nothing drags or resizes it.
-  const taskEvents = createMemo<EventInput[]>(() =>
-    (props.taskDues?.tasks ?? []).flatMap((task) => {
+  const taskEvents = createMemo<EventInput[]>(() => {
+    const tasks = props.taskDues?.tasks ?? [];
+    return tasks.flatMap((task, index) => {
       const day = taskDueDay(task);
       if (!day) return [];
       return [
@@ -326,10 +336,11 @@ export function CalendarGrid(props: CalendarGridProps) {
           startEditable: false,
           durationEditable: false,
           classNames: ['calendar-task-due'],
+          extendedProps: { [TASK_DUE_RANK]: tasks.length - index },
         },
       ];
-    })
-  );
+    });
+  });
   const events = createMemo(() => [
     ...renderedEvents(),
     ...taskEvents(),
@@ -379,6 +390,7 @@ export function CalendarGrid(props: CalendarGridProps) {
       fixedWeekCount={false}
       views={views()}
       moreLinkClick="popover"
+      eventOrder={EVENT_ORDER}
       handleWindowResize={false}
       eventClassNames={({ view }) =>
         view.type === 'dayGridMonth' ? ['calendar-month-event'] : []
