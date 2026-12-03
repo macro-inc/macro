@@ -4,7 +4,7 @@
  * conversation and has the same repository, capabilities and knowledge as
  * its other runs. Text it writes is spoken as it streams, and it is
  * interrupted when someone talks over it. Its own tools: `hang_up`,
- * `hand_off` (real work goes to a run of its own, later, that outlives the
+ * `hand_off` (real work goes to a job of its own, started at once, that outlives the
  * call), `place_call`, `post_chat` (the call's chat sidebar), and the screen
  * when sharing was wired in; and a wake's bash, read, write and edit, under
  * the same guards.
@@ -35,6 +35,7 @@ import type { Transcripts } from '../../context/transcripts.ts';
 import { wakeHeader } from '../../context/wake-header.ts';
 import type { Work } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
+import { type GitTrust, gitCommand } from '../heartbeat/repository.ts';
 import { givenName, known, unknown } from '../identity/prompt.ts';
 import { mention, taskTitle } from '../later/task-text.ts';
 import placedText from './placed.md' with { type: 'text' };
@@ -62,7 +63,7 @@ const briefingTimeoutMs = 5000;
 const mostToolInput = 300;
 const notesFile = 'notes.md';
 const asksFile = 'asks.md';
-const gitLog = ['git', 'log', '--oneline', '-20'] as const;
+const gitLog = ['log', '--oneline', '-20'] as const;
 
 /** A tool the brain started, by name, before its input is written. */
 export type ToolStart = { readonly tool: string };
@@ -175,6 +176,8 @@ export type BriefingPorts = {
   readonly config: Pick<Config, 'root' | 'charter'>;
   readonly state: Pick<State, 'sharedFile'>;
   readonly join: (...parts: readonly string[]) => string;
+  /** What this process's git trusts (`gitTrustOf`). */
+  readonly gitTrust?: GitTrust;
 };
 
 /**
@@ -186,26 +189,30 @@ export const briefing = async ({
   shell,
   config,
   state,
+  gitTrust,
 }: BriefingPorts): Promise<string> => {
   const shown = (path: string) =>
     path.startsWith(config.root) ? path.slice(config.root.length + 1) : path;
   const file = async (path: string) =>
     `<file path="${shown(path)}">\n${(await disk.read(path).catch(() => undefined)) ?? ''}\n</file>`;
-  // Best effort: a command that fails or isn't there leaves its part out.
-  const command = async (argv: readonly string[], most?: number) => {
+  // Best effort: a git that fails or isn't there leaves its part out. Run as
+  // all of the agent's git is (`gitCommand`): the checkout's config names
+  // nothing it runs.
+  const git = async (args: readonly string[], most?: number) => {
+    const { argv, env } = gitCommand('git', config.root, args, gitTrust);
     const ran = await shell
-      .run(argv, { cwd: config.root, timeoutMs: briefingTimeoutMs })
+      .run(argv, { cwd: config.root, env, timeoutMs: briefingTimeoutMs })
       .catch(() => undefined);
     return ran === undefined || ran.code !== 0
       ? []
       : [
-          `<command cmd="${[shown(argv[0] ?? ''), ...argv.slice(1)].join(' ')}">\n${ran.stdout.slice(0, most)}\n</command>`,
+          `<command cmd="${['git', ...args].join(' ')}">\n${ran.stdout.slice(0, most)}\n</command>`,
         ];
   };
   const [notes, asks, log] = await Promise.all([
     file(state.sharedFile(notesFile)),
     file(state.sharedFile(asksFile)),
-    command(gitLog),
+    git(gitLog),
   ]);
   return [
     'Already loaded for you (no need to read these again):',
@@ -458,7 +465,11 @@ export type BrainPorts = CallSessions & {
   /** The environment its tools run with: see `brainEnvironment`. */
   readonly environment: () => Promise<Record<string, string>>;
   readonly guards: readonly Guard[];
-  readonly work: Pick<Work, 'start'>;
+  readonly work: Pick<Work, 'start' | 'inFlight'>;
+  /** A span around one tool the call's brain runs; `end` gets its outcome. */
+  readonly toolSpan: (tool: string) => {
+    readonly end: (outcome: 'ok' | 'error') => void;
+  };
   /** Queues a call: the arbiter decides, and it rings once the agent is off this one. */
   readonly place: (input: PlaceInput) => Promise<PlaceOutcome>;
   /** Posts in a call's chat sidebar. */
@@ -501,7 +512,7 @@ const callTools = ({
 }: {
   readonly emit: Emit;
   readonly onHangUp: () => void;
-  readonly work: Pick<Work, 'start'>;
+  readonly work: Pick<Work, 'start' | 'inFlight'>;
   readonly channel: string | undefined;
   readonly speaker: (() => Speaker | undefined) | undefined;
   readonly place: BrainPorts['place'];
@@ -523,7 +534,7 @@ const callTools = ({
   piTool({
     name: 'hand_off',
     description:
-      'Hand yourself real work (code, signups, research, anything over a minute) to do in a run of its own after this call, which messages the asker when done.',
+      'Hand yourself real work (code, signups, research, anything over a minute) as a job of its own. It starts now, outside this call, never waits for the call to end, and messages the asker when done.',
     shape: {
       title: z
         .string()
@@ -542,9 +553,27 @@ const callTools = ({
           { work, emit },
           { task, title, channelId: channel }
         );
-        return said(`Handed off; it runs on its own as ${id}.`);
+        return said(
+          `Started job ${id}: it is running now, on its own, and messages the asker when done.`
+        );
       } catch (error) {
         return said(`Hand-off failed: ${error}`, true);
+      }
+    },
+  }),
+  piTool({
+    name: 'job_status',
+    description:
+      'Your jobs: running, waiting in line, blocked on someone, or just finished, each with its id and latest update. For "how is that going?" about work you handed off.',
+    shape: {},
+    run: async () => {
+      try {
+        const jobs = await work.inFlight();
+        emit('brain.job_status', { chars: jobs.length });
+        return said(jobs);
+      } catch (error) {
+        emit('brain.job_status', { error: String(error) });
+        return said(`Couldn't read your jobs: ${error}`, true);
       }
     },
   }),
@@ -625,6 +654,7 @@ export const piBrain = (
     environment,
     guards,
     work,
+    toolSpan,
     place,
     postChat,
     elapsed,
@@ -701,6 +731,15 @@ export const piBrain = (
             environment: env,
           });
           return reason === undefined ? undefined : { block: true, reason };
+        });
+        // Every tool the call's brain runs, its shell included, is a span.
+        const running = new Map<string, ReturnType<typeof toolSpan>>();
+        pi.on('tool_execution_start', ({ toolCallId, toolName }) => {
+          running.set(toolCallId, toolSpan(toolName));
+        });
+        pi.on('tool_execution_end', ({ toolCallId, isError }) => {
+          running.get(toolCallId)?.end(isError ? 'error' : 'ok');
+          running.delete(toolCallId);
         });
       };
       session = await openSession({
