@@ -20,6 +20,10 @@ import {
 } from '@core/component/LexicalMarkdown/plugins/comments/commentPlugin';
 import { useParamNavigationCount } from '@core/component/ParamsProvider';
 import { useUserId } from '@core/context/user';
+import {
+  holdLinkedElement,
+  jumpToLinkedElement,
+} from '@core/messages/scroll-to-rendered-target';
 import { onElementConnect } from '@core/util/onElementConnect';
 import type { LoroManager } from '@macro-inc/collaboration/collab/manager';
 import type { CommentNode } from '@macro-inc/lexical-core';
@@ -575,7 +579,8 @@ export const MessageCommentsProvider: VoidComponent<{
     onElementConnect(firstEl, () => {
       handledNavigation = navigation;
       setHighlightedId(commentId);
-      firstEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      jumpToLinkedElement(firstEl);
+      holdLinkedElement(firstEl);
       activeCommentThreadSignal.set(comment.threadId);
     });
   });
