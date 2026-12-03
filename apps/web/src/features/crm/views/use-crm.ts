@@ -21,9 +21,6 @@ export const useBlockedDomains = () => useCrmContext().createBlockedDomains();
 export const useCrmPermissions = (
   ...args: Parameters<CrmContext['createCapabilities']>
 ) => useCrmContext().createCapabilities(...args);
-export const useDealStages = (
-  ...args: Parameters<CrmContext['createDealStages']>
-) => useCrmContext().createDealStages(...args);
 export const usePersonalCrmViews = (
   ...args: Parameters<CrmContext['createPersonalViews']>
 ) => useCrmContext().createPersonalViews(...args);

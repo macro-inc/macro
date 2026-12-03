@@ -123,7 +123,6 @@ import {
 import { useTeamCrmConfig } from './queries/team-config';
 import { useCrmContactSearch } from './record-adapter';
 import { ShareCrmRecord } from './share-record-adapter';
-import { createAppDealStages } from './stage-adapter';
 import { crmTaskComposerContext } from './task-composer';
 
 // Loaded on demand: the Tasks list imports soup, which imports CRM entry points.
@@ -466,7 +465,6 @@ export function createAppCrmContext(): CrmContext {
     createBlockedDomains: () => useBlockedDomains(deps),
     createCapabilities: () =>
       createCrmPermissions(userId, useCurrentTeamQuery(), createSettings()),
-    createDealStages: createAppDealStages,
     createPersonalViews: () => usePersonalCrmViews(deps),
     createTeamViews: () => useTeamCrmViews(deps, userId, createSettings()),
     createLists: (teamId) => useCrmLists(deps, teamId),

@@ -44,7 +44,6 @@ import type {
   CrmQuery,
   CrmStageInput,
   CrmStagesResult,
-  DealStages,
   DefaultStagesSource,
   ExportDefinitionsSource,
   ItemListSource,
@@ -313,7 +312,6 @@ export type CrmContext = {
   createTeamConfigSource(): TeamConfigSource;
   createBlockedDomains(): BlockedDomainsSource;
   createCapabilities(): CrmCapabilities;
-  createDealStages(): DealStages;
   createPersonalViews(): PersonalViewsSource;
   createTeamViews(): TeamViewsSource;
   createLists(teamId: Accessor<string | undefined>): ListsSource;

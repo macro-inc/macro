@@ -80,7 +80,6 @@ const context: CrmContext = {
   createTeamSource: unused,
   createTeamConfigSource: unused,
   createCapabilities: unused,
-  createDealStages: unused,
   createPersonalViews: unused,
   createTeamViews: unused,
   createLists: unused,
