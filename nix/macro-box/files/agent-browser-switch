@@ -1,0 +1,88 @@
+# `agent-browser-switch <published> <applied> <busy> <request>`: in the
+# agent's sandbox, restarts the agent's browser when what it should run on
+# (<published>, `agent-browser-net`'s) differs from what it started with
+# (<applied>, root's snapshot; `browser_key`, files/agent-browser-common).
+# A missing or invalid <published> is direct, Macro unreachable.
+#
+# It asks by writing <request>, which root's
+# `macro-agent-browser-switch.path` (`PathChanged`) answers by restarting
+# the browser; root reads nothing from it and never writes, renames or
+# removes it, so the agent can only restart its own browser. From a
+# residential IP it asks at once: to direct (its forwarder is gone), and
+# to another country, whose exit already changed, so the browser's time
+# zone and locale must follow now. Any other switch, so every one onto a
+# residential IP from direct, waits until no use of
+# the browser holds a file in <busy> fresher than $BUSY_STALE_SECONDS (the
+# agent's browser capability marks them), looking every
+# $BUSY_POLL_SECONDS, and asks anyway after $BUSY_LIMIT_SECONDS (on
+# purpose: a browser busy for that long still gets onto the network it
+# should be on). A use that marks itself after its last look and
+# before root restarts the browser (under a second) is interrupted. It asks
+# again if the browser hasn't changed after $SWITCH_WAIT_SECONDS. Bash for
+# files/agent-browser-common.
+published=$1
+applied=$2
+busy=$3
+request=$4
+
+: "${BUSY_POLL_SECONDS:?}" "${BUSY_STALE_SECONDS:?}" "${BUSY_LIMIT_SECONDS:?}" "${SWITCH_WAIT_SECONDS:?}"
+
+unreachable='{"mode":"direct","reason":"unreachable"}'
+
+# `key <file>`: what a browser part in <file> must match.
+key() {
+  local found
+  found=$(jq -c "$browser_jq"' select(browser_valid) | browser_key' "$1" 2>/dev/null) || found=
+  echo "${found:-$unreachable}"
+}
+
+# Whether a use of the browser holds a fresh file in <busy>.
+browser_busy() {
+  local since
+  since=$(($(date +%s) - BUSY_STALE_SECONDS))
+  [[ -d $busy ]] &&
+    [[ -n $(find "$busy" -maxdepth 1 -type f -newermt "@$since" -print -quit) ]]
+}
+
+# `describe <key>`: the journal's words for a switch to <key>.
+describe() {
+  case $(jq -r '.mode + ":" + (.reason // "")' <<<"$1") in
+    residential:*) echo "switching to residential" ;;
+    direct:noResidentialIp) echo "switching to direct (no residential IP)" ;;
+    *) echo "switching to direct ($(jq -r '.reason' <<<"$1"))" ;;
+  esac
+}
+
+requested=
+requested_at=0
+waited=0
+announced=
+while true; do
+  want=$(key "$published")
+  have=$(key "$applied")
+  if [[ $want == "$have" ]]; then
+    requested=
+    waited=0
+    announced=
+  elif [[ $want == "$requested" ]] && (($(date +%s) - requested_at < SWITCH_WAIT_SECONDS)); then
+    : # Asked; root is restarting the browser.
+  elif [[ $(jq -r '.mode' <<<"$have") != residential ]] &&
+    browser_busy && ((waited < BUSY_LIMIT_SECONDS)); then
+    if [[ -z $announced ]]; then
+      echo "browser network: $(describe "$want") when the browser is quiet"
+      announced=1
+    fi
+    waited=$((waited + BUSY_POLL_SECONDS))
+  else
+    if ((waited >= BUSY_LIMIT_SECONDS)); then
+      echo "browser network: the browser stayed busy for $((BUSY_LIMIT_SECONDS / 60)) min; switching anyway"
+    fi
+    echo "browser network: $(describe "$want")"
+    write_json "$request" "$(date +%s%N)"
+    requested=$want
+    requested_at=$(date +%s)
+    waited=0
+    announced=
+  fi
+  sleep "$BUSY_POLL_SECONDS"
+done

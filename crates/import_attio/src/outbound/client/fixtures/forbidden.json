@@ -1,0 +1,6 @@
+{
+  "status_code": 403,
+  "type": "auth_error",
+  "code": "unauthorized",
+  "message": "You do not have the necessary permissions to read workspace members."
+}

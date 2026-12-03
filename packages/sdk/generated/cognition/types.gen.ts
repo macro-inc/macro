@@ -176,6 +176,42 @@ export type AttachmentMetadata = {
 export type AttachmentType = 'document' | 'image' | 'channel' | 'email' | 'project' | 'skill';
 
 /**
+ * Up to 256 named yes/no questions about one JSON input, asked as parallel
+ * requests of at most 32 under one deadline.
+ */
+export type BatchDecisionRequest = {
+    /**
+     * Data to classify, sent with every request of the batch: the input and
+     * any 32 of the questions must fit in 64 KiB, and the whole batch in 192 KiB.
+     */
+    input: unknown;
+    /**
+     * One to 256 questions, each at most 500 characters. Keys must be nonblank
+     * and at most 80 UTF-8 bytes; they are preserved in the response.
+     */
+    questions: {
+        [key: string]: string;
+    };
+};
+
+/**
+ * The probability of yes for every question that was answered in time, and
+ * the keys of those that were not.
+ */
+export type BatchDecisionResponse = {
+    /**
+     * Probabilities between zero and one, inclusive, under their original keys.
+     */
+    probabilities: {
+        [key: string]: number;
+    };
+    /**
+     * Keys whose request failed or missed the deadline.
+     */
+    unanswered: Array<string>;
+};
+
+/**
  * Request body for executing a pending tool call.
  */
 export type CallToolRequest = {
@@ -667,6 +703,79 @@ export type CreateChatRequest = {
 };
 
 /**
+ * Something a CRM import (HubSpot or Attio) cannot carry into Macro CRM,
+ * counted on the review card and in the final report. The serialized names
+ * are stored on ledger rows: never rename one.
+ */
+export type CrmLoss = 'owner_not_member' | 'deal_without_company' | 'deal_without_pipeline' | 'extra_company_links' | 'domain_rejected' | 'unsupported_currency' | 'additional_domains' | 'company_owner' | 'merged_company' | 'merged_contact' | 'contact_without_company' | 'deal_people' | 'archived_stage';
+
+/**
+ * How many records lost one thing.
+ */
+export type CrmLossCount = {
+    /**
+     * Records affected.
+     */
+    count: number;
+    /**
+     * What was lost.
+     */
+    loss: CrmLoss;
+};
+
+/**
+ * What a CRM plan (HubSpot or Attio) holds, for the review card.
+ */
+export type CrmReport = {
+    /**
+     * Records already in Macro from an earlier import, left as they are.
+     */
+    alreadyImported: number;
+    /**
+     * Companies.
+     */
+    companies: number;
+    /**
+     * Contacts (Attio's people).
+     */
+    contacts: number;
+    /**
+     * Records this import created in the CRM.
+     */
+    created?: number;
+    /**
+     * Properties (HubSpot) or attributes (Attio) the source workspace
+     * defined itself, as `object.name`; their values stay in the source.
+     */
+    customProperties: Array<string>;
+    /**
+     * Deals, each becoming an entry in its pipeline.
+     */
+    deals: number;
+    /**
+     * Records this import matched to ones already in the CRM (same domain,
+     * address or deal) or to a teammate's import, instead of creating them.
+     */
+    linked?: number;
+    /**
+     * What cannot be carried over, by kind.
+     */
+    losses: Array<CrmLossCount>;
+    /**
+     * Source owners named by the planned records.
+     */
+    owners: number;
+    /**
+     * Of those, owners matched to a team member by email.
+     */
+    ownersMatched: number;
+    /**
+     * Deal pipelines, each becoming a Macro pipeline.
+     */
+    pipelines: number;
+};
+
+/**
  * What a successful tool call committed to the user's databases.
  */
 export type DatabaseChange = {
@@ -1068,77 +1177,6 @@ export type HttpSendChatMessageRequest = {
 };
 
 /**
- * Something a HubSpot import cannot carry into Macro CRM, counted on the
- * review card and in the final report.
- */
-export type HubspotLoss = 'owner_not_member' | 'deal_without_company' | 'deal_without_pipeline' | 'extra_company_links' | 'domain_rejected' | 'unsupported_currency' | 'additional_domains' | 'company_owner' | 'merged_company' | 'merged_contact' | 'contact_without_company';
-
-/**
- * How many records lost one thing.
- */
-export type HubspotLossCount = {
-    /**
-     * Records affected.
-     */
-    count: number;
-    /**
-     * What was lost.
-     */
-    loss: HubspotLoss;
-};
-
-/**
- * What a HubSpot plan holds, for the review card.
- */
-export type HubspotReport = {
-    /**
-     * Records already in Macro from an earlier import, left as they are.
-     */
-    alreadyImported: number;
-    /**
-     * Companies.
-     */
-    companies: number;
-    /**
-     * Contacts.
-     */
-    contacts: number;
-    /**
-     * Records this import created in the CRM.
-     */
-    created?: number;
-    /**
-     * Portal-defined property names whose values stay in HubSpot.
-     */
-    customProperties: Array<string>;
-    /**
-     * Deals, each becoming an entry in its pipeline.
-     */
-    deals: number;
-    /**
-     * Records this import matched to ones already in the CRM (same domain,
-     * address or deal) or to a teammate's import, instead of creating them.
-     */
-    linked?: number;
-    /**
-     * What cannot be carried over, by kind.
-     */
-    losses: Array<HubspotLossCount>;
-    /**
-     * HubSpot owners named by the planned records.
-     */
-    owners: number;
-    /**
-     * Of those, owners matched to a team member by email.
-     */
-    ownersMatched: number;
-    /**
-     * Deal pipelines, each becoming a Macro pipeline.
-     */
-    pipelines: number;
-};
-
-/**
  * The caller's ledger rows.
  */
 export type ImportEntitiesResponse = {
@@ -1235,7 +1273,7 @@ export type ImportEntity = {
  * kinds; a Notion database and a Notion page, or a Linear project and a
  * Linear issue, are tracked and deduplicated separately.
  */
-export type ImportKind = 'issue' | 'project' | 'document' | 'page' | 'database' | 'data_source' | 'row' | 'jira_issue' | 'jira_project' | 'jira_epic' | 'channel' | 'hubspot_pipeline' | 'hubspot_company' | 'hubspot_contact' | 'hubspot_deal';
+export type ImportKind = 'issue' | 'project' | 'document' | 'page' | 'database' | 'data_source' | 'row' | 'jira_issue' | 'jira_project' | 'jira_epic' | 'channel' | 'hubspot_pipeline' | 'hubspot_company' | 'hubspot_contact' | 'hubspot_deal' | 'attio_pipeline' | 'attio_company' | 'attio_person' | 'attio_deal' | 'asana_task' | 'asana_project' | 'clickup_workspace' | 'clickup_space' | 'clickup_folder' | 'clickup_list' | 'clickup_task';
 
 /**
  * Body for importing one Notion page.
@@ -1302,7 +1340,7 @@ export type ImportRun = {
 /**
  * External systems items can be imported from.
  */
-export type ImportSource = 'linear' | 'jira' | 'notion' | 'slack' | 'hubspot';
+export type ImportSource = 'linear' | 'jira' | 'notion' | 'slack' | 'hubspot' | 'attio' | 'asana' | 'clickup';
 
 /**
  * The full import aggregate for a user: discovery runs plus visible ledger
@@ -1556,6 +1594,7 @@ export type NotionImportReport = {
      * they link to that copy and are not counted as copies.
      */
     alreadyInMacro?: number;
+    attio?: null | CrmReport;
     confirmed?: null | ConfirmedNotionWrites;
     /**
      * Objects to copy as they are.
@@ -1608,7 +1647,7 @@ export type NotionImportReport = {
      * Objects that need handling by hand, with reasons.
      */
     handItems?: Array<NotionReportItem>;
-    hubspot?: null | HubspotReport;
+    hubspot?: null | CrmReport;
     /**
      * Plan objects finished so far, or confirmed new copies once completed.
      */
@@ -3580,6 +3619,10 @@ export type AddConnectorServerData = {
 export type AddConnectorServerErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     500: ErrorResponse;
 };
 
@@ -3643,6 +3686,10 @@ export type RemoveConnectorData = {
 export type RemoveConnectorErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
 };
@@ -3674,6 +3721,10 @@ export type UpdateConnectorData = {
 export type UpdateConnectorErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
 };
@@ -3705,6 +3756,10 @@ export type CompleteConnectorConnectData = {
 export type CompleteConnectorConnectErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     /**
      * Not connected yet; poll again while the connect page is open
      */
@@ -3739,6 +3794,10 @@ export type StartConnectorConnectData = {
 export type StartConnectorConnectErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
 };
@@ -3830,6 +3889,59 @@ export type DecisionsResponses = {
 };
 
 export type DecisionsResponse = DecisionsResponses[keyof DecisionsResponses];
+
+export type DecisionsBatchData = {
+    body: BatchDecisionRequest;
+    path?: never;
+    query?: never;
+    url: '/decisions/batch';
+};
+
+export type DecisionsBatchErrors = {
+    /**
+     * Invalid or oversized compact request
+     */
+    400: DecisionErrorBody;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * AI allowance exhausted
+     */
+    402: DecisionErrorBody;
+    /**
+     * HTTP body exceeds 384 KiB
+     */
+    413: unknown;
+    /**
+     * Every decision of the batch failed in its task
+     */
+    500: DecisionErrorBody;
+    /**
+     * Every decision of the batch failed: the classifier could not produce a valid result
+     */
+    502: DecisionErrorBody;
+    /**
+     * Every decision of the batch failed: decision capacity, provider, or usage validation unavailable
+     */
+    503: DecisionErrorBody;
+    /**
+     * No decision of the batch answered by the deadline
+     */
+    504: DecisionErrorBody;
+};
+
+export type DecisionsBatchError = DecisionsBatchErrors[keyof DecisionsBatchErrors];
+
+export type DecisionsBatchResponses = {
+    /**
+     * Probability of yes for each question answered in time, and the keys of the rest
+     */
+    200: BatchDecisionResponse;
+};
+
+export type DecisionsBatchResponse = DecisionsBatchResponses[keyof DecisionsBatchResponses];
 
 export type SendConfirmedEmailData = {
     /**
@@ -4732,6 +4844,226 @@ export type StructuredCompletionResponses = {
 };
 
 export type StructuredCompletionResponse2 = StructuredCompletionResponses[keyof StructuredCompletionResponses];
+
+export type ListManagedConnectorsData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors';
+};
+
+export type ListManagedConnectorsErrors = {
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListManagedConnectorsError = ListManagedConnectorsErrors[keyof ListManagedConnectorsErrors];
+
+export type ListManagedConnectorsResponses = {
+    200: Array<Connector>;
+};
+
+export type ListManagedConnectorsResponse = ListManagedConnectorsResponses[keyof ListManagedConnectorsResponses];
+
+export type AddManagedConnectorServerData = {
+    body: AddServerRequest;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors';
+};
+
+export type AddManagedConnectorServerErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type AddManagedConnectorServerError = AddManagedConnectorServerErrors[keyof AddManagedConnectorServerErrors];
+
+export type AddManagedConnectorServerResponses = {
+    201: Connector;
+};
+
+export type AddManagedConnectorServerResponse = AddManagedConnectorServerResponses[keyof AddManagedConnectorServerResponses];
+
+export type RemoveManagedConnectorData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}';
+};
+
+export type RemoveManagedConnectorErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RemoveManagedConnectorError = RemoveManagedConnectorErrors[keyof RemoveManagedConnectorErrors];
+
+export type RemoveManagedConnectorResponses = {
+    204: void;
+};
+
+export type RemoveManagedConnectorResponse = RemoveManagedConnectorResponses[keyof RemoveManagedConnectorResponses];
+
+export type UpdateManagedConnectorData = {
+    body: UpdateConnectorRequest;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}';
+};
+
+export type UpdateManagedConnectorErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UpdateManagedConnectorError = UpdateManagedConnectorErrors[keyof UpdateManagedConnectorErrors];
+
+export type UpdateManagedConnectorResponses = {
+    204: void;
+};
+
+export type UpdateManagedConnectorResponse = UpdateManagedConnectorResponses[keyof UpdateManagedConnectorResponses];
+
+export type CompleteManagedConnectorConnectData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}/complete';
+};
+
+export type CompleteManagedConnectorConnectErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    /**
+     * Not connected yet; poll again while the connect page is open
+     */
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type CompleteManagedConnectorConnectError = CompleteManagedConnectorConnectErrors[keyof CompleteManagedConnectorConnectErrors];
+
+export type CompleteManagedConnectorConnectResponses = {
+    200: Connector;
+};
+
+export type CompleteManagedConnectorConnectResponse = CompleteManagedConnectorConnectResponses[keyof CompleteManagedConnectorConnectResponses];
+
+export type StartManagedConnectorConnectData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}/connect';
+};
+
+export type StartManagedConnectorConnectErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type StartManagedConnectorConnectError = StartManagedConnectorConnectErrors[keyof StartManagedConnectorConnectErrors];
+
+export type StartManagedConnectorConnectResponses = {
+    200: ConnectStep;
+};
+
+export type StartManagedConnectorConnectResponse = StartManagedConnectorConnectResponses[keyof StartManagedConnectorConnectResponses];
 
 export type FetchWebPageData = {
     body: WebFetch;

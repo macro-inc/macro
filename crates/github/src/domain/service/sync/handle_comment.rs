@@ -23,12 +23,18 @@ impl<
     /// `pull_request_review_comment` events.
     ///
     /// Extracts task IDs from the new comment/review text and deduplicates
-    /// against tasks already tracked in the repo for this PR.
+    /// against tasks already tracked in the repo for this PR. A comment on an
+    /// issue that is not a pull request links nothing.
     #[tracing::instrument(skip(self, event), err)]
     pub(crate) async fn handle_comment_event(
         &self,
         event: &ValidatedGithubWebhookEvent,
     ) -> Result<(), GithubError> {
+        if !event.is_associated_with_pull_request() {
+            tracing::debug!("skipping comment event without an associated PR");
+            return Ok(());
+        }
+
         // Extract task IDs from the new comment/review text only
         let searchable_texts = event.extract_searchable_text();
         let combined = searchable_texts.join(" ");

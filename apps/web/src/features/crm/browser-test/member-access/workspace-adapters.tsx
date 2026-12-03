@@ -31,6 +31,9 @@ const [stageFilter, setStageFilter] = createSignal<string[]>([]);
 const [ownerFilter, setOwnerFilter] = createSignal<string[]>([]);
 export const [recordMounts, setRecordMounts] = createSignal(0);
 export const [recordDisposals, setRecordDisposals] = createSignal(0);
+export const [selectedIds, setSelectedIds] = createSignal<readonly string[]>(
+  []
+);
 export function navigate(tab: string | undefined) {
   setRecords([]);
   setSettingsOpen(false);
@@ -54,8 +57,9 @@ const pipeline: Pipeline = {
   createdAt: '2026-10-01T00:00:00Z',
   trashedAt: null,
 };
+const sharedPipelines = params.has('no-pipelines') ? [] : [pipeline];
 const pipelines: PipelinesSource = {
-  pipelines: () => [pipeline],
+  pipelines: () => sharedPipelines,
   loading: () => false,
   error: () => false,
   refresh: async () => {},
@@ -105,6 +109,11 @@ export function useCrmContext() {
     listsEnabled: () => () => true,
     createNavigation: () => ({ openWithSplit: openRecord }),
     createPipelines: () => pipelines,
+    createLastPipeline: () => ({
+      known: () => true,
+      id: () => undefined,
+      remember: () => {},
+    }),
     PipelineEditor: PipelineRows,
     PipelineSharing: () => null,
     createPipelineTransfer: () => ({
@@ -113,13 +122,14 @@ export function useCrmContext() {
     downloadCsv: async () => ({ saved: false }),
     openCreateCompany: () => {},
     openCreateContact: () => {},
-    copyPipelineLink: () => {},
+    copyPipelineLink: async () => true,
   };
 }
 export function useCrmWorkspace() {
   return {
     activeTab,
     setActiveTab: navigate,
+    withReplaceHistory: (apply: () => void) => apply(),
     searchText,
     setSearchText,
     stageFilter,
@@ -135,7 +145,11 @@ export function useCrmWorkspace() {
     host: {
       scopeId: 'crm-member-access-fixture',
       isActive: () => true,
-      focus: () => {},
+      // As the split's panel takes focus, the keyboard list takes it here.
+      focus: () =>
+        document
+          .querySelector<HTMLElement>('[role="grid"][aria-label="Companies"]')
+          ?.focus(),
       captureEntryState: () => {},
       openTeamSettings: () => {},
       settings: {
@@ -155,6 +169,7 @@ export function useCrmWorkspace() {
     },
     soup: {
       focus: { set: () => {} },
+      selection: { clear: () => setSelectedIds([]), selected: () => [] },
       predicates: { set: () => {}, isActive: () => false, toggle: () => {} },
       grouping: { setActiveGroupId: () => {} },
       sort: { setAll: () => {} },

@@ -293,6 +293,81 @@ async fn run_now_explains_an_exhausted_ai_allowance() {
     server.await.unwrap();
 }
 
+/// A run refused over its apps reads the scheduler's explanation, not its
+/// JSON, however many apps it names and whatever its code.
+#[tokio::test]
+async fn run_now_explains_a_refusal_over_the_routines_apps() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/scheduled-action", listener.local_addr().unwrap());
+    let apps: Vec<String> = (1..=30).map(|n| format!("App number {n}")).collect();
+    let not_connected = serde_json::json!({
+        "error": "This routine needs GitHub connected. Connect it under Connections on the routine's page, then run it again.",
+        "code": "apps_not_connected",
+        "apps": ["GitHub"],
+    })
+    .to_string();
+    let unsupported = serde_json::json!({
+        "error": format!("The agent this routine runs on can't use apps. Remove {} from the routine or pick another agent, then run it again.", apps.join(", ")),
+        "code": "apps_unsupported",
+        "apps": apps,
+    })
+    .to_string();
+    assert!(unsupported.len() > MAX_REASON_BYTES);
+    let unknown = serde_json::json!({
+        "error": "This routine's apps are paused.",
+        "code": "apps_paused",
+        "apps": ["GitHub"],
+    })
+    .to_string();
+    let server = serve_responses(
+        listener,
+        vec![
+            ("422 Unprocessable Entity", not_connected),
+            ("422 Unprocessable Entity", unsupported),
+            ("422 Unprocessable Entity", unknown),
+        ],
+    );
+    let client = RoutineClient::new(&url, "test-internal-key").unwrap();
+    let user = MacroUserIdStr::parse_from_str("macro|routine@example.com").unwrap();
+
+    let error = client
+        .run_now(&user, Uuid::from_u128(7))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.starts_with("Routine not run: This routine needs GitHub connected."),
+        "{error}"
+    );
+    assert!(error.contains("DiscoverConnectors"), "{error}");
+    assert!(!error.contains("apps_not_connected"), "{error}");
+
+    let error = client
+        .run_now(&user, Uuid::from_u128(7))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("can't use apps"), "{error}");
+    assert!(error.contains("App number 30 from the routine"), "{error}");
+    assert!(
+        error.contains("select an agent that can use apps"),
+        "{error}"
+    );
+    assert!(!error.contains("apps_unsupported"), "{error}");
+
+    // A code this client doesn't know keeps the scheduler's words, not its JSON.
+    let error = client
+        .run_now(&user, Uuid::from_u128(7))
+        .await
+        .unwrap_err()
+        .to_string();
+    assert_eq!(
+        error,
+        "Routine not run: This routine's apps are paused. Tell the user."
+    );
+    server.await.unwrap();
+}
+
 #[tokio::test]
 async fn activating_past_the_plan_limit_explains_the_limit_not_the_allowance() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

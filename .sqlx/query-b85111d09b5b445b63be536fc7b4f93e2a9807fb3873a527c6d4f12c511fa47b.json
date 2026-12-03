@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SET LOCAL idle_in_transaction_session_timeout = '0'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "b85111d09b5b445b63be536fc7b4f93e2a9807fb3873a527c6d4f12c511fa47b"
+}

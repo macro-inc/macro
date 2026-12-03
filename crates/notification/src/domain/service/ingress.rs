@@ -3,6 +3,7 @@
 //! This service handles the caller-facing side of notifications:
 //! filtering recipients, persisting to DB, and publishing to the queue.
 
+use crate::domain::agent_session_settings::AgentSessionNotificationKind;
 use crate::domain::channel_settings::ChannelNotificationKind;
 use crate::domain::item_preferences::is_direct_mention;
 use crate::domain::models::apple::{APNSPushNotification, Aps};
@@ -366,8 +367,9 @@ where
     /// - Sender (sender cannot receive their own notification)
     /// - Muted notifications
     /// - Unsubscribed from item (a mentions-only preference lets direct mentions through)
-    /// - Notification type disabled, globally or by the notification's
-    ///   channel and Chat section settings
+    /// - Notification type disabled, globally, by the notification's
+    ///   channel and Chat section settings, or by the recipient's settings
+    ///   for its agent session
     /// - Every Chat section holding the notification's channel muted
     ///
     /// A channel message or reply also reaches the users it @mentions whose
@@ -383,6 +385,7 @@ where
             mention_fallback_count = tracing::field::Empty,
             excluded_count = tracing::field::Empty,
             channel_settings_excluded_count = tracing::field::Empty,
+            agent_session_settings_excluded_count = tracing::field::Empty,
             section_muted_count = tracing::field::Empty,
         ),
         err
@@ -396,6 +399,8 @@ where
         let channel_kind = req
             .channel_settings_kind
             .or_else(|| notification_type.parse().ok());
+        let agent_session =
+            settings_agent_session(&req.req.notification_entity, &notification_type);
         let mention_fallback = std::mem::take(&mut req.mention_fallback_recipient_ids);
         let lookup_ids: Vec<_> = req
             .req
@@ -412,6 +417,7 @@ where
             type_disabled_users,
             channel_settings,
             section_settings,
+            agent_session_settings,
         ) = tokio::try_join!(
             self.repository.get_muted_users(&lookup_ids),
             self.repository.get_unsubscribed_users(
@@ -436,6 +442,16 @@ where
                     Some(_) => {
                         self.repository
                             .get_channel_section_settings(&lookup_ids)
+                            .await
+                    }
+                    None => Ok(HashMap::new()),
+                }
+            },
+            async {
+                match agent_session {
+                    Some((session_id, _)) => {
+                        self.repository
+                            .get_agent_session_notification_settings(session_id, &lookup_ids)
                             .await
                     }
                     None => Ok(HashMap::new()),
@@ -495,12 +511,23 @@ where
             }
         }
 
+        let session_turned_off_users: HashSet<_> = agent_session
+            .map(|(_, kind)| {
+                agent_session_settings
+                    .into_iter()
+                    .filter(|(_, settings)| !settings.allows(kind))
+                    .map(|(user_id, _)| user_id)
+                    .collect()
+            })
+            .unwrap_or_default();
+
         let (out, excluded) = req.update_recipients(
             muted_users,
             unsubscribed_users,
             type_disabled_users,
             turned_off_users,
             section_muted_users,
+            session_turned_off_users,
         );
 
         let count_excluded = |reason| {
@@ -518,6 +545,10 @@ where
         span.record(
             "section_muted_count",
             count_excluded(ExclusionReason::MutedBySections),
+        );
+        span.record(
+            "agent_session_settings_excluded_count",
+            count_excluded(ExclusionReason::DisabledForAgentSession),
         );
 
         Ok(out)
@@ -555,17 +586,31 @@ where
         // Mobile push: one message with all platforms grouped by recipient.
         if let Some(build_apns) = notification.build_apns.take() {
             let recipients_vec: Vec<_> = notification.req.recipient_ids.iter().cloned().collect();
-            let device_endpoints = self
+            let mut device_endpoints = self
                 .repository
                 .get_device_endpoints(&recipients_vec)
                 .await
                 .context(SendNotificationError::Other)?;
 
+            if let Some(preference) = build_apns.preference {
+                let opted_out = self
+                    .repository
+                    .get_users_with_type_disabled(preference.type_name(), &recipients_vec)
+                    .await
+                    .context(SendNotificationError::Other)?;
+                device_endpoints.retain(|user_id, _| !opted_out.contains(user_id));
+                tracing::debug!(
+                    preference = preference.type_name(),
+                    opted_out_count = opted_out.len(),
+                    "applied mobile push preference"
+                );
+            }
+
             let mobile_endpoints =
                 group_mobile_endpoints(device_endpoints, &notification.mobile_push_exclusions);
 
             if !mobile_endpoints.is_empty() {
-                let BuildApnsOutput { notif, attr } = build_apns;
+                let BuildApnsOutput { notif, attr, .. } = build_apns;
                 apns_collapse_key = Some(attr.collapse_key.clone());
                 messages.push(QueueMessage::new_from_apns(
                     APNSTargets {
@@ -617,6 +662,20 @@ fn settings_channel(entity: &Entity<'_>, event_type: &str) -> Option<Uuid> {
     }
 
     entity.entity_id.parse().ok()
+}
+
+/// The agent session whose notification settings apply to this
+/// notification, with the kind that decides it: one of the session's own
+/// notifications, or a ping linking to it.
+fn settings_agent_session(
+    entity: &Entity<'_>,
+    event_type: &str,
+) -> Option<(Uuid, AgentSessionNotificationKind)> {
+    if entity.entity_type != EntityType::AgentSession {
+        return None;
+    }
+
+    Some((entity.entity_id.parse().ok()?, event_type.parse().ok()?))
 }
 
 /// A lightweight [`NotificationIngress`] implementation that serializes

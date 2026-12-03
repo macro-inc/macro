@@ -6,7 +6,7 @@ import {
 } from '../core/conversation-filters';
 import {
   type ConversationSort,
-  partitionWaitingConversations,
+  partitionPinnedConversations,
   sortConversations,
 } from '../core/conversation-list';
 import { partitionOpenPullRequests } from '../core/open-pull-requests';
@@ -25,9 +25,13 @@ export type ConversationListSource<Item extends AgentConversationEntity> = {
   onLoadMore: () => void;
   /** Fill the displayed partition rather than counting rows hidden on another page. */
   fill?: Accessor<'all' | 'conversations' | 'archived'>;
+  /** Favorite identities (`type:id`) pinned below Waiting on you; undefined pins none. */
+  favorites?: Accessor<ReadonlySet<string>>;
   /** Undefined leaves PR sessions in Conversations, as when the feature is off. */
   openPullRequestOwnerId?: Accessor<string | undefined>;
 };
+
+const NO_FAVORITES: ReadonlySet<string> = new Set();
 
 /** Shared list projection and pagination decisions, independent of scroll rendering. */
 export function createConversationList<Item extends AgentConversationEntity>(
@@ -44,16 +48,18 @@ export function createConversationList<Item extends AgentConversationEntity>(
     )
   );
   const sections = createMemo(() => {
-    const { waiting, conversations } = partitionWaitingConversations(
+    const { waiting, favorites, conversations } = partitionPinnedConversations(
       active(),
-      source.factsOf
+      source.factsOf,
+      source.favorites?.() ?? NO_FAVORITES
     );
+    // A favorite with an open PR stays in Favorites.
     const remaining = partitionOpenPullRequests(
       conversations,
       source.openPullRequestOwnerId?.(),
       (item) => source.factsOf(item).mode
     );
-    return { waiting, ...remaining };
+    return { waiting, favorites, ...remaining };
   });
   const archived = createMemo(() =>
     sortConversations(
@@ -96,6 +102,7 @@ export function createConversationList<Item extends AgentConversationEntity>(
 
   return {
     waiting: () => sections().waiting,
+    favorites: () => sections().favorites,
     openPullRequests: () => sections().openPullRequests,
     conversations: () => sections().conversations,
     archived,

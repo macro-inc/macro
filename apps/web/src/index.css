@@ -596,6 +596,7 @@ body.tauri-ios {
   --animate-accordion-down: accordion-down 150ms ease-out;
   --animate-accordion-up: accordion-up 150ms ease-out;
   --animate-agent-step-in: agent-step-in 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-incoming-call-in: incoming-call-in 280ms cubic-bezier(0.16, 1, 0.3, 1);
 
   /* Z-index scale — the single source of truth for stacking. Classes come
      from these tokens (`--z-index-foo` -> `z-foo`).
@@ -885,6 +886,8 @@ html:lang(th) {
 /* scuffed: might wan to use signals for this */
 @custom-variant touch (&:where(html[data-touch-device="true"] *));
 @custom-variant not-touch (&:where(html:not([data-touch-device="true"]) *));
+/* Text-entry controls match :focus-visible after taps too; exclude pointer intent. */
+@custom-variant keyboard (:where(html:not([data-modality="mouse"]):not([data-modality="touch"])) &);
 
 /* Restore native tap feedback suppressed by Tailwind's reset. */
 html[data-touch-device='true'] {
@@ -1111,6 +1114,24 @@ html:not([data-touch-device='true']) {
     --color-control: var(--color-control-raised);
     --color-input: var(--color-control-raised);
     --color-input-focus: var(--color-control-raised);
+  }
+}
+
+/* Menu rows (context menus and dropdowns): on desktop the leading icon is
+   14px centred in a 16px slot, so it reads lighter than the label beside it
+   and labels stay aligned with checkbox rows. Touch keeps the caller's size. */
+@utility menu-row-icon {
+  &:where(html:not([data-touch-device="true"]) *) > svg:first-child {
+    width: 0.875rem;
+    height: 0.875rem;
+    margin-inline: 1px;
+  }
+  &:where(html:not([data-touch-device="true"]) *) > [data-copy-feedback-root]:first-child {
+    margin-inline: 1px;
+  }
+  &:where(html:not([data-touch-device="true"]) *) > [data-copy-feedback-root]:first-child > span > svg {
+    width: 0.875rem;
+    height: 0.875rem;
   }
 }
 
@@ -1492,6 +1513,18 @@ html[data-theme-light='true'] :is(.glass-input, .elevated-surface) {
 @keyframes todo-pulse {
   0%, 100% { transform: scale(1);   opacity: 1;   }
   50%      { transform: scale(0.6); opacity: 0.5; }
+}
+
+/* Incoming call banners drop in from the top edge of the window. */
+@keyframes incoming-call-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 @keyframes incoming-call-shake {

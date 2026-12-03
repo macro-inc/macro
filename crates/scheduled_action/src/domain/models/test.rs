@@ -7,7 +7,8 @@ use routine_program::{AgentStep, RoutineProgram};
 
 use super::{
     ActionConfiguration, ActionConfigurationUpdate, ActionKind, MAX_ACTION_TIME,
-    ResolvedTaskTarget, RunVisibility, Schedule, ScheduledAction, TaskTargetError,
+    ResolvedTaskTarget, RoutineAppsError, RunVisibility, Schedule, ScheduledAction,
+    TaskTargetError,
 };
 use crate::domain::event_runs::ConfigurationRevision;
 use crate::domain::event_trigger::ActionTrigger;
@@ -397,4 +398,37 @@ fn claim_expires_at_is_claimed_plus_the_maximum_run_time() {
         .with_timezone(&Utc);
     action.claimed = Some(claimed);
     assert_eq!(action.claim_expires_at(), Some(claimed + MAX_ACTION_TIME));
+}
+
+#[test]
+fn a_refusal_over_apps_names_them_for_the_run_history() {
+    let apps = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    for (error, expected) in [
+        (
+            RoutineAppsError::NotConnected(vec![]),
+            "Under Connections on the routine's page, connect every app it requires, then run it again.",
+        ),
+        (
+            RoutineAppsError::NotConnected(apps(&["GitHub"])),
+            "This routine needs GitHub connected. Connect it under Connections on the routine's page, then run it again.",
+        ),
+        (
+            RoutineAppsError::NotConnected(apps(&["GitHub", "Slack"])),
+            "This routine needs GitHub and Slack connected. Under Connections on the routine's page, connect any that aren't, then run it again.",
+        ),
+        (
+            RoutineAppsError::NotConnected(apps(&["GitHub", "Notion", "Slack"])),
+            "This routine needs GitHub, Notion and Slack connected. Under Connections on the routine's page, connect any that aren't, then run it again.",
+        ),
+        (
+            RoutineAppsError::Unsupported(vec![]),
+            "The agent this routine runs on can't use apps. Remove its apps from the routine or pick another agent, then run it again.",
+        ),
+        (
+            RoutineAppsError::Unsupported(apps(&["GitHub", "Notion", "Slack"])),
+            "The agent this routine runs on can't use apps. Remove GitHub, Notion and Slack from the routine or pick another agent, then run it again.",
+        ),
+    ] {
+        assert_eq!(error.to_string(), expected);
+    }
 }

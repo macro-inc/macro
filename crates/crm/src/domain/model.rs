@@ -504,6 +504,14 @@ pub enum CrmError {
     /// The caller's team membership does not permit CRM access.
     #[error("CRM access is not enabled for this team member")]
     AccessDenied,
+    /// An import request was planned for another team than the caller's
+    /// current one: their membership changed since. Nothing was written.
+    #[error("the import was planned for another team; plan it again")]
+    ImportTeamChanged,
+    /// Another writer made this import request's record first: this write was
+    /// rolled back, and the request is read again as a replay.
+    #[error("another write already made this import request's record")]
+    ImportRequestAlreadyMade,
     /// Storage layer error
     #[error("Storage layer error {0}")]
     StorageLayerError(#[from] anyhow::Error),
@@ -588,6 +596,30 @@ pub enum CrmError {
     /// held needed records for too long. Nothing was written; retry later.
     #[error("crm records are busy; retry later")]
     Contended,
+}
+
+impl CrmError {
+    /// What kind of failure this is, for telemetry: unlike its message, it
+    /// never quotes a record's name, address or domain.
+    pub fn import_error_kind(&self) -> &'static str {
+        match self {
+            CrmError::ImportTeamChanged => "team_changed",
+            CrmError::ImportRequestAlreadyMade => "already_made",
+            CrmError::StorageLayerError(_) => "storage",
+            CrmError::InvalidRequest(_) => "invalid",
+            CrmError::AccessDenied | CrmError::AdminRoleRequired | CrmError::CompanyHidden => {
+                "forbidden"
+            }
+            CrmError::CrmDisabledForTeam => "crm_disabled",
+            CrmError::Contended => "contended",
+            CrmError::CompanyNotFoundForTeam | CrmError::ContactNotFoundForTeam => "not_found",
+            CrmError::CompanyAlreadyExistsForTeam
+            | CrmError::CompanyDomainTaken(_)
+            | CrmError::ContactAlreadyExistsForCompany
+            | CrmError::ContactAlreadyExistsForTeam => "conflict",
+            _ => "rejected",
+        }
+    }
 }
 
 /// The team's other company that already tracks a domain.

@@ -30,6 +30,7 @@ use graphql_channel::{
     NoOpChannelActivityMutationService,
 };
 use graphql_common::{GraphqlSoupEntityType, parse_id, require_authorized_user};
+use graphql_crm::CrmMutationRoot;
 use graphql_email::{
     GraphqlEmailMutation, GraphqlEmailQuery, NoOpSoupEmailContentEdgeReader, SoupEmailEdgeReader,
     load_email_focus_thread_ids,
@@ -60,9 +61,7 @@ use graphql_properties::{
     NoOpEntityPropertyWriter, PropertiesMutationRoot, PropertyCatalogMutationRoot,
     load_property_definitions, load_property_options, load_tag_sets,
 };
-use graphql_registered_work::{
-    GraphqlRegisteredWork, RegisteredWorkSubscriptionRoot, resolve_registered_work,
-};
+use graphql_registered_work::{GraphqlRegisteredWork, RegisteredWorkSubscriptionRoot};
 use graphql_scheduled_action::{GraphqlScheduledAction, resolve_scheduled_actions};
 use graphql_soup::{
     GraphqlSoupAgentSession, GraphqlSoupEmailThread, GraphqlSoupEntity, GraphqlSoupInitiative,
@@ -94,6 +93,7 @@ use soup_realtime::domain::ports::{
 };
 
 use crate::SoupEdges;
+use crate::entity_property_effects::EntityPropertyEffectsRoot;
 
 /// Mutation root combining independent domain GraphQL adapters.
 #[derive(MergedObject)]
@@ -109,6 +109,7 @@ pub struct CompleteMutationRoot<
     ES: EmailService + EmailSendService,
 >(
     PropertiesMutationRoot<W>,
+    EntityPropertyEffectsRoot<W, E>,
     PropertyCatalogMutationRoot<W, PR>,
     EntityMutationRoot<M, E>,
     FavoriteMutationRoot<F, E>,
@@ -119,6 +120,7 @@ pub struct CompleteMutationRoot<
     InitiativeMutationRoot<E>,
     TimeTrackingMutationRoot<E>,
     CalendarMutationRoot,
+    CrmMutationRoot<E>,
     WorkFeedMutationRoot<E>,
     NotificationInboxMutationRoot<E>,
     SavedViewMutationRoot,
@@ -140,6 +142,7 @@ impl<
     fn new() -> Self {
         Self(
             PropertiesMutationRoot::<W>::new(),
+            EntityPropertyEffectsRoot::<W, E>::default(),
             PropertyCatalogMutationRoot::<W, PR>::new(),
             EntityMutationRoot::<M, E>::new(),
             FavoriteMutationRoot::<F, E>::new(),
@@ -150,6 +153,7 @@ impl<
             InitiativeMutationRoot::<E>::default(),
             TimeTrackingMutationRoot::<E>::default(),
             CalendarMutationRoot,
+            CrmMutationRoot::<E>::default(),
             WorkFeedMutationRoot::<E>::default(),
             NotificationInboxMutationRoot::<E>::default(),
             SavedViewMutationRoot,
@@ -303,6 +307,10 @@ impl FromRef<SchemaOnlyState> for MacroAuthorizationState<SchemaOnlyAuthorizatio
 /// state, and reader generics without requiring values of those types.
 type ServicesMarker<E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR> =
     PhantomData<fn() -> (E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR)>;
+
+/// The always-empty `registeredWork` list of the removed registered work stub.
+type RegisteredWorkStub<NR, PR, ER, FR, AR, AcR> =
+    Vec<GraphqlRegisteredWork<SoupEdges<NR, PR, ER, FR, AR, AcR>>>;
 
 /// Root GraphQL query object for Soup.
 pub struct SoupQueryRoot<S, E, EAS, Auth, St, NR, PR, ER, FR, AR, AcR> {
@@ -503,6 +511,8 @@ where
             RegisteredWorkSubscriptionRoot::default(),
         ),
     )
+    .extension(graphql_soup::ShareProvenancePerOperation)
+    .extension(graphql_entity_mutation::FolderCopyRequestLimit)
     .finish()
 }
 
@@ -1057,20 +1067,17 @@ where
         .await
     }
 
-    /// The agent sessions `accountIds` registered as their work that the
-    /// authenticated user can view, newest first, at most 50 accounts.
-    /// Registrations of sessions the user cannot view are completely hidden.
+    /// The removed registered work of `accountIds`: always empty. Kept so
+    /// documents from older clients validate.
+    #[graphql(
+        deprecation = "Registered work was removed; this is always empty. Remove after 2027-01-05."
+    )]
     async fn registered_work(
         &self,
-        ctx: &Context<'_>,
         account_ids: Vec<ID>,
-    ) -> async_graphql::Result<Vec<GraphqlRegisteredWork<SoupEdges<NR, PR, ER, FR, AR, AcR>>>> {
-        resolve_registered_work::<SoupEdges<NR, PR, ER, FR, AR, AcR>>(
-            ctx,
-            self.user_id.clone(),
-            account_ids,
-        )
-        .await
+    ) -> RegisteredWorkStub<NR, PR, ER, FR, AR, AcR> {
+        let _ = account_ids;
+        Vec::new()
     }
 
     /// A page of the authenticated user's notifications inbox, newest group

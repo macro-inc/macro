@@ -23,16 +23,38 @@ jobs:
         with:
           sccache: 'false'
           rust-cache: 'false'
+      - id: restore-cargo-deny
+        name: Restore cargo-deny
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: ~/.cache/cargo-deny
+          key: cargo-deny-0.19.8-70e769ae3872e34d45132b17040859175e11401dc12dddb0303e0b8c7d088f3f
+        continue-on-error: true
       - name: Install cargo-deny
         run: |
           set -euo pipefail
           name=cargo-deny-0.19.8-x86_64-unknown-linux-musl
-          curl -fsSL -o "$RUNNER_TEMP/$name.tar.gz" \
-            "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.19.8/$name.tar.gz"
-          echo "70e769ae3872e34d45132b17040859175e11401dc12dddb0303e0b8c7d088f3f  $RUNNER_TEMP/$name.tar.gz" | sha256sum --check --quiet
-          tar -xzf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP"
+          archive="$HOME/.cache/cargo-deny/$name.tar.gz"
+          verify() { echo "70e769ae3872e34d45132b17040859175e11401dc12dddb0303e0b8c7d088f3f  $archive" | sha256sum --check --quiet; }
+          if [[ -f "$archive" ]] && verify; then
+            echo "cargo-deny 0.19.8 from the cache"
+          else
+            mkdir -p "$HOME/.cache/cargo-deny"
+            curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 --max-time 60 --retry-max-time 300 \
+              -o "$archive" \
+              "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.19.8/$name.tar.gz"
+            verify
+          fi
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
         shell: bash
+      - name: Save cargo-deny
+        if: steps.restore-cargo-deny.outputs.cache-hit != 'true'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: ~/.cache/cargo-deny
+          key: cargo-deny-0.19.8-70e769ae3872e34d45132b17040859175e11401dc12dddb0303e0b8c7d088f3f
+        continue-on-error: true
       - name: cargo deny check advisories
         run: cargo-deny --all-features --manifest-path Cargo.toml check advisories
         shell: bash

@@ -1,32 +1,25 @@
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import type { AgentSessionEntity } from '@entity';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { useBotsQuery } from '../bots/bots';
 import { firstPartyBotName } from '../bots/first-party-bot-name';
 import { queryReadyGate } from '../gate';
-import {
-  QUICK_ACCESS_FEED_OPTIONS,
-  type SoupAstItemsQueryArgs,
-  useSoupAstItemsQuery,
-} from './items';
+import { QUICK_ACCESS_FEED_OPTIONS, useSoupItemsQuery } from './items';
 
 /** Agent sessions only, most recently updated first. */
-export const QUICK_ACCESS_AGENT_SESSIONS_ARGS: SoupAstItemsQueryArgs = {
-  params: { limit: 500, sort_method: 'updated_at' },
-  body: compileToAst(
-    queryStateFrom(
-      defineQueryFilters({ include: { includeAgentSessions: true } })
-    )
-  ),
-};
+export const QUICK_ACCESS_AGENT_SESSIONS_INPUT: SoupInitialInput =
+  soupInputFromQuery(
+    defineQueryFilters({ include: { includeAgentSessions: true } }),
+    { limit: 500, sort: { method: 'UPDATED_AT' } }
+  ).initial;
 
 /** Shared discovery feed; starts with Quick Access, before a mention menu opens. */
 export function useQuickAccessAgentSessionsQuery() {
-  const query = useSoupAstItemsQuery(
-    () => QUICK_ACCESS_AGENT_SESSIONS_ARGS,
+  const query = useSoupItemsQuery(
+    () => QUICK_ACCESS_AGENT_SESSIONS_INPUT,
     () => ({ ...QUICK_ACCESS_FEED_OPTIONS, staleTime: 60_000 })
   );
   const botsQuery = useBotsQuery();

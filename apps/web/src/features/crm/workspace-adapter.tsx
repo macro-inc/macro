@@ -24,6 +24,11 @@ import type { CrmViewConfig } from './core/saved-view';
 import { createCrmCollectionFilters } from './filter-adapter';
 import { COMPANY_GROUP_OPTIONS } from './group-options';
 import {
+  createCompanySearch,
+  legacySearchFilter,
+  refusesCompanySearch,
+} from './primitives/company-search';
+import {
   bindPeopleVisibility,
   createPeopleVisibility,
 } from './primitives/people-visibility';
@@ -129,6 +134,15 @@ export function createCrmWorkspace(
     },
   });
   const soupView = { ...state.context, ...filters.state };
+  const companySearch = createCompanySearch({
+    filters: soupView.queryFilters,
+    searchService: soupView.setSearchText,
+  });
+  createEffect(() => {
+    if (refusesCompanySearch(soupView.source.error())) {
+      companySearch.fallBackToSearchService();
+    }
+  });
   const preset = getViewPreset('companies');
   const initialUrlTab = untrack(() => {
     const tab = route.tab();
@@ -204,12 +218,23 @@ export function createCrmWorkspace(
         initialClientFilters: initialCrmView
           ? (initialCrmView.clientFilters ?? {})
           : (persistedPredicates ?? fallbackPreset?.clientFilters),
-        initialSearchText: initialCrmView
-          ? (initialCrmView.searchText ?? '')
-          : persistedSearchText,
+        initialSearchText: '',
         preferInitialFilters:
           initialCrmView !== undefined || initialTabPreset !== undefined,
       });
+      const legacy = legacySearchFilter(
+        initialActiveTab,
+        initialCrmView ? initialCrmView.searchText : persistedSearchText
+      );
+      const include = untrack(() => soupView.queryFilters.state.include);
+      if (legacy.crmContactSearch && !include.crmContactSearch) {
+        soupView.queryFilters.set({
+          include: { crmContactSearch: legacy.crmContactSearch },
+        });
+      }
+      const restoredSearch =
+        include.crmCompanySearch ?? legacy.crmCompanySearch;
+      if (restoredSearch) companySearch.restore(restoredSearch);
 
       const sortIds = initialCrmView?.sort ?? sortPref();
       const initialSortIds = sortIds.length > 0 ? sortIds : ['updated_at'];
@@ -308,8 +333,12 @@ export function createCrmWorkspace(
   bindPeopleVisibility(peopleVisibility, soupView);
   const context: CrmWorkspace = {
     ...soupView,
+    // Companies search through the CRM listing, never the search service.
+    searchText: companySearch.text,
+    setSearchText: companySearch.set,
     peopleVisibility,
     setActiveTab: wrappedSetActiveTab,
+    withReplaceHistory,
     host: {
       scopeId: panel.splitHotkeyScope,
       isActive: panel.isPanelActive,

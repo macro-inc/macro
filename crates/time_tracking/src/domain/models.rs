@@ -402,7 +402,7 @@ pub struct StartTimer {
 pub struct StartedTimer {
     /// The timer now running.
     pub timer: RunningTimer,
-    /// The previous timer's saved entry, when starting stopped one.
+    /// The previous timer's saved entry, when starting stopped one that ran half a minute or more.
     pub stopped: Option<LoggedTime>,
 }
 
@@ -446,7 +446,7 @@ pub struct StopTimer {
     pub ending: TimerEnding,
 }
 
-/// The entry a stop saved, or none when the timer was discarded.
+/// The entry a stop saved; none when the timer was discarded or ran under half a minute.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
@@ -466,20 +466,22 @@ pub fn parse_time_zone(name: Option<&str>) -> Result<Option<Tz>, TimeTrackingErr
     }
 }
 
-/// The entry a timer logs when it stops at `now` with `ending`.
+/// The entry a timer logs when it stops at `now` with `ending`, or none when
+/// it ran too short to round to a minute: that stop saves nothing, as a
+/// discard does.
 ///
 /// A timer past [`TIMER_LIMIT`] is refused unless the person said what to log.
-/// The entry is at least one minute, rounded to the nearest minute, dated by
-/// the start in `time_zone`, so work begun before midnight stays on its day.
-/// A clock that reads at or before the start (another server's clock, a few
-/// milliseconds behind) ends the span just after it.
+/// The entry is rounded to the nearest minute, dated by the start in
+/// `time_zone`, so work begun before midnight stays on its day. A clock that
+/// reads at or before the start (another server's clock, a few milliseconds
+/// behind) counts as no time at all.
 pub fn finish_timer(
     timer: &RunningTimer,
     user_id: &MacroUserIdStr<'static>,
     now: DateTime<Utc>,
     ending: TimerEnding,
     time_zone: Option<Tz>,
-) -> Result<NewEntryRow, TimeTrackingError> {
+) -> Result<Option<NewEntryRow>, TimeTrackingError> {
     let ended_at = match ending {
         TimerEnding::Now if now - timer.started_at > TIMER_LIMIT => {
             return Err(TimeTrackingError::TimerOverLimit(timer.clone()));
@@ -498,7 +500,10 @@ pub fn finish_timer(
     };
 
     let seconds = (ended_at - timer.started_at).num_seconds();
-    let rounded_minutes = ((seconds + 30) / 60).max(1);
+    let rounded_minutes = (seconds + 30) / 60;
+    if rounded_minutes == 0 {
+        return Ok(None);
+    }
     let minutes = u16::try_from(rounded_minutes)
         .ok()
         .filter(|minutes| *minutes <= MAX_ENTRY_MINUTES)
@@ -514,7 +519,7 @@ pub fn finish_timer(
         None => timer.started_at.date_naive(),
     };
 
-    Ok(NewEntryRow {
+    Ok(Some(NewEntryRow {
         id: timer.id,
         task_id: timer.task_id.clone(),
         user_id: user_id.clone(),
@@ -528,7 +533,7 @@ pub fn finish_timer(
             }),
         },
         source: TimeEntrySource::Timer,
-    })
+    }))
 }
 
 /// Where a new timer starts: now, or an earlier start within the lookback.

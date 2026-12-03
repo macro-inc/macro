@@ -8,6 +8,8 @@ import type {
   ActivityErrorBody,
   ActivityReports,
   AddServerRequest,
+  BatchDecisionRequest,
+  BatchDecisionResponse,
   BrowseConnectorCatalogParams,
   CallToolRequest,
   CallToolResponse,
@@ -1358,6 +1360,11 @@ export type addConnectorServerResponse401 = {
   status: 401;
 };
 
+export type addConnectorServerResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
 export type addConnectorServerResponse500 = {
   data: ErrorResponse;
   status: 500;
@@ -1370,6 +1377,7 @@ export type addConnectorServerResponseSuccess =
 export type addConnectorServerResponseError = (
   | addConnectorServerResponse400
   | addConnectorServerResponse401
+  | addConnectorServerResponse403
   | addConnectorServerResponse500
 ) & {
   headers: Headers;
@@ -1495,6 +1503,11 @@ export type removeConnectorResponse401 = {
   status: 401;
 };
 
+export type removeConnectorResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
 export type removeConnectorResponse404 = {
   data: ErrorResponse;
   status: 404;
@@ -1511,6 +1524,7 @@ export type removeConnectorResponseSuccess = removeConnectorResponse204 & {
 export type removeConnectorResponseError = (
   | removeConnectorResponse400
   | removeConnectorResponse401
+  | removeConnectorResponse403
   | removeConnectorResponse404
   | removeConnectorResponse500
 ) & {
@@ -1563,6 +1577,11 @@ export type updateConnectorResponse401 = {
   status: 401;
 };
 
+export type updateConnectorResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
 export type updateConnectorResponse404 = {
   data: ErrorResponse;
   status: 404;
@@ -1579,6 +1598,7 @@ export type updateConnectorResponseSuccess = updateConnectorResponse204 & {
 export type updateConnectorResponseError = (
   | updateConnectorResponse400
   | updateConnectorResponse401
+  | updateConnectorResponse403
   | updateConnectorResponse404
   | updateConnectorResponse500
 ) & {
@@ -1637,6 +1657,11 @@ export type completeConnectorConnectResponse401 = {
   status: 401;
 };
 
+export type completeConnectorConnectResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
 export type completeConnectorConnectResponse404 = {
   data: ErrorResponse;
   status: 404;
@@ -1654,6 +1679,7 @@ export type completeConnectorConnectResponseSuccess =
 export type completeConnectorConnectResponseError = (
   | completeConnectorConnectResponse400
   | completeConnectorConnectResponse401
+  | completeConnectorConnectResponse403
   | completeConnectorConnectResponse404
   | completeConnectorConnectResponse500
 ) & {
@@ -1712,6 +1738,11 @@ export type startConnectorConnectResponse401 = {
   status: 401;
 };
 
+export type startConnectorConnectResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
 export type startConnectorConnectResponse404 = {
   data: ErrorResponse;
   status: 404;
@@ -1729,6 +1760,7 @@ export type startConnectorConnectResponseSuccess =
 export type startConnectorConnectResponseError = (
   | startConnectorConnectResponse400
   | startConnectorConnectResponse401
+  | startConnectorConnectResponse403
   | startConnectorConnectResponse404
   | startConnectorConnectResponse500
 ) & {
@@ -1937,6 +1969,100 @@ export const decisions = async (
     status: res.status,
     headers: res.headers,
   } as decisionsResponse;
+};
+
+/**
+ * @summary More than 32 named questions about one input: asked as parallel decisions
+of at most 32 under one deadline, each admitted and metered on its own.
+ */
+export type decisionsBatchResponse200 = {
+  data: BatchDecisionResponse;
+  status: 200;
+};
+
+export type decisionsBatchResponse400 = {
+  data: DecisionErrorBody;
+  status: 400;
+};
+
+export type decisionsBatchResponse401 = {
+  data: void;
+  status: 401;
+};
+
+export type decisionsBatchResponse402 = {
+  data: DecisionErrorBody;
+  status: 402;
+};
+
+export type decisionsBatchResponse413 = {
+  data: void;
+  status: 413;
+};
+
+export type decisionsBatchResponse500 = {
+  data: DecisionErrorBody;
+  status: 500;
+};
+
+export type decisionsBatchResponse502 = {
+  data: DecisionErrorBody;
+  status: 502;
+};
+
+export type decisionsBatchResponse503 = {
+  data: DecisionErrorBody;
+  status: 503;
+};
+
+export type decisionsBatchResponse504 = {
+  data: DecisionErrorBody;
+  status: 504;
+};
+
+export type decisionsBatchResponseSuccess = decisionsBatchResponse200 & {
+  headers: Headers;
+};
+export type decisionsBatchResponseError = (
+  | decisionsBatchResponse400
+  | decisionsBatchResponse401
+  | decisionsBatchResponse402
+  | decisionsBatchResponse413
+  | decisionsBatchResponse500
+  | decisionsBatchResponse502
+  | decisionsBatchResponse503
+  | decisionsBatchResponse504
+) & {
+  headers: Headers;
+};
+
+export type decisionsBatchResponse =
+  | decisionsBatchResponseSuccess
+  | decisionsBatchResponseError;
+
+export const getDecisionsBatchUrl = () => {
+  return `/decisions/batch`;
+};
+
+export const decisionsBatch = async (
+  batchDecisionRequest: BatchDecisionRequest,
+  options?: RequestInit
+): Promise<decisionsBatchResponse> => {
+  const res = await fetch(getDecisionsBatchUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(batchDecisionRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: decisionsBatchResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as decisionsBatchResponse;
 };
 
 /**
@@ -3667,6 +3793,493 @@ export const structuredCompletion = async (
     status: res.status,
     headers: res.headers,
   } as structuredCompletionResponse;
+};
+
+/**
+ * @summary Every app and server a managed account holds.
+ */
+export type listManagedConnectorsResponse200 = {
+  data: Connector[];
+  status: 200;
+};
+
+export type listManagedConnectorsResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type listManagedConnectorsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listManagedConnectorsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listManagedConnectorsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type listManagedConnectorsResponseSuccess =
+  listManagedConnectorsResponse200 & {
+    headers: Headers;
+  };
+export type listManagedConnectorsResponseError = (
+  | listManagedConnectorsResponse401
+  | listManagedConnectorsResponse403
+  | listManagedConnectorsResponse404
+  | listManagedConnectorsResponse500
+) & {
+  headers: Headers;
+};
+
+export type listManagedConnectorsResponse =
+  | listManagedConnectorsResponseSuccess
+  | listManagedConnectorsResponseError;
+
+export const getListManagedConnectorsUrl = (account: string) => {
+  return `/teammates/${account}/connectors`;
+};
+
+export const listManagedConnectors = async (
+  account: string,
+  options?: RequestInit
+): Promise<listManagedConnectorsResponse> => {
+  const res = await fetch(getListManagedConnectorsUrl(account), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listManagedConnectorsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listManagedConnectorsResponse;
+};
+
+/**
+ * @summary Add a server by URL to a managed account, enabled and not yet signed in
+to. Only an `https` URL: the teammate's calls carry its credentials.
+ */
+export type addManagedConnectorServerResponse201 = {
+  data: Connector;
+  status: 201;
+};
+
+export type addManagedConnectorServerResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type addManagedConnectorServerResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type addManagedConnectorServerResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type addManagedConnectorServerResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type addManagedConnectorServerResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type addManagedConnectorServerResponseSuccess =
+  addManagedConnectorServerResponse201 & {
+    headers: Headers;
+  };
+export type addManagedConnectorServerResponseError = (
+  | addManagedConnectorServerResponse400
+  | addManagedConnectorServerResponse401
+  | addManagedConnectorServerResponse403
+  | addManagedConnectorServerResponse404
+  | addManagedConnectorServerResponse500
+) & {
+  headers: Headers;
+};
+
+export type addManagedConnectorServerResponse =
+  | addManagedConnectorServerResponseSuccess
+  | addManagedConnectorServerResponseError;
+
+export const getAddManagedConnectorServerUrl = (account: string) => {
+  return `/teammates/${account}/connectors`;
+};
+
+export const addManagedConnectorServer = async (
+  account: string,
+  addServerRequest: AddServerRequest,
+  options?: RequestInit
+): Promise<addManagedConnectorServerResponse> => {
+  const res = await fetch(getAddManagedConnectorServerUrl(account), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(addServerRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: addManagedConnectorServerResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as addManagedConnectorServerResponse;
+};
+
+/**
+ * @summary Remove a managed account's connection, revoking it where its provider can.
+ */
+export type removeManagedConnectorResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type removeManagedConnectorResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type removeManagedConnectorResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type removeManagedConnectorResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type removeManagedConnectorResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type removeManagedConnectorResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type removeManagedConnectorResponseSuccess =
+  removeManagedConnectorResponse204 & {
+    headers: Headers;
+  };
+export type removeManagedConnectorResponseError = (
+  | removeManagedConnectorResponse400
+  | removeManagedConnectorResponse401
+  | removeManagedConnectorResponse403
+  | removeManagedConnectorResponse404
+  | removeManagedConnectorResponse500
+) & {
+  headers: Headers;
+};
+
+export type removeManagedConnectorResponse =
+  | removeManagedConnectorResponseSuccess
+  | removeManagedConnectorResponseError;
+
+export const getRemoveManagedConnectorUrl = (
+  account: string,
+  kind: ConnectorKind,
+  id: string
+) => {
+  return `/teammates/${account}/connectors/${kind}/${id}`;
+};
+
+export const removeManagedConnector = async (
+  account: string,
+  kind: ConnectorKind,
+  id: string,
+  options?: RequestInit
+): Promise<removeManagedConnectorResponse> => {
+  const res = await fetch(getRemoveManagedConnectorUrl(account, kind, id), {
+    ...options,
+    method: 'DELETE',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: removeManagedConnectorResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as removeManagedConnectorResponse;
+};
+
+/**
+ * @summary Turn a managed account's connection on or off, or rename it.
+ */
+export type updateManagedConnectorResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type updateManagedConnectorResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type updateManagedConnectorResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type updateManagedConnectorResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type updateManagedConnectorResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type updateManagedConnectorResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type updateManagedConnectorResponseSuccess =
+  updateManagedConnectorResponse204 & {
+    headers: Headers;
+  };
+export type updateManagedConnectorResponseError = (
+  | updateManagedConnectorResponse400
+  | updateManagedConnectorResponse401
+  | updateManagedConnectorResponse403
+  | updateManagedConnectorResponse404
+  | updateManagedConnectorResponse500
+) & {
+  headers: Headers;
+};
+
+export type updateManagedConnectorResponse =
+  | updateManagedConnectorResponseSuccess
+  | updateManagedConnectorResponseError;
+
+export const getUpdateManagedConnectorUrl = (
+  account: string,
+  kind: ConnectorKind,
+  id: string
+) => {
+  return `/teammates/${account}/connectors/${kind}/${id}`;
+};
+
+export const updateManagedConnector = async (
+  account: string,
+  kind: ConnectorKind,
+  id: string,
+  updateConnectorRequest: UpdateConnectorRequest,
+  options?: RequestInit
+): Promise<updateManagedConnectorResponse> => {
+  const res = await fetch(getUpdateManagedConnectorUrl(account, kind, id), {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateConnectorRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateManagedConnectorResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as updateManagedConnectorResponse;
+};
+
+/**
+ * @summary Record the connection just made for a managed account.
+ */
+export type completeManagedConnectorConnectResponse200 = {
+  data: Connector;
+  status: 200;
+};
+
+export type completeManagedConnectorConnectResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type completeManagedConnectorConnectResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type completeManagedConnectorConnectResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type completeManagedConnectorConnectResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type completeManagedConnectorConnectResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type completeManagedConnectorConnectResponseSuccess =
+  completeManagedConnectorConnectResponse200 & {
+    headers: Headers;
+  };
+export type completeManagedConnectorConnectResponseError = (
+  | completeManagedConnectorConnectResponse400
+  | completeManagedConnectorConnectResponse401
+  | completeManagedConnectorConnectResponse403
+  | completeManagedConnectorConnectResponse404
+  | completeManagedConnectorConnectResponse500
+) & {
+  headers: Headers;
+};
+
+export type completeManagedConnectorConnectResponse =
+  | completeManagedConnectorConnectResponseSuccess
+  | completeManagedConnectorConnectResponseError;
+
+export const getCompleteManagedConnectorConnectUrl = (
+  account: string,
+  kind: ConnectorKind,
+  id: string
+) => {
+  return `/teammates/${account}/connectors/${kind}/${id}/complete`;
+};
+
+export const completeManagedConnectorConnect = async (
+  account: string,
+  kind: ConnectorKind,
+  id: string,
+  options?: RequestInit
+): Promise<completeManagedConnectorConnectResponse> => {
+  const res = await fetch(
+    getCompleteManagedConnectorConnectUrl(account, kind, id),
+    {
+      ...options,
+      method: 'POST',
+    }
+  );
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: completeManagedConnectorConnectResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as completeManagedConnectorConnectResponse;
+};
+
+/**
+ * @summary Begin connecting an app, or signing in to a server, for a managed account.
+ */
+export type startManagedConnectorConnectResponse200 = {
+  data: ConnectStep;
+  status: 200;
+};
+
+export type startManagedConnectorConnectResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type startManagedConnectorConnectResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type startManagedConnectorConnectResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type startManagedConnectorConnectResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type startManagedConnectorConnectResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type startManagedConnectorConnectResponseSuccess =
+  startManagedConnectorConnectResponse200 & {
+    headers: Headers;
+  };
+export type startManagedConnectorConnectResponseError = (
+  | startManagedConnectorConnectResponse400
+  | startManagedConnectorConnectResponse401
+  | startManagedConnectorConnectResponse403
+  | startManagedConnectorConnectResponse404
+  | startManagedConnectorConnectResponse500
+) & {
+  headers: Headers;
+};
+
+export type startManagedConnectorConnectResponse =
+  | startManagedConnectorConnectResponseSuccess
+  | startManagedConnectorConnectResponseError;
+
+export const getStartManagedConnectorConnectUrl = (
+  account: string,
+  kind: ConnectorKind,
+  id: string
+) => {
+  return `/teammates/${account}/connectors/${kind}/${id}/connect`;
+};
+
+export const startManagedConnectorConnect = async (
+  account: string,
+  kind: ConnectorKind,
+  id: string,
+  options?: RequestInit
+): Promise<startManagedConnectorConnectResponse> => {
+  const res = await fetch(
+    getStartManagedConnectorConnectUrl(account, kind, id),
+    {
+      ...options,
+      method: 'POST',
+    }
+  );
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: startManagedConnectorConnectResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as startManagedConnectorConnectResponse;
 };
 
 /**

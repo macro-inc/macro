@@ -38,5 +38,38 @@ export function visibleTimeout(
   return cancel;
 }
 
+/** How long the page was visible since a stopwatch started. */
+export type VisibleStopwatch = {
+  elapsedMs(): number;
+  /** Freezes the reading and stops listening for visibility changes. */
+  stop(): void;
+};
+
+/** Counts visible time only, as `visibleTimeout` does. */
+export function visibleStopwatch(): VisibleStopwatch {
+  let visibleMs = 0;
+  let since: number | undefined;
+  const settle = () => {
+    if (since !== undefined) visibleMs += performance.now() - since;
+    since = undefined;
+  };
+  const sync = () => {
+    settle();
+    if (!isPageHidden()) since = performance.now();
+  };
+  if (typeof document !== 'undefined')
+    document.addEventListener('visibilitychange', sync);
+  sync();
+  return {
+    elapsedMs: () =>
+      visibleMs + (since === undefined ? 0 : performance.now() - since),
+    stop() {
+      settle();
+      if (typeof document !== 'undefined')
+        document.removeEventListener('visibilitychange', sync);
+    },
+  };
+}
+
 const isPageHidden = (): boolean =>
   typeof document !== 'undefined' && document.visibilityState === 'hidden';

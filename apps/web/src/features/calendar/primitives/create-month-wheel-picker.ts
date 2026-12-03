@@ -9,14 +9,14 @@ export const MONTH_WHEEL_LAST_YEAR = 2100;
 export function createMonthWheelPicker(
   initialDate: Date,
   onSelect: (date: Date) => void,
-  weekStart?: Date
+  keepWeek = false
 ) {
   const [state, setState] = createStore({
     month: initialDate.getMonth(),
     year: initialDate.getFullYear(),
   });
-  // Preserve the visible week's ordinal when changing months in Week view.
-  const weekIndex = weekStart ? Math.floor((weekStart.getDate() - 1) / 7) : 0;
+  // Preserve the shown date's week of the month when changing months in Week view.
+  const weekIndex = keepWeek ? Math.floor((initialDate.getDate() - 1) / 7) : 0;
 
   const apply = (nextMonth: number, nextYear: number) => {
     if (
@@ -31,7 +31,7 @@ export function createMonthWheelPicker(
     const date = startOfMonth(
       set(new Date(), { year: nextYear, month: nextMonth })
     );
-    if (weekStart) {
+    if (keepWeek) {
       const lastDay = startOfMonth(
         set(new Date(), { year: nextYear, month: nextMonth + 1 })
       );

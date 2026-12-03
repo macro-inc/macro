@@ -193,7 +193,7 @@ impl IssuedAgents {
                 return None;
             }
         };
-        let environment = agent_runtime_protocol::domain::schema::v0::AgentEnvironment(
+        let mut environment = agent_runtime_protocol::domain::schema::v0::AgentEnvironment(
             enrollment
                 .env
                 .expose()
@@ -201,6 +201,15 @@ impl IssuedAgents {
                 .map(|(key, value)| (key.as_str().to_owned(), value.clone()))
                 .collect(),
         );
+        // The computer's browser network key joins the environment here;
+        // the registry sends it only to a runtime whose image keeps it from
+        // the agent (`RuntimeRegistry::apply_agent`).
+        if let Some(key) = &enrollment.browser_network_key {
+            environment.0.insert(
+                agent_runtime_protocol::domain::schema::v0::BROWSER_NETWORK_KEY_VARIABLE.to_owned(),
+                key.expose().to_owned(),
+            );
+        }
         issued.insert(
             (computer_id, generation),
             (std::time::Instant::now(), connection, environment.clone()),

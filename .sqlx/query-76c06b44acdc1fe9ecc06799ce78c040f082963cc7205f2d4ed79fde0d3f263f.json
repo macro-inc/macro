@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_entity\n            SET metadata = jsonb_set(metadata, '{plan,shared}', to_jsonb(id = ANY($4::uuid[]))),\n                updated_at = NOW()\n            WHERE user_id = $1 AND source = $2 AND review_id = $3 AND status = 'staged'\n              AND metadata->'plan' IS NOT NULL\n              AND (id = ANY($4::uuid[]) OR id = ANY($5::uuid[]))\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "76c06b44acdc1fe9ecc06799ce78c040f082963cc7205f2d4ed79fde0d3f263f"
+}

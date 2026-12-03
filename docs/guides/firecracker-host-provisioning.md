@@ -1,6 +1,6 @@
 # Provisioning a Firecracker host
 
-A Firecracker host runs `services/firecracker_host` and the computers it
+A Firecracker host runs `services/firecracker_host_service` and the computers it
 restores. Its software is one NixOS module,
 [`nix/hosts/_nixos/firecracker-host.nix`](../../nix/hosts/_nixos/firecracker-host.nix);
 its GCP resources are the [`firecracker-host`](../../infra/stacks/firecracker-host/AGENTS.md)
@@ -17,7 +17,7 @@ each time ([Rules](../../CLAUDE.md)).
   not bring its own swap file or partition.
 - **One durable disk** holding the ZFS pool `tank`. Everything lives under
   `tank/firecracker` (lz4, ARC capped at 8 GiB): each golden is a dataset
-  (`rootfs.ext4`, `mem`, `vmstate` and an empty `/home` of every sold size),
+  (`rootfs.ext4`, `mem`, `vmstate` and an empty `/home` of every size in the host limits),
   snapshotted once built and again when a size is added; each computer is a
   `zfs clone` of the latest snapshot, so a move or backup sends only its own
   blocks (`zfs send -i`).
@@ -66,7 +66,7 @@ A host file next to the module sets what is particular to it, and is added to
     alloy = { enable = true; passwordFile = "/var/lib/macro/metrics-remote-write-password"; };
     # ROOT_DISK_GIB in crates/hosted_runtimes/src/domain/image.rs.
     storage.goldenRootDiskGib = 32;
-    environment = "production";
+    environment = "prod";
   };
 }
 ```

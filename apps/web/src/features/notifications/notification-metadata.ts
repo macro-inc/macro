@@ -1,5 +1,7 @@
+import { emailSharingStoppedByAdminBody } from '@app/features/crm/email-sharing-notice';
 import { providerIdentity } from '@app/features/external-chat/providers/identity';
 import { t } from '@app/lib/i18n';
+import { isNamedForPeople } from '@channel/group-chat-name';
 import type { AgentProvider } from '@service-notification/generated/schemas';
 import { format } from 'date-fns';
 import { match, P } from 'ts-pattern';
@@ -251,6 +253,50 @@ export function getNotificationTargetName(
   );
 }
 
+/**
+ * The name of the channel a notification opens, as the notification names it,
+ * for the channel's title until its directory record loads. Only a name
+ * someone chose counts: a direct message's, or an unnamed group's (a private
+ * channel, or one whose kind the notification doesn't say, named as a list of
+ * people), is named for the sender, the reader among them, while the reader
+ * sees it named after the others. A call names its channel for the reader.
+ */
+export function getNotificationChannelName(
+  n: UnifiedNotification
+): string | undefined {
+  const m = n.notification_metadata;
+  return match(m)
+    .with(
+      {
+        tag: P.union(
+          'channel_mention',
+          'channel_message_send',
+          'channel_message_reaction',
+          'channel_message_reply',
+          'document_mention',
+          'channel_access_requested'
+        ),
+      },
+      (m) =>
+        match(m.content.channelType)
+          .with('directMessage', () => undefined)
+          .with('private', () => chosenName(m.content.channelName))
+          .with('public', 'team', () => m.content.channelName || undefined)
+          .exhaustive(() => chosenName(m.content.channelName))
+    )
+    .with({ tag: 'channel_invite' }, (m) =>
+      m.content.isDirectMessage ? undefined : chosenName(m.content.channelName)
+    )
+    .with({ tag: 'call_started' }, (m) => m.content.channel_name || undefined)
+    .with({ tag: 'ping' }, (m) =>
+      n.entity_type === 'channel' ? chosenName(m.content.entityName) : undefined
+    )
+    .otherwise(() => undefined);
+}
+
+const chosenName = (name: string | null | undefined) =>
+  name && !isNamedForPeople(name) ? name : undefined;
+
 export function getNotificationContent(
   n: UnifiedNotification
 ): string | undefined {
@@ -315,9 +361,19 @@ export function getNotificationContent(
       .with({ tag: 'calendar_event_join_request' }, () => undefined)
       .with({ tag: 'password_access_requested' }, () => undefined)
       .with({ tag: 'inbox_reauth_required' }, (m) => m.content.emailAddress)
-      // Names nothing the recipient may not see: their rules show the rest.
-      .with({ tag: 'crm_email_sharing_changed' }, () =>
-        t('crm.emailSharingChangedBody')
+      // Names no company or person the recipient may not see: their rules,
+      // and for admins the Trash, show the rest.
+      .with({ tag: 'crm_email_sharing_changed' }, (m) =>
+        match(m.content.reason)
+          .with('contacts_merged', () => t('crm.emailSharingChangedPeopleBody'))
+          .with('stopped_by_admin', () =>
+            emailSharingStoppedByAdminBody(
+              m.content.trashedCompanies ?? 0,
+              m.content.trashedContacts ?? 0
+            )
+          )
+          .with('companies_merged', () => t('crm.emailSharingChangedBody'))
+          .exhaustive(() => t('crm.emailSharingChangedBody'))
       )
       .with(
         { tag: 'agent_session_settled' },

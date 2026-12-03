@@ -33,6 +33,11 @@ export const TAG_SEARCH_TYPES = new Set<SearchTypeValue>([
  * the id field of every target the input doesn't reference, so each seed
  * matches only its own entity type. Sub-facet values (importance, channel
  * ids, ...) are layered on top by `compileSearchQuery`.
+ *
+ * Compiling shuts calendar events whenever a query names no
+ * `calendarEventId` (`compileToAst`), so the calendar seed excludes the NIL
+ * id, as the channel seed does, rather than leaving its target open. The
+ * Search preset's own NIL id, while calendar search is off, still wins.
  */
 export const SEARCH_INDEX_SEEDS: Record<SearchIndexId, Query> = {
   channels: defineQueryFilters({ exclude: { channelId: [NIL_UUID] } }),
@@ -42,7 +47,7 @@ export const SEARCH_INDEX_SEEDS: Record<SearchIndexId, Query> = {
   calls: defineQueryFilters({}, { skipTargets: ['callf'] }),
   folders: defineQueryFilters({ exclude: { folderId: [NIL_UUID] } }),
   agent: defineQueryFilters({ exclude: { chatId: [NIL_UUID] } }),
-  calendar: defineQueryFilters({}, { skipTargets: ['calf'] }),
+  calendar: defineQueryFilters({ exclude: { calendarEventId: [NIL_UUID] } }),
 };
 
 const isNilFilter = (values: unknown) =>

@@ -327,6 +327,64 @@ describe('coordinator runtime protocol', () => {
     );
   });
 
+  it("ranks only a filter read that registers nothing with a typed search's rows", () => {
+    const request = {
+      filters: {},
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
+      limit: 20,
+    };
+    const valid = (value: unknown, priority: unknown) =>
+      isCacheRequest({
+        id: 1,
+        kind: 'entity-filter',
+        request: value,
+        priority,
+      });
+    expect(valid(request, undefined)).toBe(true);
+    expect(valid(request, 'typed-search')).toBe(true);
+    expect(valid(request, 'user-visible')).toBe(false);
+    expect(
+      valid(
+        {
+          ...request,
+          baseline: [],
+          liveQuery: {
+            id: 'view',
+            document: 'fragment Item on GraphqlSoupDocument { id }',
+            fragmentName: 'Item',
+          },
+        },
+        'typed-search'
+      )
+    ).toBe(false);
+  });
+
+  it('accepts only the row shapes the engine knows', () => {
+    const request = {
+      filters: {},
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
+      limit: 20,
+      baseline: [],
+      liveQuery: {
+        id: 'view',
+        document: 'fragment Item on GraphqlSoupChannel { id }',
+        fragmentName: 'Item',
+      },
+    };
+    const valid = (row: unknown) =>
+      isCacheRequest({
+        id: 1,
+        kind: 'entity-filter',
+        request: { ...request, liveQuery: { ...request.liveQuery, row } },
+      });
+    expect(valid('channel-list')).toBe(true);
+    expect(valid(undefined)).toBe(true);
+    expect(valid('document-list')).toBe(false);
+    expect(valid(1)).toBe(false);
+  });
+
   it('validates Mail pages and reads through a position', () => {
     const request = {
       filters: {},
@@ -367,6 +425,56 @@ describe('coordinator runtime protocol', () => {
         baseline: Array(5001).fill(baseline[0]),
       })
     ).toBe(false);
+  });
+
+  it('validates streamed sync requests', () => {
+    const args = {
+      url: 'https://api.example.test/items/soup/graphql/stream',
+      headers: { 'x-macro-mail-cache-profile': 'v2' },
+      pass: 'second',
+      maxPages: 20,
+      calendar: { timeZone: 'Europe/Berlin' },
+      completedSince: '2026-11-01T00:00:00.000Z',
+      skipLanes: ['email-older'],
+      queries: { SoupBackfill: 'query SoupBackfill { user { id } }' },
+    };
+    const valid = (value: unknown) =>
+      isCacheRequest({ id: 1, kind: 'sync-start', args: value });
+    expect(valid(args)).toBe(true);
+    expect(
+      valid({
+        url: args.url,
+        headers: {},
+        pass: 'first',
+        maxPages: 0,
+        queries: {},
+      })
+    ).toBe(true);
+    expect(isCacheRequest({ id: 1, kind: 'sync-stop' })).toBe(true);
+    expect(isCacheRequest({ id: 1, kind: 'sync-stop', run: 4 })).toBe(true);
+    expect(isCacheRequest({ id: 1, kind: 'sync-stop', run: 0 })).toBe(false);
+    expect(isCacheRequest({ id: 1, kind: 'sync-state' })).toBe(false);
+    expect(isCacheRequest({ id: 1, kind: 'sync-lanes' })).toBe(true);
+    expect(isCacheRequest({ id: 1, kind: 'sync-lanes', pass: 'first' })).toBe(
+      false
+    );
+    for (const invalid of [
+      { ...args, url: 5 },
+      { ...args, headers: { bad: 1 } },
+      { ...args, pass: undefined },
+      { ...args, pass: 'third' },
+      { ...args, maxPages: 1.5 },
+      { ...args, extra: true },
+      { ...args, lanes: [] },
+      { ...args, calendar: { timeZone: 'UTC', coverage: [] } },
+      { ...args, completedSince: 5 },
+      { ...args, skipLanes: [1] },
+      { ...args, queries: undefined },
+      { ...args, queries: { SoupBackfill: 1 } },
+      { ...args, client: { session: 's', stream: 0, platform: 'phone' } },
+    ]) {
+      expect(valid(invalid)).toBe(false);
+    }
   });
 
   it('validates calendar range, commit, and uncertain-event requests', () => {
@@ -1019,10 +1127,10 @@ describe('coordinator runtime protocol', () => {
     // The current versions moved past the unversioned name, so the lock
     // names the versioned database that builds before them never held.
     expect(databaseOwnerLockName('scope')).toBe(
-      'macro:turso-opfs:v1:29:graphql-cache:scope:s4.v4.t13'
+      'macro:turso-opfs:v1:29:graphql-cache:scope:s4.v4.t14'
     );
     expect(databaseOwnerLockName('é')).toBe(
-      'macro:turso-opfs:v1:26:graphql-cache:é:s4.v4.t13'
+      'macro:turso-opfs:v1:26:graphql-cache:é:s4.v4.t14'
     );
   });
 

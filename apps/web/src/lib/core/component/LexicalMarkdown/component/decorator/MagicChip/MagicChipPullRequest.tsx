@@ -5,17 +5,16 @@ import {
   prDisplayName,
   toGithubKey,
 } from '@app/features/block-pr/util/prKey';
-import { useSplitLayout } from '@components/app/split-layout/layout';
-import { openInNewSplitForMention } from '@core/util/openInNewSplit';
+import { openExternalUrl } from '@core/util/url';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import GitPullRequest from '@icon/system/regular/git-pull-request.svg';
+import { isAllowedLinkUrl } from '@macro-inc/lexical-core/utils/link-url';
 import { usePullRequestByGithubKeyQuery } from '@queries/storage/pr-mention';
-import { Button, buttonClasses } from '@ui';
+import { buttonClasses } from '@ui';
 import { type Component, createMemo, Show } from 'solid-js';
 
 /** Resolves a live PR without suspending the surrounding message/editor. */
 export const MagicChipPullRequest: Component<{ url: string }> = (props) => {
-  const layout = useSplitLayout();
   const reference = createMemo(() => parseGithubPrUrl(props.url));
   const githubKey = createMemo(() => {
     const parsed = reference();
@@ -103,66 +102,47 @@ export const MagicChipPullRequest: Component<{ url: string }> = (props) => {
   // Hover swaps the row's translucent fill. The button's gradient overlay
   // stacked on that fill repaints only behind the text boxes, leaving stale
   // patches.
+  // The chip opens the PR on GitHub, never the PR block. A plain click goes
+  // through openExternalUrl so the desktop and mobile apps hand it to the
+  // system browser; modified clicks keep the browser's own link behavior.
+  // `internal-link` keeps an editor's link hover menu off the chip, and only
+  // a link-scheme URL becomes the href a modified click follows.
   return (
-    <Show
-      when={entity()}
-      fallback={
-        <a
-          href={props.url}
-          target="_blank"
-          rel="noreferrer"
-          aria-label={label()}
-          class={buttonClasses({
-            variant: 'ghost',
-            size: 'sm',
-            fullWidth: true,
-            class:
-              'h-8 min-w-0 justify-start rounded-lg bg-hover p-2 transition-none not-touch:not-disabled:hover:bg-active not-touch:not-disabled:hover:bg-none not-disabled:active:bg-none',
-          })}
-          data-magic-chip-pull-request={props.url}
-          on:click={(event) => event.stopPropagation()}
-        >
-          {content()}
-        </a>
-      }
-    >
-      {(pr) => (
-        <>
-          <Button
-            variant="ghost"
-            size="sm"
-            fullWidth
-            class="h-8 min-w-0 flex-1 justify-start rounded-lg bg-hover p-2 transition-none not-touch:not-disabled:hover:bg-active not-touch:not-disabled:hover:bg-none not-disabled:active:bg-none"
-            aria-label={label()}
-            data-magic-chip-pull-request={props.url}
-            on:click={(event) => {
-              event.stopPropagation();
-              layout.openWithSplit(
-                { type: 'pr', id: pr().id },
-                {
-                  preferNewSplit: openInNewSplitForMention(
-                    event.shiftKey,
-                    true
-                  ),
-                }
-              );
-            }}
-          >
-            {content()}
-          </Button>
-          <Show when={reference()}>
-            {(prRef) => (
-              <MergePullRequestButton
-                target={{ ...prRef(), title: text('name') }}
-                status={text('status')}
-                draft={metadata().draft === true}
-                checks={checks()}
-                class="h-8"
-              />
-            )}
-          </Show>
-        </>
-      )}
-    </Show>
+    <>
+      <a
+        href={isAllowedLinkUrl(props.url) ? props.url : undefined}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={label()}
+        class={buttonClasses({
+          variant: 'ghost',
+          size: 'sm',
+          fullWidth: true,
+          class:
+            'internal-link h-8 min-w-0 flex-1 justify-start rounded-lg bg-hover p-2 transition-none not-touch:not-disabled:hover:bg-active not-touch:not-disabled:hover:bg-none not-disabled:active:bg-none',
+        })}
+        data-magic-chip-pull-request={props.url}
+        on:click={(event) => {
+          event.stopPropagation();
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+            return;
+          event.preventDefault();
+          openExternalUrl(props.url);
+        }}
+      >
+        {content()}
+      </a>
+      <Show when={entity() && reference()}>
+        {(prRef) => (
+          <MergePullRequestButton
+            target={{ ...prRef(), title: text('name') }}
+            status={text('status')}
+            draft={metadata().draft === true}
+            checks={checks()}
+            class="h-8"
+          />
+        )}
+      </Show>
+    </>
   );
 };

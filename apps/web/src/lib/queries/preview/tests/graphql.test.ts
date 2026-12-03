@@ -26,6 +26,8 @@ vi.mock('@service-storage/client', () => ({ DEFAULT_ITEM_TYPE: 'document' }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: getGraphqlSoupCacheHostMock,
   getGraphqlSoupClient: getGraphqlSoupClientMock,
+}));
+vi.mock('@queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: (properties: unknown[]) => properties,
 }));
 

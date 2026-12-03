@@ -2,9 +2,9 @@
 
 ## What it is
 
-The Suggestions screens: the For you page (`/app/for-you`) and Home's Today strip
-and top priorities, over the person's feed of suggestions (`crates/suggestions`). Desktop
-only, behind `enable-suggestions`.
+The For you page (`/app/for-you`), over the person's feed of suggestions
+(`crates/suggestions`). Desktop only, behind `enable-suggestions`. Home shows
+none of it: its idle pane is the composer alone.
 
 ## How it works
 
@@ -38,7 +38,10 @@ only, behind `enable-suggestions`.
   `features/email-thread/email-thread.tsx`). `draftOrigin` in
   `core/suggestion.ts` finds the feed's suggestion, open or done, whose draft
   is that message; `queries/draft-origin.ts` reads the feed's own entry and
-  never polls. The bar links the suggestion's other `about` items, and
+  never polls. Its **Drafted by Macro** opens For you with that suggestion
+  shown first, on Done once it is done (`openSuggestion`, the
+  `forYou.suggestion` search), the bar
+  links the suggestion's other `about` items, and
   Rewrite opens the agent composer with the thread mentioned and the request
   typed, unsent. A send time takes the card's footer instead, and a draft
   whose suggestion has left the feed (done over a day ago) has none.
@@ -53,11 +56,11 @@ only, behind `enable-suggestions`.
 - `primitives/feed.ts`: the lists, row actions, dismiss and undo.
 - `core/lists.ts`: which list holds a suggestion, and a row's states.
 - `core/topics.ts`: which sections group Today's rows, and their sidebar colours.
-- `route-views.tsx`, `home-priorities.tsx`: the two production compositions.
+- `route-views.tsx`: the production composition.
 
 ## Scope
 
-- Owns: the For you route, its sidebar entry, and Home's suggestions section.
+- Owns: the For you route and its sidebar entry.
 - Not here: routine suggestion wording and saving →
   `features/routine-suggestions` (`useForYouRoutineSuggestions`); recording that
   the person opened the app → the app shell.
@@ -66,7 +69,7 @@ only, behind `enable-suggestions`.
 
 - `bun --bun ../../node_modules/vitest/vitest.mjs run src/features/suggestions` from `apps/web`.
 - `bunx playwright test --config src/features/suggestions/browser-test/playwright.config.ts`
-  from `apps/web`: both screens over a scripted source, dark and light.
+  from `apps/web`: For you over a scripted source, dark and light.
 
 ## Gotchas
 
@@ -80,8 +83,7 @@ only, behind `enable-suggestions`.
   finished one left (`result`, absent until its run
   settled), a reply's `waitingSince`, `from` and draft `preview`, and a
   routine suggestion's `routine` sentence and when-line. Don't
-  derive any of these here. Home asks for its rows with `?limit=5`
-  (`queries/top-suggestions.ts`).
+  derive any of these here.
 - A dismissal is sent at once and its row shows dismissed from the press
   (the feed drops the suggestion before the call answers); it stays as a row
   for the visit, and Undo calls `POST /suggestions/{id}/restore`, which the
@@ -178,12 +180,19 @@ only, behind `enable-suggestions`.
   shows how it stands.
 - A row that waits or runs has no action button. Pressing it (anywhere but
   its own controls) opens `components/suggestion-dialog.tsx`: the app's
-  `Dialog` with the tile, title and summary, what a run
-  sends (first, since Run is the approval), what taking it up does (the run's
-  or chat's prompt, the routine's sentence and when-line, the reply's draft),
-  the items it is about (each opens it, `feed.openAbout`), how a run stands,
-  and its actions: a `primary` button for the main one and a "…" menu for the
-  rest. Every action closes the dialog first. Opening it takes nothing up.
+  `Dialog` with the tile, title and summary, then what taking it up makes as
+  one nested card: headed by what a run sends (since Run is the approval),
+  who a reply goes to (its thread beside it), "Opens a chat with" or when a
+  routine runs, over the run's or chat's prompt, the routine's sentence or the
+  reply's draft (scrolling inside the card in `Scroll` when long; a draft
+  with no text shows only the header), with how a run stands in its footer.
+  Then the items it is about (each opens it, `feed.openAbout`; the draft's
+  thread is left out, a cited message in it is not) and its actions: the destructive one (Dismiss, or Stop
+  the run and dismiss) as a `ghost` button on the left, the rest in a "…"
+  menu, and a `primary` button for the main one. Every action closes the
+  dialog first. Opening it takes nothing up. A done row, and a just-finished
+  run's, opens the same dialog, with what it left done in the card's footer
+  (a run's report, else the summary) and Open (`feed.open`) as its one action.
   The dialog has no Kobalte trigger, so on close (`onCloseAutoFocus`) the
   row's title takes focus, however the row was pressed, before the action
   runs, unless focus has already moved out of that dialog. Accept and Mark
@@ -210,8 +219,9 @@ only, behind `enable-suggestions`.
   can do; Open or Open draft for a to-do; Stop while a run is under way
   (`feed.stop`; the run's `stopping` flag reads "Stopping…" until the
   server opens it again). A settled row keeps its own controls (Undo, Edit
-  and the routine's switch, Open on a finished run), and pressing it opens
-  what it left (`feed.open`). Rows don't open in place.
+  and the routine's switch, Open on a finished run); pressing a marked-done
+  or turned-on row opens what it left (`feed.open`), and a done or finished
+  row opens its dialog. Rows don't open in place.
 - Marking done and turning a routine on each show a toast: Undo for the
   first, View routine (the saved routine, `savedRoutineId`) for the second.
 - Nothing on a row is loud: its controls are `secondary` or `ghost` buttons
@@ -224,6 +234,4 @@ only, behind `enable-suggestions`.
   row keeps its place when its status changes.
 - What a row holds belongs to the account that read it. Accept and
   regenerate compare the signed-in account before acting on an answer.
-- Every change to the feed also invalidates Home's rows
-  (`suggestionsKeys.top`), which are a separate read.
 - Gate every entry point with `useSuggestionsFlag`, which is also false on touch.

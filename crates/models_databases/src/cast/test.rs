@@ -458,6 +458,7 @@ fn column_kinds_read_as_their_type_names() {
             "entity(USER)",
             "entity(DOCUMENT)",
             "entity(TASK)",
+            "entity(INITIATIVE)",
         ]
     );
     assert_eq!(

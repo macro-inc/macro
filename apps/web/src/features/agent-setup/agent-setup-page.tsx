@@ -7,7 +7,14 @@ import { useCompleteTutorialMutation } from '@queries/auth/tutorial';
 import { useUserInfoQuery } from '@queries/auth/user-info';
 import { useNavigate } from '@solidjs/router';
 import { Button } from '@ui';
-import { createEffect, For, Match, type ParentProps, Switch } from 'solid-js';
+import {
+  createEffect,
+  For,
+  Match,
+  type ParentProps,
+  Show,
+  Switch,
+} from 'solid-js';
 import { match } from 'ts-pattern';
 import { agentSetupMarkdown, markdownParts } from './core/agent-setup-markdown';
 
@@ -20,7 +27,7 @@ function useSetupStatus() {
   const status = () => {
     if (isAuthenticated() === false) return 'signed-out';
     // A failed background refetch keeps its data: leaving the page then would
-    // mint a new token and revoke the one the agent already saw.
+    // hide a token the agent may not have saved yet.
     const settled = userInfoQuery.isSuccess || userInfoQuery.isRefetchError;
     if (!settled) return 'pending';
     const data = userInfoQuery.data;
@@ -77,18 +84,21 @@ function MarkdownSource(props: { markdown: string }) {
 /**
  * A new agent's first page: its SDK token and how to use it, as plain markdown
  * an agent driving a browser can read. The app sends the agent back here until
- * it follows the page's link to confirm it saved the token. Reloading replaces
- * the token, since a key can only be shown once.
+ * it follows the page's link to confirm it saved the token. A key is shown
+ * only once: later visits say it was issued and keep it working, and replace
+ * it only when asked.
  */
 export function AgentSetupPage() {
   const status = useSetupStatus();
   const setup = useAgentSetupMutation();
 
   createEffect(() => {
-    if (status() === 'needs-setup' && setup.isIdle) setup.mutate();
+    if (status() === 'needs-setup' && setup.isIdle) {
+      setup.mutate({ rotate: false });
+    }
   });
 
-  const markdown = (apiKey: string, teamJoinFailed: boolean) =>
+  const markdown = (apiKey: string | undefined, teamJoinFailed: boolean) =>
     agentSetupMarkdown({
       apiKey,
       teamJoinFailed,
@@ -98,18 +108,12 @@ export function AgentSetupPage() {
         intro: t('agentSetup.intro'),
         teamJoinFailed: t('agentSetup.teamJoinFailed'),
         tokenLabel: t('agentSetup.tokenLabel'),
+        tokenIssued: t('agentSetup.tokenIssued'),
         useToken: t('agentSetup.useToken'),
         docsHeading: t('agentSetup.docsHeading'),
         productDocs: t('agentSetup.productDocs'),
         sdkDocs: t('agentSetup.sdkDocs'),
         setProfile: t('agentSetup.setProfile'),
-        macrod: t('agentSetup.macrod'),
-        macrodInstall: t('agentSetup.macrodInstall'),
-        macrodStart: t('agentSetup.macrodStart'),
-        macrodApprove: t('agentSetup.macrodApprove'),
-        macrodNext: t('agentSetup.macrodNext'),
-        macrodDocs: t('agentSetup.macrodDocs'),
-        macrodSource: t('agentSetup.macrodSource'),
         anotherToken: t('agentSetup.anotherToken'),
         anotherTokenSettings: t('agentSetup.anotherTokenSettings'),
         openApp: t('agentSetup.openApp'),
@@ -126,17 +130,32 @@ export function AgentSetupPage() {
             class="self-start"
             variant="primary"
             size="sm"
-            onClick={() => setup.mutate()}
+            onClick={() => setup.mutate(setup.variables ?? { rotate: false })}
           >
             {t('agentSetup.tryAgain')}
           </Button>
         </Match>
         <Match when={setup.data}>
-          {(result) => (
-            <MarkdownSource
-              markdown={markdown(result().api_key, result().team_join_failed)}
-            />
-          )}
+          {(result) => {
+            const apiKey = () => result().api_key ?? undefined;
+            const page = () => markdown(apiKey(), result().team_join_failed);
+            return (
+              <>
+                <MarkdownSource markdown={page().token} />
+                <Show when={apiKey() === undefined}>
+                  <Button
+                    class="mb-4 self-start"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setup.mutate({ rotate: true })}
+                  >
+                    {t('agentSetup.getNewToken')}
+                  </Button>
+                </Show>
+                <MarkdownSource markdown={page().rest} />
+              </>
+            );
+          }}
         </Match>
       </Switch>
     </PageFrame>
