@@ -1,5 +1,6 @@
 import {
   ContextMenuContent,
+  CopyMenuItem,
   MenuItem,
   MenuSeparator,
   SubTrigger,
@@ -30,7 +31,7 @@ export function CanvasContextMenu(props: {
   clipboard: CanvasClipboard;
   imageActions?: {
     disabled: boolean;
-    onCopy: () => void;
+    onCopy: () => Promise<boolean>;
     onSave: () => void;
   };
   onClose: () => void;
@@ -91,11 +92,11 @@ export function CanvasContextMenu(props: {
         <Show when={props.imageActions}>
           {(actions) => (
             <>
-              <MenuItem
+              <CopyMenuItem
                 text="Copy image"
                 icon={Copy}
                 disabled={actions().disabled}
-                onClick={() => actions().onCopy()}
+                onCopy={() => actions().onCopy()}
               />
               <MenuItem
                 text="Save image"

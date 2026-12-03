@@ -681,6 +681,19 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     }),
   },
   {
+    name: 'Link copied',
+    category: 'Clipboard',
+    source: 'features/next-soup/actions/make-copy-link-action.ts',
+    trigger:
+      'A link is copied by a keyboard shortcut or from the command menu.',
+    behavior:
+      '4.5 seconds · copy buttons that stay on screen turn their icon into a check instead; copy items in menus close with no toast',
+    create: () => ({
+      toastType: ToastType.SUCCESS,
+      message: t('entityActions.toastLinkCopied'),
+    }),
+  },
+  {
     name: 'Routine started',
     category: 'Routine feedback',
     source: 'features/agent-cards/components/routine-card.tsx',
