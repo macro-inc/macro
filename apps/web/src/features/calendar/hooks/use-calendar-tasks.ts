@@ -25,10 +25,13 @@ import {
 import type { CalendarTaskSurface } from './use-calendar-task-actions';
 import { useCalendarTasksFlag } from './use-calendar-ui-flag';
 
-/** Due flags show every task on its day except a canceled one. */
-const DUE_FLAG_FACETS: FacetSelection = {
-  status: ['not-started', 'in-progress', 'in-review', 'completed'],
-};
+/**
+ * Due flags show every task on its day except a canceled one. The window asks
+ * for every status and drops canceled tasks here: a status list in the query
+ * lets Postgres start from the status index, which holds nearly every task,
+ * instead of from my assignments.
+ */
+const DUE_FLAG_FACETS: FacetSelection = {};
 
 /**
  * A whole day stored at 00:00 UTC reads as either side of the viewer's
@@ -177,7 +180,9 @@ function useDueWindowQuery(
   const tasks = createMemo<CalendarTaskItem[] | undefined>(() => {
     const current = context();
     if (!current || query.isPending || query.isPlaceholderData) return;
-    return calendarTasksOf(query.data?.entities ?? [], current);
+    return calendarTasksOf(query.data?.entities ?? [], current).filter(
+      (task) => !task.canceled
+    );
   });
   return { context, query, tasks };
 }
