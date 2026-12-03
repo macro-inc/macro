@@ -1,5 +1,6 @@
 //! Property option query helpers.
 
+use futures::FutureExt;
 use std::collections::HashMap;
 
 use models_properties::service::property_option::{PropertyOption, PropertyOptionValue};
@@ -128,7 +129,9 @@ pub async fn get_property_option(
 
     let mut option: Option<PropertyOption> = row.map(TryInto::try_into).transpose()?;
     if let Some(option) = option.as_mut() {
-        attach_status_metadata(pool, std::slice::from_mut(option)).await?;
+        attach_status_metadata(pool, std::slice::from_mut(option))
+            .boxed()
+            .await?;
     }
     Ok(option)
 }
@@ -210,7 +213,8 @@ pub async fn get_property_options_batch(
     if let Some(options) =
         result.get_mut(&models_properties::shared::task_status::BuiltinTaskStatus::DEFINITION_UUID)
     {
-        attach_status_metadata(pool, options).await?;
+        // Erase the enrichment future so deep consumers do not inherit its layout.
+        attach_status_metadata(pool, options).boxed().await?;
     }
     Ok(result)
 }
