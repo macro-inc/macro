@@ -19,16 +19,21 @@
 -- crm_contact_sources_link_id_idx; the reference probes repeat the partial
 -- GIN indexes' predicates so they can use them.
 WITH sourced AS MATERIALIZED (
-    -- Two arms rather than ($4 IS NULL OR contact_id = $4), so a cached
-    -- generic plan still reads one person's source by its unique index.
+    -- Two arms rather than ($4 IS NULL OR contact_id = $4), each with its
+    -- own join: a cached generic plan cannot tell the arms apart, and one
+    -- join over both hashed every person in the team for one person.
     SELECT ct.id, ct.company_id
-    FROM (SELECT contact_id FROM crm_contact_sources
-          WHERE link_id = $2 AND $4::uuid IS NULL
-          UNION ALL
-          SELECT contact_id FROM crm_contact_sources
-          WHERE link_id = $2 AND contact_id = $4) s
+    FROM crm_contact_sources s
     JOIN crm_contacts ct ON ct.id = s.contact_id
-    WHERE ct.team_id = $1
+    WHERE s.link_id = $2 AND $4::uuid IS NULL
+      AND ct.team_id = $1
+      AND NOT ct.manually_created
+    UNION ALL
+    SELECT ct.id, ct.company_id
+    FROM crm_contact_sources s
+    JOIN crm_contacts ct ON ct.id = s.contact_id
+    WHERE s.link_id = $2 AND s.contact_id = $4
+      AND ct.team_id = $1
       AND NOT ct.manually_created
 ),
 people AS MATERIALIZED (
