@@ -611,7 +611,7 @@ where
         }
         // The rows still `importing` belong to whoever resumes the write.
         if control.handed_over() {
-            if control.reason() == Some(Stop::Shutdown) {
+            if matches!(control.reason(), Some(Stop::Shutdown | Stop::Busy)) {
                 self.release_run(user, lease).await;
             }
             return;

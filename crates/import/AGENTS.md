@@ -743,6 +743,10 @@ contact with no address) with `ImportError::CrmStartedBeforeUpgrade` before
 claiming it, unless the import journaled its record, since nothing could find
 a record that build made again; the report counts them as failures for the
 user to check for a copy. Objects with a natural key and deals proceed.
+Either refusal whose ledger row stays locked past the bound stops the job
+(`Stop::Busy`) before it writes anything more: it releases the run with
+that row still importing, so the next adopter refuses it with its reason
+rather than the write settling it as one that stopped.
 A held object's `CrmRecord` marker and its finish go through
 `record_held_written` and `mark_held_imported` with a `HeldClaim` (the team and
 the job's `RunLease`): each first share-locks the run row and checks there

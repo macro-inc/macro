@@ -530,7 +530,8 @@ where
     /// Fail `rows` with `reason` before anything of theirs is claimed or asked
     /// of CRM, fenced like any row failure so a job whose run was adopted
     /// meanwhile never stages its successor's rows. Returns how many were
-    /// refused, or `None` once the job's lease is gone.
+    /// refused, or `None` once the job stops: its lease is gone, or a row
+    /// stayed locked past the bound and the run was handed over.
     async fn refuse_crm_rows(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -542,6 +543,7 @@ where
             return Ok(Some(0));
         }
         let message = reason.to_string();
+        let mut busy = false;
         for row in rows {
             match self
                 .repo
@@ -553,13 +555,15 @@ where
                     return Ok(None);
                 }
                 Ok(_) => {}
-                // As in the write itself: a row held past the bound stays
-                // importing for a retry, and the rest are still refused.
+                // A row held past the bound stays importing, and the rest
+                // are still refused. Its reason is not recorded yet, so the
+                // write must not settle it: the run goes to a later process.
                 Err(ImportError::LedgerBusy) => {
                     tracing::warn!(
                         import_id = %row.id,
                         "a refused CRM object's ledger row stayed busy"
                     );
+                    busy = true;
                 }
                 Err(error) => return Err(error),
             }
@@ -568,8 +572,13 @@ where
         tracing::warn!(
             error.kind = crm_error_kind(&reason),
             refused = rows.len(),
+            busy,
             "CRM objects were refused before they were written"
         );
+        if busy {
+            control.hand_over_busy();
+            return Ok(None);
+        }
         Ok(Some(rows.len()))
     }
 

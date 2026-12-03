@@ -9,7 +9,7 @@ use agent_session::domain::notifications::{
 
 /// Every notification the ledger produces, in order.
 #[derive(Default)]
-struct Sessions(Mutex<Vec<PendingNotification>>);
+pub(super) struct Sessions(pub(super) Mutex<Vec<PendingNotification>>);
 
 impl NotificationWriter<sqlx::PgConnection> for Sessions {
     fn produce<'a>(
@@ -41,7 +41,7 @@ impl Sessions {
 
 /// A HubSpot import service for `owner` whose ledger tells `sessions`, with
 /// its plan presented in a review. Returns the service and the review.
-async fn presented(
+pub(super) async fn presented(
     pool: &PgPool,
     owner: &MacroUserIdStr<'static>,
     crm: &Arc<Crm>,
@@ -71,7 +71,7 @@ async fn presented(
 
 /// The review's rows approved and claimed for a write whose job has not
 /// started: the run is writing, nobody holds its lease.
-async fn approved(repo: &PgImportRepo, owner: &MacroUserIdStr<'static>, review: Uuid) {
+pub(super) async fn approved(repo: &PgImportRepo, owner: &MacroUserIdStr<'static>, review: Uuid) {
     repo.transition_run(
         owner,
         ImportSource::Hubspot,

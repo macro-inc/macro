@@ -59,6 +59,9 @@ pub(in crate::domain::service) enum Stop {
     Shutdown,
     /// Another process holds the run now.
     LeaseLost,
+    /// A row the job had to refuse stayed locked past its bound; the run
+    /// was handed over so a later process refuses it with its reason.
+    Busy,
 }
 
 /// A running job's view of its run: whether, and why, it must stop.
@@ -99,6 +102,13 @@ impl JobControl {
         self.stop(Stop::LeaseLost);
     }
 
+    /// A refusal could not be recorded: stop and hand the run over with the
+    /// row still importing, so the adopter refuses it again rather than the
+    /// write settling it without its reason.
+    pub fn hand_over_busy(&self) {
+        self.stop(Stop::Busy);
+    }
+
     fn stop(&self, reason: Stop) {
         if self.reason.set(reason).is_ok() {
             tracing::info!(reason = reason.as_ref(), "workspace import job stopping");
@@ -119,7 +129,10 @@ impl JobControl {
     /// Whether the job stopped without the user asking: what it was doing
     /// belongs to the next process, so it leaves the run and rows alone.
     pub fn handed_over(&self) -> bool {
-        matches!(self.reason(), Some(Stop::Shutdown | Stop::LeaseLost))
+        matches!(
+            self.reason(),
+            Some(Stop::Shutdown | Stop::LeaseLost | Stop::Busy)
+        )
     }
 
     /// Resolves once the job must stop.
