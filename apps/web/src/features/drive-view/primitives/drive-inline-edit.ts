@@ -5,7 +5,7 @@ export type InlineRenameTarget = {
   name: string;
   isFolder: boolean;
   /** Which surface initiated the rename so only that instance mounts an input. */
-  surface: 'sidebar' | 'list' | 'grid' | 'columns' | 'inspector';
+  surface: 'sidebar' | 'list' | 'grid' | 'columns';
 };
 
 export type InlineFolderCreateTarget = {

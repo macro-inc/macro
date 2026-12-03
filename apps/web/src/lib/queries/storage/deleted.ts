@@ -1,6 +1,7 @@
 import { buildFileTree } from '@core/component/FileList/buildFileTree';
 import { itemToSafeName } from '@core/constant/allBlocks';
 
+import { throwOnErr } from '@core/util/result';
 import { storageServiceClient } from '@service-storage/client';
 import type { Item } from '@service-storage/generated/schemas/item';
 import {
@@ -40,17 +41,16 @@ async function fetchDeletedItemsPage(
   account: QueryAccount | undefined
 ): Promise<DeletedItemsPage> {
   assertQueryAccount(account);
-  const result = await storageServiceClient.getDeletedItems({
-    limit: DELETED_PAGE_SIZE,
-    cursor,
-  });
+  const page = await throwOnErr(() =>
+    storageServiceClient.getDeletedItems({
+      limit: DELETED_PAGE_SIZE,
+      cursor,
+    })
+  );
   assertQueryAccount(account);
-  if (result.isErr()) {
-    throw new Error('Failed to fetch deleted items');
-  }
   return {
-    items: transformItems(result.value.items),
-    nextCursor: result.value.next_cursor ?? null,
+    items: transformItems(page.items),
+    nextCursor: page.next_cursor ?? null,
   };
 }
 
@@ -59,12 +59,10 @@ export function deletedItemsInfiniteQueryOptions(
   account: QueryAccount | undefined
 ) {
   return infiniteQueryOptions({
-    queryKey: [
-      ...storageKeys.deleted.list.queryKey,
-      'pages',
+    queryKey: storageKeys.deleted.list._ctx.pages(
       account?.userId ?? 'anonymous',
-      account?.session ?? -1,
-    ] as const,
+      account?.session ?? -1
+    ).queryKey,
     queryFn: ({ pageParam }) => fetchDeletedItemsPage(pageParam, account),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,

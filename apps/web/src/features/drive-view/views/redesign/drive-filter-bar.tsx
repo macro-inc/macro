@@ -1,14 +1,13 @@
 import { t } from '@app/lib/i18n';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { useContactFilterOptions } from '@core/user/use-contact-filter-options';
-import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import RobotIcon from '@icon/system/regular/robot.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import UserIcon from '@icon/system/regular/user.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
-import { Button, cn, Dropdown, Tooltip } from '@ui';
+import { Button, Dropdown, Layer, Tabs } from '@ui';
 import { type Accessor, createMemo, createSignal, For, Show } from 'solid-js';
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
@@ -18,12 +17,14 @@ import {
   DRIVE_CREATOR_PRESET_TEAM_AGENTS,
   isDriveCreatorPreset,
 } from '../../core/drive-filters';
+import type { DriveShareScope } from '../../core/drive-share-provenance';
 import {
-  DRIVE_TYPE_FILTER_OPTIONS,
   driveModifiedFilterOptions,
+  driveTypeFilterOptions,
   useDriveFilters,
 } from '../../filters/use-drive-filters';
-import { folderToProjectEntity } from '../../views/shared/use-drive-display-items';
+import { createDriveAskAi } from '../../primitives/drive-ask-ai';
+import { folderToProjectEntity } from '../shared/use-drive-display-items';
 
 type FilterPillProps = {
   label: string;
@@ -34,56 +35,76 @@ type FilterPillProps = {
 };
 
 function FilterPillTrigger(props: FilterPillProps) {
+  let root: HTMLSpanElement | undefined;
+  // Clearing swaps the active pill for the inactive trigger; keep keyboard
+  // focus on the pill instead of losing it with the removed button.
+  const clear = () => {
+    props.onClear?.();
+    queueMicrotask(() => root?.querySelector<HTMLElement>('button')?.focus());
+  };
   return (
-    <div
-      data-testid={props.testId}
-      class={cn(
-        'inline-flex h-7 max-w-52 items-center rounded-lg border text-xs transition-colors select-none',
-        props.active
-          ? 'border-accent/40 bg-accent/10 text-accent'
-          : 'border-edge-muted bg-surface text-ink hover:bg-hover'
-      )}
-    >
-      <Dropdown.Trigger
-        as="button"
-        type="button"
-        class={cn(
-          'inline-flex h-full min-w-0 items-center gap-1.5 px-2.5 font-medium outline-none focus-visible:outline-2 focus-visible:outline-accent',
-          props.active ? 'rounded-l-lg pr-1.5' : 'rounded-lg'
-        )}
+    <span ref={root} class="inline-flex">
+      <Show
+        when={props.active}
+        fallback={
+          <span data-testid={props.testId} class="inline-flex">
+            <Dropdown.Trigger
+              as={Button}
+              variant="secondary"
+              size="sm"
+              class="max-w-52 text-xs"
+            >
+              <span class="truncate">{props.label}</span>
+              <CaretDownIcon
+                class="size-3 shrink-0 opacity-75"
+                aria-hidden="true"
+              />
+            </Dropdown.Trigger>
+          </span>
+        }
       >
-        <span class="truncate">
-          {props.active && props.activeLabel ? props.activeLabel : props.label}
-        </span>
-        <Show when={!props.active}>
-          <CaretDownIcon
-            class="size-3 shrink-0 text-ink-muted"
-            aria-hidden="true"
-          />
-        </Show>
-      </Dropdown.Trigger>
-      <Show when={props.active && props.onClear}>
-        <button
-          type="button"
-          aria-label={t('drive.activeFilterRemove', { label: props.label })}
-          class="inline-flex h-full items-center justify-center rounded-r-lg border-l border-accent/25 px-1.5 text-accent/80 transition-colors hover:bg-accent/15 hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
-          onClick={(event) => {
-            event.stopPropagation();
-            props.onClear?.();
-          }}
-        >
-          <CloseIcon class="size-3" aria-hidden="true" />
-        </button>
+        <Layer depth={2}>
+          <div
+            data-testid={props.testId}
+            class="inline-flex h-8 max-w-52 items-stretch overflow-clip rounded-full border border-accent/35 bg-accent/12 text-xs text-accent select-none"
+          >
+            <Dropdown.Trigger
+              as="button"
+              type="button"
+              class="inline-flex min-w-0 items-center gap-1.5 px-2.5 font-medium outline-none transition-colors hover:bg-accent/15 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+            >
+              <span class="truncate">{props.activeLabel ?? props.label}</span>
+            </Dropdown.Trigger>
+            <Show when={props.onClear}>
+              <div class="w-px shrink-0 self-stretch bg-accent/25" />
+              <button
+                type="button"
+                aria-label={t('drive.activeFilterRemove', {
+                  label: props.label,
+                })}
+                class="inline-flex items-center justify-center px-1.5 text-accent/80 transition-colors hover:bg-accent/18 hover:text-accent outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  clear();
+                }}
+              >
+                <CloseIcon class="size-3" aria-hidden="true" />
+              </button>
+            </Show>
+          </div>
+        </Layer>
       </Show>
-    </div>
+    </span>
   );
 }
 
 function PeopleFilterPill(props: {
   selectedIds: Accessor<readonly string[]>;
   activeLabel: Accessor<string | undefined>;
+  hideMePreset: Accessor<boolean>;
   isSelected: (id: string) => boolean;
   onToggle: (id: string, next: boolean) => void;
+  onSelectOnly: (id: string) => void;
   onClear: () => void;
 }) {
   const { agents } = useDriveRedesign();
@@ -108,28 +129,31 @@ function PeopleFilterPill(props: {
         <div class="px-2 py-1 text-[11px] font-semibold tracking-wide text-ink-subtle uppercase">
           {t('drive.filterQuickPicks')}
         </div>
-        <Dropdown.CheckboxItem
-          checked={props.isSelected(DRIVE_CREATOR_PRESET_ME)}
-          onChange={(checked) =>
-            props.onToggle(DRIVE_CREATOR_PRESET_ME, checked)
-          }
-        >
-          <UserIcon
-            class="size-3.5 shrink-0 text-ink-muted"
-            aria-hidden="true"
-          />
-          <span class="min-w-0 flex-1 truncate">
-            {t('drive.filterCreatedByMe')}
-          </span>
-          <Dropdown.ItemIndicator>
-            <CheckIcon class="size-3.5 text-accent" />
-          </Dropdown.ItemIndicator>
-        </Dropdown.CheckboxItem>
-        <Dropdown.CheckboxItem
+        <Show when={!props.hideMePreset()}>
+          <Dropdown.MultiSelectItem
+            label={t('drive.filterCreatedByMe')}
+            checked={props.isSelected(DRIVE_CREATOR_PRESET_ME)}
+            onChange={(checked) =>
+              props.onToggle(DRIVE_CREATOR_PRESET_ME, checked)
+            }
+            onOnly={() => props.onSelectOnly(DRIVE_CREATOR_PRESET_ME)}
+          >
+            <UserIcon
+              class="size-3.5 shrink-0 text-ink-muted"
+              aria-hidden="true"
+            />
+            <span class="min-w-0 flex-1 truncate">
+              {t('drive.filterCreatedByMe')}
+            </span>
+          </Dropdown.MultiSelectItem>
+        </Show>
+        <Dropdown.MultiSelectItem
+          label={t('drive.filterCreatedByMyAgents')}
           checked={props.isSelected(DRIVE_CREATOR_PRESET_MY_AGENTS)}
           onChange={(checked) =>
             props.onToggle(DRIVE_CREATOR_PRESET_MY_AGENTS, checked)
           }
+          onOnly={() => props.onSelectOnly(DRIVE_CREATOR_PRESET_MY_AGENTS)}
         >
           <RobotIcon
             class="size-3.5 shrink-0 text-ink-muted"
@@ -143,16 +167,15 @@ function PeopleFilterPill(props: {
               {myAgentCount()}
             </span>
           </Show>
-          <Dropdown.ItemIndicator>
-            <CheckIcon class="size-3.5 text-accent" />
-          </Dropdown.ItemIndicator>
-        </Dropdown.CheckboxItem>
+        </Dropdown.MultiSelectItem>
         <Show when={teamAgentCount() > myAgentCount()}>
-          <Dropdown.CheckboxItem
+          <Dropdown.MultiSelectItem
+            label={t('drive.filterCreatedByTeamAgents')}
             checked={props.isSelected(DRIVE_CREATOR_PRESET_TEAM_AGENTS)}
             onChange={(checked) =>
               props.onToggle(DRIVE_CREATOR_PRESET_TEAM_AGENTS, checked)
             }
+            onOnly={() => props.onSelectOnly(DRIVE_CREATOR_PRESET_TEAM_AGENTS)}
           >
             <RobotIcon
               class="size-3.5 shrink-0 text-ink-muted"
@@ -164,10 +187,7 @@ function PeopleFilterPill(props: {
             <span class="text-[11px] tabular-nums text-ink-subtle">
               {teamAgentCount()}
             </span>
-            <Dropdown.ItemIndicator>
-              <CheckIcon class="size-3.5 text-accent" />
-            </Dropdown.ItemIndicator>
-          </Dropdown.CheckboxItem>
+          </Dropdown.MultiSelectItem>
         </Show>
 
         <Dropdown.Separator />
@@ -189,15 +209,14 @@ function PeopleFilterPill(props: {
         <div class="max-h-48 overflow-y-auto">
           <For each={contactSource.options()}>
             {(option) => (
-              <Dropdown.CheckboxItem
+              <Dropdown.MultiSelectItem
+                label={option.label}
                 checked={props.isSelected(option.id)}
                 onChange={(checked) => props.onToggle(option.id, checked)}
+                onOnly={() => props.onSelectOnly(option.id)}
               >
                 <span class="min-w-0 flex-1 truncate">{option.label}</span>
-                <Dropdown.ItemIndicator>
-                  <CheckIcon class="size-3.5 text-accent" />
-                </Dropdown.ItemIndicator>
-              </Dropdown.CheckboxItem>
+              </Dropdown.MultiSelectItem>
             )}
           </For>
           <Show
@@ -219,9 +238,8 @@ function PeopleFilterPill(props: {
 
 /**
  * Secondary desktop filter + Ask AI row directly below Drive's top header:
- * surfaces `Ask AI` beside Google-Drive-style `Type`, `People` (with Me /
- * My agents / Team agents presets), `Modified`, `Source`, and optional `Tags`
- * dropdown pills in Macro's semantic design system.
+ * surfaces `Ask AI` beside `Type`, `People` (with Me / My agents / Team agents
+ * presets), `Modified`, `Source`, and optional `Tags` dropdown pills.
  */
 export function DriveDesktopFilterBar(props: {
   typeOpen?: boolean;
@@ -230,7 +248,7 @@ export function DriveDesktopFilterBar(props: {
   const { state, sidebar } = useDriveView();
   const { host, selectedEntities } = useDriveRedesign();
   const filters = useDriveFilters();
-  const [askingAi, setAskingAi] = createSignal(false);
+  const askAi = createDriveAskAi(host.askAi, 'drive-ask-ai');
 
   const activeFolder = createMemo(() => {
     const id = state.projectId();
@@ -239,32 +257,30 @@ export function DriveDesktopFilterBar(props: {
     return found ? folderToProjectEntity(found) : undefined;
   });
 
-  const handleAskAi = () => {
-    if (askingAi()) return;
-    setAskingAi(true);
-    fireAndForget(
-      (async () => {
-        try {
-          await host.askAi({
-            selected: selectedEntities(),
-            folder: activeFolder(),
-            searchQuery: state.value().search,
-          });
-        } finally {
-          setAskingAi(false);
-        }
-      })(),
-      'drive-ask-ai'
-    );
+  const handleAskAi = () =>
+    askAi.ask({
+      selected: selectedEntities(),
+      folder: activeFolder(),
+      location: state.value().location,
+      shareScope: filters.shareScope(),
+      searchQuery: state.value().search,
+    });
+
+  const selectOnlyInGroup = (
+    group: 'type' | 'created-by' | 'tags',
+    id: string
+  ) => {
+    filters.clearGroup(group);
+    filters.setSelected(group, id, true);
   };
 
+  const typeOptions = createMemo(() => driveTypeFilterOptions());
   const selectedTypeIds = () => filters.selectedIds('type');
   const typeActiveLabel = () => {
     const ids = selectedTypeIds();
     if (ids.length === 0) return undefined;
     const first =
-      DRIVE_TYPE_FILTER_OPTIONS.find((opt) => opt.id === ids[0])?.label ??
-      ids[0];
+      typeOptions().find((opt) => opt.id === ids[0])?.label ?? ids[0];
     return ids.length === 1 ? first : `${first} +${ids.length - 1}`;
   };
 
@@ -309,20 +325,40 @@ export function DriveDesktopFilterBar(props: {
       class="flex shrink-0 flex-wrap items-center gap-2 border-b border-edge-muted bg-panel/45 px-4 py-2"
     >
       {/* Ask AI action pill */}
-      <Tooltip label={t('drive.askAiTooltip')}>
-        <button
-          type="button"
-          data-testid="drive-ask-ai"
-          disabled={askingAi()}
-          class="inline-flex h-7 items-center gap-1.5 rounded-full border border-accent/35 bg-accent/12 px-3 text-xs font-semibold text-accent transition-colors hover:bg-accent/18 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
-          onClick={handleAskAi}
-        >
-          <SparkleIcon class="size-3.5 shrink-0" aria-hidden="true" />
-          <span>{t('drive.askAi')}</span>
-        </button>
-      </Tooltip>
+      <Button
+        variant="secondary"
+        size="sm"
+        data-testid="drive-ask-ai"
+        tooltip={t('drive.askAiTooltip')}
+        disabled={askAi.pending()}
+        class="text-xs font-medium text-ink"
+        onClick={handleAskAi}
+      >
+        <SparkleIcon class="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+        <span>{t('drive.askAi')}</span>
+      </Button>
 
       <div class="h-4 w-px shrink-0 bg-edge-muted" aria-hidden="true" />
+
+      {/* Shared with me provenance scope switcher */}
+      <Show when={filters.isShared()}>
+        <Tabs<DriveShareScope>
+          size="sm"
+          aria-label={t('drive.sharedScopeLabel')}
+          data-testid="drive-share-scope-tabs"
+          value={filters.shareScope()}
+          onChange={(value) => filters.setShareScope(value)}
+          options={[
+            { value: 'all', label: t('drive.sharedScopeAll') },
+            { value: 'direct', label: t('drive.sharedScopeDirect') },
+            {
+              value: 'team_or_channel',
+              label: t('drive.sharedScopeTeamOrChannel'),
+            },
+          ]}
+        />
+        <div class="h-4 w-px shrink-0 bg-edge-muted" aria-hidden="true" />
+      </Show>
 
       <Show when={!filters.isRecent()}>
         {/* Type */}
@@ -339,20 +375,19 @@ export function DriveDesktopFilterBar(props: {
             onClear={() => filters.clearGroup('type')}
           />
           <Dropdown.Content class="max-h-72 min-w-48 overflow-y-auto">
-            <For each={DRIVE_TYPE_FILTER_OPTIONS}>
+            <For each={typeOptions()}>
               {(option) => (
-                <Dropdown.CheckboxItem
+                <Dropdown.MultiSelectItem
+                  label={option.label}
                   checked={filters.isSelected('type', option.id)}
                   onChange={(checked) =>
                     filters.setSelected('type', option.id, checked)
                   }
+                  onOnly={() => selectOnlyInGroup('type', option.id)}
                 >
                   <EntityIcon targetType={option.type} size="xs" />
                   <span class="min-w-0 flex-1 truncate">{option.label}</span>
-                  <Dropdown.ItemIndicator>
-                    <CheckIcon class="size-3.5 text-accent" />
-                  </Dropdown.ItemIndicator>
-                </Dropdown.CheckboxItem>
+                </Dropdown.MultiSelectItem>
               )}
             </For>
           </Dropdown.Content>
@@ -362,10 +397,12 @@ export function DriveDesktopFilterBar(props: {
         <PeopleFilterPill
           selectedIds={selectedCreatorIds}
           activeLabel={creatorActiveLabel}
+          hideMePreset={filters.isShared}
           isSelected={(id) => filters.isSelected('created-by', id)}
           onToggle={(id, checked) =>
             filters.setSelected('created-by', id, checked)
           }
+          onSelectOnly={(id) => selectOnlyInGroup('created-by', id)}
           onClear={() => filters.clearGroup('created-by')}
         />
 
@@ -453,17 +490,16 @@ export function DriveDesktopFilterBar(props: {
           <Dropdown.Content class="max-h-64 min-w-44 overflow-y-auto">
             <For each={tagOptions()}>
               {(option) => (
-                <Dropdown.CheckboxItem
+                <Dropdown.MultiSelectItem
+                  label={option.label}
                   checked={filters.isSelected('tags', option.id)}
                   onChange={(checked) =>
                     filters.setSelected('tags', option.id, checked)
                   }
+                  onOnly={() => selectOnlyInGroup('tags', option.id)}
                 >
                   <span class="min-w-0 flex-1 truncate">{option.label}</span>
-                  <Dropdown.ItemIndicator>
-                    <CheckIcon class="size-3.5 text-accent" />
-                  </Dropdown.ItemIndicator>
-                </Dropdown.CheckboxItem>
+                </Dropdown.MultiSelectItem>
               )}
             </For>
           </Dropdown.Content>
