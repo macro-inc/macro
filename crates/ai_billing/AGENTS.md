@@ -84,7 +84,8 @@ provider cost (plus markup for overage).
   only the payer, the first full read is spread over five minutes, a
   teammate's change alone waits five seconds between reads, a team's seats
   share one usage aggregate (`SharedUsageReads`, dropped when a seat
-  changes), a missed stretch spreads its rereads over 30 s, and a process
+  changes; concurrent reads wait for one query), a missed stretch spreads its
+  rereads over 90 s, and a process
   announces a seat's counted usage at most once a second (trailing). Keep
   these when changing what wakes a subscription.
 - A voided purchase is `failed` with `stripe_invoice_id` cleared, so limit,

@@ -47,7 +47,7 @@ pub const MIN_RECOMPUTE_GAP: Duration = Duration::from_secs(1);
 pub const TEAMMATE_RECOMPUTE_GAP: Duration = Duration::from_secs(5);
 /// The widest spread of subscriptions' reads after the listener missed
 /// changes, so a reconnect doesn't read every position at once.
-const MISSED_SPREAD: Duration = Duration::from_secs(30);
+const MISSED_SPREAD: Duration = Duration::from_secs(90);
 /// How long a usage aggregate read for one subscription serves another
 /// seat's read of the same seats, unless one of them changed since.
 pub const SHARED_USAGE_TTL: Duration = Duration::from_secs(5);
@@ -753,10 +753,14 @@ pub struct SharedUsageInvalidator(Arc<Mutex<SharedUsageState>>);
 
 type SeatsKey = (Vec<String>, DateTime<Utc>, DateTime<Utc>);
 
+/// One shared aggregate: read once, by whichever reader gets there first,
+/// while the others wait for it.
+type SharedRead = Arc<tokio::sync::OnceCell<Vec<SeatUsage>>>;
+
 #[derive(Default)]
 struct SharedUsageState {
     /// Aggregates by their seats and period, with when their read started.
-    reads: HashMap<SeatsKey, (Instant, Vec<SeatUsage>)>,
+    reads: HashMap<SeatsKey, (Instant, SharedRead)>,
     /// When each seat last changed, while that can still matter.
     changed: HashMap<String, Instant>,
 }
@@ -820,23 +824,34 @@ impl<U: UsageReader> UsageReader for SharedUsageReads<U> {
         let mut seats: Vec<String> = users.iter().map(|user| user.as_ref().to_owned()).collect();
         seats.sort_unstable();
         let key = (seats, period.start, period.end);
-        let started = Instant::now();
-        {
-            let state = self.state();
-            if let Some((at, usage)) = state.reads.get(&key)
-                && started.saturating_duration_since(*at) < SHARED_USAGE_TTL
-                && key
-                    .0
-                    .iter()
-                    .all(|seat| state.changed.get(seat).is_none_or(|changed| changed < at))
-            {
-                return Ok(usage.clone());
+        let now = Instant::now();
+        let read = {
+            let mut state = self.state();
+            let current = state.reads.get(&key).filter(|(started, _)| {
+                now.saturating_duration_since(*started) < SHARED_USAGE_TTL
+                    && key.0.iter().all(|seat| {
+                        state
+                            .changed
+                            .get(seat)
+                            .is_none_or(|changed| changed < started)
+                    })
+            });
+            match current {
+                Some((_, read)) => Arc::clone(read),
+                None => {
+                    state.prune(now);
+                    let read = SharedRead::default();
+                    state.reads.insert(key, (now, Arc::clone(&read)));
+                    read
+                }
             }
-        }
-        let usage = self.inner.usage_cost_cents_by_user(users, period).await?;
-        let mut state = self.state();
-        state.prune(started);
-        state.reads.insert(key, (started, usage.clone()));
+        };
+        // Concurrent readers of the same seats wait for one query; a failed
+        // one leaves the next reader to try.
+        let usage = read
+            .get_or_try_init(|| self.inner.usage_cost_cents_by_user(users, period))
+            .await?
+            .clone();
         Ok(usage)
     }
 }

@@ -533,6 +533,8 @@ impl UsageReader for CountingUsage {
         _period: BillingPeriod,
     ) -> Result<Vec<SeatUsage>> {
         self.0.fetch_add(1, Ordering::SeqCst);
+        // A query takes time: readers arriving meanwhile overlap it.
+        tokio::time::sleep(Duration::from_millis(50)).await;
         Ok(Vec::new())
     }
 }
@@ -549,12 +551,17 @@ async fn seats_read_together_share_one_aggregate_until_one_of_them_changes() {
     let reversed = [team[1].clone(), team[0].clone()];
     let period = BillingPeriod::calendar_month(Utc::now());
 
+    // Two seats of the team woken together, each listing the seats in its
+    // own order: one query, which both wait for.
+    let (first, second) = tokio::join!(
+        reads.usage_cost_cents_by_user(&team, period),
+        reads.usage_cost_cents_by_user(&reversed, period),
+    );
+    first.unwrap();
+    second.unwrap();
+    assert_eq!(counting.0.load(Ordering::SeqCst), 1);
+    // A later read within the window: the same aggregate.
     reads.usage_cost_cents_by_user(&team, period).await.unwrap();
-    // Another seat of the team, in its own order: the same aggregate.
-    reads
-        .usage_cost_cents_by_user(&reversed, period)
-        .await
-        .unwrap();
     assert_eq!(counting.0.load(Ordering::SeqCst), 1);
 
     // A seat's change makes it stale at once.
