@@ -3198,7 +3198,11 @@ export type SaveEmailDraftInput = {
   providerId?: string | null | undefined;
   /** Provider-assigned thread ID hint. */
   providerThreadId?: string | null | undefined;
-  /** Message this draft replies to, when it is a reply. */
+  /**
+   * Message this draft replies to, when it is a reply: a server ID, or
+   * the draft handle of a message sent from this client, resolved like
+   * `draftId`.
+   */
   replyingToId?: string | number | null | undefined;
   /** Scheduled send time (RFC 3339), when the draft is scheduled. */
   sendTime?: string | null | undefined;
