@@ -39,6 +39,7 @@ import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { DragDropProvider, DragDropSensors } from '@thisbeyond/solid-dnd';
 import { ImperativeDialogHost } from '@ui';
+import { startOfDay } from 'date-fns';
 import {
   type Accessor,
   createMemo,
@@ -67,10 +68,13 @@ import {
   modifiedPresetRange,
   resolveCreatorOptionIds,
 } from '../core/drive-filters';
+import {
+  type DriveShareProvenance,
+  driveShareProvenanceKey,
+} from '../core/drive-share-provenance';
 import type { DriveTrashItem } from '../core/drive-trash';
 import type { DriveState } from '../core/types';
 import { createDriveInlineEdit } from '../primitives/drive-inline-edit';
-import { createDriveInspector } from '../primitives/drive-inspector';
 import { createDriveList } from '../primitives/drive-list';
 import { createDriveState } from '../primitives/drive-state';
 import { createDriveUndoManager } from '../primitives/drive-undo';
@@ -80,7 +84,6 @@ import { DriveRedesignMobileWorkspace } from '../views/mobile/drive-redesign-mob
 import { DriveRedesignColumns } from '../views/redesign/drive-redesign-columns';
 import { DriveRedesignGrid } from '../views/redesign/drive-redesign-grid';
 import { DriveRedesignHeader } from '../views/redesign/drive-redesign-header';
-import { DriveRedesignInspector } from '../views/redesign/drive-redesign-inspector';
 import { DriveRedesignList } from '../views/redesign/drive-redesign-list';
 import { DriveRedesignStarred } from '../views/redesign/drive-redesign-starred';
 import { DriveRedesignTrash } from '../views/redesign/drive-redesign-trash';
@@ -225,6 +228,33 @@ function makeInitialDocs(): EntityData[] {
       projectId: 'folder-design',
       updatedAt: minsAgo(18),
       createdAt: minsAgo(90),
+    },
+    {
+      type: 'document',
+      id: 'doc-shared-direct',
+      name: 'Board Review Memo.md',
+      fileType: 'md',
+      ownerId: BOB_ID,
+      updatedAt: minsAgo(4),
+      createdAt: minsAgo(70),
+    },
+    {
+      type: 'document',
+      id: 'doc-shared-dm',
+      name: '1:1 Feedback Notes.md',
+      fileType: 'md',
+      ownerId: BOB_ID,
+      updatedAt: minsAgo(9),
+      createdAt: minsAgo(95),
+    },
+    {
+      type: 'document',
+      id: 'doc-shared-channel',
+      name: 'API Migration Plan.md',
+      fileType: 'md',
+      ownerId: BOB_ID,
+      updatedAt: minsAgo(16),
+      createdAt: minsAgo(110),
     },
     {
       type: 'document',
@@ -388,7 +418,8 @@ function DriveRedesignFixture() {
   const candidatesForLocation = (
     location: DriveState['location'],
     hasTypeFilter: boolean,
-    hasCreatorFilter: boolean
+    hasCreatorFilter: boolean,
+    scope: DriveState['scope']
   ): EntityData[] => {
     if (location.kind === 'folder' && location.id) {
       const childFolders = hasTypeFilter
@@ -408,7 +439,8 @@ function DriveRedesignFixture() {
       );
     }
     if (location.tab === 'owned') {
-      return hasCreatorFilter
+      // `all` lists every owner's files, as Soup's My Drive does.
+      return hasCreatorFilter || scope === 'all'
         ? docs()
         : docs().filter((doc) => 'ownerId' in doc && doc.ownerId === ALICE_ID);
     }
@@ -419,7 +451,8 @@ function DriveRedesignFixture() {
   const buildItemsFor = (
     location: DriveState['location'],
     search: string,
-    facets: DriveState['facets']
+    facets: DriveState['facets'],
+    scope: DriveState['scope']
   ): DriveListItem[] => {
     const term = search.trim().toLocaleLowerCase();
     const typeFilter = facets.type ?? [];
@@ -427,14 +460,20 @@ function DriveRedesignFixture() {
     return candidatesForLocation(
       location,
       typeFilter.length > 0,
-      creatorFilter.length > 0
+      creatorFilter.length > 0,
+      scope
     )
       .filter((entity) => matchesFilters(entity, term, facets))
       .map((entity) => ({ kind: 'entity' as const, id: entity.id, entity }));
   };
 
   const mainItems = createMemo(() =>
-    buildItemsFor(rawState().location, rawState().search, rawState().facets)
+    buildItemsFor(
+      rawState().location,
+      rawState().search,
+      rawState().facets,
+      rawState().scope
+    )
   );
 
   const source: DriveListSource = {
@@ -459,7 +498,8 @@ function DriveRedesignFixture() {
       return buildItemsFor(
         id === null ? { kind: 'tab', tab: 'owned' } : { kind: 'folder', id },
         '',
-        {}
+        {},
+        'default'
       );
     });
     return {
@@ -503,13 +543,6 @@ function DriveRedesignFixture() {
 
   const preferences = createDriveViewPreferences();
   const inlineEdit = createDriveInlineEdit();
-  const inspector = createDriveInspector({
-    open: preferences.inspectorOpen,
-    setOpen: preferences.setInspectorOpen,
-  });
-  const [inspectedEntity, setInspectedEntity] = createSignal<
-    EntityData | undefined
-  >();
   const [selectedEntities, setSelectedEntities] = createSignal<EntityData[]>(
     []
   );
@@ -885,16 +918,17 @@ function DriveRedesignFixture() {
                           sidebar,
                           actions,
                           tutorials: () => [],
+                          redesignEnabled: () => true,
                         }}
                       >
                         <DriveRedesignProvider
                           value={{
                             preferences,
                             inlineEdit,
-                            inspector,
                             undo,
                             trash: trashSource,
                             host,
+                            today: startOfDay(new Date()),
                             agents: {
                               myAgents: () => [
                                 {
@@ -924,9 +958,89 @@ function DriveRedesignFixture() {
                               teamAgentIds: () => [AGENT_ID],
                               hasTeamAgents: () => true,
                             },
+                            shareProvenance: (() => {
+                              const entries = new Map<
+                                string,
+                                DriveShareProvenance
+                              >([
+                                [
+                                  driveShareProvenanceKey(
+                                    'document',
+                                    'doc-shared-direct'
+                                  ),
+                                  {
+                                    entityType: 'document',
+                                    entityId: 'doc-shared-direct',
+                                    kind: 'direct',
+                                  },
+                                ],
+                                [
+                                  driveShareProvenanceKey(
+                                    'document',
+                                    'doc-shared-dm'
+                                  ),
+                                  {
+                                    entityType: 'document',
+                                    entityId: 'doc-shared-dm',
+                                    kind: 'dm',
+                                    channelId: 'dm-bob',
+                                  },
+                                ],
+                                [
+                                  driveShareProvenanceKey(
+                                    'document',
+                                    'doc-shared-channel'
+                                  ),
+                                  {
+                                    entityType: 'document',
+                                    entityId: 'doc-shared-channel',
+                                    kind: 'channel',
+                                    channelId: 'ch-eng',
+                                    channelName: 'engineering',
+                                  },
+                                ],
+                                [
+                                  driveShareProvenanceKey(
+                                    'document',
+                                    'doc-shared-sla'
+                                  ),
+                                  {
+                                    entityType: 'document',
+                                    entityId: 'doc-shared-sla',
+                                    kind: 'team',
+                                    teamId: 'team-1',
+                                    teamName: 'Acme Core',
+                                  },
+                                ],
+                                [
+                                  driveShareProvenanceKey(
+                                    'project',
+                                    'folder-partner'
+                                  ),
+                                  {
+                                    entityType: 'project',
+                                    entityId: 'folder-partner',
+                                    kind: 'channel',
+                                    channelId: 'ch-partners',
+                                    channelName: 'partnerships',
+                                  },
+                                ],
+                              ]);
+                              return {
+                                byKey: () => entries,
+                                get: (entity: { type: string; id: string }) =>
+                                  entries.get(
+                                    driveShareProvenanceKey(
+                                      entity.type,
+                                      entity.id
+                                    )
+                                  ),
+                                isLoading: () => false,
+                                hasError: () => false,
+                                refresh: () => {},
+                              };
+                            })(),
                             createFolderContents,
-                            inspectedEntity,
-                            setInspectedEntity,
                             selectedEntities,
                             setSelectedEntities,
                             clearActiveSelection: () =>
@@ -1091,13 +1205,6 @@ function DriveRedesignFixture() {
                                                   </Match>
                                                 </Switch>
                                               </div>
-                                              <Show
-                                                when={
-                                                  !isTrash() && !isStarred()
-                                                }
-                                              >
-                                                <DriveRedesignInspector />
-                                              </Show>
                                             </div>
                                           </ViewShell.Content>
                                         </div>

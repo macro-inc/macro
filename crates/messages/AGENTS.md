@@ -29,6 +29,10 @@ they need.
   adapters (feature `outbound`).
 - `src/outbound/connection_gateway.rs`, `notification_sender.rs`, `broker.rs`:
   realtime/notification delivery adapters (features `outbound`/`broker`).
+- `src/outbound/static_media_sizes.rs`: `StaticFileMediaSizes`, the
+  `StaticMediaSizes` port over the static file client (feature
+  `static_media`); it reads an image's first bytes and a video's movie box by
+  byte range, through `crates/media_shape`.
 
 ## Scope
 
@@ -86,6 +90,18 @@ channel message tools change a message as their bot only when
 (`triggered_by`); every other message is changed with the caller's receipt.
 
 ## Gotchas
+
+- Posts and edits fill in the size of each `static/image` and `static/video`
+  attachment sent without one (`MessageService::fill_media_sizes`), so every
+  client can reserve its space. Every composition that posts or edits for
+  people or agents calls `with_media_sizes`; the default reads nothing and
+  logs each unsized upload as unreadable. A file already on the message keeps
+  its stored size and is never re-read: the repository matches attachments by
+  file and size, so a new size would replace the row. A file that can't be
+  measured (an unknown format, a failed read, 5 s) keeps no size and still
+  posts, logged as a warning; clients draw a fallback box for it. The local
+  stack's static file URL is the API service, which serves no `/file/{id}`,
+  so local posts stay unsized.
 
 - A new `ThreadAnchor` kind also needs a migration that admits its `type` in
   `comms_message_threads_anchor_check` (a `NOT VALID` add, then a `VALIDATE`),

@@ -65,7 +65,9 @@ inboxes, and events organized from any of them or that the person made on a
 Google group calendar (a team or other secondary calendar,
 `…@group.calendar.google.com`) one of them can edit; never an event a
 colleague made there, nor a colleague's own calendar shared with edit
-rights). Beside a calendar type
+rights). `me` and addresses joined by `OR` reach mail from any of them,
+beside `type:email` too (`from:bo@example.com OR from:me`); with a name
+among them mail drops out. Beside a calendar type
 (`type:meeting from:me`, `author:me type:event`) `author:` means the
 organizer too, so the field draws both as operators there; with no type
 `author:` still means a task's creator. `in:<name>`

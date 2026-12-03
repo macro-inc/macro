@@ -31,7 +31,7 @@ function StarredRow(props: ResolvedFavorite) {
 
   return (
     <div
-      class="group/star-row flex h-11 min-w-0 items-center gap-3 border-b border-edge-muted/60 px-4 text-sm transition-colors hover:bg-hover/60"
+      class="group/star-row flex h-11 min-w-0 items-center gap-3 px-4 text-sm transition-colors hover:bg-hover/60"
       onClick={(event) =>
         actions.openFavorite(props.favorite, props.name(), event)
       }
