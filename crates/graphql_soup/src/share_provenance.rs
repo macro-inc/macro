@@ -124,7 +124,9 @@ impl ShareProvenanceReader for NoOpShareProvenanceReader {
 /// Loads share provenance for every entity a response selects it on, in
 /// one lookup per batch.
 pub struct ShareProvenanceLoader {
+    /// The viewer whose shares are read.
     user_id: MacroUserIdStr<'static>,
+    /// Where share provenance is read from.
     reader: Arc<dyn ShareProvenanceReader>,
     /// One lookup at a time per request: a response with more entities than
     /// one batch holds (every folder, several groups) runs its lookups in
@@ -177,7 +179,9 @@ impl Loader<(Uuid, EntityType)> for ShareProvenanceLoader {
 /// the lookup queue, so those tasks stop at their next lookup instead of
 /// running every remaining statement.
 pub struct ShareProvenanceDataLoader {
+    /// The batching loader the edge resolves through.
     loader: DataLoader<ShareProvenanceLoader, HashMapCache>,
+    /// The lookup queue shared with the loader's batches; closed on drop.
     in_flight: Arc<Semaphore>,
 }
 
@@ -203,7 +207,9 @@ impl Drop for ShareProvenanceDataLoader {
 /// retry does not wait behind them.
 #[derive(Clone)]
 pub struct ShareProvenanceSource {
+    /// The viewer whose shares are read.
     user_id: MacroUserIdStr<'static>,
+    /// Where share provenance is read from.
     reader: Arc<dyn ShareProvenanceReader>,
 }
 

@@ -126,6 +126,7 @@ async fn reads_a_page_of_mail_through_the_internal_route() {
                 "subject": "Invoice",
                 "textBody": "Attached.",
                 "createdAt": "2026-11-30T09:00:00Z",
+                "injectionRisk": "none",
             }],
             "nextCursor": "next",
         })))
