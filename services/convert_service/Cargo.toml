@@ -41,7 +41,7 @@ macro_uuid = { path = "../../crates/macro_uuid" }
 model = { path = "../../crates/model" }
 s3_key = { path = "../../crates/s3_key" }
 nix = { version = "0.29.0", features = ["process", "signal"] }
-rs-libreoffice-bindings = { git = "https://github.com/macro-inc/rs-libreoffice-bindings", rev = "056a40ddfac1d9650be30b9f0b4b934e9266c7dc" }
+rs-libreoffice-bindings = { git = "https://github.com/macro-inc/rs-libreoffice-bindings", rev = "814a7638279aa1d5112d0e3f3d54b7732f47410f" }
 s3_client = { path = "../../crates/s3_client" }
 serde = { workspace = true }
 serde_json = { workspace = true }
