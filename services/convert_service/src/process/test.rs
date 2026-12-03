@@ -14,7 +14,8 @@ fn docx_detection_requires_the_final_extension() {
 
 mod legacy_upgrade {
     //! Real LibreOfficeKit conversions of legacy Office fixtures, checked by
-    //! opening the results in the engines that serve them.
+    //! opening the results in the engines that serve them, and of damaged
+    //! copies of them, which must fail instead of waiting until the timeout.
     //!
     //! Needs LibreOffice (with Writer, Calc and Impress) on the host:
     //! `LOK_PATH=/usr/lib/libreoffice/program cargo test -p convert_service -- --ignored`.
@@ -422,6 +423,97 @@ mod legacy_upgrade {
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
         }
+    }
+
+    /// `docx` written again with only the entries `keep` accepts.
+    fn rezipped(docx: &[u8], keep: impl Fn(&str) -> bool) -> Vec<u8> {
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(docx)).unwrap();
+        let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index).unwrap();
+            let name = entry.name().unwrap().into_owned();
+            if !keep(&name) {
+                continue;
+            }
+            let mut content = Vec::new();
+            entry.read_to_end(&mut content).unwrap();
+            out.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut out, &content).unwrap();
+        }
+        out.finish().unwrap().into_inner()
+    }
+
+    /// Converts a damaged file and checks it fails on its own, well before the
+    /// timeout: LibreOffice asks to repair such files, and an unanswered
+    /// dialog holds the conversion until it is killed.
+    fn assert_fails_before_its_timeout(input: &[u8], from: FileType, to: FileType) {
+        let dir = tempfile::tempdir().unwrap();
+        let max_wait = Duration::from_secs(60);
+        let started = std::time::Instant::now();
+
+        let result = convert_in(dir.path(), input, from, to, max_wait);
+
+        assert!(result.is_err(), "a damaged {} converted", from.as_str());
+        assert!(
+            started.elapsed() < max_wait / 2,
+            "a damaged {} took {:?} to fail",
+            from.as_str(),
+            started.elapsed()
+        );
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn a_truncated_docx_fails_instead_of_waiting_for_repair() {
+        let docx = upgrade("memo.doc", FileType::Doc, FileType::Docx);
+
+        assert_fails_before_its_timeout(
+            &docx[..docx.len() * 6 / 10],
+            FileType::Docx,
+            FileType::Pdf,
+        );
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn a_docx_without_content_types_fails_instead_of_waiting_for_repair() {
+        let docx = upgrade("memo.doc", FileType::Doc, FileType::Docx);
+
+        assert_fails_before_its_timeout(
+            &rezipped(&docx, |name| name != "[Content_Types].xml"),
+            FileType::Docx,
+            FileType::Pdf,
+        );
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn a_docx_without_package_relationships_fails_instead_of_waiting_for_repair() {
+        let docx = upgrade("memo.doc", FileType::Doc, FileType::Docx);
+
+        assert_fails_before_its_timeout(
+            &rezipped(&docx, |name| name != "_rels/.rels"),
+            FileType::Docx,
+            FileType::Pdf,
+        );
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn a_truncated_doc_fails_instead_of_waiting_for_repair() {
+        let doc = std::fs::read(fixture("memo.doc")).unwrap();
+
+        assert_fails_before_its_timeout(&doc[..doc.len() * 6 / 10], FileType::Doc, FileType::Docx);
+    }
+
+    #[test]
+    #[ignore = "needs LibreOfficeKit; see module docs"]
+    fn a_doc_holding_a_partial_docx_package_fails_instead_of_waiting_for_repair() {
+        let docx = upgrade("memo.doc", FileType::Doc, FileType::Docx);
+        let document_only = rezipped(&docx, |name| name == "word/document.xml");
+
+        assert_fails_before_its_timeout(&document_only, FileType::Doc, FileType::Docx);
     }
 
     #[test]
