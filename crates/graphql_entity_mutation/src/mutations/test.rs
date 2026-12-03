@@ -231,11 +231,11 @@ impl QueryRoot {
         super::CommittedEffects(vec![Row(0), Row(1), Row(2)])
     }
 
-    /// Return a successful outcome whose effects touch only entities listed outside Soup.
+    /// Return a successful outcome that trashes a database and a form.
     async fn database_and_form_effects(&self) -> super::GraphqlMutationSuccess<TestSoupEdges> {
         super::GraphqlMutationSuccess {
             effects: vec![
-                EntityMutationEffect::updated(
+                EntityMutationEffect::deleted(
                     EntityType::Database.with_entity_string("database-1".to_string()),
                 ),
                 EntityMutationEffect::deleted(
@@ -515,20 +515,28 @@ async fn duplicate_caps_folder_roots_across_aliases() {
 }
 
 #[tokio::test]
-async fn database_and_form_effects_have_no_soup_patches() {
+async fn database_and_form_deletions_are_soup_cache_deletions() {
     let actor = EntityMutationActor {
         user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
         organization_id: Some(42),
     };
     let response = Schema::build(QueryRoot, async_graphql::EmptyMutation, EmptySubscription)
         .finish()
-        .execute(Request::new("{ databaseAndFormEffects { effects { __typename } } }").data(actor))
+        .execute(
+            Request::new(
+                "{ databaseAndFormEffects { effects { ... on GraphqlCacheDeletion { graphqlTypeName entityId } } } }",
+            )
+            .data(actor),
+        )
         .await;
 
     assert!(response.errors.is_empty(), "{:?}", response.errors);
     assert_eq!(
         response.data,
-        value!({ "databaseAndFormEffects": { "effects": [] } })
+        value!({ "databaseAndFormEffects": { "effects": [
+            { "graphqlTypeName": "GraphqlSoupDatabase", "entityId": "database-1" },
+            { "graphqlTypeName": "GraphqlSoupForm", "entityId": "form-1" },
+        ] } })
     );
 }
 

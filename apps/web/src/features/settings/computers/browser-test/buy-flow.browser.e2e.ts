@@ -15,12 +15,6 @@ const offer: ComputerOffer = {
   vcpus: 4,
   memoryGb: 8,
   diskGb: 100,
-  quote: {
-    priceId: 'price_computer',
-    amount: 4000,
-    currency: 'usd',
-    interval: 'month',
-  },
   soldOut: false,
 };
 
@@ -32,12 +26,9 @@ const computer: ComputerStatus = {
   diskGib: 100,
   catalogEntry: 'standard@2026-11',
   status: 'setting_up',
-  billing: 'active',
   setup: { step: 'creating', position: 1, total: 4 },
   poweredOn: false,
   agentCount: 0,
-  canUndoCancel: false,
-  canRestore: false,
   purchasedBy: 'maya@example.com',
   // The first setup stage counts from the purchase.
   createdAt: new Date().toISOString(),
@@ -131,25 +122,11 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
       releaseOffer = resolve;
     });
     let computers: ComputerStatus[] = [];
-    let chargeConfirmedAt = Number.POSITIVE_INFINITY;
     await page.route('**/auth/team/computers', async (route) => {
-      if (route.request().method() === 'GET') {
-        // The charge is confirmed a few seconds after the purchase.
-        if (
-          computers[0]?.status === 'purchasing' &&
-          Date.now() >= chargeConfirmedAt
-        )
-          computers = [computer];
+      if (route.request().method() === 'GET')
         return json(route, 200, computers);
-      }
-      computers = [
-        { ...computer, status: 'purchasing', billing: 'purchasing' },
-      ];
-      chargeConfirmedAt = Date.now() + 4_000;
-      return json(route, 202, {
-        computerId: 'computer-1',
-        state: 'confirming',
-      });
+      computers = [computer];
+      return json(route, 200, { computerId: 'computer-1', state: 'ready' });
     });
     await page.route('**/auth/team/computers/offer', async (route) => {
       await offerReady;
@@ -164,7 +141,7 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
     });
 
     await page.goto('/?after=guided');
-    // Get a Macro computer leads Machines, with its facts and price.
+    // Get a Macro computer leads Machines, with its facts.
     const entry = page.locator('[data-settings-target="get-macro-computer"]');
     await expect(
       entry.getByRole('heading', { name: 'Get a Macro computer' })
@@ -192,12 +169,12 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
       );
     expect(new Set(tops).size).toBe(1);
     await expect(
-      dialog(page).getByText('4 vCPU · 8 GB · 100 GB · $40.00/month')
+      dialog(page).getByText('4 vCPU · 8 GB · 100 GB · Included with your plan')
     ).toBeVisible();
     await shoot(page, 'buy-computer');
 
     await dialog(page)
-      .getByRole('button', { name: 'Buy · $40.00/month' })
+      .getByRole('button', { name: 'Buy', exact: true })
       .click();
     // Buy waits up to five seconds for the computer before setup goes on.
     await expect(
@@ -209,12 +186,11 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
     );
     await shoot(page, 'buy-agent');
 
-    // Billing comes first, then setup carries on behind the step: one line
-    // under the step bar names the stage and its elapsed time.
+    // Setup carries on behind the step: one line under the step bar names
+    // the stage and its elapsed time.
     const progressLine = dialog(page).getByRole('button', {
-      name: /^(Updating billing…|Creating the computer) · \d+:\d\d$/,
+      name: /^Creating the computer · \d+:\d\d$/,
     });
-    // The charge is confirmed within Buy's wait, so setup has moved on.
     await expect(progressLine).toHaveText(/^Creating the computer · \d+:\d\d$/);
     await expect(progressLine).toHaveAttribute('aria-expanded', 'false');
     await expect(
@@ -222,7 +198,7 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
     ).toContainText(
       /Setting up · Creating the computer (\(1 of 3\) )?· \d+:\d\d/
     );
-    await shoot(page, 'buy-billing');
+    await shoot(page, 'buy-creating');
     // The whole step fits a desktop dialog without scrolling.
     if (!phone) {
       const overflow = await dialog(page)
@@ -239,7 +215,6 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
     await expect(progressLine).toHaveAttribute('aria-expanded', 'true');
     await expect(progress.getByRole('listitem')).toHaveText(
       [
-        'Billing updated',
         /Creating the computer\s*\d+:\d\d/,
         'Starting up',
         'Connecting to Macro',
@@ -458,9 +433,7 @@ test('keeps both Claude options reachable above the footer at short heights, wit
 
   await page.goto('/?after=guided');
   await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page)
-    .getByRole('button', { name: 'Buy · $40.00/month' })
-    .click();
+  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
   // Buy waits up to five seconds for the computer before setup goes on.
   await expect(
     dialog(page).getByRole('heading', { name: "Let's set up an agent on it" })
@@ -531,9 +504,7 @@ test('a failed setup says why, offers Retry, and carries on after it', async ({
 
   await page.goto('/?after=guided');
   await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page)
-    .getByRole('button', { name: 'Buy · $40.00/month' })
-    .click();
+  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
 
   // One banner at the top says what failed and why, in place of the line.
   const banner = dialog(page).getByRole('alert');
@@ -544,7 +515,6 @@ test('a failed setup says why, offers Retry, and carries on after it', async ({
   await expect(
     dialog(page).getByRole('list', { name: 'Setup progress' })
   ).toHaveCount(0);
-  await expect(dialog(page)).not.toContainText('no extra charge');
   const row = page.locator('[data-runtime-row="Maya\'s Agent Box"]');
   await expect(row).toContainText('Setup failed: The host ran out of disk.');
   // The modal hides the page from assistive tech, so match the label as text.
@@ -553,7 +523,7 @@ test('a failed setup says why, offers Retry, and carries on after it', async ({
 
   await dialog(page).getByRole('button', { name: 'Details' }).click();
   await expect(dialog(page)).toContainText(
-    'Retry sets it up again at no extra charge. Contact support if it fails again.'
+    'Retry sets it up again. Contact support if it fails again.'
   );
   await shoot(page, 'setup-failed-details');
 
@@ -645,7 +615,7 @@ test('computers being unavailable, and a billing provider failure, each read as 
   status = 502;
   await dialog(page).getByRole('button', { name: 'Retry' }).click();
   await expect(alert).toHaveText(
-    "Macro's billing provider didn't answer. Try again in a moment."
+    "Couldn't check your team's plan. Try again in a moment."
   );
   await shoot(page, 'error-provider');
 });
@@ -666,7 +636,7 @@ test('a dropped connection says so and Retry loads the computer', async ({
   failing = false;
   await dialog(page).getByRole('button', { name: 'Retry' }).click();
   await expect(
-    dialog(page).getByText('4 vCPU · 8 GB · 100 GB · $40.00/month')
+    dialog(page).getByText('4 vCPU · 8 GB · 100 GB · Included with your plan')
   ).toBeVisible();
 });
 
@@ -691,7 +661,7 @@ test('a request that never answers times out instead of spinning forever', async
   hanging = false;
   await dialog(page).getByRole('button', { name: 'Retry' }).click();
   await expect(
-    dialog(page).getByText('4 vCPU · 8 GB · 100 GB · $40.00/month')
+    dialog(page).getByText('4 vCPU · 8 GB · 100 GB · Included with your plan')
   ).toBeVisible();
 });
 
@@ -755,9 +725,7 @@ test('Buy is one dialog with no steps: it gets the computer, sets up its agent, 
   const steps = dialog(page).getByRole('list', { name: 'Setup steps' });
   await expect(dialog(page)).toContainText("It's ready in a couple of seconds");
   await expect(steps).toHaveCount(0);
-  await dialog(page)
-    .getByRole('button', { name: 'Buy · $40.00/month' })
-    .click();
+  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
   await expect(
     dialog(page).getByRole('button', { name: 'Getting your computer…' })
   ).toBeVisible();
@@ -829,9 +797,7 @@ test('a runtime outside the rollout says so, and Retry visibly tries again', asy
     window.computerFixture.claude.signOut = 'rollout_disabled';
   });
   await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page)
-    .getByRole('button', { name: 'Buy · $40.00/month' })
-    .click();
+  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
   await page.evaluate(
     ([registered]) => {
       window.computerFixture.setHarnesses([registered]);
@@ -907,9 +873,7 @@ test('a caller without rights to the computer is told so, with no Retry', async 
     window.computerFixture.claude.signOut = 'forbidden';
   });
   await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page)
-    .getByRole('button', { name: 'Buy · $40.00/month' })
-    .click();
+  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
   await page.evaluate(
     ([registered]) => {
       window.computerFixture.setHarnesses([registered]);
@@ -931,11 +895,10 @@ test('a caller without rights to the computer is told so, with no Retry', async 
   );
 });
 
-test('a declined card keeps Buy open with Update card, and no room reads as sold out', async ({
+test('no room reads as sold out until the offer is read again', async ({
   page,
 }) => {
   const refusals = [
-    { status: 402, body: { message: 'Declined', code: 'payment_declined' } },
     {
       status: 409,
       body: { message: 'No room', code: 'no_room' },
@@ -964,17 +927,7 @@ test('a declined card keeps Buy open with Update card, and no room reads as sold
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page)
-    .getByRole('button', { name: 'Buy · $40.00/month' })
-    .click();
-  await expect(dialog(page)).toContainText('Your card was declined');
-  await expect(
-    dialog(page).getByRole('button', { name: 'Update card' })
-  ).toBeVisible();
-
-  await dialog(page)
-    .getByRole('button', { name: 'Try again · $40.00/month' })
-    .click();
+  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
   await expect(dialog(page)).toContainText('No room for a computer right now');
   await expect(
     dialog(page).getByText('4 vCPU · 8 GB · 100 GB · Sold out')
@@ -983,9 +936,9 @@ test('a declined card keeps Buy open with Update card, and no room reads as sold
     dialog(page).getByRole('button', { name: 'Buy', exact: true })
   ).toBeDisabled();
 
-  // The offer read again after the refusal has room: Buy is priced again.
+  // The offer read again after the refusal has room: Buy is enabled again.
   releaseOffer();
   await expect(
-    dialog(page).getByRole('button', { name: 'Buy · $40.00/month' })
+    dialog(page).getByRole('button', { name: 'Buy', exact: true })
   ).toBeEnabled();
 });

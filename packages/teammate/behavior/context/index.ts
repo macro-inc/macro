@@ -31,8 +31,20 @@ import {
   authority,
   authorityFiles,
 } from '../agent/authority.ts';
+import { guards } from '../agent/guards/index.ts';
 import { roles, rolesOverrideFile } from '../agent/roles.ts';
 import type { Trace } from '../agent/trace.ts';
+import {
+  ledgerDirectory,
+  limits as mcpLimits,
+  owner as mcpOwner,
+  routes as mcpRoutes,
+  outsideWake,
+} from '../capabilities/mcp/config.ts';
+import { gate } from '../capabilities/mcp/gate.ts';
+import type { ServerKind } from '../capabilities/mcp/guarded.ts';
+import { Apps, answer, harness } from '../capabilities/mcp/harness.ts';
+import { heldCallLedger } from '../capabilities/mcp/ledger.ts';
 import {
   type Addresses,
   addresses as addressesFrom,
@@ -107,15 +119,26 @@ export type Base = {
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
   readonly browserEndpoint: string;
   /**
-   * Serves `handler` to this agent's scripts at `/local/<name>/...` on its
-   * relay, behind the relay's capability. Only the process that owns the
-   * relay (the agent's) has it; a script's or a call's process reaches those
-   * routes through `relay()` instead.
+   * Which process this is: the agent's own, which owns the relay and holds
+   * the Macro key, or a script's (or a call's), which reaches both through
+   * `relay()`.
    */
-  readonly serve?: (
+  readonly side: AgentSide | { readonly kind: 'script' };
+};
+
+/** What only the agent's own process has. */
+export type AgentSide = {
+  readonly kind: 'agent';
+  /**
+   * Serves `handler` to this agent's scripts at `/local/<name>/...` on its
+   * relay, behind the relay's capability.
+   */
+  readonly serve: (
     name: string,
     handler: (request: Request) => Promise<Response>
   ) => void;
+  /** The harness's brain routes (`Addresses.brain`), which take the agent's Macro key. */
+  readonly brain: () => Promise<string>;
 };
 
 /** A relay's address and the capability it takes. */
@@ -131,6 +154,10 @@ export type Wiring = {
    * relay, never its key. The relay starts on first use.
    */
   readonly relayed: () => Promise<Readonly<Record<string, string>>>;
+  /** A wake began: its scripts' connected-app calls count as its own. */
+  readonly wakeStarted: (wakeId: string) => void;
+  /** A wake is over: its id counts as no wake's. */
+  readonly wakeEnded: (wakeId: string) => void;
   /** The sessions of the runs in flight, which scripts' side effects are recorded in. */
   readonly effects: Pick<ReturnType<typeof effectLedger>, 'attach' | 'detach'>;
 };
@@ -262,6 +289,9 @@ export const shell: Shell = {
 };
 
 const logOwner = 'agent';
+
+/** How long the harness has to name a connected server for the relay's gate. */
+const serverNameTimeoutMs = 10_000;
 
 /** Every service the SDK knows, so a script's client sends none of them past the relay. */
 const allServices: readonly ServiceName[] = [
@@ -421,6 +451,46 @@ export const base = (
   const served = new Map<string, (request: Request) => Promise<Response>>([
     [effectsRoute, ledger.serve],
   ]);
+  // The wakes running now: only their ids count as a wake's for the caps.
+  const live = new Set<string>();
+  // The connected server's name, as the harness lists it, for the guards:
+  // the same client as a script's, so the same answer limit and failures.
+  const serverName =
+    (origin: string | undefined, key: string) =>
+    (kind: ServerKind, serverKey: string): Promise<string | undefined> =>
+      // A child of the gate's span, which joined the script's call.
+      trace('agent.mcp.server_name', async (span) => {
+        const sent = await harness({
+          fetch,
+          endpoint: async () => {
+            if (origin === undefined)
+              throw new Error('no agent harness address');
+            return { origin, key };
+          },
+          deadline: (ms) => AbortSignal.timeout(ms),
+          answerBytes: mcpLimits.answerBytes,
+        }).send({
+          method: 'GET',
+          path: mcpRoutes.apps,
+          timeoutMs: serverNameTimeoutMs,
+          traceparent: span.traceparent(),
+        });
+        if (sent.kind === 'answered')
+          span.set('http.response.status_code', sent.status);
+        const apps = answer(sent, Apps);
+        // Not knowing is a throw: the gate refuses rather than guess.
+        if (apps.kind !== 'ok') {
+          span.fail?.(apps.kind);
+          throw new Error(
+            `the harness didn't list the connected apps (${apps.kind})`
+          );
+        }
+        const found = apps.value.find(
+          (app) => app.kind === kind && app.key === serverKey
+        );
+        span.set('mcp.server.listed', found !== undefined);
+        return found?.name;
+      });
   const ownRelay = () => {
     relay ??= Promise.all([addresses(), credentials.get(macroKey)]).then(
       ([{ hosts, speech, brain }, apiKey]) =>
@@ -432,6 +502,23 @@ export const base = (
             apiKey,
             anthropic: anthropicUpstream(keys),
             local: (name) => served.get(name),
+            // Guards and caps on connected-app calls hold here, where a script can't reach around them.
+            gate: gate({
+              guards,
+              cwd: config.root,
+              ledger: heldCallLedger({
+                disk,
+                join,
+                directory: join(state.run(mcpOwner), ledgerDirectory),
+              }),
+              caps: config.mcpCalls,
+              timeZone: config.timeZone,
+              clock,
+              wakeKey: (wake) =>
+                wake !== undefined && live.has(wake) ? wake : outsideWake,
+              serverName: serverName(hosts['agent-harness'], apiKey),
+              trace,
+            }),
           })
         )
     );
@@ -531,20 +618,26 @@ export const base = (
             }),
       sandbox: startup.sandbox,
       browserEndpoint: startup.browserEndpoint,
-      ...(given === undefined
-        ? {
-            serve: (
-              name: string,
-              handler: (request: Request) => Promise<Response>
-            ) => {
-              served.set(name, handler);
-            },
-          }
-        : {}),
+      side:
+        given === undefined
+          ? {
+              kind: 'agent',
+              serve: (name, handler) => {
+                served.set(name, handler);
+              },
+              brain: async () => (await addresses()).brain,
+            }
+          : { kind: 'script' },
     },
     wiring: {
       addresses,
       relayed,
+      wakeStarted: (wakeId) => {
+        live.add(wakeId);
+      },
+      wakeEnded: (wakeId) => {
+        live.delete(wakeId);
+      },
       effects: ledger,
     },
   });

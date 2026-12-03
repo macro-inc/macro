@@ -2255,6 +2255,12 @@ export function mapGraphqlSoupItem(
   if (item.__typename === 'GraphqlSoupDatabaseRow') return null;
   // Kept in the schema for older clients; the server never returns one.
   if (item.__typename === 'GraphqlSoupReminder') return null;
+  // Dedicated database and form surfaces do not use the legacy Soup row shape.
+  if (
+    item.__typename === 'GraphqlSoupDatabase' ||
+    item.__typename === 'GraphqlSoupForm'
+  )
+    return null;
 
   const frecency = item.frecencyScore ?? 0;
 

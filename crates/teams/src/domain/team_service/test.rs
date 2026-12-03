@@ -1,4 +1,3 @@
-use std::str::FromStr;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     future::Future,
@@ -57,15 +56,14 @@ use super::*;
 use crate::domain::{
     customer_repo::CustomerRepository,
     model::{
-        AcceptedTeamInvite, CustomerError, DueInviteReminder, ItemQuantityChange,
-        JoinTeamDirectlyError, PatchTeamRequest, PatchTeamUserRole, RemoveTeamInviteError,
-        RemoveUserFromAllTeamsError, RemoveUserFromTeamError, SeatDowngrade, SeatPlan,
-        SetTeamMemberPlanError, Team, TeamError, TeamInvite, TeamInviteDetails, TeamInviteLinkTeam,
-        TeamInviteLinkToken, TeamInviteSnapshot, TeamMember, TeamPlan, TeamRole, TeamWithMembers,
-        ToggleAutoJoinDomainError,
+        AcceptedTeamInvite, CustomerError, DueInviteReminder, JoinTeamDirectlyError,
+        PatchTeamRequest, PatchTeamUserRole, RemoveTeamInviteError, RemoveUserFromAllTeamsError,
+        RemoveUserFromTeamError, SeatDowngrade, SeatPlan, SetTeamMemberPlanError, Team, TeamError,
+        TeamInvite, TeamInviteDetails, TeamInviteLinkTeam, TeamInviteLinkToken, TeamInviteSnapshot,
+        TeamMember, TeamPlan, TeamRole, TeamWithMembers, ToggleAutoJoinDomainError,
     },
     owned_entity_cleanup::ClearedTeam,
-    subscription_items::{TeamSubscriptionItems, TeamSubscriptionItemsError},
+    subscription_terms::{TeamSubscriptionError, TeamSubscriptionTerms},
     team_repo::TeamRepository,
 };
 
@@ -1135,7 +1133,6 @@ struct MockCustomerRepository {
     fail_decrement: bool,
     no_active_subscription: bool,
     fail_subscription_lookup: bool,
-    item_change_calls: Arc<Mutex<Vec<(String, Vec<ItemQuantityChange>, String)>>>,
     /// Seats the subscription bills per plan; `set_seat_count` updates it.
     seat_counts: Arc<Mutex<BTreeMap<SeatPlan, u64>>>,
     set_seat_count_calls: Arc<Mutex<Vec<(String, SeatPlan, u64)>>>,
@@ -1173,7 +1170,6 @@ impl Default for MockCustomerRepository {
             fail_decrement: false,
             no_active_subscription: false,
             fail_subscription_lookup: false,
-            item_change_calls: Arc::new(Mutex::new(Vec::new())),
             seat_counts: Arc::new(Mutex::new(BTreeMap::from([(SeatPlan::Premium, 1)]))),
             set_seat_count_calls: Arc::new(Mutex::new(Vec::new())),
             personal_subscriptions: Arc::new(Mutex::new(Vec::new())),
@@ -1423,86 +1419,6 @@ impl CustomerRepository for MockCustomerRepository {
         }
     }
 
-    async fn replay_item_change(&self, _idempotency_key: &str) -> Result<bool, CustomerError> {
-        Ok(false)
-    }
-
-    async fn change_item_quantities(
-        &self,
-        subscription_id: &stripe::SubscriptionId,
-        changes: Vec<ItemQuantityChange>,
-        _proration: crate::domain::model::ItemProration,
-        idempotency_key: &str,
-    ) -> Result<(), CustomerError> {
-        self.item_change_calls.lock().unwrap().push((
-            subscription_id.to_string(),
-            changes,
-            idempotency_key.to_string(),
-        ));
-        Ok(())
-    }
-
-    async fn create_computer_price(
-        &self,
-        _: &stripe::PriceId,
-        _: &str,
-        _: &str,
-    ) -> Result<stripe::PriceId, CustomerError> {
-        unimplemented!("not exercised by team service tests")
-    }
-
-    async fn add_computer_item(
-        &self,
-        _: &stripe::SubscriptionId,
-        _: &stripe::PriceId,
-        _: &str,
-        _: Vec<ItemQuantityChange>,
-        _: crate::domain::model::ItemProration,
-        _: &str,
-    ) -> Result<(), CustomerError> {
-        unimplemented!("not exercised by team service tests")
-    }
-
-    async fn remove_subscription_item(
-        &self,
-        _: &stripe::SubscriptionId,
-        _: &stripe::SubscriptionItemId,
-        _: &str,
-    ) -> Result<crate::domain::model::ItemRemoval, CustomerError> {
-        unimplemented!("not exercised by team service tests")
-    }
-
-    async fn refund_computer_purchase(
-        &self,
-        _: &stripe::SubscriptionId,
-        _: computer_id::ComputerId,
-        _: &str,
-    ) -> Result<Option<crate::domain::model::ComputerPurchaseCredit>, CustomerError> {
-        unimplemented!("not exercised by team service tests")
-    }
-
-    async fn subscription_items(
-        &self,
-        _: &stripe::SubscriptionId,
-    ) -> Result<Vec<crate::domain::model::SubscriptionItemView>, CustomerError> {
-        unimplemented!("not exercised by team service tests")
-    }
-
-    async fn settle_item_change(
-        &self,
-        _: &str,
-        _: Option<&stripe::SubscriptionId>,
-    ) -> Result<crate::domain::model::ItemChangeSettlement, CustomerError> {
-        unimplemented!("not exercised by team service tests")
-    }
-
-    async fn item_change_status(
-        &self,
-        _: &str,
-    ) -> Result<Option<crate::domain::model::ItemChangeStatus>, CustomerError> {
-        unimplemented!("not exercised by team service tests")
-    }
-
     async fn subscription_terms(
         &self,
         _: &stripe::SubscriptionId,
@@ -1513,28 +1429,6 @@ impl CustomerRepository for MockCustomerRepository {
             currency: "usd".to_string(),
             trialing: false,
         })
-    }
-
-    async fn payment_terms(
-        &self,
-        _: &stripe::SubscriptionId,
-    ) -> Result<crate::domain::model::PaymentTerms, CustomerError> {
-        unimplemented!("not exercised by team service tests")
-    }
-
-    async fn preview_prorations(
-        &self,
-        _: &stripe::SubscriptionId,
-        _: &[stripe::PriceId],
-    ) -> Result<Vec<crate::domain::model::ProratedCharge>, CustomerError> {
-        unimplemented!("not exercised by team service tests")
-    }
-
-    async fn price(
-        &self,
-        _: &stripe::PriceId,
-    ) -> Result<crate::domain::model::PriceInfo, CustomerError> {
-        unimplemented!("not exercised by team service tests")
     }
 
     async fn end_personal_subscriptions(
@@ -9931,51 +9825,33 @@ async fn invite_reminders_promise_what_joining_grants() {
 }
 
 #[tokio::test]
-async fn subscription_item_changes_go_to_the_team_subscription() {
+async fn subscription_terms_are_read_from_the_team_subscription() {
     let mut team_repo = MockTeamRepository::new(vec![], "Team", Arc::new(Mutex::new(Vec::new())));
     team_repo.team_subscription_id = Some("sub_team".parse().unwrap());
-    let customer_repo = MockCustomerRepository::default();
     let service = TeamServiceImpl::new(
         team_repo,
-        customer_repo.clone(),
+        MockCustomerRepository::default(),
         RecordingChannelService::default(),
         MockUserRolesAndPermissionsService::default(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
         NoOpCrmEnqueuer,
         NoOpTeamCrmSettingsRepository,
     );
-    let change = ItemQuantityChange {
-        price_id: stripe::PriceId::from_str("price_computer").unwrap(),
-        delta: 1,
-    };
 
-    service
-        .change_team_subscription_items(
-            &uuid::Uuid::nil(),
-            vec![change.clone()],
-            crate::domain::model::ItemProration::InvoiceNow,
-            "purchase-1",
-        )
+    let terms = service
+        .team_subscription_terms(&uuid::Uuid::nil())
         .await
         .unwrap();
 
-    assert_eq!(
-        *customer_repo.item_change_calls.lock().unwrap(),
-        vec![(
-            "sub_team".to_string(),
-            vec![change],
-            "purchase-1".to_string()
-        )]
-    );
+    assert!(!terms.trialing);
 }
 
 #[tokio::test]
-async fn subscription_item_changes_need_a_team_subscription() {
+async fn subscription_terms_need_a_team_subscription() {
     let team_repo = MockTeamRepository::new(vec![], "Team", Arc::new(Mutex::new(Vec::new())));
-    let customer_repo = MockCustomerRepository::default();
     let service = TeamServiceImpl::new(
         team_repo,
-        customer_repo.clone(),
+        MockCustomerRepository::default(),
         RecordingChannelService::default(),
         MockUserRolesAndPermissionsService::default(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
@@ -9983,21 +9859,7 @@ async fn subscription_item_changes_need_a_team_subscription() {
         NoOpTeamCrmSettingsRepository,
     );
 
-    let result = service
-        .change_team_subscription_items(
-            &uuid::Uuid::nil(),
-            vec![ItemQuantityChange {
-                price_id: stripe::PriceId::from_str("price_computer").unwrap(),
-                delta: 1,
-            }],
-            crate::domain::model::ItemProration::InvoiceNow,
-            "purchase-1",
-        )
-        .await;
+    let result = service.team_subscription_terms(&uuid::Uuid::nil()).await;
 
-    assert!(matches!(
-        result,
-        Err(TeamSubscriptionItemsError::NoSubscription)
-    ));
-    assert!(customer_repo.item_change_calls.lock().unwrap().is_empty());
+    assert!(matches!(result, Err(TeamSubscriptionError::NoSubscription)));
 }

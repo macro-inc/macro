@@ -25,6 +25,12 @@ import type { Sdk as StorageSdk } from '../../generated/storage/sdk.gen';
 import type { Sdk as UnfurlSdk } from '../../generated/unfurl/sdk.gen';
 
 export const agentHarnessExcluded = [
+  // An agent teammate's own connected apps: called by the teammate runtime
+  // (packages/teammate), not by SDK users.
+  'callOwnConnectedAppTool',
+  'listOwnConnectedAppTools',
+  'listOwnConnectedApps',
+  'searchOwnConnectedAppTools',
   'classify', // Command K inference is app-internal.
   'extract', // Command K inference is app-internal.
   'loadAgentModelsHandler',
@@ -157,24 +163,24 @@ export const authExcluded = [
 ];
 
 export const authBacklog = [
-  'createTeamAgent', // Inviting an agent teammate buys a computer; an admin app flow for now.
+  'createTeamAgent', // Inviting an agent teammate gets it a computer; an admin app flow for now.
   'deleteTeamAgent', // Removing an agent teammate releases its computer; an admin app flow for now.
   'listTeamAgents', // Agent teammates fit a team entity; wrap with the team namespace later.
   'getTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
   'setTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
-  'cancelTeamComputer', // Computer billing and lifecycle controls belong to the app.
+  'getTeamAgentMailbox', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'listTeamAgentMail', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'getTeamAgentMailMessage', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
+  'getTeamAgentCosts', // An agent teammate's costs, shown to team admins in the app's teammate sidebar.
   'completeTeamComputerSetup', // The guided computer setup is an app flow.
   'listTeamComputerUsage', // Computer usage graphs belong to the app.
-  'getTeamComputerOffer', // The computer on sale belongs to the app's checkout.
-  'getTeamComputerPurchaseOffer', // The buy dialog's offer belongs to the app.
+  'getTeamComputerOffer', // The buy dialog's offer belongs to the app.
   'getTeamComputerRollout', // Whether the app shows computers is an app gate.
-  'listTeamComputers', // Computer billing and lifecycle controls belong to the app.
-  'restoreTeamComputer', // Computer billing and lifecycle controls belong to the app.
-  'purchaseTeamComputer', // Computer checkout belongs to the app.
-  'releaseTeamComputer', // Computer billing and lifecycle controls belong to the app.
+  'listTeamComputers', // Computer lifecycle controls belong to the app.
+  'purchaseTeamComputer', // Getting a computer belongs to the app.
+  'releaseTeamComputer', // Computer lifecycle controls belong to the app.
   'retryTeamComputer', // Computer provisioning recovery belongs to the app.
   'setTeamComputerPower', // Computer lifecycle controls belong to the app.
-  'undoCancelTeamComputer', // Computer billing and lifecycle controls belong to the app.
 ] as const satisfies readonly (keyof AuthSdk)[];
 
 export const calendarExcluded = [
@@ -199,6 +205,13 @@ export const cognitionExcluded = [
   'removeConnector',
   'startConnectorConnect',
   'updateConnector',
+  // The same, for an agent teammate's connections, by its owner.
+  'addManagedConnectorServer',
+  'completeManagedConnectorConnect',
+  'listManagedConnectors',
+  'removeManagedConnector',
+  'startManagedConnectorConnect',
+  'updateManagedConnector',
   'callTool',
   'getBatchPreview',
   'getChatHistoryBatchMessagesHandler',

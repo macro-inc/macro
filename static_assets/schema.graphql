@@ -386,6 +386,32 @@ input CommitCrmMergeInput {
 	What happens to teammates' email sharing rules on the source records.
 	"""
 	sharingRules: CrmMergeSharing!
+	"""
+	For a company merge whose review listed people merges: one per
+	group, whole, merged in the same commit.
+	"""
+	people: [CommitCrmPeopleMergeInput!]
+}
+
+"""
+One group of the review's people merges, whole, merged with the companies.
+Its people are linked by addresses they share; two of them need not share
+one.
+"""
+input CommitCrmPeopleMergeInput {
+	"""
+	The person kept.
+	"""
+	survivorId: ID!
+	"""
+	Everyone else in the group.
+	"""
+	sourceIds: [ID!]!
+	"""
+	What happens to teammates' email sharing rules on the people merged
+	away.
+	"""
+	sharingRules: CrmMergeSharing!
 }
 
 """
@@ -1100,7 +1126,12 @@ type CrmMergePayload {
 	"""
 	mergedIds: [ID!]!
 	"""
-	Source tombstones and the primary Soup row for the survivor.
+	The people merges a company merge ran in the same commit.
+	"""
+	peopleMerges: [CrmPeopleMergePayload!]!
+	"""
+	Source tombstones and the primary Soup row for the survivor, and for
+	each people merge, the person kept and the people removed.
 	"""
 	result: GraphqlEntityMutationResult
 }
@@ -1131,6 +1162,24 @@ enum CrmMergeSharing {
 	Remove sharing rules attached to source records.
 	"""
 	STOP
+}
+
+"""
+A people merge committed with a company merge.
+"""
+type CrmPeopleMergePayload {
+	"""
+	The people merge's merge log identifier.
+	"""
+	mergeId: ID!
+	"""
+	The person kept.
+	"""
+	survivorId: ID!
+	"""
+	The people removed by the merge.
+	"""
+	mergedIds: [ID!]!
 }
 
 """
@@ -5303,6 +5352,76 @@ input GraphqlCrmScope @oneOf {
 }
 
 """
+The two operands of a recursive `DatabaseFilterExpr` binary expression.
+"""
+input GraphqlDatabaseBinaryExpr {
+	"""
+	Left expression.
+	"""
+	left: GraphqlDatabaseExpr!
+	"""
+	Right expression.
+	"""
+	right: GraphqlDatabaseExpr!
+}
+
+"""
+A recursive `DatabaseFilterExpr` filter expression.
+"""
+input GraphqlDatabaseExpr @oneOf {
+	"""
+	Both expressions must match.
+	"""
+	and: GraphqlDatabaseBinaryExpr
+	"""
+	Either expression may match.
+	"""
+	or: GraphqlDatabaseBinaryExpr
+	"""
+	Negate an expression.
+	"""
+	not: GraphqlDatabaseExpr
+	"""
+	Match a literal.
+	"""
+	literal: GraphqlDatabaseLiteral
+}
+
+"""
+GraphQL input for selecting Macro databases through Soup. Trashed
+databases, and those behind a form kept out of Drive, are left out
+unless the filter names `trashed` or `hiddenInDrive`.
+"""
+input GraphqlDatabaseLiteral @oneOf {
+	"""
+	Opt this query into every database the viewer can open. Must be
+	`true`; omitting the filter excludes databases.
+	"""
+	include: Boolean
+	"""
+	Match one database.
+	"""
+	id: ID
+	"""
+	Match databases owned by this principal.
+	"""
+	owner: String
+	"""
+	Match databases filed in this folder.
+	"""
+	projectId: ID
+	"""
+	Match databases in the trash (`true`) or out of it (`false`).
+	"""
+	trashed: Boolean
+	"""
+	Match databases behind a form kept out of Drive (`true`) or not
+	(`false`).
+	"""
+	hiddenInDrive: Boolean
+}
+
+"""
 The two operands of a recursive `DatabaseRowFilterExpr` binary expression.
 """
 input GraphqlDatabaseRowBinaryExpr {
@@ -6262,6 +6381,16 @@ input GraphqlEntityFilterAst {
 	"""
 	databaseRowFilter: GraphqlDatabaseRowExpr
 	"""
+	The database filter to apply. Databases are opt-in. Grouped requests
+	list them only when this filter names them by id or folder.
+	"""
+	databaseFilter: GraphqlDatabaseExpr
+	"""
+	The form filter to apply. Forms are opt-in. Grouped requests list
+	them only when this filter names them by id or folder.
+	"""
+	formFilter: GraphqlFormExpr
+	"""
 	The properties filter to apply.
 	"""
 	propertiesFilter: GraphqlFilterPropertiesExpr
@@ -6681,6 +6810,103 @@ input GraphqlForeignEntityLiteral @oneOf {
 	Exact notification state for the requester.
 	"""
 	notificationState: NotificationState
+}
+
+"""
+Who may respond to a form.
+"""
+enum GraphqlFormAudience {
+	"""
+	Signed-in Macro users the form is shared with.
+	"""
+	MEMBERS
+	"""
+	Anyone with the link.
+	"""
+	PUBLIC
+}
+
+"""
+The two operands of a recursive `FormFilterExpr` binary expression.
+"""
+input GraphqlFormBinaryExpr {
+	"""
+	Left expression.
+	"""
+	left: GraphqlFormExpr!
+	"""
+	Right expression.
+	"""
+	right: GraphqlFormExpr!
+}
+
+"""
+A recursive `FormFilterExpr` filter expression.
+"""
+input GraphqlFormExpr @oneOf {
+	"""
+	Both expressions must match.
+	"""
+	and: GraphqlFormBinaryExpr
+	"""
+	Either expression may match.
+	"""
+	or: GraphqlFormBinaryExpr
+	"""
+	Negate an expression.
+	"""
+	not: GraphqlFormExpr
+	"""
+	Match a literal.
+	"""
+	literal: GraphqlFormLiteral
+}
+
+"""
+GraphQL input for selecting Macro forms through Soup. Trashed forms, and
+forms kept out of Drive, are left out unless the filter names `trashed`
+or `hiddenInDrive`.
+"""
+input GraphqlFormLiteral @oneOf {
+	"""
+	Opt this query into every form the viewer can open. Must be `true`;
+	omitting the filter excludes forms.
+	"""
+	include: Boolean
+	"""
+	Match one form.
+	"""
+	id: ID
+	"""
+	Match forms owned by this principal.
+	"""
+	owner: String
+	"""
+	Match forms filed in this folder.
+	"""
+	projectId: ID
+	"""
+	Match forms in the trash (`true`) or out of it (`false`).
+	"""
+	trashed: Boolean
+	"""
+	Match forms kept out of Drive (`true`) or not (`false`).
+	"""
+	hiddenInDrive: Boolean
+}
+
+"""
+Whether a form takes responses, as its owner set it.
+"""
+enum GraphqlFormStatus {
+	"""
+	Taking responses.
+	"""
+	OPEN
+	"""
+	Closed by its owner.
+	"""
+	CLOSED
 }
 
 """
@@ -10418,6 +10644,98 @@ type GraphqlSoupCrmContact implements GraphqlSoupEntity {
 }
 
 """
+A Macro database: the tables, columns and rows a user builds. Listed
+for the viewers who hold a grant on it, or reach it through a form over
+it; a poll's backing database is listed only when the filter asks for
+databases kept out of Drive.
+"""
+type GraphqlSoupDatabase implements GraphqlSoupEntity {
+	"""
+	The database identifier.
+	"""
+	id: ID!
+	"""
+	Canonical entity kind.
+	"""
+	entityType: GraphqlSoupEntityType!
+	"""
+	Server-only projection facts are unavailable for databases.
+	"""
+	cacheProjection: SoupCacheProjection
+	"""
+	User-visible display name.
+	"""
+	displayName: String
+	"""
+	Common database metadata.
+	"""
+	metadata: GraphqlEntityMetadata!
+	"""
+	The database's name.
+	"""
+	name: String!
+	"""
+	The icon and color the owner chose, when set.
+	"""
+	appearance: JSON
+	"""
+	The principal identifier of the owner.
+	"""
+	ownerId: String!
+	"""
+	The kind of principal `ownerId` names.
+	"""
+	ownerType: GraphqlOwnerType!
+	"""
+	The folder the database is filed in, when any.
+	"""
+	projectId: ID
+	"""
+	Whether a form kept out of Drive, such as a channel poll, writes to
+	this database.
+	"""
+	isHiddenInDrive: Boolean!
+	"""
+	The created timestamp in RFC 3339 format.
+	"""
+	createdAt: String!
+	"""
+	The updated timestamp in RFC 3339 format.
+	"""
+	updatedAt: String!
+	"""
+	The trashed timestamp in RFC 3339 format, when trashed.
+	"""
+	deletedAt: String
+	"""
+	Properties assigned to this entity that the authenticated user may view.
+	"""
+	properties: [GraphqlProperty!]!
+	"""
+	Notifications associated with this entity for the authenticated user.
+	"""
+	notifications(filter: GraphqlNotificationFilter, limit: Int): [GraphqlNotification!]!
+	"""
+	Whether the authenticated viewer has favorited this entity.
+	"""
+	isFavorited: Boolean!
+	"""
+	The authenticated viewer's effective permission for this entity.
+	"""
+	viewerPermission: GraphqlEntityPermission
+	"""
+	The newest activity on this entity, newest first. Loaded lazily and
+	batched across entities; an activity outage degrades to an empty
+	timeline. Deeper history belongs to the viewer's activity feed.
+	"""
+	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	The viewer's frecency score for this entity, when loaded.
+	"""
+	frecencyScore: Float
+}
+
+"""
 A row of a Macro database table. Its cells are its `properties`, keyed
 by the columns' property definitions.
 """
@@ -11404,6 +11722,14 @@ enum GraphqlSoupEntityType {
 	"""
 	DATABASE_ROW
 	"""
+	Macro database: a collection of user-defined tables.
+	"""
+	DATABASE
+	"""
+	Macro form: a questionnaire answered into a database table.
+	"""
+	FORM
+	"""
 	A paired runtime, listed only by attention feeds.
 	"""
 	HARNESS
@@ -11471,6 +11797,116 @@ type GraphqlSoupForeignEntity implements GraphqlSoupEntity {
 	The updated timestamp in RFC 3339 format.
 	"""
 	updatedAt: String!
+	"""
+	Properties assigned to this entity that the authenticated user may view.
+	"""
+	properties: [GraphqlProperty!]!
+	"""
+	Notifications associated with this entity for the authenticated user.
+	"""
+	notifications(filter: GraphqlNotificationFilter, limit: Int): [GraphqlNotification!]!
+	"""
+	Whether the authenticated viewer has favorited this entity.
+	"""
+	isFavorited: Boolean!
+	"""
+	The authenticated viewer's effective permission for this entity.
+	"""
+	viewerPermission: GraphqlEntityPermission
+	"""
+	The newest activity on this entity, newest first. Loaded lazily and
+	batched across entities; an activity outage degrades to an empty
+	timeline. Deeper history belongs to the viewer's activity feed.
+	"""
+	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	The viewer's frecency score for this entity, when loaded.
+	"""
+	frecencyScore: Float
+}
+
+"""
+A form over a Macro database table: each response becomes a row.
+Listed for the viewers who hold a grant on it; a form kept out of Drive,
+such as a channel poll, is listed only when the filter asks for it.
+"""
+type GraphqlSoupForm implements GraphqlSoupEntity {
+	"""
+	The form identifier.
+	"""
+	id: ID!
+	"""
+	Canonical entity kind.
+	"""
+	entityType: GraphqlSoupEntityType!
+	"""
+	Server-only projection facts are unavailable for forms.
+	"""
+	cacheProjection: SoupCacheProjection
+	"""
+	User-visible display name.
+	"""
+	displayName: String
+	"""
+	Common form metadata.
+	"""
+	metadata: GraphqlEntityMetadata!
+	"""
+	The form's title.
+	"""
+	name: String!
+	"""
+	The text shown under the title; empty when unset.
+	"""
+	description: String!
+	"""
+	The icon and color the owner chose, when set.
+	"""
+	appearance: JSON
+	"""
+	The principal identifier of the owner.
+	"""
+	ownerId: String!
+	"""
+	The kind of principal `ownerId` names.
+	"""
+	ownerType: GraphqlOwnerType!
+	"""
+	The database the form writes responses to.
+	"""
+	databaseId: ID!
+	"""
+	The table the form writes responses to.
+	"""
+	tableId: ID!
+	"""
+	Whether the form takes responses, as its owner set it.
+	"""
+	status: GraphqlFormStatus!
+	"""
+	Who may respond.
+	"""
+	audience: GraphqlFormAudience!
+	"""
+	The folder the form is filed in, when any.
+	"""
+	projectId: ID
+	"""
+	Whether the form is kept out of Drive, as a channel poll is.
+	"""
+	isHiddenInDrive: Boolean!
+	"""
+	The created timestamp in RFC 3339 format.
+	"""
+	createdAt: String!
+	"""
+	The updated timestamp in RFC 3339 format.
+	"""
+	updatedAt: String!
+	"""
+	The trashed timestamp in RFC 3339 format, when trashed.
+	"""
+	deletedAt: String
 	"""
 	Properties assigned to this entity that the authenticated user may view.
 	"""

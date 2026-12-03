@@ -46,9 +46,10 @@ how it learns its purpose and how to talk. It writes what you tell it to
 | `vaultCredentials` | Use a vault item as an API token in its own code: https calls, sockets, listeners that wake it per message; the value stays in its running process and goes only to the item's pinned hosts | `enable-agent-teammates` and `enable-passwords-v1` on the agent's creator (enforced by the vault) |
 | `calls`     | Join, place and leave Macro calls with a voice; post in a call's chat   | nothing (speech is Macro's gateway) |
 | `browser`   | Its own browser on its screen: open, read, click, type, paste a vault secret into a login form, save a token a page shows to the vault (`saveToVault`), screenshot | `chromium` on the computer, `DISPLAY` |
-| `mailbox`   | Its own email address: read its mailbox, send and reply from it | nothing (Macro makes the mailbox on first use) |
+| `mailbox`   | Its own email address: read its mailbox, send and reply from it; new mail wakes it | nothing (Macro makes the mailbox on first use) |
 | `migrations` | Answer the brain migrations its runtime suggests for its repository (`MIGRATIONS.md`): apply, adapt or decline, asking its owner first | nothing |
 | `telemetry` | Its own recent spans: what ran, how long it took, what failed | nothing |
+| `mcp`       | The tools of the apps and MCP servers its owner connected for it, through the harness | its owner connects them in its Connections settings |
 
 An area whose credentials are missing stays quiet: nothing fails, and the
 agent says which credential to add when asked to use it. "Credentials" below
@@ -107,7 +108,9 @@ itself (jobs, digests, its areas' records).
 What a run may spend is capped, per run and per day of its owner, by
 `budgetUsdPerRun` and `budgetUsdPerDay` in `agent.json` (5 and 50 USD unless
 set). Once a day's runs reach the daily cap no new job starts and nothing
-wakes until the next day, and the owner is told once.
+wakes until the next day, and the owner is told once. Calls to the apps and
+MCP servers the owner connected (the `mcp` capability) are capped the same
+way, by `mcpCallsPerWake` and `mcpCallsPerDay` (200 and 2000 unless set).
 
 Each call the agent is on is a process of its own (`bin/agent joinCall`), so
 a call outlives a restart of the agent.
