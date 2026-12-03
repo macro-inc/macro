@@ -219,7 +219,6 @@ function setUpCallState(
     isScreenSharing: screenSharing,
     toggleScreenShare: vi.fn(),
     isSharedWithTeam: () => false,
-    isRecorded: () => true,
     recording: {
       status: () => 'recording' as const,
       canStop: () => false,

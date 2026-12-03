@@ -224,7 +224,9 @@ if (!recordingConsent.hasConsent(callId))
 // `recording=owner` joins as the call's owner, who may stop the recording;
 // `recordingStop=fail` refuses the stop, and the `fixture-recording-stopped`
 // event is the owner stopping it from elsewhere. `stopped=true` joins after
-// the owner stopped it; `recordingResume=fail` refuses a resume, and the
+// the owner stopped it; `recordingResume=fail` refuses a resume,
+// `recordingResume=rollback` announces it and then the stop that undoes it
+// before refusing it, and the
 // `fixture-recording-resumed` event (its detail: whether the owner asks
 // consent) is the owner resuming it from elsewhere. As CallContext does, a
 // resume takes down what someone who never agreed publishes and asks again.
@@ -248,9 +250,21 @@ const recording = createRoot(() =>
     },
     resumeCallRecording: async (id) => {
       await new Promise((resolve) => setTimeout(resolve, 300));
-      return params.get('recordingResume') === 'fail'
-        ? err([{ code: 'INTERNAL_SERVER_ERROR', message: 'resume failed' }])
-        : ok({ callId: id, resumedAt: new Date().toISOString() });
+      const outcome = params.get('recordingResume');
+      if (outcome === 'rollback') {
+        // As the server does when the recorder won't start: everyone hears
+        // of the resume, then of the stop that undoes it, then it fails.
+        window.dispatchEvent(
+          new CustomEvent('fixture-recording-resumed', { detail: false })
+        );
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        window.dispatchEvent(new Event('fixture-recording-stopped'));
+      }
+      if (outcome === 'fail' || outcome === 'rollback')
+        return err([
+          { code: 'INTERNAL_SERVER_ERROR', message: 'resume failed' },
+        ]);
+      return ok({ callId: id, resumedAt: new Date().toISOString() });
     },
     onStopped: recordingConsent.stopped,
     onResumed: askConsentAgainOnResume,
@@ -310,7 +324,6 @@ async function toggleVideo(enabled?: boolean) {
 const call = {
   activeCallId: () => callId,
   hasRecordingConsent: () => recordingConsent.hasConsent(callId),
-  isRecorded: () => recordingConsent.recorded(callId),
   recordingNoticeOpen: () => recordingConsent.noticeOpen(callId),
   consentToRecording: async () => {
     const media = recordingConsent.consent(callId);

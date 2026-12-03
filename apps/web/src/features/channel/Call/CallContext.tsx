@@ -443,8 +443,6 @@ export type CallState = {
    * ask for recording consent, or they agreed.
    */
   hasRecordingConsent: () => boolean;
-  /** Whether the current call is recorded and transcribed */
-  isRecorded: () => boolean;
   /** Whether the recording notice is asking this participant for consent */
   recordingNoticeOpen: () => boolean;
   /** Agree to be recorded in this call and publish the chosen media */
@@ -2111,7 +2109,6 @@ function createCallState() {
     cancelMediaPermissionRecovery: mediaPermissions.cancelRecovery,
     isScreenSharing: () => store.isScreenSharing,
     hasRecordingConsent,
-    isRecorded: () => recordingConsent.recorded(store.activeCallId),
     recordingNoticeOpen: () =>
       room() !== null && recordingConsent.noticeOpen(store.activeCallId),
     consentToRecording,
