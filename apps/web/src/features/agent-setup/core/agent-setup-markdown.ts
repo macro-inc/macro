@@ -52,7 +52,12 @@ export function agentSetupMarkdown(input: {
   const notice = teamJoinFailed ? [`> ${copy.teamJoinFailed}`] : [];
   const token =
     apiKey === undefined
-      ? [`# ${copy.title}`, ...notice, `## ${copy.tokenLabel}`, copy.tokenIssued]
+      ? [
+          `# ${copy.title}`,
+          ...notice,
+          `## ${copy.tokenLabel}`,
+          copy.tokenIssued,
+        ]
       : [
           `# ${copy.title}`,
           copy.intro,

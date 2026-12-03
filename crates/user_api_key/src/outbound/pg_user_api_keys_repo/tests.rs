@@ -275,21 +275,35 @@ async fn repeating_a_one_time_key_keeps_the_first_live_until_replaced(pool: PgPo
         .await
         .unwrap()
         .expect("the first call mints a key");
-    let repeat = service.create_key_once(&user, "Agent signup").await.unwrap();
+    let repeat = service
+        .create_key_once(&user, "Agent signup")
+        .await
+        .unwrap();
 
     assert!(repeat.is_none());
     let first_key = UserApiKey::from_raw(first.key.clone());
     let first_owner = repo.find_user_id_by_key(&first_key).await.unwrap();
-    assert_eq!(first_owner.as_ref().map(|owner| owner.as_ref()), Some(USER_A));
+    assert_eq!(
+        first_owner.as_ref().map(|owner| owner.as_ref()),
+        Some(USER_A)
+    );
 
     let replaced = service.replace_key(&user, "Agent signup").await.unwrap();
 
-    assert!(repo.find_user_id_by_key(&first_key).await.unwrap().is_none());
+    assert!(
+        repo.find_user_id_by_key(&first_key)
+            .await
+            .unwrap()
+            .is_none()
+    );
     let replaced_owner = repo
         .find_user_id_by_key(&UserApiKey::from_raw(replaced.key))
         .await
         .unwrap();
-    assert_eq!(replaced_owner.as_ref().map(|owner| owner.as_ref()), Some(USER_A));
+    assert_eq!(
+        replaced_owner.as_ref().map(|owner| owner.as_ref()),
+        Some(USER_A)
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -301,7 +315,12 @@ async fn racing_one_time_keys_mint_exactly_one(pool: PgPool) {
 
     let (first, second) = tokio::join!(
         repo.insert_key_unless_named(&user, UserApiKeyId::generate(), "Agent signup", &first_hash),
-        repo.insert_key_unless_named(&user, UserApiKeyId::generate(), "Agent signup", &second_hash),
+        repo.insert_key_unless_named(
+            &user,
+            UserApiKeyId::generate(),
+            "Agent signup",
+            &second_hash
+        ),
     );
 
     let minted = [first.unwrap(), second.unwrap()];
