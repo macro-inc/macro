@@ -402,12 +402,23 @@ async function contended(
  * and the worker's `slow_request` for each slow one, which says where a write
  * run in slices spent its time.
  */
-async function burst(threads: string[], base: string, indices: number[]) {
+async function burst(
+  threads: string[],
+  base: string,
+  candidates: number[],
+  count: number
+) {
   const target = requireHost();
   const authority = target.authority;
   if (!authority) throw new Error('cache host has no authority');
+  // Contact pages need the fenced scope only a hydrate carries; a boot's
+  // refetches are query pages.
   const ops: BenchOp[] = [];
-  for (const index of indices) ops.push(await fetchOp(`${base}/${index}`));
+  for (const index of candidates) {
+    if (ops.length === count) break;
+    const op = await fetchOp(`${base}/${index}`);
+    if (op.operationName !== 'ContactDirectoryBackfill') ops.push(op);
+  }
   const { generation } = await authority.current();
   const sent = observations.length;
   const writesStarted = performance.now();

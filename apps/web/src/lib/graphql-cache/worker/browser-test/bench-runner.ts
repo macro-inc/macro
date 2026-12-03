@@ -410,16 +410,19 @@ async function runBench(
     }
     if (burstCount > 0) {
       // Seed pages from the end, so each run writes pages the cache holds.
-      const indices = Array.from(
-        { length: Math.min(burstCount, seedOps.length) },
-        (_, index) => (seedOps.length - 1 - index - run) % seedOps.length
-      ).map((index) => (index + seedOps.length) % seedOps.length);
+      const candidates = Array.from(
+        { length: seedOps.length },
+        (_, index) =>
+          (((seedOps.length - 1 - index - run) % seedOps.length) +
+            seedOps.length) %
+          seedOps.length
+      );
       const burstResult = await call<{
         steps: Step[];
         readsDoneMs: number;
         writesMs: number;
         slowWrites: unknown[];
-      }>(page, 'burst', threads, '/bench-data/seed', indices);
+      }>(page, 'burst', threads, '/bench-data/seed', candidates, burstCount);
       collect(burstReads, burstResult.steps);
       append(burstReads, 'burst.reads.done', burstResult.readsDoneMs);
       append(burstReads, 'burst.writes.done', burstResult.writesMs);
