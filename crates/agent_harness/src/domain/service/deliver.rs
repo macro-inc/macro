@@ -455,10 +455,15 @@ where
     /// for the owner, and every connected app's button was offered by it or
     /// by an earlier turn with only prompts for the owner since, so the
     /// owner may have asked something else before connecting.
+    /// System turns made only of the owner's own review decisions
+    /// ([`owners_own_review_events`](crate::domain::app_connections::owners_own_review_events))
+    /// are passed over: approving a draft card is the owner's own action, so
+    /// it neither offers a button nor breaks the chain, and the turns before
+    /// it are judged by the same rules.
     /// The owner connecting an app is not their word on what a bot or
     /// someone else asked for, so continuing anyone else's turn, or a button
-    /// with anyone else's turn or a system turn after it, acts for nobody
-    /// and its calls wait for the owner.
+    /// with anyone else's turn or any other system turn after it, acts for
+    /// nobody and its calls wait for the owner.
     /// A batch sent again after an interruption already opened its turn, so
     /// it keeps the authority that turn was given at dispatch.
     async fn continuing_owner(
@@ -467,23 +472,32 @@ where
         action_id: AgentActionId,
         notifications: &[agent_runtime_protocol::domain::notification::Notification],
     ) -> Result<Option<MacroUserIdStr<'static>>> {
+        use agent_session::domain::model::PrompterKind;
+        let nobody = |reason: &'static str| -> Result<Option<MacroUserIdStr<'static>>> {
+            tracing::info!(%session_id, reason, "waking batch acts for nobody");
+            Ok(None)
+        };
         if !crate::domain::app_connections::continues_for_owner(notifications) {
-            return Ok(None);
+            return nobody("not_only_app_connected");
         }
         let session = self.sessions.get_session(session_id).await?;
         let Some(owner) = session.owner_id.as_user() else {
-            return Ok(None);
+            return nobody("no_owner");
         };
         let Some(previous) = self.sessions.turn_prompter(session_id).await? else {
-            return Ok(None);
+            return nobody("no_previous_turn");
         };
         if previous.action_id == action_id {
-            let resumed = previous.kind == agent_session::domain::model::PrompterKind::Program
-                && previous.acting_user() == Some(owner);
-            return Ok(resumed.then(|| owner.clone()));
+            if previous.kind == PrompterKind::Program && previous.acting_user() == Some(owner) {
+                tracing::info!(%session_id, "resent app.connected keeps the owner's turn");
+                return Ok(Some(owner.clone()));
+            }
+            return nobody("resent_without_owner");
         }
-        if previous.acting_user() != Some(owner) {
-            return Ok(None);
+        // A system turn may be only the owner's review decisions, which the
+        // walk below passes over; anyone else's turn ends it here.
+        if previous.kind != PrompterKind::System && previous.acting_user() != Some(owner) {
+            return nobody("latest_turn_not_owner");
         }
         let mut unoffered: Vec<&str> = notifications
             .iter()
@@ -496,19 +510,37 @@ where
         // Walks the whole log on purpose: a card offered any number of the
         // owner's turns ago still continues their own work.
         let mut decided = "not_offered";
+        let mut passed_over = 0;
+        let mut latest = true;
         for (walked, turn) in turns.iter().rev().enumerate() {
-            // The latest turn's authority is its recorded prompter, checked
-            // above; an older one counts only when it was prompted for the
-            // owner, never a system turn.
-            let latest = turn.action == previous.action_id;
-            if !latest && turn.system {
-                decided = "system_turn";
+            if turn.system
+                && crate::domain::app_connections::owners_own_review_events(
+                    &turn.notifications,
+                    owner,
+                )
+            {
+                passed_over += 1;
+                continue;
+            }
+            // The session's last turn's authority is its recorded prompter;
+            // an older one counts only when it was prompted for the owner,
+            // never a system turn.
+            let for_owner = if turn.action == previous.action_id {
+                previous.acting_user() == Some(owner)
+            } else {
+                !turn.system && turn.actor.as_ref() == Some(owner)
+            };
+            if !for_owner {
+                decided = if turn.system {
+                    "system_turn"
+                } else if latest {
+                    "latest_turn_not_owner"
+                } else {
+                    "other_prompter"
+                };
                 break;
             }
-            if !latest && turn.actor.as_ref() != Some(owner) {
-                decided = "other_prompter";
-                break;
-            }
+            latest = false;
             let offered = turn
                 .last_text
                 .as_deref()
@@ -516,11 +548,16 @@ where
                 .unwrap_or_default();
             unoffered.retain(|app| !offered.iter().any(|button| button == app));
             if unoffered.is_empty() {
-                tracing::info!(%session_id, turns_walked = walked + 1, "app.connected continues the owner's turn");
+                tracing::info!(
+                    %session_id,
+                    turns_walked = walked + 1,
+                    passed_over,
+                    "app.connected continues the owner's turn"
+                );
                 return Ok(Some(owner.clone()));
             }
         }
-        tracing::info!(%session_id, reason = decided, "app.connected continuation acts for nobody");
+        tracing::info!(%session_id, reason = decided, passed_over, "waking batch acts for nobody");
         Ok(None)
     }
 

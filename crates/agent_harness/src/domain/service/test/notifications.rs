@@ -1214,6 +1214,165 @@ async fn an_app_connected_the_owners_latest_turn_did_not_ask_for_acts_for_nobody
     assert!(prompter.acting_user().is_none());
 }
 
+/// `by` decided a draft review from its card: the review is decided, and its
+/// approved action is done, both waking the session in one system turn.
+async fn review_decided(outbox: &Outbox, session: AgentSessionId, by: &MacroUserIdStr<'static>) {
+    use agent_runtime_protocol::domain::notification::{
+        DecisionOutcome, DecisionVia, ReviewOutcome, ReviewSettlement,
+    };
+    let outcome = ReviewOutcome {
+        outcome: DecisionOutcome::Approved,
+        by: by.to_string(),
+        via: DecisionVia::Card,
+        items: Vec::new(),
+    };
+    for event in [
+        NotificationEvent::ReviewDecided(outcome.clone()),
+        NotificationEvent::ReviewSettled(ReviewSettlement::Actions(outcome)),
+    ] {
+        outbox
+            .enqueue(
+                PendingNotification::new(ProduceNotification {
+                    session_id: session,
+                    subject_id: "draft-review".into(),
+                    event,
+                    dedupe_key: None,
+                    wake: true,
+                })
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+    }
+}
+
+/// The session wakes for the events waiting in the outbox, as the
+/// `requests`th prompt, and the agent answers it.
+async fn woken_and_answered(
+    service: &TestHarness,
+    repo: &InMemoryAgentSessionRepo,
+    container: &ContainerMock,
+    turns: &mut TurnSignals,
+    id: AgentSessionId,
+    requests: usize,
+) {
+    let woken = woken_prompter(service, repo, container, id, requests).await;
+    assert_eq!(
+        woken.kind,
+        agent_session::domain::model::PrompterKind::System
+    );
+    answers(container, "Sent.").await;
+    turns.settled(id).await;
+}
+
+/// The owner asked twice more after the card, then approved a draft from its
+/// card, and only then connected the app: the review's system turn is the
+/// owner's own action, so it neither breaks the chain nor offers anything,
+/// and the continuation still acts for the owner.
+#[tokio::test]
+async fn an_app_connected_after_the_owner_decided_a_review_acts_for_the_owner() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    for (requests, prompt) in [(4, "and the other page?"), (5, "draft an email about it")] {
+        prompted_and_answered(
+            &service,
+            &container,
+            &mut turns,
+            id,
+            owners_prompt(prompt),
+            requests,
+            "Done.",
+        )
+        .await;
+    }
+    review_decided(&outbox, id, &sender()).await;
+    woken_and_answered(&service, &repo, &container, &mut turns, id, 6).await;
+    app_connected(&outbox, id).await;
+    let prompter = woken_prompter(&service, &repo, &container, id, 7).await;
+    assert_eq!(
+        prompter.kind,
+        agent_session::domain::model::PrompterKind::Program,
+        "the owner's access, never the owner's word"
+    );
+    assert_eq!(prompter.acting_user(), Some(&sender()));
+    assert_eq!(service.inner.busy.turn(id).unwrap().actor, Some(sender()));
+}
+
+/// A review somebody else decided is not the owner's action: its system turn
+/// between the card and the connection acts for nobody.
+#[tokio::test]
+async fn an_app_connected_after_someone_else_decided_a_review_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    review_decided(&outbox, id, &staff_sender()).await;
+    woken_and_answered(&service, &repo, &container, &mut turns, id, 4).await;
+    app_connected(&outbox, id).await;
+    let prompter = woken_prompter(&service, &repo, &container, id, 5).await;
+    assert_eq!(
+        prompter.kind,
+        agent_session::domain::model::PrompterKind::System
+    );
+    assert!(prompter.acting_user().is_none());
+}
+
+/// The owner's review decision woke the session together with another event:
+/// that system turn is not only the owner's action, so it acts for nobody.
+#[tokio::test]
+async fn an_app_connected_after_an_owners_review_batched_with_another_event_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    review_decided(&outbox, id, &sender()).await;
+    event(&outbox, id, "import", true).await;
+    woken_and_answered(&service, &repo, &container, &mut turns, id, 4).await;
+    app_connected(&outbox, id).await;
+    let prompter = woken_prompter(&service, &repo, &container, id, 5).await;
+    assert_eq!(
+        prompter.kind,
+        agent_session::domain::model::PrompterKind::System
+    );
+    assert!(prompter.acting_user().is_none());
+}
+
+/// Passing over the owner's review turn does not pass over somebody else's
+/// turn before it: the card the owner's turn offered was followed by another
+/// person's prompt, so the continuation acts for nobody.
+#[tokio::test]
+async fn an_owners_review_after_someone_elses_turn_still_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        forward_message("list my spaces"),
+        4,
+        "Here are the spaces.",
+    )
+    .await;
+    review_decided(&outbox, id, &sender()).await;
+    woken_and_answered(&service, &repo, &container, &mut turns, id, 5).await;
+    app_connected(&outbox, id).await;
+    let prompter = woken_prompter(&service, &repo, &container, id, 6).await;
+    assert_eq!(
+        prompter.kind,
+        agent_session::domain::model::PrompterKind::System
+    );
+    assert!(prompter.acting_user().is_none());
+}
+
 #[test]
 fn connect_buttons_reads_each_buttons_app() {
     assert_eq!(

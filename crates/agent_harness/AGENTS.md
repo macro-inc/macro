@@ -67,8 +67,12 @@ or by an earlier turn with only turns prompted for the owner since (the owner
 may ask something else before clicking the card; `recorded_turns` reads them):
 `stage_notifications` opens it as a `Program` turn for
 them (`domain/app_connections.rs` `continues_for_owner`), so their own calls
-are not held as a bot's. Any other wake, one after someone else's turn, or one
-whose button came before someone else's or a system turn, acts for nobody.
+are not held as a bot's. A system turn made only of `review.decided` and
+`review.settled` events the owner decided (`owners_own_review_events`, read
+from `recorded_turns`' `notifications`) is passed over: it neither offers a
+button nor breaks the chain. Any other wake, one after someone else's turn, or
+one whose button came before someone else's or any other system turn, acts for
+nobody; each refusal logs its `reason`.
 Use `external_mcp_servers` to preserve the host-reachable egress URL override.
 
 A bind of an external session first asks the runtime for the token its

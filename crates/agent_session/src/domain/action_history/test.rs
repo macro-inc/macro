@@ -147,12 +147,14 @@ fn recorded_turns_reads_each_turn_through_the_action() {
                 action: first,
                 actor: Some(owner),
                 system: false,
+                notifications: Vec::new(),
                 last_text: Some("Connect it below.".into()),
             },
             RecordedTurn {
                 action: second,
                 actor: Some(other),
                 system: false,
+                notifications: Vec::new(),
                 last_text: Some("Done.".into()),
             },
         ]
@@ -203,6 +205,73 @@ fn recorded_turns_marks_a_notification_prompt_as_a_system_turn() {
             action,
             actor: Some(owner),
             system: true,
+            notifications: Vec::new(),
+            last_text: None,
+        }]
+    );
+}
+
+/// A system turn's prompt keeps the events the harness attached to it, so a
+/// reader can tell which events woke it and who decided them.
+#[test]
+fn recorded_turns_reads_the_events_a_system_turn_carried() {
+    use agent_runtime_protocol::domain::notification::{
+        DecisionOutcome, DecisionVia, NotificationEvent, NotificationInput, ReviewOutcome,
+    };
+    let session = AgentSessionId::new();
+    let action = AgentActionId::mint();
+    let decided = Notification {
+        id: macro_uuid::generate_uuid_v7(),
+        subject_id: "review".into(),
+        created_at: "2026-12-03T00:00:00Z".into(),
+        event: NotificationEvent::ReviewDecided(ReviewOutcome {
+            outcome: DecisionOutcome::Approved,
+            by: "macro|eric@example.com".into(),
+            via: DecisionVia::Card,
+            items: Vec::new(),
+        }),
+    };
+    let input = NotificationInput {
+        notifications: vec![decided.clone()],
+        system_turn: true,
+    };
+    let prompt = serde_json::json!({
+        "direction": "to_runtime",
+        "content": {
+            "type": "acp",
+            "jsonrpc": "2.0",
+            "id": action.to_string(),
+            "method": "session/prompt",
+            "params": {
+                "sessionId": "s1",
+                "prompt": [{"type": "text", "text": "<m-notification/>"}],
+                "_meta": {
+                    agent_runtime_protocol::domain::notification::NOTIFICATIONS_META: input
+                }
+            }
+        }
+    });
+    let entries = agent_fold::testing::parse_log_as(session, &prompt.to_string())
+        .into_iter()
+        .map(|mut entry| {
+            entry.user_id = None;
+            if let Message::ToRuntime(prompt) = entry.content {
+                entry.content = Message::Notification(prompt);
+            }
+            StoredAgentSessionLog {
+                id: macro_uuid::generate_uuid_v7(),
+                created_at: chrono::Utc::now(),
+                entry,
+            }
+        })
+        .collect();
+    assert_eq!(
+        recorded_turns(entries, action),
+        vec![RecordedTurn {
+            action,
+            actor: None,
+            system: true,
+            notifications: vec![decided],
             last_text: None,
         }]
     );
