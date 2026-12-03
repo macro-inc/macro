@@ -46,8 +46,8 @@ function threadRootId(
  * enrich endpoint returns them) with Macro discussion threads into a single
  * timestamp-ordered timeline. Review comments that reply to another comment
  * are grouped under their thread root, which carries the group's timestamp.
- * Submitted reviews retain their state even without a body. Empty commented
- * reviews only anchor visible review threads; empty ordinary roots give way to replies.
+ * Submitted decisions retain their state without a body. Empty commented
+ * reviews keep their thread ordering but never create a visible wrapper.
  */
 export function buildTimeline(
   githubItems: GithubPullRequestComment[],
@@ -134,27 +134,13 @@ export function buildTimeline(
     });
   }
 
-  const threadedReviewIds = new Set(
-    entries.flatMap((entry) => {
-      if (
-        entry.kind !== 'github-comment' ||
-        entry.item.pullRequestReviewId == null
-      )
-        return [];
-      return [entry.item.pullRequestReviewId];
-    })
-  );
   return entries
-    .filter((entry) => {
-      if (entry.kind !== 'github-comment') return true;
-      const review = entry.item;
-      if (
-        review.source !== 'review' ||
-        review.body ||
-        review.reviewState !== 'commented'
-      )
-        return true;
-      return threadedReviewIds.has(review.id);
-    })
+    .filter(
+      (entry) =>
+        entry.kind !== 'github-comment' ||
+        entry.item.source !== 'review' ||
+        !!entry.item.body ||
+        entry.item.reviewState !== 'commented'
+    )
     .sort((a, b) => a.ts - b.ts);
 }

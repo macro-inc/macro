@@ -1,4 +1,3 @@
-import { normalizeGithubMarkdown } from '@macro-inc/lexical-core';
 import type { FileDiffMetadata } from '@pierre/diffs';
 import type {
   PrPageComment,
@@ -9,15 +8,26 @@ import { buildTimeline, type TimelineEntry } from '../data/timeline';
 import { isGithubBotLogin } from '../util/githubMarkdown';
 import { prCommentHasInlineAnchor } from './pr-page-state';
 
+export type PrPageTimelineComment = {
+  kind: 'comment';
+  key: string;
+  ts: number;
+  comment: PrPageComment;
+  replies: PrPageComment[];
+  replyTo?: PrPageComment;
+};
+
+type PrPageTimelineReview = {
+  kind: 'review';
+  key: string;
+  ts: number;
+  review: PrPageComment;
+  threads: PrPageTimelineComment[];
+};
+
 export type PrPageTimelineItem =
-  | {
-      kind: 'comment';
-      key: string;
-      ts: number;
-      comment: PrPageComment;
-      replies: PrPageComment[];
-      replyTo?: PrPageComment;
-    }
+  | PrPageTimelineComment
+  | PrPageTimelineReview
   | { kind: 'push'; key: string; ts: number; label: string; createdAt: string };
 
 /** Keep independent GitHub id namespaces and optional bodyless review events intact. */
@@ -28,65 +38,7 @@ export function prPageTimeline(
   const visible = comments.filter(
     (comment) => !hideBots || !isGithubBotLogin(comment.authorLogin)
   );
-  const sources = new Map<string, PrPageComment[]>();
-  for (const comment of visible) {
-    const group = sources.get(comment.source);
-    if (group) group.push(comment);
-    else sources.set(comment.source, [comment]);
-  }
-  const entries = [...sources.values()].flatMap((items) =>
-    buildTimeline(items, [])
-  );
-  const reviews = new Set(
-    entries.flatMap((entry) =>
-      entry.kind === 'github-comment' && entry.item.source === 'review'
-        ? [entry.item.id]
-        : []
-    )
-  );
-  for (const comment of visible) {
-    if (
-      comment.source !== 'review' ||
-      !comment.reviewState ||
-      reviews.has(comment.id)
-    )
-      continue;
-    if (normalizeGithubMarkdown(comment.body)) continue;
-    if (
-      comment.reviewState === 'commented' &&
-      !visible.some((item) => item.pullRequestReviewId === comment.id)
-    )
-      continue;
-    const timestamp = Date.parse(comment.createdAt ?? '');
-    entries.push({
-      kind: 'github-comment',
-      ts: Number.isFinite(timestamp) ? timestamp : 0,
-      item: comment,
-      replies: [],
-    });
-  }
-  // Review drafts predate submission; keep their file threads directly under the submitted review.
-  const reviewTimes = new Map<number, number>();
-  for (const entry of entries) {
-    if (entry.kind === 'github-comment' && entry.item.source === 'review')
-      reviewTimes.set(entry.item.id, entry.ts);
-  }
-  const offsets = new Map<number, number>();
-  for (const entry of entries) {
-    if (
-      entry.kind !== 'github-comment' ||
-      entry.item.source !== 'review_comment'
-    )
-      continue;
-    const reviewId = entry.item.pullRequestReviewId;
-    if (reviewId == null) continue;
-    const timestamp = reviewTimes.get(reviewId);
-    if (timestamp === undefined) continue;
-    const offset = (offsets.get(reviewId) ?? 0) + 1;
-    offsets.set(reviewId, offset);
-    entry.ts = timestamp + offset;
-  }
-  return entries.sort((a, b) => a.ts - b.ts);
+  return buildTimeline(visible, []);
 }
 
 export function prPageTimelineFeed(
@@ -94,7 +46,7 @@ export function prPageTimelineFeed(
   pushes: PrPageReadModel['pushes'],
   hideBots = false
 ): PrPageTimelineItem[] {
-  const entries = prPageTimeline(comments).flatMap<PrPageTimelineItem>(
+  const commentsFeed = prPageTimeline(comments).flatMap<PrPageTimelineComment>(
     (entry) => {
       if (entry.kind !== 'github-comment') return [];
       if (hideBots && isGithubBotLogin(entry.item.authorLogin)) {
@@ -125,6 +77,35 @@ export function prPageTimelineFeed(
       ];
     }
   );
+  // A review owns whole inline threads, never individual replies. Hidden or
+  // empty-commented reviews leave those same threads at timeline level.
+  const reviews = new Map<number, PrPageTimelineReview>();
+  for (const entry of commentsFeed) {
+    if (entry.comment.source !== 'review') continue;
+    reviews.set(entry.comment.id, {
+      kind: 'review',
+      key: entry.key,
+      ts: entry.ts,
+      review: entry.comment,
+      threads: [],
+    });
+  }
+  const entries: PrPageTimelineItem[] = [];
+  commentsFeed.sort((a, b) => a.ts - b.ts);
+  for (const entry of commentsFeed) {
+    if (entry.comment.source === 'review') {
+      const review = reviews.get(entry.comment.id);
+      if (review) entries.push(review);
+      continue;
+    }
+    const comment = entry.replyTo ?? entry.comment;
+    const review =
+      comment.source === 'review_comment' && comment.pullRequestReviewId != null
+        ? reviews.get(comment.pullRequestReviewId)
+        : undefined;
+    if (review) review.threads.push(entry);
+    else entries.push(entry);
+  }
   for (const push of pushes) {
     const timestamp = Date.parse(push.createdAt);
     entries.push({

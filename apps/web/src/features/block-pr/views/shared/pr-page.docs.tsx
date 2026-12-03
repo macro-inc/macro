@@ -5,14 +5,12 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, Tabs } from '@ui';
 import { createSignal, For } from 'solid-js';
 import { usePrPage } from '../../context/pr-page-context';
-import type { PrPageReadModel } from '../../context/pr-page-read-model';
 import { summarizeChecks } from '../../data/checks';
 import {
   type PrSampleScenario,
   samplePrPage,
 } from '../../data/pr-page-samples';
 import { PrChecksDialog } from '../../pr-checks-dialog';
-import { prPageTimeline } from '../../primitives/pr-page-timeline';
 import { PrReviewIsland } from '../pr-review-island';
 import { PrSlimBar } from '../pr-slim-bar';
 import { PrBranchPopover } from './pr-branch';
@@ -40,6 +38,7 @@ import { PrPhoneOverviewPreview } from './pr-phone-overview-preview';
 import { PrReviewerSection } from './pr-reviewers';
 import { PrTabs, usePrTabSelection } from './pr-tabs';
 import { PrDescription, PrTimeline } from './pr-timeline';
+import { PrTimelinePreview } from './pr-timeline-preview';
 
 const SAMPLE_CHECKS = samplePrPage().pullRequest.checks ?? [];
 const CHECKS_CASES = [
@@ -485,55 +484,6 @@ function ReviewersDemo() {
 }
 // #endregion
 
-// #region demo:timeline
-function TimelineDemo() {
-  return (
-    <SamplePreview
-      change={(page) => {
-        const comments: PrPageReadModel['comments'] = [
-          ...page.comments,
-          ...(
-            ['approved', 'changes_requested', 'commented', 'dismissed'] as const
-          ).map((reviewState, index) => ({
-            id: 40 + index,
-            source: 'review' as const,
-            authorLogin: `reviewer-${index}`,
-            authorId: 140 + index,
-            body: `${reviewState} review event`,
-            reviewState,
-            createdAt: `2026-01-03T0${index}:00:00Z`,
-          })),
-          {
-            id: 50,
-            source: 'issue_comment',
-            authorLogin: 'build-bot[bot]',
-            authorId: 150,
-            body: 'Automated review context for the follow-up.',
-            createdAt: '2026-01-04T00:00:00Z',
-          },
-          {
-            id: 51,
-            source: 'issue_comment',
-            authorLogin: 'example-user',
-            authorId: 101,
-            body: 'Reply to the automated review context.',
-            inReplyToId: 50,
-            createdAt: '2026-01-04T01:00:00Z',
-          },
-        ];
-        return { ...page, comments, timeline: prPageTimeline(comments) };
-      }}
-    >
-      {(page) => (
-        <div class="w-full max-w-2xl">
-          <PrTimeline page={page()} onFile={() => undefined} />
-        </div>
-      )}
-    </SamplePreview>
-  );
-}
-// #endregion
-
 // #region demo:details
 function DetailsDemo() {
   return (
@@ -962,7 +912,7 @@ export default defineDoc({
     {
       id: 'timeline',
       title: 'Review events and hidden-bot reply context',
-      render: TimelineDemo,
+      render: PrTimelinePreview,
       fill: true,
     },
     // #region demo:comment-code-context

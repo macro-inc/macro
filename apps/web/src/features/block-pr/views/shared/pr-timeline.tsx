@@ -110,6 +110,38 @@ export function PrCommentBody(props: {
   );
 }
 
+function PrReviewStatus(props: { review: PrPageComment }) {
+  return (
+    <Switch fallback={<span>{t('prPage.reviewed')}</span>}>
+      <Match when={props.review.reviewState === 'approved'}>
+        <CheckCircle class="size-3.5 text-success" />
+        <span>{t('prPage.approved')}</span>
+      </Match>
+      <Match when={props.review.reviewState === 'changes_requested'}>
+        <span class="text-failure">{t('prPage.changesRequested')}</span>
+      </Match>
+      <Match when={props.review.reviewState === 'dismissed'}>
+        <span>{t('prPage.dismissed')}</span>
+      </Match>
+    </Switch>
+  );
+}
+
+function PrTimelineReviewEvent(props: { review: PrPageComment }) {
+  return (
+    <div class="flex min-w-0 items-center gap-2 py-2 text-xs text-ink-muted">
+      <Show when={props.review.authorLogin}>
+        {(login) => <PrGithubAvatar login={login()} size="sm" />}
+      </Show>
+      <span class="min-w-0 truncate font-medium text-ink">
+        {props.review.authorLogin}
+      </span>
+      <PrReviewStatus review={props.review} />
+      <PrOpenedDate value={props.review.createdAt} />
+    </div>
+  );
+}
+
 export function PrTimelineComment(props: {
   comment: PrPageComment;
   replies?: PrPageComment[];
@@ -155,44 +187,16 @@ export function PrTimelineComment(props: {
           <span class="text-sm font-medium text-ink">
             {props.comment.authorLogin}
           </span>
-          <Switch>
-            <Match when={props.pending}>
-              <span class="text-accent">{t('prPage.pendingReview')}</span>
-            </Match>
-            <Match
-              when={
-                props.comment.source === 'review' &&
-                props.comment.reviewState === 'approved'
-              }
-            >
-              <CheckCircle class="size-3.5 text-success" />
-              <span>{t('prPage.approved')}</span>
-            </Match>
-            <Match
-              when={
-                props.comment.source === 'review' &&
-                props.comment.reviewState === 'changes_requested'
-              }
-            >
-              <span class="text-failure">{t('prPage.changesRequested')}</span>
-            </Match>
-            <Match
-              when={
-                props.comment.source === 'review' &&
-                props.comment.reviewState === 'commented'
-              }
-            >
-              <span>{t('prPage.commented')}</span>
-            </Match>
-            <Match
-              when={
-                props.comment.source === 'review' &&
-                props.comment.reviewState === 'dismissed'
-              }
-            >
-              <span>{t('prPage.dismissed')}</span>
-            </Match>
-          </Switch>
+          <Show
+            when={props.pending}
+            fallback={
+              <Show when={props.comment.source === 'review'}>
+                <PrReviewStatus review={props.comment} />
+              </Show>
+            }
+          >
+            <span class="text-accent">{t('prPage.pendingReview')}</span>
+          </Show>
           <PrOpenedDate value={props.comment.createdAt} />
         </div>
         <Show when={!diffContext() ? props.comment.path : undefined}>
@@ -365,9 +369,18 @@ export function PrTimeline(props: {
   );
   const hiddenBotCount = () =>
     unfiltered()
-      .flatMap((entry) =>
-        entry.kind === 'comment' ? [entry.comment, ...entry.replies] : []
-      )
+      .flatMap((entry) => {
+        if (entry.kind === 'comment') return [entry.comment, ...entry.replies];
+        if (entry.kind === 'review')
+          return [
+            entry.review,
+            ...entry.threads.flatMap((thread) => [
+              thread.comment,
+              ...thread.replies,
+            ]),
+          ];
+        return [];
+      })
       .filter((comment) => isGithubBotLogin(comment.authorLogin)).length;
   return (
     <section class="flex min-w-0 flex-col gap-2 py-5">
@@ -488,6 +501,31 @@ function PrTimelineItemView(props: {
               onFile={props.onFile}
               diffs={props.diffs}
             />
+          </div>
+        )}
+      </Match>
+      <Match when={props.item.kind === 'review' ? props.item : undefined}>
+        {(entry) => (
+          <div class="flex min-w-0 flex-col gap-2">
+            <Show
+              when={entry().review.body}
+              fallback={<PrTimelineReviewEvent review={entry().review} />}
+            >
+              <PrTimelineComment comment={entry().review} />
+            </Show>
+            <Show when={entry().threads.length}>
+              <div class="flex min-w-0 flex-col gap-2 pl-4 touch:pl-3">
+                <Key each={entry().threads} by="key">
+                  {(thread) => (
+                    <PrTimelineItemView
+                      item={thread()}
+                      onFile={props.onFile}
+                      diffs={props.diffs}
+                    />
+                  )}
+                </Key>
+              </div>
+            </Show>
           </div>
         )}
       </Match>

@@ -2,6 +2,7 @@ export default {
   providerContextUnavailable:
     'Stack and linked identity data could not be loaded.',
   autoMergeFailed: 'Could not update automatic merging.',
+  autoMergeStackConfirmLabel: 'Update stack',
   autoMergeStackConfirm: 'Update automatic merging for this stack?',
   autoMergeStackEnable:
     'This enables automatic merging for this pull request and eligible open pull requests below it in the stack.',
@@ -145,7 +146,13 @@ export default {
   additions: 'Additions',
   deletions: 'Deletions',
   checksSummary: { other: '{{count}} of {{total}} checks passed' },
+  checksBreakdown:
+    'Checks: {{passed}} passed, {{failed}} failed, {{running}} running, {{skipped}} skipped',
+  reviewed: 'reviewed',
+  agentSessionsEmptyTitle: 'Keep work connected',
+  agentSessionsEmptyDescription: 'Link an agent session to revisit its work.',
   stack: 'Stack',
+  stackPosition: '{{count}}/{{total}}',
   copyBranch: 'Copy branch',
   headBranch: 'Head branch',
   baseBranch: 'Base branch',

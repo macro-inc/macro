@@ -345,7 +345,7 @@ describe('buildTimeline', () => {
     expect(entries[3]?.item.body).toBe('Explanation');
   });
 
-  it('uses an empty commented review only when visible threads need its submission anchor', () => {
+  it('drops empty commented reviews while retaining the threads and their submission order', () => {
     const review = comment(100, {
       source: 'review',
       body: '',
@@ -363,8 +363,8 @@ describe('buildTimeline', () => {
         []
       )
     );
-    expect(entries.map(({ item }) => item.id)).toEqual([2, 100, 1]);
-    expect(entries[2]?.ts).toBeGreaterThan(entries[1]?.ts ?? 0);
+    expect(entries.map(({ item }) => item.id)).toEqual([2, 1]);
+    expect(entries[1]?.ts).toBeGreaterThan(Date.parse(at(5)));
   });
 
   it('hides bot decisions and drops commented anchors whose only threads are hidden bots', () => {
@@ -480,7 +480,7 @@ describe('PR page timeline', () => {
     expect(feed.map((entry) => entry.kind)).toEqual([
       'comment',
       'push',
-      'comment',
+      'review',
     ]);
     expect(new Set(feed.map((entry) => entry.key)).size).toBe(3);
   });
@@ -519,6 +519,82 @@ describe('PR page timeline', () => {
         { id: 2, source: 'review', body: '', reviewState: 'commented' },
       ])
     ).toEqual([]);
+  });
+
+  it('nests review threads under bodyless decisions without merging reply chains or colliding ids', () => {
+    const feed = prPageTimelineFeed(
+      [
+        comment(7, { source: 'issue_comment', createdAt: at(0) }),
+        comment(7, {
+          source: 'review',
+          body: '',
+          reviewState: 'approved',
+          createdAt: at(5),
+        }),
+        reviewComment(7, 2, { pullRequestReviewId: 7 }),
+        reviewComment(8, 3, { pullRequestReviewId: 7, inReplyToId: 7 }),
+        reviewComment(9, 1, { pullRequestReviewId: 7 }),
+        comment(10, {
+          source: 'review',
+          body: 'Summary',
+          reviewState: 'changes_requested',
+          createdAt: at(6),
+        }),
+        reviewComment(11, 4, { pullRequestReviewId: 10 }),
+      ],
+      []
+    );
+    expect(feed.map((entry) => entry.kind)).toEqual([
+      'comment',
+      'review',
+      'review',
+    ]);
+    const reviews = feed.filter((entry) => entry.kind === 'review');
+    expect(reviews.map((entry) => entry.review.id)).toEqual([7, 10]);
+    expect(reviews[0].threads.map((entry) => entry.comment.id)).toEqual([9, 7]);
+    expect(reviews[0].threads[1].replies.map((reply) => reply.id)).toEqual([8]);
+    expect(reviews[1].threads.map((entry) => entry.comment.id)).toEqual([11]);
+  });
+
+  it('keeps inline threads standalone when their empty commented review disappears', () => {
+    const feed = prPageTimelineFeed(
+      [
+        comment(7, {
+          source: 'review',
+          body: '<!-- marker -->',
+          reviewState: 'commented',
+          createdAt: at(5),
+        }),
+        reviewComment(8, 1, { pullRequestReviewId: 7 }),
+        reviewComment(9, 2, { pullRequestReviewId: 7, inReplyToId: 8 }),
+      ],
+      []
+    );
+    expect(feed).toHaveLength(1);
+    expect(feed[0]).toMatchObject({
+      kind: 'comment',
+      comment: { id: 8 },
+      replies: [{ id: 9 }],
+    });
+  });
+
+  it('promotes human threads when their review is hidden by the bot filter', () => {
+    const feed = prPageTimelineFeed(
+      [
+        comment(7, {
+          source: 'review',
+          body: '',
+          reviewState: 'approved',
+          authorLogin: 'example[bot]',
+          createdAt: at(5),
+        }),
+        reviewComment(8, 1, { pullRequestReviewId: 7 }),
+      ],
+      [],
+      true
+    );
+    expect(feed).toHaveLength(1);
+    expect(feed[0]).toMatchObject({ kind: 'comment', comment: { id: 8 } });
   });
 });
 
