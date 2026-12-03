@@ -32,8 +32,9 @@ use crate::domain::models::{
     explain_failure,
 };
 use crate::domain::ports::{
-    CanonicalImportRepo, EntityCreator, ImportError, ImportRepo, ImportVisibility, NotionPlanRepo,
-    NotionRunRepo, Result, RunLease, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    CanonicalImportRepo, EntityCreator, HeldWrite, ImportError, ImportRepo, ImportVisibility,
+    NotionPlanRepo, NotionRunRepo, Result, RunLease, SlackWorkspaceSource, WorkspaceWriter,
+    WrittenObjects,
 };
 use connectors::McpConnectionsService;
 use object::{Outcome, Target};
@@ -370,6 +371,7 @@ where
                 RunStatus::Failed,
                 Some(IMPORT_STOPPED),
                 Some(RunErrorKind::Interrupted),
+                None,
                 |_| None,
             )
             .await?;
@@ -662,16 +664,24 @@ where
                 } else {
                     "The import stopped"
                 };
-                let _ = self
+                // A job whose lease was taken over leaves the rows, and the
+                // run, to the job that holds it now.
+                if let Ok(HeldWrite::LeaseLost) = self
                     .repo
-                    .mark_import_failed(user, item.import_id, reason)
-                    .await;
+                    .fail_held(user, item.import_id, reason, lease)
+                    .await
+                {
+                    return;
+                }
             }
         }
-        if let Err(error) = self.end_write(user, to, error.as_deref(), kind).await {
+        let settled = self
+            .end_write(user, to, error.as_deref(), kind, Some(lease))
+            .await;
+        if let Err(error) = &settled {
             tracing::warn!(error = ?error, "could not record the notion write outcome");
         }
-        if self.workspace_source != ImportSource::Notion {
+        if self.workspace_source != ImportSource::Notion && matches!(settled, Ok(true)) {
             let _ = self
                 .repo
                 .settle_importing(user, "The import stopped before this object finished")

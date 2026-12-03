@@ -8,7 +8,7 @@ use crate::domain::models::{
     ImportEntity, ImportKind, ImportRun, ImportSource, ImportStatus, Initiator, RunErrorKind,
     RunStatus, ScanCounts, TEAMMATE_STOPPED,
 };
-use crate::domain::ports::{ImportError, ImportRepo, Result};
+use crate::domain::ports::{HeldWrite, ImportError, ImportRepo, Result};
 use agent_session::domain::notifications::NotificationWriter;
 use chrono::{DateTime, Utc};
 use macro_user_id::cowlike::CowLike;
@@ -498,8 +498,15 @@ impl ImportRepo for PgImportRepo {
         entity_type: &str,
         team_id: Option<Uuid>,
     ) -> Result<Option<ImportEntity>> {
-        self.finish_importing(user, id, entity_id, entity_type, team_id, None)
-            .await
+        Ok(
+            match self
+                .finish_importing(user, id, entity_id, entity_type, team_id, None)
+                .await?
+            {
+                HeldWrite::Done(row) => Some(row),
+                HeldWrite::Skipped | HeldWrite::LeaseLost => None,
+            },
+        )
     }
 
     #[tracing::instrument(skip(self, user), err)]
@@ -509,26 +516,10 @@ impl ImportRepo for PgImportRepo {
         id: Uuid,
         error: &str,
     ) -> Result<bool> {
-        let mut transaction = self.pool.begin().await?;
-        let result = sqlx::query!(
-            r#"
-            UPDATE import_entity
-            SET status = 'staged', last_error = $3, team_id = NULL, waiting_on = NULL,
-                updated_at = NOW()
-            WHERE user_id = $1 AND id = $2 AND status = 'importing'
-            "#,
-            user.as_ref(),
-            id,
-            error,
-        )
-        .execute(&mut *transaction)
-        .await?;
-        let moved = result.rows_affected() > 0;
-        if moved {
-            release_waiters(&mut transaction, &[id]).await?;
-        }
-        transaction.commit().await?;
-        Ok(moved)
+        Ok(matches!(
+            self.fail_importing(user, id, error, None).await?,
+            HeldWrite::Done(())
+        ))
     }
 
     #[tracing::instrument(skip(self, user), err)]

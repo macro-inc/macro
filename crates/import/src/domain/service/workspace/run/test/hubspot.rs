@@ -22,6 +22,7 @@ use crate::domain::service::WorkspaceImporter;
 
 mod contacts;
 mod deals;
+mod handoff;
 mod recorded;
 mod resume;
 mod team;
@@ -252,6 +253,9 @@ pub(super) struct Crm {
     team_changed: std::sync::atomic::AtomicBool,
     /// Companies and contacts merged away, by the survivor each became.
     pub(super) merged: Mutex<std::collections::HashMap<Uuid, Uuid>>,
+    /// Creating a company or contact with one of these names first says so
+    /// on the first notify and waits for the second, once each.
+    pub(super) pauses: Mutex<std::collections::HashMap<String, (Arc<Notify>, Arc<Notify>)>>,
 }
 
 impl Crm {
@@ -289,6 +293,15 @@ impl Crm {
         } else {
             CrmCreated::Unavailable
         })
+    }
+
+    /// Hold a create of `name` until the test lets it go, when asked to.
+    async fn pause(&self, name: &str) {
+        let pause = self.pauses.lock().unwrap().remove(name);
+        if let Some((reached, resume)) = pause {
+            reached.notify_one();
+            resume.notified().await;
+        }
     }
 
     fn crash(&self, name: &str) -> anyhow::Result<()> {
@@ -335,6 +348,7 @@ impl CrmImportWriter for Crm {
         domain: Option<&str>,
         request: CrmCreateRequest,
     ) -> anyhow::Result<CrmCreated> {
+        self.pause(name).await;
         if let Some(made) = self.replay(request) {
             return Ok(made);
         }
@@ -406,6 +420,7 @@ impl CrmImportWriter for Crm {
         contact: &NewCrmContact,
         request: CrmCreateRequest,
     ) -> anyhow::Result<CrmCreated> {
+        self.pause(&contact.name).await;
         if let Some(made) = self.replay(request) {
             if let CrmCreated::Replayed(id) = made
                 && self.unfinished.lock().unwrap().remove(&request)

@@ -234,6 +234,7 @@ impl NotionRunRepo for PgImportRepo {
         to: RunStatus,
         error: Option<&str>,
         error_kind: Option<RunErrorKind>,
+        held: Option<RunLease>,
         event: Event,
     ) -> Result<Option<ReviewedRun>>
     where
@@ -250,6 +251,7 @@ impl NotionRunRepo for PgImportRepo {
                 error_kind = CASE WHEN status = 'dismissed' THEN error_kind ELSE $6 END,
                 updated_at = NOW(), lease_owner = NULL, lease_expires_at = NULL
             WHERE user_id = $1 AND source = $5 AND status::text = ANY($4::text[])
+              AND ($7::uuid IS NULL OR (lease_owner = $7 AND adoptions = $8))
             RETURNING status::text AS "status!", error, review_id, review_session_id
             "#,
             user.as_ref(),
@@ -258,6 +260,8 @@ impl NotionRunRepo for PgImportRepo {
             &from,
             self.workspace_source.as_ref(),
             error_kind.as_ref().map(|kind| kind.as_ref()),
+            held.map(|held| held.owner),
+            held.map(|held| held.epoch),
         )
         .fetch_optional(&mut *transaction)
         .await?

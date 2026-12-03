@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::domain::models::{WrittenKind, WrittenObject};
-use crate::domain::ports::{HeldClaim, RunLease, WrittenObjects};
+use crate::domain::ports::{HeldClaim, HeldWrite, RunLease, WrittenObjects};
 
 /// `user`'s run, writing, held by `worker` for `lease`.
 async fn writing_as(
@@ -75,7 +75,7 @@ async fn a_writer_whose_claim_was_taken_over_can_neither_journal_nor_finish(pool
     .await
     .unwrap();
     let anas_claim = HeldClaim {
-        team,
+        team: Some(team),
         lease: anas_lease,
     };
     let anas_record = Uuid::now_v7();
@@ -93,9 +93,13 @@ async fn a_writer_whose_claim_was_taken_over_can_neither_journal_nor_finish(pool
         .await
         .unwrap();
 
-    assert!(!journaled, "a writer without the claim journals nothing");
+    assert_eq!(
+        journaled,
+        HeldWrite::Skipped,
+        "a writer without the claim journals nothing"
+    );
     assert!(repo.written(&ana, &[anas]).await.unwrap().is_empty());
-    assert!(marked.is_none(), "{marked:?}");
+    assert_eq!(marked, HeldWrite::Skipped);
     let anas_row = repo.get(&ana, anas).await.unwrap().unwrap();
     assert_eq!(anas_row.status, ImportStatus::Importing);
     assert_eq!(anas_row.team_id, None, "the team's claim is not restored");
@@ -103,24 +107,27 @@ async fn a_writer_whose_claim_was_taken_over_can_neither_journal_nor_finish(pool
     // Bo, who holds the claim, journals and finishes without a unique-index
     // error.
     let bos_claim = HeldClaim {
-        team,
+        team: Some(team),
         lease: bos_lease,
     };
     let bos_record = Uuid::now_v7();
-    assert!(
+    assert_eq!(
         repo.record_held_written(
             &bo,
             &WrittenObject::own(bos, WrittenKind::CrmRecord, bos_record),
             bos_claim,
         )
         .await
-        .unwrap()
+        .unwrap(),
+        HeldWrite::Done(())
     );
-    let bos_row = repo
+    let HeldWrite::Done(bos_row) = repo
         .mark_held_imported(&bo, bos, &bos_record.to_string(), "md", bos_claim)
         .await
         .unwrap()
-        .unwrap();
+    else {
+        panic!("Bo holds the claim");
+    };
     assert_eq!(bos_row.status, ImportStatus::Imported);
     assert_eq!(bos_row.team_id, Some(team));
 }
@@ -144,7 +151,10 @@ async fn a_writer_whose_lease_lapsed_cannot_journal_or_finish(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    let held = HeldClaim { team, lease };
+    let held = HeldClaim {
+        team: Some(team),
+        lease,
+    };
     let record = Uuid::now_v7();
 
     let journaled = repo
@@ -160,8 +170,8 @@ async fn a_writer_whose_lease_lapsed_cannot_journal_or_finish(pool: PgPool) {
         .await
         .unwrap();
 
-    assert!(!journaled);
-    assert!(marked.is_none(), "{marked:?}");
+    assert_eq!(journaled, HeldWrite::LeaseLost);
+    assert_eq!(marked, HeldWrite::LeaseLost);
     let row = repo.get(&ana, anas).await.unwrap().unwrap();
     assert_eq!(row.status, ImportStatus::Importing);
     assert_eq!(row.team_id, Some(team), "the claim stays for the adopter");
@@ -211,7 +221,7 @@ async fn a_run_its_own_process_adopted_again_fences_out_the_earlier_job(pool: Pg
             &ana,
             &WrittenObject::own(anas, WrittenKind::CrmRecord, record),
             HeldClaim {
-                team,
+                team: Some(team),
                 lease: earlier,
             },
         )
@@ -224,7 +234,7 @@ async fn a_run_its_own_process_adopted_again_fences_out_the_earlier_job(pool: Pg
             &record.to_string(),
             "md",
             HeldClaim {
-                team,
+                team: Some(team),
                 lease: earlier,
             },
         )
@@ -232,30 +242,40 @@ async fn a_run_its_own_process_adopted_again_fences_out_the_earlier_job(pool: Pg
         .unwrap();
 
     assert!(!renewed, "the earlier job loses its lease");
-    assert!(!journaled, "the earlier job journals nothing");
-    assert!(marked.is_none(), "{marked:?}");
+    assert_eq!(
+        journaled,
+        HeldWrite::LeaseLost,
+        "the earlier job journals nothing"
+    );
+    assert_eq!(marked, HeldWrite::LeaseLost);
     assert!(repo.written(&ana, &[anas]).await.unwrap().is_empty());
     // The job that adopted it holds the lease and finishes the object.
-    let held = HeldClaim { team, lease: later };
+    let held = HeldClaim {
+        team: Some(team),
+        lease: later,
+    };
     assert!(
         repo.renew_lease(&ana, later, Duration::from_secs(90))
             .await
             .unwrap()
     );
-    assert!(
+    assert_eq!(
         repo.record_held_written(
             &ana,
             &WrittenObject::own(anas, WrittenKind::CrmRecord, record),
             held,
         )
         .await
-        .unwrap()
+        .unwrap(),
+        HeldWrite::Done(())
     );
-    let row = repo
+    let HeldWrite::Done(row) = repo
         .mark_held_imported(&ana, anas, &record.to_string(), "md", held)
         .await
         .unwrap()
-        .unwrap();
+    else {
+        panic!("the adopter holds the lease");
+    };
     assert_eq!(row.status, ImportStatus::Imported);
 }
 
@@ -322,7 +342,10 @@ async fn a_journal_waiting_on_its_row_keeps_its_run_from_being_adopted(pool: PgP
             repo.record_held_written(
                 &ana,
                 &WrittenObject::own(anas, WrittenKind::CrmRecord, Uuid::now_v7()),
-                HeldClaim { team, lease },
+                HeldClaim {
+                    team: Some(team),
+                    lease,
+                },
             )
             .await
             .unwrap()
@@ -349,7 +372,11 @@ async fn a_journal_waiting_on_its_row_keeps_its_run_from_being_adopted(pool: PgP
         adopted.is_empty(),
         "no adoption while a fenced write holds the run: {adopted:?}"
     );
-    assert!(journaled, "it journaled under the lease it held");
+    assert_eq!(
+        journaled,
+        HeldWrite::Done(()),
+        "it journaled under the lease it held"
+    );
     // Once it is done the run is adopted, and the earlier lease journals
     // nothing more.
     let adopted = repo
@@ -363,15 +390,18 @@ async fn a_journal_waiting_on_its_row_keeps_its_run_from_being_adopted(pool: PgP
         .await
         .unwrap();
     assert_eq!(adopted.len(), 1, "{adopted:?}");
-    assert!(
-        !repo
-            .record_held_written(
-                &ana,
-                &WrittenObject::own(anas, WrittenKind::CrmRecord, Uuid::now_v7()),
-                HeldClaim { team, lease },
-            )
-            .await
-            .unwrap()
+    assert_eq!(
+        repo.record_held_written(
+            &ana,
+            &WrittenObject::own(anas, WrittenKind::CrmRecord, Uuid::now_v7()),
+            HeldClaim {
+                team: Some(team),
+                lease,
+            },
+        )
+        .await
+        .unwrap(),
+        HeldWrite::LeaseLost
     );
 }
 
@@ -406,7 +436,10 @@ async fn a_finish_waiting_on_its_row_keeps_its_run_from_being_adopted(pool: PgPo
                 anas,
                 &Uuid::now_v7().to_string(),
                 "md",
-                HeldClaim { team, lease },
+                HeldClaim {
+                    team: Some(team),
+                    lease,
+                },
             )
             .await
             .unwrap()
@@ -432,7 +465,10 @@ async fn a_finish_waiting_on_its_row_keeps_its_run_from_being_adopted(pool: PgPo
         "no adoption while a fenced write holds the run: {adopted:?}"
     );
     assert_eq!(
-        finished.map(|row| row.status),
+        match finished {
+            HeldWrite::Done(row) => Some(row.status),
+            _ => None,
+        },
         Some(ImportStatus::Imported),
         "it finished under the lease it held"
     );

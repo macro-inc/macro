@@ -88,6 +88,13 @@ impl JobControl {
         self.lease
     }
 
+    /// A fenced write found the lease gone: stop and leave the run, its rows
+    /// and its settlement to the job that holds it now.
+    pub fn lose_lease(&self) {
+        tracing::warn!("a fenced import write found its lease taken over");
+        self.stop(Stop::LeaseLost);
+    }
+
     fn stop(&self, reason: Stop) {
         if self.reason.set(reason).is_ok() {
             tracing::info!(reason = reason.as_ref(), "workspace import job stopping");
@@ -314,11 +321,11 @@ where
                         }
                         Err(error) => {
                             tracing::warn!(error = ?error, "could not read the workspace write to resume");
-                            self.give_up(&user, run.status).await;
+                            self.give_up(&user, run.status, run.lease).await;
                         }
                     }
                 }
-                _ => self.give_up(&user, run.status).await,
+                _ => self.give_up(&user, run.status, run.lease).await,
             }
         }
         .instrument(span)
@@ -327,7 +334,7 @@ where
 
     /// Fail a run that cannot be resumed and send its rows back to staged.
     /// A write given up on ends like any other, so its session hears of it.
-    async fn give_up(&self, user: &MacroUserIdStr<'static>, status: RunStatus) {
+    async fn give_up(&self, user: &MacroUserIdStr<'static>, status: RunStatus, lease: RunLease) {
         tracing::warn!("giving up on a stalled workspace import");
         let failed = match status {
             RunStatus::Importing => self
@@ -336,6 +343,7 @@ where
                     RunStatus::Failed,
                     Some(IMPORT_STOPPED),
                     Some(RunErrorKind::Interrupted),
+                    Some(lease),
                 )
                 .await
                 .map(|_| ()),
@@ -347,6 +355,7 @@ where
                     RunStatus::Failed,
                     Some(IMPORT_STOPPED),
                     Some(RunErrorKind::Interrupted),
+                    Some(lease),
                     |_| None,
                 )
                 .await

@@ -917,16 +917,29 @@ pub struct RunLease {
     pub epoch: i16,
 }
 
-/// A team object's claim as one write holds it: the team, and the run's
-/// lease as the write took it. A teammate taking the claim over, or the
-/// run's lease lapsing or being adopted again, fences that write out of the
-/// row's ledger.
+/// What a write holds over one ledger row: the run's lease as the write
+/// took it and, for a team object, the team claim. A teammate taking the
+/// claim over, or the run's lease lapsing or being adopted again, fences
+/// that write out of the row's ledger.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeldClaim {
-    /// The team whose claim the row holds.
-    pub team: Uuid,
+    /// The team whose claim the row must still hold; `None` for a row that
+    /// links a teammate's copy and holds no claim.
+    pub team: Option<Uuid>,
     /// The write's lease on its run.
     pub lease: RunLease,
+}
+
+/// How a fenced ledger write ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HeldWrite<T> {
+    /// Written.
+    Done(T),
+    /// The row left `importing` or lost its team claim: not this write's.
+    Skipped,
+    /// The write's lease no longer holds the run: its job must stop and
+    /// leave the run to the job holding it.
+    LeaseLost,
 }
 
 /// The physical app entity recorded by an import generation.
@@ -1336,7 +1349,7 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         object: &WrittenObject,
         held: HeldClaim,
-    ) -> impl Future<Output = Result<bool>> + Send;
+    ) -> impl Future<Output = Result<HeldWrite<()>>> + Send;
 
     /// [`ImportRepo::mark_imported`] for a row whose team claim `held`
     /// names, fenced as [`Self::record_held_written`] is: the team claim is
@@ -1349,7 +1362,17 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         entity_id: &str,
         entity_type: &str,
         held: HeldClaim,
-    ) -> impl Future<Output = Result<Option<ImportEntity>>> + Send;
+    ) -> impl Future<Output = Result<HeldWrite<ImportEntity>>> + Send;
+
+    /// [`ImportRepo::mark_import_failed`] fenced on `lease`, as
+    /// [`Self::record_held_written`] is.
+    fn fail_held(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        error: &str,
+        lease: RunLease,
+    ) -> impl Future<Output = Result<HeldWrite<()>>> + Send;
 
     /// Make the user's `importing` row `import_id` wait on the teammate's row
     /// `holder`, which links it once `holder` is imported. Returns `false`
@@ -1512,8 +1535,13 @@ pub trait NotionRunRepo: Send + Sync + 'static {
     /// when it is in one of `from`, dropping any lease on it; a run cancelled meanwhile stays
     /// `dismissed` with its own error. In the same transaction, produce the
     /// system event `event` makes of the moved run, so the session presenting
-    /// its review hears of the change exactly when it happens. Returns the
-    /// moved run, or `None` when it was in none of `from`.
+    /// its review hears of the change exactly when it happens. With `held`,
+    /// only a run that lease still holds moves. Returns the moved run, or
+    /// `None` when it was in none of `from` or `held` no longer holds it.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the transition's fields and its fence"
+    )]
     fn transition_reviewed_run<Event>(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -1521,6 +1549,7 @@ pub trait NotionRunRepo: Send + Sync + 'static {
         to: RunStatus,
         error: Option<&str>,
         error_kind: Option<RunErrorKind>,
+        held: Option<RunLease>,
         event: Event,
     ) -> impl Future<Output = Result<Option<ReviewedRun>>> + Send
     where

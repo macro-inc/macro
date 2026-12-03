@@ -439,6 +439,7 @@ async fn a_reviewed_run_reports_its_review_and_a_cancel_survives_the_write_endin
             RunStatus::Importing,
             None,
             None,
+            None,
             |_| None,
         )
         .await
@@ -470,6 +471,7 @@ async fn a_reviewed_run_reports_its_review_and_a_cancel_survives_the_write_endin
             RunStatus::Completed,
             None,
             None,
+            None,
             |run| {
                 seen = Some(run.status);
                 None
@@ -489,6 +491,7 @@ async fn a_reviewed_run_reports_its_review_and_a_cancel_survives_the_write_endin
             RunStatus::Completed,
             None,
             None,
+            None,
             |_| None
         )
         .await
@@ -506,6 +509,7 @@ async fn a_reviewed_run_reports_its_review_and_a_cancel_survives_the_write_endin
             &alice,
             &[RunStatus::Dismissed],
             RunStatus::Dismissed,
+            None,
             None,
             None,
             |_| None,
@@ -936,6 +940,7 @@ async fn a_failed_plan_keeps_its_error_kind_until_the_next_plan(pool: PgPool) {
         RunStatus::Failed,
         Some("Notion no longer accepts Macro's connection (it was revoked or expired); reconnect Notion"),
         Some(RunErrorKind::AccessLost),
+        None,
         |_| None,
     )
     .await

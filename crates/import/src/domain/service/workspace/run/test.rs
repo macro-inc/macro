@@ -481,7 +481,7 @@ async fn a_failed_database_keeps_confirmed_rows_without_counting_a_completed_cop
     // A per-source failure still lets the writer account for the remaining plan.
     assert!(
         service
-            .end_write(&owner, RunStatus::Completed, None, None)
+            .end_write(&owner, RunStatus::Completed, None, None, None)
             .await
             .unwrap()
     );

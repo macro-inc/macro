@@ -24,8 +24,8 @@ use crate::domain::models::{
 };
 use crate::domain::ports::{
     CanonicalImportRepo, CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch, CrmRecordKind,
-    CrmRequested, CrmResolved, CrmTarget, DealOutcome, EntityCreator, HeldClaim, ImportError,
-    ImportRepo, NewCrmContact, NewDealEntry, NotionPlanRepo, NotionRunRepo, Result,
+    CrmRequested, CrmResolved, CrmTarget, DealOutcome, EntityCreator, HeldClaim, HeldWrite,
+    ImportError, ImportRepo, NewCrmContact, NewDealEntry, NotionPlanRepo, NotionRunRepo, Result,
     SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
@@ -426,9 +426,14 @@ where
                         Err(_) if control.handed_over() => return Ok(phase_failed),
                         Err(error) => {
                             phase_failed += 1;
-                            self.repo
-                                .mark_import_failed(user, row.id, &error.to_string())
+                            let failed = self
+                                .repo
+                                .fail_held(user, row.id, &error.to_string(), control.lease())
                                 .await?;
+                            if failed == HeldWrite::LeaseLost {
+                                control.lose_lease();
+                                return Ok(phase_failed);
+                            }
                         }
                     }
                     self.notify(user).await;
@@ -532,11 +537,22 @@ where
                     .await?;
                 // A row that left importing meanwhile is not this write's to
                 // link, so nothing may be filed under it.
+                let linked = HeldClaim {
+                    team: None,
+                    lease: control.lease(),
+                };
                 let marked = self
                     .repo
-                    .mark_imported(user, row.id, &id.to_string(), &entity_type, None)
+                    .mark_held_imported(user, row.id, &id.to_string(), &entity_type, linked)
                     .await?;
-                return Ok((marked.map(|_| id), WriteOutcome::Linked));
+                return Ok(match marked {
+                    HeldWrite::Done(_) => (Some(id), WriteOutcome::Linked),
+                    HeldWrite::Skipped => (None, WriteOutcome::FencedOut),
+                    HeldWrite::LeaseLost => {
+                        control.lose_lease();
+                        (None, WriteOutcome::FencedOut)
+                    }
+                });
             }
             TeamClaim::Waiting { .. } => return Ok((None, WriteOutcome::Waiting)),
             TeamClaim::Held | TeamClaim::Free => {}
@@ -545,7 +561,7 @@ where
         // the claim and its run's lease: a teammate who took the claim over
         // finishes the object alone, and this write files nothing under it.
         let held = HeldClaim {
-            team,
+            team: Some(team),
             lease: control.lease(),
         };
         // A record created before a crash is reused as CRM holds it now,
@@ -567,17 +583,23 @@ where
                 let (id, outcome) = self
                     .find_or_create(user, &meta, &link(row, &meta), request, known, writer)
                     .await?;
-                if outcome.own()
-                    && !self
+                if outcome.own() {
+                    let journaled = self
                         .repo
                         .record_held_written(
                             user,
                             &WrittenObject::own(row.id, WrittenKind::CrmRecord, id),
                             held,
                         )
-                        .await?
-                {
-                    return Ok((None, WriteOutcome::FencedOut));
+                        .await?;
+                    match journaled {
+                        HeldWrite::Done(()) => {}
+                        HeldWrite::Skipped => return Ok((None, WriteOutcome::FencedOut)),
+                        HeldWrite::LeaseLost => {
+                            control.lose_lease();
+                            return Ok((None, WriteOutcome::FencedOut));
+                        }
+                    }
                 }
                 (id, outcome)
             }
@@ -596,8 +618,12 @@ where
             )
             .await?;
         match marked {
-            Some(_) => Ok((Some(id), outcome)),
-            None => Ok((None, WriteOutcome::FencedOut)),
+            HeldWrite::Done(_) => Ok((Some(id), outcome)),
+            HeldWrite::Skipped => Ok((None, WriteOutcome::FencedOut)),
+            HeldWrite::LeaseLost => {
+                control.lose_lease();
+                Ok((None, WriteOutcome::FencedOut))
+            }
         }
     }
 

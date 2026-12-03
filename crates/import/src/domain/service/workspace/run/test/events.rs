@@ -517,7 +517,7 @@ async fn cancellation_preserves_partial_rows_and_marks_sampled_settlement(pool: 
     assert_eq!(confirmed.partial_database_rows, 2);
     assert!(
         service
-            .end_write(&owner, RunStatus::Dismissed, None, None)
+            .end_write(&owner, RunStatus::Dismissed, None, None, None)
             .await
             .unwrap()
     );

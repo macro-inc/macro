@@ -692,9 +692,14 @@ that the run is still `importing` under that lease and not past its expiry
 by the clock, then locks the ledger row and checks the team claim, and never
 restores the claim. Adoption skips a run row held that way, and renewal,
 release, cancellation and settlement wait for it, so no lease change lands
-between the check and the write. A write fenced out by a
-teammate's takeover or a lapsed lease leaves the row importing (`fenced_out`)
-and files nothing; the teammate's write replays the same request.
+between the check and the write. A write fenced out by a teammate's
+takeover leaves the row importing (`fenced_out`) and files nothing; the
+teammate's write replays the same request. A fenced write that finds its
+lease gone (`HeldWrite::LeaseLost`, adopted or lapsed) stops the job as
+`LeaseLost`: it hands over without cleanup or settlement, and its row
+failures, linked finishes, cancellation cleanup and the run's settlement are
+all fenced on the same lease (`fail_held`, `transition_reviewed_run` with
+the lease), so a superseded job can change nothing of its successor's.
 CRM keeps the receipts forever (`crates/crm/AGENTS.md`). A record recorded
 without a request, a stopped write's `CrmRecord` marker or a teammate's
 linked copy, is read through CRM (`CrmImportWriter::resolve`, the way a
