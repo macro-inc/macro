@@ -11,7 +11,7 @@ export const mention = (id: string): string =>
 /** A raw Macro id (`macro|<email>`), which tasks never show; not one inside a mention. */
 const rawId = /(?<!")macro\|[^\s,;:)\]"<]+/gu;
 
-/** A raw id in parentheses or brackets after a name: "Sam Finan (macro|…)". */
+/** A raw id in parentheses or brackets after a name: "Ann Lee (macro|…)". */
 const idAfterName = /\s*[([](macro\|[^\s)\]"<]+)[)\]]/gu;
 
 /**

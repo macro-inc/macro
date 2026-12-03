@@ -218,7 +218,7 @@ export const later = ({
  * minutes. `task` must stand alone (what was asked, by whom, the facts you
  * already have, what done looks like), because the run that does it won't
  * remember this one. `label` is the task's title: a short imperative about
- * the work, naming people by first name ("Ask Wolf about leaving calls when
+ * the work, naming people by first name ("Ask Bo about leaving calls when
  * alone"). With `channelId`, and `root` for a thread, the run reports back
  * there, and `ack` is required: the line saying you're on it (or that it is
  * next, after what you are doing now), which is posted there for you only

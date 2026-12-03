@@ -332,17 +332,17 @@ test("a call's hand-off is titled by the brain's imperative, not the task's firs
     emit: () => {},
   };
   await handOff(ports, {
-    task: 'Sam Finan (macro|samfinan@macro.com) asked me on the call whether I should leave calls when I am alone. Ask Wolf and reply to Sam.',
-    title: 'Ask Wolf about leaving calls when alone',
+    task: 'Ann Lee (macro|ann@example.test) asked me on the call whether I should leave calls when I am alone. Ask Bo and reply to Ann.',
+    title: 'Ask Bo about leaving calls when alone',
     channelId: 'ch-1',
   });
-  expect(started[0]?.label).toBe('Ask Wolf about leaving calls when alone');
+  expect(started[0]?.label).toBe('Ask Bo about leaving calls when alone');
   // A title that slipped an id in keeps only the name.
   await handOff(ports, {
     task: 'x',
-    title: 'Reply to Sam Finan (macro|samfinan@macro.com) about calls',
+    title: 'Reply to Ann Lee (macro|ann@example.test) about calls',
   });
-  expect(started[1]?.label).toBe('Reply to Sam Finan about calls');
+  expect(started[1]?.label).toBe('Reply to Ann Lee about calls');
   await expect(handOff(ports, { task: 'x', title: '  ' })).rejects.toThrow(
     'title'
   );

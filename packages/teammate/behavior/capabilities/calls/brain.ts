@@ -525,7 +525,7 @@ const callTools = ({
       title: z
         .string()
         .describe(
-          'The task\'s title: a short imperative about the work, naming people by first name, never an id ("Ask Wolf about leaving calls when alone").'
+          'The task\'s title: a short imperative about the work, naming people by first name, never an id ("Ask Bo about leaving calls when alone").'
         ),
       task: z
         .string()
