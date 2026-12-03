@@ -1,0 +1,101 @@
+packages/teammate/behavior/capabilities/heartbeat/test/idle-restart.test.ts
+  s_6fbe4572bb4747::t_7187f989982f54 1-297
+packages/teammate/behavior/capabilities/heartbeat/idle-restart.ts
+  s_6fbe4572bb4747::t_5f444d20720bf8 1-215
+docs/design/agent-teammates.md
+  s_544dc3384d6509::t_e4b0a527067290 149-151
+packages/starter-agent/README.md
+  s_544dc3384d6509::t_63fe02d9165784 167
+packages/starter-agent/test/__snapshots__/template.test.ts.snap
+  s_771e313bddcf84::t_561e945b628c66 433-434
+packages/teammate/ENGINEERING.md
+  s_544dc3384d6509::t_acbfb80a312b60 42-47
+packages/teammate/behavior/capabilities/heartbeat/config.ts
+  s_3f593583d65e66::t_a3e2db792b189d 59-68,79-80,100-103
+packages/teammate/behavior/capabilities/heartbeat/context.ts
+  s_d44b31d594179a::t_e4d892577979ee 39-44,193-197
+packages/teammate/behavior/capabilities/heartbeat/index.ts
+  s_d44b31d594179a::t_201c9823688f9c 99-100
+packages/teammate/behavior/capabilities/heartbeat/land.ts
+  s_83b5591a003540::t_38750651f9b658 4,142-145,147-152,168,344,352-353,451
+packages/teammate/behavior/capabilities/heartbeat/live.ts
+  s_83b5591a003540::t_7ba2dc4039f493 27,29-34,222-261,362-365
+packages/teammate/behavior/capabilities/heartbeat/next-wake.ts
+  s_83b5591a003540::t_49535365f784d2 7,32-33,35-36
+packages/teammate/behavior/capabilities/heartbeat/schedules.ts
+  s_83b5591a003540::t_0e246904bc45ab 20-21,39-43
+packages/teammate/behavior/capabilities/heartbeat/test/handlers.test.ts
+  s_d44b31d594179a::t_1a879c3a6c9d4d 35,45-48,145-147,149,507-568
+packages/teammate/behavior/capabilities/heartbeat/test/land.test.ts
+  s_771e313bddcf84::t_38d486aabcc06b 395,401-402,423,426
+packages/teammate/behavior/capabilities/heartbeat/test/next-wake.test.ts
+  s_83b5591a003540::t_a8905866264292 10,123
+packages/teammate/behavior/capabilities/heartbeat/test/sandbox.ts
+  s_771e313bddcf84::t_9a2b5c51b9a915 129
+packages/teammate/behavior/capabilities/heartbeat/test/schedules.test.ts
+  s_83b5591a003540::t_fd36e42724f314 12,42-44
+packages/teammate/behavior/events/handlers/heartbeat.ts
+  s_83b5591a003540::t_17917bdf677811 12-17,22,209-215
+packages/teammate/behavior/index.ts
+  s_83b5591a003540::t_3a2931c98bb6cc 45,211-221
+packages/teammate/behavior/prompt/charter/self.md
+  s_544dc3384d6509::t_00f6485a626525 19-20
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_83b5591a003540::t_f2004429603364 1069-1070
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5edd4bc472c99bf53909f0db9b4ca9620a2ec473",
+  "prompts": {},
+  "sessions": {
+    "s_3f593583d65e66": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41f1a0fd-a958-4bf1-a6cf-64041fde4c1f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_544dc3384d6509": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4f985f5b-d5cd-4487-b741-6cdb5dfe5946",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6fbe4572bb4747": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "592b4561-1c6b-4476-854a-de34fd787736",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_771e313bddcf84": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e9213a5-3574-4b43-a1f4-b6cdce494595",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_83b5591a003540": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "29df5954-7565-4292-95b9-5b3d2dd535c9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d44b31d594179a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f3486f9b-056c-4b4a-b4a6-ca28648a8ae7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
