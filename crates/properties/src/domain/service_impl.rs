@@ -730,7 +730,7 @@ where
     async fn transition_task_status(
         &self,
         access: &EditReceipt,
-        category: models_properties::shared::task_status::TaskStatusCategory,
+        category: models_properties::shared::status::StatusCategory,
         source: Option<PropertyChangeSource>,
     ) -> Result<bool, PropertiesErr> {
         self.perform_task_status_transition(access, category, source)
@@ -825,7 +825,7 @@ where
                 .iter()
                 .any(|option_id| StatusOption::from_uuid(*option_id).is_none())
         {
-            return Err(PropertiesErr::TaskStatusActionUnavailable);
+            return Err(PropertiesErr::StatusActionUnavailable);
         }
         if !option_ids.is_empty() {
             self.validate_property_options(property_definition_id, &option_ids)

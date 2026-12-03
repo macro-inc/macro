@@ -13,8 +13,8 @@ import {
 } from '../../next-soup/filters/configs/task';
 import type { TaskEntityWithProperties } from '../types/entity';
 import {
+  getStatusCategory,
   getTaskAssigneeIds,
-  getTaskStatusCategory,
   getTaskStatusOptionId,
   isCurrentUserAssigned,
   isTaskClosed,
@@ -75,7 +75,7 @@ describe('task category predicates', () => {
     const categories = new Map([['custom-finished', 'completed' as const]]);
     expect(isTaskCompleted(entity, categories)).toBe(true);
     expect(isTaskClosed(entity, categories)).toBe(true);
-    expect(getTaskStatusCategory(entity, new Map())).toBeUndefined();
+    expect(getStatusCategory(entity, new Map())).toBeUndefined();
     expect(isTaskCompleted(entity, new Map())).toBe(false);
     expect(entity.properties?.[0].value).toEqual({
       type: 'SelectOption',
@@ -223,7 +223,7 @@ describe('task property helpers', () => {
       });
 
       expect(getTaskStatusOptionId(entity)).toBeUndefined();
-      expect(getTaskStatusCategory(entity)).toBeUndefined();
+      expect(getStatusCategory(entity)).toBeUndefined();
       expect(isTaskCompleted(entity)).toBe(false);
     });
   });

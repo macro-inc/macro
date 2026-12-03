@@ -8741,10 +8741,6 @@ type GraphqlPropertyOption {
 	"""
 	color: String
 	"""
-	Known task status metadata, absent when the option has no known category.
-	"""
-	statusMetadata: GraphqlTaskStatusMetadata
-	"""
 	Creation time as RFC 3339.
 	"""
 	createdAt: String!
@@ -8771,7 +8767,7 @@ input GraphqlPropertyOptionSeedInput {
 """
 Exactly one of the supported option value types.
 """
-union GraphqlPropertyOptionValue = GraphqlStringPropertyOptionValue | GraphqlNumberPropertyOptionValue
+union GraphqlPropertyOptionValue = GraphqlStringPropertyOptionValue | GraphqlNumberPropertyOptionValue | GraphqlStatusPropertyOptionValue
 
 """
 A selectable option's value: text for string selects and tags, a number for
@@ -12661,6 +12657,82 @@ type GraphqlSoupTeam implements GraphqlSoupEntity {
 }
 
 """
+The stable semantic category of a status.
+"""
+enum GraphqlStatusCategory {
+	"""
+	Work not yet scheduled.
+	"""
+	BACKLOG
+	"""
+	Work not yet begun.
+	"""
+	UNSTARTED
+	"""
+	Work in progress.
+	"""
+	STARTED
+	"""
+	Work awaiting review.
+	"""
+	IN_REVIEW
+	"""
+	Successfully finished work.
+	"""
+	COMPLETED
+	"""
+	Canceled work.
+	"""
+	CANCELED
+}
+
+"""
+Lifecycle of a status.
+"""
+enum GraphqlStatusLifecycle {
+	"""
+	Available for new selections when visible.
+	"""
+	ACTIVE
+	"""
+	Unavailable for new selections while replacement progresses.
+	"""
+	RETIRING
+	"""
+	Retained only for existing selections.
+	"""
+	RETIRED
+}
+
+"""
+Effective status metadata for a known option.
+"""
+type GraphqlStatusMetadata {
+	"""
+	Semantic category, not derived from the label.
+	"""
+	category: GraphqlStatusCategory!
+	"""
+	Active or retired lifecycle.
+	"""
+	lifecycle: GraphqlStatusLifecycle!
+}
+
+"""
+Text and generic semantics stored by a status option.
+"""
+type GraphqlStatusPropertyOptionValue {
+	"""
+	Stored display label.
+	"""
+	value: String!
+	"""
+	Category and lifecycle, independent of catalog presentation.
+	"""
+	status: GraphqlStatusMetadata!
+}
+
+"""
 An agent that stopped with its owner's runtime access.
 """
 type GraphqlStoppedAgent {
@@ -12785,80 +12857,6 @@ type GraphqlTaskAssignedMetadata {
 	Sender profile-picture URL.
 	"""
 	senderProfilePictureUrl: String
-}
-
-"""
-The stable semantic category of a task status.
-"""
-enum GraphqlTaskStatusCategory {
-	"""
-	Work not yet scheduled.
-	"""
-	BACKLOG
-	"""
-	Work not yet begun.
-	"""
-	UNSTARTED
-	"""
-	Work in progress.
-	"""
-	STARTED
-	"""
-	Work awaiting review.
-	"""
-	IN_REVIEW
-	"""
-	Successfully finished work.
-	"""
-	COMPLETED
-	"""
-	Canceled work.
-	"""
-	CANCELED
-}
-
-"""
-Lifecycle of a task status.
-"""
-enum GraphqlTaskStatusLifecycle {
-	"""
-	Available for new selections when visible.
-	"""
-	ACTIVE
-	"""
-	Retained only for existing selections.
-	"""
-	RETIRED
-}
-
-"""
-Effective task status metadata for a known option.
-"""
-type GraphqlTaskStatusMetadata {
-	"""
-	Semantic category, not derived from the label.
-	"""
-	category: GraphqlTaskStatusCategory!
-	"""
-	Active or retired lifecycle.
-	"""
-	lifecycle: GraphqlTaskStatusLifecycle!
-	"""
-	Whether this status is visible for new selections.
-	"""
-	statusVisible: Boolean!
-	"""
-	Whether the category is enabled for new selections.
-	"""
-	categoryVisible: Boolean!
-	"""
-	Whether new selections accept this status.
-	"""
-	isSelectable: Boolean!
-	"""
-	Whether this is a system status.
-	"""
-	isBuiltin: Boolean!
 }
 
 """

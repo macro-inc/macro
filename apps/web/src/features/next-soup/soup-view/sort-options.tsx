@@ -6,8 +6,8 @@ import { compareDateDesc } from '@core/util/date';
 import type { EntityData, TaskEntityWithProperties } from '@entity';
 import { isTaskEntity } from '@entity/types/entity';
 import {
+  getStatusCategory,
   getTaskPriorityOptionId,
-  getTaskStatusCategory,
 } from '@entity/utils/task-properties';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
@@ -19,7 +19,7 @@ import SortAscendingIcon from '@icon/system/regular/sort-ascending.svg';
 import SortDescendingIcon from '@icon/system/regular/sort-descending.svg';
 import { PROPERTY_OPTION_IDS } from '@property/constants';
 import type { TaskStatusCategories } from '@property/utils/task-status';
-import { TaskStatusCategory } from '@service-properties/generated/schemas/taskStatusCategory';
+import { StatusCategory } from '@service-properties/generated/schemas/statusCategory';
 import type { JSX } from 'solid-js';
 
 export type SystemSortOption =
@@ -115,9 +115,9 @@ const getPriorityOrder = (priority: string | undefined) => {
 };
 
 /** The generated backend category order keeps Backlog first and terminal states last. */
-const STATUS_ORDER = Object.values(TaskStatusCategory);
+const STATUS_ORDER = Object.values(StatusCategory);
 
-const getStatusOrder = (status: TaskStatusCategory | undefined) => {
+const getStatusOrder = (status: StatusCategory | undefined) => {
   const index = status === undefined ? -1 : STATUS_ORDER.indexOf(status);
   return index < 0 ? STATUS_ORDER.length : index;
 };
@@ -152,10 +152,10 @@ export function sortByStatus<T extends EntityData>(
   categories?: TaskStatusCategories
 ): number {
   const aStatus = isTaskEntity(a)
-    ? getTaskStatusCategory(a, categories)
+    ? getStatusCategory(a, categories)
     : undefined;
   const bStatus = isTaskEntity(b)
-    ? getTaskStatusCategory(b, categories)
+    ? getStatusCategory(b, categories)
     : undefined;
 
   const aOrder = getStatusOrder(aStatus);

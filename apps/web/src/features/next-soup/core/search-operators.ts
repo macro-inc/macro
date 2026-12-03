@@ -10,9 +10,9 @@ import {
 import { match } from 'ts-pattern';
 import type { SearchIndexId } from './search-filters';
 import {
+  type StatusCategoryOperator,
+  statusCategoryOperators,
   TASK_STATUS_CATEGORY_NAMES,
-  type TaskStatusCategoryOperator,
-  taskStatusCategoryOperators,
 } from './search-task-status-categories';
 
 /**
@@ -207,7 +207,7 @@ export type SearchOperatorValue =
   /** Documents of a file type. */
   | { kind: 'file-type'; fileType: SearchOperatorFileType }
   | { kind: 'task-status'; status: SearchOperatorTaskStatus }
-  | TaskStatusCategoryOperator
+  | StatusCategoryOperator
   | { kind: 'call-status'; status: SearchOperatorCallStatus }
   | { kind: 'priority'; priority: SearchOperatorPriority }
   | { kind: 'person'; person: SearchOperatorPerson }
@@ -473,7 +473,7 @@ function statuses(value: string): SearchOperatorValue[] | undefined {
   if (isOneOf(SEARCH_OPERATOR_TASK_STATUSES, id))
     return [{ kind: 'task-status', status: id }];
   if (id === 'cancelled') return [{ kind: 'task-status', status: 'canceled' }];
-  return taskStatusCategoryOperators(id);
+  return statusCategoryOperators(id);
 }
 
 /** Whether `term` starts a `status:` whose value may go on in the next word. */

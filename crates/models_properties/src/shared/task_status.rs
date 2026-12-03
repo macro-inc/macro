@@ -1,54 +1,7 @@
-//! Shared task-status categories, builtin identities, and effective read metadata.
+//! Permanent task-specific builtin identities and initial category defaults.
 
-use serde::{Deserialize, Serialize};
-use strum::{AsRefStr, EnumString};
-use utoipa::ToSchema;
+use super::status::StatusCategory;
 use uuid::Uuid;
-
-/// The stable semantic group of a task status, independent of its label or option ID.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema, EnumString, AsRefStr,
-)]
-#[serde(rename_all = "snake_case")]
-#[strum(serialize_all = "snake_case")]
-pub enum TaskStatusCategory {
-    Backlog,
-    Unstarted,
-    Started,
-    InReview,
-    Completed,
-    Canceled,
-}
-
-impl TaskStatusCategory {
-    /// Whether the category represents a successfully finished task.
-    pub const fn is_completed(self) -> bool {
-        matches!(self, Self::Completed)
-    }
-
-    /// Whether the category represents a terminal task.
-    pub const fn is_closed(self) -> bool {
-        matches!(self, Self::Completed | Self::Canceled)
-    }
-
-    /// Whether the category represents work in progress.
-    pub const fn is_active_work(self) -> bool {
-        matches!(self, Self::Started | Self::InReview)
-    }
-
-    /// Whether the task is neither completed nor canceled.
-    pub const fn is_unresolved(self) -> bool {
-        !self.is_closed()
-    }
-}
-
-/// Whether a status remains available for new selections.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum TaskStatusLifecycle {
-    Active,
-    Retired,
-}
 
 /// Existing system status options. Backlog has a category but no selectable option yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,13 +50,13 @@ impl BuiltinTaskStatus {
     }
 
     /// Return the semantic category without relying on the label.
-    pub const fn category(self) -> TaskStatusCategory {
+    pub const fn category(self) -> StatusCategory {
         match self {
-            Self::NotStarted => TaskStatusCategory::Unstarted,
-            Self::InProgress => TaskStatusCategory::Started,
-            Self::InReview => TaskStatusCategory::InReview,
-            Self::Completed => TaskStatusCategory::Completed,
-            Self::Canceled => TaskStatusCategory::Canceled,
+            Self::NotStarted => StatusCategory::Unstarted,
+            Self::InProgress => StatusCategory::Started,
+            Self::InReview => StatusCategory::InReview,
+            Self::Completed => StatusCategory::Completed,
+            Self::Canceled => StatusCategory::Canceled,
         }
     }
 
@@ -117,95 +70,6 @@ impl BuiltinTaskStatus {
             x if x == Self::CANCELED_UUID.as_u128() => Some(Self::Canceled),
             _ => None,
         }
-    }
-}
-
-/// Effective metadata for an identified status in an authorized catalog.
-/// An unknown ID has no metadata; callers retain its original ID instead.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct EffectiveTaskStatus {
-    /// The exact selected option ID.
-    pub id: Uuid,
-    /// Stable semantic category.
-    pub category: TaskStatusCategory,
-    /// Active or retired lifecycle.
-    pub lifecycle: TaskStatusLifecycle,
-    /// Whether this status is shown for new selections.
-    pub status_visible: bool,
-    /// Whether its entire category is enabled for new selections.
-    pub category_visible: bool,
-    /// Whether the status accepts new selections.
-    pub is_selectable: bool,
-    /// Whether the status has a system option ID.
-    pub is_builtin: bool,
-}
-
-impl EffectiveTaskStatus {
-    /// Build metadata without confusing retained hidden selections with selectable options.
-    pub fn new(
-        id: Uuid,
-        category: TaskStatusCategory,
-        lifecycle: TaskStatusLifecycle,
-        status_visible: bool,
-        category_visible: bool,
-        is_builtin: bool,
-    ) -> Self {
-        Self {
-            id,
-            category,
-            lifecycle,
-            status_visible,
-            category_visible,
-            is_selectable: lifecycle == TaskStatusLifecycle::Active
-                && status_visible
-                && category_visible,
-            is_builtin,
-        }
-    }
-
-    /// Classify an option from stored metadata, never from its label or builtin identity.
-    pub fn from_category(
-        id: Uuid,
-        definition_id: Uuid,
-        category: TaskStatusCategory,
-    ) -> Option<Self> {
-        if definition_id != BuiltinTaskStatus::DEFINITION_UUID {
-            return None;
-        }
-        Some(Self::new(
-            id,
-            category,
-            TaskStatusLifecycle::Active,
-            true,
-            true,
-            BuiltinTaskStatus::from_uuid(id).is_some(),
-        ))
-    }
-
-    /// Decode stored category metadata without treating an unknown token as a builtin category.
-    pub fn from_stored_category(
-        id: Uuid,
-        definition_id: Uuid,
-        category: Option<&str>,
-    ) -> Option<Self> {
-        Self::from_category(id, definition_id, category?.parse().ok()?)
-    }
-
-    /// Describe an existing system option, not an unknown or team-local option.
-    pub fn builtin(id: Uuid, definition_id: Uuid) -> Option<Self> {
-        if definition_id != BuiltinTaskStatus::DEFINITION_UUID {
-            return None;
-        }
-        let builtin = BuiltinTaskStatus::from_uuid(id)?;
-        Some(Self::new(
-            id,
-            builtin.category(),
-            TaskStatusLifecycle::Active,
-            true,
-            true,
-            true,
-        ))
     }
 }
 

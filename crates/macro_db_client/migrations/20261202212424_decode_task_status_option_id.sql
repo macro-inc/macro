@@ -1,6 +1,6 @@
 -- Keep decoding separate from option metadata so callers can deduplicate IDs
 -- before looking up their categories. Invalid or multi-valued payloads stay unknown.
-CREATE FUNCTION task_status_option_id(property_value JSONB)
+CREATE FUNCTION status_option_id(property_value JSONB)
 RETURNS UUID
 LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE
 AS $$

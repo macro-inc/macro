@@ -5,8 +5,8 @@ import StatusUnknown from '@icon/system/regular/question.svg';
 import StatusCreated from '@icon/system/regular/task-created.svg';
 import StatusInProgress from '@icon/system/regular/task-in-progress.svg';
 import StatusInReview from '@icon/system/regular/task-in-review.svg';
-import { builtinTaskStatusCategory } from '@property/utils/task-status';
-import type { TaskStatusCategory } from '@service-properties/generated/schemas/taskStatusCategory';
+import { builtinStatusCategory } from '@property/utils/task-status';
+import type { StatusCategory } from '@service-properties/generated/schemas/statusCategory';
 import { cn } from '@ui/utils/classname';
 import type { Component, JSX } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -14,7 +14,7 @@ import type { EntityIconProps } from './EntityIcon';
 import { ICON_SIZE_CLASSES } from './entity-icon-sizes';
 
 const STATUS_ICONS: Record<
-  TaskStatusCategory,
+  StatusCategory,
   {
     icon: Component<JSX.SvgSVGAttributes<SVGSVGElement>>;
     label: string;
@@ -63,7 +63,7 @@ const UNAVAILABLE_STATUS = {
 export function TaskStatusIcon(
   props: Omit<EntityIconProps, 'targetType' | 'shared'> & {
     statusId?: string;
-    category?: TaskStatusCategory;
+    category?: StatusCategory;
     label?: string;
     hidden?: boolean;
     color?: string;
@@ -73,8 +73,7 @@ export function TaskStatusIcon(
   }
 ) {
   const status = () => {
-    const category =
-      props.category ?? builtinTaskStatusCategory(props.statusId);
+    const category = props.category ?? builtinStatusCategory(props.statusId);
     if (category) return STATUS_ICONS[category];
     if (props.statusId) return UNAVAILABLE_STATUS;
     return STATUS_ICONS[props.completed ? 'completed' : 'unstarted'];

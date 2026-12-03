@@ -9,7 +9,7 @@ import { Telemetry } from '@macro-inc/observability';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property, PropertyApiValues } from '@property/types';
 import {
-  builtinTaskStatusCategory,
+  builtinStatusCategory,
   taskStatusCategories,
 } from '@property/utils/task-status';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
@@ -337,7 +337,7 @@ export function createTaskBoardQueries(options: {
   return {
     actions,
     statusCategory: (id: string) =>
-      categories().get(id) ?? builtinTaskStatusCategory(id),
+      categories().get(id) ?? builtinStatusCategory(id),
     columns,
     compareTasks: (left: TaskBoardTask, right: TaskBoardTask) => {
       return (

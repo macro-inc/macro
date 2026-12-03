@@ -1,6 +1,6 @@
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { Property, PropertyOption } from '../types';
-import { builtinTaskStatusCategory } from './task-status';
+import { builtinStatusCategory } from './task-status';
 
 const PROJECT_STATUS_OPTION_IDS = [
   PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
@@ -61,9 +61,9 @@ export function selectablePropertyOptions(
     if (property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.STATUS)
       return true;
     // A newer server can seed options before this client supports assigning them.
-    if (builtinTaskStatusCategory(option.id) === undefined) return false;
-    const metadata = option.status_metadata;
-    if (metadata) return metadata.id === option.id && metadata.isSelectable;
-    return builtinTaskStatusCategory(option.id) !== undefined;
+    if (builtinStatusCategory(option.id) === undefined) return false;
+    const metadata = option.status;
+    if (metadata) return metadata.lifecycle === 'active';
+    return builtinStatusCategory(option.id) !== undefined;
   });
 }

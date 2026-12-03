@@ -100,7 +100,7 @@ async fn custom_completed_status_reaches_document_projections(
     let viewer = MacroUserIdStr::try_from(owner.clone())?;
     let option_id = Uuid::from_u128(0x99);
     sqlx::query!(
-        "INSERT INTO property_options (id, property_definition_id, string_value, task_status_category) VALUES ($1, $2, 'Finished', 'completed')",
+        "INSERT INTO property_options (id, property_definition_id, string_value, status_category) VALUES ($1, $2, 'Finished', 'completed')",
         option_id,
         SystemPropertyKey::STATUS_UUID,
     )
@@ -163,14 +163,14 @@ async fn status_option_decoder_rejects_unknown_values(pool: Pool<Postgres>) -> a
         serde_json::json!({"type": "SelectOption", "value": []}),
     ] {
         let decoded: Option<uuid::Uuid> =
-            sqlx::query_scalar!("SELECT task_status_option_id($1::jsonb)", value)
+            sqlx::query_scalar!("SELECT status_option_id($1::jsonb)", value)
                 .fetch_one(&pool)
                 .await?;
         assert_eq!(decoded, None);
     }
     let decoded: Option<uuid::Uuid> =
         sqlx::query_scalar!(
-            "SELECT task_status_option_id($1::jsonb)",
+            "SELECT status_option_id($1::jsonb)",
             serde_json::json!({"type": "SelectOption", "value": ["00000001-0000-0000-0002-000000000004"]})
         )
             .fetch_one(&pool)

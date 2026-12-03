@@ -49,9 +49,9 @@ pub struct PropertyOption {
     pub value: PropertyOptionValue,
     #[schema(required = true)]
     pub color: Option<String>,
-    /// Authoritative task status metadata, absent for unrelated or unresolved options.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status_metadata: Option<crate::shared::task_status::EffectiveTaskStatus>,
+    /// Authoritative status metadata, absent for unrelated or unresolved options.
+    #[serde(rename = "status", default, skip_serializing_if = "Option::is_none")]
+    pub status_metadata: Option<crate::shared::status::StatusOptionMetadata>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

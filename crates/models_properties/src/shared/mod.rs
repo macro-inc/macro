@@ -4,6 +4,7 @@ pub mod date_value;
 pub mod entity_reference;
 pub mod entity_type;
 pub mod property_owner;
+pub mod status;
 pub(crate) mod stored_value;
 pub mod task_status;
 

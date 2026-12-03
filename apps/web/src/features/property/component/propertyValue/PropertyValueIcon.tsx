@@ -3,7 +3,7 @@ import PriorityUrgent from '@icon/system/fill/priority-urgent-fill.svg';
 import PriorityHigh from '@icon/wide-priority-high.svg';
 import PriorityLow from '@icon/wide-priority-low.svg';
 import PriorityMedium from '@icon/wide-priority-medium.svg';
-import type { EffectiveTaskStatus } from '@service-properties/generated/schemas/effectiveTaskStatus';
+import type { StatusOptionMetadata } from '@service-properties/generated/schemas/statusOptionMetadata';
 import { type Component, Match, Show, Switch } from 'solid-js';
 import { twMerge } from 'tailwind-merge';
 import { PROPERTY_OPTION_IDS } from '../../constants';
@@ -11,7 +11,7 @@ import { PROPERTY_OPTION_IDS } from '../../constants';
 type PropertyValueIconProps = {
   optionId: string;
   class?: string;
-  statusMetadata?: EffectiveTaskStatus;
+  statusMetadata?: StatusOptionMetadata;
   label?: string;
   color?: string;
 };
@@ -52,10 +52,7 @@ const taskStatusIds = new Set<string>(
  * ```
  */
 export const PropertyValueIcon: Component<PropertyValueIconProps> = (props) => {
-  const status = () =>
-    props.statusMetadata?.id === props.optionId
-      ? props.statusMetadata
-      : undefined;
+  const status = () => props.statusMetadata;
   return (
     <Show when={knownPropertyIds.has(props.optionId) || status()}>
       <Switch>
@@ -91,10 +88,6 @@ export const PropertyValueIcon: Component<PropertyValueIconProps> = (props) => {
             decorative
             statusId={props.optionId}
             category={status()?.category}
-            hidden={
-              status()?.statusVisible === false ||
-              status()?.categoryVisible === false
-            }
             label={props.label}
             color={props.color}
             class={twMerge('size-3 shrink-0', props.class)}

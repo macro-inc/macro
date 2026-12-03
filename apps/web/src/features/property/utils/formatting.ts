@@ -3,7 +3,7 @@ import { getPropertyOptionLabel } from '@entity/utils/task-properties';
 import { NUMBER_DECIMAL_PLACES, SYSTEM_PROPERTY_IDS } from '../constants';
 import type { DateRangeValue, Property, PropertyOptionValue } from '../types';
 import { clockIs12Hour } from './start-due';
-import { builtinTaskStatusCategory } from './task-status';
+import { builtinStatusCategory } from './task-status';
 
 type PropertyValueUnion = string | number | Date | boolean;
 
@@ -126,12 +126,10 @@ export const formatPropertyValue = (
     const optionId = typeof value === 'string' ? value : String(value);
     if (property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS) {
       const option = property.options?.find((option) => option.id === optionId);
-      const metadata = option?.status_metadata;
-      if (!metadata && !builtinTaskStatusCategory(optionId))
+      const metadata = option?.status;
+      if (!metadata && !builtinStatusCategory(optionId))
         return 'Unavailable status';
       const label = formatOptionValueById(optionId, property.options);
-      if (metadata && (!metadata.statusVisible || !metadata.categoryVisible))
-        return `${label} (Hidden)`;
       if (metadata?.lifecycle === 'retired') return `${label} (Retired)`;
       return label;
     }

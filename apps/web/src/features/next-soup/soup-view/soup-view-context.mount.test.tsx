@@ -372,14 +372,9 @@ it('recompiles category intent when the authorized catalog changes without rewri
         color: null,
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-01T00:00:00Z',
-        status_metadata: {
-          id: firstId,
+        status: {
           category: 'completed',
           lifecycle: 'active',
-          statusVisible: false,
-          categoryVisible: true,
-          isSelectable: false,
-          isBuiltin: false,
         },
       },
     ],
@@ -403,7 +398,7 @@ it('recompiles category intent when the authorized catalog changes without rewri
         {
           ...first,
           id: secondId,
-          status_metadata: { ...first.status_metadata!, id: secondId },
+          status: { ...first.status!, id: secondId },
         },
       ],
     },

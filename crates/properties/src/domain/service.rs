@@ -110,7 +110,7 @@ pub trait PropertiesService: Send + Sync + 'static {
     fn transition_task_status(
         &self,
         access: &EditReceipt,
-        category: models_properties::shared::task_status::TaskStatusCategory,
+        category: models_properties::shared::status::StatusCategory,
         source: Option<PropertyChangeSource>,
     ) -> impl Future<Output = Result<bool, PropertiesErr>> + Send;
 

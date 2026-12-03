@@ -15,7 +15,8 @@ use models_properties::api::requests::SetPropertyValue;
 use models_properties::service::property_change_source::PropertyChangeSource;
 use models_properties::service::{entity_property::EntityProperty, property_value::PropertyValue};
 use models_properties::shared::EntityReference;
-use models_properties::shared::task_status::{EffectiveTaskStatus, TaskStatusCategory};
+use models_properties::shared::status::{EffectiveStatus, StatusCategory};
+use models_properties::shared::task_status::BuiltinTaskStatus;
 use system_properties::{StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
@@ -28,22 +29,22 @@ use crate::domain::service_impl::PropertiesServiceImpl;
 /// Resolve automation intent without using mutable labels or replacing same-category choices.
 fn resolve_status_transition(
     current: Option<Uuid>,
-    requested: TaskStatusCategory,
-    statuses: &[EffectiveTaskStatus],
-    defaults: &[(TaskStatusCategory, Uuid)],
+    requested: StatusCategory,
+    statuses: &[EffectiveStatus],
+    defaults: &[(StatusCategory, Uuid)],
 ) -> Result<Option<Uuid>, PropertiesErr> {
     let enabled = |category| {
         statuses
             .iter()
             .any(|status| status.category == category && status.category_visible)
     };
-    let category = if requested == TaskStatusCategory::InReview && !enabled(requested) {
-        TaskStatusCategory::Started
+    let category = if requested == StatusCategory::InReview && !enabled(requested) {
+        StatusCategory::Started
     } else {
         requested
     };
     if !enabled(category) {
-        return Err(PropertiesErr::TaskStatusActionUnavailable);
+        return Err(PropertiesErr::StatusActionUnavailable);
     }
     if current
         .and_then(|id| statuses.iter().find(|status| status.id == id))
@@ -56,7 +57,7 @@ fn resolve_status_transition(
         .find(|(candidate, _)| *candidate == category)
         .and_then(|(_, id)| statuses.iter().find(|status| status.id == *id))
         .filter(|status| status.category == category && status.is_selectable)
-        .ok_or(PropertiesErr::TaskStatusActionUnavailable)?;
+        .ok_or(PropertiesErr::StatusActionUnavailable)?;
     Ok(Some(target.id))
 }
 
@@ -73,7 +74,7 @@ where
     pub(super) async fn perform_task_status_transition(
         &self,
         access: &EditReceipt,
-        category: TaskStatusCategory,
+        category: StatusCategory,
         source: Option<PropertyChangeSource>,
     ) -> Result<bool, PropertiesErr> {
         let subject = self.resolve_subject(access).await?;
@@ -102,7 +103,17 @@ where
             .map_err(anyhow::Error::from)?;
         let statuses: Vec<_> = options
             .into_iter()
-            .filter_map(|option| option.status_metadata)
+            .filter_map(|option| {
+                let metadata = option.status_metadata?;
+                Some(EffectiveStatus::new(
+                    option.id,
+                    metadata.category,
+                    metadata.lifecycle,
+                    true,
+                    true,
+                    BuiltinTaskStatus::from_uuid(option.id).is_some(),
+                ))
+            })
             .collect();
         // Until team configuration is enabled, each system category uses its permanent builtin.
         let defaults: Vec<_> = StatusOption::ALL

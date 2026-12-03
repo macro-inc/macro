@@ -23,7 +23,7 @@ queries used across Rust services.
 
 `activity_events.agent_verb` is nullable so older writers and historical rows remain valid during a rolling deploy.
 
-`property_options.task_status_category` is nullable metadata owned by `properties`; five builtin rows initialize it without changing task selections. `task_status_option_id` immutably decodes only one valid string UUID in a SelectOption JSONB value; `task_status_category` resolves that ID through the primary key. `task_status_category_from_value` retains unknown/null semantics for existing readers. Category constraint validation runs separately from column addition.
+`property_definitions.is_status` marks immutable single-select string status definitions without adding an incompatible wire data type. `property_options.status_category` and `status_lifecycle` hold generic option semantics; a trigger rejects metadata on ordinary definitions. Task builtins seed one definition's options only. `status_option_id`, `status_category`, and `status_category_from_value` use bounded primary-key lookup and preserve unknown/null selections. Validate constraints separately from column addition.
 
 Read history/pin task facts once in their membership CTE; keep subtype/property lookups behind lateral `OFFSET 0` fences and resolve categories only for distinct status values and IDs.
 

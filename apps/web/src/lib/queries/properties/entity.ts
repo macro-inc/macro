@@ -18,7 +18,7 @@ import {
   withDefinitionOptions,
 } from '@property/utils/select-options';
 import {
-  builtinTaskStatusCategory,
+  builtinStatusCategory,
   isCompletedCategory,
 } from '@property/utils/task-status';
 import { refreshCrmAssociatedSoupQueries } from '@queries/soup/crm-association';
@@ -478,7 +478,7 @@ function trackTaskPropertySave(
       (option) => option.id === newStatus
     );
     const category =
-      option?.status_metadata?.category ?? builtinTaskStatusCategory(newStatus);
+      option?.status?.category ?? builtinStatusCategory(newStatus);
     detail.completed = isCompletedCategory(category);
   } else if (property === 'priority') {
     detail.newPriority =

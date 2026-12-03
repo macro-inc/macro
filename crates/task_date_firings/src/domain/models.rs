@@ -5,7 +5,7 @@ use chrono::{
 };
 use chrono_tz::Tz;
 use model_owner::Owner;
-use models_properties::shared::{DateValue, task_status::TaskStatusCategory};
+use models_properties::shared::{DateValue, status::StatusCategory};
 use system_properties::SystemPropertyKey;
 use uuid::Uuid;
 
@@ -252,7 +252,7 @@ pub struct CurrentTask {
     /// Whether it is in the Trash.
     pub trashed: bool,
     /// Its authoritative status category; unknown metadata stays unfinished.
-    pub status_category: Option<TaskStatusCategory>,
+    pub status_category: Option<StatusCategory>,
     /// The date the firing is for, as it stands.
     pub date: Option<TaskDate>,
 }
@@ -260,8 +260,7 @@ pub struct CurrentTask {
 impl CurrentTask {
     /// Completed or canceled: finished work, so its dates no longer fire.
     pub fn closed(&self) -> bool {
-        self.status_category
-            .is_some_and(TaskStatusCategory::is_closed)
+        self.status_category.is_some_and(StatusCategory::is_closed)
     }
 }
 

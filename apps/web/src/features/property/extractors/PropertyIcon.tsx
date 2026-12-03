@@ -42,8 +42,8 @@ export function PropertyIcon(props: Props): JSX.Element {
       const metadata = () => {
         const status = props.property.options?.find(
           (option) => option.id === optionId()
-        )?.status_metadata;
-        return status?.id === optionId() ? status : undefined;
+        )?.status;
+        return status;
       };
       return (
         <Show when={optionId()}>
@@ -52,10 +52,6 @@ export function PropertyIcon(props: Props): JSX.Element {
               decorative
               statusId={id()}
               category={metadata()?.category}
-              hidden={
-                metadata()?.statusVisible === false ||
-                metadata()?.categoryVisible === false
-              }
               class={props.class}
             />
           )}
@@ -69,7 +65,7 @@ export function PropertyIcon(props: Props): JSX.Element {
             optionId={id()}
             statusMetadata={
               props.property.options?.find((option) => option.id === id())
-                ?.status_metadata ?? undefined
+                ?.status ?? undefined
             }
             class={props.class}
           />

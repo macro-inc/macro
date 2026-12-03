@@ -1205,50 +1205,6 @@
           }
         }
       },
-      "EffectiveTaskStatus": {
-        "type": "object",
-        "description": "Effective metadata for an identified status in an authorized catalog.\nAn unknown ID has no metadata; callers retain its original ID instead.",
-        "required": [
-          "id",
-          "category",
-          "lifecycle",
-          "statusVisible",
-          "categoryVisible",
-          "isSelectable",
-          "isBuiltin"
-        ],
-        "properties": {
-          "category": {
-            "$ref": "#/components/schemas/TaskStatusCategory",
-            "description": "Stable semantic category."
-          },
-          "categoryVisible": {
-            "type": "boolean",
-            "description": "Whether its entire category is enabled for new selections."
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The exact selected option ID."
-          },
-          "isBuiltin": {
-            "type": "boolean",
-            "description": "Whether the status has a system option ID."
-          },
-          "isSelectable": {
-            "type": "boolean",
-            "description": "Whether the status accepts new selections."
-          },
-          "lifecycle": {
-            "$ref": "#/components/schemas/TaskStatusLifecycle",
-            "description": "Active or retired lifecycle."
-          },
-          "statusVisible": {
-            "type": "boolean",
-            "description": "Whether this status is shown for new selections."
-          }
-        }
-      },
       "EnsureTagSetRequest": {
         "type": "object",
         "description": "Request to provision (get-or-create) the caller's tag set for a scope.",
@@ -1881,14 +1837,14 @@
             "type": "string",
             "format": "uuid"
           },
-          "status_metadata": {
+          "status": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/EffectiveTaskStatus",
-                "description": "Authoritative task status metadata, absent for unrelated or unresolved options."
+                "$ref": "#/components/schemas/StatusOptionMetadata",
+                "description": "Authoritative status metadata, absent for unrelated or unresolved options."
               }
             ]
           },
@@ -1921,14 +1877,14 @@
             "type": "string",
             "format": "uuid"
           },
-          "statusMetadata": {
+          "status": {
             "oneOf": [
               {
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/EffectiveTaskStatus",
-                "description": "Stored task status metadata; absent for other or unresolved options."
+                "$ref": "#/components/schemas/StatusOptionMetadata",
+                "description": "Stored status metadata; absent for other or unresolved options."
               }
             ]
           },
@@ -2432,6 +2388,38 @@
         ],
         "description": "Type-safe enum for setting entity property values - provides compile-time validation."
       },
+      "StatusCategory": {
+        "type": "string",
+        "description": "The stable semantic group of a status, independent of its label or option ID.",
+        "enum": [
+          "backlog",
+          "unstarted",
+          "started",
+          "in_review",
+          "completed",
+          "canceled"
+        ]
+      },
+      "StatusLifecycle": {
+        "type": "string",
+        "description": "Whether a status remains available for new selections.",
+        "enum": ["active", "retiring", "retired"]
+      },
+      "StatusOptionMetadata": {
+        "type": "object",
+        "description": "Client-facing metadata for a status option, independent of its option identity.",
+        "required": ["category", "lifecycle"],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/StatusCategory",
+            "description": "Stable semantic category."
+          },
+          "lifecycle": {
+            "$ref": "#/components/schemas/StatusLifecycle",
+            "description": "Whether the option accepts new selections."
+          }
+        }
+      },
       "TagPromotionConflictResponse": {
         "type": "object",
         "description": "Body returned when a promotion collides with a label the team already has.\nThe caller confirms with the user, then calls the merge endpoint with\n`conflicting_option.id` as the target.",
@@ -2477,23 +2465,6 @@
             "$ref": "#/components/schemas/TagScope"
           }
         }
-      },
-      "TaskStatusCategory": {
-        "type": "string",
-        "description": "The stable semantic group of a task status, independent of its label or option ID.",
-        "enum": [
-          "backlog",
-          "unstarted",
-          "started",
-          "in_review",
-          "completed",
-          "canceled"
-        ]
-      },
-      "TaskStatusLifecycle": {
-        "type": "string",
-        "description": "Whether a status remains available for new selections.",
-        "enum": ["active", "retired"]
       },
       "UpdatePropertyOptionRequest": {
         "type": "object",

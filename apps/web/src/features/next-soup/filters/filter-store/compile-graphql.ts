@@ -24,7 +24,7 @@ import {
 } from '@queries/soup/graphql/filter-ast';
 import { graphqlGroupByInput } from '@queries/soup/grouped/group-by-input';
 import type { GroupByField } from '@queries/soup/grouped/types';
-import { TaskStatusCategory } from '@service-properties/generated/schemas/taskStatusCategory';
+import { StatusCategory } from '@service-properties/generated/schemas/statusCategory';
 import type {
   GraphqlDateLiteral,
   GraphqlDocumentLiteral,
@@ -479,16 +479,16 @@ function pushGraphqlPropertyFilters(
   }
 }
 
-function pushTaskStatusCategoryFilters(
+function pushStatusCategoryFilters(
   lists: GraphqlTreeLists,
   state: QueryState,
   categories?: TaskStatusCategories
 ) {
   const intent = state.taskStatusCategories;
   if (!intent?.include?.length && !intent?.exclude?.length) return;
-  const idsFor = (values: TaskStatusCategory[] = []) => {
+  const idsFor = (values: StatusCategory[] = []) => {
     for (const value of values) {
-      if (!Object.hasOwn(TaskStatusCategory, value))
+      if (!Object.hasOwn(StatusCategory, value))
         unsupported('unknown task status category');
     }
     return [
@@ -569,7 +569,7 @@ export function compileGraphqlFilterTrees(
 
   pushGraphqlFieldFilters(lists, state.include, state.exclude);
   pushGraphqlPropertyFilters(lists, state);
-  pushTaskStatusCategoryFilters(lists, state, categories);
+  pushStatusCategoryFilters(lists, state, categories);
   pushGraphqlDateRangeFilters(lists, state.include, state.exclude);
 
   for (const expression of state.documentWhere ?? []) {

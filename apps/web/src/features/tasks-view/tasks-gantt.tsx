@@ -116,7 +116,7 @@ export function TasksGantt(props: { ref?: (element: HTMLDivElement) => void }) {
               queries
                 .statusOptions()
                 .find((option) => option.id === getTaskStatusOptionId(task()))
-                ?.status_metadata ?? undefined
+                ?.status ?? undefined
             }
             class="size-3.5 shrink-0"
           />

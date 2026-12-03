@@ -8,7 +8,7 @@ import type {
   FieldFilters,
   Query,
   QueryState,
-  TaskStatusCategoryFilter,
+  StatusCategoryFilter,
 } from './types';
 
 export type { Query } from './types';
@@ -59,12 +59,12 @@ const partialFieldUpdate = (updates: FieldFilters): Record<string, unknown> => {
 };
 
 function updateTaskStatusCategories(
-  previous: TaskStatusCategoryFilter | undefined,
-  change: TaskStatusCategoryFilter | undefined,
+  previous: StatusCategoryFilter | undefined,
+  change: StatusCategoryFilter | undefined,
   operation: 'merge' | 'remove' | 'set'
-): TaskStatusCategoryFilter | undefined {
+): StatusCategoryFilter | undefined {
   if (!change) return previous;
-  const next: TaskStatusCategoryFilter = {};
+  const next: StatusCategoryFilter = {};
   for (const side of ['include', 'exclude'] as const) {
     const before = previous?.[side] ?? [];
     const incoming = change[side];

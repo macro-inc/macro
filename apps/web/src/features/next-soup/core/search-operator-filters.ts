@@ -135,7 +135,7 @@ export function searchOperatorKnownNames(
 export type SearchOperatorFilters = {
   state: SearchFiltersState;
   /** Pure category operators refine, rather than replace, exact status choices. */
-  taskStatusCategoryIntent?: Query['taskStatusCategories'];
+  statusCategoryIntent?: Query['taskStatusCategories'];
   /**
    * The types left to list, or undefined when the operators keep all. A name
    * the lookup can't resolve narrows them, so they fit what the client lists
@@ -451,7 +451,7 @@ export function searchOperatorFilters(
   };
   return {
     state,
-    taskStatusCategoryIntent: semanticCategories?.length
+    statusCategoryIntent: semanticCategories?.length
       ? { include: semanticCategories }
       : undefined,
     indexes: allIndexes ? undefined : indexes,
@@ -527,7 +527,7 @@ export function searchOperatorQuery({
   namesPending,
   labelsMail,
   documentTypes,
-  taskStatusCategoryIntent,
+  statusCategoryIntent,
 }: SearchOperatorFilters): Query {
   // The feed can't check a Mail label, so an `in:` name lists no mail here.
   const indexes = labelsMail
@@ -538,7 +538,7 @@ export function searchOperatorQuery({
   if (matchesNothing || namesPending || indexes?.length === 0)
     return defineQueryFilters({});
   const query = compileSearchQuery(
-    taskStatusCategoryIntent
+    statusCategoryIntent
       ? { ...state, task: { ...state.task, status: [] } }
       : state
   );
@@ -575,7 +575,7 @@ export function searchOperatorQuery({
   if (state.task.createdBy.length)
     include.documentOwnerId = state.task.createdBy;
   const properties = [
-    ...(taskStatusCategoryIntent ? [] : state.task.status).map((value) => ({
+    ...(statusCategoryIntent ? [] : state.task.status).map((value) => ({
       propertyId: SYSTEM_PROPERTY_IDS.STATUS,
       type: 'select' as const,
       value,
@@ -606,8 +606,8 @@ export function searchOperatorQuery({
     include,
     exclude,
     ...(documentWhere ? { documentWhere } : {}),
-    ...(taskStatusCategoryIntent
-      ? { taskStatusCategories: taskStatusCategoryIntent }
+    ...(statusCategoryIntent
+      ? { taskStatusCategories: statusCategoryIntent }
       : {}),
   };
 }

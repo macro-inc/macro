@@ -76,23 +76,18 @@ describe('MentionsMenuItem task rows', () => {
   });
 });
 
-it('renders a retained hidden custom status using its category', () => {
+it('renders a custom status using only its category metadata', () => {
   const view = render(() => (
     <PropertyValueIcon
       optionId="00000000-0000-0000-0000-000000000099"
       statusMetadata={{
-        id: '00000000-0000-0000-0000-000000000099',
         category: 'completed',
         lifecycle: 'active',
-        statusVisible: true,
-        categoryVisible: false,
-        isSelectable: false,
-        isBuiltin: false,
       }}
     />
   ));
   expect(
-    view.container.querySelector('[aria-label="Task: Completed (Hidden)"]')
+    view.container.querySelector('[aria-label="Task: Completed"]')
   ).not.toBeNull();
   view.unmount();
 });

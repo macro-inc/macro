@@ -9545,41 +9545,6 @@ export type EffectSpecSoftEdgeOptions = string | {
 };
 
 /**
- * Effective metadata for an identified status in an authorized catalog.
- * An unknown ID has no metadata; callers retain its original ID instead.
- */
-export type EffectiveTaskStatus = {
-    /**
-     * Stable semantic category.
-     */
-    category: TaskStatusCategory;
-    /**
-     * Whether its entire category is enabled for new selections.
-     */
-    categoryVisible: boolean;
-    /**
-     * The exact selected option ID.
-     */
-    id: string;
-    /**
-     * Whether the status has a system option ID.
-     */
-    isBuiltin: boolean;
-    /**
-     * Whether the status accepts new selections.
-     */
-    isSelectable: boolean;
-    /**
-     * Active or retired lifecycle.
-     */
-    lifecycle: TaskStatusLifecycle;
-    /**
-     * Whether this status is shown for new selections.
-     */
-    statusVisible: boolean;
-};
-
-/**
  * Metadata for [`DocumentTopicEvent::EmailAttachmentsReleased`]: the
  * documents of one queue batch that lost their last email link.
  */
@@ -19253,7 +19218,7 @@ export type PropertyOption = {
     display_order: number;
     id: string;
     property_definition_id: string;
-    status_metadata?: null | EffectiveTaskStatus;
+    status?: null | StatusOptionMetadata;
     updated_at: string;
     value: PropertyOptionValue;
 };
@@ -23947,6 +23912,30 @@ export type StarterTask = {
 };
 
 /**
+ * The stable semantic group of a status, independent of its label or option ID.
+ */
+export type StatusCategory = 'backlog' | 'unstarted' | 'started' | 'in_review' | 'completed' | 'canceled';
+
+/**
+ * Whether a status remains available for new selections.
+ */
+export type StatusLifecycle = 'active' | 'retiring' | 'retired';
+
+/**
+ * Client-facing metadata for a status option, independent of its option identity.
+ */
+export type StatusOptionMetadata = {
+    /**
+     * Stable semantic category.
+     */
+    category: StatusCategory;
+    /**
+     * Whether the option accepts new selections.
+     */
+    lifecycle: StatusLifecycle;
+};
+
+/**
  * Stop the caller's timer.
  */
 export type StopTimerRequest = {
@@ -24503,16 +24492,6 @@ export type TaskSimilaritySearchResponse = {
      */
     results: Array<TaskSimilarityResult>;
 };
-
-/**
- * The stable semantic group of a task status, independent of its label or option ID.
- */
-export type TaskStatusCategory = 'backlog' | 'unstarted' | 'started' | 'in_review' | 'completed' | 'canceled';
-
-/**
- * Whether a status remains available for new selections.
- */
-export type TaskStatusLifecycle = 'active' | 'retired';
 
 /**
  * A personal or team-owned template with viewer-specific management capability.

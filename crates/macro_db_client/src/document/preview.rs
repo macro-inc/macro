@@ -60,7 +60,7 @@ pub async fn batch_get_document_preview_v2(
                 dt.sub_type as "sub_type?: DocumentSubType",
                 CASE 
                     WHEN dt.sub_type = 'task' 
-                        AND task_status_category_from_value(ep_status.values) = 'completed'
+                        AND status_category_from_value(ep_status.values) = 'completed'
                     THEN true 
                     WHEN dt.sub_type = 'task'
                     THEN false

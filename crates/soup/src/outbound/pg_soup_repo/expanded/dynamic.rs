@@ -564,7 +564,7 @@ static DOCUMENT_DETAIL_CLAUSE: &str = r#"
             t.sort_key as "sort_key",
             CASE
                 WHEN dt.sub_type = 'task'
-                    AND task_status_category_from_value(ep_status.values)
+                    AND status_category_from_value(ep_status.values)
                         = $6::text
                 THEN true
                 WHEN dt.sub_type = 'task'
@@ -740,7 +740,7 @@ static GROUPED_DOCUMENT_DETAIL_CLAUSE: &str = r#"
             gi.sort_key as "sort_key",
             CASE
                 WHEN dt.sub_type = 'task'
-                    AND task_status_category_from_value(ep_status.values)
+                    AND status_category_from_value(ep_status.values)
                         = $6::text
                 THEN true
                 WHEN dt.sub_type = 'task'
@@ -1259,7 +1259,7 @@ async fn load_closed_task_status_ids(
         return Ok(Vec::new());
     }
     let options = sqlx::query!(
-        "SELECT id, task_status_category FROM property_options WHERE property_definition_id = $1 LIMIT 101",
+        "SELECT id, status_category FROM property_options WHERE property_definition_id = $1 LIMIT 101",
         SystemPropertyKey::STATUS_UUID,
     )
     .fetch_all(connection)
@@ -1274,7 +1274,7 @@ async fn load_closed_task_status_ids(
         .into_iter()
         .filter(|option| {
             matches!(
-                option.task_status_category.as_deref(),
+                option.status_category.as_deref(),
                 Some("completed" | "canceled")
             )
         })
@@ -1421,7 +1421,7 @@ fn document_literal_sql(literal: DocumentLiteral) -> String {
             build_notification_state_clause("d.id", "document", state)
         }
         DocumentLiteral::IncludeCbmAtmNc(true) => build_task_include_cbm_atm_nc_clause(
-            "task_status_category_from_value(ep_status.values) IN ('completed', 'canceled')",
+            "status_category_from_value(ep_status.values) IN ('completed', 'canceled')",
         ),
         // false is equivalent to disabled/no-op. Rendered as TRUE (not an
         // empty string): an empty operand inside And/Or/Not produces invalid

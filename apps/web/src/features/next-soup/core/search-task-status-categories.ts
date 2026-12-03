@@ -1,12 +1,12 @@
-import type { TaskStatusCategory } from '@service-properties/generated/schemas/taskStatusCategory';
+import type { StatusCategory } from '@service-properties/generated/schemas/statusCategory';
 
 /** Semantic aliases are distinct from exact builtin status tokens. */
-export type TaskStatusCategoryOperator = {
+export type StatusCategoryOperator = {
   kind: 'task-status-category';
-  category: TaskStatusCategory;
+  category: StatusCategory;
 };
 
-const ALIASES = new Map<string, readonly TaskStatusCategory[]>([
+const ALIASES = new Map<string, readonly StatusCategory[]>([
   ['done', ['completed']],
   ['todo', ['unstarted']],
   ['to_do', ['unstarted']],
@@ -15,9 +15,9 @@ const ALIASES = new Map<string, readonly TaskStatusCategory[]>([
 
 export const TASK_STATUS_CATEGORY_NAMES = [...ALIASES.keys()];
 
-export function taskStatusCategoryOperators(
+export function statusCategoryOperators(
   value: string
-): TaskStatusCategoryOperator[] | undefined {
+): StatusCategoryOperator[] | undefined {
   return ALIASES.get(value)?.map((category) => ({
     kind: 'task-status-category',
     category,

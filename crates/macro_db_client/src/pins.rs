@@ -85,15 +85,15 @@ pub async fn get_pins(db: Pool<Postgres>, user_id: &str) -> anyhow::Result<Vec<P
     ), DistinctStatusValues AS MATERIALIZED (
         SELECT DISTINCT status_value FROM PinnedItems WHERE status_value IS NOT NULL
     ), StatusOptionIds AS MATERIALIZED (
-        SELECT DISTINCT task_status_option_id(status_value) AS option_id FROM DistinctStatusValues
+        SELECT DISTINCT status_option_id(status_value) AS option_id FROM DistinctStatusValues
     ), StatusMetadata AS MATERIALIZED (
-        SELECT option_id, task_status_category(option_id) AS category
+        SELECT option_id, status_category(option_id) AS category
         FROM StatusOptionIds WHERE option_id IS NOT NULL
     ), StatusCategories AS MATERIALIZED (
         SELECT jsonb_object_agg(value.status_value::text, metadata.category) AS categories
         FROM DistinctStatusValues value
         LEFT JOIN StatusMetadata metadata
-            ON metadata.option_id = task_status_option_id(value.status_value)
+            ON metadata.option_id = status_option_id(value.status_value)
     ), Combined AS (
         SELECT
             'document' as "item_type!",

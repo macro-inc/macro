@@ -1,6 +1,7 @@
 //! Status option enum.
 
-use models_properties::shared::task_status::{BuiltinTaskStatus, TaskStatusCategory};
+use models_properties::shared::status::StatusCategory;
+use models_properties::shared::task_status::BuiltinTaskStatus;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -67,7 +68,7 @@ impl StatusOption {
     }
 
     /// Semantic category of this builtin status.
-    pub const fn category(self) -> TaskStatusCategory {
+    pub const fn category(self) -> StatusCategory {
         self.builtin().category()
     }
 

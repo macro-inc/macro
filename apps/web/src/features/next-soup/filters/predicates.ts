@@ -7,9 +7,9 @@ import {
 import type { WithNotification } from '@entity/types/notification';
 import { toNotificationEntity } from '@entity/utils/notification';
 import {
+  getStatusCategory,
   getTaskAssigneeIds,
   getTaskPriorityOptionId,
-  getTaskStatusCategory,
   isTaskCompleted,
 } from '@entity/utils/task-properties';
 import type { NotificationSource } from '@notifications/notification-source';
@@ -316,7 +316,7 @@ export function isNotStarted(
 ): boolean {
   return (
     isTaskEntity(entity) &&
-    getTaskStatusCategory(entity, categories) === 'unstarted'
+    getStatusCategory(entity, categories) === 'unstarted'
   );
 }
 
@@ -325,8 +325,7 @@ export function isInProgress(
   categories?: TaskStatusCategories
 ): boolean {
   return (
-    isTaskEntity(entity) &&
-    getTaskStatusCategory(entity, categories) === 'started'
+    isTaskEntity(entity) && getStatusCategory(entity, categories) === 'started'
   );
 }
 
@@ -336,7 +335,7 @@ export function isInReview(
 ): boolean {
   return (
     isTaskEntity(entity) &&
-    getTaskStatusCategory(entity, categories) === 'in_review'
+    getStatusCategory(entity, categories) === 'in_review'
   );
 }
 
@@ -352,8 +351,7 @@ export function isCanceled(
   categories?: TaskStatusCategories
 ): boolean {
   return (
-    isTaskEntity(entity) &&
-    getTaskStatusCategory(entity, categories) === 'canceled'
+    isTaskEntity(entity) && getStatusCategory(entity, categories) === 'canceled'
   );
 }
 

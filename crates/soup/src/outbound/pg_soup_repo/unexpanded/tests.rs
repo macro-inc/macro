@@ -455,7 +455,7 @@ async fn test_is_completed_field(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let user_id = MacroUserIdStr::parse_from_str("macro|user@user.com").unwrap();
     let custom_completed = Uuid::new_v4();
     sqlx::query!(
-        "INSERT INTO property_options (id, property_definition_id, string_value, task_status_category) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO property_options (id, property_definition_id, string_value, status_category) VALUES ($1, $2, $3, $4)",
         custom_completed,
         system_properties::SystemPropertyKey::STATUS_UUID,
         "Custom finished",
@@ -473,7 +473,7 @@ async fn test_is_completed_field(pool: Pool<Postgres>) -> anyhow::Result<()> {
     .await?;
 
     sqlx::query!(
-        "UPDATE property_options SET task_status_category = 'started' WHERE id = $1",
+        "UPDATE property_options SET status_category = 'started' WHERE id = $1",
         system_properties::StatusOption::COMPLETED_UUID,
     )
     .execute(&pool)

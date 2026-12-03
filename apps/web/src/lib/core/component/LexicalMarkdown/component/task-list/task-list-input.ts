@@ -1,10 +1,10 @@
 import { NIL_UUID } from '@app/features/soup/filters/facets';
 import type { TaskEntityWithProperties } from '@entity/types/entity';
 import {
+  getStatusCategory,
   getTaskAssigneeIds,
   getTaskDueDate,
   getTaskPriorityOptionId,
-  getTaskStatusCategory,
   getTaskStatusOptionId,
 } from '@entity/utils/task-properties';
 import type { TaskStatusCategories } from '@property/utils/task-status';
@@ -60,7 +60,7 @@ export function taskListTaskInfo(
 ): TaskInfo {
   return {
     statusOptionId: getTaskStatusOptionId(task) ?? null,
-    statusCategory: getTaskStatusCategory(task, categories),
+    statusCategory: getStatusCategory(task, categories),
     priorityOptionId: getTaskPriorityOptionId(task) ?? null,
     assigneeIds: getTaskAssigneeIds(task),
     due: getTaskDueDate(task) ?? null,

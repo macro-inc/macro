@@ -18,53 +18,45 @@ use crate::domain::model::{
     UpdatePropertyOptionOutcome,
 };
 
-/// Attach immutable status categories with one bounded primary-key read.
-/// Generic catalogs keep their existing membership, order, and SQL queries.
-#[tracing::instrument(name = "task_status.catalog.read", skip_all, err)]
+/// Attach generic status metadata through primary-key batches, never through a definition scan.
+#[tracing::instrument(name = "status.metadata.read", skip_all, err)]
 pub(super) async fn attach_status_metadata(
     pool: &Pool<Postgres>,
     options: &mut [PropertyOption],
 ) -> anyhow::Result<()> {
-    use models_properties::shared::task_status::{BuiltinTaskStatus, EffectiveTaskStatus};
+    use models_properties::shared::status::{StatusLifecycle, StatusOptionMetadata};
 
-    const MAX_STATUS_OPTIONS: usize = 100;
-    let mut ids = std::collections::BTreeSet::new();
-    for option in options
+    let ids: Vec<_> = options
         .iter()
-        .filter(|option| option.property_definition_id == BuiltinTaskStatus::DEFINITION_UUID)
-    {
-        ids.insert(option.id);
-        anyhow::ensure!(
-            ids.len() <= MAX_STATUS_OPTIONS,
-            "task status catalog exceeds safe option limit"
-        );
-    }
-    if ids.is_empty() {
-        return Ok(());
-    }
-    let ids: Vec<_> = ids.into_iter().collect();
-    let rows = sqlx::query!(
-        "SELECT id, property_definition_id, task_status_category FROM property_options WHERE id = ANY($1) AND property_definition_id = $2",
-        &ids,
-        BuiltinTaskStatus::DEFINITION_UUID,
-    )
-    .fetch_all(pool)
-    .await?;
-    let metadata: HashMap<_, _> = rows
+        .map(|option| option.id)
+        .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
-        .map(|row| {
-            (
-                row.id,
-                EffectiveTaskStatus::from_stored_category(
-                    row.id,
-                    row.property_definition_id,
-                    row.task_status_category.as_deref(),
-                ),
-            )
-        })
         .collect();
+    let mut metadata = HashMap::new();
+    for batch in ids.chunks(100) {
+        let rows = sqlx::query!(
+            "SELECT id, status_category, status_lifecycle FROM property_options WHERE id = ANY($1)",
+            batch,
+        )
+        .fetch_all(pool)
+        .await?;
+        for row in rows {
+            let Some(mut status) =
+                StatusOptionMetadata::from_stored_category(row.status_category.as_deref())
+            else {
+                continue;
+            };
+            status.lifecycle = match row.status_lifecycle.as_deref() {
+                Some("active") => StatusLifecycle::Active,
+                Some("retiring") => StatusLifecycle::Retiring,
+                Some("retired") => StatusLifecycle::Retired,
+                _ => continue,
+            };
+            metadata.insert(row.id, status);
+        }
+    }
     for option in options {
-        option.status_metadata = metadata.get(&option.id).cloned().flatten();
+        option.status_metadata = metadata.get(&option.id).copied();
     }
     Ok(())
 }

@@ -1,12 +1,12 @@
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { BUILTIN_TASK_STATUSES } from '@property/task-statuses.generated';
 import {
-  builtinTaskStatusCategory,
+  builtinStatusCategory,
   isClosedCategory,
   isCompletedCategory,
   type TaskStatusCategories,
 } from '@property/utils/task-status';
-import type { TaskStatusCategory } from '@service-properties/generated/schemas/taskStatusCategory';
+import type { StatusCategory } from '@service-properties/generated/schemas/statusCategory';
 import type { TaskEntityWithProperties } from '../types/entity';
 
 function getTaskDate(
@@ -253,10 +253,10 @@ export const getTaskPriorityOptionId = (
 };
 
 /** Category of a valid selection; legacy completion applies only without a status property. */
-export const getTaskStatusCategory = (
+export const getStatusCategory = (
   entity: TaskEntityWithProperties,
   categories?: TaskStatusCategories
-): TaskStatusCategory | undefined => {
+): StatusCategory | undefined => {
   const statusProperty = getTaskPropertyByDefinitionId(
     entity,
     SYSTEM_PROPERTY_IDS.STATUS
@@ -270,7 +270,7 @@ export const getTaskStatusCategory = (
     )
       return undefined;
     const statusId = value.value[0];
-    return categories?.get(statusId) ?? builtinTaskStatusCategory(statusId);
+    return categories?.get(statusId) ?? builtinStatusCategory(statusId);
   }
 
   return entity.subType?.is_completed === true ? 'completed' : undefined;
@@ -279,12 +279,12 @@ export const getTaskStatusCategory = (
 export const isTaskCompleted = (
   entity: TaskEntityWithProperties,
   categories?: TaskStatusCategories
-): boolean => isCompletedCategory(getTaskStatusCategory(entity, categories));
+): boolean => isCompletedCategory(getStatusCategory(entity, categories));
 
 export const isTaskClosed = (
   entity: TaskEntityWithProperties,
   categories?: TaskStatusCategories
-): boolean => isClosedCategory(getTaskStatusCategory(entity, categories));
+): boolean => isClosedCategory(getStatusCategory(entity, categories));
 
 /**
  * Checks if the current user is assigned to the task.

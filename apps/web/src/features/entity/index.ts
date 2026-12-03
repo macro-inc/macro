@@ -77,11 +77,11 @@ export { useIsShared } from './utils/shared';
 export {
   COMPANY_STAGE_OPTIONS,
   getPropertyOptionLabel,
+  getStatusCategory,
   getTaskAssigneeIds,
   getTaskDueDate,
   getTaskPriorityOptionId,
   getTaskReferencedEntityIds,
-  getTaskStatusCategory,
   getTaskStatusOptionId,
   isTaskClosed,
   isTaskCompleted,
