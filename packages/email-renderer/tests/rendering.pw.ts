@@ -215,6 +215,7 @@ test('a reply signed with a table follows the theme; a designed email keeps the 
     outlook: `${reply}<div id="Signature">${card}</div>`,
     unmarked: `${reply}<div><br></div><div>${card}</div>`,
     newsletter: `<table id="cell" width="600" bgcolor="#ffffff"><tr><td><p id="body">Monthly update</p></td></tr></table>`,
+    styled: `<style>.card{width:600px}</style><p id="body">View online</p><table id="cell" class="card"><tr><td>Receipt</td></tr></table>`,
   };
   const results = await page.evaluate((emails) => {
     const { prepareEmailBody, mountEmailBody, hasLayoutTable, themes } =
@@ -253,6 +254,13 @@ test('a reply signed with a table follows the theme; a designed email keeps the 
       cell: 'rgba(0, 0, 0, 0)',
       body: 'oklch(0.9 0 0)',
     });
+  expect(results.styled).toEqual({
+    hasTable: true,
+    browserHasTable: true,
+    panel: 'white',
+    cell: 'rgba(0, 0, 0, 0)',
+    body: 'rgb(0, 0, 0)',
+  });
   expect(results.newsletter).toEqual({
     hasTable: true,
     browserHasTable: true,

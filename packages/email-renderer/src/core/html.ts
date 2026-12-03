@@ -58,6 +58,36 @@ const PARSE5_TREE: HtmlTree<Node> = {
       ? node.attrs.find((attr) => attr.name === name)?.value
       : undefined,
 };
+/** True inside a quoted message: a blockquote or Gmail's quote container. */
+function isQuoted(node: Element) {
+  for (
+    let parent = node.parentNode;
+    parent && isElement(parent);
+    parent = parent.parentNode
+  )
+    if (
+      parent.tagName === 'blockquote' ||
+      hasClass(parent, 'gmail_quote') ||
+      hasClass(parent, 'gmail_quote_container')
+    )
+      return true;
+  return false;
+}
+/** True when text or an image remains in `root` outside `excluded`. */
+function hasContentOutside(root: Parent, excluded: Element) {
+  const pending: Node[] = [...root.childNodes];
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (node === excluded) continue;
+    if (node.nodeName === '#text') {
+      if ((node as DefaultTreeAdapterMap['textNode']).value.trim()) return true;
+    } else if (isElement(node)) {
+      if (node.tagName === 'img') return true;
+      if (node.tagName !== 'style') pending.push(...node.childNodes);
+    }
+  }
+  return false;
+}
 function hasClass(node: Element, name: string) {
   return node.attrs
     .find((attr) => attr.name === 'class')
@@ -226,15 +256,19 @@ function parseEmailContent(
   images: ImagePolicy,
   showQuotedContent = false
 ) {
-  const { body, styles } = documentParts(html, images);
+  const { document, body, styles } = documentParts(html, images);
   const nodes = elements(body);
-  // The message's own signature, not a copy in a message Outlook quoted.
-  const signatureNode = nodes.find((node) =>
-    isSignature(PARSE5_TREE, node, false)
+  // The message's own signature: not a copy in a message it quotes, and not
+  // one that holds all of the message, as an iPhone reply can.
+  const signatureNode = nodes.find(
+    (node) =>
+      isSignature(PARSE5_TREE, node, false) &&
+      !isQuoted(node) &&
+      hasContentOutside(body, node)
   );
   // A signature laid out as a table doesn't make the message a designed
   // email, whether or not the signature is shown.
-  const hasTable = hasLayoutTable(PARSE5_TREE, body);
+  const hasTable = hasLayoutTable(PARSE5_TREE, document);
   if (!showQuotedContent) {
     if (signatureNode) {
       remove(signatureNode);

@@ -41,10 +41,9 @@ export function isSignature<N>(
   node: N,
   quoted = true
 ): boolean {
-  const classes = tree.attr(node, 'class')?.split(HTML_WHITESPACE) ?? [];
   const id = tree.attr(node, 'id');
   const marks = (names: string[]) =>
-    names.some((name) => classes.includes(name) || id === name);
+    hasClass(tree, node, names) || names.some((name) => id === name);
   return (
     marks(SIGNATURE_CLASSES.concat(SIGNATURE_IDS)) ||
     (quoted && marks(SIGNATURE_CLASSES.concat(SIGNATURE_IDS).map(QUOTED)))
@@ -52,10 +51,17 @@ export function isSignature<N>(
 }
 
 /** Nothing a reader sees: whitespace, no-break and zero-width spaces. */
-const BLANK = /^[\s​-‍]*$/;
+const BLANK = /^[\s\u200b-\u200d]*$/;
 const NOT_CONTENT = new Set(['head', 'style', 'title', 'script', 'template']);
+/** Inline styles that hide a preheader or other text from the reader. */
+const HIDDEN =
+  /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden|mso-hide\s*:\s*all|opacity\s*:\s*0(?:\.0*)?\s*(?:;|$|!)|(?:max-height|font-size)\s*:\s*0(?:px)?\s*(?:;|$|!))/i;
+/** Classes of the containers Gmail and Macro put quoted messages in. */
+const QUOTE_CLASSES = ['gmail_quote', 'gmail_quote_container', 'macro_quote'];
 const WIDE_PX = 480;
 const WIDE_PERCENT = 90;
+/** More text than a signature holds: a forwarded receipt, say. */
+const SIGNATURE_MAX_TEXT = 400;
 const PX_PER_UNIT: Record<string, number> = {
   '': 1,
   px: 1,
@@ -67,40 +73,103 @@ const PX_PER_UNIT: Record<string, number> = {
   em: 16,
   rem: 16,
 };
+const WIDTH = /(?:min-|max-)?width\s*:\s*([^;}]*)/gi;
 
-/** True when the table declares a page-wide width in HTML or inline CSS. */
-function isWide<N>(tree: HtmlTree<N>, table: N): boolean {
-  const widths = [tree.attr(table, 'width') ?? ''];
-  for (const match of (tree.attr(table, 'style') ?? '').matchAll(
-    /(?:^|;)\s*(?:min-)?width\s*:\s*([^;]*)/gi
-  ))
-    widths.push(match[1]);
-  return widths.some((width) => {
-    const match = width.trim().match(/^(\d*\.?\d+)\s*([a-z%]*)/i);
-    if (!match) return false;
-    const value = Number(match[1]);
-    const unit = match[2].toLowerCase();
-    if (unit === '%') return value >= WIDE_PERCENT;
-    return value * (PX_PER_UNIT[unit] ?? 0) >= WIDE_PX;
-  });
+/**
+ * True when a declared width is page-wide: at least 480px, or at least 90%
+ * when `percent`. Units we can't convert (vw, ch) count as wide.
+ */
+function isWideWidth(width: string, percent: boolean): boolean {
+  const match = width.trim().match(/^(\d*\.?\d+)\s*([a-z%]*)/i);
+  if (!match) return false;
+  const value = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  if (unit === '%') return percent && value >= WIDE_PERCENT;
+  const scale = PX_PER_UNIT[unit];
+  return scale === undefined || value * scale >= WIDE_PX;
+}
+
+/** Widths an element declares in its HTML attribute and inline style. */
+function widths<N>(tree: HtmlTree<N>, node: N): string[] {
+  const style = tree.attr(node, 'style') ?? '';
+  return [
+    tree.attr(node, 'width') ?? '',
+    ...Array.from(style.matchAll(WIDTH), (match) => match[1]),
+  ];
+}
+
+function hasClass<N>(tree: HtmlTree<N>, node: N, names: string[]): boolean {
+  const classes = tree.attr(node, 'class')?.split(HTML_WHITESPACE) ?? [];
+  return names.some((name) => classes.includes(name));
+}
+
+function descendants<N>(tree: HtmlTree<N>, root: N): N[] {
+  const result: N[] = [];
+  const pending = Array.from(tree.children(root));
+  while (pending.length) {
+    const node = pending.pop()!;
+    result.push(node);
+    pending.push(...Array.from(tree.children(node)));
+  }
+  return result;
+}
+
+function textOf<N>(tree: HtmlTree<N>, root: N): string {
+  return descendants(tree, root)
+    .map((node) => tree.text(node) ?? '')
+    .join('');
+}
+
+/**
+ * True when a table can't be a signature: it, or any table or cell inside it,
+ * declares a page-wide width, or it holds more text than a signature does.
+ * Only the table's own percentage counts; a 100% cell inside a narrow card is
+ * still narrow.
+ */
+function isPageTable<N>(tree: HtmlTree<N>, table: N): boolean {
+  if (widths(tree, table).some((width) => isWideWidth(width, true)))
+    return true;
+  const wideInside = descendants(tree, table).some(
+    (node) =>
+      ['table', 'td', 'th', 'div'].includes(tree.tag(node) ?? '') &&
+      widths(tree, node).some((width) => isWideWidth(width, false))
+  );
+  return (
+    wideInside ||
+    textOf(tree, table).replace(/\s+/g, ' ').trim().length > SIGNATURE_MAX_TEXT
+  );
 }
 
 /**
  * True when a table lays out the email, making it a designed email rather
  * than a message. Tables inside a signature block don't count. Nor does a
- * narrow table after all of the message's text: an unmarked signature, such
- * as classic Outlook's or Apple Mail's on a Mac, or a pasted signature card.
- * A table is narrow unless it declares a width of at least 480px or 90%.
+ * narrow table after all of the message's visible text: an unmarked
+ * signature, such as classic Outlook's or Apple Mail's on a Mac, or a pasted
+ * signature card. A table is narrow unless it or a table or cell inside it
+ * declares a width of at least 480px (or the table at least 90%), and it holds
+ * no more text than a signature. A style sheet that sizes anything page-wide,
+ * or a table inside a quoted message, rules the exception out.
  */
 export function hasLayoutTable<N>(tree: HtmlTree<N>, root: N): boolean {
+  const designed = descendants(tree, root).some(
+    (node) =>
+      tree.tag(node) === 'style' &&
+      Array.from(textOf(tree, node).matchAll(WIDTH)).some((match) =>
+        isWideWidth(match[1], false)
+      )
+  );
   let seenText = false;
   let trailingTables = false;
-  const pending = Array.from(tree.children(root)).reverse();
+  const pending = Array.from(tree.children(root), (node) => ({
+    node,
+    quoted: false,
+    hidden: false,
+  })).reverse();
   while (pending.length) {
-    const node = pending.pop()!;
+    const { node, quoted, hidden } = pending.pop()!;
     const text = tree.text(node);
     if (text !== undefined) {
-      if (BLANK.test(text)) continue;
+      if (hidden || BLANK.test(text)) continue;
       // Text after a narrow table makes it part of the message's layout.
       if (trailingTables) return true;
       seenText = true;
@@ -109,13 +178,24 @@ export function hasLayoutTable<N>(tree: HtmlTree<N>, root: N): boolean {
     const tag = tree.tag(node);
     if (!tag || NOT_CONTENT.has(tag) || isSignature(tree, node)) continue;
     if (tag === 'table') {
-      if (!seenText || isWide(tree, node)) return true;
+      if (!seenText || designed || quoted || isPageTable(tree, node))
+        return true;
       trailingTables = true;
       continue;
     }
+    const state = {
+      quoted:
+        quoted || tag === 'blockquote' || hasClass(tree, node, QUOTE_CLASSES),
+      // Hidden text, such as a preheader, isn't the message's text; tables
+      // inside it still count.
+      hidden:
+        hidden ||
+        tree.attr(node, 'hidden') != null ||
+        HIDDEN.test(tree.attr(node, 'style') ?? ''),
+    };
     const children = tree.children(node);
     for (let index = children.length - 1; index >= 0; index--)
-      pending.push(children[index]);
+      pending.push({ node: children[index], ...state });
   }
   return false;
 }

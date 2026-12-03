@@ -147,6 +147,21 @@ describe('prepareEmailBody in Node, without a DOM', () => {
       prepareEmailBody({ html }, { showQuotedContent: true }).hasTable
     ).toBe(false);
   });
+  it("collapses the sender's own signature, not one in the message it quotes", () => {
+    const html =
+      '<div class="moz-cite-prefix">On Monday, Sam wrote:</div><blockquote type="cite">Hi<div class="moz-signature">-- <br>Sam</div></blockquote><p>Reply below</p><div class="moz-signature">-- <br>Alex</div>';
+    expect(prepareEmailBody({ html }).html).toBe(
+      '<div class="moz-cite-prefix">On Monday, Sam wrote:</div><blockquote type="cite">Hi<div class="moz-signature">-- <br>Sam</div></blockquote><p>Reply below</p>'
+    );
+  });
+  it('keeps a signature block that holds the whole message', () => {
+    const html =
+      '<div id="AppleMailSignature" dir="ltr">Sounds good, see you then.<br><br>Sent from my iPhone</div>';
+    expect(prepareEmailBody({ html })).toMatchObject({
+      html,
+      hasHiddenContent: false,
+    });
+  });
   it('ignores a signature Outlook quoted, without collapsing it', () => {
     const html =
       '<p>Sounds good.</p><div id="x_Signature"><table><tbody><tr><td>Alex Example</td></tr></tbody></table></div><p>Earlier reply</p>';
@@ -167,7 +182,7 @@ describe('prepareEmailBody in Node, without a DOM', () => {
     ],
     [
       'a pasted signature card',
-      '<div>Thanks, see you Friday.</div><table style="max-width:600px"><tr><td>Alex Example</td></tr></table><table><tr><td>example.com</td></tr></table>',
+      '<div>Thanks, see you Friday.</div><div style="display:none">Preview</div><table style="border-collapse:collapse"><tr><td width="100%">Alex Example</td></tr></table><table><tr><td>example.com</td></tr></table>',
     ],
   ])(
     'ignores a narrow table after all of the text, without collapsing it: %s',
@@ -198,6 +213,38 @@ describe('prepareEmailBody in Node, without a DOM', () => {
     [
       'declared 6.5in wide',
       '<p>View in browser</p><table style="min-width:6.5in"><tr><td>Story</td></tr></table>',
+    ],
+    [
+      'declared 100vw wide',
+      '<p>View in browser</p><table style="width:100vw"><tr><td>Story</td></tr></table>',
+    ],
+    [
+      'capped at 600px',
+      '<p>View in browser</p><table role="presentation" style="max-width:600px;margin:0 auto"><tr><td>Story</td></tr></table>',
+    ],
+    [
+      'holding a 600px table',
+      '<p>View in browser</p><table align="center"><tr><td><table width="600"><tr><td>Story</td></tr></table></td></tr></table>',
+    ],
+    [
+      'holding a 600px cell',
+      '<p>View online</p><table><tr><td width="600">Story</td></tr></table>',
+    ],
+    [
+      'sized by the style sheet',
+      '<head><style>table.container{width:580px}</style></head><body><p>View online</p><table class="container"><tr><td>Receipt</td></tr></table></body>',
+    ],
+    [
+      'after only a hidden preheader',
+      '<span class="preheader" style="display: none !important">Your receipt is ready</span><table><tr><td>Receipt</td></tr></table>',
+    ],
+    [
+      'holding more text than a signature',
+      `<p>See below.</p><table><tr><td>${'Item and price. '.repeat(30)}</td></tr></table>`,
+    ],
+    [
+      'in a forwarded message',
+      '<div dir="ltr">FYI<br><br><div class="gmail_quote">---------- Forwarded message ---------<br>From: Shop<br><br><table align="center"><tr><td bgcolor="#f4f4f4">Order total $10</td></tr></table></div></div>',
     ],
     [
       'followed by a later reply',
