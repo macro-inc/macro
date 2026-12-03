@@ -145,8 +145,9 @@ pub const ACCEPTS_APPLY_AGENT: &str = "apply-agent";
 pub const ACCEPTS_BROWSER_NETWORK_KEY: &str = "browser-network-key";
 
 /// The variable of an agent's environment sent only to a runtime that
-/// lists [`ACCEPTS_BROWSER_NETWORK_KEY`] (`env_keys::BROWSER_NETWORK_KEY` in
-/// `crates/team_agents`).
+/// lists [`ACCEPTS_BROWSER_NETWORK_KEY`]: the agent harness adds it from the
+/// enrollment's own `browser_network_key` field (`hosted_runtimes`'
+/// `AgentEnrollment`), which never travels in the environment.
 pub const BROWSER_NETWORK_KEY_VARIABLE: &str = "MACRO_BROWSER_NETWORK_KEY";
 
 /// Agent Service to Agent Runtime traffic on the logical protocol stream.

@@ -1356,11 +1356,17 @@ async fn an_agents_computer_enrolls_with_fresh_credentials_and_its_addresses() {
     assert_eq!(env["MACRO_COMPUTER_ID"], COMPUTER.to_string());
     assert_eq!(env["MACRO_REPO_URL"], "https://git.example.com/ada.git");
     assert!(env["MACRO_REPO_TOKEN"].len() > 20);
-    // The computer's own browser network key, distinct from the agent's.
+    // The computer's own browser network key, distinct from the agent's,
+    // beside the environment and never in it.
+    assert!(!env.contains_key("MACRO_BROWSER_NETWORK_KEY"));
     let browser_network_key = crate::domain::browser_network::key::BrowserNetworkKey::parse(
-        env["MACRO_BROWSER_NETWORK_KEY"],
+        enrollment
+            .browser_network_key
+            .as_ref()
+            .expect("a browser network key")
+            .expose(),
     )
-    .expect("a browser network key");
+    .expect("a browser network key's shape");
     assert_ne!(browser_network_key.expose(), env["MACRO_API_KEY"]);
     assert_eq!(
         journal.entries()[5..],

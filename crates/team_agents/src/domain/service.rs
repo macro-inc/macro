@@ -7,7 +7,7 @@ use entity_access::domain::models::{
 };
 use feature_flags::FeatureFlags;
 use hosted_runtimes::domain::{
-    agent::{AgentEnrollment, AgentEnrollmentError, AgentEnv, AgentEnvKey},
+    agent::{AgentEnrollment, AgentEnrollmentError, AgentEnv, AgentEnvKey, AgentSecret},
     enrollment::EnrollmentGeneration,
 };
 use macro_user_id::cowlike::CowLike;
@@ -59,11 +59,6 @@ pub mod env_keys {
     /// The token Claude calls through Macro's Anthropic gateway with: the
     /// agent's API key, so usage is attributed to it.
     pub const ANTHROPIC_AUTH_TOKEN: &str = "ANTHROPIC_AUTH_TOKEN";
-    /// The computer's browser network key
-    /// ([`BrowserNetworkKey`](crate::domain::browser_network::key::BrowserNetworkKey)).
-    /// The guest takes it out of the agent's environment and gives it only
-    /// to its browser network (`nix/macro-box/_agent-inbox.nix`).
-    pub const BROWSER_NETWORK_KEY: &str = "MACRO_BROWSER_NETWORK_KEY";
 }
 
 /// The agent teammates service, over its ports.
@@ -1086,17 +1081,15 @@ where
             env_keys::REPO_TOKEN,
             repo.token.expose().to_owned(),
         )?;
-        env_entry(
-            &mut values,
-            env_keys::BROWSER_NETWORK_KEY,
-            browser_network_key.expose().to_owned(),
-        )?;
         let env = AgentEnv::new(values).map_err(|_| AgentEnrollmentError::IssuanceFailed)?;
         tracing::info!(generation = generation.get(), "issued agent enrollment");
 
         Ok(Some(AgentEnrollment {
             agent_user_id: agent,
             env,
+            // Beside the environment, never in it: an older harness forwards
+            // the environment whole, which an older image hands the agent.
+            browser_network_key: Some(AgentSecret::new(browser_network_key.expose().to_owned())),
         }))
     }
 }
