@@ -459,6 +459,28 @@ describe('AI calendar draft account selection', () => {
     ).not.toBeNull();
   });
 
+  it.each([
+    { case: 'no inbox', links: [] as Link[] },
+    {
+      case: 'an inbox without calendar access',
+      links: [link('work', { needs_calendar_permission: true })],
+    },
+  ])(
+    'asks to connect a calendar rather than wait for one with $case',
+    (fixture) => {
+      mocks.links = fixture.links;
+      mocks.calendars = [];
+      showDraft('deleted-calendar');
+      expect(
+        screen.getByText('Connect a calendar to create this event.')
+      ).not.toBeNull();
+      expect(screen.queryByText(/Wait for it to sync/)).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Connect calendar' })
+      ).not.toBeNull();
+    }
+  );
+
   // Connect calendar asks as Booking links does: an own inbox without
   // working calendar access first, another account only without one.
   it.each([
