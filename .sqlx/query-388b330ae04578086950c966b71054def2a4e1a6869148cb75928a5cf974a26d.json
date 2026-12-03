@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT run.lease_expires_at FROM import_run AS run\n        WHERE run.user_id = $1\n          AND run.source = (\n              SELECT entity.source FROM import_entity AS entity\n              WHERE entity.id = $2 AND entity.user_id = $1\n          )\n          AND run.status = 'importing' AND run.lease_owner = $3 AND run.adoptions = $4\n          AND run.lease_nonce = $6 AND ($5::uuid IS NULL OR run.review_id = $5)\n        FOR SHARE OF run\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "lease_expires_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Int2",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "388b330ae04578086950c966b71054def2a4e1a6869148cb75928a5cf974a26d"
+}

@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH prior AS (\n            SELECT user_id, source, status,\n                   COALESCE(status = 'ready'\n                            OR (status = 'failed'\n                                AND crm_receipts_owner IS NOT NULL\n                                AND crm_receipts_failed_at = updated_at),\n                            false) AS receipted\n            FROM import_run\n            WHERE user_id = $1 AND source = $2\n            FOR UPDATE\n        )\n        UPDATE import_run AS run\n        SET status = 'importing', error = NULL, error_kind = NULL, updated_at = NOW(),\n            lease_owner = NULL, lease_expires_at = NULL, adoptions = 0,\n            crm_receipts_owner = NULL, crm_receipts_epoch = NULL,\n            crm_receipts_released_at = NULL, crm_receipts_failed_at = NULL,\n            write_review_id = $3\n        FROM prior\n        WHERE prior.user_id = run.user_id AND prior.source = run.source\n          AND ((run.status = 'ready'\n                AND (run.review_id = $3\n                     OR (run.review_id IS NULL AND EXISTS (\n                         SELECT 1 FROM import_entity AS entity\n                         WHERE entity.review_id = $3 AND entity.user_id = $1\n                           AND entity.source = $2 AND entity.status = 'staged'\n                     ))))\n               -- A failed write, retried by the review it admitted, once\n               -- no earlier writer can still hold the run.\n               OR (run.status = 'failed' AND run.write_review_id = $3\n                   AND (run.lease_expires_at IS NULL OR run.lease_expires_at < NOW())))\n        RETURNING prior.status::text AS \"status!\", NOT prior.receipted AS \"unreceipted!\",\n                  run.updated_at\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "unreceipted!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      false
+    ]
+  },
+  "hash": "64f6c1b9423929901c63daf2781b99b2db7f286efef663cd4c8d9a9ca990d1c0"
+}

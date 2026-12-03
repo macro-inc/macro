@@ -92,7 +92,7 @@ async fn lock_lease(
               WHERE entity.id = $2 AND entity.user_id = $1
           )
           AND run.status = 'importing' AND run.lease_owner = $3 AND run.adoptions = $4
-          AND ($5::uuid IS NULL OR run.review_id = $5)
+          AND run.lease_nonce = $6 AND ($5::uuid IS NULL OR run.review_id = $5)
         FOR SHARE OF run
         "#,
         user.as_ref(),
@@ -100,6 +100,7 @@ async fn lock_lease(
         lease.owner,
         lease.epoch,
         lease.review,
+        lease.nonce,
     )
     .fetch_optional(&mut **transaction)
     .await?;

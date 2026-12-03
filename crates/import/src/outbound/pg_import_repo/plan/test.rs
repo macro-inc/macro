@@ -100,7 +100,7 @@ async fn writing(repo: &PgImportRepo, user: &MacroUserIdStr<'static>, lease: Dur
         sharing: crate::domain::models::NotionSharing::Team,
     };
     assert!(
-        repo.take_run(user, Uuid::now_v7(), lease, &job, true)
+        repo.take_run(user, Uuid::now_v7(), lease, &job, None)
             .await
             .unwrap()
             .is_some()

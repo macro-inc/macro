@@ -160,7 +160,7 @@ where
                 user,
                 RunStatus::Importing,
                 &NotionJob::Write { review_id },
-                !started.unreceipted,
+                Some(started),
             )
             .await?;
 

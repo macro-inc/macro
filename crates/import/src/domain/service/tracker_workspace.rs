@@ -246,7 +246,7 @@ where
                 user,
                 RunStatus::Importing,
                 &NotionJob::Write { review_id: review },
-                !started.unreceipted,
+                Some(started),
             )
             .await?;
         let service = self.clone();

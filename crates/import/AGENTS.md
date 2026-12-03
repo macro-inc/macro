@@ -219,14 +219,22 @@ from this import's other databases into it are not linked.
   read for that user or by the harness's sweeper (`agent_harness_service::cognition`): planning
   restarts, writing continues with the rows still `importing`. After five
   adoptions the run fails. A job's lease is a `RunLease`: the owner, the
-  run's `adoptions` when the job took it, and for a write job its review
+  run's `adoptions` when the job took it, for a write job its review
   (`review_id`; a planning job has none, since its run is presented while it
-  plans). Every adoption bumps that count, and a new plan resets it and
-  replaces the review, so renewing, releasing, the write's settlement and its
-  fenced ledger writes (CRM's, and every writer's row failure through
-  `fail_row`) match all three: a job whose run its own process adopted again,
-  or whose review was cancelled and replaced, loses the lease (`LeaseLost`)
-  and hands over. Stale-run and stale-row reapers skip Notion
+  plans), and the `lease_nonce` its take or adoption minted. Every adoption
+  bumps that count, a new plan or a retry resets it, and every take or
+  adoption mints a fresh nonce, so renewing, releasing, the write's
+  settlement and its fenced ledger writes (CRM's, and every writer's row
+  failure through `fail_row`) match all four: a job whose run its own
+  process adopted or retried again, even for the same review at the same
+  count, or whose review was cancelled and replaced, loses the lease
+  (`LeaseLost`) and hands over. Owner and count stay in the fence beside the
+  nonce, since an older build moves them without minting one. A reviewed
+  write's take (`take_run` with the fence's `StartedWrite`) holds only that
+  attempt, while the fence's `updated_at` is still the run's last update: an
+  approval delayed past a later retry, or past an older build's adoption,
+  takes nothing and fails nothing, and the attempt is left to whoever moved
+  it, or adopted once stale. Stale-run and stale-row reapers skip Notion
   workspace imports for this reason.
 - Resumed documents, row bodies and tasks use UUIDv5 ids from their ledger
   generation. Databases, starter tables, title columns and saved views also

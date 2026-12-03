@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::domain::models::{RunErrorKind, StartedWrite};
-use crate::domain::ports::{ReviewedApproval, RunLease};
+use crate::domain::ports::{HeldWrite, ReviewedApproval, RunLease};
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn records_made_before_a_stop_are_found_again_not_duplicated(pool: PgPool) {
@@ -368,7 +368,7 @@ async fn take(
             &NotionJob::Write {
                 review_id: planned.review,
             },
-            !started.unreceipted,
+            Some(started),
         )
         .await
         .unwrap()
@@ -608,4 +608,167 @@ async fn an_unreceipted_retry_that_dies_leaves_its_write_unreceipted(pool: PgPoo
         .unwrap();
     assert_eq!(row.status, ImportStatus::Imported, "{row:?}");
     assert_eq!(row.entity_id, Some(journaled.to_string()));
+}
+
+/// An older build adopts the run once its lease lapsed or it was left
+/// unleased past the stale bound (its `adopt_stalled_runs`): the receipts
+/// marker is left alone.
+async fn adopt_with_an_older_build(pool: &PgPool, owner: &MacroUserIdStr<'static>) {
+    let adopted = sqlx::query(
+        "UPDATE import_run SET lease_owner = $2, lease_expires_at = NOW() + interval '1 minute',
+             adoptions = adoptions + 1, updated_at = NOW()
+         WHERE user_id = $1 AND source = 'hubspot' AND status IN ('running', 'importing')
+           AND (lease_expires_at < NOW()
+                OR (lease_expires_at IS NULL AND updated_at < NOW() - interval '1 minute'))",
+    )
+    .bind(owner.as_ref())
+    .bind(Uuid::now_v7())
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_eq!(adopted.rows_affected(), 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_delayed_approval_never_takes_a_later_retry(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-delayed-approval", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let planned = plan(
+        &pool,
+        portal("hubspot-delayed-approval@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    // This build approves a ready plan and pauses before it takes the run.
+    let delayed = approve(&pool, &planned, &owner).await;
+    assert!(!delayed.unreceipted);
+    // Unleased past the stale bound, an older build adopts the run and
+    // fails it; this build then retries it.
+    sqlx::query("UPDATE import_run SET updated_at = NOW() - interval '1 hour' WHERE user_id = $1")
+        .bind(owner.as_ref())
+        .execute(&pool)
+        .await
+        .unwrap();
+    adopt_with_an_older_build(&pool, &owner).await;
+    fail_with_an_older_build(&pool, &owner).await;
+    let retry = approve(&pool, &planned, &owner).await;
+    assert!(retry.unreceipted);
+
+    // The delayed approval resumes: its take misses the retry's attempt.
+    let held = planned
+        .service
+        .scoped(ImportSource::Hubspot)
+        .hold_new_run(
+            &owner,
+            RunStatus::Importing,
+            &NotionJob::Write {
+                review_id: planned.review,
+            },
+            Some(delayed),
+        )
+        .await;
+
+    assert!(held.is_err(), "{held:?}");
+    // The retry's attempt is left as it was, for the retry to take.
+    let run = sqlx::query!(
+        r#"SELECT status::text AS "status!", lease_owner, crm_receipts_owner FROM import_run WHERE user_id = $1"#,
+        owner.as_ref()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(run.status, "importing");
+    assert_eq!(run.lease_owner, None);
+    assert_eq!(run.crm_receipts_owner, None);
+    take(&pool, &planned, &owner, retry).await;
+    let marker: Option<Uuid> =
+        sqlx::query_scalar("SELECT crm_receipts_owner FROM import_run WHERE user_id = $1")
+            .bind(owner.as_ref())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(marker, None, "the retry stays unreceipted");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_retry_in_the_same_process_fences_out_its_first_job(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-same-process-retry", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let planned = plan(
+        &pool,
+        portal("hubspot-same-process-retry@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    let process = Uuid::now_v7();
+    let job = NotionJob::Write {
+        review_id: planned.review,
+    };
+    // This process takes the write; its job stalls past its lease, an older
+    // build adopts and fails it, and this process retries it.
+    let started = approve(&pool, &planned, &owner).await;
+    let first = repo
+        .take_run(&owner, process, LEASE, &job, Some(started))
+        .await
+        .unwrap()
+        .unwrap();
+    sqlx::query(
+        "UPDATE import_run SET lease_expires_at = NOW() - interval '1 minute' WHERE user_id = $1",
+    )
+    .bind(owner.as_ref())
+    .execute(&pool)
+    .await
+    .unwrap();
+    adopt_with_an_older_build(&pool, &owner).await;
+    assert!(
+        !repo.renew_lease(&owner, first, LEASE).await.unwrap(),
+        "an older build's adoption fences the first job out"
+    );
+    fail_with_an_older_build(&pool, &owner).await;
+    let retry = approve(&pool, &planned, &owner).await;
+    let second = repo
+        .take_run(&owner, process, LEASE, &job, Some(retry))
+        .await
+        .unwrap()
+        .unwrap();
+    let importing = repo
+        .list(&owner, Some(ImportSource::Hubspot), None)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|row| row.status == ImportStatus::Importing)
+        .unwrap()
+        .id;
+
+    // The first job, still running, misses the retry's lease everywhere.
+    assert!(!repo.renew_lease(&owner, first, LEASE).await.unwrap());
+    assert_eq!(
+        repo.fail_held(&owner, importing, "stale", first)
+            .await
+            .unwrap(),
+        HeldWrite::LeaseLost
+    );
+    let moved = repo
+        .transition_reviewed_run(
+            &owner,
+            &[RunStatus::Importing],
+            RunStatus::Failed,
+            Some("The import stopped"),
+            Some(RunErrorKind::Interrupted),
+            Some(first),
+            |_| None,
+        )
+        .await
+        .unwrap();
+    assert!(moved.is_none());
+    assert!(!repo.release_lease(&owner, first).await.unwrap());
+    // The retry still holds it.
+    assert!(repo.renew_lease(&owner, second, LEASE).await.unwrap());
+    let row = repo.get(&owner, importing).await.unwrap().unwrap();
+    assert_eq!(row.status, ImportStatus::Importing);
 }

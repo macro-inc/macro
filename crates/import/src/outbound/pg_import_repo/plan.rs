@@ -467,8 +467,7 @@ impl NotionPlanRepo for PgImportRepo {
         .await?;
         // Refused in the approval itself, before any row goes importing, so
         // no process (an older build's adopter included) ever writes them.
-        let (refused, reasons): (Vec<Uuid>, Vec<String>) =
-            approval.refused.iter().cloned().unzip();
+        let (refused, reasons): (Vec<Uuid>, Vec<String>) = approval.refused.iter().cloned().unzip();
         sqlx::query!(
             r#"
             UPDATE import_entity AS entity
@@ -1142,7 +1141,8 @@ async fn fence_reviewed_write(
                -- no earlier writer can still hold the run.
                OR (run.status = 'failed' AND run.write_review_id = $3
                    AND (run.lease_expires_at IS NULL OR run.lease_expires_at < NOW())))
-        RETURNING prior.status::text AS "status!", NOT prior.receipted AS "unreceipted!"
+        RETURNING prior.status::text AS "status!", NOT prior.receipted AS "unreceipted!",
+                  run.updated_at
         "#,
         user.as_ref(),
         source.as_ref(),
@@ -1156,6 +1156,7 @@ async fn fence_reviewed_write(
                 from: RunStatus::from_str(&row.status)
                     .map_err(|_| anyhow::anyhow!("unknown run status: {}", row.status))?,
                 unreceipted: row.unreceipted,
+                at: row.updated_at,
             })
         })
         .transpose()

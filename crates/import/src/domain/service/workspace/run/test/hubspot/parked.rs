@@ -35,7 +35,7 @@ async fn parked(
             &NotionJob::Write {
                 review_id: theirs.review,
             },
-            true,
+            None,
         )
         .await
         .unwrap()

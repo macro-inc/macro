@@ -29,7 +29,7 @@ use super::{ImportServiceImpl, NOTION_IMPORT_MODEL, NotionWorkspaceImporter};
 use crate::domain::models::{
     ImportEntity, ImportKind, ImportSource, ImportStatus, NotionDecision, NotionImportReport,
     NotionJob, NotionSharing, NotionWriteChoices, RunErrorKind, RunStatus, ScanCounts,
-    explain_failure,
+    StartedWrite, explain_failure,
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, HeldWrite, ImportError, ImportRepo, ImportVisibility,
@@ -235,7 +235,7 @@ where
                     NotionJob::TrackerPlan { sharing }
                 },
                 // A fresh plan: nothing of an earlier write is left to it.
-                true,
+                None,
             )
             .await?;
         self.notify(user).await;
@@ -357,10 +357,18 @@ where
         user: &MacroUserIdStr<'static>,
         status: RunStatus,
         job: &NotionJob,
-        receipted: bool,
+        started: Option<StartedWrite>,
     ) -> Result<RunLease> {
-        if let Some(lease) = self.take_run(user, job, receipted).await? {
+        if let Some(lease) = self.take_run(user, job, started).await? {
             return Ok(lease);
+        }
+        // A write's attempt that is no longer the run's last update belongs
+        // to whoever moved it (a later retry, or an adopter), and one still
+        // unheld is adopted once stale: only a plan's run is failed here.
+        if started.is_some() {
+            return Err(ImportError::NotReady(
+                "The import could not start. Try it again.",
+            ));
         }
         self.repo
             .transition_reviewed_run(

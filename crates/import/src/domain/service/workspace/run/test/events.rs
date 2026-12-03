@@ -125,6 +125,7 @@ async fn a_fresh_review_reopens_a_previously_discarded_explicit_root(pool: PgPoo
                     owner: Uuid::nil(),
                     epoch: 0,
                     review: None,
+                    nonce: Uuid::nil(),
                 },
             ),
         )
@@ -620,7 +621,7 @@ async fn an_adopted_write_tells_its_session_once_when_it_finishes(pool: PgPool) 
         Uuid::now_v7(),
         std::time::Duration::ZERO,
         &NotionJob::Write { review_id: review },
-        true,
+        None,
     )
     .await
     .unwrap();
@@ -668,7 +669,7 @@ async fn a_write_given_up_on_tells_its_session_it_failed(pool: PgPool) {
         Uuid::now_v7(),
         std::time::Duration::ZERO,
         &NotionJob::Write { review_id: review },
-        true,
+        None,
     )
     .await
     .unwrap();

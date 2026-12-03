@@ -40,6 +40,10 @@ pub struct StartedWrite {
     /// receipts: a retried failure this build's receipted lease did not
     /// stamp as the run's last update.
     pub unreceipted: bool,
+    /// The `updated_at` the fence wrote. Only the take that follows it while
+    /// it is still the run's last update holds this attempt: a later retry,
+    /// or an older build's adoption or failure, moves it.
+    pub at: chrono::DateTime<chrono::Utc>,
 }
 
 /// A Notion run whose process stopped holding it, now held by the caller.

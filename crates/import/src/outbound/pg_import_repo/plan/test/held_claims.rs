@@ -30,7 +30,7 @@ async fn writing_as(
         scope: import_notion::domain::model::ImportScope::Everything,
         sharing: crate::domain::models::NotionSharing::Team,
     };
-    repo.take_run(user, worker, lease, &job, true)
+    repo.take_run(user, worker, lease, &job, None)
         .await
         .unwrap()
         .unwrap()
@@ -825,7 +825,7 @@ async fn a_write_job_is_fenced_out_of_the_review_that_replaced_its_own(pool: PgP
             &NotionJob::Write {
                 review_id: review(&pool, &ana).await,
             },
-            true,
+            None,
         )
         .await
         .unwrap()
@@ -863,7 +863,7 @@ async fn a_write_job_is_fenced_out_of_the_review_that_replaced_its_own(pool: PgP
             &NotionJob::Write {
                 review_id: review(&pool, &ana).await,
             },
-            true,
+            None,
         )
         .await
         .unwrap()

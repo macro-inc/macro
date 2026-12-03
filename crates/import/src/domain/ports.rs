@@ -937,6 +937,10 @@ pub struct RunLease {
     /// `import_run.review_id` a write job writes. A planning job has none:
     /// its run is presented (given a review) while it plans.
     pub review: Option<Uuid>,
+    /// `import_run.lease_nonce`, minted by the take or adoption that gave
+    /// this job the lease: a retry taken by the same process for the same
+    /// review starts at the same count, but with another nonce.
+    pub nonce: Uuid,
 }
 
 /// What a write holds over one ledger row: the run's lease as the write
@@ -1546,17 +1550,19 @@ pub trait NotionRunRepo: Send + Sync + 'static {
 
     /// Take the user's Notion run for `owner` until `lease` from now and
     /// record `job` on it. Only a run that just started (`running` or
-    /// `importing`, held by nobody) can be taken. `receipted` says whether
-    /// every earlier CRM write of the run carried receipts (a fresh start,
-    /// or a retry the fence trusted): only then does the lease become the
-    /// receipts marker. Returns the lease it took, if it did.
+    /// `importing`, held by nobody) can be taken. A reviewed write passes
+    /// the fence's `started`: the take then holds only that attempt, while
+    /// the fence's update is still the run's last, and the lease becomes
+    /// the receipts marker only when the fence trusted the run's earlier CRM
+    /// writes (a fresh start always does). Returns the lease it took, if it
+    /// did.
     fn take_run(
         &self,
         user: &MacroUserIdStr<'static>,
         owner: Uuid,
         lease: Duration,
         job: &NotionJob,
-        receipted: bool,
+        started: Option<StartedWrite>,
     ) -> impl Future<Output = Result<Option<RunLease>>> + Send;
 
     /// Extend `held` on the user's Notion run to `lease` from now. Returns

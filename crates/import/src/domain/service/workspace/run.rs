@@ -23,6 +23,7 @@ use super::super::notion_workspace::{CANCEL_CHECK_EVERY, write};
 use super::super::{AbortOnDrop, IMPORT_HEARTBEAT, ImportServiceImpl};
 use crate::domain::models::{
     AdoptedRun, ImportSource, ImportStatus, NotionDecision, NotionJob, RunErrorKind, RunStatus,
+    StartedWrite,
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, HeldWrite, ImportError, ImportRepo, NotionPlanRepo,
@@ -195,15 +196,15 @@ where
     }
 
     /// Hold the user's run for this process, recording `job` on it;
-    /// `receipted` as [`NotionRunRepo::take_run`] takes it.
+    /// `started` as [`NotionRunRepo::take_run`] takes it.
     pub(in crate::domain::service) async fn take_run(
         &self,
         user: &MacroUserIdStr<'static>,
         job: &NotionJob,
-        receipted: bool,
+        started: Option<StartedWrite>,
     ) -> Result<Option<RunLease>> {
         self.repo
-            .take_run(user, self.jobs.instance, LEASE, job, receipted)
+            .take_run(user, self.jobs.instance, LEASE, job, started)
             .await
     }
 

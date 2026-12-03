@@ -16,7 +16,7 @@ use super::plan::held::{begin_held, bounded};
 use super::{PgImportRepo, run_status_strings};
 use crate::domain::models::{
     AdoptedRun, CancelledRun, ImportSource, NotionJob, NotionSharing, ReviewedRun, RunErrorKind,
-    RunReview, RunStatus, WrittenKind, WrittenObject,
+    RunReview, RunStatus, StartedWrite, WrittenKind, WrittenObject,
 };
 use crate::domain::ports::{ImportError, NotionRunRepo, Result, RunLease, WrittenObjects};
 
@@ -64,7 +64,7 @@ impl NotionRunRepo for PgImportRepo {
         owner: Uuid,
         lease: Duration,
         job: &NotionJob,
-        receipted: bool,
+        started: Option<StartedWrite>,
     ) -> Result<Option<RunLease>> {
         let (scope, sharing, review_id) = match job {
             NotionJob::Plan { scope, sharing } => (
@@ -80,20 +80,24 @@ impl NotionRunRepo for PgImportRepo {
             NotionJob::Write { review_id } => (None, None, Some(*review_id)),
         };
         // The receipts marker names this lease when every earlier CRM write
-        // carried receipts (`receipted`), so the next adopter can trust them;
-        // otherwise the run stays unreceipted.
-        let epoch = sqlx::query_scalar!(
+        // carried receipts, so the next adopter can trust them; otherwise the
+        // run stays unreceipted. A reviewed write takes only the attempt its
+        // fence started: a delayed approval never takes a later retry.
+        let receipted = started.is_none_or(|started| !started.unreceipted);
+        let taken = sqlx::query!(
             r#"
             UPDATE import_run
             SET lease_owner = $2,
                 lease_expires_at = NOW() + ($3::double precision * interval '1 second'),
                 scope = $4, review_id = $5, sharing = $6, updated_at = NOW(),
+                lease_nonce = gen_random_uuid(),
                 crm_receipts_owner = CASE WHEN $8 THEN $2::uuid END,
                 crm_receipts_epoch = CASE WHEN $8 THEN adoptions END,
                 crm_receipts_released_at = NULL, crm_receipts_failed_at = NULL
             WHERE user_id = $1 AND source = $7 AND status IN ('running', 'importing')
               AND lease_owner IS NULL AND lease_expires_at IS NULL
-            RETURNING adoptions
+              AND ($9::timestamptz IS NULL OR updated_at = $9)
+            RETURNING adoptions, lease_nonce AS "nonce!"
             "#,
             user.as_ref(),
             owner,
@@ -103,13 +107,15 @@ impl NotionRunRepo for PgImportRepo {
             sharing,
             self.workspace_source.as_ref(),
             receipted,
+            started.map(|started| started.at),
         )
         .fetch_optional(&self.pool)
         .await?;
-        Ok(epoch.map(|epoch| RunLease {
+        Ok(taken.map(|taken| RunLease {
             owner,
-            epoch,
+            epoch: taken.adoptions,
             review: review_id,
+            nonce: taken.nonce,
         }))
     }
 
@@ -126,7 +132,7 @@ impl NotionRunRepo for PgImportRepo {
             SET lease_expires_at = NOW() + ($3::double precision * interval '1 second'),
                 updated_at = NOW()
             WHERE user_id = $1 AND source = $4 AND status IN ('running', 'importing')
-              AND lease_owner = $2 AND adoptions = $5
+              AND lease_owner = $2 AND adoptions = $5 AND lease_nonce = $7
               AND ($6::uuid IS NULL OR review_id = $6)
             "#,
             user.as_ref(),
@@ -135,6 +141,7 @@ impl NotionRunRepo for PgImportRepo {
             self.workspace_source.as_ref(),
             held.epoch,
             held.review,
+            held.nonce,
         )
         .execute(&self.pool)
         .await?;
@@ -151,13 +158,14 @@ impl NotionRunRepo for PgImportRepo {
             UPDATE import_run
             SET lease_owner = NULL, lease_expires_at = NOW(), crm_receipts_released_at = NOW()
             WHERE user_id = $1 AND source = $3 AND lease_owner = $2 AND adoptions = $4
-              AND ($5::uuid IS NULL OR review_id = $5)
+              AND lease_nonce = $6 AND ($5::uuid IS NULL OR review_id = $5)
             "#,
             user.as_ref(),
             held.owner,
             self.workspace_source.as_ref(),
             held.epoch,
             held.review,
+            held.nonce,
         )
         .execute(&self.pool)
         .await?;
@@ -205,6 +213,7 @@ impl NotionRunRepo for PgImportRepo {
                 lease_expires_at = NOW() + ($3::double precision * interval '1 second'),
                 adoptions = run.adoptions + 1,
                 updated_at = NOW(),
+                lease_nonce = gen_random_uuid(),
                 crm_receipts_owner = CASE WHEN stalled.receipted THEN $2::uuid END,
                 crm_receipts_epoch = CASE WHEN stalled.receipted THEN run.adoptions + 1 END,
                 crm_receipts_released_at = NULL, crm_receipts_failed_at = NULL
@@ -212,7 +221,7 @@ impl NotionRunRepo for PgImportRepo {
             WHERE run.user_id = stalled.user_id AND run.source = $6
             RETURNING run.user_id, run.status::text AS "status!", run.scope, run.sharing,
                       run.review_id,
-                      run.adoptions,
+                      run.adoptions, run.lease_nonce AS "nonce!",
                       NOT stalled.receipted AS "unreceipted!"
             "#,
             user.map(|user| user.as_ref().to_string()) as Option<String>,
@@ -261,6 +270,7 @@ impl NotionRunRepo for PgImportRepo {
                     // A write is fenced on its review; a plan is presented
                     // while it runs.
                     review: row.review_id.filter(|_| status == RunStatus::Importing),
+                    nonce: row.nonce,
                 },
                 unreceipted: row.unreceipted,
             });
@@ -311,6 +321,7 @@ impl NotionRunRepo for PgImportRepo {
                 crm_receipts_released_at = NULL
             WHERE user_id = $1 AND source = $5 AND status::text = ANY($4::text[])
               AND ($7::uuid IS NULL OR (lease_owner = $7 AND adoptions = $8
+                                        AND lease_nonce = $10
                                         AND ($9::uuid IS NULL OR review_id = $9)))
             RETURNING status::text AS "status!", error, review_id, review_session_id
             "#,
@@ -323,6 +334,7 @@ impl NotionRunRepo for PgImportRepo {
             held.map(|held| held.owner),
             held.map(|held| held.epoch),
             held.and_then(|held| held.review),
+            held.map(|held| held.nonce),
         )
         .fetch_optional(&mut *transaction)
         .await?

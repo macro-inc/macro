@@ -30,7 +30,7 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
     };
 
     assert!(
-        repo.take_run(&alice, owner, LEASE, &job, true)
+        repo.take_run(&alice, owner, LEASE, &job, None)
             .await
             .unwrap()
             .is_none(),
@@ -40,7 +40,7 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
         .await
         .unwrap();
     let held = repo
-        .take_run(&alice, owner, LEASE, &job, true)
+        .take_run(&alice, owner, LEASE, &job, None)
         .await
         .unwrap()
         .unwrap();
@@ -49,16 +49,18 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
         RunLease {
             owner,
             epoch: 0,
-            review: None
+            review: None,
+            nonce: held.nonce,
         }
     );
     let others = RunLease {
         owner: other,
         epoch: 0,
         review: None,
+        nonce: held.nonce,
     };
     assert!(
-        repo.take_run(&alice, other, LEASE, &job, true)
+        repo.take_run(&alice, other, LEASE, &job, None)
             .await
             .unwrap()
             .is_none(),
@@ -95,10 +97,15 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
                 owner: other,
                 epoch: 1,
                 review: None,
+                nonce: adopted[0].lease.nonce,
             },
             unreceipted: false,
         }],
         "a released run is adopted at once, with its job"
+    );
+    assert_ne!(
+        adopted[0].lease.nonce, held.nonce,
+        "an adoption mints its own"
     );
     assert!(
         repo.renew_lease(&alice, adopted[0].lease, LEASE)
@@ -135,7 +142,7 @@ async fn an_expired_lease_is_adopted_once_and_a_finished_run_never(pool: PgPool)
             dead,
             Duration::ZERO,
             &NotionJob::Write { review_id },
-            true,
+            None,
         )
         .await
         .unwrap()
@@ -145,7 +152,7 @@ async fn an_expired_lease_is_adopted_once_and_a_finished_run_never(pool: PgPool)
         dead,
         Duration::ZERO,
         &NotionJob::Write { review_id },
-        true,
+        None,
     )
     .await
     .unwrap();
@@ -232,7 +239,7 @@ async fn take_fresh_write(pool: &PgPool, repo: &PgImportRepo, user: &MacroUserId
         &NotionJob::Write {
             review_id: review(pool, user).await,
         },
-        true,
+        None,
     )
     .await
     .unwrap()
@@ -242,7 +249,7 @@ async fn take_fresh_write(pool: &PgPool, repo: &PgImportRepo, user: &MacroUserId
 /// The lease `user`'s run holds now.
 async fn held_lease(pool: &PgPool, user: &MacroUserIdStr<'static>) -> RunLease {
     let held = sqlx::query!(
-        r#"SELECT lease_owner AS "owner!", adoptions FROM import_run WHERE user_id = $1"#,
+        r#"SELECT lease_owner AS "owner!", adoptions, lease_nonce AS "nonce!" FROM import_run WHERE user_id = $1"#,
         user.as_ref(),
     )
     .fetch_one(pool)
@@ -252,6 +259,7 @@ async fn held_lease(pool: &PgPool, user: &MacroUserIdStr<'static>) -> RunLease {
         owner: held.owner,
         epoch: held.adoptions,
         review: None,
+        nonce: held.nonce,
     }
 }
 
@@ -457,7 +465,7 @@ async fn concurrent_adopters_split_stalled_runs_without_overlap(pool: PgPool) {
                 sharing: NotionSharing::Ai,
                 scope: ImportScope::Everything,
             },
-            true,
+            None,
         )
         .await
         .unwrap();
@@ -812,12 +820,12 @@ async fn workspace_sources_have_independent_leases_roots_and_adoption(pool: PgPo
         sharing: NotionSharing::Personal,
     };
     let linear_lease = linear
-        .take_run(&owner, holder, LEASE, &job, true)
+        .take_run(&owner, holder, LEASE, &job, None)
         .await
         .unwrap()
         .unwrap();
     let jira_lease = jira
-        .take_run(&owner, holder, LEASE, &job, true)
+        .take_run(&owner, holder, LEASE, &job, None)
         .await
         .unwrap()
         .unwrap();

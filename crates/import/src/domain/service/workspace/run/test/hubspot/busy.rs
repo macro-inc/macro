@@ -38,7 +38,7 @@ async fn a_company_held_past_its_bounds_leaves_the_others_written(pool: PgPool) 
             &NotionJob::Write {
                 review_id: planned.review,
             },
-            true,
+            None,
         )
         .await
         .unwrap()

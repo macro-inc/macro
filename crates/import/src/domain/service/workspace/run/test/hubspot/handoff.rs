@@ -38,7 +38,7 @@ async fn a_write_adopted_mid_write_hands_everything_to_its_adopter(pool: PgPool)
     // adopts the run, then stalls in CRM itself.
     first_paused.0.notified().await;
     let earlier = sqlx::query!(
-        r#"SELECT lease_owner AS "owner!", adoptions FROM import_run
+        r#"SELECT lease_owner AS "owner!", adoptions, lease_nonce AS "nonce!" FROM import_run
            WHERE user_id = $1 AND source = 'hubspot'"#,
         owner.as_ref()
     )
@@ -113,6 +113,7 @@ async fn a_write_adopted_mid_write_hands_everything_to_its_adopter(pool: PgPool)
         owner: earlier.owner,
         epoch: earlier.adoptions,
         review: None,
+        nonce: earlier.nonce,
     };
     assert!(
         !PgImportRepo::new(pool.clone())
@@ -143,7 +144,7 @@ async fn stopped_write(pool: &PgPool, planned: &Planned, owner: &MacroUserIdStr<
         &NotionJob::Write {
             review_id: planned.review,
         },
-        true,
+        None,
     )
     .await
     .unwrap()

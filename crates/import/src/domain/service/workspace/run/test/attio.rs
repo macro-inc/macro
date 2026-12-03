@@ -379,6 +379,7 @@ async fn an_adopted_run_after_the_flag_went_off_makes_no_attio_request(pool: PgP
                     owner: Uuid::nil(),
                     epoch: 0,
                     review: None,
+                    nonce: Uuid::nil(),
                 },
             ),
         )
@@ -639,6 +640,7 @@ async fn an_attio_write_waits_on_its_rollout(pool: PgPool) {
                     owner: Uuid::nil(),
                     epoch: 0,
                     review: None,
+                    nonce: Uuid::nil(),
                 },
             ),
         )
