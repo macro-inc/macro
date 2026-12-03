@@ -273,6 +273,7 @@ fn call_record(
         status: None,
         user_access_level: None,
         viewer_has_declined: false,
+        recording_enabled: true,
         participants: Vec::new(),
         guests: Vec::new(),
         transcript: Vec::new(),

@@ -13,7 +13,7 @@ use crate::api::search::email_operators::{
 };
 use crate::api::search::search_operators::{
     SearchOperators, TagFilter, TypedConditions, apply_names, apply_search_operators,
-    own_organizer_calendars, reaches_beyond_email,
+    leave_out_names, own_organizer_calendars, reaches_beyond_email,
 };
 use crate::api::search::simple::{simple_channel, simple_chat};
 use crate::api::{
@@ -883,6 +883,7 @@ async fn search_unified_sources(
                 excluded_sub_types,
                 names_senders,
                 from_me: _,
+                mut left_out,
             },
         include_crm,
         from_me,
@@ -945,6 +946,10 @@ async fn search_unified_sources(
         user_id.as_ref(),
     );
     property_filter_args.extend(named_property_filters);
+    leave_out_names(&typed, &named, &mut left_out);
+    if search_terms.is_empty() {
+        left_out.leave_out_unlisted(&mut search_filters);
+    }
     let organizer_calendars = own_organizer_calendars(&typed, &named, &search_filters);
     // A tag filter keeps only the tag-indexed sources; channels and CRM drop
     // out below (see should_include_channels), so response pages contain only
@@ -1099,9 +1104,12 @@ async fn search_unified_sources(
     filter_document_response.terms = search_terms.clone();
     filter_document_response.property_filters = property_filter_args;
     filter_document_response.excluded_sub_types = excluded_sub_types;
+    filter_document_response.excluded_property_filters = left_out.assignee_filters();
+    filter_document_response.excluded_owner_ids = left_out.owners;
     filter_document_response.tag_groups = tag_groups.clone();
     filter_document_response.term_matching = document_term_matching;
     filter_channel_response.terms = search_terms.clone();
+    filter_channel_response.excluded_sender_ids = left_out.senders.clone();
     filter_chat_response.terms = search_terms.clone();
     filter_chat_response.tag_groups = tag_groups.clone();
     let email_searchable = email.is_some();
@@ -1121,10 +1129,13 @@ async fn search_unified_sources(
     filter_email_response.terms = email_terms.clone();
     filter_email_response.tag_groups = tag_groups.clone();
     filter_call_record_response.terms = search_terms.clone();
+    filter_call_record_response.excluded_speaker_ids = left_out.senders;
     filter_call_record_response.tag_groups = tag_groups.clone();
     filter_project_response.terms = search_terms.clone();
     filter_project_response.tag_groups = tag_groups.clone();
     filter_calendar_event_response.terms = search_terms.clone();
+    filter_calendar_event_response.excluded_organizer_emails = left_out.organizers;
+    filter_calendar_event_response.excluded_organizer_calendars = left_out.organizer_calendars;
     filter_calendar_event_response.tag_groups = tag_groups;
 
     // Extract individual cursors from the combined cursor (SearchCursorOption)
