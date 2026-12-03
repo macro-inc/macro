@@ -35,6 +35,7 @@ rate_limit_core = {workspace = true, default-features = false}
 rate_limit_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+rate_limit_core = { workspace = true, features = ["testing"] }
 call_core = { workspace = true, default-features = false, features = ["test-utils"] }
 bot_id = { workspace = true }
 macro_user_id = { workspace = true }

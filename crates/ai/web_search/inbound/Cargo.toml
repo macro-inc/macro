@@ -26,6 +26,7 @@ rate_limit_core = {workspace = true, default-features = false}
 rate_limit_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+rate_limit_core = { workspace = true, features = ["testing"] }
 macro_user_id = { workspace = true }
 model_user = { workspace = true }
 serde_json = { workspace = true }

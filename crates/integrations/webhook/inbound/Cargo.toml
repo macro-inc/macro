@@ -47,6 +47,7 @@ agent_session_core = {workspace = true, default-features = false, features = ["s
 documents_core = {workspace = true, default-features = false, features = ["schema"]}
 
 [dev-dependencies]
+rate_limit_core = { workspace = true, features = ["testing"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 channel_sender = { workspace = true }
 model_user = { workspace = true }
