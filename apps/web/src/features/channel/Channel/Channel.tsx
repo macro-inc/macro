@@ -41,6 +41,7 @@ import {
 import { MaybeMessageActionDrawerManager } from '@channel/Mobile/MessageActionDrawerManager';
 import { useMessageBotMentionUsers } from '@channel/use-channel-bot-mention-users';
 import { useChannelParticipants } from '@channel/use-channel-participants';
+import { channelMentionPeople } from '@channel/use-message-participants';
 import { FloatRegionOrInline } from '@components/app/mobile/float-regions/FloatRegion';
 import { FloatRegions } from '@components/app/mobile/float-regions/float-region-state';
 import { SwipableRowProvider } from '@components/app/mobile/SwipableRow';
@@ -1500,7 +1501,9 @@ export function Channel(props: ChannelProps) {
                                       id: `channel-input-${props.channelId}`,
                                       placeholder: inputPlaceholder(),
                                     }}
-                                    participants={participants.users}
+                                    participants={() =>
+                                      channelMentionPeople(participants)
+                                    }
                                     bots={channelBotMentionUsers}
                                     attachmentTracker={attachmentTracker}
                                     persistenceKey={makeInputValuePersistenceKey(

@@ -36,7 +36,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Keep Agenda route and in-window loading on shared ListSkeleton parts with the loaded heading and event-row geometry; keep empty days separate.
 - Compose phone settings inline with existing sheet parts and composer phone-menu choices; keep the shared clock controls for every availability time field.
 - Use semantic colors, shared type scales, and standard control props; group related content with container gap/padding.
-- Keep the desktop header in one row; use createLabelCollapse on its controls, not ancestor widths or fixed pane breakpoints, size the title to the year's widest month so paging never changes what collapses, shorten loaded and loading titles together, and keep Today labelled until the last fallback; preserve phone islands and place Booking links below the sidebar mini calendar.
+- Keep the desktop header in one row; use createLabelCollapse on its controls, not ancestor widths or fixed pane breakpoints (its tighter spacing is a collapse step too), size the title to the year's widest month so paging never changes what collapses, shorten loaded and loading titles together, and keep Today labelled until the last fallback; preserve phone islands and place Booking links below the sidebar mini calendar.
 - Share date/time arithmetic and parsing through `../../components/date-time-range/`; pass clock preferences from hosts.
 - Keep one composer model/context; share desktop fields and footer between the normal and agent composers while preserving agent review and phone composition.
 - Retain main's unwired reference forms and Pager; remove superseded branch-only implementations.
@@ -67,6 +67,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Keep all seven page frames laid out, recycle them during scrolling, follow the viewport centre, and prefetch three ranges ahead; never gate frames or assignment on data.
 - Reuse each slot's FullCalendar for dates within one view, remount only at view-type changes, and never overlay another grid.
 - Remeasure interactive grids when their host resizes without a window event.
+- Format FullCalendar headers through its date environment; Month weekday markers are UTC-based, not local dates, and all views share the Sunday-zero week-start preference.
 - Render phone Month directly with MonthGrid, with no hidden FullCalendar.
 - Keep compact phone Month chip height and row pitch in the shared phone constants, and use the smallest existing event text token without shrinking day hit areas.
 - Reserve the full two-row all-day envelope in phone Week; use 64px hours only in phone three-day view, leaving Day/Week spacing unchanged.

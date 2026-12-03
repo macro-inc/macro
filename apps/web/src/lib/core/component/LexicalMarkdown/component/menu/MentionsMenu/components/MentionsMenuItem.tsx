@@ -163,6 +163,9 @@ export function MentionsMenuItem(props: {
       }}
       on:mousemove={() => props.setIndex(props.index)}
       aria-disabled={props.offline ? 'true' : undefined}
+      data-mention-item={
+        props.item.kind === 'entity' ? props.item.bucket : props.item.kind
+      }
       class={cn('group flex items-center p-1.5 mx-1.5 rounded-md', {
         'bg-ink/5': props.selected,
       })}
