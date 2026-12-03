@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import {
+  type NavigationCause,
   type SplitRouterMiddlewareContext,
   splitPanePaths,
 } from '@app/lib/split-router';
@@ -8,7 +9,7 @@ import type { DesktopSnapshot } from '@app/observability/desktop';
 import { frontendInstanceId } from '@app/observability/frontend-instance';
 import type { EventSnapshot } from '@app/observability/generated/native-diagnostics';
 import { toast } from '@core/component/Toast/Toast';
-import { isTauri } from '@core/util/platform';
+import { isPlatform } from '@core/util/platform';
 import { Telemetry } from '@macro-inc/observability';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
@@ -29,7 +30,7 @@ const OPENED_PANES_SCHEMA = z.object({
   frontend: z.string(),
   paths: z.array(z.string()),
 });
-type OpenedPanes = z.infer<typeof OPENED_PANES_SCHEMA>;
+export type OpenedPanes = z.infer<typeof OPENED_PANES_SCHEMA>;
 
 export type KilledOpening = {
   /** The route the document last navigated to, or null when it died loading the URL it started on. */
@@ -148,29 +149,50 @@ function readOpenedPanes(): OpenedPanes | undefined {
 }
 
 /**
- * Router middleware: remembers the panes this document navigates to, so
- * after a kill the next one closes the front pane only if it is one of them,
- * not a pane the person had gone Back to. The panes a document restores at
- * start are all kept; any later navigation keeps only its own. Session
- * storage outlives the WebView's content process. Never changes the
- * navigation.
+ * The record after a pane navigates to `path`. Only an opening counts: the
+ * panes a document restores at start (all of them), or a pane the app opens
+ * (`navigate`), which replaces the rest. A search write changes nothing. A
+ * step through history (`history`, or `external`, which browser Back also
+ * is) clears it, so a pane the person went back to is never closed.
+ */
+export function nextOpenedPanes(
+  stored: OpenedPanes | undefined,
+  frontend: string,
+  path: string,
+  cause: NavigationCause
+): OpenedPanes | undefined {
+  const earlier = stored?.frontend === frontend ? stored.paths : [];
+  return match(cause)
+    .with('search', () => undefined)
+    .with('history', 'external', () => ({ frontend, paths: [] }))
+    .with('initial', () => ({
+      frontend,
+      paths: [...earlier, path].slice(-MAX_OPENED_PANES),
+    }))
+    .with('navigate', () => ({ frontend, paths: [path] }))
+    .exhaustive();
+}
+
+/**
+ * Router middleware: remembers the panes this document opened, so after a
+ * kill the next one closes the front pane only if it is one of them (see
+ * `nextOpenedPanes`). Session storage outlives the WebView's content process.
+ * Never changes the navigation.
  */
 export function rememberOpenedPane({
   path,
   cause,
 }: Pick<SplitRouterMiddlewareContext, 'path' | 'cause'>): undefined {
-  if (!isTauri()) return;
-  const stored = readOpenedPanes();
-  const earlier =
-    cause === 'initial' && stored?.frontend === frontendInstanceId
-      ? stored.paths
-      : [];
-  const record: OpenedPanes = {
-    frontend: frontendInstanceId,
-    paths: [...earlier, path].slice(-MAX_OPENED_PANES),
-  };
+  if (!isPlatform('ios')) return;
+  const next = nextOpenedPanes(
+    readOpenedPanes(),
+    frontendInstanceId,
+    path,
+    cause
+  );
+  if (!next) return;
   try {
-    sessionStorage.setItem(OPENED_PANES_KEY, JSON.stringify(record));
+    sessionStorage.setItem(OPENED_PANES_KEY, JSON.stringify(next));
   } catch {
     // Without the record the next document leaves the URL alone.
   }

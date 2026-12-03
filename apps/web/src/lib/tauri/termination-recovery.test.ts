@@ -1,3 +1,13 @@
+import {
+  encodePanes,
+  formatPanePath,
+} from '@app/lib/split-router/routes/codec';
+import {
+  canonicalRoute,
+  createRoutesManifest,
+} from '@app/lib/split-router/routes/manifest';
+import type { PaneId } from '@app/lib/split-router/routes/types';
+import { appRoutes } from '@app/lib/split-router/tests/fixtures';
 import type {
   DiagnosticEvent,
   Event,
@@ -7,6 +17,8 @@ import { describe, expect, it } from 'vitest';
 import {
   frontPanePath,
   killedWhileOpening,
+  nextOpenedPanes,
+  type OpenedPanes,
   withoutFrontPane,
 } from './termination-recovery';
 
@@ -165,5 +177,74 @@ describe('withoutFrontPane', () => {
   it('leaves the default view in place of the only pane', () => {
     expect(withoutFrontPane('/pdf/p1?s0.pdf.page=3')).toBe('/');
     expect(frontPanePath('/')).toBeUndefined();
+  });
+});
+
+describe('nextOpenedPanes', () => {
+  const record = (paths: string[], frontend = PREVIOUS): OpenedPanes => ({
+    frontend,
+    paths,
+  });
+
+  it('keeps every pane a document restores at start', () => {
+    const first = nextOpenedPanes(
+      record(['/pdf/old'], OLDER),
+      PREVIOUS,
+      '/home',
+      'initial'
+    );
+    expect(first).toEqual(record(['/home']));
+    expect(nextOpenedPanes(first, PREVIOUS, '/pdf/p1', 'initial')).toEqual(
+      record(['/home', '/pdf/p1'])
+    );
+  });
+
+  it('keeps only the pane the app opened last', () => {
+    expect(
+      nextOpenedPanes(record(['/home']), PREVIOUS, '/pdf/p1', 'navigate')
+    ).toEqual(record(['/pdf/p1']));
+  });
+
+  it('keeps the opening through a search write', () => {
+    expect(
+      nextOpenedPanes(record(['/pdf/p1']), PREVIOUS, '/channel/c1', 'search')
+    ).toBeUndefined();
+  });
+
+  it('forgets every opening on a step back or forward', () => {
+    for (const cause of ['history', 'external'] as const) {
+      expect(
+        nextOpenedPanes(record(['/pdf/p1']), PREVIOUS, '/channel/c1', cause)
+      ).toEqual(record([]));
+    }
+  });
+
+  it('names a pane as the URL the router writes does', () => {
+    const routes = createRoutesManifest(appRoutes);
+    const pane = (type: string, id: string) =>
+      canonicalRoute(routes, {
+        matches: [
+          { id: 'app', params: {} },
+          { id: 'block', params: { type, id } },
+        ],
+      })!;
+    const front = pane('pdf', 'a ~b');
+    const url = encodePanes(
+      routes,
+      [
+        {
+          paneId: 'p1' as PaneId,
+          entry: { id: 'e1', location: { route: pane('channel', 'c1') } },
+        },
+        {
+          paneId: 'p2' as PaneId,
+          entry: { id: 'e2', location: { route: front } },
+        },
+      ],
+      { path: '/', search: '', hash: '' }
+    );
+    expect(frontPanePath(`${url.path}${url.search}`)).toBe(
+      formatPanePath(routes, front)
+    );
   });
 });
