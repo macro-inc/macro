@@ -49,3 +49,31 @@ test("a reply on a sent reply stays open when the server's copy replaces it", as
   await expect(boxInUse(page)).toHaveText('Second reply');
   await expect(replyBox(page)).toHaveCount(1);
 });
+
+test('a reply opened right after Send keeps the keyboard once that send is accepted', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    window.holdSends = true;
+  });
+  await sendFirstReply(page);
+  await replyToSentReply(page, 'Hold');
+
+  // Keys typed while focus is away would go to the thread's shortcuts.
+  const leftBox = await boxInUse(page).evaluate(async (box) => {
+    let left = false;
+    box.addEventListener('blur', () => {
+      left = true;
+    });
+    window.acceptSend();
+    // The accepted send's composer finishes, then reveals after a frame.
+    for (let frame = 0; frame < 3; frame++)
+      await new Promise(requestAnimationFrame);
+    return left;
+  });
+
+  expect(leftBox).toBe(false);
+  await expect(boxInUse(page)).toBeFocused();
+  await page.keyboard.type(' on');
+  await expect(boxInUse(page)).toHaveText('Hold on');
+});

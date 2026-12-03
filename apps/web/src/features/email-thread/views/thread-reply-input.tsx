@@ -3,11 +3,13 @@ import { plainTextToHtml } from '@app/features/email-compose/core/plain-text-to-
 import { ReplyInputView } from '@app/features/email-compose/views/reply-input';
 import type { EmailMessage } from '@app/features/email-message/core/email-message';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isEditableInput } from '@core/util/isEditableInput';
 import { Layer } from '@ui';
 import {
   type Accessor,
   createMemo,
   createSignal,
+  onCleanup,
   type Setter,
   Show,
 } from 'solid-js';
@@ -93,6 +95,15 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
     return !!card;
   }
 
+  // The card above a sent reply folds, closing its composer before the send
+  // is accepted. By then the reader may be typing in a reply opened since.
+  let mounted = true;
+  onCleanup(() => {
+    mounted = false;
+  });
+  const typingElsewhere = () =>
+    !mounted && isEditableInput(document.activeElement);
+
   async function afterSend(
     newMessageId: string | null,
     sent?: { queuedOffline: boolean }
@@ -106,8 +117,9 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
     }
     if (!newMessageId) return;
 
-    focusMessage(newMessageId);
+    if (!typingElsewhere()) focusMessage(newMessageId);
     await ctx.query.refetch();
+    if (typingElsewhere()) return;
     revealMessageAfterLayout(
       newMessageId,
       ctx.messages.list(),
