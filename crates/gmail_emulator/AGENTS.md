@@ -20,6 +20,9 @@ a local stack, without Google accounts.
 - A message that gains TRASH loses INBOX, through `messages.trash`,
   `modify` and `batchModify` alike, as at Gmail; taking TRASH away leaves it
   archived.
+- A sent message gets a `Message-ID` of the emulator's own, replacing one the
+  client supplied, as Gmail does for API sends; recipients' copies carry the
+  same id.
 - Every change (delivery, send, label change, delete) gets the mailbox's next
   history id. `history.list` answers 404 for a `startHistoryId` older than a
   week of the emulator's clock, or after `expire_history`.
