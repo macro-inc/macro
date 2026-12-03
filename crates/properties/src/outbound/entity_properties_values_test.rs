@@ -697,9 +697,7 @@ async fn company1_definition_ids(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("properties", "team_stage"))
 )]
-async fn get_bulk_filtered_leaves_out_team_deal_stage(
-    pool: Pool<Postgres>,
-) -> anyhow::Result<()> {
+async fn get_bulk_filtered_leaves_out_team_deal_stage(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let team1_region = Uuid::parse_str("dd333333-3333-3333-3333-333333333333")?;
     let user1 =
         macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|user1@test.com").unwrap();

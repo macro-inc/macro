@@ -20,9 +20,8 @@ pub mod tag_color;
 pub use domain::error::PropertiesErr;
 pub use domain::managed::ManagedTeamDefinitions;
 pub use domain::model::{
-    EditReceipt, EntityPropertiesKey, EntityPropertyInfo,
-    PropertyAccessReceiptExt, PropertyOptionInfo, PropertyTargetKey, ViewReceipt,
-    canonical_entity_type,
+    EditReceipt, EntityPropertiesKey, EntityPropertyInfo, PropertyAccessReceiptExt,
+    PropertyOptionInfo, PropertyTargetKey, ViewReceipt, canonical_entity_type,
 };
 pub use domain::ports::{
     InitiativeAssigneeService, NotificationService, PermissionService, PropertiesRepo,

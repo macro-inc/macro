@@ -4,10 +4,7 @@ use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolR
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use entity_access::domain::{
-    models::TeamRole,
-    ports::EntityAccessService,
-};
+use entity_access::domain::{models::TeamRole, ports::EntityAccessService};
 use properties::PropertiesService;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

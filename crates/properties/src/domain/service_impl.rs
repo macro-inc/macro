@@ -59,8 +59,7 @@ use super::service::{PropertiesService, TeamReceipt, team_id_from_receipt};
 use helpers::{
     extract_option_ids_from_property_value, is_company_deal_definition, is_company_deal_property,
     is_property_applicable_to, is_system_company_deal_field, reject_company_deal_field,
-    reject_derived_property,
-    retain_caller_visible_tags, retain_non_deal_properties,
+    reject_derived_property, retain_caller_visible_tags, retain_non_deal_properties,
 };
 
 // Database cells must commit with their table version and change journal.
@@ -1422,9 +1421,7 @@ where
 
         Ok(definitions
             .into_iter()
-            .filter(|d| {
-                !is_company_deal_property(&d.definition)
-            })
+            .filter(|d| !is_company_deal_property(&d.definition))
             .filter(|d| {
                 for_entity_type
                     .map(|et| is_property_applicable_to(d.definition.id, et))

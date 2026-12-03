@@ -237,7 +237,9 @@ mod tests {
 
     #[test]
     fn test_required_property_ids_for_company() {
-        assert!(SystemPropertyKey::required_property_ids_for_entity(EntityType::Company).is_empty());
+        assert!(
+            SystemPropertyKey::required_property_ids_for_entity(EntityType::Company).is_empty()
+        );
     }
 
     #[test]
