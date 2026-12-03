@@ -23,16 +23,15 @@ import type { PaidPlan } from '@service-auth/ai-billing-types';
 import type { BillingInterval } from '@service-auth/generated/schemas/billingInterval';
 import { createMemo, type JSX, Show, Suspense } from 'solid-js';
 import { BillingSettingsView } from './components/billing-settings-view';
-import { BillingComputers } from './computers/views/BillingComputers';
 import {
   getBillingState,
   getFreePlanCheckoutRequest,
   planChangeMessage,
 } from './core/billing-state';
 
-const ConnectedTeamBillingBreakdown = lazyNamed(
-  () => import('./views/team-billing-breakdown'),
-  'ConnectedTeamBillingBreakdown'
+const TeamBillingBreakdown = lazyNamed(
+  () => import('./components/team-billing-breakdown'),
+  'TeamBillingBreakdown'
 );
 
 const BillingPreview =
@@ -211,17 +210,13 @@ function LiveBilling(props: { controls?: JSX.Element }) {
                   ? subscriptionStatus.data.billing
                   : undefined
               }
-              fallback={<BillingComputers />}
             >
               {(billing) => (
                 <TraceFlow
                   name="team.billing.breakdown"
                   attributes={billingAttributes()}
                 >
-                  <ConnectedTeamBillingBreakdown
-                    billing={billing()}
-                    teamId={userTeam()?.id}
-                  />
+                  <TeamBillingBreakdown billing={billing()} />
                 </TraceFlow>
               )}
             </Show>

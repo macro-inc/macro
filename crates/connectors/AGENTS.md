@@ -42,7 +42,13 @@ Pipedream, Macro Connect) or tell which one holds a connection.
 - `src/inbound/`: `axum_router.rs` (`/connectors`; each connector's
   `importAvailable` comes from the host's `dto::Importable`, where an import
   still being rolled out is `with_flagged` and read per user through
-  `with_import_flags`), `callbacks.rs` (the
+  `with_import_flags`), `managed.rs`
+  (`/teammates/{account}/connectors`: the same routes for an account the
+  caller manages, such as an agent teammate's for its owner; the host says
+  who manages whom through `ConnectorsRouterState::with_managed_accounts`,
+  anyone else's account is 404, only a person in the app manages (never an
+  account manager's or scoped run's credential, or a program), and a managed
+  account gets 403 changing its own connections on `/connectors`), `callbacks.rs` (the
   fixed-path routes vendors call: MCP OAuth callback and client metadata,
   Connect consent, Pipedream webhook), `toolset.rs` (`DiscoverConnectors`,
   `ConnectMcpServer`; `run` keeps refusals and outages apart for hosts that

@@ -17004,12 +17004,51 @@ export const MergeRecords = z.object({
       z.any().default('keep')
     )
     .optional(),
+  people: z
+    .array(
+      z.object({
+        survivorId: z.string().uuid(),
+        sourceIds: z.array(z.string().uuid()),
+        sharingRules: z
+          .intersection(
+            z.any().superRefine((x, ctx) => {
+              const schemas = [z.literal('keep'), z.literal('stop')];
+              const errors = schemas.reduce<z.ZodError[]>(
+                (errors, schema) =>
+                  ((result) =>
+                    result.error ? [...errors, result.error] : errors)(
+                    schema.safeParse(x)
+                  ),
+                []
+              );
+              if (schemas.length - errors.length !== 1) {
+                ctx.addIssue({
+                  path: ctx.path,
+                  code: 'invalid_union',
+                  unionErrors: errors,
+                  message: 'Invalid input: Should pass single schema',
+                });
+              }
+            }),
+            z.any().default('keep')
+          )
+          .optional(),
+      })
+    )
+    .optional(),
 });
 
 export const MergeRecordsResponse = z.object({
   mergeId: z.string().uuid(),
   survivorId: z.string().uuid(),
   mergedIds: z.array(z.string().uuid()),
+  peopleMerges: z.array(
+    z.object({
+      mergeId: z.string().uuid(),
+      survivorId: z.string().uuid(),
+      mergedIds: z.array(z.string().uuid()),
+    })
+  ),
 });
 
 export const MoveToProject = z.object({
@@ -17305,6 +17344,7 @@ export const PreviewMerge = z.object({
   }),
   survivorId: z.string().uuid(),
   sourceIds: z.array(z.string().uuid()),
+  keepPeople: z.array(z.string().uuid()).optional(),
 });
 
 export const PreviewMergeResponse = z.object({

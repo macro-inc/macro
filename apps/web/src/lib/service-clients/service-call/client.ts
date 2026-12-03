@@ -106,26 +106,6 @@ export const callServiceClient = {
       }
     );
   },
-  getGuestChat(callId: string, token: string) {
-    return safeFetch<GuestChatPage>(
-      `${host}/call/guest-chat/${encodeURIComponent(callId)}`,
-      {
-        credentials: 'omit',
-        headers: { Authorization: `Bearer ${token}` },
-      }
-    );
-  },
-  postGuestChat(callId: string, token: string, input: GuestChatPost) {
-    return safeFetch<GuestChatMessage>(
-      `${host}/call/guest-chat/${encodeURIComponent(callId)}`,
-      {
-        method: 'POST',
-        credentials: 'omit',
-        headers: { Authorization: `Bearer ${token}` },
-        body: JSON.stringify(input),
-      }
-    );
-  },
   prepareMeeting() {
     return fetchWithToken<MeetingPreparation>(`${host}/call/meetings/prepare`, {
       method: 'POST',

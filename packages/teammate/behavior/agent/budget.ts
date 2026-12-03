@@ -118,6 +118,7 @@ const Finished = z.object({
   session_id: z.string().optional(),
   cost_usd: z.number().nonnegative(),
 });
+export type Finished = z.infer<typeof Finished>;
 
 /** A `record` for the agent: each finished run with a cost becomes a line in the ledger. */
 export const recordSpend =

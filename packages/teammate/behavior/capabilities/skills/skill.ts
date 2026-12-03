@@ -216,6 +216,11 @@ export const granted = (kit: Kit, needs: Needs): Kit => {
         'self propose',
         kit.self.propose
       ),
+      develop: guard(
+        has(needs.self, 'propose'),
+        'self propose',
+        kit.self.develop
+      ),
       memory: (() => {
         const allowed = has(needs.self, 'memory');
         const m = kit.self.memory;

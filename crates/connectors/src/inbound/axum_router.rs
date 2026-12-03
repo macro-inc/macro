@@ -6,12 +6,16 @@
 //! [`ConnectStep`](crate::domain::models::ConnectStep) to take.
 
 use crate::domain::discovery::ConnectorCatalogService;
-use crate::domain::models::{AddedBy, AgentAccount, ConnectorKey, ConnectorsError, ServerUrl};
+use crate::domain::models::{
+    AddedBy, AgentAccount, ConnectingFor, ConnectorKey, ConnectorsError, ServerUrl,
+    is_agent_account,
+};
 use crate::domain::service::ConnectionManagementService;
 use crate::inbound::dto::{
     AddServerRequest, CatalogPageResponse, CatalogParams, ConnectStepResponse, ConnectorPath,
     ConnectorResponse, Importable, InvalidKey, UpdateConnectorRequest,
 };
+use crate::inbound::managed::ManagedAccounts;
 use crate::inbound::{ConnectorHook, fire};
 use axum::{
     Json, Router,
@@ -62,6 +66,7 @@ pub struct ConnectorsRouterState<S, C, Auth> {
     import_flags: Option<Arc<dyn ImportFlags>>,
     on_connected: Option<ConnectorHook>,
     on_removed: Option<ConnectorHook>,
+    pub(crate) managed: Option<Arc<dyn ManagedAccounts>>,
 }
 
 impl<S, C, Auth> Clone for ConnectorsRouterState<S, C, Auth> {
@@ -74,6 +79,7 @@ impl<S, C, Auth> Clone for ConnectorsRouterState<S, C, Auth> {
             import_flags: self.import_flags.clone(),
             on_connected: self.on_connected.clone(),
             on_removed: self.on_removed.clone(),
+            managed: self.managed.clone(),
         }
     }
 }
@@ -81,6 +87,22 @@ impl<S, C, Auth> Clone for ConnectorsRouterState<S, C, Auth> {
 impl<S, C, Auth> FromRef<ConnectorsRouterState<S, C, Auth>> for MacroAuthorizationState<Auth> {
     fn from_ref(state: &ConnectorsRouterState<S, C, Auth>) -> Self {
         state.authorization_state.clone()
+    }
+}
+
+impl<S, C, Auth> ConnectorsRouterState<S, C, Auth> {
+    /// What `user` can import from, reading their flags only when an import
+    /// waits on one.
+    async fn importable_for(&self, user: &MacroUserIdStr<'static>) -> Importable {
+        let snapshot = match (&self.import_flags, self.importable.flags().next()) {
+            (Some(flags), Some(_)) => flags.load(user).await,
+            _ => None,
+        };
+        self.importable.for_user(|flag| {
+            snapshot
+                .as_ref()
+                .is_some_and(|snapshot| snapshot.is_enabled(flag))
+        })
     }
 }
 
@@ -105,6 +127,7 @@ where
             import_flags: None,
             on_connected: None,
             on_removed: None,
+            managed: None,
         }
     }
 
@@ -124,23 +147,18 @@ where
         self
     }
 
-    /// What `user` can import from, reading their flags only when an import
-    /// waits on one.
-    async fn importable_for(&self, user: &MacroUserIdStr<'static>) -> Importable {
-        let snapshot = match (&self.import_flags, self.importable.flags().next()) {
-            (Some(flags), Some(_)) => flags.load(user).await,
-            _ => None,
-        };
-        self.importable.for_user(|flag| {
-            snapshot
-                .as_ref()
-                .is_some_and(|snapshot| snapshot.is_enabled(flag))
-        })
-    }
-
     /// Run `hook` when a user finishes connecting an app.
     pub fn with_connected_hook(mut self, hook: ConnectorHook) -> Self {
         self.on_connected = Some(hook);
+        self
+    }
+
+    /// Say whose connections someone else manages (an agent teammate's, by
+    /// its owner): such an account cannot change its own connections here,
+    /// only its manager can, through
+    /// [`managed_connectors_router`](crate::inbound::managed::managed_connectors_router).
+    pub fn with_managed_accounts(mut self, managed: Arc<dyn ManagedAccounts>) -> Self {
+        self.managed = Some(managed);
         self
     }
 
@@ -202,21 +220,33 @@ pub enum ConnectorsHttpError {
     /// The service refused or failed.
     #[error(transparent)]
     Service(#[from] ConnectorsError),
+    /// The path names an account the caller does not manage, or none.
+    #[error("no such account")]
+    NotManaged,
+    /// Someone else manages this account's connections.
+    #[error("this account's connections are managed by its owner")]
+    ManagedElsewhere,
+    /// Only a person in the app manages someone else's connections.
+    #[error("only a person in Macro can manage this account's connections")]
+    NotAPerson,
 }
 
 impl IntoResponse for ConnectorsHttpError {
     fn into_response(self) -> axum::response::Response {
         let status = match &self {
             Self::InvalidKey(_) | Self::InvalidRequest(_) => StatusCode::BAD_REQUEST,
-            Self::NotAnAgent => StatusCode::NOT_FOUND,
+            Self::NotAnAgent | Self::NotManaged => StatusCode::NOT_FOUND,
+            Self::ManagedElsewhere | Self::NotAPerson => StatusCode::FORBIDDEN,
             Self::Service(error) => match error {
                 ConnectorsError::UnknownApp(_) | ConnectorsError::NotFound(_) => {
                     StatusCode::NOT_FOUND
                 }
-                ConnectorsError::NeedsReauth(_) => StatusCode::CONFLICT,
-                ConnectorsError::NonPublicServer(_) | ConnectorsError::EmptyName => {
-                    StatusCode::BAD_REQUEST
+                ConnectorsError::NeedsReauth(_) | ConnectorsError::SignedInAccountOnly(_) => {
+                    StatusCode::CONFLICT
                 }
+                ConnectorsError::NonPublicServer(_)
+                | ConnectorsError::NotHttps(_)
+                | ConnectorsError::EmptyName => StatusCode::BAD_REQUEST,
                 ConnectorsError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
             },
         };
@@ -262,7 +292,40 @@ where
     C: ConnectorCatalogService,
     Auth: MacroAuthorizationService,
 {
-    let user = &authorization.authorization.user.macro_user_id;
+    list_for(&state, &authorization.authorization.user.macro_user_id).await
+}
+
+/// Refuse a change to `user`'s own connections when someone else manages
+/// them. Only an agent teammate's account can be managed, so a person's
+/// change never waits on, or fails with, the directory of managed accounts.
+async fn refuse_managed<S, C, Auth>(
+    state: &ConnectorsRouterState<S, C, Auth>,
+    user: &MacroUserIdStr<'static>,
+) -> Result<(), ConnectorsHttpError> {
+    let Some(managed) = &state.managed else {
+        return Ok(());
+    };
+    if !is_agent_account(user) {
+        return Ok(());
+    }
+    let is_managed = managed
+        .is_managed(user)
+        .await
+        .map_err(|error| ConnectorsHttpError::Service(ConnectorsError::Internal(error)))?;
+    if is_managed {
+        return Err(ConnectorsHttpError::ManagedElsewhere);
+    }
+    Ok(())
+}
+
+/// [`list_connectors`] for `user`.
+pub(crate) async fn list_for<S, C, Auth>(
+    state: &ConnectorsRouterState<S, C, Auth>,
+    user: &MacroUserIdStr<'static>,
+) -> Result<Json<Vec<ConnectorResponse>>, ConnectorsHttpError>
+where
+    S: ConnectionManagementService,
+{
     let (connectors, importable) =
         futures::join!(state.connectors.list(user), state.importable_for(user));
 
@@ -284,6 +347,7 @@ where
         (status = 201, body = ConnectorResponse),
         (status = 400, body = ErrorResponse),
         (status = 401, body = String),
+        (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 500, body = ErrorResponse),
     )
 )]
@@ -302,11 +366,25 @@ where
     Auth: MacroAuthorizationService,
 {
     let user = &authorization.authorization.user.macro_user_id;
+    refuse_managed(&state, user).await?;
+    add_server_for(&state, user, body, AddedBy::User).await
+}
+
+/// [`add_server`] for `user`, added by `added_by`.
+pub(crate) async fn add_server_for<S, C, Auth>(
+    state: &ConnectorsRouterState<S, C, Auth>,
+    user: &MacroUserIdStr<'static>,
+    body: AddServerRequest,
+    added_by: AddedBy,
+) -> Result<(StatusCode, Json<ConnectorResponse>), ConnectorsHttpError>
+where
+    S: ConnectionManagementService,
+{
     let url = ServerUrl::parse(&body.url)
         .map_err(|error| ConnectorsHttpError::InvalidRequest(error.to_string()))?;
     let connector = state
         .connectors
-        .add_server(user, url, &body.name, AddedBy::User)
+        .add_server(user, url, &body.name, added_by)
         .await?;
 
     Ok((
@@ -369,6 +447,7 @@ where
         (status = 200, body = ConnectStepResponse),
         (status = 400, body = ErrorResponse),
         (status = 401, body = String),
+        (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
     )
@@ -387,8 +466,25 @@ where
     Auth: MacroAuthorizationService,
 {
     let user = &authorization.authorization.user.macro_user_id;
+    refuse_managed(&state, user).await?;
+    start_connect_for(&state, user, &path, ConnectingFor::Themselves).await
+}
+
+/// [`start_connect`] for `user`.
+pub(crate) async fn start_connect_for<S, C, Auth>(
+    state: &ConnectorsRouterState<S, C, Auth>,
+    user: &MacroUserIdStr<'static>,
+    path: &ConnectorPath,
+    connecting: ConnectingFor,
+) -> Result<Json<ConnectStepResponse>, ConnectorsHttpError>
+where
+    S: ConnectionManagementService,
+{
     let key = path.key()?;
-    let step = state.connectors.start_connect(user, &key).await?;
+    let step = state
+        .connectors
+        .start_connect(user, &key, connecting)
+        .await?;
 
     Ok(Json(step.into()))
 }
@@ -403,6 +499,7 @@ where
         (status = 200, body = ConnectorResponse),
         (status = 400, body = ErrorResponse),
         (status = 401, body = String),
+        (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 404, body = ErrorResponse, description = "Not connected yet; poll again while the connect page is open"),
         (status = 500, body = ErrorResponse),
     )
@@ -423,6 +520,19 @@ where
     Auth: MacroAuthorizationService,
 {
     let user = &authorization.authorization.user.macro_user_id;
+    refuse_managed(&state, user).await?;
+    complete_connect_for(&state, user, &path).await
+}
+
+/// [`complete_connect`] for `user`.
+pub(crate) async fn complete_connect_for<S, C, Auth>(
+    state: &ConnectorsRouterState<S, C, Auth>,
+    user: &MacroUserIdStr<'static>,
+    path: &ConnectorPath,
+) -> Result<Json<ConnectorResponse>, ConnectorsHttpError>
+where
+    S: ConnectionManagementService,
+{
     let key = path.key()?;
     let connector = match &key {
         ConnectorKey::App(app) => {
@@ -461,6 +571,7 @@ where
         (status = 204),
         (status = 400, body = ErrorResponse),
         (status = 401, body = String),
+        (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
     )
@@ -479,6 +590,20 @@ where
     Auth: MacroAuthorizationService,
 {
     let user = &authorization.authorization.user.macro_user_id;
+    refuse_managed(&state, user).await?;
+    update_for(&state, user, &path, body).await
+}
+
+/// [`update_connector`] for `user`.
+pub(crate) async fn update_for<S, C, Auth>(
+    state: &ConnectorsRouterState<S, C, Auth>,
+    user: &MacroUserIdStr<'static>,
+    path: &ConnectorPath,
+    body: UpdateConnectorRequest,
+) -> Result<StatusCode, ConnectorsHttpError>
+where
+    S: ConnectionManagementService,
+{
     let key = path.key()?;
     if body.enabled.is_none() && body.name.is_none() {
         return Err(ConnectorsHttpError::InvalidRequest(
@@ -506,6 +631,7 @@ where
         (status = 204),
         (status = 400, body = ErrorResponse),
         (status = 401, body = String),
+        (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
     )
@@ -524,6 +650,19 @@ where
     Auth: MacroAuthorizationService,
 {
     let user = &authorization.authorization.user.macro_user_id;
+    refuse_managed(&state, user).await?;
+    remove_for(&state, user, &path).await
+}
+
+/// [`remove_connector`] for `user`.
+pub(crate) async fn remove_for<S, C, Auth>(
+    state: &ConnectorsRouterState<S, C, Auth>,
+    user: &MacroUserIdStr<'static>,
+    path: &ConnectorPath,
+) -> Result<StatusCode, ConnectorsHttpError>
+where
+    S: ConnectionManagementService,
+{
     let key = path.key()?;
     state.connectors.remove(user, &key).await?;
     fire(state.on_removed.as_ref(), user, std::slice::from_ref(&key)).await;

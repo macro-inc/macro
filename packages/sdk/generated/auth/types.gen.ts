@@ -131,19 +131,9 @@ export type AutoReloadSnapshot = {
 };
 
 /**
- * How often the team subscription bills.
+ * How often a subscription bills.
  */
 export type BillingInterval = 'month' | 'year';
-
-/**
- * Where a computer's billing stands, as its team sees it.
- */
-export type BillingStatus = 'purchasing' | 'active' | 'past_due' | 'ending' | 'ended' | 'comped';
-
-/**
- * A card network.
- */
-export type CardBrand = 'amex' | 'diners' | 'discover' | 'eftpos_au' | 'jcb' | 'mastercard' | 'unionpay' | 'visa' | 'unknown';
 
 /**
  * Request body for switching plans
@@ -307,7 +297,7 @@ export type CodexLoginStart = {
 export type CodexLoginState = 'pending' | 'connected' | 'expired' | 'failed';
 
 /**
- * The computer on sale: its resources, price and whether it can be bought now.
+ * The computer on sale: its resources and whether it can be bought now.
  */
 export type ComputerOffer = {
     /**
@@ -318,10 +308,6 @@ export type ComputerOffer = {
      * Memory in GiB.
      */
     memoryGb: number;
-    /**
-     * Price for one computer.
-     */
-    quote: Quote;
     /**
      * Whether no host can sell one now.
      */
@@ -351,28 +337,10 @@ export type ComputerStatus = {
      * included: the ones releasing it deletes.
      */
     agentCount: number;
-    billing?: null | BillingStatus;
-    /**
-     * Whether the computer can be restored (`POST .../restore`): billing
-     * ended and the disk is still retained.
-     */
-    canRestore: boolean;
-    /**
-     * Whether a cancel at period end can still be undone (until `cancelsAt`).
-     */
-    canUndoCancel: boolean;
-    /**
-     * When billing stops, for a computer canceled at period end.
-     */
-    cancelsAt?: string | null;
     /**
      * Versioned catalog entry saved at purchase.
      */
     catalogEntry: string;
-    /**
-     * Present for a comped purchase, including after release.
-     */
-    compReason?: string | null;
     /**
      * Time the computer was reserved.
      */
@@ -408,10 +376,6 @@ export type ComputerStatus = {
      */
     name: string;
     /**
-     * Since when the team subscription is past due.
-     */
-    pastDueSince?: string | null;
-    /**
      * Whether validated state requests power on; false for quarantined records.
      */
     poweredOn: boolean;
@@ -420,10 +384,6 @@ export type ComputerStatus = {
      * buyer, finish its setup and manage its Claude account.
      */
     purchasedBy: string;
-    /**
-     * When the disk is destroyed, for a computer whose billing ended.
-     */
-    retainedUntil?: string | null;
     setup?: null | SetupProgress;
     /**
      * When the team finished the guided setup; null while it is unfinished.
@@ -1722,20 +1682,6 @@ export type PatchUserTutorialRequest = {
     tutorialComplete: boolean;
 };
 
-/**
- * A card as its owner recognizes it: "Visa ending 4242".
- */
-export type PaymentCard = {
-    /**
-     * Card network.
-     */
-    brand: CardBrand;
-    /**
-     * Last four digits.
-     */
-    last4: string;
-};
-
 export type Permission = {
     /**
      * The description of the permission
@@ -1880,29 +1826,9 @@ export type PurchaseBody = {
     name?: string | null;
     /**
      * The client's key for this purchase: one per Buy dialog, sent again
-     * when the purchase is retried, so a retry never charges twice.
+     * when the purchase is retried, so a retry never buys twice.
      */
     purchaseKey: string;
-};
-
-/**
- * What the buy dialog shows before a purchase: the computer, what buying
- * it charges today, when the full price bills from, and the card charged.
- */
-export type PurchaseOffer = ComputerOffer & {
-    card?: null | PaymentCard;
-    /**
-     * The prorated rest of the current period, invoiced at purchase, in the
-     * currency's smallest unit, less the team's credit balance; 0 when the
-     * team is comped. The charge itself is prorated to the second it is
-     * bought.
-     */
-    dueToday: number;
-    /**
-     * When the current billing period ends: the computer bills its full
-     * `quote.amount` every `quote.interval` from then.
-     */
-    renewsAt: string;
 };
 
 /**
@@ -1910,7 +1836,7 @@ export type PurchaseOffer = ComputerOffer & {
  * show their own way. One vocabulary for `/team/computers` and
  * `/team_agents`.
  */
-export type PurchaseRefusalCode = 'team_on_trial' | 'payment_declined' | 'no_room' | 'invite_in_progress';
+export type PurchaseRefusalCode = 'team_on_trial' | 'no_room' | 'invite_in_progress';
 
 /**
  * Where a purchase stands when its request returns.
@@ -1984,28 +1910,6 @@ export type PutUserNameQueryParams = {
      * Last Name of user
      */
     last_name?: string | null;
-};
-
-/**
- * What one computer costs the team.
- */
-export type Quote = {
-    /**
-     * In the currency's smallest unit.
-     */
-    amount: number;
-    /**
-     * Billing currency code.
-     */
-    currency: string;
-    /**
-     * Subscription billing interval.
-     */
-    interval: BillingInterval;
-    /**
-     * Stripe price saved for billing replay.
-     */
-    priceId: string;
 };
 
 /**
@@ -2196,7 +2100,7 @@ export type SetupProgress = {
 /**
  * Steps a new computer goes through, in order.
  */
-export type SetupStep = 'billing' | 'creating' | 'booting' | 'connecting' | 'ready';
+export type SetupStep = 'creating' | 'booting' | 'connecting' | 'ready';
 
 export type SsoRequiredResponse = {
     /**
@@ -2261,21 +2165,13 @@ export type SubscriptionBilling = {
 };
 
 /**
- * An allocated provider item or an explicitly included computer.
+ * An allocated provider item.
  */
 export type SubscriptionBillingLineItem = {
     /**
      * Current recurring amount for this allocated quantity, in minor units.
      */
     amount: number;
-    /**
-     * Identified computer, absent for aggregate or unattributed items.
-     */
-    computerId?: string | null;
-    /**
-     * Included without a subscription charge.
-     */
-    included: boolean;
     /**
      * Actual billing category; unmatched quantities stay `other`.
      */
@@ -2289,7 +2185,6 @@ export type SubscriptionBillingLineItem = {
      * Actual subscription quantity allocated to this row.
      */
     quantity: number;
-    status?: null | ComputerStatusKind;
     /**
      * Provider price per unit in minor units, when fixed.
      */
@@ -2299,21 +2194,7 @@ export type SubscriptionBillingLineItem = {
 /**
  * What an actual subscription item pays for.
  */
-export type SubscriptionBillingLineKind = 'human_seat' | 'computer' | 'other';
-
-/**
- * A Stripe price and how many of it to add to the team subscription.
- */
-export type SubscriptionItem = {
-    /**
-     * Stripe price saved for billing replay.
-     */
-    priceId: string;
-    /**
-     * Added to the item's current quantity.
-     */
-    quantity: number;
-};
+export type SubscriptionBillingLineKind = 'human_seat' | 'other';
 
 /**
  * Provider-confirmed next invoice, including its adjustments and credits.
@@ -4879,10 +4760,10 @@ export type PurchaseTeamComputerData = {
 };
 
 export type PurchaseTeamComputerErrors = {
-    402: ErrorResponse;
+    403: ErrorResponse;
     409: ErrorResponse;
     /**
-     * The team's subscription can't bill a computer
+     * The team has no subscription
      */
     422: ErrorResponse;
     503: ErrorResponse;
@@ -4920,29 +4801,6 @@ export type GetTeamComputerOfferResponses = {
 
 export type GetTeamComputerOfferResponse = GetTeamComputerOfferResponses[keyof GetTeamComputerOfferResponses];
 
-export type GetTeamComputerPurchaseOfferData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/team/computers/purchase-offer';
-};
-
-export type GetTeamComputerPurchaseOfferErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-    422: ErrorResponse;
-    502: ErrorResponse;
-    503: ErrorResponse;
-};
-
-export type GetTeamComputerPurchaseOfferError = GetTeamComputerPurchaseOfferErrors[keyof GetTeamComputerPurchaseOfferErrors];
-
-export type GetTeamComputerPurchaseOfferResponses = {
-    200: PurchaseOffer;
-};
-
-export type GetTeamComputerPurchaseOfferResponse = GetTeamComputerPurchaseOfferResponses[keyof GetTeamComputerPurchaseOfferResponses];
-
 export type GetTeamComputerRolloutData = {
     body?: never;
     path?: never;
@@ -4975,36 +4833,6 @@ export type ListTeamComputerUsageResponses = {
 };
 
 export type ListTeamComputerUsageResponse = ListTeamComputerUsageResponses[keyof ListTeamComputerUsageResponses];
-
-export type UndoCancelTeamComputerData = {
-    body?: never;
-    path: {
-        computer_id: string;
-    };
-    query?: never;
-    url: '/team/computers/{computer_id}/cancel';
-};
-
-export type UndoCancelTeamComputerResponses = {
-    200: ComputerStatus;
-};
-
-export type UndoCancelTeamComputerResponse = UndoCancelTeamComputerResponses[keyof UndoCancelTeamComputerResponses];
-
-export type CancelTeamComputerData = {
-    body?: never;
-    path: {
-        computer_id: string;
-    };
-    query?: never;
-    url: '/team/computers/{computer_id}/cancel';
-};
-
-export type CancelTeamComputerResponses = {
-    200: ComputerStatus;
-};
-
-export type CancelTeamComputerResponse = CancelTeamComputerResponses[keyof CancelTeamComputerResponses];
 
 export type SetTeamComputerPowerData = {
     body: PowerBody;
@@ -5041,28 +4869,6 @@ export type ReleaseTeamComputerResponses = {
 };
 
 export type ReleaseTeamComputerResponse = ReleaseTeamComputerResponses[keyof ReleaseTeamComputerResponses];
-
-export type RestoreTeamComputerData = {
-    body?: never;
-    path: {
-        computer_id: string;
-    };
-    query?: never;
-    url: '/team/computers/{computer_id}/restore';
-};
-
-export type RestoreTeamComputerErrors = {
-    402: ErrorResponse;
-    409: ErrorResponse;
-};
-
-export type RestoreTeamComputerError = RestoreTeamComputerErrors[keyof RestoreTeamComputerErrors];
-
-export type RestoreTeamComputerResponses = {
-    200: ComputerStatus;
-};
-
-export type RestoreTeamComputerResponse = RestoreTeamComputerResponses[keyof RestoreTeamComputerResponses];
 
 export type RetryTeamComputerData = {
     body?: never;
@@ -5537,10 +5343,6 @@ export type CreateTeamAgentData = {
 export type CreateTeamAgentErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
-    /**
-     * The card was declined (`payment_declined`); nothing was created
-     */
-    402: TeamAgentErrorBody;
     403: ErrorResponse;
     /**
      * No room for a computer (`no_room`), or the invite is in flight (`invite_in_progress`); nothing was created

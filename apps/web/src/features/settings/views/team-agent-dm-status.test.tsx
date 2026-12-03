@@ -17,6 +17,7 @@ vi.mock('../primitives/team-agent-status', () => ({
   useTeamAgentStatus: () => ({
     agent: () => status.agent,
     state: () => status.state,
+    activity: () => undefined,
   }),
   useRetryTeamAgentSetup: () => ({ run: vi.fn(), pending: () => false }),
 }));

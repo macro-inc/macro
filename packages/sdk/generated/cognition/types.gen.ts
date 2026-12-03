@@ -3913,6 +3913,10 @@ export type AddConnectorServerData = {
 export type AddConnectorServerErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     500: ErrorResponse;
 };
 
@@ -3976,6 +3980,10 @@ export type RemoveConnectorData = {
 export type RemoveConnectorErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
 };
@@ -4007,6 +4015,10 @@ export type UpdateConnectorData = {
 export type UpdateConnectorErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
 };
@@ -4038,6 +4050,10 @@ export type CompleteConnectorConnectData = {
 export type CompleteConnectorConnectErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     /**
      * Not connected yet; poll again while the connect page is open
      */
@@ -4072,6 +4088,10 @@ export type StartConnectorConnectData = {
 export type StartConnectorConnectErrors = {
     400: ErrorResponse;
     401: string;
+    /**
+     * Someone else manages this account's connections
+     */
+    403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
 };
@@ -5301,6 +5321,226 @@ export type StructuredCompletionResponses = {
 };
 
 export type StructuredCompletionResponse2 = StructuredCompletionResponses[keyof StructuredCompletionResponses];
+
+export type ListManagedConnectorsData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors';
+};
+
+export type ListManagedConnectorsErrors = {
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListManagedConnectorsError = ListManagedConnectorsErrors[keyof ListManagedConnectorsErrors];
+
+export type ListManagedConnectorsResponses = {
+    200: Array<Connector>;
+};
+
+export type ListManagedConnectorsResponse = ListManagedConnectorsResponses[keyof ListManagedConnectorsResponses];
+
+export type AddManagedConnectorServerData = {
+    body: AddServerRequest;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors';
+};
+
+export type AddManagedConnectorServerErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type AddManagedConnectorServerError = AddManagedConnectorServerErrors[keyof AddManagedConnectorServerErrors];
+
+export type AddManagedConnectorServerResponses = {
+    201: Connector;
+};
+
+export type AddManagedConnectorServerResponse = AddManagedConnectorServerResponses[keyof AddManagedConnectorServerResponses];
+
+export type RemoveManagedConnectorData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}';
+};
+
+export type RemoveManagedConnectorErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RemoveManagedConnectorError = RemoveManagedConnectorErrors[keyof RemoveManagedConnectorErrors];
+
+export type RemoveManagedConnectorResponses = {
+    204: void;
+};
+
+export type RemoveManagedConnectorResponse = RemoveManagedConnectorResponses[keyof RemoveManagedConnectorResponses];
+
+export type UpdateManagedConnectorData = {
+    body: UpdateConnectorRequest;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}';
+};
+
+export type UpdateManagedConnectorErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UpdateManagedConnectorError = UpdateManagedConnectorErrors[keyof UpdateManagedConnectorErrors];
+
+export type UpdateManagedConnectorResponses = {
+    204: void;
+};
+
+export type UpdateManagedConnectorResponse = UpdateManagedConnectorResponses[keyof UpdateManagedConnectorResponses];
+
+export type CompleteManagedConnectorConnectData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}/complete';
+};
+
+export type CompleteManagedConnectorConnectErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    /**
+     * Not connected yet; poll again while the connect page is open
+     */
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type CompleteManagedConnectorConnectError = CompleteManagedConnectorConnectErrors[keyof CompleteManagedConnectorConnectErrors];
+
+export type CompleteManagedConnectorConnectResponses = {
+    200: Connector;
+};
+
+export type CompleteManagedConnectorConnectResponse = CompleteManagedConnectorConnectResponses[keyof CompleteManagedConnectorConnectResponses];
+
+export type StartManagedConnectorConnectData = {
+    body?: never;
+    path: {
+        /**
+         * The managed account's Macro user id.
+         */
+        account: string;
+        /**
+         * `app` or `server`.
+         */
+        kind: ConnectorKind;
+        /**
+         * The app's slug, or the server's URL in unpadded base64url.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/teammates/{account}/connectors/{kind}/{id}/connect';
+};
+
+export type StartManagedConnectorConnectErrors = {
+    400: ErrorResponse;
+    401: string;
+    /**
+     * Not a person in the app
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type StartManagedConnectorConnectError = StartManagedConnectorConnectErrors[keyof StartManagedConnectorConnectErrors];
+
+export type StartManagedConnectorConnectResponses = {
+    200: ConnectStep;
+};
+
+export type StartManagedConnectorConnectResponse = StartManagedConnectorConnectResponses[keyof StartManagedConnectorConnectResponses];
 
 export type FetchWebPageData = {
     body: WebFetch;

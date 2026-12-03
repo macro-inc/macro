@@ -29,8 +29,9 @@ test('a code is read from mail that arrived after the subgoal started, and must 
       injectionRisk: 'none',
       untrusted: { ...message(id).untrusted, text: bodies[id] ?? '' },
     }),
-    send: async () => ({ id: 's' }),
-    reply: async () => ({ id: 'r' }),
+    send: async () => ({ status: 'sent', id: 's' }),
+    reply: async () => ({ status: 'sent', id: 'r' }),
+    cancelQueued: async () => 'cancelled',
   };
   let clock = 0;
   const mail = await beginMail({
@@ -87,8 +88,9 @@ test('a code behind a full page of newer mail is still found', async () => {
         text: id === 'code' ? 'Your verification code: 482913' : 'Newsletter',
       },
     }),
-    send: async () => ({ id: 's' }),
-    reply: async () => ({ id: 'r' }),
+    send: async () => ({ status: 'sent', id: 's' }),
+    reply: async () => ({ status: 'sent', id: 'r' }),
+    cancelQueued: async () => 'cancelled',
   };
   let clock = 0;
   const mail = await beginMail({
@@ -121,8 +123,9 @@ test('a code is offered until it is entered, and never after', async () => {
         text: id === 'second' ? 'Your code is 222222' : 'Your code is 111111',
       },
     }),
-    send: async () => ({ id: 's' }),
-    reply: async () => ({ id: 'r' }),
+    send: async () => ({ status: 'sent', id: 's' }),
+    reply: async () => ({ status: 'sent', id: 'r' }),
+    cancelQueued: async () => 'cancelled',
   };
   let clock = 0;
   const mail = await beginMail({

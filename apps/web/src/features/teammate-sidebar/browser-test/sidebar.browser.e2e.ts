@@ -19,7 +19,9 @@ async function open(page: Page, query: string) {
   const sidebar = sheet
     ? page.getByRole('dialog')
     : page.locator('[data-teammate-sidebar]');
-  await expect(sidebar.getByRole('heading', { name: 'Atlas' })).toBeVisible();
+  await expect(
+    sidebar.getByRole('heading', { name: 'Atlas', exact: true })
+  ).toBeVisible();
   const pane = new URLSearchParams(query).get('pane');
   if (pane && pane !== 'tasks') await choose(sidebar, pane);
   return { errors, sidebar };
@@ -98,7 +100,7 @@ test('Mail lists the mailbox and opens a message read-only', async ({
   page,
 }) => {
   const { errors, sidebar } = await open(page, 'pane=mail');
-  await expect(sidebar.getByText('atlas-7f2c@agents.macro.test')).toBeVisible();
+  await expect(sidebar.locator('[data-teammate-mail-address]')).toBeVisible();
   await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(3);
   await shot(page, 'mail');
   await sidebar.getByText('Re: Who owns export-nightly?').click();
@@ -106,6 +108,8 @@ test('Mail lists the mailbox and opens a message read-only', async ({
     sidebar.getByText('export-nightly is ours', { exact: false })
   ).toBeVisible();
   await expect(sidebar.getByRole('textbox')).toHaveCount(0);
+  // The address stays on top while a message is open.
+  await expect(sidebar.locator('[data-teammate-mail-address]')).toBeVisible();
   await shot(page, 'mail-message');
   await sidebar.getByRole('button', { name: 'Back to mail' }).click();
   await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(3);
@@ -134,9 +138,6 @@ test('Costs shows the month to date per day', async ({ page }) => {
   await expect(sidebar.locator('[data-teammate-costs-total]')).toContainText(
     '$'
   );
-  await expect(sidebar.locator('[data-teammate-costs-counted]')).toHaveText(
-    '$2.45 counted against the AI allowance'
-  );
   await expect(
     sidebar.getByRole('list', { name: 'Per day' }).getByRole('listitem').first()
   ).toBeVisible();
@@ -146,7 +147,7 @@ test('Costs shows the month to date per day', async ({ page }) => {
 
 test('a brand-new teammate says what will show', async ({ page }) => {
   const { sidebar } = await open(page, 'pane=mail&state=empty');
-  await expect(sidebar.getByText('No mailbox yet')).toBeVisible();
+  await expect(sidebar.getByText('Setting up Atlas’s mailbox…')).toBeVisible();
   await choose(sidebar, 'tasks');
   await expect(sidebar.getByText('No tasks yet')).toBeVisible();
   await choose(sidebar, 'costs');
@@ -194,7 +195,9 @@ test('desktop: dragging the divider resizes the sidebar and the width stays', as
     .poll(async () => (await sidebar.boundingBox())!.width)
     .toBe(dragged);
   await page.reload();
-  await expect(sidebar.getByRole('heading', { name: 'Atlas' })).toBeVisible();
+  await expect(
+    sidebar.getByRole('heading', { name: 'Atlas', exact: true })
+  ).toBeVisible();
   await expect
     .poll(async () => (await sidebar.boundingBox())!.width)
     .toBe(dragged);

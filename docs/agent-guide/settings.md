@@ -334,10 +334,8 @@ agent is added.
 
 **Add agent** calls `POST /team_agents` (`jobDescription` and `personality`
 empty) and, once the server answers, opens the agent's DM in the same pane;
-no toast and no dialog. Refusals stay on Confirm with the name kept: a
-declined card (402 `payment_declined`, "Nothing was charged"; the next
-**Add agent** sends a new purchase key), no room (409 `no_room`), and other
-refusals (a trial, an invite already in flight, a failed workspace). If
+no toast and no dialog. Refusals stay on Confirm with the name kept: no room (409 `no_room`),
+and other refusals (a trial, an invite already in flight, a failed workspace). If
 the agent was added but its DM didn't open,
 Confirm says so, **Back** turns off, and **Add agent** opens that agent's DM
 without adding another. A team that can't load shows "Couldn't load your
@@ -345,13 +343,12 @@ team." with **Try again**.
 
 An empty DM with an agent teammate that is not running yet shows its setup
 in the middle (`TeamAgentDmSetup`) instead of the banner above the composer:
-**Setting up <name>** with the computer's stages (**Billing updated**,
-**Creating the computer**, **Starting up**, **Connecting to Macro**) and
+**Setting up <name>** with the computer's stages (**Creating the computer**, **Starting up**, **Connecting to Macro**) and
 **Says hello**; the header chip reads **Setting up**. When the agent reports
 itself running the panel and chip go and its hello is the DM's first message.
 A failed setup shows "<name> didn't
 start on its computer" with the failed stage, **Retry** (the computer's own
-retry, no new charge) and **Remove agent**. Actions are for owners and
+retry) and **Remove agent**. Actions are for owners and
 admins. Once the DM has messages the banner above the composer says the same.
 
 Wherever an agent teammate's name carries the Agent tag (its Members row,
@@ -376,6 +373,17 @@ the row's ⋯ (**Change voice**), which also holds **Remove agent**: **Save voic
 agent's repository and applies from its next call; a failed save keeps the
 pick for retry.
 
+The person who invited an agent (the team agent's `created_by`) also finds
+**Connections** in its ⋯ (a sheet item on touch), which opens **Connections
+for <name>**: the apps and servers it uses as itself. It lists what the agent
+holds (`GET /teammates/{agent}/connectors`, the same rows and statuses as
+`/connectors`), each with a switch while it is connected or off, **Connect**
+or **Sign in** while it needs a sign-in, and an X that removes it after a
+confirmation (removal revokes the grant). **Connect an app** searches the
+catalog for apps it doesn't hold, and **Add a server** takes a name and URL.
+The viewer signs in to the vendor for the agent, with any account they choose.
+Anyone else gets 404 from these routes and never sees the item.
+
 When the agent itself first reports online (not when its computer connects),
 its inviter (the team agent's `created_by`) gets the `computer_setup`
 notification with the agent's `agent { userId, name }`, and a failed first
@@ -390,33 +398,10 @@ message (see [Empty direct messages](channels.md#empty-direct-messages)). If it
 can't be opened, a "Couldn't open the conversation. Try again." toast says so,
 and the creator offers **Add agent** again to open it, without adding twice.
 The agent flow has no **Chat with <agent>**; that stays in
-the computer purchase flow. With `enable-macro-computers` on, **Connect
-<name> to your Claude plan** is the Claude sign-in for the agent's computer,
-opened from the agent's Members row, never as a step of the invite. One
-screen, two steps: **Open claude.ai** (a button with "Preparing the sign-in
-link…" until the computer has made the link, then the link; **Open again**
-once used), then the code field with **Complete sign-in**, which is primary
-only once a code is typed and says "Checking with Claude. This can take a minute." while it runs.
-A failure shows one inline alert with its way out: **Get a new link** (link
-expired, code rejected, including the CLI's own "Invalid code", or the
-computer's sign-in timed out), **Try again** (couldn't get a link), or send
-the code again (malformed code, computer busy or unreachable, or the service
-timed out waiting for the computer, which may still have finished). The harness
-tells its two 403s apart: `rollout_disabled` reads "Computers aren't
-available for this account yet." with **Try again** before a link exists;
-after a code was sent the sign-in still waits, so the field stays open to
-paste the same code again. A bare 403 (no manage rights) reads "You can't
-change this computer. Ask a team owner or admin." with no action, and the
-link and code field are disabled. The footer's one action is
-**Keep using Macro credits** (closes), or **Switch to Macro credits** (a
-confirmation, then sign-out) when the agent is on its plan; closing while a
-code is checked lets it finish, with a toast either way. Owners and admins
-see the agent's Claude under its job description: **Claude: Macro credits ·
-Connect Claude plan** (offered only while the computer is connected),
-**Claude: your plan · Switch to Macro credits** (a confirmation, then
-sign-out), or
-**Claude sign-in expired · Reconnect Claude plan**. The sign-in spans carry
-`claude.sign_in.entry` (`team_agent_row`).
+the computer purchase flow. An agent teammate runs on Macro's model access
+through the harness gateway, so it has no Claude sign-in: its row and notices
+offer none, and the harness's Claude routes (`claude-sign-in`, `-complete`,
+`claude-sign-out`, `claude-mode`) refuse its computer with 400.
 
 A DM with an agent teammate that isn't running says so in its header (a
 short chip) and above the composer; messages still send. **Setting up** (also
@@ -442,12 +427,11 @@ computer's runtime (`team_agent_user_id` on `/harnesses`) never appears in
 **Where it runs**, the Agents page or composer roster, the machine strips,
 Settings → Runtimes, or teammates' machines; its computer setup offers no
 **Chat with <agent>** or **Add another agent**; and the API refuses saving an agent or
-opening a session on it (409). Connect Claude plan and the DM banner still read it
+opening a session on it (409). The DM banner still reads it
 from the full `/harnesses` list. On phones the creator is a page under the
 header, the confirmations are sheets and rows stay touch rows. Backend-free
 check (the creator, the new agent's DM setup panel, Members row,
-notifications, Connect Claude plan and its failure states, and the DM
-banner):
+notifications, and the DM banner):
 `bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`
 from `apps/web` (desktop 1440 and phone 390).
 
@@ -464,13 +448,9 @@ same-domain signup is not added automatically.
 
 On the existing **Billing** page, billing admins with an active provider
 subscription see **Subscription breakdown** below their plan. It shows actual
-paid **Human seats**, each mapped computer by name with its status
-and current subscription price, and any other provider subscription items.
-Each computer appears once, with its recorded specifications when available
-(`4 vCPU · 8 GB · 100 GB`, else **Computer**); there is
-no duplicate Computers subtotal. Included rows say **Included**, with an
-**Included for Macro** note. If today’s catalog price differs from an existing
-charge, the row keeps the actual subscribed amount and explains the new-computer price.
+paid **Human seats** and any other provider subscription items. Computers are
+free and have no rows; a Stripe item left from a computer bought before they
+were free shows as an ordinary subscription item until an operator removes it.
 
 **Total per month/year** uses the current subscription interval and currency.
 Amounts use that currency's minor-unit precision, including zero-decimal currencies.
@@ -1137,21 +1117,18 @@ session were not exercised by that UI check.
 
 ### Macro computers
 
-Macro computers are hosted machines a team buys for its agents, billed on the
-team subscription. They never sleep. They sit in `Machines`, behind the
+Macro computers are hosted machines a team gets for its agents, free for
+teams on a paid plan. They never sleep. They sit in `Machines`, behind the
 `enable-macro-computers` flag for purchases and Claude account controls, and
 need a team: without one the page shows nothing about them. The web asks the
 backend (`GET /team/computers/rollout`), which evaluates the PostHog flag and,
 in dev only, `COMPUTERS_ROLLOUT_ALLOWLIST`. With the
-flag off, the computer UI is hidden (the Macro computers section, Billing,
-Agents and settings search show nothing about computers; a team owner or admin
-still sees an existing computer under Your machines as an ordinary machine
-they can rename), while existing computers keep running and billing. Turning the flag off is a sales kill switch, not a way to manage
-computers. Team purchase and offers return 403 when the rollout is off,
-missing or unavailable. If the environment has no computer prices configured,
-offers and purchases answer 503 with `computers are not available in
-this environment`; partial price configuration prevents the authentication
-service from starting.
+flag off, the computer UI is hidden (the Macro computers section, Agents and
+settings search show nothing about computers; a team owner or admin still sees
+an existing computer under Your machines as an ordinary machine they can
+rename), while existing computers keep running. Turning the flag off is a
+purchase kill switch, not a way to manage computers. Team purchase and offers
+return 403 when the rollout is off, missing or unavailable.
 
 **Macro computers** lists every team computer once; its runtime is not listed
 again under **Your machines**. Each row uses the same layout as a Your machines
@@ -1164,12 +1141,9 @@ host**), **Starting…** while a power-on runs, **Powered off**, **Not respondin
 (past setup but unreachable or restarting after a crash; it comes back by
 itself), a fault, or how
 Claude is paid for (`Claude: Macro credits`, `Signed in with Claude`,
-`Claude: not signed in`; a shimmer while the mode loads). A purchase whose
-charge is still being confirmed (`purchasing`, or the API's billing setup
-step) reads `Setting up · Updating billing… · 0:12`. Then the billing state: `Payment past due` while the team
-subscription is past due, `Cancels <date>` while a cancellation is pending
-(`billing: ending`), or `Kept until <date>` once billing has ended and the disk
-is retained (`billing: ended`). The list polls every 3 seconds while any
+`Claude: not signed in`; a shimmer while the mode loads). A reservation not
+yet converted (`purchasing`) reads like the first setup step,
+`Setting up · Creating the computer · 0:12`. The list polls every 3 seconds while any
 computer is purchasing, setting up, waiting for capacity, starting or
 stopping.
 
@@ -1184,7 +1158,7 @@ keeps its lines and reads `idle` in place of each value. On phones the two
 metrics stack, each with its line at the right edge. A computer that is off, setting up or failed has no such line.
 
 The row's one action is **Retry setup** on a `failed` computer (team owner
-and admins; it sets it up again, billing untouched), else **Finish setup**
+and admins; it sets it up again on the same computer), else **Finish setup**
 while guided setup is incomplete (only for the team's owner and admins; an
 agent teammate's computer counts as set up once its agent first comes online), else
 **Sign in with Claude** when the computer is on its own Claude account but
@@ -1196,17 +1170,12 @@ the team's owner and admins; a computer belongs to its team, so it has no Share
 menu); **Retry** on a `failed` computer when the row does not already offer
 **Retry setup**; **Turn off** (confirm: agents on it stop
 until it is turned back on) or **Turn on**; **Switch to Macro credits** or
-**Sign in with Claude** (confirm: it affects everyone on the team); **Cancel at
-period end**, **Undo cancel** while the cancellation is pending, or **Restore**
-once billing has ended and the disk is still retained (`canRestore`; confirm:
-it is billed again, prorated for the rest of the period, and stays powered
-off; **Turn on** is hidden until then, since the server refuses it); and
-**Release now** last. A `purchasing` computer has none of power, billing or
-release (the server answers 409 until it is confirmed). Release asks for the
+**Sign in with Claude** (confirm: it affects everyone on the team); and
+**Release now** last. A `purchasing` computer has neither power nor release
+(the server answers 409 until it is converted). Release asks for the
 computer's exact name and says how many agents
 it deletes (`<N> agents on this computer will be deleted`, naming them when
-there are three or fewer). Team admins and owners get power, billing and
-release; whoever manages the runtime gets the Claude items.
+there are three or fewer). Team admins and owners get power and release; whoever manages the runtime gets the Claude items.
 
 To buy one as a team admin:
 
@@ -1214,11 +1183,10 @@ To buy one as a team admin:
    of the page, above every other section, is the **Get a Macro computer**
    panel: "A hosted computer where your team's agents run.", three facts
    (**Always on, never sleeps**, **Runs on your Claude plan or Macro
-   credits**, and the computer's **<price>/month**, or **Included**; no
-   price while it is sold out), and a large primary **Get a computer** (full
+   credits**, **Included with your plan**), and a large primary **Get a computer** (full
    width on phones). It stays the same once the team has computers; a compact
-   one-row variant (`variant="compact"`: "Hosted, always on · <price>/month"
-   with a small **Get a computer**) exists for comparison. In **Settings →
+   one-row variant (`variant="compact"`: "Hosted, always on" with a small
+   **Get a computer**) exists for comparison. In **Settings →
    Agents**, a team without a computer also sees **Run coding agents on a Macro
    computer** in the agents list, and **Where it runs** ends with **New Macro
    computer**. Computers are for paying teams: on a trialing subscription the
@@ -1226,17 +1194,16 @@ To buy one as a team admin:
    team is on a paid plan." and on a team with no paid plan (the offer
    answers 422) "Computers need a paid Macro plan. Your team does not have one yet.",
    each with **Go to Billing**, and the Agents entries are hidden. The API
-   answers 403 with `code: "team_on_trial"` to the offer, purchase, undo and
-   restore. Showing the panel loads the offer (`GET /team/computers/offer`,
+   answers 403 with `code: "team_on_trial"` to the offer and purchase.
+   purchase. Showing the panel loads the offer (`GET /team/computers/offer`,
    the one computer Macro sells), so the dialog opens with it already there.
 2. **Get a computer** opens the Buy dialog (a sheet on phones), titled **Get a
-   Macro computer**: one line with the computer's specs and price from the
-   offer (`4 vCPU · 8 GB · 100 GB · $40.00/month`, or **· Included**), with
-   no size to pick. A sold-out computer leaves the step showing only "No
+   Macro computer**: one line with the computer's specs from the offer
+   (`4 vCPU · 8 GB · 100 GB`), with no size to pick. A sold-out computer leaves the step showing only "No
    computers are available right now." and "Macro's hosts have no room for a
-   new computer. Try again later.", with **Close** and no Name, price line,
-   heads-up or Buy. Otherwise: **Name**, prefilled "<first name>'s Agent Box"
-   (**Agent Box** without a first name); the price line; and under **Buy** the
+   new computer. Try again later.", with **Close** and no Name, heads-up or Buy. Otherwise: **Name**, prefilled "<first name>'s Agent Box"
+   (**Agent Box** without a first name); "Included with your team plan. It stays
+   until you release it."; and under **Buy** the
    heads-up "It's ready in a couple of seconds, on the list with the team's
    other computers." While the offer loads, one shimmering line stands in for
    it and **Buy** is disabled. Every computer request gives up after 15
@@ -1246,12 +1213,12 @@ To buy one as a team admin:
    `team_on_trial`) with **Go to Billing**; an account outside the rollout (any
    other 403, "Computers aren't available for this account yet.") with only
    **Close**; computers unavailable (503, "Computers aren't available right
-   now. Try again later."), the billing provider failing (502, "Macro's
-   billing provider didn't answer. Try again in a moment."), a timeout
+   now. Try again later."), the plan check failing (502, "Couldn't check your
+   team's plan. Try again in a moment."), a timeout
    ("Loading the computer took too long. Try again.") or a dropped
    connection ("Couldn't reach Macro. Check your connection and try again."),
    each with **Retry**.
-3. **Buy · <price>/month** (or **Buy** for an included offer) adds it, then
+3. **Buy** gets it, then
    waits in the dialog, with one status on the button (**Getting your
    computer…**), reading
    `GET /team/computers` every 500 ms until the computer is ready (at most
@@ -1259,15 +1226,13 @@ To buy one as a team admin:
    computer's agent on Macro credits under its default name and ends on its
    Ready (**Chat with <agent>**, below). No toast. Each opening of the dialog
    makes one `purchaseKey`, sent again on every retry, so a retried Buy never
-   charges twice. Every refusal means nothing was charged and stays in the
-   dialog: a declined card (402 `payment_declined`) with **Update card** and
-   **Try again · <price>/month**, which uses a new key; no room for the
-   computer (409 `no_room`): "No room for a computer right now. Nothing was
-   charged. Try again later.", the line reading **Sold out** and **Buy**
+   charges twice. Every refusal means nothing was set up and stays in the
+   dialog: no room for the computer (409 `no_room`): "No room for a computer
+   right now. Try again later.", the line reading **Sold out** and **Buy**
    disabled until the offer, read again after the refusal, answers (or the name is edited);
-   a key used for another purchase (409), a trial (403 `team_on_trial`), a
-   subscription that can't add computers (422), the billing provider failing
-   (502), a timeout, or sales unavailable (503). Agents are added through
+   a key used for another purchase (409), a trial (403 `team_on_trial`), no
+   paid plan (422), the plan check failing (502), a timeout, or computers
+   unavailable (503). Agents are added through
    **Add an agent teammate**, so Buy asks nothing about the agent; its own
    Claude account is brought later from the row's menu (**Sign in with
    Claude**). The row's **Finish setup** reopens the same stepless dialog
@@ -1277,22 +1242,20 @@ To buy one as a team admin:
 
 While the computer provisions, one progress line sits under the step bar: the current stage and how long it has taken, "Starting
 up · 0:24" (`0:42`, from the API's `setup.stepStartedAt` when it sends one,
-else from when the step was first seen here, the billing wait from the
+else from when the step was first seen here, the first step from the
 purchase; "Waiting for space on the host" while it waits for capacity; "Sign
 in to Claude", without a timer, once the computer is up). Pressing it
 (`aria-expanded`) opens the **Setup progress** list, which stays open across
-steps: the same phases the row shows (Updating billing…, Creating the
-computer, Starting up, Connecting to Macro, Sign in to Claude; the same five
-on every step, the sign-in marked with a dash as "Sign in to Claude · skipped",
+steps: the same phases the row shows (Creating the computer, Starting up,
+Connecting to Macro, Sign in to Claude; the same four on every step, the sign-in marked with a dash as "Sign in to Claude · skipped",
 "Not needed", once Macro credits is chosen), done stages with a check and
-worded as done (Billing updated, Computer created, Started up, Connected to
-Macro, Signed in to Claude), the current one a spinner and its time. A
+worded as done (Computer created, Started up, Connected to Macro, Signed in
+to Claude), the current one a spinner and its time. A
 stopped setup replaces the line with one banner at the top of the dialog:
 `failed` says which stage failed and why on one line ("Couldn't create the
 computer: the host ran out of disk", the server's `failureReason` in lower
 case after the colon), with **Retry setup** (`POST .../retry`) and
-**Details** ("Retry sets it up again at no extra charge. Contact support if
-it fails again."); `needs_attention` reads "Needs attention — contact
+**Details** ("Retry sets it up again. Contact support if it fails again."); `needs_attention` reads "Needs attention — contact
 support" with neither. The agent form below stays usable. Disabled controls
 say why beside them (**Buy**: the computer loading; **Complete sign-in**: paste the
 code), except **Continue**, whose two fields sit right above it. The row in Machines shows the same live line, `Setting up ·
@@ -1315,8 +1278,8 @@ Claude, then setup-complete.
   explains that, shows a live status line ("Preparing sign-in… Starting up ·
   0:42") instead of a greyed button, lists the sign-in as a later stage that
   unlocks by itself, and offers only **Close** and **Use Macro credits
-  instead**. Once connected, the same two-step sign-in as an agent's
-  **Connect Claude plan** appears (see Agent teammates above); after **Open
+  instead**. Once connected, the same two-step sign-in as **Sign in with
+  Claude** appears (below); after **Open
   claude.ai** the tab title becomes "● Paste your Claude code — Macro". Closed meanwhile, the setup notice
   (below) reopens the modal on that step. The code is pasted in the same modal.
 - **Macro credits** skips **Bring your AI**, shown muted with a dash as
@@ -1382,9 +1345,25 @@ The in-app "ready" notice is only for setup left unfinished: it is not shown
 while that computer's buy dialog is open (one already up is taken down), nor
 once the team's computer list says its setup is complete.
 
-**Sign in with Claude** is a dialog with the same two steps, failure states
-and footer as an agent's **Connect Claude plan** (see Agent teammates above),
-titled **Sign in with Claude** and with the computer's own small print
+**Sign in with Claude** is a dialog. One screen, two steps: **Open claude.ai** (a button with "Preparing the sign-in
+link…" until the computer has made the link, then the link; **Open again**
+once used), then the code field with **Complete sign-in**, which is primary
+only once a code is typed and says "Checking with Claude. This can take a minute." while it runs.
+A failure shows one inline alert with its way out: **Get a new link** (link
+expired, code rejected, including the CLI's own "Invalid code", or the
+computer's sign-in timed out), **Try again** (couldn't get a link), or send
+the code again (malformed code, computer busy or unreachable, or the service
+timed out waiting for the computer, which may still have finished). The harness
+tells its two 403s apart: `rollout_disabled` reads "Computers aren't
+available for this account yet." with **Try again** before a link exists;
+after a code was sent the sign-in still waits, so the field stays open to
+paste the same code again. A bare 403 (no manage rights) reads "You can't
+change this computer. Ask a team owner or admin." with no action, and the
+link and code field are disabled. The footer's one action is
+**Keep using Macro credits** (closes), or **Switch to Macro credits** (a
+confirmation, then sign-out) when the computer is signed in; closing while a
+code is checked lets it finish, with a toast either way.
+It is titled **Sign in with Claude**, with the computer's own small print
 ("Everyone using this computer can use this sign-in…"). Success closes the
 dialog with "Signed in with Claude", and the row reads
 **Signed in with Claude**: the computer holds a one-year Claude credential
@@ -1399,11 +1378,6 @@ bypass**. In the composer's agent picker, an agent on a powered-off computer
 stays under **Your agents** with a **Powered off** badge and "Turn its computer
 on in Settings → Machines"; it is never "Needs connection" or "Reconnect
 machine".
-
-Team **Billing** lists the computers on the subscription breakdown with their
-specs, status (**Alive**, **Starting…**, **Setting up…**, **Stopped**,
-**Failed**) and amount, or under **Macro computers** when the subscription has
-no itemized billing.
 
 Whoever completed the sign-in, and the team's owner and admins, get a
 **Claude sign-in expires soon** notification three days before the sign-in

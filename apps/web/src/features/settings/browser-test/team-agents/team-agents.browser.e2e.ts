@@ -25,7 +25,7 @@ type Agent = {
   createdAt: string;
 };
 
-type SetupStep = 'billing' | 'creating' | 'booting' | 'connecting';
+type SetupStep = 'creating' | 'booting' | 'connecting';
 
 const OWNER = 'macro|maya@example.com';
 const MEMBER = 'macro|sam@example.com';
@@ -45,12 +45,6 @@ const OFFER = {
   memoryGb: 8,
   diskGb: 100,
   soldOut: false,
-  quote: {
-    amount: 4000,
-    currency: 'usd',
-    interval: 'month',
-    priceId: 'price_computer',
-  },
 };
 
 const VOICES = [
@@ -106,7 +100,7 @@ async function scriptAuthService(
     failedVoiceSaves?: number;
     /** Invites the server refuses before one goes through, and how. */
     failedCreates?: number;
-    refusal?: 'payment_declined' | 'no_room';
+    refusal?: 'no_room';
     /** Portrait uploads refused before one is stored. */
     failedPortraits?: number;
     /** A new agent's computer fails to set up instead of coming up. */
@@ -149,13 +143,8 @@ async function scriptAuthService(
     failedPortraits: options.failedPortraits ?? 0,
     samples: [] as string[],
     computerConnected: options.computerConnected ?? false,
-    // The agent computer's Claude: its mode, and the sign-in calls it saw.
-    claude: { mode: 'macro_credits' } as {
-      mode: 'macro_credits' | 'own_account';
-      account?: { signedInAt: string; signedInBy: string };
-    },
+    // Claude calls on an agent's computer, which no screen should make.
     claudeCalls: [] as string[],
-    claudeCodes: [] as string[],
     crmAccess: { [OWNER]: true, [MEMBER]: true } as Record<string, boolean>,
     crmSaves: [] as { user_id: string; enabled: boolean }[],
     failedCrmSaves: options.failedCrmSaves ?? 0,
@@ -211,7 +200,6 @@ async function scriptAuthService(
       failed: 'failed',
       released: 'released',
     }[agent.status],
-    billing: 'active',
     setup:
       agent.status === 'provisioning'
         ? { step: backend.step, position: 1, total: 4 }
@@ -222,8 +210,6 @@ async function scriptAuthService(
         : undefined,
     poweredOn: agent.status === 'running' || agent.status === 'starting',
     agentCount: 0,
-    canUndoCancel: false,
-    canRestore: false,
     purchasedBy: OWNER,
     createdAt: agent.createdAt,
     harnessId: null,
@@ -313,9 +299,7 @@ async function scriptAuthService(
       backend.created.push(body);
       if (backend.failedCreates > 0) {
         backend.failedCreates -= 1;
-        return options.refusal === 'no_room'
-          ? json(409, { message: 'No room', code: 'no_room' })
-          : json(402, { message: 'Declined', code: 'payment_declined' });
+        return json(409, { message: 'No room', code: 'no_room' });
       }
       backend.reads = 0;
       const agent: Agent = {
@@ -514,7 +498,7 @@ async function scriptAuthService(
                 connected: backend.computerConnected,
                 last_connected_at: null,
                 computer_id: `computer-${agent.name.toLowerCase()}`,
-                claude_mode: backend.claude.mode,
+                claude_mode: 'macro_credits',
               }))
           : []
       );
@@ -523,25 +507,13 @@ async function scriptAuthService(
       /\/harnesses\/([^/]+)\/(claude-sign-in(?:\/complete)?|claude-sign-out|claude-mode)$/
     );
     if (claude) {
-      const action = claude[2] ?? '';
       backend.claudeCalls.push(
-        `${decodeURIComponent(claude[1] ?? '')} ${action}`
+        `${decodeURIComponent(claude[1] ?? '')} ${claude[2] ?? ''}`
       );
-      if (action === 'claude-mode') return json(200, backend.claude);
-      if (action === 'claude-sign-in')
-        return json(200, {
-          url: 'https://claude.com/cai/oauth/authorize?state=scripted',
-        });
-      if (action === 'claude-sign-in/complete') {
-        backend.claudeCodes.push(request.postDataJSON().code);
-        backend.claude = {
-          mode: 'own_account',
-          account: { signedInAt: '2026-11-13T09:00:00Z', signedInBy: OWNER },
-        };
-        return json(200, { signedIn: true });
-      }
-      backend.claude = { mode: 'macro_credits' };
-      return json(200, backend.claude);
+      return json(400, {
+        message:
+          "an agent teammate runs on Macro's model access, with no Claude sign-in",
+      });
     }
 
     return route.fallback();
@@ -832,33 +804,6 @@ test('a setup that fails shows in the DM, and Retry sets the same computer up ag
   expect(backend.created).toHaveLength(1);
 });
 
-test('a card declined at Add keeps Confirm with the name, and Add agent buys anew', async ({
-  page,
-}, testInfo) => {
-  const backend = await scriptAuthService(page, 0, {
-    failedCreates: 1,
-    refusal: 'payment_declined',
-  });
-  await page.goto('/');
-  const creator = await openCreator(page);
-  await nameAda(creator);
-  await creator.getByRole('button', { name: 'Add agent' }).click();
-
-  const notice = creator.locator('[data-add-agent-state="declined"]');
-  await expect(notice).toContainText('Nothing was charged');
-  await expect(
-    page.getByRole('region', { name: 'Direct message' })
-  ).toHaveCount(0);
-  await screenshot(page, testInfo, 'creator-declined');
-
-  await creator.getByRole('button', { name: 'Add agent' }).click();
-  await expect(
-    page.getByRole('region', { name: 'Direct message' })
-  ).toBeVisible({ timeout: 10_000 });
-  const [declined, again] = backend.created as { purchaseKey: string }[];
-  expect(again?.purchaseKey).not.toBe(declined?.purchaseKey);
-});
-
 test('no room for a computer says so, and Add agent tries again', async ({
   page,
 }, testInfo) => {
@@ -869,7 +814,7 @@ test('no room for a computer says so, and Add agent tries again', async ({
   await creator.getByRole('button', { name: 'Add agent' }).click();
   await expect(
     creator.locator('[data-add-agent-state="no_room"]')
-  ).toContainText('Nothing was charged');
+  ).toContainText('no room for a new computer');
   await screenshot(page, testInfo, 'creator-no-room');
   await creator.getByRole('button', { name: 'Add agent' }).click();
   await expect(
@@ -980,295 +925,22 @@ test("an agent's setup notification shows no toast: its DM says it", async ({
   expect(seen.filter((text) => text.includes('Ada'))).toEqual([]);
 });
 
-test("an admin signs the agent's computer in to Claude from its row", async ({
+test("an agent's row offers no Claude sign-in, even to an admin", async ({
   page,
 }, testInfo) => {
   const backend = await scriptAuthService(page, 0, {
     agents: [ada('running')],
     computerConnected: true,
   });
-  await page
-    .context()
-    .route('https://claude.com/**', (route) =>
-      route.fulfill({ status: 200, contentType: 'text/html', body: '' })
-    );
   await page.goto('/');
 
   const agentRow = page.locator('[data-member-kind="agent"]');
-  const claude = agentRow.locator('[data-agent-claude]');
-  await expect(claude).toContainText('Claude: Macro credits');
-  await claude.getByRole('button', { name: 'Connect Claude plan' }).click();
-  const dialog = page.getByRole('dialog');
-  const open = dialog.getByRole('link', { name: 'Open claude.ai' });
-  await expect(open).toHaveAttribute(
-    'href',
-    'https://claude.com/cai/oauth/authorize?state=scripted'
-  );
-
-  const claudeTab = page.context().waitForEvent('page');
-  await open.click();
-  await (await claudeTab).close();
-  await dialog
-    .getByRole('textbox', { name: 'Paste the code Claude showed you' })
-    .fill(' code-123 ');
-  await dialog.getByRole('button', { name: 'Complete sign-in' }).click();
-  await expect(dialog).toBeHidden();
-  expect(backend.claudeCodes).toEqual(['code-123']);
-  await expect(claude).toContainText('Claude: your plan');
-  await screenshot(page, testInfo, 'row-signed-in');
-
-  await claude.getByRole('button', { name: 'Switch to Macro credits' }).click();
-  const confirm = page.getByRole('dialog');
-  await expect(confirm).toContainText('Switch Ada to Macro credits?');
-  await confirm
-    .getByRole('button', { name: 'Switch to Macro credits' })
-    .click();
-  await expect(claude).toContainText('Claude: Macro credits');
-  expect(backend.claudeCalls).toContain('harness-ada claude-sign-out');
-});
-
-/**
- * Answers the next sign-in call at `action` with `status` and `body` once,
- * then lets the scripted harness answer again.
- */
-async function failClaudeOnce(
-  page: Page,
-  action: 'claude-sign-in' | 'claude-sign-in/complete',
-  status: number,
-  body: unknown
-) {
-  let failed = false;
-  await page.route(`**/harnesses/harness-ada/${action}`, (route) => {
-    if (failed) return route.fallback();
-    failed = true;
-    return route.fulfill({
-      status,
-      contentType: 'application/json',
-      body: JSON.stringify(body),
-    });
-  });
-}
-
-async function openConnectClaude(page: Page) {
-  await page
-    .context()
-    .route('https://claude.com/**', (route) =>
-      route.fulfill({ status: 200, contentType: 'text/html', body: '' })
-    );
-  await page.goto('/');
-  await page
-    .locator('[data-agent-claude]')
-    .getByRole('button', { name: 'Connect Claude plan' })
-    .click();
-  return page.getByRole('dialog');
-}
-
-async function pasteCode(page: Page, code: string) {
-  const dialog = page.getByRole('dialog');
-  const claudeTab = page.context().waitForEvent('page');
-  await dialog
-    .getByRole('link', { name: /Open claude\.ai|Open again/ })
-    .click();
-  await (await claudeTab).close();
-  await dialog
-    .getByRole('textbox', { name: 'Paste the code Claude showed you' })
-    .fill(code);
-  await dialog.getByRole('button', { name: 'Complete sign-in' }).click();
-}
-
-test('a sign-in that expired on the computer offers a new link, which signs in', async ({
-  page,
-}, testInfo) => {
-  const backend = await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
-  });
-  // The computer's pending sign-in is gone (too old, or another tab's).
-  await failClaudeOnce(page, 'claude-sign-in/complete', 410, {
-    message: 'no Claude sign-in is waiting; start one first',
-    code: 'sign_in_expired',
-  });
-  const dialog = await openConnectClaude(page);
-  await pasteCode(page, 'stale#code');
-
-  const alert = dialog.getByRole('alert');
-  await expect(alert).toContainText('This link expired');
-  await expect(
-    dialog.getByRole('textbox', { name: 'Paste the code Claude showed you' })
-  ).toBeDisabled();
-  await screenshot(page, testInfo, 'connect-claude-expired');
-
-  await alert.getByRole('button', { name: 'Get a new link' }).click();
-  await expect(alert).toBeHidden();
-  await expect
-    .poll(
-      () =>
-        backend.claudeCalls.filter(
-          (call) => call === 'harness-ada claude-sign-in'
-        ).length
-    )
-    .toBe(2);
-  await pasteCode(page, 'fresh#code');
-  await expect(dialog).toBeHidden();
-  expect(backend.claudeCodes).toEqual(['fresh#code']);
-  await expect(page.locator('[data-agent-claude]')).toContainText(
-    'Claude: your plan'
-  );
-  await expect(page.getByText('Ada now uses your Claude plan')).toBeVisible();
-});
-
-test('a code Claude rejects asks for a new link; a malformed one keeps the field', async ({
-  page,
-}, testInfo) => {
-  await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
-  });
-  await failClaudeOnce(page, 'claude-sign-in/complete', 400, {
-    message: 'paste the code Claude showed you',
-    code: 'malformed_code',
-  });
-  const dialog = await openConnectClaude(page);
-  await pasteCode(page, 'half-a-code');
-  // Back from claude.ai, the tab title asks for the code.
-  await expect(page).toHaveTitle(/Paste your Claude code/);
-  const alert = dialog.getByRole('alert');
-  await expect(alert).toContainText("doesn't look like the whole code");
-  const field = dialog.getByRole('textbox', {
-    name: 'Paste the code Claude showed you',
-  });
-  await expect(field).toBeEnabled();
-  await expect(field).toHaveValue('half-a-code');
-  await expect(alert.getByRole('button')).toHaveCount(0);
-
-  await failClaudeOnce(page, 'claude-sign-in/complete', 422, {
-    message: "That code didn't work — sign in again to get a new one",
-    code: 'invalid_code',
-  });
-  await field.fill('wrong#code');
-  await dialog.getByRole('button', { name: 'Complete sign-in' }).click();
-  await expect(alert).toContainText("Claude didn't accept that code");
-  await expect(
-    alert.getByRole('button', { name: 'Get a new link' })
-  ).toBeVisible();
-  // That sign-in is over, so the tab no longer asks for its code.
-  await expect(page).not.toHaveTitle(/Paste your Claude code/);
-  await screenshot(page, testInfo, 'connect-claude-rejected');
-});
-
-test('a code that finishes after the dialog closed toasts, and leaves a reopened dialog open', async ({
-  page,
-}) => {
-  const backend = await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
-  });
-  // The computer answers the code only when the test says so.
-  let answer: () => void = () => {};
-  const answered = new Promise<void>((resolve) => {
-    answer = resolve;
-  });
-  await page.route(
-    '**/harnesses/harness-ada/claude-sign-in/complete',
-    async (route) => {
-      await answered;
-      return route.fallback();
-    }
-  );
-  const dialog = await openConnectClaude(page);
-  await pasteCode(page, 'slow#code');
-  await expect(
-    dialog.getByRole('button', { name: 'Complete sign-in' })
-  ).toHaveAttribute('aria-busy', 'true');
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-
-  // Opened again while the first code is still being checked.
-  await page
-    .locator('[data-agent-claude]')
-    .getByRole('button', { name: 'Connect Claude plan' })
-    .click();
-  const reopened = page.getByRole('dialog');
-  await expect(
-    reopened.getByRole('heading', { name: 'Connect Ada to your Claude plan' })
-  ).toBeVisible();
-
-  answer();
-  await expect(page.getByText('Ada now uses your Claude plan')).toBeVisible();
-  expect(backend.claudeCodes).toEqual(['slow#code']);
-  // The late answer belongs to the closed dialog; the reopened one stays.
-  await expect(reopened).toBeVisible();
-});
-
-test('a runtime outside the rollout says so, and Try again starts the sign-in', async ({
-  page,
-}, testInfo) => {
-  await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
-  });
-  await failClaudeOnce(page, 'claude-sign-in', 403, {
-    message: 'Macro computers are not enabled for this user',
-    code: 'rollout_disabled',
-  });
-  const dialog = await openConnectClaude(page);
-  const alert = dialog.getByRole('alert');
-  await expect(alert).toHaveText(
-    /Computers aren't available for this account yet\./
-  );
-  await screenshot(page, testInfo, 'connect-claude-rollout-disabled');
-  await alert.getByRole('button', { name: 'Try again' }).click();
-  await expect(
-    dialog.getByRole('link', { name: 'Open claude.ai' })
-  ).toHaveAttribute('href', /claude\.com/);
-});
-
-test('a caller without rights to the computer is told so, with no way to retry', async ({
-  page,
-}, testInfo) => {
-  await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
-  });
-  await failClaudeOnce(page, 'claude-sign-in', 403, {
-    message: 'you cannot do that on this computer',
-  });
-  const dialog = await openConnectClaude(page);
-  const alert = dialog.getByRole('alert');
-  await expect(alert).toHaveText(
-    /You can't change this computer\. Ask a team owner or admin\./
-  );
-  await screenshot(page, testInfo, 'connect-claude-forbidden');
-  await expect(alert.getByRole('button')).toHaveCount(0);
-  await expect(
-    dialog.getByRole('textbox', { name: 'Paste the code Claude showed you' })
-  ).toBeDisabled();
-});
-
-test('an unreachable computer says so, and Try again starts the sign-in', async ({
-  page,
-}, testInfo) => {
-  const backend = await scriptAuthService(page, 0, {
-    agents: [ada('running')],
-    computerConnected: true,
-  });
-  await failClaudeOnce(page, 'claude-sign-in', 503, {
-    message: 'the computer is not reachable; is it running?',
-    code: 'computer_unreachable',
-  });
-  const dialog = await openConnectClaude(page);
-  const alert = dialog.getByRole('alert');
-  await expect(alert).toContainText("Can't reach the computer");
-  await screenshot(page, testInfo, 'connect-claude-unreachable');
-  await alert.getByRole('button', { name: 'Try again' }).click();
-  await expect(
-    dialog.getByRole('link', { name: 'Open claude.ai' })
-  ).toHaveAttribute('href', /claude\.com/);
-  await expect(alert).toBeHidden();
-  // The first, refused start never reached the scripted computer.
-  expect(
-    backend.claudeCalls.filter((call) => call === 'harness-ada claude-sign-in')
-  ).toHaveLength(1);
+  await expect(agentRow).toBeVisible();
+  // An agent runs on Macro's model access: no Claude plan to connect.
+  await expect(agentRow).not.toContainText('Claude');
+  await expect(agentRow.locator('[data-agent-claude]')).toHaveCount(0);
+  await screenshot(page, testInfo, 'agent-row-no-claude');
+  expect(backend.claudeCalls).toEqual([]);
 });
 
 test("a failed setup's row offers Retry, which sets the same computer up again", async ({
