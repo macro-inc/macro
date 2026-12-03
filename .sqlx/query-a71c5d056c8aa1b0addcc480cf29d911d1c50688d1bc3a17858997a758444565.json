@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT github_key, code_review_stack FROM github_pull_request WHERE github_key = ANY($1::text[])",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "github_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "code_review_stack",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "a71c5d056c8aa1b0addcc480cf29d911d1c50688d1bc3a17858997a758444565"
+}

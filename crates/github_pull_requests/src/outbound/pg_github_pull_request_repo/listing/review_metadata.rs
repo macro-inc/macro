@@ -2,7 +2,10 @@
 
 use std::collections::HashMap;
 
-use foreign_entity::domain::models::ForeignEntity;
+use foreign_entity::domain::models::{ForeignEntity, SourceId};
+use macro_user_id::user_id::MacroUserIdStr;
+
+use crate::domain::{models::CodeReviewStack, ports::GithubPullRequestRepository};
 
 use super::PgGithubPullRequestRepo;
 
@@ -12,7 +15,14 @@ impl PgGithubPullRequestRepo {
     pub(super) async fn hydrate_review_metadata(
         &self,
         entities: &mut [ForeignEntity],
+        requesting_user: Option<&str>,
     ) -> Result<(), sqlx::Error> {
+        let viewer =
+            requesting_user.and_then(|user| MacroUserIdStr::try_from(user.to_string()).ok());
+        let mut resolved = HashMap::<
+            (String, String, String),
+            std::collections::BTreeMap<String, uuid::Uuid>,
+        >::new();
         for batch in entities.chunks_mut(REVIEW_METADATA_BATCH_SIZE) {
             let keys: Vec<_> = batch
                 .iter()
@@ -24,7 +34,7 @@ impl PgGithubPullRequestRepo {
                 .await?;
             let rows = sqlx::query!(
                 r#"
-                SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews
+                SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack
                 FROM github_pull_request
                 WHERE github_key = ANY($1::text[])
                 "#,
@@ -41,9 +51,53 @@ impl PgGithubPullRequestRepo {
                 let Some(row) = rows.get(&entity.foreign_entity_id) else {
                     continue;
                 };
+                let mut stack: Option<CodeReviewStack> = row
+                    .code_review_stack
+                    .clone()
+                    .map(super::super::decode)
+                    .transpose()?;
+                let allowed = if let (Some(snapshot), Some(viewer)) = (&mut stack, &viewer) {
+                    if snapshot.items.len() <= 1000
+                        && matches!(entity.stored_for_auth_entity.as_str(), "team" | "user")
+                    {
+                        let keys = snapshot.github_keys(&entity.foreign_entity_id);
+                        let cache_key = (
+                            snapshot.id.clone(),
+                            entity.stored_for_id.clone(),
+                            entity.stored_for_auth_entity.clone(),
+                        );
+                        if !resolved.contains_key(&cache_key) {
+                            let source = SourceId::new(
+                                entity.stored_for_id.clone(),
+                                entity.stored_for_auth_entity.clone(),
+                            );
+                            let ids = self.stack_pr_ids(&keys, &source, viewer).await?;
+                            resolved.insert(cache_key.clone(), ids);
+                        }
+                        let ids = &resolved[&cache_key];
+                        snapshot.set_macro_ids(&keys, ids);
+                        ids.contains_key(&entity.foreign_entity_id)
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                };
+                if !allowed {
+                    stack = None;
+                }
                 let Some(metadata) = entity.metadata.as_object_mut() else {
                     continue;
                 };
+                if let Some(stack) = stack {
+                    metadata.insert(
+                        "stack".to_string(),
+                        serde_json::to_value(stack)
+                            .map_err(|error| sqlx::Error::Encode(error.into()))?,
+                    );
+                } else {
+                    metadata.remove("stack");
+                }
                 metadata.insert(
                     "reviewDecision".to_string(),
                     serde_json::json!(row.review_decision),

@@ -590,9 +590,40 @@ impl<
             "backfilling open pull request foreign entities"
         );
 
-        for pull_request in pull_requests {
-            self.upsert_enriched_pull_request_foreign_entities(pull_request, stored_for_sources)
-                .await;
+        for pull_request in &pull_requests {
+            self.upsert_enriched_pull_request_foreign_entities(
+                pull_request.clone(),
+                stored_for_sources,
+            )
+            .await;
+        }
+        // Create all source records first so each published stack can resolve every available ID.
+        let mut synced = HashSet::new();
+        for pull_request in &pull_requests {
+            if synced.contains(&pull_request.github_key) {
+                continue;
+            }
+            let reference = github_pull_requests::domain::models::CodeReviewReference {
+                repository: format!("{}/{}", pull_request.owner, pull_request.repo),
+                number: pull_request.number,
+            };
+            match super::pull_request_stack::sync_pull_request_stack(
+                self.pull_request_service.as_ref(),
+                &self.client,
+                &token.token,
+                &reference,
+            )
+            .await
+            {
+                Ok(numbers) => synced.extend(
+                    numbers
+                        .into_iter()
+                        .map(|number| format!("{}/pull/{number}", reference.repository)),
+                ),
+                Err(error) => {
+                    tracing::warn!(error=?error, "failed to reconcile a backfilled PR stack")
+                }
+            }
         }
 
         Ok(())
@@ -657,6 +688,29 @@ impl<
                     &stored_for_sources,
                 )
                 .await;
+
+            let membership_event = event.event_type == "pull_request" && matches!(
+                event.action(),
+                Some("opened" | "reopened" | "closed" | "edited" | "synchronize" | "ready_for_review" | "converted_to_draft" | "stack")
+            );
+            if (membership_event || upserts.iter().any(|upsert| upsert.previous_status.is_none()))
+                && let Some(id) = event.installation_id()
+            {
+                    match self.generate_installation_access_token(id).await {
+                        Ok(token) => {
+                            let reference = github_pull_requests::domain::models::CodeReviewReference {
+                                repository: format!("{}/{}", pull_request.owner, pull_request.repo),
+                                number: pull_request.number,
+                            };
+                            if let Err(error) = super::pull_request_stack::sync_pull_request_stack(
+                                self.pull_request_service.as_ref(), &self.client, &token.token, &reference,
+                            ).await {
+                                tracing::warn!(error=?error, "failed to reconcile the PR stack");
+                            }
+                        }
+                        Err(error) => tracing::warn!(error=?error, "failed to authorize PR stack sync"),
+                    }
+            }
 
             Some((pull_request, upserts))
         }

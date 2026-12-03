@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT github_key, review_decision, requested_reviewer_github_user_ids, reviews, code_review_stack\n                FROM github_pull_request\n                WHERE github_key = ANY($1::text[])\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "github_key",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "review_decision",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "requested_reviewer_github_user_ids",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 3,
+        "name": "reviews",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 4,
+        "name": "code_review_stack",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "f0b661deb266e46b519661261c85747210f41ea9c0bff6694395cb1215d3f1b4"
+}

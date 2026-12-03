@@ -180,6 +180,12 @@ struct StubPullRequestRows {
     fail_listings: Arc<Mutex<bool>>,
     facet_requests: Arc<Mutex<Vec<Vec<SourceId>>>>,
     people_requests: Arc<Mutex<Vec<(Vec<String>, SourceId)>>>,
+    stacks: Arc<
+        Mutex<std::collections::BTreeMap<String, Option<crate::domain::models::CodeReviewStack>>>,
+    >,
+    stack_ids: Arc<Mutex<std::collections::BTreeMap<String, Uuid>>>,
+    stack_changes: Arc<Mutex<std::collections::BTreeMap<String, Vec<Uuid>>>>,
+    fail_stack_read: Arc<Mutex<bool>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -205,15 +211,64 @@ impl StubPullRequestRows {
 }
 
 impl GithubPullRequestRepository for StubPullRequestRows {
-    type Err = Infallible;
+    type Err = anyhow::Error;
+
+    async fn lock_stack_sync(&self, _repository: &str) -> Result<Box<dyn Send>, Self::Err> {
+        Ok(Box::new(()))
+    }
+
+    async fn stored_stack(
+        &self,
+        github_key: &str,
+    ) -> Result<Option<crate::domain::models::CodeReviewStack>, Self::Err> {
+        if *self.fail_stack_read.lock().unwrap() {
+            anyhow::bail!("stack read unavailable");
+        }
+        Ok(self
+            .stacks
+            .lock()
+            .unwrap()
+            .get(github_key)
+            .cloned()
+            .flatten())
+    }
+
+    async fn stored_stacks(
+        &self,
+        keys: &[String],
+    ) -> Result<
+        std::collections::BTreeMap<String, Option<crate::domain::models::CodeReviewStack>>,
+        Self::Err,
+    > {
+        let stacks = self.stacks.lock().unwrap();
+        Ok(keys
+            .iter()
+            .filter_map(|key| stacks.get(key).map(|stack| (key.clone(), stack.clone())))
+            .collect())
+    }
+
+    async fn update_stacks(
+        &self,
+        updates: &[crate::domain::models::GithubPullRequestStackUpdate],
+    ) -> Result<std::collections::BTreeMap<String, Vec<Uuid>>, Self::Err> {
+        let mut stacks = self.stacks.lock().unwrap();
+        for update in updates {
+            stacks.insert(update.github_key.clone(), update.stack.clone());
+        }
+        Ok(self.stack_changes.lock().unwrap().clone())
+    }
 
     async fn stack_pr_ids(
         &self,
-        _keys: &[String],
+        keys: &[String],
         _source: &foreign_entity::domain::models::SourceId,
         _viewer: &macro_user_id::user_id::MacroUserIdStr<'static>,
     ) -> Result<std::collections::BTreeMap<String, uuid::Uuid>, Self::Err> {
-        Ok(Default::default())
+        let ids = self.stack_ids.lock().unwrap();
+        Ok(keys
+            .iter()
+            .filter_map(|key| ids.get(key).map(|id| (key.clone(), *id)))
+            .collect())
     }
 
     async fn github_key_for(

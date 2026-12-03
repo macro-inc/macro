@@ -791,6 +791,9 @@ struct StubSyncClient {
     pull_request_details_calls: Mutex<Vec<PullRequestDetailsCall>>,
     open_pull_requests: Mutex<Vec<EnrichedGithubPullRequest>>,
     list_open_pull_requests_calls: Mutex<Vec<String>>,
+    stacks: Mutex<HashMap<String, Option<github_pull_requests::domain::models::CodeReviewStack>>>,
+    stack_reads: Mutex<Vec<String>>,
+    stack_failures: Mutex<HashSet<String>>,
 }
 
 impl StubSyncClient {
@@ -809,6 +812,9 @@ impl StubSyncClient {
             pull_request_details_calls: Mutex::new(Vec::new()),
             open_pull_requests: Mutex::new(Vec::new()),
             list_open_pull_requests_calls: Mutex::new(Vec::new()),
+            stacks: Mutex::new(HashMap::new()),
+            stack_reads: Mutex::new(Vec::new()),
+            stack_failures: Mutex::new(HashSet::new()),
         }
     }
 
@@ -878,6 +884,18 @@ impl StubSyncClient {
 }
 
 impl GithubSyncClient for StubSyncClient {
+    async fn get_pull_request_stack(
+        &self,
+        _access_token: &str,
+        review: &github_pull_requests::domain::models::CodeReviewReference,
+    ) -> Result<Option<github_pull_requests::domain::models::CodeReviewStack>, GithubError> {
+        let key = format!("{}/pull/{}", review.repository, review.number);
+        self.stack_reads.lock().unwrap().push(key.clone());
+        if self.stack_failures.lock().unwrap().contains(&key) {
+            return Err(GithubError::RepositoryUnavailable);
+        }
+        Ok(self.stacks.lock().unwrap().get(&key).cloned().flatten())
+    }
     async fn exchange_setup_code(
         &self,
         client_id: &str,
@@ -1283,6 +1301,37 @@ struct NoPullRequestRows;
 
 impl GithubPullRequestRepository for NoPullRequestRows {
     type Err = std::convert::Infallible;
+
+    async fn lock_stack_sync(&self, _repository: &str) -> Result<Box<dyn Send>, Self::Err> {
+        Ok(Box::new(()))
+    }
+
+    async fn stored_stack(
+        &self,
+        _key: &str,
+    ) -> Result<Option<github_pull_requests::domain::models::CodeReviewStack>, Self::Err> {
+        Ok(None)
+    }
+
+    async fn stored_stacks(
+        &self,
+        _keys: &[String],
+    ) -> Result<
+        std::collections::BTreeMap<
+            String,
+            Option<github_pull_requests::domain::models::CodeReviewStack>,
+        >,
+        Self::Err,
+    > {
+        Ok(Default::default())
+    }
+
+    async fn update_stacks(
+        &self,
+        _updates: &[github_pull_requests::domain::models::GithubPullRequestStackUpdate],
+    ) -> Result<std::collections::BTreeMap<String, Vec<uuid::Uuid>>, Self::Err> {
+        Ok(Default::default())
+    }
 
     async fn stack_pr_ids(
         &self,
@@ -6432,3 +6481,279 @@ fn webhook_detail_metadata_uses_base_repository_default_before_payload_fallback(
 }
 
 mod webhooks;
+
+#[derive(Default)]
+struct StackRecords {
+    stored: Mutex<
+        std::collections::BTreeMap<
+            String,
+            Option<github_pull_requests::domain::models::CodeReviewStack>,
+        >,
+    >,
+    writes: Mutex<Vec<github_pull_requests::domain::models::GithubPullRequestStackUpdate>>,
+    guard: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl github_pull_requests::domain::ports::GithubPullRequestService for StackRecords {
+    async fn lock_stack_sync(
+        &self,
+        _repository: &str,
+    ) -> Result<Box<dyn Send>, github_pull_requests::domain::models::GithubPullRequestError> {
+        Ok(Box::new(self.guard.clone().lock_owned().await))
+    }
+    async fn stored_stack(
+        &self,
+        key: &str,
+    ) -> Result<
+        Option<github_pull_requests::domain::models::CodeReviewStack>,
+        github_pull_requests::domain::models::GithubPullRequestError,
+    > {
+        Ok(self.stored.lock().unwrap().get(key).cloned().flatten())
+    }
+    async fn stored_stacks(
+        &self,
+        keys: &[String],
+    ) -> Result<
+        std::collections::BTreeMap<
+            String,
+            Option<github_pull_requests::domain::models::CodeReviewStack>,
+        >,
+        github_pull_requests::domain::models::GithubPullRequestError,
+    > {
+        let stored = self.stored.lock().unwrap();
+        Ok(keys
+            .iter()
+            .filter_map(|key| stored.get(key).cloned().map(|stack| (key.clone(), stack)))
+            .collect())
+    }
+    async fn update_stacks(
+        &self,
+        updates: &[github_pull_requests::domain::models::GithubPullRequestStackUpdate],
+    ) -> Result<(), github_pull_requests::domain::models::GithubPullRequestError> {
+        self.writes.lock().unwrap().extend_from_slice(updates);
+        self.stored.lock().unwrap().extend(
+            updates
+                .iter()
+                .map(|update| (update.github_key.clone(), update.stack.clone())),
+        );
+        Ok(())
+    }
+    async fn upsert_pull_request(
+        &self,
+        _upsert: github_pull_requests::domain::models::UpsertGithubPullRequest,
+    ) -> Result<
+        github_pull_requests::domain::models::UpsertedGithubPullRequest,
+        github_pull_requests::domain::models::GithubPullRequestError,
+    > {
+        unreachable!()
+    }
+    async fn refresh_pull_request(
+        &self,
+        _pr: &EnrichedGithubPullRequest,
+    ) -> Result<Vec<ForeignEntity>, github_pull_requests::domain::models::GithubPullRequestError>
+    {
+        unreachable!()
+    }
+    async fn stored_sources(
+        &self,
+        _key: &str,
+    ) -> Result<Vec<SourceId>, github_pull_requests::domain::models::GithubPullRequestError> {
+        unreachable!()
+    }
+    async fn get_pull_request(
+        &self,
+        _receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<
+        github_pull_requests::domain::models::StoredGithubPullRequest,
+        github_pull_requests::domain::models::GithubPullRequestError,
+    > {
+        unreachable!()
+    }
+}
+
+fn native_stack(
+    id: &str,
+    numbers: &[u64],
+    position: u32,
+) -> github_pull_requests::domain::models::CodeReviewStack {
+    use github_pull_requests::domain::models::{
+        CodeReviewStack, CodeReviewStackItem, CodeReviewStackSource, CodeReviewStackStatus,
+    };
+    CodeReviewStack {
+        id: id.to_owned(),
+        source: CodeReviewStackSource::ProviderNative,
+        position,
+        items: numbers
+            .iter()
+            .map(|number| CodeReviewStackItem {
+                provider_id: format!("PR_{number}"),
+                macro_pr_id: Some(uuid::Uuid::from_u128(999)),
+                number: *number,
+                title: format!("Change {number}"),
+                status: CodeReviewStackStatus::Open,
+                url: format!("https://github.com/fixture/repo/pull/{number}"),
+            })
+            .collect(),
+    }
+}
+
+#[tokio::test]
+async fn stack_sync_updates_members_and_rechecks_departures_from_both_previous_stacks() {
+    use super::super::pull_request_stack::sync_pull_request_stack;
+    use github_pull_requests::domain::models::CodeReviewReference;
+    let records = StackRecords::default();
+    records.stored.lock().unwrap().extend([
+        (
+            "fixture/repo/pull/1".into(),
+            Some(native_stack("old-a", &[1, 2], 1)),
+        ),
+        (
+            "fixture/repo/pull/3".into(),
+            Some(native_stack("old-b", &[3, 4], 1)),
+        ),
+    ]);
+    let client = StubSyncClient::new();
+    client.stacks.lock().unwrap().insert(
+        "fixture/repo/pull/1".into(),
+        Some(native_stack("new", &[1, 3], 1)),
+    );
+    let touched = sync_pull_request_stack(
+        &records,
+        &client,
+        "installation",
+        &CodeReviewReference {
+            repository: "fixture/repo".into(),
+            number: 1,
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(touched, std::collections::BTreeSet::from([1, 2, 3, 4]));
+    let writes = records.writes.lock().unwrap();
+    assert_eq!(writes.len(), 4);
+    assert_eq!(writes[0].stack.as_ref().unwrap().position, 1);
+    assert!(writes[1].stack.is_none());
+    assert_eq!(writes[2].stack.as_ref().unwrap().position, 2);
+    assert!(writes[3].stack.is_none());
+    assert!(
+        writes
+            .iter()
+            .filter_map(|update| update.stack.as_ref())
+            .flat_map(|stack| &stack.items)
+            .all(|item| item.macro_pr_id.is_none())
+    );
+    assert_eq!(
+        *client.stack_reads.lock().unwrap(),
+        vec![
+            "fixture/repo/pull/1",
+            "fixture/repo/pull/2",
+            "fixture/repo/pull/4"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn stack_sync_preserves_all_snapshots_when_a_departed_member_is_unavailable() {
+    use super::super::pull_request_stack::sync_pull_request_stack;
+    use github_pull_requests::domain::models::CodeReviewReference;
+    let records = StackRecords::default();
+    let old = native_stack("old", &[1, 2], 1);
+    records
+        .stored
+        .lock()
+        .unwrap()
+        .insert("fixture/repo/pull/1".into(), Some(old.clone()));
+    let client = StubSyncClient::new();
+    client.stacks.lock().unwrap().insert(
+        "fixture/repo/pull/1".into(),
+        Some(native_stack("new", &[1, 3], 1)),
+    );
+    client
+        .stack_failures
+        .lock()
+        .unwrap()
+        .insert("fixture/repo/pull/2".into());
+    assert!(
+        sync_pull_request_stack(
+            &records,
+            &client,
+            "installation",
+            &CodeReviewReference {
+                repository: "fixture/repo".into(),
+                number: 1,
+            }
+        )
+        .await
+        .is_err()
+    );
+    assert!(records.writes.lock().unwrap().is_empty());
+    assert_eq!(
+        records.stored.lock().unwrap().get("fixture/repo/pull/1"),
+        Some(&Some(old))
+    );
+}
+
+#[tokio::test]
+async fn stack_sync_rejects_incomplete_and_oversized_provider_snapshots() {
+    use super::super::pull_request_stack::sync_pull_request_stack;
+    use github_pull_requests::domain::models::CodeReviewReference;
+    for stack in [
+        native_stack("bad-position", &[1, 2], 2),
+        native_stack("oversized", &(1..=1001).collect::<Vec<_>>(), 1),
+    ] {
+        let records = StackRecords::default();
+        let client = StubSyncClient::new();
+        client
+            .stacks
+            .lock()
+            .unwrap()
+            .insert("fixture/repo/pull/1".into(), Some(stack));
+        assert!(
+            sync_pull_request_stack(
+                &records,
+                &client,
+                "installation",
+                &CodeReviewReference {
+                    repository: "fixture/repo".into(),
+                    number: 1,
+                }
+            )
+            .await
+            .is_err()
+        );
+        assert!(records.writes.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn membership_webhooks_recompute_stack_but_review_requests_do_not() {
+    let (service, _) = make_sync_service_with_foreign_entity_service();
+    seed_pull_request_details_with_participants(&service, &[]);
+    for action in [
+        "opened",
+        "reopened",
+        "closed",
+        "edited",
+        "synchronize",
+        "ready_for_review",
+        "converted_to_draft",
+        "stack",
+    ] {
+        let event =
+            notification_pull_request_event(action, "Change", "open", false, None, 1, "actor");
+        service.process_webhook_event(&event).await.unwrap();
+    }
+    let reads = service.client.stack_reads.lock().unwrap().len();
+    assert_eq!(reads, 8);
+    let event = notification_pull_request_event(
+        "review_requested",
+        "Change",
+        "open",
+        false,
+        None,
+        1,
+        "actor",
+    );
+    service.process_webhook_event(&event).await.unwrap();
+    assert_eq!(service.client.stack_reads.lock().unwrap().len(), reads);
+}

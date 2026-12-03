@@ -136,6 +136,20 @@ impl GithubSyncClientImpl {
 }
 
 impl GithubSyncClient for GithubSyncClientImpl {
+    #[tracing::instrument(skip_all, err)]
+    async fn get_pull_request_stack(
+        &self,
+        access_token: &str,
+        review: &github_pull_requests::domain::models::CodeReviewReference,
+    ) -> Result<Option<github_pull_requests::domain::models::CodeReviewStack>, GithubError> {
+        super::code_review_stack::read_stack(
+            &self.client,
+            self.api_base_url(),
+            access_token,
+            review,
+        )
+        .await
+    }
     #[tracing::instrument(skip(self, client_secret, code), err)]
     async fn exchange_setup_code(
         &self,

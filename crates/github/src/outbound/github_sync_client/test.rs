@@ -424,3 +424,84 @@ fn native_stack_mapping_orders_base_to_tip_and_rejects_incomplete_or_ambiguous_m
         );
     }
 }
+
+#[tokio::test]
+async fn sync_reads_complete_native_stack_with_its_installation_token() {
+    use github_pull_requests::domain::models::CodeReviewReference;
+    let server = MockServer::start(vec![
+        MockResponse::json(serde_json::json!({"data":{"repository":{"pullRequest":{
+            "stackEntry":{"position":2},"stack":{"id":"stack-1","size":2,"entries":{
+                "nodes":[{"position":1,"pullRequest":{"id":"PR_1","number":1,"title":"Base","state":"MERGED","isDraft":false,"url":"https://github.com/owner/repo/pull/1"}}],
+                "pageInfo":{"hasNextPage":true,"endCursor":"next-page"}
+            }}
+        }}}})),
+        MockResponse::json(serde_json::json!({"data":{"repository":{"pullRequest":{
+            "stackEntry":{"position":2},"stack":{"id":"stack-1","size":2,"entries":{
+                "nodes":[{"position":2,"pullRequest":{"id":"PR_2","number":2,"title":"Tip","state":"OPEN","isDraft":false,"url":"https://github.com/owner/repo/pull/2"}}],
+                "pageInfo":{"hasNextPage":false,"endCursor":null}
+            }}
+        }}}})),
+    ]);
+    let client = GithubSyncClientImpl::with_api_base_url(server.base_url.clone());
+    let stack = client
+        .get_pull_request_stack(
+            "installation-token",
+            &CodeReviewReference {
+                repository: "owner/repo".into(),
+                number: 2,
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stack.position, 2);
+    assert_eq!(
+        stack
+            .items
+            .iter()
+            .map(|item| item.number)
+            .collect::<Vec<_>>(),
+        vec![1, 2]
+    );
+    assert!(stack.items.iter().all(|item| item.macro_pr_id.is_none()));
+    let requests = server.finish();
+    assert_eq!(requests.len(), 2);
+    assert!(requests.iter().all(|request| {
+        request
+            .to_ascii_lowercase()
+            .contains("authorization: bearer installation-token")
+    }));
+    assert!(requests[1].contains("next-page"));
+}
+
+#[tokio::test]
+async fn sync_distinguishes_confirmed_standalone_from_partial_stack_response() {
+    use github_pull_requests::domain::models::CodeReviewReference;
+    let server = MockServer::start(vec![
+        MockResponse::json(
+            serde_json::json!({"data":{"repository":{"pullRequest":{"stackEntry":null,"stack":null}}}}),
+        ),
+        MockResponse::json(
+            serde_json::json!({"data":{"repository":{"pullRequest":{"stackEntry":null,"stack":null}}},"errors":[{"message":"Unavailable field"}]}),
+        ),
+    ]);
+    let client = GithubSyncClientImpl::with_api_base_url(server.base_url.clone());
+    let reference = CodeReviewReference {
+        repository: "owner/repo".into(),
+        number: 1,
+    };
+    assert!(
+        client
+            .get_pull_request_stack("token", &reference)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        client
+            .get_pull_request_stack("token", &reference)
+            .await
+            .is_err()
+    );
+    assert_eq!(server.finish().len(), 2);
+}
