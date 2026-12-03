@@ -2269,6 +2269,63 @@ async fn a_contact_that_stays_without_an_address_takes_the_oldest_it_gains(pool:
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_merged_person_named_like_the_one_kept_is_named_with_their_address(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let stays = world
+        .contact(None, Some("Robin Okafor"), &["robin@harbor.example.com"], 1)
+        .await;
+    let namesake = world
+        .contact(
+            None,
+            Some("Robin Okafor"),
+            &["r.okafor@mail.example.com"],
+            1,
+        )
+        .await;
+    let other = world
+        .contact(None, Some("Rob O."), &["rob@home.example.com"], 1)
+        .await;
+    world
+        .merge(
+            &contact_targets(stays, &[namesake, other]),
+            SharingRulesChoice::Keep,
+        )
+        .await
+        .unwrap();
+    let payload: Value = sqlx::query_scalar(
+        "SELECT action_payload FROM activity_events WHERE entity_type = 'crm_contact' AND entity_id = $1 AND action = 'record_merged'",
+    )
+    .bind(stays.to_string())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let mut names: Vec<(String, String)> = payload["merged"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|merged| {
+            (
+                merged["id"].as_str().unwrap().to_owned(),
+                merged["name"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    names.sort();
+    let mut expected = vec![
+        (
+            namesake.to_string(),
+            "Robin Okafor (r.okafor@mail.example.com)".to_owned(),
+        ),
+        (other.to_string(), "Rob O.".to_owned()),
+    ];
+    expected.sort();
+    assert_eq!(
+        names, expected,
+        "the entry on Robin Okafor tells the Robin Okafor merged in apart by address"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn merging_the_contact_that_stays_again_points_every_old_id_at_the_last_one(pool: PgPool) {
     let world = World::new(pool.clone()).await;
     let first = world
