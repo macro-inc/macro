@@ -1,7 +1,8 @@
 // The live event stream as an async iterator: the one transport `listen()`
 // and `subscribe()` share. It owns reconnecting (with backoff and the
 // stream's cursor as `Last-Event-ID`), the server's control events and
-// dedupe by `event_id`; callers see only events and typed errors.
+// heartbeats, and dedupe by `event_id`; callers see only events (with their
+// SSE id and trace) and typed errors.
 
 import { match } from 'ts-pattern';
 import type {
@@ -10,7 +11,7 @@ import type {
 } from '../../generated/storage/types.gen';
 import type { MacroClient } from '../utils/client';
 import { MacroError } from '../utils/unwrap';
-import type { MacroEvent } from './types';
+import type { EventTrace, MacroEvent } from './types';
 
 /** Event ids remembered for dedupe across reconnects. */
 const DEDUPE_WINDOW = 4_096;
@@ -87,9 +88,22 @@ type ControlEvent =
   | { type: 'revoked'; reason?: string }
   | { type: 'reset' };
 
+/** An event as the stream sends it: the envelope, plus its trace. */
+type WireEvent = MacroEvent & { event_id?: string; traceparent?: unknown };
+
+/** What the stream says about one event besides its envelope. */
+export interface Delivery extends EventTrace {
+  /** The event's SSE id: the cursor (flagged streams) or its event id. */
+  id?: string;
+}
+
 /** One parsed SSE frame of the event stream. */
 type Frame =
-  | { kind: 'event'; id?: string; event: MacroEvent & { event_id?: string } }
+  | {
+      kind: 'event';
+      event: MacroEvent & { event_id?: string };
+      delivery: Delivery;
+    }
   | { kind: 'control'; control: ControlEvent };
 
 /** How one connection ended. */
@@ -112,6 +126,18 @@ export interface StreamRequest {
    * refresh: every reconnect resolves the token source again.
    */
   reconnectOnRevoked?: boolean;
+  /**
+   * Send `resume=true` on every connect, so the server replays the events
+   * after `Last-Event-ID` (the cursor) on any stream, flagged or not.
+   */
+  resume?: boolean;
+  /** Told each time a connection is accepted (a 2xx response). */
+  onOpen?: () => void;
+  /**
+   * Told once each time an accepted connection ends, unless the caller
+   * stopped the stream; failed attempts before the next open are not told.
+   */
+  onDrop?: () => void;
   /** Delay before reconnect attempt `n` (1-based). Tests shorten it. */
   backoff?: (attempt: number) => number;
 }
@@ -132,6 +158,22 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
     }
     signal.addEventListener('abort', done, { once: true });
   });
+}
+
+/**
+ * Take the trace an agent teammate's stream puts beside the envelope out of
+ * it, so the event is the envelope persisted webhooks deliver.
+ */
+function splitTrace(data: WireEvent): {
+  event: MacroEvent & { event_id?: string };
+  trace: EventTrace;
+} {
+  const { traceparent } = data;
+  delete data.traceparent;
+  return {
+    event: data,
+    trace: typeof traceparent === 'string' ? { traceparent } : {},
+  };
 }
 
 function isControl(
@@ -246,7 +288,7 @@ export class EventStream<T> implements AsyncIterable<T> {
   constructor(
     private readonly client: MacroClient,
     private readonly request: StreamRequest,
-    private readonly map: (event: MacroEvent) => T | undefined,
+    private readonly map: (event: MacroEvent, delivery: Delivery) => T | undefined,
   ) {
     this.position = request.cursor;
     this.backoff = request.backoff ?? defaultBackoff;
@@ -292,6 +334,7 @@ export class EventStream<T> implements AsyncIterable<T> {
     while (!signal.aborted) {
       const { end, delivered, opened, lastedMs } = yield* this.connection(signal);
       if (signal.aborted) break;
+      if (opened) this.request.onDrop?.();
       // A connection that delivered, or was accepted and stayed up past two
       // credential re-checks, was healthy: back off from scratch, and only
       // short-lived revoked closes count toward giving up. An attempt that
@@ -371,6 +414,7 @@ export class EventStream<T> implements AsyncIterable<T> {
       connection.signal,
       () => {
         opened = true;
+        this.request.onOpen?.();
       },
       (frame) => queue.push(frame),
       (end) => queue.finish(end),
@@ -409,13 +453,13 @@ export class EventStream<T> implements AsyncIterable<T> {
 
   /** Advance the cursor past an event; its mapped form unless a duplicate. */
   private accept(frame: Extract<Frame, { kind: 'event' }>): T | undefined {
-    if (frame.id !== undefined) this.position = frame.id;
+    if (frame.delivery.id !== undefined) this.position = frame.delivery.id;
     const id = frame.event.event_id;
     if (id !== undefined) {
       if (this.seen.has(id)) return undefined;
       this.remember(id);
     }
-    return this.map(frame.event);
+    return this.map(frame.event, frame.delivery);
   }
 
   private onControl(control: ControlEvent): ConnectionEnd {
@@ -485,7 +529,7 @@ export class EventStream<T> implements AsyncIterable<T> {
       sseMaxRetryAttempts: 1,
       fetch: Object.assign(
         async (request: Request) => {
-          const response = await globalThis.fetch(request);
+          const response = await globalThis.fetch(this.resuming(request));
           status = response.status;
           if (response.ok) onOpen();
           return response;
@@ -505,12 +549,15 @@ export class EventStream<T> implements AsyncIterable<T> {
       : await this.client.storage.streamEvents(options);
     for await (const data of stream as AsyncIterable<unknown>) {
       const { event: name, id } = pending;
+      // Liveness only: no id, never an event, and the cursor stays put.
+      if (name === 'heartbeat') continue;
       if (isControl(name, data)) {
         await push({ kind: 'control', control: data });
         return { kind: 'reconnect', immediate: true };
       }
       if (typeof data === 'object' && data !== null && 'event_type' in data) {
-        await push({ kind: 'event', id, event: data as Frame & MacroEvent });
+        const { event, trace } = splitTrace(data as WireEvent);
+        await push({ kind: 'event', event, delivery: { id, ...trace } });
       }
     }
 
@@ -531,5 +578,17 @@ export class EventStream<T> implements AsyncIterable<T> {
     // Network errors, 429, 5xx, and a server closing a healthy stream (a
     // deploy) all resume from the cursor after a backoff.
     return { kind: 'reconnect', immediate: false };
+  }
+
+  /**
+   * Ask for a replay with `resume=true`, which the server keeps out of its
+   * OpenAPI spec: its clients opt in on their own.
+   */
+  private resuming(request: Request): Request {
+    if (!this.request.resume) return request;
+    const url = new URL(request.url);
+    url.searchParams.set('resume', 'true');
+    // Everything else (headers, signal, ...) is kept from the original.
+    return new Request(url, request);
   }
 }

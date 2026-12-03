@@ -139,6 +139,34 @@ describe('macro.events.subscribe', () => {
     expect(requests[0]?.headers.get('last-event-id')).toBe('1-0');
   });
 
+  test('skips heartbeats and hands on the trace beside the envelope', async () => {
+    const traceparent = `00-${'1'.repeat(32)}-${'2'.repeat(16)}-01`;
+    fakeServer([
+      {
+        frames: [
+          ': open\n\n',
+          frame('document.created', { ...created('e1'), traceparent }, '1-0'),
+          'event: heartbeat\ndata: {}\n\n',
+          frame('document.created', created('e2', 'doc_2'), '2-0'),
+          'event: heartbeat\ndata: {}\n\n',
+        ],
+        hang: true,
+      },
+    ]);
+
+    const stream = macro().events.subscribe({ events: ['document.created'] });
+    const events = await take(stream, 2);
+
+    expect(
+      events.map((event) => [event.metadata.document_id, event.traceparent]),
+    ).toEqual([
+      ['doc_1', traceparent],
+      ['doc_2', undefined],
+    ]);
+    // A heartbeat has no id: the cursor stays on the last event.
+    expect(stream.cursor).toBe('2-0');
+  });
+
   test('reconnects with its cursor after the server closes and drops duplicates', async () => {
     const requests = fakeServer([
       { frames: [frame('document.created', created('e1'), '1-0')] },

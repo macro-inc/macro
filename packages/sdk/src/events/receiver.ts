@@ -32,6 +32,7 @@ import type {
   EventMap,
   EventName,
   EventPattern,
+  EventTrace,
   MacroEvent,
   MatchedEventName,
 } from './types';
@@ -59,12 +60,60 @@ export interface ListenOptions {
   signal?: AbortSignal;
   /**
    * Called once if the listener stops on its own: the server refused the
-   * stream (bad filters, no access), a handler threw, or the credential was
-   * revoked and cannot refresh ({@link EventStreamRevokedError}). Without it
-   * the SDK logs the error with `console.error`.
+   * stream (bad filters, no access), or the credential was revoked and
+   * cannot refresh ({@link EventStreamRevokedError}). Without it the SDK
+   * logs the error with `console.error`.
    */
   onError?: (error: unknown) => void;
+  /**
+   * Told once each time an open stream drops (the server closed it, as a
+   * restart or deploy does, or the connection failed), before it reconnects
+   * on its own; failed reconnect attempts while it is down aren't told.
+   * Events published while it was down may be missed, unless `resume` (or
+   * the `public-event-stream` beta's cursor) catches the gap: resync them
+   * from history from `at` after `onOpen`, e.g. with a channel's
+   * `messagesAfter`.
+   */
+  onDrop?: (at: Date) => void;
+  /**
+   * Told each time the stream opens: the first time, and again after each
+   * drop, once events reach the handlers again. Resync after a reopen, not
+   * at the drop: an event published between a resync and the reopen would
+   * reach neither.
+   */
+  onOpen?: (at: Date) => void;
+  /**
+   * Ask the server to replay the events after the last one seen, on the
+   * first connection (`lastEventId`, e.g. stored by a process before it
+   * restarted) and on each reconnect. Works with or without the
+   * `public-event-stream` beta. The server keeps a window of recent events
+   * (about an hour) and doesn't say when a gap was longer: resync from
+   * history as well, and expect repeats across restarts (drop them by id).
+   */
+  resume?: { readonly lastEventId?: string };
+  /**
+   * Told each event's id once its handlers are done, whether or not they
+   * succeeded (an event that always fails must not be replayed forever), to
+   * resume from later as `resume.lastEventId`.
+   */
+  onEventId?: (id: string) => void;
+  /**
+   * Told when a handler throws or rejects; the stream goes on. Without it
+   * the SDK logs the error with `console.error`.
+   */
+  onHandlerError?: (error: unknown) => void;
 }
+
+/** Runs a caller's callback without letting it break the stream. */
+const safely =
+  <Args extends unknown[]>(callback: ((...args: Args) => void) | undefined) =>
+  (...args: Args): void => {
+    try {
+      callback?.(...args);
+    } catch {
+      // The caller's to handle: a callback must not end the stream.
+    }
+  };
 
 /** Options for {@link MacroEvents.subscribe}. */
 export interface SubscribeOptions<P extends EventPattern> {
@@ -97,6 +146,18 @@ export type SubscribedEvent<P extends EventPattern> =
   EventMap[MatchedEventName<P>];
 
 /**
+ * Hand on the trace the stream sent beside an event. A hydrator may carry
+ * one already (agent mail's metadata); the stream's wins.
+ */
+function withTrace<E extends EventMap[EventName]>(
+  hydrated: E,
+  trace: EventTrace,
+): E {
+  if (trace.traceparent === undefined) return hydrated;
+  return { ...hydrated, traceparent: trace.traceparent };
+}
+
+/**
  * Attach the entity handles defined for each event. A family without a
  * hydrator is delivered as its raw `metadata`.
  */
@@ -104,6 +165,15 @@ function hydrate(
   client: MacroClient,
   event: MacroEvent,
 ): EventMap[EventName] | undefined {
+  // Of the vault's events only the credential-change hint is delivered: the
+  // one an agent's runtime acts on, sent only to that agent.
+  if (
+    event.event_type.startsWith('passwords.') &&
+    event.event_type !== 'passwords.credential.changed'
+  ) {
+    return undefined;
+  }
+
   // A hydrator arm serving several names returns one object whose
   // `event_type` is their union; `EventMap` re-narrows it per name.
   const hydrated: object | undefined = match(event)
@@ -253,7 +323,11 @@ export class MacroEvents {
         cursor: options.cursor,
         signal: options.signal,
       },
-      (event) => hydrate(this.client, event) as SubscribedEvent<P> | undefined,
+      (event, delivery) => {
+        const hydrated = hydrate(this.client, event);
+        if (!hydrated) return undefined;
+        return withTrace(hydrated, delivery) as SubscribedEvent<P>;
+      },
     );
   }
 
@@ -305,7 +379,13 @@ export class MacroEvents {
    * by itself and, with the `public-event-stream` beta, resumes from its
    * cursor so a reconnect inside the replay window misses nothing. Without
    * the beta delivery is best-effort: events published while disconnected
-   * are missed. If the cursor expires it continues live from now.
+   * are missed, unless `resume` asks the server to replay them (it does on
+   * every stream). If the cursor expires it continues live from now.
+   * Resync from history after `onOpen` reports a reopen.
+   *
+   * A handler that throws doesn't end the stream: the error goes to
+   * `onHandlerError`. The callbacks in `opts` must not throw; one that does
+   * is ignored.
    *
    * The server re-checks the credential every minute and closes the stream
    * when it no longer validates. With a token function (`token: () => ...`)
@@ -333,28 +413,49 @@ export class MacroEvents {
       );
     }
 
+    const onOpen = safely(opts.onOpen);
+    const onDrop = safely(opts.onDrop);
+    const onEventId = safely(opts.onEventId);
+    const onHandlerError = safely(
+      opts.onHandlerError ??
+        ((error: unknown) => {
+          console.error('macro sdk: event handler failed', error);
+        }),
+    );
+    const report = safely(
+      opts.onError ??
+        ((error: unknown) => {
+          console.error('macro sdk: event listener stopped', error);
+        }),
+    );
     const stream = new EventStream(
       this.client,
       {
         filters,
         scope: opts.scope ?? 'user',
+        // With `resume`, the first connect replays after the caller's id;
+        // every reconnect sends the last id the stream saw.
+        cursor: opts.resume?.lastEventId,
+        resume: opts.resume !== undefined,
         signal: opts.signal,
         resetToLive: true,
         // A token function is resolved again on every reconnect, so a
         // revoked (expired) stream resumes with the refreshed token.
         reconnectOnRevoked: typeof this.client.authConfig.token === 'function',
+        onOpen: () => onOpen(new Date()),
+        onDrop: () => onDrop(new Date()),
       },
-      (event) => event,
+      (event, delivery) => ({ event, delivery }),
     );
-    const report =
-      opts.onError ??
-      ((error: unknown) => {
-        console.error('macro sdk: event listener stopped', error);
-      });
     const _consumed = (async () => {
       try {
-        for await (const event of stream) {
-          await this.dispatch(event);
+        for await (const { event, delivery } of stream) {
+          try {
+            await this.dispatch(event, delivery);
+          } catch (error) {
+            onHandlerError(error);
+          }
+          if (delivery.id !== undefined) onEventId(delivery.id);
         }
         if (stream.closeReason === 'revoked') {
           report(new EventStreamRevokedError(stream.revokeReason));
@@ -442,17 +543,16 @@ export class MacroEvents {
     await this.dispatch(event as MacroEvent);
   }
 
-  private async dispatch(typed: MacroEvent): Promise<void> {
+  private async dispatch(
+    typed: MacroEvent,
+    trace: EventTrace = {},
+  ): Promise<void> {
     const handlers = this.handlers.get(typed.event_type);
     if (!handlers || handlers.size === 0) return;
 
     const hydrated = hydrate(this.client, typed);
     if (!hydrated) return;
-    // The stream sends the publisher's trace beside the envelope.
-    const payload =
-      'traceparent' in typed && typeof typed.traceparent === 'string'
-        ? { ...hydrated, traceparent: typed.traceparent }
-        : hydrated;
+    const payload = withTrace(hydrated, trace);
     await Promise.all([...handlers].map((handler) => handler(payload)));
   }
 }

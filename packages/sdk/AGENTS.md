@@ -217,8 +217,11 @@ enforced by the ordinary backend APIs.
   (`GET /events/stream`, falling back to `/webhook/events/stream` on a 404):
   reconnect with backoff from the cursor as `Last-Event-ID`, `lagged`
   reconnects at once, `reset` throws `EventStreamResetError`, `revoked` ends
-  the loop, dedupe by `event_id`. `listen()`/`on()` run on it; `webhook()`
-  shares the dispatch. One hydrator per family in `hydrate/`; a family
+  the loop, dedupe by `event_id`, `heartbeat` frames skipped, and a top-level
+  `traceparent` taken out of the envelope and handed on as `EventTrace`.
+  `listen()`/`on()` run on it (adding `resume=true`, `onOpen`/`onDrop`,
+  `onEventId` and `onHandlerError`, which the agent runtimes rely on);
+  `webhook()` shares the dispatch. One hydrator per family in `hydrate/`; a family
   without one is delivered raw, and `types.ts` re-narrows grouped arms.
 - `services.ts`, `openapi-ts.config.ts`: generated service contract inputs.
 - `src/compat/`: type-only modules a `./generated/<service>` export points
@@ -241,7 +244,8 @@ enforced by the ordinary backend APIs.
   deploy), like `EventSource`; carry it forward on a generator upgrade.
   `listen({ onDrop, onOpen })` tells callers each drop and each open; resync
   after a reopen, not at the drop. `resume` (with `onEventId` for the cursor)
-  asks the server to replay its short, per-process window: still resync.
+  asks the server to replay its window (about an hour), flagged or not:
+  still resync.
 - Keep the human-session-only Passwords vault endpoints, including batch import
   and name matching, private favorites and the human review of agent access requests, in coverage
   exclusions; normal human-session authorization and secret disclosure are

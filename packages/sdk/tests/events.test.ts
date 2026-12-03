@@ -79,6 +79,7 @@ describe('MacroEvents', () => {
       'https://storage.example.test/events/stream',
     );
     expect(url.searchParams.get('scope')).toBe('user');
+    expect(url.searchParams.get('resume')).toBeNull();
     expect(JSON.parse(url.searchParams.get('filters') ?? '[]')).toEqual([
       { events: ['document.created'] },
     ]);
@@ -164,6 +165,228 @@ describe('MacroEvents', () => {
     expect(JSON.parse(url.searchParams.get('filters') ?? '[]')).toEqual([
       { events: ['message.posted'], ids: ['chan_1'] },
     ]);
+  });
+
+  test('stopping a live stream is quiet: no unhandled rejection from the abort', async () => {
+    // A stream that stays open, as Macro's does between events.
+    const server = Bun.serve({
+      port: 0,
+      fetch: () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode(sseBody(created)));
+            },
+          }),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    });
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', record);
+    try {
+      const macro = new Macro({
+        token: 'user-token',
+        hosts: { storage: `http://localhost:${server.port}` },
+      });
+      const delivered = Promise.withResolvers<void>();
+      macro.events.on('document.created', () => delivered.resolve());
+      const errors: unknown[] = [];
+      const stop = await macro.events.listen({
+        onError: (error) => errors.push(error),
+      });
+      await delivered.promise;
+      // Idle, as a stream is between events when its listener stops it.
+      await Bun.sleep(20);
+
+      stop();
+      await Bun.sleep(100);
+
+      expect(unhandled).toEqual([]);
+      expect(errors).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', record);
+      await server.stop(true);
+    }
+  });
+
+  const createdFor = (id: string) => ({
+    event_type: 'document.created' as const,
+    metadata: {
+      document_id: id,
+      document_name: id,
+      owner: 'macro|o@example.com',
+    },
+  });
+  const eventStream = (body: string, close: boolean) =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          if (body) controller.enqueue(new TextEncoder().encode(body));
+          if (close) controller.close();
+        },
+      }),
+      { headers: { 'content-type': 'text/event-stream' } },
+    );
+
+  /** Answers each request with the next response and records the requests. */
+  const respondInOrder = (responses: Response[]): Request[] => {
+    const requests: Request[] = [];
+    globalThis.fetch = (async (input) => {
+      const request = input instanceof Request ? input : new Request(input);
+      requests.push(request);
+      return responses.shift() ?? eventStream('', false);
+    }) as typeof fetch;
+    return requests;
+  };
+
+  test('a stream the server closes (a restart) is reopened, and events after it still arrive', async () => {
+    // The first connection delivers one event and ends, as a server that is
+    // shutting down does; the next one delivers the event sent after it.
+    const requests = respondInOrder([
+      eventStream(`: open\n\n${sseBody(createdFor('before'))}`, true),
+      eventStream(`: open\n\n${sseBody(createdFor('after'))}`, false),
+    ]);
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+    const seen: string[] = [];
+    const after = Promise.withResolvers<void>();
+    macro.events.on('document.created', (event) => {
+      seen.push(event.metadata.document_id);
+      if (event.metadata.document_id === 'after') after.resolve();
+    });
+    const drops: Date[] = [];
+    const opens: Date[] = [];
+    const stop = await macro.events.listen({
+      onDrop: (at) => drops.push(at),
+      onOpen: (at) => opens.push(at),
+    });
+
+    await after.promise;
+    stop();
+
+    expect(seen).toEqual(['before', 'after']);
+    expect(requests).toHaveLength(2);
+    // Told of the drop once, and of each open (the first and the reopen),
+    // so a caller can resync what the gap may have missed once events reach
+    // it again.
+    expect(drops).toHaveLength(1);
+    expect(opens).toHaveLength(2);
+    const [, reopened] = opens;
+    const [dropped] = drops;
+    expect(reopened && dropped && reopened >= dropped).toBe(true);
+  });
+
+  test('a drop is told once, however many reconnects fail before the stream is back', async () => {
+    const requests = respondInOrder([
+      eventStream(sseBody(createdFor('before')), true),
+      new Response('down', { status: 503 }),
+      eventStream(sseBody(createdFor('after')), false),
+    ]);
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+    const after = Promise.withResolvers<void>();
+    macro.events.on('document.created', (event) => {
+      if (event.metadata.document_id === 'after') after.resolve();
+    });
+    const drops: Date[] = [];
+    const opens: Date[] = [];
+    const stop = await macro.events.listen({
+      onDrop: (at) => drops.push(at),
+      onOpen: (at) => opens.push(at),
+    });
+    await after.promise;
+    stop();
+
+    expect(requests).toHaveLength(3);
+    expect(drops).toHaveLength(1);
+    expect(opens).toHaveLength(2);
+  }, 10_000);
+
+  test('a resumed stream asks for the events after its last id on every connect, and says which it handled', async () => {
+    // The first connection carries e1, a heartbeat (no id) and ends; the
+    // second carries e2 and stays open.
+    const requests = respondInOrder([
+      eventStream(
+        `: open\n\nid: e1\n${sseBody(createdFor('d1'))}event: heartbeat\ndata: {}\n\n`,
+        true,
+      ),
+      eventStream(`id: e2\n${sseBody(createdFor('d2'))}`, false),
+    ]);
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+    const handled: string[] = [];
+    const second = Promise.withResolvers<void>();
+    macro.events.on('document.created', (event) => {
+      handled.push(`handler ${event.metadata.document_id}`);
+    });
+    const stop = await macro.events.listen({
+      resume: { lastEventId: 'e0' },
+      onEventId: (id) => {
+        handled.push(`id ${id}`);
+        if (id === 'e2') second.resolve();
+      },
+    });
+    await second.promise;
+    stop();
+
+    expect(requests).toHaveLength(2);
+    const [first, reconnect] = requests;
+    expect(new URL(first?.url ?? '').searchParams.get('resume')).toBe('true');
+    expect(first?.headers.get('last-event-id')).toBe('e0');
+    // The heartbeat after e1 moves nothing: the reconnect resumes after e1.
+    expect(new URL(reconnect?.url ?? '').searchParams.get('resume')).toBe(
+      'true',
+    );
+    expect(reconnect?.headers.get('last-event-id')).toBe('e1');
+    // Each id is reported once its event was handled; the heartbeat is
+    // never dispatched or reported.
+    expect(handled).toEqual(['handler d1', 'id e1', 'handler d2', 'id e2']);
+  });
+
+  test('a handler that throws is reported, its id still counts, and the stream goes on', async () => {
+    respondInOrder([
+      eventStream(
+        `id: e1\n${sseBody(createdFor('bad'))}id: e2\n${sseBody(createdFor('good'))}`,
+        false,
+      ),
+    ]);
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+    const handled: string[] = [];
+    const good = Promise.withResolvers<void>();
+    macro.events.on('document.created', (event) => {
+      if (event.metadata.document_id === 'bad')
+        throw new Error('handler broke');
+      handled.push(event.metadata.document_id);
+    });
+    const handlerErrors: unknown[] = [];
+    const errors: unknown[] = [];
+    const ids: string[] = [];
+    const stop = await macro.events.listen({
+      onHandlerError: (error) => handlerErrors.push(error),
+      onError: (error) => errors.push(error),
+      onEventId: (id) => {
+        ids.push(id);
+        if (id === 'e2') good.resolve();
+      },
+    });
+    await good.promise;
+    stop();
+
+    expect(handlerErrors).toEqual([new Error('handler broke')]);
+    expect(errors).toEqual([]);
+    expect(handled).toEqual(['good']);
+    // The failed event's id counts too, so it is never replayed forever.
+    expect(ids).toEqual(['e1', 'e2']);
   });
 
   test('listen() reconnects against a server without cursors and continues live after a reset', async () => {
