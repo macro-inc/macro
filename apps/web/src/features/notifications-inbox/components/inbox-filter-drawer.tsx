@@ -15,6 +15,7 @@ export function InboxFilterDrawer(props: InboxFilterProps) {
       triggerLabel={t('notificationsInbox.filter')}
       label={t('notificationsInbox.filters')}
       activeCount={props.activeCount}
+      hasActiveFilters={props.hasTypeFilter}
       onClear={props.onReset}
       clearLabel={t('notificationsInbox.resetFilters')}
       footerEnd={() => (

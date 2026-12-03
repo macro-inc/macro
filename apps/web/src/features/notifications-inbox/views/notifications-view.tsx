@@ -1042,6 +1042,9 @@ export function NotificationsView(props: NotificationsViewProps) {
     isOnly: filters.isOnly,
     onOnly: filters.toggleOnly,
     onNone: filters.selectNone,
+    get hasTypeFilter() {
+      return filters.hasTypeFilter();
+    },
     get activeCount() {
       return filters.activeCount();
     },
@@ -1062,7 +1065,7 @@ export function NotificationsView(props: NotificationsViewProps) {
       <InboxClearMenu
         unreadOnly={filters.filters().status === 'unread'}
         filteredKinds={
-          filters.activeCount() > 0 ? filters.selectedCategories() : []
+          filters.hasTypeFilter() ? filters.selectedCategories() : []
         }
         disabled={filters.rowTypes().length === 0}
         onClear={clear}
@@ -1091,7 +1094,7 @@ export function NotificationsView(props: NotificationsViewProps) {
                   <InboxClearDrawer
                     unreadOnly={filters.filters().status === 'unread'}
                     filteredKinds={
-                      filters.activeCount() > 0
+                      filters.hasTypeFilter()
                         ? filters.selectedCategories()
                         : []
                     }

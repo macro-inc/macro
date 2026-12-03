@@ -9,6 +9,7 @@ export type InboxFilterProps = {
   isSelected: (category: InboxCategory) => boolean;
   isOnly: (category: InboxCategory) => boolean;
   activeCount: number;
+  hasTypeFilter: boolean;
   onSelectedChange: (category: InboxCategory, selected: boolean) => void;
   onOnly: (category: InboxCategory) => void;
   onNone: () => void;
@@ -82,7 +83,7 @@ export function InboxFilterMenu(
         <Dropdown.Separator class="my-1 border-t border-edge-divider" />
         <Dropdown.Item
           closeOnSelect={false}
-          disabled={props.activeCount === 0}
+          disabled={!props.hasTypeFilter}
           onSelect={props.onReset}
         >
           {t('notificationsInbox.resetFilters')}

@@ -33,6 +33,8 @@ const ScrollContext = createContext<Accessor<HTMLElement | undefined>>();
 type MobileFilterDrawerProps = {
   children: JSX.Element;
   activeCount: number;
+  /** Semantic filtering can be active even when the visible count is zero. */
+  hasActiveFilters?: boolean;
   onClear: () => void;
   clearLabel?: string;
   triggerLabel?: string;
@@ -130,6 +132,7 @@ function Root(props: MobileFilterDrawerProps) {
           </div>
           <Footer
             activeCount={props.activeCount}
+            hasActiveFilters={props.hasActiveFilters}
             onClear={props.onClear}
             clearLabel={props.clearLabel}
             footer={props.footer}
@@ -144,23 +147,25 @@ function Root(props: MobileFilterDrawerProps) {
 function Footer(
   props: Pick<
     MobileFilterDrawerProps,
-    'activeCount' | 'onClear' | 'clearLabel' | 'footer' | 'footerEnd'
+    | 'activeCount'
+    | 'hasActiveFilters'
+    | 'onClear'
+    | 'clearLabel'
+    | 'footer'
+    | 'footerEnd'
   >
 ) {
+  const active = () => props.hasActiveFilters ?? props.activeCount > 0;
   const footer = children(() => props.footer);
   const end = children(() => props.footerEnd?.());
   return (
     <Show
-      when={
-        props.activeCount > 0 ||
-        footer.toArray().length > 0 ||
-        end.toArray().length > 0
-      }
+      when={active() || footer.toArray().length > 0 || end.toArray().length > 0}
     >
       <div class="shrink-0 px-6 pt-3 pb-2">
         <div class="flex flex-wrap items-center gap-2">
           {footer()}
-          <Show when={props.activeCount > 0}>
+          <Show when={active()}>
             <Button
               variant="ghost"
               size="sm"

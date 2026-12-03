@@ -54,6 +54,7 @@ export function createInboxFilters(storage: {
     filters,
     rowTypes: () => rowTypesFor(filters()),
     activeCount: () => activeFilterCount(filters()),
+    hasTypeFilter: () => filters().categories !== 'all',
     selectedCategories,
     isSelected: (category: InboxCategory) =>
       selectedCategories().includes(category),

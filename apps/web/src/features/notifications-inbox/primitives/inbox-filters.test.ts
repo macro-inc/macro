@@ -109,7 +109,9 @@ describe('createInboxFilters', () => {
         filters.setSelected(category, true);
       expect(filters.rowTypes()).toEqual(ALL_INBOX_ROW_TYPES);
       expect(filters.scope().allKinds).toBe(false);
+      expect(filters.hasTypeFilter()).toBe(true);
       filters.reset();
+      expect(filters.hasTypeFilter()).toBe(false);
       expect(filters.scope().allKinds).toBe(true);
       dispose();
     });
