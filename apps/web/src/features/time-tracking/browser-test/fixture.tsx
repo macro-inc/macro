@@ -4,6 +4,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { ImperativeDialogHost } from '@ui';
 import type { Client } from '@urql/core';
 import { ok } from 'neverthrow';
+import { type JSX, Match, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
@@ -11,8 +12,17 @@ import type { EntryPerson } from '../components/entry-list';
 import { TimeTrackingContextProvider } from '../context/time-tracking-context';
 import type { RunningTimerState } from '../primitives/running-timer';
 import { TaskTimeSheet } from '../views/mobile/task-time-sheet';
+import { PlanTimeDialog } from '../views/plan-time-dialog';
+import { TaskTimeDesktop } from '../views/task-time-desktop';
+import type { PlanningWrite } from './planning-adapter';
 
-const light = new URLSearchParams(location.search).get('theme') !== 'dark';
+const params = new URLSearchParams(location.search);
+const light = params.get('theme') !== 'dark';
+/** `sheet` (the phone Time sheet), `desktop` (the pill and its panel) or `dialog` (B's typed line). */
+const surface = params.get('surface') ?? 'sheet';
+/** Whether planned sessions show and time can be planned, as the calendar tasks flag decides. */
+const planning = params.get('planning') === '1';
+const minutes = Number(params.get('minutes') ?? 70);
 const theme = light ? macroLightTheme : macroDarkTheme;
 for (const [token, value] of Object.entries(theme.colorTokens)) {
   document.documentElement.style.setProperty(`--color-${token}`, value);
@@ -44,6 +54,54 @@ const TIMER: RunningTimerState = {
     run({ start: committed, stop: committed, discard: committed }),
 };
 
+function recordPlan(span: { start: Date; end: Date }) {
+  const write: PlanningWrite = {
+    kind: 'plan',
+    startsAt: span.start.toISOString(),
+    endsAt: span.end.toISOString(),
+  };
+  window.__planningWrites = [...(window.__planningWrites ?? []), write];
+  return Promise.resolve(ok({ kind: 'queued' as const }));
+}
+
+function Surface(): JSX.Element {
+  return (
+    <Switch
+      fallback={
+        <TaskTimeSheet
+          taskId="task-1"
+          minutes={minutes}
+          canEdit
+          person={PERSON}
+          planning={planning}
+          open
+          onOpenChange={() => {}}
+        />
+      }
+    >
+      <Match when={surface === 'desktop'}>
+        <div class="p-6">
+          <TaskTimeDesktop
+            taskId="task-1"
+            minutes={minutes}
+            canEdit
+            person={PERSON}
+            planning={planning}
+          />
+        </div>
+      </Match>
+      <Match when={surface === 'dialog'}>
+        <PlanTimeDialog
+          open
+          onOpenChange={() => {}}
+          taskName="Write the brief"
+          plan={recordPlan}
+        />
+      </Match>
+    </Switch>
+  );
+}
+
 const root = document.getElementById('root');
 if (root) {
   render(
@@ -56,15 +114,7 @@ if (root) {
           runningTimer: TIMER,
         }}
       >
-        <TaskTimeSheet
-          taskId="task-1"
-          minutes={70}
-          canEdit
-          person={PERSON}
-          planning={false}
-          open
-          onOpenChange={() => {}}
-        />
+        <Surface />
         <ImperativeDialogHost />
       </TimeTrackingContextProvider>
     ),
