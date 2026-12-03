@@ -46,13 +46,15 @@ fn count(n: i64) -> u32 {
 
 impl CompaniesRepositoryImpl {
     /// What only `link_id` added to the team and nobody worked on: the set a
-    /// removal moves to the Trash and mailbox teardown deletes.
+    /// removal moves to the Trash and mailbox teardown deletes. With
+    /// `contact`, only that person and their company are considered.
     #[tracing::instrument(
         name = "crm.mailbox_records.qualify",
         skip_all,
         fields(
             team_id = %team_id,
             link_id = %link_id,
+            contact_id = ?contact,
             archived_companies,
             companies = tracing::field::Empty,
             contacts = tracing::field::Empty,
@@ -64,12 +66,14 @@ impl CompaniesRepositoryImpl {
         team_id: Uuid,
         link_id: Uuid,
         archived_companies: bool,
+        contact: Option<Uuid>,
     ) -> Result<QualifiedRecords, sqlx::Error> {
         let rows = sqlx::query_file!(
             "src/outbound/companies_repo/mailbox_removal/qualify.sql",
             team_id,
             link_id,
-            archived_companies
+            archived_companies,
+            contact
         )
         .fetch_all(&mut *conn)
         .await?;
@@ -132,7 +136,7 @@ impl CompaniesRepositoryImpl {
             .await
             .map_err(db)?;
             locked.extend(unlocked);
-            found = Self::qualify_in(conn, team_id, link_id, false)
+            found = Self::qualify_in(conn, team_id, link_id, false, None)
                 .await
                 .map_err(db)?;
         }
@@ -543,7 +547,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(db)?;
-        let records = Self::qualify_in(&mut tx, team_id, link_id, archived_companies)
+        let records = Self::qualify_in(&mut tx, team_id, link_id, archived_companies, None)
             .await
             .map_err(db)?;
         tx.commit().await.map_err(db)?;
@@ -693,7 +697,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         }
 
         span.record("phase", "qualify");
-        let found = Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin)
+        let found = Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin, None)
             .await
             .map_err(db)?;
         if found.revision(mailbox.link_id) != command.revision {
@@ -726,7 +730,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .fetch_all(&mut *tx)
         .await
         .map_err(db)?;
-        if Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin)
+        if Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin, None)
             .await
             .map_err(db)?
             != found

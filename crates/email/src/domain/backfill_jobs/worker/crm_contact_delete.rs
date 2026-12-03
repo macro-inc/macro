@@ -9,10 +9,10 @@ use models_email::service::{
 /// when a sent message is deleted.
 ///
 /// Fanned out one-per-recipient from `delete_message` in the inbox-sync
-/// worker. The cascade is: drop the per-link `crm_contact_sources` row,
-/// then `crm_contacts` if no other sources remain, then `crm_companies`
-/// (with `crm_domains` falling out via FK cascade) if no other contacts
-/// remain. See
+/// worker. The cascade drops the per-link `crm_contact_sources` row, then
+/// the contact and its company when mailbox teardown would delete them:
+/// the link was the contact's only source and nobody worked on them or the
+/// company. See
 /// [`crm::domain::companies_repo::CompaniesRepository::depopulate_contact`].
 ///
 /// Pre-check: before invoking the CRM cascade we verify via
