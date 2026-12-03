@@ -1844,11 +1844,16 @@ offer only the recent ones. When you have a team and the list is not being
 searched, the first of them gets an **Outside your team** heading (below the
 selections pinned at the top) and a line separates them from the agents that
 follow; a search ranks everyone as before, without the heading. Without a team
-there is no heading. The list does not change while the picker is open: a pick
-shows up in other pickers the next time they open. Team-member limits on the
-list never hide them. Check that someone the task is shared with appears under
-the heading on its row, detail and touch sheet, that assigning them gives them
-the task, and that they are offered on a different task afterwards.
+there is no heading. The people offered do not change while the picker is
+open (a pick shows up as a recent one in other pickers the next time they open),
+but an outsider assigned while it is open, also by typing their whole address,
+joins the section checked, under the name the picker showed, and can be unticked
+there; people assigned before it opened stay pinned at the top. Team-member
+limits on the list never hide them. Check that someone the task is shared with
+appears under the heading on its row, detail and touch sheet, that assigning
+them gives them the task, that someone assigned by address shows checked under
+the heading once the search clears, and that they are offered on a different
+task afterwards.
 
 The same roster scope applies to task/project creation and editing, bulk Set assignee,
 and desktop/mobile Assignee filters (the filters list recent outsiders after
