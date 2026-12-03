@@ -155,9 +155,9 @@ where
                 let send_at = self.provider_retry_at(&due.agent).await?;
                 self.put_off(due, send_at, due.attempts).await
             }
-            Err(ProviderError::Rejected | ProviderError::AddressTaken) => {
-                self.fail(due, SendFailure::Rejected).await
-            }
+            Err(
+                ProviderError::Rejected | ProviderError::AddressTaken | ProviderError::MailboxLimit,
+            ) => self.fail(due, SendFailure::Rejected).await,
             Err(ProviderError::NotFound) => self.fail(due, SendFailure::NotFound).await,
             Err(error @ (ProviderError::Unavailable | ProviderError::KeyRefused)) => {
                 tracing::warn!(error = %error, "the provider could not take a queued send");

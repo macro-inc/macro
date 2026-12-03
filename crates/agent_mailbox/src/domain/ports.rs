@@ -6,9 +6,10 @@ use uuid::Uuid;
 
 use crate::domain::models::{
     AgentMailbox, CancelQueued, CreateMailbox, DueSend, IndexCursor, IndexedMessage, MailMessage,
-    MailboxWalk, MessageList, MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId,
-    ProvisionedMailbox, QueueEntry, ReceivedMail, ReplyMessage, SendCaps, SendFailure, SendLimits,
-    SendRecord, SendReservation, SentMessage, WakeArrival,
+    MailboxWalk, MessageList, MessagePage, OutgoingMessage, ProviderMailbox, ProviderMailboxId,
+    ProviderMessageId, ProvisionAttempt, ProvisionFailure, ProvisionedMailbox, QueueEntry,
+    ReceivedMail, ReplyMessage, SendCaps, SendFailure, SendLimits, SendRecord, SendReservation,
+    SentMessage, WakeArrival,
 };
 
 /// How a provider call failed, in the terms the service decides on.
@@ -27,9 +28,13 @@ pub enum ProviderError {
     /// The thing named does not exist.
     #[error("not found at the provider")]
     NotFound,
-    /// The provider refused the request as invalid, or its account is full.
+    /// The provider refused the request as invalid.
     #[error("provider rejected the request")]
     Rejected,
+    /// The provider account has no mailbox left: creating one is refused
+    /// until a mailbox is deleted or the plan grows.
+    #[error("provider mailbox limit reached")]
+    MailboxLimit,
     /// The provider could not be reached, throttled, or failed; the outcome
     /// is unknown and the same request may be retried.
     #[error("provider unavailable")]
@@ -199,6 +204,47 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
         limit: u8,
     ) -> impl Future<Output = Result<Vec<WakeArrival>, Self::Err>> + Send;
 
+    /// Claim up to `limit` seated agent teammates whose mailbox is not
+    /// ready and whose retry is due (or never tried), holding each from other
+    /// replicas for `lease`.
+    fn claim_provisioning(
+        &self,
+        limit: u8,
+        lease: chrono::Duration,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Self::Err>> + Send;
+
+    /// Record a failed attempt to make the agent's mailbox, putting its next
+    /// attempt off: twice as long each time, from 30 seconds to an hour.
+    fn record_provision_failure(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        failure: ProvisionFailure,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// Forget the agent's failed attempts: its mailbox is made.
+    fn clear_provisioning(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+
+    /// The agent's last failed attempt, if its mailbox is not made yet.
+    fn provision_attempt(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<ProvisionAttempt>, Self::Err>> + Send;
+
+    /// Up to `limit` agents with a mailbox row who are no longer seated
+    /// agent teammates: their mailbox is to be released.
+    fn unseated(
+        &self,
+        limit: u8,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Self::Err>> + Send;
+
+    /// Every provider mailbox this environment records, with its agent.
+    fn recorded_mailboxes(
+        &self,
+    ) -> impl Future<Output = Result<Vec<(ProviderMailboxId, MacroUserIdStr<'static>)>, Self::Err>> + Send;
+
     /// Count a send under its key against `limits` in the hour and the 24
     /// hours before `now`. A key counted within those 24 hours proceeds
     /// without counting again; one counted before them has expired.
@@ -351,4 +397,11 @@ pub trait AgentWakes: Send + Sync + 'static {
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
+}
+
+/// The provider account's mailboxes, for operators.
+pub trait MailboxInventory: Send + Sync + 'static {
+    /// Every mailbox the provider account holds, all environments' alike.
+    fn mailboxes(&self)
+    -> impl Future<Output = Result<Vec<ProviderMailbox>, ProviderError>> + Send;
 }

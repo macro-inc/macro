@@ -9483,6 +9483,56 @@ enum GraphqlSharePolicyOperation {
 }
 
 """
+The grant through which the viewer reaches an entity, the most direct
+first: by name, then a direct message, a channel, a team. An embedded
+value scoped to the viewer, with no `id` of its own.
+"""
+type GraphqlShareProvenance {
+	"""
+	How the entity was shared with the viewer.
+	"""
+	kind: GraphqlShareProvenanceKind!
+	"""
+	The channel it was shared in, for `DM` and `CHANNEL`.
+	"""
+	channelId: ID
+	"""
+	The channel's name, for a named `CHANNEL`.
+	"""
+	channelName: String
+	"""
+	The team it was shared with, for `TEAM`.
+	"""
+	teamId: ID
+	"""
+	The team's name, for `TEAM`.
+	"""
+	teamName: String
+}
+
+"""
+How an entity was shared with the authenticated viewer.
+"""
+enum GraphqlShareProvenanceKind {
+	"""
+	Shared with the viewer by name.
+	"""
+	DIRECT
+	"""
+	Shared in a direct-message conversation the viewer is in.
+	"""
+	DM
+	"""
+	Shared in a channel the viewer is in.
+	"""
+	CHANNEL
+	"""
+	Shared with a team the viewer belongs to.
+	"""
+	TEAM
+}
+
+"""
 GraphQL input representing the shared email filter.
 """
 enum GraphqlSharedEmailFilter {
@@ -9731,6 +9781,14 @@ type GraphqlSoupAgentSession implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -9862,6 +9920,14 @@ type GraphqlSoupCalendarEvent implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 }
 
 """
@@ -9974,6 +10040,14 @@ type GraphqlSoupCall implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
@@ -10142,6 +10216,14 @@ type GraphqlSoupChannel implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -10267,6 +10349,14 @@ type GraphqlSoupChannelMessage implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
@@ -10428,6 +10518,14 @@ type GraphqlSoupChat implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -10515,6 +10613,14 @@ type GraphqlSoupCrmCompany implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 	"""
 	Rows of the viewer's live pipelines that reference this record, grouped
 	by pipeline in each one's row order.
@@ -10629,6 +10735,14 @@ type GraphqlSoupCrmContact implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	Rows of the viewer's live pipelines that reference this record, grouped
 	by pipeline in each one's row order.
 	"""
@@ -10726,6 +10840,14 @@ type GraphqlSoupDatabase implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -10807,6 +10929,14 @@ type GraphqlSoupDatabaseRow implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
@@ -10903,6 +11033,14 @@ type GraphqlSoupDocument implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 	"""
 	A page of the time logged on this task, newest day first, `limit`
 	entries at a time (50 by default, at most 200), continuing `after` a
@@ -11537,6 +11675,14 @@ type GraphqlSoupEmailThread implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -11647,6 +11793,10 @@ interface GraphqlSoupEntity {
 	The newest activity on this entity, newest first.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the current viewer: the most direct of their grants on it.
+	"""
+	shareProvenance: GraphqlShareProvenance
 }
 
 """
@@ -11808,6 +11958,14 @@ type GraphqlSoupForeignEntity implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -11918,6 +12076,14 @@ type GraphqlSoupForm implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -11987,6 +12153,14 @@ type GraphqlSoupHarness implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -12047,6 +12221,14 @@ type GraphqlSoupInitiative implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 	"""
 	Collaborators, independent of assignees.
 	"""
@@ -12162,6 +12344,14 @@ type GraphqlSoupProject implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
 	frecencyScore: Float
@@ -12260,6 +12450,14 @@ type GraphqlSoupReminder implements GraphqlSoupEntity {
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
 	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
+	"""
 	The viewer's frecency score for this entity.
 	"""
 	frecencyScore: Float
@@ -12342,6 +12540,14 @@ type GraphqlSoupTeam implements GraphqlSoupEntity {
 	timeline. Deeper history belongs to the viewer's activity feed.
 	"""
 	activity(limit: Int): [GraphqlActivityEvent!]!
+	"""
+	How this entity reached the authenticated viewer: the most direct of
+	their grants on it, by name first (an owner's grant counts), then a
+	direct message, a channel, a team. `null` when no grant of the
+	viewer's own reaches it. Read only when selected, in one lookup per
+	batch of entities.
+	"""
+	shareProvenance: GraphqlShareProvenance
 	"""
 	The viewer's frecency score for this entity, when loaded.
 	"""
