@@ -15,8 +15,13 @@ const common = {
   why: z.string().optional(),
   /** Handed to the handlers with every firing, e.g. what a reminder should say. */
   data: z.json().optional(),
-  /** How late a firing may be and still happen. Default 5m, or 1h for `at`. */
+  /** How late a firing may be and still happen on time. Default 5m, or 1h for `at`, which past it fires anyway, marked late. */
   grace: z.string().optional(),
+  /**
+   * The runtime's own machinery (a heartbeat, a scan, a check), not
+   * something anyone asked for: never shown to people as what is next.
+   */
+  internal: z.boolean().optional(),
 };
 
 export const Every = z.strictObject({ every: z.string(), ...common });

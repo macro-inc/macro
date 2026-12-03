@@ -20,6 +20,7 @@ import {
   type EntityData,
   filterNotDoneNotifications,
   filterValidNotifications,
+  isEmailEntity,
   isSearchEntity,
   isWithNotification,
   type SearchLocation,
@@ -43,7 +44,57 @@ type UseSoupViewHotkeysOptions = {
   virtualizerHandle: Accessor<VirtualizerHandle | undefined>;
   currentView: Accessor<ListView | undefined>;
   fetchNextGroupPage: (groupKey: string) => Promise<void>;
+  /** A row the last search left on screen while the next one loads, which
+   * Enter doesn't open. */
+  isKeptRow?: (id: string) => boolean;
+  /** The element holding the list's rows, while it has any. A focused button
+   * or link outside it answers Enter itself. */
+  rows: Accessor<HTMLElement | undefined>;
+  /** From `createKeyboardReturn`: Home, End and g g bring focus back from a
+   * button beside the list. */
+  bringKeyboardIn: () => void;
 };
+
+/**
+ * A focused button or link answers Enter itself, as a click would (the filter
+ * bar's Filter or Sort, the selection toolbar's Actions), as in lists on the
+ * list controller, unless it sits in the list's rows: a row's checkbox that a
+ * click left focused still leaves Enter to the list. A reminder button, or one
+ * marked `data-owns-enter`, answers Enter wherever it is.
+ */
+function controlOwnsEnter(
+  target: EventTarget | null | undefined,
+  rows: HTMLElement | undefined
+) {
+  if (!(target instanceof Element)) return false;
+  const control = target.closest('button, a[href]');
+  if (!control) return false;
+  if (control.matches('[data-reminder-action], [data-owns-enter]')) return true;
+  return !rows?.contains(control);
+}
+
+/**
+ * The keyboard follows the highlight: once a click has left focus on a button
+ * beside the list, a key that moves the highlight (an arrow, j or k, Home,
+ * End) brings focus back to the list, so Enter opens the row it lands on
+ * rather than pressing that button again. A button in a region with keys of
+ * its own (an open preview's Reply) keeps focus.
+ */
+export function createKeyboardReturn(
+  view: Accessor<HTMLElement | undefined>,
+  rows: Accessor<HTMLElement | undefined>
+) {
+  return () => {
+    const element = view();
+    const list = rows();
+    const active = document.activeElement;
+    // An empty or failed list shows no rows: its Retry keeps focus.
+    if (!element || !list?.isConnected) return;
+    if (!controlOwnsEnter(active, list)) return;
+    if (!active?.closest('[data-hotkey-scope]')?.contains(element)) return;
+    element.focus({ preventScroll: true });
+  };
+}
 
 // Escape belongs to the split, not the mounted list. Do not capture view
 // props, virtualizers, or the other view hotkeys in its persistent callbacks.
@@ -132,6 +183,7 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     keyDownHandler: () => {
       const next = soup.navigate.toFirst();
       if (next) {
+        options.bringKeyboardIn();
         virtualizerHandle()?.scrollToIndex(next.index, { align: 'nearest' });
       }
       // A search field reads an empty list from this and keeps the keys.
@@ -150,6 +202,7 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     keyDownHandler: () => {
       const next = soup.navigate.toFirst();
       if (next) {
+        options.bringKeyboardIn();
         virtualizerHandle()?.scrollToIndex(next.index, { align: 'nearest' });
       }
       return true;
@@ -166,6 +219,7 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     keyDownHandler: () => {
       const next = soup.navigate.toLast();
       if (next) {
+        options.bringKeyboardIn();
         virtualizerHandle()?.scrollToIndex(next.index, { align: 'nearest' });
       }
       return true;
@@ -214,6 +268,11 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     virtualizerHandle()?.scrollToIndex(index, { align: 'nearest' });
   };
 
+  // The document hotkey runs during capture, before the control's own
+  // handlers.
+  const enterIsTheControls = (event?: KeyboardEvent) =>
+    controlOwnsEnter(event?.target, options.rows());
+
   // enter - Open entity in split, toggle group, or load more
   registerHotkey({
     hotkey: ['enter'],
@@ -222,15 +281,7 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     description: 'Open',
     hide: true,
     keyDownHandler: (event) => {
-      // Native row controls own Enter. The document hotkey runs during capture,
-      // before the reminder button's propagation guards can handle the event.
-      if (
-        event?.target instanceof Element &&
-        event.target.closest(
-          'button[data-reminder-action], button[data-owns-enter]'
-        )
-      )
-        return false;
+      if (enterIsTheControls(event)) return false;
       const focusedRow = soup.focus.row();
       if (!focusedRow) return false;
 
@@ -248,6 +299,11 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
         return true;
       }
 
+      // A new search's Enter never opens the last search's rows, kept on
+      // screen until its own arrive.
+      const kept = soup.focus.item();
+      if (kept && options.isKeptRow?.(kept.id)) return true;
+
       if (tryOpenChannelNotification(false)) return true;
 
       const entity = soup.focus.item();
@@ -262,9 +318,12 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
       const contentHitData = isSearchEntity(entity)
         ? entity.search.contentHitData
         : undefined;
-      // Only navigate to specific location if there's exactly one hit
+      // An email opens at its one hit; other results open at their first hit
+      // through the row's own rule, as a click does.
       const location =
-        contentHitData?.length === 1 ? contentHitData[0]?.location : undefined;
+        isEmailEntity(entity) && contentHitData?.length === 1
+          ? contentHitData[0]?.location
+          : undefined;
 
       openEntityFromList(entity, { location }).catch(reportSoupViewError);
       return true;
@@ -347,7 +406,12 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     scopeId,
     description: 'Open in new split',
     condition: () => soup.focus.id() !== undefined,
-    keyDownHandler: () => {
+    keyDownHandler: (event) => {
+      if (enterIsTheControls(event)) return false;
+
+      const kept = soup.focus.item();
+      if (kept && options.isKeptRow?.(kept.id)) return true;
+
       if (tryOpenChannelNotification(true)) return true;
 
       const entity = soup.focus.item();

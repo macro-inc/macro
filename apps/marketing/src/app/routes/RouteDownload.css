@@ -58,9 +58,10 @@
   color: #000;
 }
 
+/* Wide enough for the longest label, "Download for Mac (Apple silicon)". */
 .downloads-installers .site-nav-start,
 .downloads-installers .site-nav-demo {
-  width: 220px;
+  width: 256px;
   min-height: 44px;
   font-size: 15px;
 }

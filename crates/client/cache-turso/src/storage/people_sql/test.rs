@@ -19,7 +19,7 @@ fn facts_use_document_seeks_instead_of_quadratic_attribute_scans() {
         let connection = engine.storage().connection();
         let rows = driver::query(
             &connection,
-            &format!("EXPLAIN QUERY PLAN {}", statement(&plan)),
+            &format!("EXPLAIN QUERY PLAN {}", statement(&plan).as_str()),
             vec![Value::Null; plan.parameters().len() + 2],
         )
         .unwrap();
@@ -184,7 +184,7 @@ fn normalized_authority_owns_membership_names_deletes_and_rebuilds() {
             panic!("deleted");
         };
         assert!(outcome.rows.is_empty());
-        driver::write_transaction(&connection, || {
+        driver::write_transaction(&connection, driver::Durability::Cache, || {
             driver::execute(
                 &connection,
                 "DELETE FROM meta WHERE key = ?",

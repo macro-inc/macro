@@ -18,15 +18,18 @@ export function mountReplyComposer(
     ReplyComposerOptions,
     | 'draft'
     | 'initialSavedDraftId'
+    | 'retriedLoad'
     | 'localDraft'
     | 'preloadedHtml'
     | 'sideEffectOnSend'
     | 'onMarkDone'
     | 'setShowReply'
-  > = {},
+  > &
+    Partial<Pick<ReplyComposerOptions, 'focusAfterReplyRequest'>> = {},
   thread: {
     inboxVisible?: boolean;
     replyRequest?: EmailReplySession['replyRequest'];
+    replyTargetId?: EmailReplySession['replyTargetId'];
   } = {}
 ) {
   return createRoot((dispose) => {
@@ -48,7 +51,8 @@ export function mountReplyComposer(
       {
         ...callbacks,
         ...composeContext,
-        focusAfterReplyRequest: () => true,
+        focusAfterReplyRequest:
+          callbacks.focusAfterReplyRequest ?? (() => true),
         sourceEntityId: 'thread',
         replyingTo,
         session: {
@@ -58,6 +62,7 @@ export function mountReplyComposer(
             inbox_visible: thread.inboxVisible ?? false,
           }),
           recipientOptions: () => [],
+          replyTargetId: thread.replyTargetId,
           ownsThreadInbox: () => true,
           isPersonalReply: () => false,
           onDraftRemoved() {},

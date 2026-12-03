@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT wake_at\n            FROM task_date_firings\n            WHERE claim_token IS NULL\n            ORDER BY wake_at\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "wake_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f7c8cea1a54fd38b31de8b93c4511ed14695ece7663a1a72aadeef679bda55fe"
+}

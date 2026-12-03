@@ -12,6 +12,7 @@ import {
 } from '@components/app/side-panel';
 import type { BlockName } from '@core/block';
 import { toEntityLoadError } from '@core/component/EntityLoadGate';
+import { PreviewPendingPanel } from '@core/component/PreviewPendingPanel';
 import {
   getPermissions,
   hasPermissions,
@@ -20,6 +21,8 @@ import {
 import { useIsAuthenticated } from '@core/context/user';
 import { trackOpen } from '@core/internal/track-open';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazyNamed } from '@core/util/lazyNamed';
+import { isPreviewFailed, isPreviewPending } from '@core/util/preview-pending';
 import { StaleCacheAuthorityError } from '@graphql-cache/authority';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
@@ -40,6 +43,11 @@ import {
   Switch,
   untrack,
 } from 'solid-js';
+
+const PreviewFailedPanel = lazyNamed(
+  () => import('@core/component/PreviewFailedPanel'),
+  'PreviewFailedPanel'
+);
 
 type FileDetailPublication<T> = {
   data: T;
@@ -271,6 +279,15 @@ export function FileDetailLoadGate<
               if (document.error) reload();
             }}
           />
+        </Match>
+        <Match when={isPreviewPending(document.error)}>
+          <PreviewPendingPanel
+            documentId={props.documentId}
+            onRetry={() => fireAndForget(refetch(), 'drive-view')}
+          />
+        </Match>
+        <Match when={isPreviewFailed(document.error)}>
+          <PreviewFailedPanel documentId={props.documentId} />
         </Match>
         <Match when={document.error}>
           {(error) => (

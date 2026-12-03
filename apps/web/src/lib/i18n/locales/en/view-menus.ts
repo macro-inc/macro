@@ -66,6 +66,8 @@ export default {
   sortName: 'Name',
   sortAToZ: 'A to Z',
   sortZToA: 'Z to A',
+  sortLastInteraction: 'Last interaction',
+  sortLastContacted: 'Last contacted',
 
   // Group options
   groupNone: 'None',
@@ -142,6 +144,12 @@ export default {
   searchAssigneesLabel: 'Search assignees',
   loadingTeamMembers: 'Loading team members…',
   teamMembersUnavailable: 'Team members could not be loaded.',
+  addAddress: 'Add {{email}}',
+  inviteAddress: 'Invite {{email}}',
+  addressWithoutAccountDescription:
+    '{{email}} isn’t on Macro yet. Share with them to invite them.',
+  addressLookupFailed: 'Couldn’t look up {{email}}.',
+  inviteFailed: 'Couldn’t open Share to invite {{email}}',
   createdBy: 'Created by',
   searchCreators: 'Search creators...',
   searchCreatorsLabel: 'Search creators',
@@ -183,6 +191,9 @@ export default {
   searchProjects: 'Search projects...',
   searchProjectsLabel: 'Search projects',
   unavailableProject: 'Unavailable project',
+  referencedBy: 'Referenced by',
+  referencedByFailed: "Couldn't load what references this project.",
+  untitledRow: 'Untitled row',
   openProjectFilters: 'Open project filters',
   projectListControls: 'Project list controls',
   updated: 'Updated',

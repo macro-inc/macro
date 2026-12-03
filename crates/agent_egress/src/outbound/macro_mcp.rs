@@ -26,7 +26,7 @@ use std::sync::Mutex;
 use url::Url;
 
 use crate::domain::error::EgressError;
-use crate::domain::model::{BearerToken, McpDestination, McpResolution, UpstreamCall};
+use crate::domain::model::{BearerToken, McpCaller, McpDestination, McpResolution, UpstreamCall};
 use crate::domain::ports::McpCredentials;
 
 #[cfg(test)]
@@ -157,12 +157,11 @@ where
     Inner: McpCredentials,
     Tokens: MacroApiTokens,
 {
-    #[tracing::instrument(skip_all, err, fields(%agent, ?destination))]
+    #[tracing::instrument(skip_all, err, fields(?caller, ?destination))]
     async fn resolve(
         &self,
         owner: &MacroUserIdStr<'static>,
-        agent: BotId,
-        session: uuid::Uuid,
+        caller: McpCaller,
         selection: &Selection,
         destination: &McpDestination,
     ) -> Result<McpResolution, EgressError> {
@@ -170,11 +169,16 @@ where
         if *destination != McpDestination::Macro {
             return self
                 .inner
-                .resolve(owner, agent, session, selection, destination)
+                .resolve(owner, caller, selection, destination)
                 .await;
         }
+        let McpCaller::Session { agent, session } = caller else {
+            return Err(EgressError::Unroutable(
+                "Macro's own MCP server is reached only from an agent session".into(),
+            ));
+        };
 
-        let token = BearerToken::new(self.token(owner, agent, session).await?);
+        let token = BearerToken::new(self.token(owner, agent, session.as_uuid()).await?);
         // Every session has Macro's own server; there is no grant to lack.
         let call = if self.local_cleartext && self.url.scheme() != "https" {
             UpstreamCall::bearer_over_local_cleartext(self.url.clone(), token)

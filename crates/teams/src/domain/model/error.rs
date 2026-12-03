@@ -23,6 +23,10 @@ pub enum TeamError {
     /// The team is not paying
     #[error("The team is not paying")]
     TeamNotPaying,
+    /// The team is held by another write (a CRM import) past the lock
+    /// timeout; retrying later succeeds.
+    #[error("The team is busy; try again shortly")]
+    Busy,
     /// Preference writes are not enabled for this deployment yet.
     #[error("CRM access changes are not available yet")]
     CrmAccessChangesUnavailable,
@@ -81,7 +85,7 @@ pub enum RemoveUserFromTeamError {
     #[error("The user is not in the team")]
     UserNotInTeam,
     /// The member is an agent teammate: removing it as a person would leave
-    /// its computer billing and its keys working.
+    /// its computer running and its keys working.
     #[error("agent teammates are removed with the team agents removal, not as members")]
     AgentTeammate,
     /// Team error
@@ -136,25 +140,6 @@ pub enum CustomerError {
     /// The plan has no Stripe price configured.
     #[error("The {0} plan is not available")]
     PlanUnavailable(SeatPlan),
-    /// The payment for an item change was declined or needs customer action.
-    /// Nothing changed on the subscription.
-    #[error("The payment did not go through")]
-    PaymentFailed,
-    /// An item change would leave a price with a negative quantity.
-    #[error("Price {0} has fewer items than the change removes")]
-    QuantityBelowZero(String),
-    /// The item change was given up after its outcome stayed unknown; it is
-    /// never sent again.
-    #[error("The item change was abandoned")]
-    ItemChangeAbandoned,
-    /// Another change to this subscription was sent moments ago and may
-    /// still be in flight at the provider; try again shortly.
-    #[error("another subscription change is still in flight")]
-    ItemChangeInFlight,
-    /// A computer item cannot be added while the subscription is trialing:
-    /// computers are for paying teams.
-    #[error("the subscription is trialing")]
-    SubscriptionTrialing,
     /// Storage layer error
     #[error("Storage layer error {0}")]
     StorageLayerError(#[from] anyhow::Error),

@@ -10,7 +10,9 @@ use axum::{
     routing::{MethodRouter, post},
 };
 use jev::domain::{
-    DecisionRequest, DecisionResponse, JevError, MAX_DECISION_REQUEST_BYTES,
+    BatchDecisionRequest, BatchDecisionResponse, DecisionRequest, DecisionResponse, JevError,
+    MAX_BATCH_REQUEST_BYTES, MAX_DECISION_REQUEST_BYTES,
+    batch_decisions::{BATCH_DEADLINE, decide_batch},
     decisions::DecisionError,
 };
 use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
@@ -68,6 +70,26 @@ pub(super) fn route() -> MethodRouter<ApiContext> {
     post(decide).layer(RequestBodyLimitLayer::new(MAX_DECISION_REQUEST_BYTES * 2))
 }
 
+// The 413 in `decide_in_batches`'s OpenAPI says 384 KiB.
+const _: () = assert!(MAX_BATCH_REQUEST_BYTES * 2 == 384 * 1024);
+
+pub(super) fn batch_route() -> MethodRouter<ApiContext> {
+    post(decide_in_batches).layer(RequestBodyLimitLayer::new(MAX_BATCH_REQUEST_BYTES * 2))
+}
+
+fn invalid_body(error: &JsonRejection) -> DecisionErrorBody {
+    DecisionErrorBody {
+        error: "expected JSON with input and named questions, within the request size limit"
+            .to_owned(),
+        code: "invalid_decision_request".to_owned(),
+        status: if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            StatusCode::PAYLOAD_TOO_LARGE
+        } else {
+            StatusCode::BAD_REQUEST
+        },
+    }
+}
+
 #[utoipa::path(
     post,
     path = "/decisions",
@@ -91,20 +113,48 @@ pub async fn decide(
     user: MacroAuthorizationExtractor<DcsAuthorizationService, UserOrInternal>,
     request: Result<Json<DecisionRequest>, JsonRejection>,
 ) -> Result<Json<DecisionResponse>, DecisionErrorBody> {
-    let Json(request) = request.map_err(|error| DecisionErrorBody {
-        error: "expected JSON with input and named questions, within the request size limit"
-            .to_owned(),
-        code: "invalid_decision_request".to_owned(),
-        status: if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
-            StatusCode::PAYLOAD_TOO_LARGE
-        } else {
-            StatusCode::BAD_REQUEST
-        },
-    })?;
+    let Json(request) = request.map_err(|error| invalid_body(&error))?;
     state
         .decisions
         .decide(user.authorization.user.macro_user_id.clone(), request)
         .await
         .map(Json)
         .map_err(DecisionErrorBody::from)
+}
+
+/// More than 32 named questions about one input: asked as parallel decisions
+/// of at most 32 under one deadline, each admitted and metered on its own.
+#[utoipa::path(
+    post,
+    path = "/decisions/batch",
+    operation_id = "decisions_batch",
+    request_body = BatchDecisionRequest,
+    responses(
+        (status = 200, description = "Probability of yes for each question answered in time, and the keys of the rest", body = BatchDecisionResponse),
+        (status = 400, description = "Invalid or oversized compact request", body = DecisionErrorBody),
+        (status = 401, description = "Unauthorized"),
+        (status = 402, description = "AI allowance exhausted", body = DecisionErrorBody),
+        (status = 413, description = "HTTP body exceeds 384 KiB"),
+        (status = 500, description = "Every decision of the batch failed in its task", body = DecisionErrorBody),
+        (status = 502, description = "Every decision of the batch failed: the classifier could not produce a valid result", body = DecisionErrorBody),
+        (status = 503, description = "Every decision of the batch failed: decision capacity, provider, or usage validation unavailable", body = DecisionErrorBody),
+        (status = 504, description = "No decision of the batch answered by the deadline", body = DecisionErrorBody),
+    )
+)]
+#[tracing::instrument(skip_all, err)]
+pub(crate) async fn decide_in_batches(
+    State(state): State<ApiContext>,
+    user: MacroAuthorizationExtractor<DcsAuthorizationService, UserOrInternal>,
+    request: Result<Json<BatchDecisionRequest>, JsonRejection>,
+) -> Result<Json<BatchDecisionResponse>, DecisionErrorBody> {
+    let Json(request) = request.map_err(|error| invalid_body(&error))?;
+    decide_batch(
+        state.decisions.as_ref(),
+        user.authorization.user.macro_user_id.clone(),
+        request,
+        BATCH_DEADLINE,
+    )
+    .await
+    .map(Json)
+    .map_err(DecisionErrorBody::from)
 }

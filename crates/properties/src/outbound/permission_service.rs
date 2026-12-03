@@ -177,7 +177,8 @@ impl<Svc: EntityAccessService> PermissionService for PermissionServiceImpl<Svc> 
         }
     }
 
-    #[tracing::instrument(skip(self), fields(user_id = %user_id, entity_id = %entity_id, entity_type = ?entity_type), err)]
+    // The user id is an email: never recorded.
+    #[tracing::instrument(skip(self, user_id), fields(entity_id = %entity_id, entity_type = ?entity_type), err)]
     async fn mint_edit_receipt<'a>(
         &self,
         user_id: &MacroUserIdStr<'a>,
@@ -198,7 +199,8 @@ impl<Svc: EntityAccessService> PermissionService for PermissionServiceImpl<Svc> 
         }
     }
 
-    #[tracing::instrument(skip(self), fields(task_id = %task_id, user_count = user_ids.len()), err)]
+    // User ids are emails: only their count is recorded.
+    #[tracing::instrument(skip(self, user_ids), fields(task_id = %task_id, user_count = user_ids.len()), err)]
     async fn grant_permissions_to_task(
         &self,
         user_ids: &[MacroUserIdStr<'_>],

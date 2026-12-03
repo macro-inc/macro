@@ -926,3 +926,51 @@ fn a_left_out_term_drops_documents_it_matches_by_the_modes_fields() -> anyhow::R
     );
     Ok(())
 }
+
+#[test]
+fn owners_and_property_matches_left_out_drop_those_documents() -> anyhow::Result<()> {
+    let assignee = PropertyFilterArg {
+        definition_id: "00000001-0000-0000-0000-000000000001".to_string(),
+        values: vec!["macro|alice@example.com".to_string()],
+        date_range: None,
+        has_date: None,
+    };
+    let json = DocumentQueryBuilder::new(vec!["foo".to_string()])
+        .match_type("partial")
+        .user_id("alice")
+        .excluded_owner_ids(vec!["macro|alice@example.com".to_string()])
+        .excluded_property_filters(vec![assignee.clone()])
+        .build_bool_query()?
+        .build()
+        .to_json();
+
+    let as_a_filter = DocumentQueryBuilder::new(vec!["foo".to_string()])
+        .match_type("partial")
+        .user_id("alice")
+        .property_filters(vec![assignee])
+        .build_bool_query()?
+        .build()
+        .to_json();
+    let nested = as_a_filter["bool"]["filter"]
+        .as_array()
+        .expect("filter array")
+        .iter()
+        .find(|f| f.get("nested").is_some())
+        .expect("a nested property filter")
+        .clone();
+
+    let must_not = json["bool"]["must_not"].as_array().expect("must_not array");
+    assert!(
+        must_not.contains(&nested),
+        "the same nested query the filter would require: {must_not:?}"
+    );
+    assert!(
+        must_not.contains(&serde_json::json!({"terms": {"owner_id": ["macro|alice@example.com"]}})),
+        "{must_not:?}"
+    );
+    assert!(
+        !json["bool"]["filter"].to_string().contains("properties"),
+        "nothing is required: {json}"
+    );
+    Ok(())
+}

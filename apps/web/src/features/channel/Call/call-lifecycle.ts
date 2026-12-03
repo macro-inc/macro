@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isResponseFreeNetworkError } from '@core/util/request-error';
 import { ThrownResultError, thrownResultErrorHasCode } from '@core/util/result';
@@ -200,9 +201,14 @@ function changeIntent(event: Event) {
     .otherwise(() => undefined);
 }
 
-function joinFailureMessage(error: unknown, intent: CallJoinIntent) {
-  if (thrownResultErrorHasCode(error, 'CONFLICT'))
+export function joinFailureMessage(error: unknown, intent: CallJoinIntent) {
+  if (
+    thrownResultErrorHasCode(error, 'CONFLICT') ||
+    (error instanceof Error && error.message === ALREADY_IN_CALL_MESSAGE)
+  )
     return ALREADY_IN_CALL_MESSAGE;
+  if (thrownResultErrorHasCode(error, 'CALL_JOIN_PENDING'))
+    return t('calls.anotherCallConnecting');
   if (thrownResultErrorHasCode(error, 'GONE'))
     return 'This call has ended. Start a new call to continue.';
   if (isMicrophoneAccessError(error)) return MICROPHONE_BLOCKED_MESSAGE;
@@ -756,7 +762,14 @@ export function createCallLifecycle(options: {
         !targetId || targetId.toLowerCase() === pendingId?.toLowerCase();
       return state.request.channelId === channelId && sameTarget
         ? state.request.promise
-        : Promise.reject(new Error('Already joining another call'));
+        : Promise.reject(
+            new ThrownResultError([
+              {
+                code: 'CALL_JOIN_PENDING',
+                message: 'Already joining another call',
+              },
+            ])
+          );
     }
     if (
       state.t === 'leaving' &&
@@ -773,7 +786,7 @@ export function createCallLifecycle(options: {
       ) {
         return Promise.reject(
           new ThrownResultError([
-            { code: 'GONE', message: 'The call has ended' },
+            { code: 'CONFLICT', message: ALREADY_IN_CALL_MESSAGE },
           ])
         );
       }

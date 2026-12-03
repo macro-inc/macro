@@ -8,6 +8,7 @@ mod sources;
 mod targets;
 
 use super::helpers::*;
+use crate::domain::email_policy_api::EmailPolicyActor;
 use crate::{
     domain::{
         email_policy::*,
@@ -384,6 +385,7 @@ async fn incarnation_initialization_is_atomic_and_immutable(pool: PgPool) -> any
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: false,
             link_id: None,

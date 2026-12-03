@@ -4,14 +4,22 @@ import type {
   CalendarRangeCacheResult,
 } from '@graphql-cache/index';
 import { OWNER_HANDOFF_BLOCKED_ERROR_CODE } from '@graphql-cache/protocol';
+import { Telemetry } from '@macro-inc/observability';
+import type { CalendarRangeInput } from '@service-storage/graphql/generated/graphql';
+import { until } from '@solid-primitives/promise';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
-import { err, ok } from 'neverthrow';
+import { CombinedError } from '@urql/core';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  CACHE_READ_DEADLINE_MS,
+  cacheReadSummary,
+  DIRECT_READ_DEADLINE_MS,
+} from '../../cache-read';
 import { mapCalendarOccurrence } from '../graphql/map';
 import {
-  CALENDAR_CACHE_READ_DEADLINE_MS,
+  calendarDirectAnswers,
   markCalendarCacheAnswered,
 } from '../graphql/readiness';
 import {
@@ -22,14 +30,18 @@ import {
   setActiveCalendarSyncController,
 } from '../graphql/sync-controller';
 import { fakeCalendarCache } from '../graphql/tests/fake-calendar-cache';
-import { graphqlEvent, graphqlOccurrence } from '../graphql/tests/fixtures';
+import {
+  graphqlEvent,
+  graphqlOccurrence,
+  graphqlOccurrencePage,
+} from '../graphql/tests/fixtures';
 import {
   invalidateCalendarOccurrences,
   useCalendarOccurrencesQuery,
 } from '../occurrences';
 
 const mocks = vi.hoisted(() => ({
-  listOccurrences: vi.fn(),
+  directPage: vi.fn(),
   graphqlQuery: vi.fn(),
 }));
 
@@ -41,8 +53,18 @@ vi.mock('../graphql/flag', () => ({
   useGraphqlCalendarHost: () => () => cacheHost,
   markCalendarCacheUnsupported: vi.fn(),
 }));
-vi.mock('@service-storage/client', () => ({
-  storageServiceClient: { listCalendarOccurrences: mocks.listOccurrences },
+vi.mock('../graphql/network', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../graphql/network')>()),
+  fetchUncached: async (
+    _document: unknown,
+    variables: { input: CalendarRangeInput },
+    signal?: AbortSignal
+  ) => ({
+    user: {
+      id: 'user-1',
+      calendarOccurrences: await mocks.directPage(variables.input, signal),
+    },
+  }),
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => ({ query: mocks.graphqlQuery }),
@@ -66,10 +88,13 @@ const nextWeek = {
   endDate: '2026-10-19',
 };
 const restData = {
-  items: [mapCalendarOccurrence(graphqlOccurrence({ overrideTitle: 'REST' }))],
+  items: [
+    mapCalendarOccurrence(graphqlOccurrence({ overrideTitle: 'Server' })),
+  ],
   syncStatus: 'ready' as const,
 };
-const restPage = () => ok({ ...restData, hasMore: false, nextCursor: null });
+const restPage = () =>
+  graphqlOccurrencePage([graphqlOccurrence({ overrideTitle: 'Server' })]);
 
 function handoffBlocked() {
   return Object.assign(
@@ -127,14 +152,40 @@ afterEach(() => {
 });
 
 describe('calendar week when the local cache cannot answer', () => {
-  it('loads the week from REST once an answering cache stops answering', async () => {
+  it('counts no server answer for a week whose read was cancelled as the server answered', async () => {
+    cacheHost = answeredHost(() => Promise.reject(handoffBlocked()));
+    mocks.directPage.mockResolvedValue(restPage());
+    const before = calendarDirectAnswers();
+    let cancel!: (cancelled: Promise<void>) => void;
+    const cancelled = new Promise<void>((resolve) => {
+      cancel = resolve;
+    });
+    // Cancels the query as the viewport read settles from the server,
+    // before the query hears its answer.
+    const record = vi
+      .spyOn(cacheReadSummary, 'record')
+      .mockImplementation((_surface, outcome) => {
+        if (outcome.kind === 'ready') cancel(client.cancelQueries());
+      });
+    try {
+      const query = renderWeek();
+      await cancelled;
+      expect(query.status).toBe('pending');
+      // No answer is on screen, so the cache has nothing to catch up to.
+      expect(calendarDirectAnswers()).toBe(before);
+    } finally {
+      record.mockRestore();
+    }
+  });
+
+  it('loads the week from the server once an answering cache stops answering', async () => {
     vi.useFakeTimers();
     cacheHost = answeredHost(() => new Promise(() => {}));
-    mocks.listOccurrences.mockResolvedValue(restPage());
+    mocks.directPage.mockResolvedValue(restPage());
 
     const query = renderWeek();
-    await vi.advanceTimersByTimeAsync(CALENDAR_CACHE_READ_DEADLINE_MS - 1);
-    expect(mocks.listOccurrences).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS - 1);
+    expect(mocks.directPage).not.toHaveBeenCalled();
     expect(query.isPending).toBe(true);
 
     await vi.advanceTimersByTimeAsync(1);
@@ -142,12 +193,12 @@ describe('calendar week when the local cache cannot answer', () => {
       expect(query.isSuccess).toBe(true);
       expect(query.data).toEqual(restData);
     });
-    expect(mocks.listOccurrences).toHaveBeenCalledOnce();
+    expect(mocks.directPage).toHaveBeenCalledOnce();
   });
 
-  it('loads the week from REST while the cache refuses reads during an owner handoff', async () => {
+  it('loads the week from the server while the cache refuses reads during an owner handoff', async () => {
     cacheHost = answeredHost(() => Promise.reject(handoffBlocked()));
-    mocks.listOccurrences.mockResolvedValue(restPage());
+    mocks.directPage.mockResolvedValue(restPage());
 
     const query = renderWeek();
 
@@ -159,20 +210,49 @@ describe('calendar week when the local cache cannot answer', () => {
 
   it('loads the week on Retry once the server answers', async () => {
     cacheHost = answeredHost(() => Promise.reject(handoffBlocked()));
-    mocks.listOccurrences.mockResolvedValueOnce(
-      err([{ code: 'HTTP_ERROR' as const, message: 'offline' }])
-    );
+    mocks.directPage.mockRejectedValueOnce(new Error('offline'));
 
     const query = renderWeek();
     await vi.waitFor(() => expect(query.isError).toBe(true));
 
-    mocks.listOccurrences.mockResolvedValue(restPage());
+    mocks.directPage.mockResolvedValue(restPage());
     await query.refetch();
 
     await vi.waitFor(() => {
       expect(query.isSuccess).toBe(true);
       expect(query.data).toEqual(restData);
     });
+  });
+
+  it('records what kind of failure a failed read was, never what the server said', async () => {
+    cacheHost = answeredHost(() => Promise.reject(handoffBlocked()));
+    const said = 'Invalid calendar for a private name';
+    mocks.directPage.mockRejectedValueOnce(
+      new CombinedError({ graphQLErrors: [said] })
+    );
+    const span = { setAttr: vi.fn(), event: vi.fn(), error: vi.fn() };
+    const original = Telemetry.span.bind(Telemetry);
+    const spans = vi.spyOn(Telemetry, 'span').mockImplementation(((
+      ...args: unknown[]
+    ) => {
+      const operation = args[2];
+      if (
+        args[0] === 'calendar.occurrences.read' &&
+        typeof operation === 'function'
+      )
+        return operation(span);
+      return (original as (...params: unknown[]) => unknown)(...args);
+    }) as never);
+    try {
+      const query = renderWeek();
+      await until(() => query.isError);
+
+      expect(span.setAttr).toHaveBeenCalledWith('error.type', 'graphql');
+      expect(span.error).toHaveBeenCalledOnce();
+      expect(String(span.error.mock.calls[0]?.[0])).not.toContain(said);
+    } finally {
+      spans.mockRestore();
+    }
   });
 });
 
@@ -273,22 +353,88 @@ function staleCoveredCache() {
   return { host, state, fetchChanges, controller, cacheChanged };
 }
 
-describe('calendar week after REST showed what the cache missed', () => {
-  it('keeps a new event REST showed when the cache answers with its older week', async () => {
+describe('calendar week without a cache host', () => {
+  it('fails and counts the timeout once its server read answers nothing in thirty visible seconds', async () => {
+    vi.useFakeTimers();
+    const record = vi.spyOn(cacheReadSummary, 'record');
+    let serverSignal: AbortSignal | undefined;
+    mocks.directPage.mockImplementation(
+      (_input: CalendarRangeInput, signal: AbortSignal) => {
+        serverSignal = signal;
+        return new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), {
+            once: true,
+          });
+        });
+      }
+    );
+
+    const query = renderWeek();
+    await vi.advanceTimersByTimeAsync(DIRECT_READ_DEADLINE_MS - 1);
+    expect(query.isPending).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(query.isError).toBe(true);
+    expect(mocks.directPage).toHaveBeenCalledOnce();
+    expect(serverSignal?.aborted).toBe(true);
+    expect(record.mock.calls).toEqual([
+      ['calendar', { kind: 'direct', event: 'timed-out' }],
+    ]);
+    record.mockRestore();
+  });
+
+  it('counts a failed server read', async () => {
+    const record = vi.spyOn(cacheReadSummary, 'record');
+    mocks.directPage.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const query = renderWeek();
+    await until(() => query.isError);
+    expect(record.mock.calls).toEqual([
+      ['calendar', { kind: 'direct', event: 'failed' }],
+    ]);
+    record.mockRestore();
+  });
+
+  it('counts nothing for a read its query cancelled as the server answered', async () => {
+    const record = vi.spyOn(cacheReadSummary, 'record');
+    try {
+      let respond!: (page: ReturnType<typeof restPage>) => void;
+      const asked = new Promise<void>((askedServer) => {
+        mocks.directPage.mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              respond = resolve;
+              askedServer();
+            })
+        );
+      });
+      renderWeek();
+      await asked;
+
+      respond(restPage());
+      await client.cancelQueries();
+      // Nothing announces an answer passed over, so the test lets the read
+      // finish what the answer started before it looks.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(record).not.toHaveBeenCalled();
+    } finally {
+      record.mockRestore();
+    }
+  });
+});
+
+describe('calendar week after the server showed what the cache missed', () => {
+  it('keeps a new event the server showed when the cache answers with its older week', async () => {
     vi.useFakeTimers();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const cache = staleCoveredCache();
     cacheHost = cache.host;
-    mocks.listOccurrences.mockResolvedValue(
-      ok({
-        items: [existing, created].map(mapCalendarOccurrence),
-        syncStatus: 'ready' as const,
-        hasMore: false,
-        nextCursor: null,
-      })
+    mocks.directPage.mockResolvedValue(
+      graphqlOccurrencePage([existing, created])
     );
 
-    // The owner handoff refuses reads, so REST shows the new event, and the
+    // The owner handoff refuses reads, so the server shows the new event, and the
     // delta that would have brought the cache forward fails.
     const query = renderWeek();
     await vi.waitFor(() =>
@@ -300,31 +446,26 @@ describe('calendar week after REST showed what the cache missed', () => {
     cache.state.handoff = false;
     await query.refetch();
     expect(eventIds(query.data)).toEqual(['event-1', 'event-2']);
-    expect(mocks.listOccurrences).toHaveBeenCalledTimes(2);
+    expect(mocks.directPage).toHaveBeenCalledTimes(2);
 
     // The retry brings the cache forward; it answers from then on.
     cache.state.deltaFails = false;
     await vi.advanceTimersByTimeAsync(DELTA_RETRY_BASE_MS);
     await query.refetch();
     expect(eventIds(query.data)).toEqual(['event-1', 'event-2']);
-    expect(mocks.listOccurrences).toHaveBeenCalledTimes(2);
+    expect(mocks.directPage).toHaveBeenCalledTimes(2);
     expect(cache.state.keys).toContain(occurrenceKey(created));
     cache.controller.dispose();
     warn.mockRestore();
   });
 
-  it('rereads nothing from REST on cache changes while a failed delta backs off', async () => {
+  it('rereads nothing from the server on cache changes while a failed delta backs off', async () => {
     vi.useFakeTimers();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const cache = staleCoveredCache();
     cacheHost = cache.host;
-    mocks.listOccurrences.mockResolvedValue(
-      ok({
-        items: [existing, created].map(mapCalendarOccurrence),
-        syncStatus: 'ready' as const,
-        hasMore: false,
-        nextCursor: null,
-      })
+    mocks.directPage.mockResolvedValue(
+      graphqlOccurrencePage([existing, created])
     );
     const query = renderWeek();
     await vi.waitFor(() =>
@@ -337,7 +478,7 @@ describe('calendar week after REST showed what the cache missed', () => {
       cache.cacheChanged();
       await vi.advanceTimersByTimeAsync(300);
     }
-    expect(mocks.listOccurrences).toHaveBeenCalledOnce();
+    expect(mocks.directPage).toHaveBeenCalledOnce();
     expect(eventIds(query.data)).toEqual(['event-1', 'event-2']);
 
     // Once the retry brings the cache forward, cache changes read it again.
@@ -349,12 +490,12 @@ describe('calendar week after REST showed what the cache missed', () => {
       expect(cache.host.readRecordsByKeys).toHaveBeenCalled()
     );
     expect(eventIds(query.data)).toEqual(['event-1', 'event-2']);
-    expect(mocks.listOccurrences).toHaveBeenCalledOnce();
+    expect(mocks.directPage).toHaveBeenCalledOnce();
     cache.controller.dispose();
     warn.mockRestore();
   });
 
-  it('shows a change made elsewhere on the next poke and pages through REST once retries stop', async () => {
+  it('shows a change made elsewhere on the next poke and pages through the server once retries stop', async () => {
     vi.useFakeTimers();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const cache = staleCoveredCache();
@@ -366,13 +507,15 @@ describe('calendar week after REST showed what the cache missed', () => {
       event: graphqlEvent({ id: 'event-3', title: 'Made in another tab' }),
     });
     let onServer = [existing, created];
-    mocks.listOccurrences.mockImplementation(async () =>
-      ok({
-        items: onServer.map(mapCalendarOccurrence),
-        syncStatus: 'ready' as const,
-        hasMore: false,
-        nextCursor: null,
-      })
+    let pagedForward!: () => void;
+    const pagedNextWeek = new Promise<void>((resolve) => {
+      pagedForward = resolve;
+    });
+    mocks.directPage.mockImplementation(
+      async ({ start }: { start: string }) => {
+        if (start === nextWeek.start) pagedForward();
+        return graphqlOccurrencePage(onServer);
+      }
     );
     const [range, setRange] = createSignal(week);
     let query!: ReturnType<typeof useCalendarOccurrencesQuery>;
@@ -407,7 +550,7 @@ describe('calendar week after REST showed what the cache missed', () => {
       cache.cacheChanged();
       await vi.advanceTimersByTimeAsync(300);
     }
-    expect(mocks.listOccurrences).toHaveBeenCalledOnce();
+    expect(mocks.directPage).toHaveBeenCalledOnce();
 
     // An event created elsewhere reaches this tab as the server's poke.
     onServer = [existing, created, elsewhere];
@@ -415,30 +558,30 @@ describe('calendar week after REST showed what the cache missed', () => {
     await vi.waitFor(() =>
       expect(eventIds(query.data)).toEqual(['event-1', 'event-2', 'event-3'])
     );
-    expect(mocks.listOccurrences).toHaveBeenCalledTimes(2);
+    expect(mocks.directPage).toHaveBeenCalledTimes(2);
     // The poke tried the delta once more and scheduled no retry.
     expect(cache.fetchChanges).toHaveBeenCalledTimes(MAX_DELTA_RETRIES + 1);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(cache.fetchChanges).toHaveBeenCalledTimes(MAX_DELTA_RETRIES + 1);
 
-    // Paging reads the new week from REST once; cache changes add nothing.
+    // Paging reads the new week from the server once; cache changes add nothing.
     setRange(nextWeek);
-    await vi.waitFor(() =>
-      expect(mocks.listOccurrences).toHaveBeenCalledTimes(3)
-    );
-    expect(mocks.listOccurrences).toHaveBeenLastCalledWith(
-      expect.objectContaining({ start: nextWeek.start, end: nextWeek.end })
-    );
+    await pagedNextWeek;
+    expect(mocks.directPage).toHaveBeenCalledTimes(3);
+    expect(mocks.directPage.mock.lastCall?.[0]).toMatchObject({
+      start: nextWeek.start,
+      end: nextWeek.end,
+    });
     for (let change = 0; change < 3; change += 1) {
       cache.cacheChanged();
       await vi.advanceTimersByTimeAsync(300);
     }
-    expect(mocks.listOccurrences).toHaveBeenCalledTimes(3);
+    expect(mocks.directPage).toHaveBeenCalledTimes(3);
     cache.controller.dispose();
     warn.mockRestore();
   });
 
-  it('reads a synced cache without REST or another delta', async () => {
+  it('reads a synced cache without a server read or another delta', async () => {
     const cache = staleCoveredCache();
     cache.state.handoff = false;
     cache.state.deltaFails = false;
@@ -452,7 +595,7 @@ describe('calendar week after REST showed what the cache missed', () => {
     );
     await query.refetch();
     expect(cache.fetchChanges).toHaveBeenCalledOnce();
-    expect(mocks.listOccurrences).not.toHaveBeenCalled();
+    expect(mocks.directPage).not.toHaveBeenCalled();
     cache.controller.dispose();
   });
 });
@@ -470,19 +613,14 @@ const booking = graphqlOccurrence({
   event: graphqlEvent({ id: 'booking-1', title: 'Booking' }),
 });
 
-/** A tab whose cache holds the week as current, with REST as the server. */
+/** A tab whose cache holds the week as current, with direct reads answered by the server. */
 async function currentCacheWithBooking() {
   const cache = fakeCalendarCache([existing, booking]);
   cacheHost = cache.host;
   setActiveCalendarSyncController(cache.controller);
   const server = { occurrences: [existing, booking] };
-  mocks.listOccurrences.mockImplementation(async () =>
-    ok({
-      items: server.occurrences.map(mapCalendarOccurrence),
-      syncStatus: 'ready' as const,
-      hasMore: false,
-      nextCursor: null,
-    })
+  mocks.directPage.mockImplementation(async () =>
+    graphqlOccurrencePage(server.occurrences)
   );
   await cache.controller.runDelta();
   /** The guest cancels: the server deletes the booking and pokes this tab. */
@@ -506,11 +644,11 @@ describe('calendar week after an event is deleted elsewhere', () => {
 
     await vi.waitFor(() => expect(eventIds(query.data)).toEqual(['event-1']));
     expect(cache.holds('booking-1')).toBe(false);
-    expect(mocks.listOccurrences).not.toHaveBeenCalled();
+    expect(mocks.directPage).not.toHaveBeenCalled();
     cache.controller.dispose();
   });
 
-  it('drops it through REST when the delta for its poke fails', async () => {
+  it('drops it to the server when the delta for its poke fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { cache, cancelBooking } = await currentCacheWithBooking();
     const query = renderWeek();
@@ -535,14 +673,14 @@ describe('calendar week after an event is deleted elsewhere', () => {
       expect(eventIds(query.data)).toEqual(['event-1', 'booking-1'])
     );
 
-    // REST cannot show the edit still pending in this week; its settle
+    // The server cannot show the edit still pending in this week; its settle
     // refreshes the week once the write lands.
     cache.state.pendingWrite = true;
     cache.delta.mode = 'fail';
     await cancelBooking();
     await query.refetch();
 
-    expect(mocks.listOccurrences).not.toHaveBeenCalled();
+    expect(mocks.directPage).not.toHaveBeenCalled();
     expect(eventIds(query.data)).toEqual(['event-1', 'booking-1']);
 
     cache.state.pendingWrite = false;
@@ -552,7 +690,7 @@ describe('calendar week after an event is deleted elsewhere', () => {
     warn.mockRestore();
   });
 
-  it('drops it through REST while the delta for its poke is held, then reads the cache again', async () => {
+  it('drops it to the server while the delta for its poke is held, then reads the cache again', async () => {
     vi.useFakeTimers();
     const { cache, cancelBooking } = await currentCacheWithBooking();
     const query = renderWeek();
@@ -563,10 +701,10 @@ describe('calendar week after an event is deleted elsewhere', () => {
     // A cache waiting on another tab's handoff can hold the delta for minutes.
     cache.delta.mode = 'hold';
     const poke = cancelBooking();
-    await vi.advanceTimersByTimeAsync(2 * CALENDAR_CACHE_READ_DEADLINE_MS);
+    await vi.advanceTimersByTimeAsync(2 * CACHE_READ_DEADLINE_MS);
 
     await vi.waitFor(() => expect(eventIds(query.data)).toEqual(['event-1']));
-    const restReads = mocks.listOccurrences.mock.calls.length;
+    const restReads = mocks.directPage.mock.calls.length;
     expect(restReads).toBeGreaterThan(0);
 
     cache.release();
@@ -575,7 +713,7 @@ describe('calendar week after an event is deleted elsewhere', () => {
     expect(cache.holds('booking-1')).toBe(false);
     await query.refetch();
     expect(eventIds(query.data)).toEqual(['event-1']);
-    expect(mocks.listOccurrences).toHaveBeenCalledTimes(restReads);
+    expect(mocks.directPage).toHaveBeenCalledTimes(restReads);
     cache.controller.dispose();
   });
 });

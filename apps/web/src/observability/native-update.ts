@@ -60,6 +60,7 @@ export function nativeUpdateAttributes(report: Report): Attributes {
     native_update_outcome: report.outcome.kind,
     native_update_current_version: report.currentVersion,
     native_update_bundle_location: report.bundleLocation ?? undefined,
+    native_update_check_trigger: report.checkTrigger ?? undefined,
     native_update_started_at_ms: report.startedAtMs,
     native_update_duration_ms: report.durationMs,
     ...outcomeAttributes(report.outcome),

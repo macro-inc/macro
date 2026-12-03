@@ -23,6 +23,12 @@ impl CompaniesRepositoryImpl {
         // Serialize it with privacy changes and population before domain/row locks;
         // taking this lock never enrolls a mailbox or requires consent.
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
+        // The team row before reading the contact: a team deleted meanwhile
+        // is gone here (`CrmDisabledForTeam`), never a missing contact, and a
+        // deletion after this waits for the update.
+        if !Self::team_exists(&mut tx, team_id).await? {
+            return Err(CrmError::CrmDisabledForTeam);
+        }
         let before = Self::read_contact(&mut *tx, team_id, contact_id, true)
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
@@ -59,9 +65,6 @@ impl CompaniesRepositoryImpl {
         domains.dedup();
         for domain in domains {
             Self::lock_team_domain(&mut tx, team_id, &domain).await?;
-        }
-        if !Self::team_exists(&mut tx, team_id).await? {
-            return Err(CrmError::CrmDisabledForTeam);
         }
         let companies = sqlx::query!(
             "SELECT id, hidden FROM crm_companies WHERE team_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE",

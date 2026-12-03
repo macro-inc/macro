@@ -55,7 +55,6 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           clean: 'false'
-          fetch-depth: '0'
           persist-credentials: 'false'
         env:
           GIT_HTTP_LOW_SPEED_LIMIT: '10000'
@@ -83,7 +82,12 @@ jobs:
           # image's agent runtime exports its traces.
           TRACE_WIRING=aee4f581307959e81aa25037175675219f3c9ab6
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || fail "source_sha must be a full 40-character commit SHA"
-          git fetch --quiet origin main
+          # Main's whole history as commits only (no trees or blobs): all the ancestry
+          # checks below read, and quick. The checkout is a shallow one of a single commit
+          # (a reused, complete workspace needs no unshallowing).
+          unshallow=()
+          [ "$(git rev-parse --is-shallow-repository)" = true ] && unshallow=(--unshallow)
+          git fetch --quiet --filter=tree:0 "${unshallow[@]}" origin main
           git cat-file -e "$SOURCE_SHA^{commit}" 2>/dev/null || fail "source_sha $SOURCE_SHA is not a commit here"
           git merge-base --is-ancestor "$SOURCE_SHA" origin/main || fail "source_sha $SOURCE_SHA is not on main"
           git merge-base --is-ancestor "$TRACE_WIRING" "$SOURCE_SHA" \
@@ -112,9 +116,55 @@ jobs:
           BATCH_SIZE: ${{ inputs.batch_size }}
           IDLE_WAIT_MINUTES: ${{ inputs.idle_wait_minutes }}
           RECONNECT_TIMEOUT_MINUTES: ${{ inputs.reconnect_timeout_minutes }}
+  check-teammate:
+    needs:
+      - validate
+    name: Check the teammate package
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci
+    timeout-minutes: 20
+    steps:
+      - name: Checkout the workflow's commit
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Mount Namespace cache volume
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          cache: nix
+          path: /home/runner/.bun/install/cache
+        continue-on-error: true
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+      - name: Setup Nix dev shell
+        uses: ./.github/actions/setup-nix-dev-shell
+      - name: Checkout the image's commit
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: 'false'
+          clean: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build the SDK
+        run: bun run build
+        working-directory: packages/sdk
+      - name: Typecheck and test the teammate package
+        run: bun run check
+        working-directory: packages/teammate
+      - name: Teardown Nix
+        if: always()
+        uses: ./.github/actions/teardown-nix
   build:
     needs:
       - validate
+      - check-teammate
     name: Build and publish the image
     runs-on: namespace-profile-linux-mid;overrides.cache-tag=firecracker-image
     outputs:

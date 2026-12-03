@@ -38,6 +38,19 @@ through the same service.
   inside muted sections. A kind change or reset also deletes the channel's
   legacy mentions-only row, which these settings replace. Independent of mute
   and snooze.
+- `domain/agent_session_settings.rs` + `outbound/agent_session_settings.rs`:
+  a user's own per-session choice of which agent session notifications they
+  receive (`AgentSessionNotificationKind`: `agent_session_settled`,
+  `agent_session_waiting_for_input`, and `ping` when the ping links to the
+  session), stored as the kinds turned off in
+  `user_agent_session_notification_setting`; a session with everything on
+  keeps no row. A write is only for a session the user can see
+  (`AgentSessionVisibility` port); any other answers `UnknownSession`, as a
+  missing one does. Ingress drops a recipient whose setting turns the kind off
+  (`ExclusionReason::DisabledForAgentSession`); it only narrows, since the
+  account-level type preference and mute are separate exclusions. A tool
+  approval request is a `agent_session_waiting_for_input` notification, so it
+  follows that kind.
 - `domain/section_settings.rs` + `outbound/section_settings.rs`: a user's own
   settings for Chat sidebar sections (`ChannelSection`: a custom section by
   `channel_label` id, or Favorites, Direct messages, Team channels), stored in
@@ -133,13 +146,29 @@ through the same service.
   The `notification.filter_recipients` span records the fallback, exclusion
   and section-muted counts.
 
+- A notification whose `NotificationExtIos::mobile_push_preference` names a
+  `MobilePushPreference` (WhatsApp chat messages: `whatsapp-mobile-notification`)
+  skips mobile push, iOS and Android alike, for recipients who disabled that
+  type; ingress drops them from the push targets only, so the inbox row and
+  desktop delivery are unchanged. Like `mobile_push_exclusions`, a dropped
+  push also drops its email digest fallback. The preference type must stay in
+  the service's `BLOCKABLE_NOTIFICATIONS` and the web
+  `notification-event-catalog.ts`.
+
 - `user_notification` carries copies of its notification's `event_item_type`,
   `event_item_id` and `notification_event_type`. Entity reads find a viewer's
   rows through `idx_user_notification_viewer_entity` on those copies, and an
   entity read's event-type filter reads the copied type from that index, so a row
   inserted without them never matches an entity read or mark-seen, and a
   migration that rewrites those `notification` columns must update
-  `user_notification` too.
+  `user_notification` too. A notification's entity changes after insert only
+  when a CRM merge files a retired company's or contact's notifications under
+  the record that stays (`outbound/merge.rs`, on the merge's transaction), and
+  it moves the copies with them. One inserted later, or while the merge
+  commits, is filed there by the `crm_notification_surviving_record` insert
+  trigger, which locks the record `FOR KEY SHARE` and so waits for a merge
+  holding it; `create_notification` copies and delivers the entity the insert
+  returns, never the request's.
 - Feature flags gate most adapters (`axum`, `ai_tool`, `clear_ios_push`,
   `schema`, and the default `kafka` for the Kafka publishers and consumer); building without the feature a caller needs silently drops the
   module instead of failing loudly — check `Cargo.toml` before assuming an
@@ -157,7 +186,7 @@ through the same service.
 - A `calendar_event_join_request` insert is skipped by a `notification` trigger
   when its event has gone or been cancelled or its request is no longer pending,
   since queued ingress can run after that cleanup. `create_notification` reads
-  the skipped insert as nothing to deliver, so keep that `rows_affected` check.
+  the skipped insert, which returns no row, as nothing to deliver; keep it so.
   The triggers read `requestId` from the stored metadata, so renaming that field
   needs a migration.
 - Crates on `macrod`'s dependency path (`teams`, `model_notifications`,

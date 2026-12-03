@@ -10,8 +10,8 @@ use crate::domain::knob_entities::UnusableKnob;
 use crate::domain::models::{
     ActionConfiguration, ActionConfigurationUpdate, ActionExecutionRecord, ActionPolicyError,
     AlreadyRunningError, CreatedItem, CreatedRoutine, InProgressExecution, ListScope, ListedAction,
-    ListedRun, OwnerNotUserError, Requester, RoutineCheck, RunCaller, Schedule, ScheduledAction,
-    SubRoutineKey,
+    ListedRun, OwnerNotUserError, Requester, RoutineAppsError, RoutineCheck, RunCaller, Schedule,
+    ScheduledAction, SubRoutineKey,
 };
 use crate::domain::ports::{SavedAction, ScheduledActionService};
 use crate::domain::target_validation::TargetValidationError;
@@ -41,8 +41,11 @@ use model_owner::Owner;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
+mod app_refusal;
 #[cfg(test)]
 pub(crate) mod test;
+
+pub use app_refusal::{RoutineAppsCode, RoutineAppsErrorBody};
 
 /// Canonical trigger plus deprecated cron fields for existing clients. Event
 /// responses omit legacy fields rather than inventing a schedule or timezone.
@@ -742,6 +745,7 @@ where
         (status = 404, body = String),
         (status = 409, body = String, description = "Action is already running"),
         (status = 402, body = AiAdmissionErrorBody, description = "AI allowance exhausted"),
+        (status = 422, body = RoutineAppsErrorBody, description = "The routine's apps aren't all connected, or its agent can't use apps"),
         (status = 503, body = AiAdmissionErrorBody, description = "AI usage validation unavailable; retry later"),
         (status = 500, body = String),
     )
@@ -1001,6 +1005,7 @@ impl IntoResponse for ScheduledActionApiError {
                 ActionPolicyError::NoFutureFirings
                 | ActionPolicyError::EventManagementDisabled
                 | ActionPolicyError::EmailLabelsDisabled
+                | ActionPolicyError::TaskDatesDisabled
                 | ActionPolicyError::ConditionsDisabled
                 | ActionPolicyError::InvalidAppearance(_)
                 | ActionPolicyError::GithubNotLinked
@@ -1044,6 +1049,9 @@ impl IntoResponse for ScheduledActionApiError {
                 | TargetValidationError::ExplicitStepsRequired => StatusCode::CONFLICT,
             };
             return (status, validation.to_string()).into_response();
+        }
+        if let Some(refusal) = error.downcast_ref::<RoutineAppsError>() {
+            return app_refusal::response(refusal);
         }
         if let Some(session) = error.downcast_ref::<RoutineSessionError>() {
             let (status, message) = match session {

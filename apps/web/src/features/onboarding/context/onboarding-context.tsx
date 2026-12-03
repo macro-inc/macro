@@ -77,10 +77,16 @@ export type ConnectedToolsSource = {
   retry(): void;
 };
 
-export type Team = { name: string };
+/** `ownerId` is the owner's user id, comparable with `Viewer.id`. */
+export type Team = { name: string; ownerId: string };
 export type TeamInvite = { id: string; invitedBy: string };
 
 export type TeamDirectorySource = {
+  /** Read from the server for this onboarding entry, account and sign-in,
+   * and shared by every directory: a list cached before an invite or domain
+   * join never stands in for it. A failed refresh keeps the list already
+   * read; with none read yet, a failed read or being offline is an error.
+   * A team created or joined here is in the list once that succeeds. */
   teams: Accessor<Loadable<readonly Team[]>>;
   invites: Accessor<Loadable<readonly TeamInvite[]>>;
   /** At most PREFILL_CAP same-domain invite suggestions, not a contact catalog. */
@@ -145,11 +151,16 @@ export type OnboardingContext = {
     allowDomainJoin: boolean;
     notifyDomain: boolean;
   }): Promise<void>;
-  /** Rejects on failure; the capability reports its own errors. */
-  joinTeam(inviteId: string): Promise<void>;
+  /**
+   * Resolves whether the viewer joined: false when they chose not to, after
+   * a warning that joining ends their personal plan. Rejects on failure; the
+   * capability reports its own errors.
+   */
+  joinTeam(inviteId: string): Promise<boolean>;
   /**
    * Copies the viewer's team invite link, creating the link when the team has
-   * none. Rejects on failure; the capability reports its own result.
+   * none. Rejects on failure, which the capability reports; the copy button
+   * confirms success in place.
    */
   copyTeamInviteLink(): Promise<void>;
   /**
@@ -157,8 +168,8 @@ export type OnboardingContext = {
    * when none was sent; the capability reports its own result.
    */
   sendReferralInvites(emails: string[]): Promise<void>;
-  /** Copies the viewer's referral sign-up link. Rejects on failure; the
-   * capability reports its own result. */
+  /** Copies the viewer's referral sign-up link. Rejects on failure, which
+   * the capability reports; the copy button confirms success in place. */
   copyReferralLink(): Promise<void>;
   /** The invite promotion the account holds; null when it has none. */
   createInviteOffer(): Accessor<Loadable<InviteOffer | null>>;

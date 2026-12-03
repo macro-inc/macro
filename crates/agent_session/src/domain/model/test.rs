@@ -63,3 +63,51 @@ fn serialized_prompter_kinds_read_back() {
         serde_json::json!("program")
     );
 }
+
+/// Only an assignment's session is its owner's to follow from creation:
+/// mentions and every other origin wait for a direct prompt, and a session
+/// that is not a standalone one never follows on creation.
+#[test]
+fn only_an_assignment_session_follows_its_owner_from_creation() {
+    use trigger_context::TriggerOrigin;
+    use trigger_context::origin::Caller;
+
+    let owner = MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap();
+    let by = Caller::Person {
+        user: owner.clone(),
+    };
+    let assigned = TriggerOrigin::TaskAssigned {
+        by: by.clone(),
+        task: "task".to_owned(),
+    };
+    let inherited = TriggerOrigin::ProjectInherited {
+        by: by.clone(),
+        task: "task".to_owned(),
+        project: Uuid::nil(),
+    };
+    let mentioned = TriggerOrigin::Mentioned {
+        by,
+        message_id: Uuid::nil(),
+    };
+
+    assert!(SessionPurpose::Standalone.owner_follows(&assigned));
+    assert!(SessionPurpose::Standalone.owner_follows(&inherited));
+    for origin in [
+        mentioned,
+        TriggerOrigin::Requested { by: owner },
+        TriggerOrigin::Unknown,
+    ] {
+        assert!(
+            !SessionPurpose::Standalone.owner_follows(&origin),
+            "{origin:?}"
+        );
+    }
+    for purpose in [
+        SessionPurpose::Warm,
+        SessionPurpose::AgentDm,
+        SessionPurpose::Dispatched,
+        SessionPurpose::Background,
+    ] {
+        assert!(!purpose.owner_follows(&assigned), "{purpose:?}");
+    }
+}

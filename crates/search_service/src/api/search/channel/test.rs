@@ -573,9 +573,21 @@ fn test_construct_channel_message_items_one_item_per_hit_in_hit_order() {
     }
 
     let states = active_states_for(&search_results);
-    let items = construct_channel_message_items(search_results, channel_histories, states);
+    let channel_names = HashMap::from([
+        (channel_a, "design".to_string()),
+        (channel_b, "Ana Lopez, Sam Lee".to_string()),
+    ]);
+    let items =
+        construct_channel_message_items(search_results, channel_histories, states, channel_names);
 
     assert_eq!(items.len(), 3);
+    assert_eq!(
+        items
+            .iter()
+            .map(|i| i.channel_name.as_deref())
+            .collect::<Vec<_>>(),
+        vec![Some("design"), Some("Ana Lopez, Sam Lee"), Some("design")]
+    );
     assert_eq!(
         items
             .iter()
@@ -624,10 +636,12 @@ fn test_construct_channel_message_items_drops_missing_history() {
     );
 
     let states = active_states_for(&search_results);
-    let items = construct_channel_message_items(search_results, channel_histories, states);
+    let items =
+        construct_channel_message_items(search_results, channel_histories, states, HashMap::new());
 
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].channel_id, known_channel);
+    assert_eq!(items[0].channel_name, None);
 }
 
 #[test]
@@ -670,7 +684,8 @@ fn test_construct_channel_message_items_filters_orphans_and_propagates_deleted_a
     states.insert(deleted_message_id, Some(deleted_at));
     // orphan_message_id intentionally omitted to simulate a hard-deleted row.
 
-    let items = construct_channel_message_items(search_results, channel_histories, states);
+    let items =
+        construct_channel_message_items(search_results, channel_histories, states, HashMap::new());
 
     assert_eq!(items.len(), 2, "orphan hit should be filtered out");
     assert_eq!(items[0].message_id, active_message_id);
@@ -968,12 +983,20 @@ fn name_hits_split_from_message_hits_and_never_become_message_items() {
     assert_eq!(name_hits.len(), 1);
     assert!(name_hits[0].goto.is_none());
 
-    let skipped =
-        construct_channel_message_items(vec![name_hit], histories.clone(), message_states.clone());
+    let skipped = construct_channel_message_items(
+        vec![name_hit],
+        histories.clone(),
+        message_states.clone(),
+        HashMap::new(),
+    );
     assert!(skipped.is_empty(), "a name hit has no message to build");
 
-    let message_items =
-        construct_channel_message_items(message_hits, histories.clone(), message_states);
+    let message_items = construct_channel_message_items(
+        message_hits,
+        histories.clone(),
+        message_states,
+        HashMap::new(),
+    );
     assert_eq!(message_items.len(), 1);
     assert_eq!(message_items[0].message_id, message_id);
 
@@ -982,5 +1005,50 @@ fn name_hits_split_from_message_hits_and_never_become_message_items() {
     assert_eq!(
         name_items[0].highlight.name.as_deref(),
         Some("<macro_em>Gab</macro_em>riel Birman")
+    );
+}
+
+#[test]
+fn a_channel_search_needs_a_word_unless_it_names_a_sender() {
+    assert!(matches!(
+        channel_search_terms(None, None, MatchType::Partial, false),
+        Err(SearchError::NoQueryOrTermsProvided)
+    ));
+    assert_eq!(
+        channel_search_terms(None, None, MatchType::Partial, true).unwrap(),
+        ChannelSearchTerms {
+            terms: vec![],
+            dropped: 0
+        }
+    );
+    assert_eq!(
+        channel_search_terms(Some("  ".to_string()), None, MatchType::Partial, true).unwrap(),
+        ChannelSearchTerms {
+            terms: vec![],
+            dropped: 0
+        }
+    );
+    // A sender beside words still matches the words.
+    assert_eq!(
+        channel_search_terms(
+            Some("budget plan".to_string()),
+            None,
+            MatchType::Exact,
+            true
+        )
+        .unwrap()
+        .terms,
+        vec!["budget plan".to_string()]
+    );
+    assert_eq!(
+        channel_search_terms(
+            Some("budget plan".to_string()),
+            None,
+            MatchType::Partial,
+            false
+        )
+        .unwrap()
+        .terms,
+        vec!["budget".to_string(), "plan".to_string()]
     );
 }

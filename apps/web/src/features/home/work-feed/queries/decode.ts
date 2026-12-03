@@ -1,13 +1,12 @@
 import type { UnifiedNotification } from '@notifications/types';
-import { attentionFeedSoupItem } from '@queries/attention-feed/attention-feed-entity';
-import { mapApiSoupItemToEntity } from '@queries/soup/transform-utils';
+import { attentionFeedEntity } from '@queries/attention-feed/attention-feed-entity';
+import { mapGraphqlNotification } from '@queries/notification/graphql/map-notification';
 import type {
   WorkFeedItemState as GraphqlWorkFeedItemState,
   WorkFeedItemType as GraphqlWorkFeedItemType,
   WorkFeedEntryFieldsFragment,
   WorkFeedScopeInput,
 } from '@service-storage/graphql/generated/graphql';
-import { mapGraphqlNotification } from '@service-storage/graphql-soup';
 import { match } from 'ts-pattern';
 import type {
   WorkFeedEntry,
@@ -57,16 +56,14 @@ export function decodeWorkFeedEntry(
 ): WorkFeedEntry | null {
   const { item } = entry;
   const notifications = stackNotifications(item);
-  const soupItem = attentionFeedSoupItem(item.entity);
-  if (!soupItem) return null;
-
   const sortAt = toTimestamp(entry.sortAt);
   if (sortAt === undefined) return null;
-  const entity = mapApiSoupItemToEntity({
-    ...soupItem,
-    notified_at: item.attentionAt,
-    touched_at: entry.touchedAt,
+  // Mapping resolves the row's floors, so it runs only for a row kept.
+  const entity = attentionFeedEntity(item.entity, {
+    notifiedAt: item.attentionAt,
+    touchedAt: entry.touchedAt,
   });
+  if (!entity) return null;
   const primaryReason =
     entry.primaryReason === 'ATTENTION' ? 'attention' : 'own_work';
 

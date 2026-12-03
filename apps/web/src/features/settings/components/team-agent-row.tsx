@@ -15,8 +15,6 @@ export function TeamAgentRow(props: {
   agent: TeamAgent;
   /** Its ⋯; left out for viewers who can't change anything. */
   menu?: JSX.Element;
-  /** Which Claude its computer runs on, for viewers who manage it. */
-  claude?: JSX.Element;
   /** The step its computer's setup is on, while it is being set up. */
   setupStep?: string;
   /** Sets its failed computer up again; for viewers who manage it. */
@@ -43,7 +41,7 @@ export function TeamAgentRow(props: {
             <div class="text-sm font-medium text-ink truncate">
               {props.agent.name}
             </div>
-            <AgentTag />
+            <AgentTag userId={props.agent.userId} />
           </div>
           <div class="text-xs text-ink-muted truncate">
             {props.agent.jobDescription}
@@ -62,7 +60,7 @@ export function TeamAgentRow(props: {
               </div>
             )}
           </Show>
-          {/* Under the description, like the Claude line's action. */}
+          {/* Under the description. */}
           <Show when={props.onRetry}>
             {(retry) => (
               <button
@@ -76,7 +74,6 @@ export function TeamAgentRow(props: {
               </button>
             )}
           </Show>
-          {props.claude}
         </div>
       </div>
       {props.menu}

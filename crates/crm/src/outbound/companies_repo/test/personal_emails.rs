@@ -3,6 +3,7 @@
 
 use super::helpers::*;
 use crate::domain::companies_repo::CompaniesRepository;
+use crate::domain::email_policy_api::EmailPolicyActor;
 use crate::domain::model::{CrmError, CrmTeamSettingsPatch};
 use crate::domain::service::{CrmService, CrmServiceImpl};
 use crate::outbound::companies_repo::CompaniesRepositoryImpl;
@@ -525,6 +526,7 @@ async fn assigned_personal_sync_keeps_admission_archive_and_team_boundaries(
                 repo.change_email_privacy(
                     team,
                     OWNER,
+                    &EmailPolicyActor::member(),
                     EmailPrivacyChange::SetConsent {
                         enabled: false,
                         link_id: Some(link),

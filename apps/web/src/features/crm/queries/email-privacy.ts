@@ -24,7 +24,10 @@ import type {
 } from '../core/email-privacy';
 import type { CrmQueryDependencies } from './dependencies';
 import { crmKeys } from './keys';
-import { listReadsCrmEmail } from './list-refresh';
+import {
+  inputReadsContributionEmail,
+  inputReadsCrmEmail,
+} from './list-refresh';
 
 function consentFromResponse(data: CrmEmailConsentResponse): EmailConsent {
   return {
@@ -132,14 +135,6 @@ function emailConsentOptions(
   });
 }
 
-function isContributionEmailRead(body: unknown): boolean {
-  return (
-    typeof body === 'object' &&
-    body !== null &&
-    ('ecd' in body || 'eca' in body)
-  );
-}
-
 export function createEmailPrivacyMutation(
   deps: EmailPrivacyDependencies,
   teamId: Accessor<string | undefined>,
@@ -208,26 +203,24 @@ export function createEmailPrivacyMutation(
               // server read after this mutation changes their eligibility.
               await refreshActiveGraphqlSoupQueries({
                 where: threadChange
-                  ? isContributionEmailRead
-                  : listReadsCrmEmail,
+                  ? inputReadsContributionEmail
+                  : inputReadsCrmEmail,
                 throwOnError: true,
               });
             } catch {
               graphqlFailed = true;
             }
             // A failed reader must not prevent other caches from refreshing.
-            // Thread changes refresh only contribution readers and owner pages;
-            // the PUT response already supplies current settings.
+            // Thread changes refresh only contribution readers, which are all
+            // GraphQL lists, and owner pages; the PUT response already
+            // supplies current settings.
             const invalidations = await Promise.allSettled([
-              deps.client.invalidateQueries(
-                {
-                  queryKey: soupKeys._def,
-                  predicate: threadChange
-                    ? (query) => query.queryKey.some(isContributionEmailRead)
-                    : undefined,
-                },
-                { throwOnError: true }
-              ),
+              threadChange
+                ? undefined
+                : deps.client.invalidateQueries(
+                    { queryKey: soupKeys._def },
+                    { throwOnError: true }
+                  ),
               deps.client.invalidateQueries(
                 {
                   queryKey: threadChange ? excludedThreadsKey : crmKeys._def,

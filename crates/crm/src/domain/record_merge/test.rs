@@ -4,8 +4,10 @@ use models_properties::service::property_value::PropertyValue;
 use uuid::Uuid;
 
 use super::plan::{
-    FiledPerson, MergingContact, RecordValue, ValueVisibility, different_companies_block,
+    FiledPerson, MergedName, MergingContact, RecordValue, SameAddressGroup, ValueVisibility,
+    different_companies_block, group_block, group_keep, merged_record_names, people_merges_match,
     plan_values, request_fingerprint, rewrite_sharing_rules, same_address_block,
+    same_address_groups,
 };
 use super::*;
 use crate::domain::email_rules::{
@@ -335,18 +337,259 @@ fn keeping_a_rule_naming_a_merged_contact_names_its_addresses() {
 fn a_request_key_fingerprints_the_whole_command() {
     let a = targets(1, &[2]);
     let b = targets(1, &[3]);
+    let keep = SharingRulesChoice::Keep;
     assert_eq!(
-        request_fingerprint(&a, "r1", SharingRulesChoice::Keep),
-        request_fingerprint(&a, "r1", SharingRulesChoice::Keep)
+        request_fingerprint(&a, "r1", keep, &[]),
+        request_fingerprint(&a, "r1", keep, &[])
     );
     assert_ne!(
-        request_fingerprint(&a, "r1", SharingRulesChoice::Keep),
-        request_fingerprint(&a, "r1", SharingRulesChoice::Stop)
+        request_fingerprint(&a, "r1", keep, &[]),
+        request_fingerprint(&a, "r1", SharingRulesChoice::Stop, &[])
     );
     assert_ne!(
-        request_fingerprint(&a, "r1", SharingRulesChoice::Keep),
-        request_fingerprint(&b, "r1", SharingRulesChoice::Keep)
+        request_fingerprint(&a, "r1", keep, &[]),
+        request_fingerprint(&b, "r1", keep, &[])
     );
+
+    // People merges count, in any order, and so does each one's choice.
+    let people = |survivor: u128, source: u128, sharing_rules| PeopleMergeChoice {
+        targets: MergeTargets::new(MergeRecordType::Contact, id(survivor), [id(source)]).unwrap(),
+        sharing_rules,
+    };
+    let both = [people(10, 11, keep), people(20, 21, keep)];
+    let reversed = [people(20, 21, keep), people(10, 11, keep)];
+    assert_ne!(
+        request_fingerprint(&a, "r1", keep, &[]),
+        request_fingerprint(&a, "r1", keep, &both)
+    );
+    assert_eq!(
+        request_fingerprint(&a, "r1", keep, &both),
+        request_fingerprint(&a, "r1", keep, &reversed)
+    );
+    assert_ne!(
+        request_fingerprint(&a, "r1", keep, &both),
+        request_fingerprint(
+            &a,
+            "r1",
+            keep,
+            &[
+                people(10, 11, keep),
+                people(20, 21, SharingRulesChoice::Stop)
+            ]
+        )
+    );
+    assert_ne!(
+        request_fingerprint(&a, "r1", keep, &both),
+        request_fingerprint(
+            &a,
+            "r1",
+            keep,
+            &[people(11, 10, keep), people(20, 21, keep)]
+        ),
+        "keeping someone else is another merge"
+    );
+}
+
+/// A merge's fingerprint before people merges existed, for a company merge
+/// of 1 into 2 at revision r1 keeping sharing: a request from an older
+/// client must still match the merge it committed.
+#[test]
+fn a_command_without_people_fingerprints_as_it_always_has() {
+    use sha2::{Digest, Sha256};
+    let mut digest = Sha256::new();
+    digest.update("company");
+    digest.update(id(1).as_bytes());
+    digest.update(id(2).as_bytes());
+    digest.update("r1".as_bytes());
+    digest.update("keep");
+    assert_eq!(
+        request_fingerprint(&targets(1, &[2]), "r1", SharingRulesChoice::Keep, &[]),
+        format!("{:x}", digest.finalize())
+    );
+}
+
+fn filed(contact: u128, record: u128, addresses: &[&str]) -> FiledPerson {
+    FiledPerson {
+        contact_id: id(contact),
+        name: Some(format!("Person {contact}")),
+        record_id: id(record),
+        archived: false,
+        addresses: addresses
+            .iter()
+            .map(|address| address.to_string())
+            .collect(),
+    }
+}
+
+fn group_ids(groups: &[SameAddressGroup]) -> Vec<Vec<Uuid>> {
+    groups.iter().map(SameAddressGroup::contact_ids).collect()
+}
+
+#[test]
+fn people_sharing_an_address_across_companies_form_one_group_each() {
+    let groups = same_address_groups(&[
+        filed(10, 1, &["pat@a.example.com"]),
+        filed(11, 2, &["pat@a.example.com"]),
+        // Shares only with someone under their own company: no group.
+        filed(12, 1, &["sam@a.example.com"]),
+        filed(13, 1, &["sam@a.example.com"]),
+        // Linked through a person holding two addresses.
+        filed(20, 1, &["lee@a.example.com"]),
+        filed(21, 2, &["lee@a.example.com", "lee@b.example.com"]),
+        filed(22, 3, &["lee@b.example.com"]),
+        filed(30, 2, &["alone@b.example.com"]),
+    ]);
+    assert_eq!(
+        group_ids(&groups),
+        vec![vec![id(10), id(11)], vec![id(20), id(21), id(22)]]
+    );
+    assert_eq!(groups[0].addresses, vec!["pat@a.example.com"]);
+    assert_eq!(
+        groups[1].addresses,
+        vec!["lee@a.example.com", "lee@b.example.com"]
+    );
+    assert_eq!(
+        groups[1].domains().collect::<Vec<_>>(),
+        vec![
+            "a.example.com",
+            "a.example.com",
+            "b.example.com",
+            "b.example.com"
+        ]
+    );
+}
+
+#[test]
+fn a_group_keeps_the_chosen_person_else_the_one_under_the_company_that_stays() {
+    let mut archived = filed(12, 1, &["pat@a.example.com"]);
+    archived.archived = true;
+    let group = same_address_groups(&[
+        filed(10, 3, &["pat@a.example.com"]),
+        filed(11, 2, &["pat@a.example.com"]),
+        archived,
+        filed(13, 1, &["pat@a.example.com"]),
+    ])
+    .remove(0);
+    let order = [id(1), id(2), id(3)];
+    assert_eq!(
+        group_keep(&group, &order, &[]),
+        id(13),
+        "not the archived one"
+    );
+    assert_eq!(group_keep(&group, &[id(2), id(3)], &[]), id(11));
+    assert_eq!(group_keep(&group, &order, &[id(10)]), id(10));
+    assert_eq!(
+        group_keep(&group, &order, &[id(99)]),
+        id(13),
+        "someone outside the group chooses nothing"
+    );
+}
+
+#[test]
+fn a_group_with_an_archived_person_or_too_many_people_is_blocked() {
+    let mut archived = filed(11, 2, &["pat@a.example.com"]);
+    archived.archived = true;
+    let group = same_address_groups(&[filed(10, 1, &["pat@a.example.com"]), archived]).remove(0);
+    assert_eq!(
+        group_block(&group),
+        Some(PeopleGroupBlock::ArchivedPeople {
+            contact_ids: vec![id(11)]
+        })
+    );
+
+    let people: Vec<FiledPerson> = (0..12)
+        .map(|n| filed(100 + n, 1 + n % 2, &["pat@a.example.com"]))
+        .collect();
+    let crowded = same_address_groups(&people).remove(0);
+    assert_eq!(
+        group_block(&crowded),
+        Some(PeopleGroupBlock::TooManyPeople {
+            people: 12,
+            max: 11
+        })
+    );
+    assert_eq!(
+        group_block(&same_address_groups(&people[..11]).remove(0)),
+        None
+    );
+}
+
+#[test]
+fn merged_records_with_one_name_are_told_apart_by_their_own_detail() {
+    let person = |n: u128, name: &'static str, details: &[&'static str]| MergedName {
+        id: id(n),
+        name,
+        details: details.to_vec(),
+    };
+    let names = merged_record_names(
+        &person(1, "Robin Okafor", &["robin@a.example.com", "Harbor B"]),
+        &[
+            person(2, "robin okafor ", &["robin@a.example.com", "Harbor C"]),
+            person(3, "Robin Okafor", &["okafor@a.example.com", "Harbor C"]),
+            person(4, "Pat Lind", &["pat@a.example.com"]),
+            person(5, "Lee Park", &["lee@a.example.com"]),
+            person(6, "Lee Park", &["lee@a.example.com"]),
+        ],
+    );
+    assert_eq!(
+        names,
+        vec![
+            (id(2), "robin okafor ".to_owned()),
+            (id(3), "Robin Okafor (okafor@a.example.com)".to_owned()),
+            (id(4), "Pat Lind".to_owned()),
+            (id(5), "Lee Park".to_owned()),
+            (id(6), "Lee Park".to_owned()),
+        ],
+        "the first detail no namesake shares; a name of its own, or nothing to tell apart, stays bare"
+    );
+    assert_eq!(
+        merged_record_names(
+            &person(1, "Sam Reed", &["sam@a.example.com", "Harbor B"]),
+            &[person(2, "Sam Reed", &["reed@a.example.com", "Harbor B"])],
+        ),
+        vec![(id(2), "Sam Reed (reed@a.example.com)".to_owned())],
+        "the kept record is \"this\" in the entry, so its name counts as taken"
+    );
+}
+
+#[test]
+fn a_commit_must_name_each_group_once() {
+    let groups = same_address_groups(&[
+        filed(10, 1, &["pat@a.example.com"]),
+        filed(11, 2, &["pat@a.example.com"]),
+        filed(20, 1, &["lee@a.example.com"]),
+        filed(21, 2, &["lee@a.example.com"]),
+    ]);
+    let merge = |survivor: u128, sources: &[u128]| PeopleMergeChoice {
+        targets: MergeTargets::new(
+            MergeRecordType::Contact,
+            id(survivor),
+            sources.iter().copied().map(id),
+        )
+        .unwrap(),
+        sharing_rules: SharingRulesChoice::Keep,
+    };
+    assert!(people_merges_match(
+        &groups,
+        &[merge(21, &[20]), merge(10, &[11])]
+    ));
+    assert!(
+        !people_merges_match(&groups, &[merge(10, &[11])]),
+        "one missing"
+    );
+    assert!(!people_merges_match(
+        &groups,
+        &[merge(10, &[20]), merge(11, &[21])]
+    ));
+    assert!(!people_merges_match(
+        &groups,
+        &[merge(10, &[11]), merge(20, &[21, 30])]
+    ));
+    let company = PeopleMergeChoice {
+        targets: targets(10, &[11]),
+        sharing_rules: SharingRulesChoice::Keep,
+    };
+    assert!(!people_merges_match(&groups, &[company, merge(20, &[21])]));
 }
 
 mod service {
@@ -364,7 +607,7 @@ mod service {
     use super::super::service::{
         ChangedEntityProperty, MergeCommitted, MergeEffects, MergeGate, MergeNotices,
         MergePipelineAccess, MergeReferenceAccess, RecordMergeRepository, RecordMergeService,
-        RecordMerges,
+        RecordMerges, SharingOwner,
     };
     use super::super::*;
     use crate::domain::auth::{CrmMemberAccess, CrmTeamReceipt};
@@ -378,7 +621,7 @@ mod service {
         calls: Mutex<Vec<&'static str>>,
         replayed: bool,
         preview: Option<MergePreview>,
-        sharing_owners: Vec<String>,
+        sharing_owners: Vec<SharingOwner>,
     }
 
     impl CrmMemberAccess for Arc<Repo> {
@@ -394,6 +637,14 @@ mod service {
             survivor_id: Uuid::from_u128(1),
             merged_ids: vec![Uuid::from_u128(2)],
             committed_at: chrono::DateTime::UNIX_EPOCH,
+            people_merges: Vec::new(),
+        }
+    }
+
+    fn owner(user_id: &str, record_type: MergeRecordType) -> SharingOwner {
+        SharingOwner {
+            user_id: user_id.into(),
+            record_type,
         }
     }
 
@@ -402,6 +653,7 @@ mod service {
             &self,
             _: &MergeScope,
             _: &MergeTargets,
+            _: &[Uuid],
         ) -> Result<MergePreview, MergeError> {
             self.calls.lock().unwrap().push("preview");
             self.preview.clone().ok_or(MergeError::RecordUnavailable)
@@ -431,13 +683,14 @@ mod service {
         }
     }
 
+    /// The rollout as read: on, off, or unreadable (`None`).
     #[derive(Debug)]
-    struct Gate(bool);
+    struct Gate(Option<bool>);
 
     #[async_trait::async_trait]
     impl MergeGate for Gate {
-        async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> bool {
-            self.0
+        async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> Result<bool, MergeError> {
+            self.0.ok_or(MergeError::AvailabilityUnknown)
         }
     }
 
@@ -460,11 +713,16 @@ mod service {
     }
 
     #[derive(Default)]
-    struct Notices(Mutex<Vec<(Uuid, Uuid, Vec<String>)>>);
+    struct Notices(Mutex<Vec<(Uuid, Uuid, Vec<SharingOwner>)>>);
 
     #[async_trait::async_trait]
     impl MergeNotices for Notices {
-        async fn sharing_rules_changed(&self, team_id: Uuid, merge_id: Uuid, owners: &[String]) {
+        async fn sharing_rules_changed(
+            &self,
+            team_id: Uuid,
+            merge_id: Uuid,
+            owners: &[SharingOwner],
+        ) {
             self.0
                 .lock()
                 .unwrap()
@@ -525,6 +783,7 @@ mod service {
             revision: "r".into(),
             request_key: Uuid::from_u128(3),
             sharing_rules: SharingRulesChoice::Keep,
+            people: Vec::new(),
         }
     }
 
@@ -534,7 +793,7 @@ mod service {
         effects: &Arc<Effects>,
     ) -> RecordMergeService<Arc<Repo>> {
         RecordMergeService::new(repo.clone())
-            .with_gate(Arc::new(Gate(enabled)))
+            .with_gate(Arc::new(Gate(Some(enabled))))
             .with_effects(effects.clone())
     }
 
@@ -599,6 +858,37 @@ mod service {
     }
 
     #[tokio::test]
+    async fn an_unreadable_rollout_asks_to_try_again_instead_of_reading_as_off() {
+        let repo = Arc::new(Repo::default());
+        let effects = Arc::new(Effects::default());
+        let unknown = RecordMergeService::new(repo.clone())
+            .with_gate(Arc::new(Gate(None)))
+            .with_effects(effects.clone());
+        let targets = command().targets;
+
+        assert!(matches!(
+            unknown
+                .preview(&receipt(TeamRole::Admin), &targets, &[])
+                .await,
+            Err(MergeError::AvailabilityUnknown)
+        ));
+        assert!(matches!(
+            unknown.commit(&receipt(TeamRole::Admin), &command()).await,
+            Err(MergeError::AvailabilityUnknown)
+        ));
+        assert!(matches!(
+            service(&repo, false, &effects)
+                .preview(&receipt(TeamRole::Admin), &targets, &[])
+                .await,
+            Err(MergeError::Unavailable)
+        ));
+        assert!(
+            repo.calls.lock().unwrap().is_empty(),
+            "nothing is reviewed or merged while the rollout is unknown"
+        );
+    }
+
+    #[tokio::test]
     async fn an_exact_retry_publishes_nothing() {
         let repo = Arc::new(Repo {
             replayed: true,
@@ -644,6 +934,7 @@ mod service {
             },
             sharing_rules: None,
             blocked: None,
+            people_merges: None,
             pipeline_moves: vec![
                 PipelineMoves {
                     pipeline_id: open,
@@ -670,7 +961,7 @@ mod service {
 
         let preview = service(&repo, true, &effects)
             .with_pipeline_access(Arc::new(Pipelines(HashSet::from([open]))))
-            .preview(&receipt(TeamRole::Admin), &targets)
+            .preview(&receipt(TeamRole::Admin), &targets, &[])
             .await
             .unwrap();
         assert_eq!(
@@ -685,7 +976,7 @@ mod service {
         assert_eq!(preview.revision, "r", "the revision still binds them all");
 
         let unchecked = service(&repo, true, &effects)
-            .preview(&receipt(TeamRole::Admin), &targets)
+            .preview(&receipt(TeamRole::Admin), &targets, &[])
             .await
             .unwrap();
         assert!(unchecked.shared_pipelines.is_empty());
@@ -720,7 +1011,7 @@ mod service {
                 "shared-task".to_string(),
                 "other-shared-task".to_string(),
             ]))))
-            .preview(&receipt(TeamRole::Admin), &targets)
+            .preview(&receipt(TeamRole::Admin), &targets, &[])
             .await
             .unwrap();
         // Not the private task, nor a teammate's personal property.
@@ -728,7 +1019,7 @@ mod service {
         assert_eq!(counted.revision, "r");
 
         let unchecked = service(&repo, true, &effects)
-            .preview(&receipt(TeamRole::Admin), &targets)
+            .preview(&receipt(TeamRole::Admin), &targets, &[])
             .await
             .unwrap();
         assert_eq!(unchecked.moves.references, 0);
@@ -736,7 +1027,7 @@ mod service {
 
     #[tokio::test]
     async fn teammates_whose_rules_changed_are_told_once_and_never_on_a_retry() {
-        let owners = vec!["macro|sharer@example.com".to_string()];
+        let owners = vec![owner("macro|sharer@example.com", MergeRecordType::Company)];
         let effects = Arc::new(Effects::default());
         for replayed in [false, true] {
             let repo = Arc::new(Repo {
@@ -761,5 +1052,148 @@ mod service {
                 );
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_teammate_is_told_once_per_confirm_about_companies_if_any_company_rule_changed() {
+        let repo = Arc::new(Repo {
+            sharing_owners: vec![
+                owner("macro|both@example.com", MergeRecordType::Contact),
+                owner("macro|people@example.com", MergeRecordType::Contact),
+                owner("macro|both@example.com", MergeRecordType::Company),
+                owner("macro|people@example.com", MergeRecordType::Contact),
+            ],
+            ..Repo::default()
+        });
+        let notices = Arc::new(Notices::default());
+        service(&repo, true, &Arc::new(Effects::default()))
+            .with_notices(notices.clone())
+            .commit(&receipt(TeamRole::Admin), &command())
+            .await
+            .unwrap();
+        let sent = notices.0.lock().unwrap().clone();
+        assert_eq!(sent.len(), 1, "one call for the confirm");
+        assert_eq!(sent[0].1, outcome().merge_id, "keyed by the company merge");
+        assert_eq!(
+            sent[0].2,
+            vec![
+                owner("macro|both@example.com", MergeRecordType::Company),
+                owner("macro|people@example.com", MergeRecordType::Contact),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn people_are_merged_only_with_a_company_merge() {
+        let repo = Arc::new(Repo::default());
+        let people = MergeCommand {
+            targets: MergeTargets::new(
+                MergeRecordType::Contact,
+                Uuid::from_u128(1),
+                [Uuid::from_u128(2)],
+            )
+            .unwrap(),
+            people: vec![PeopleMergeChoice {
+                targets: MergeTargets::new(
+                    MergeRecordType::Contact,
+                    Uuid::from_u128(4),
+                    [Uuid::from_u128(5)],
+                )
+                .unwrap(),
+                sharing_rules: SharingRulesChoice::Keep,
+            }],
+            ..command()
+        };
+        assert!(matches!(
+            service(&repo, true, &Arc::new(Effects::default()))
+                .commit(&receipt(TeamRole::Admin), &people)
+                .await,
+            Err(MergeError::Invalid(_))
+        ));
+        assert!(repo.calls.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_people_merges_review_shows_its_reader_only_what_they_can_open() {
+        let [open, hidden] = [Uuid::from_u128(10), Uuid::from_u128(11)];
+        let mut preview = reviewed(open, hidden);
+        let mut people = reviewed(open, hidden);
+        people.moves.references = 2;
+        people.reference_holders = vec![
+            ReferenceHolder {
+                entity_type: PropertyEntityType::Task,
+                entity_id: "shared-task".into(),
+                owner: None,
+            },
+            ReferenceHolder {
+                entity_type: PropertyEntityType::Task,
+                entity_id: "private-task".into(),
+                owner: None,
+            },
+        ];
+        preview.people_merges = Some(PeopleMerges {
+            groups: vec![PeopleMergeGroup {
+                addresses: vec!["pat@kept.example.com".into()],
+                people: Vec::new(),
+                keep: Uuid::from_u128(20),
+                review: Some(people.into()),
+                blocked: None,
+            }],
+            too_many_groups: None,
+            max_groups: 50,
+        });
+        let repo = Arc::new(Repo {
+            preview: Some(preview),
+            ..Repo::default()
+        });
+        let preview = service(&repo, true, &Arc::new(Effects::default()))
+            .with_pipeline_access(Arc::new(Pipelines(HashSet::from([open]))))
+            .with_reference_access(Arc::new(Entities(HashSet::from([
+                "shared-task".to_string()
+            ]))))
+            .preview(&receipt(TeamRole::Admin), &command().targets, &[])
+            .await
+            .unwrap();
+        let review = preview.people_merges.unwrap().groups[0]
+            .review
+            .clone()
+            .unwrap();
+        assert_eq!(
+            review
+                .shared_pipelines
+                .iter()
+                .map(|shared| shared.pipeline_id)
+                .collect::<Vec<_>>(),
+            vec![open]
+        );
+        assert_eq!(review.moves.pipeline_entries, 2);
+        assert_eq!(review.moves.references, 1);
+    }
+
+    #[tokio::test]
+    async fn a_merge_of_people_tells_teammates_people_were_merged() {
+        let owners = vec![owner("macro|sharer@example.com", MergeRecordType::Contact)];
+        let repo = Arc::new(Repo {
+            sharing_owners: owners.clone(),
+            ..Repo::default()
+        });
+        let notices = Arc::new(Notices::default());
+        let people = MergeCommand {
+            targets: MergeTargets::new(
+                MergeRecordType::Contact,
+                Uuid::from_u128(1),
+                [Uuid::from_u128(2)],
+            )
+            .unwrap(),
+            ..command()
+        };
+        service(&repo, true, &Arc::new(Effects::default()))
+            .with_notices(notices.clone())
+            .commit(&receipt(TeamRole::Admin), &people)
+            .await
+            .unwrap();
+        let sent = notices.0.lock().unwrap().clone();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].2, owners);
     }
 }

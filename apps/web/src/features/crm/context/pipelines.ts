@@ -21,6 +21,14 @@ export type PipelinesSource = {
   trash(id: string): Promise<void>;
 };
 
+/** The pipeline the viewer opened last, remembered across sessions. */
+export type LastPipeline = {
+  /** The viewer is known, so `id` is their memory rather than nobody's. */
+  known: Accessor<boolean>;
+  id: Accessor<string | undefined>;
+  remember(id: string): void;
+};
+
 /** Reads and writes one pipeline's entries in bulk, for CSV import and export. */
 export type PipelineTransfer = {
   /** The pipeline's columns and every one of its rows. */
@@ -70,7 +78,8 @@ export type PipelineEditor = Component<{
 
 export type PipelineSharing = Component<{
   pipeline: Pipeline;
-  onCopyLink(): void;
+  /** Resolves to whether the link was copied; the copy button checks in place. */
+  onCopyLink(): Promise<boolean>;
 }>;
 
 /** The pipeline rows that reference a company or contact, as editable cards. */

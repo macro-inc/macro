@@ -119,6 +119,7 @@ impl MarkdownBackfillRepo for PgMarkdownBackfillRepo {
             UPDATE "Document" d
             SET "contentState" = 'ready',
                 "contentLocation" = 'sync_service',
+                "contentFailure" = NULL,
                 "updatedAt" = NOW()
             FROM input
             WHERE d.id = input.id

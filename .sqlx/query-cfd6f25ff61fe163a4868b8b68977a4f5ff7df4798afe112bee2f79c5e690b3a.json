@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT message_id FROM agent_mailbox_messages\n            WHERE provider_mailbox_id = $1 AND message_id = $2 AND send_state = 'sending'\n            FOR UPDATE\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "message_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cfd6f25ff61fe163a4868b8b68977a4f5ff7df4798afe112bee2f79c5e690b3a"
+}

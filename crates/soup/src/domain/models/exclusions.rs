@@ -10,9 +10,11 @@ use item_filters::ast::{
     call::CallLiteral,
     channel::{ChannelLiteral, ChannelThreadLiteral},
     chat::ChatLiteral,
+    database_row::database_rows_requested,
     document::DocumentLiteral,
     email::EmailLiteral,
     foreign_entity::ForeignEntityLiteral,
+    initiative::initiatives_requested,
     project::ProjectLiteral,
 };
 use recursion::CollapsibleExt;
@@ -96,6 +98,19 @@ pub(crate) fn project(filter: Option<&EntityFilterAst>) -> bool {
             )
         },
     )
+}
+
+/// Whether the filter leaves out every arm of the dynamic query: documents,
+/// chats and projects pinned to the nil id, and no initiatives or database
+/// rows asked for (both opt in).
+pub(crate) fn dynamic_query(filter: Option<&EntityFilterAst>) -> bool {
+    document(filter)
+        && chat(filter)
+        && project(filter)
+        && !filter.is_some_and(|filter| {
+            initiatives_requested(filter.initiative_filter.as_deref())
+                || database_rows_requested(filter.database_row_filter.as_deref())
+        })
 }
 
 pub(crate) fn calendar_event(filter: Option<&EntityFilterAst>) -> bool {

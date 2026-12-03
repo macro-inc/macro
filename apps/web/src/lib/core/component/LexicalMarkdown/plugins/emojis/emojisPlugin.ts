@@ -56,9 +56,9 @@ function registerEmojisPlugin(editor: LexicalEditor, props: EmojiPluginProps) {
   }
 
   return mergeRegister(
-    registerInlineMenuTrigger(editor, ':', () => {
-      editor.dispatchCommand(TYPE_EMOJI_SYMBOL_COMMAND, undefined);
-    }),
+    registerInlineMenuTrigger(editor, ':', () =>
+      editor.dispatchCommand(TYPE_EMOJI_SYMBOL_COMMAND, undefined)
+    ),
     // When you type :
     editor.registerCommand(
       TYPE_EMOJI_SYMBOL_COMMAND,

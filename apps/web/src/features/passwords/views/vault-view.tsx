@@ -4,10 +4,7 @@ import {
   ViewShell,
   ViewSidebar,
 } from '@app/components/view-shell';
-import {
-  ListHeader,
-  ListHeaderSearch,
-} from '@app/components/view-shell/ListHeader';
+import { ListHeader } from '@app/components/view-shell/ListHeader';
 import { ViewSkeleton } from '@app/components/view-shell/ViewSkeleton';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
@@ -15,6 +12,7 @@ import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { MobileCreateMenu } from '@components/app/mobile/MobileCreateMenu';
 import { type PillTabItem, PillTabs } from '@components/app/mobile/PillTabs';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
+import { useListReturn } from '@components/app/split-layout/list-return';
 import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -71,6 +69,7 @@ import { createVault, type VaultController } from '../primitives/vault';
 import type { AgentRequestSource } from '../queries/agent-requests';
 import { ImportDialog } from './import-dialog';
 import { ItemAgentRequests } from './item-agent-requests';
+import { VaultSearch } from './vault-search';
 
 type MobileTab = 'all' | 'favorites' | 'recent' | 'shared' | 'folders';
 
@@ -97,6 +96,10 @@ function emptyReason(vault: VaultController): VaultEmptyReason {
 
 function DetailBack(props: { onBack: () => void }) {
   const shell = useViewShell();
+  // An item in place of the list leaves on the rail's second press too.
+  useListReturn(() =>
+    shell.detail.placement() !== 'inline' ? props.onBack : undefined
+  );
   return (
     <Show when={shell.detail.placement() !== 'inline'}>
       <Button
@@ -259,7 +262,9 @@ function ItemPane(props: {
                   props.vault.failure() === 'failed' ||
                   props.vault.failure() === 'unreachable' ||
                   props.vault.failure() === 'serviceUnavailable' ||
-                  props.vault.failure() === 'notProvisioned'
+                  props.vault.failure() === 'notProvisioned' ||
+                  props.vault.failure() === 'settingUp' ||
+                  props.vault.failure() === 'vaultFailed'
                 }
               >
                 <FailureNotice failure={props.vault.failure()} class="pt-3" />
@@ -291,6 +296,7 @@ function ItemPane(props: {
                   loadCode: () =>
                     fireAndForget(props.vault.loadCode(), 'passwords'),
                   setTotp: props.vault.setTotp,
+                  clearCredentialUse: props.vault.clearCredentialUse,
                   loadHistory: () =>
                     fireAndForget(props.vault.loadHistory(), 'passwords'),
                 }}
@@ -799,12 +805,9 @@ export function VaultView(props: {
                   onCreate={create}
                   onImport={openImport}
                 />
-                <ListHeaderSearch
-                  label={t('passwords.search')}
-                  placeholder={t('passwords.search')}
+                <VaultSearch
                   value={vault.search()}
                   onValueChange={vault.setSearch}
-                  registerFocus={() => {}}
                 />
               </ListHeader>
             }

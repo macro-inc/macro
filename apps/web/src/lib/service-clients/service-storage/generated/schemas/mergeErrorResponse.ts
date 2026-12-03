@@ -14,7 +14,8 @@ import type { MergeErrorResponseRecordId } from './mergeErrorResponseRecordId';
 export interface MergeErrorResponse {
   blocked?: MergeErrorResponseBlocked;
   /** A stable code: `merge_permission_required`, `merge_unavailable`,
-`record_unavailable`, `record_hidden`, `record_already_merged`,
+`merge_availability_unknown` (try again), `record_unavailable`,
+`record_hidden`, `record_already_merged`,
 `merge_preview_stale`, `merge_request_reused`, `merge_conflict`,
 `merge_sharing_rules_too_large`, `invalid_request`. */
   code: string;
