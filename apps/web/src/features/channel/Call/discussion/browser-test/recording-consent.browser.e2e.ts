@@ -112,6 +112,28 @@ test('recording consent: a call that asks shows the notice and the Recording pil
   });
 });
 
+test('recording consent: after Stay muted, turning on the camera asks again and Agree turns on only the camera', async ({
+  page,
+}) => {
+  await page.goto(PATH);
+  const notice = page.getByRole('dialog', NOTICE);
+  await notice.getByRole('button', { name: 'Stay muted' }).click();
+  await expect(notice).toBeHidden();
+
+  await page.getByRole('button', { name: 'Turn on camera' }).first().click();
+  await expect(notice).toBeVisible();
+  await notice.getByRole('button', { name: 'Agree' }).click();
+  await expect(notice).toBeHidden();
+
+  await expect(
+    page.getByRole('button', { name: 'Turn off camera' }).first()
+  ).toBeVisible();
+  // Stay muted dropped the microphone the participant joined with.
+  await expect(
+    page.getByRole('button', { name: 'Unmute microphone' }).first()
+  ).toBeVisible();
+});
+
 test('recording consent: a recorded call that does not ask shows only the pill', async ({
   page,
 }) => {
