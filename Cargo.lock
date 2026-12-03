@@ -963,6 +963,7 @@ dependencies = [
  "chrono",
  "clap",
  "computer_wake_client",
+ "email_utils",
  "email_validator",
  "feature_flags",
  "hex",

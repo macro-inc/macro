@@ -85,6 +85,11 @@ port. Design: `docs/design/agent-mailboxes.md`.
   (`existing_*` reads). The service checks the mailbox the provider reports
   for every message it returns, since the one server key could read any
   mailbox.
+- A message's HTML body (`MailMessage.html_body`, raw) never reaches the
+  agent: it is `serde(skip)`, so the agent's routes, tools and context stay
+  text. Only the admins' one-message read (`existing_message`) carries it, as
+  `OverseenMailMessage`, sanitized with `email_utils::sanitize_email_html`
+  and with a replyless copy, as the email view's bodies are.
 - Every create attempt uses the row's `create_key` as the provider idempotency
   key and records the provider mailbox as soon as it exists. A release deletes
   the row only as it read it (`delete_unchanged`) and goes round again if a
