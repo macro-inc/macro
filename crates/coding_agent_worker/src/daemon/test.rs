@@ -83,6 +83,8 @@ async fn stop_does_not_wait_for_in_flight_work() {
         handoff: crate::harness::Handoffs::channel().1,
         runtime_connected: watch::channel(false).1,
         trigger_stream: watch::channel(TriggerStreamHealth::Connecting).1,
+        credentials_refused: watch::channel(None).1,
+        harness_id: harness_id::HarnessId::TEST_A,
         _presence_watch: AbortOnDropHandle::new(tokio::spawn(async {})),
         logs: OperationalLogs::default(),
     };
@@ -378,7 +380,10 @@ async fn a_stalled_bound_agent_refresh_keeps_the_event_stream() {
     let cancel = CancellationToken::new();
     let agents_changed = Notify::new();
     let mut position = StreamPosition::new(std::time::SystemTime::now());
-    let (health, _) = watch::channel(TriggerStreamHealth::Connecting);
+    let reports = StreamReports {
+        health: watch::channel(TriggerStreamHealth::Connecting).0,
+        refused_since: watch::channel(None).0,
+    };
     let logs = OperationalLogs::default();
     let serving = serve_once(
         &client,
@@ -386,7 +391,7 @@ async fn a_stalled_bound_agent_refresh_keeps_the_event_stream() {
         &cancel,
         &agents_changed,
         &mut position,
-        &health,
+        &reports,
         &logs,
     );
     tokio::pin!(serving);
@@ -441,14 +446,17 @@ async fn a_refused_credential_on_refresh_ends_the_event_stream() {
 
     // The service checks credentials only when a stream opens, so a removed
     // harness must not keep reading the one it has.
-    let (health, _) = watch::channel(TriggerStreamHealth::Connecting);
+    let reports = StreamReports {
+        health: watch::channel(TriggerStreamHealth::Connecting).0,
+        refused_since: watch::channel(None).0,
+    };
     let outcome = serve_once(
         &client,
         &NoWork,
         &cancel,
         &agents_changed,
         &mut position,
-        &health,
+        &reports,
         &OperationalLogs::default(),
     )
     .await;
@@ -591,4 +599,128 @@ async fn stream_reconnect_exports_classes_and_backoff_without_error_details() {
         assert_eq!(record["backoff_ms"], 123);
         assert!(!record.to_string().contains("synthetic-stream"));
     }
+}
+
+/// One bound agent, as `/harnesses/me/agents` lists it.
+const ONE_AGENT: &str =
+    r#"[{"bot_id":"00000000-0000-0000-0000-000000000001","name":"a","handle":"a"}]"#;
+
+/// This harness, as `/harnesses/me` answers it.
+const THIS_HARNESS: &str = r#"{"allow_permission_bypass":false,"id":"00000000-0000-0000-0000-00000000000a",
+    "kind":"macrod","name":"desk","owner":{"type":"user","user_id":"macro|owner@example.com"},
+    "shared_team_ids":[],"created_by":"macro|owner@example.com","created_at":"2026-11-01T00:00:00Z",
+    "updated_at":"2026-11-01T00:00:00Z","connected":true,"last_connected_at":null}"#;
+
+/// Serve the event stream against `storage` until the returned token is
+/// cancelled, publishing when its credentials were refused.
+fn serve_against(
+    storage: &wiremock::MockServer,
+) -> (CancellationToken, watch::Receiver<Option<Instant>>) {
+    let api = crate::config::MacroApi {
+        storage_url: storage.uri(),
+        ..Default::default()
+    };
+    let client = EventStreamClient::new(
+        &api,
+        &HarnessCredentials {
+            harness_id: harness_id::HarnessId::TEST_A,
+            token: "mhns_test".to_owned(),
+            pairing_id: None,
+        },
+    );
+    let (refused_since, refused) = watch::channel(None);
+    let reports = StreamReports {
+        health: watch::channel(TriggerStreamHealth::Connecting).0,
+        refused_since,
+    };
+    let shutdown = CancellationToken::new();
+    tokio::spawn(serve_until_stopped(
+        client,
+        NoWork,
+        shutdown.clone(),
+        std::sync::Arc::new(Notify::new()),
+        StreamPosition::new(std::time::SystemTime::now()),
+        reports,
+        OperationalLogs::default(),
+    ));
+    (shutdown, refused)
+}
+
+#[tokio::test]
+async fn a_refusal_lasts_until_the_stream_opens_again() {
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let storage = MockServer::start().await;
+    Mock::given(path("/harnesses/me/agents"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(ONE_AGENT, "application/json"))
+        .mount(&storage)
+        .await;
+    // Two opens are refused (the owner lookup each open starts with), then
+    // the service takes the credential again.
+    Mock::given(path("/harnesses/me"))
+        .respond_with(ResponseTemplate::new(401))
+        .up_to_n_times(2)
+        .with_priority(1)
+        .mount(&storage)
+        .await;
+    Mock::given(path("/harnesses/me"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(THIS_HARNESS, "application/json"))
+        .mount(&storage)
+        .await;
+    Mock::given(path("/webhook/events/stream"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw("", "text/event-stream"))
+        .mount(&storage)
+        .await;
+
+    let (shutdown, mut refused) = serve_against(&storage);
+
+    refused.wait_for(Option::is_some).await.unwrap();
+    refused.wait_for(Option::is_none).await.unwrap();
+    shutdown.cancel();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_of_refusals_keeps_the_time_of_its_first() {
+    let (refused_since, refused) = watch::channel(None);
+    let reports = StreamReports {
+        health: watch::channel(TriggerStreamHealth::Connecting).0,
+        refused_since,
+    };
+
+    let first = Instant::now();
+    reports.credentials_refused();
+    tokio::time::advance(Duration::from_secs(30)).await;
+    reports.credentials_refused();
+    assert_eq!(*refused.borrow(), Some(first));
+
+    reports.credentials_accepted();
+    assert_eq!(*refused.borrow(), None);
+    reports.credentials_refused();
+    assert_eq!(*refused.borrow(), Some(Instant::now()));
+}
+
+#[tokio::test]
+async fn an_accepted_read_with_no_agent_bound_clears_a_refusal() {
+    use wiremock::matchers::path;
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let storage = MockServer::start().await;
+    Mock::given(path("/harnesses/me/agents"))
+        .respond_with(ResponseTemplate::new(403))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&storage)
+        .await;
+    Mock::given(path("/harnesses/me/agents"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw("[]", "application/json"))
+        .mount(&storage)
+        .await;
+
+    let (shutdown, mut refused) = serve_against(&storage);
+
+    refused.wait_for(Option::is_some).await.unwrap();
+    // No stream opens with no agent bound; the accepted read is enough.
+    refused.wait_for(Option::is_none).await.unwrap();
+    shutdown.cancel();
 }

@@ -7,7 +7,9 @@
 use std::path::Path;
 use std::time::Duration;
 
+use harness_id::HarnessId;
 use tokio::sync::{Notify, watch};
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 
@@ -56,6 +58,8 @@ pub struct Daemon {
     handoff: HandoffSender,
     runtime_connected: watch::Receiver<bool>,
     trigger_stream: watch::Receiver<TriggerStreamHealth>,
+    credentials_refused: watch::Receiver<Option<Instant>>,
+    harness_id: HarnessId,
     _presence_watch: AbortOnDropHandle<()>,
     logs: OperationalLogs,
 }
@@ -126,7 +130,7 @@ impl Daemon {
         // replay events from just before the start that a previous macrod
         // may have handled. Every later open resumes from a service id, and
         // `StreamPosition` drops repeats within this process.
-        let mut position = StreamPosition::new(std::time::SystemTime::now());
+        let position = StreamPosition::new(std::time::SystemTime::now());
         let runtime = Runtime::start(
             &config.macro_api,
             &credentials,
@@ -166,46 +170,20 @@ impl Daemon {
         let stream_logs = logs.clone();
         let shutdown = cancel.clone();
         let (health, trigger_stream) = watch::channel(TriggerStreamHealth::Connecting);
-        let task = tokio::spawn(async move {
-            let mut delays = reconnect_delays();
-            let mut attempt: u32 = 0;
-            loop {
-                if shutdown.is_cancelled() {
-                    return Ok(());
-                }
-                match serve_once(
-                    &client,
-                    &executor,
-                    &shutdown,
-                    &agents_changed,
-                    &mut position,
-                    &health,
-                    &stream_logs,
-                )
-                .await
-                {
-                    ServeOutcome::Stopped => return Ok(()),
-                    ServeOutcome::Idle => {
-                        delays.reset();
-                        attempt = 0;
-                        health.send_if_modified(TriggerStreamHealth::reopening);
-                    }
-                    ServeOutcome::Ended { error, lasted } => {
-                        tracing::warn!(error = ?error, "event stream ended; reconnecting");
-                        let delay = reconnect_delay(lasted, &mut delays, &mut attempt);
-                        stream_logs.record(stream_reconnect(&error, attempt, delay));
-                        health.send_replace(TriggerStreamHealth::Reconnecting {
-                            attempt,
-                            last_error: error.to_string(),
-                        });
-                        tokio::select! {
-                            () = shutdown.cancelled() => return Ok(()),
-                            () = tokio::time::sleep(delay) => {}
-                        }
-                    }
-                }
-            }
-        });
+        let (refused_since, credentials_refused) = watch::channel(None);
+        let reports = StreamReports {
+            health,
+            refused_since,
+        };
+        let task = tokio::spawn(serve_until_stopped(
+            client,
+            executor,
+            shutdown,
+            agents_changed,
+            position,
+            reports,
+            stream_logs,
+        ));
 
         Ok(Self {
             cancel,
@@ -214,6 +192,8 @@ impl Daemon {
             handoff,
             runtime_connected,
             trigger_stream,
+            credentials_refused,
+            harness_id: credentials.harness_id,
             _presence_watch: presence_watch,
             logs,
         })
@@ -230,6 +210,20 @@ impl Daemon {
     )]
     pub fn trigger_stream_health(&self) -> watch::Receiver<TriggerStreamHealth> {
         self.trigger_stream.clone()
+    }
+
+    /// When the service started refusing this harness's credentials, `None`
+    /// while it accepts them: set by the first of a run of refused event
+    /// stream reads, cleared when the stream opens again (or no agent is
+    /// bound, so there is none to open). The daemon keeps retrying either
+    /// way; a removed harness is refused for good.
+    pub fn credentials_refused(&self) -> watch::Receiver<Option<Instant>> {
+        self.credentials_refused.clone()
+    }
+
+    /// The harness this daemon serves.
+    pub fn harness_id(&self) -> HarnessId {
+        self.harness_id
     }
 
     /// Whether this daemon currently holds a runtime connection.
@@ -281,6 +275,94 @@ impl Daemon {
         self.task.abort();
         let _ = self.task.await;
         tracing::info!("daemon stopped");
+    }
+}
+
+/// What the event stream publishes about itself while it serves.
+struct StreamReports {
+    health: watch::Sender<TriggerStreamHealth>,
+    /// When the service started refusing the credentials, `None` while it
+    /// accepts them ([`Daemon::credentials_refused`]).
+    refused_since: watch::Sender<Option<Instant>>,
+}
+
+impl StreamReports {
+    /// The service refused the credentials; the first refusal of a run starts
+    /// the clock.
+    fn credentials_refused(&self) {
+        self.refused_since.send_if_modified(|since| {
+            if since.is_some() {
+                return false;
+            }
+            *since = Some(Instant::now());
+            true
+        });
+    }
+
+    /// The service accepted the credentials.
+    fn credentials_accepted(&self) {
+        self.refused_since
+            .send_if_modified(|since| since.take().is_some());
+    }
+}
+
+/// Serve the event stream, reopening it whenever it ends, until `shutdown`.
+async fn serve_until_stopped<Executor: crate::trigger::WorkExecutor>(
+    client: EventStreamClient,
+    executor: Executor,
+    shutdown: CancellationToken,
+    agents_changed: std::sync::Arc<Notify>,
+    mut position: StreamPosition,
+    reports: StreamReports,
+    logs: OperationalLogs,
+) -> rootcause::Result<()> {
+    let mut delays = reconnect_delays();
+    let mut attempt: u32 = 0;
+    loop {
+        if shutdown.is_cancelled() {
+            return Ok(());
+        }
+        match serve_once(
+            &client,
+            &executor,
+            &shutdown,
+            &agents_changed,
+            &mut position,
+            &reports,
+            &logs,
+        )
+        .await
+        {
+            ServeOutcome::Stopped => return Ok(()),
+            ServeOutcome::Idle => {
+                delays.reset();
+                attempt = 0;
+                reports
+                    .health
+                    .send_if_modified(TriggerStreamHealth::reopening);
+            }
+            ServeOutcome::Ended { error, lasted } => {
+                tracing::warn!(error = ?error, "event stream ended; reconnecting");
+                if error
+                    .downcast_current_context::<CredentialsRefused>()
+                    .is_some()
+                {
+                    reports.credentials_refused();
+                }
+                let delay = reconnect_delay(lasted, &mut delays, &mut attempt);
+                logs.record(stream_reconnect(&error, attempt, delay));
+                reports
+                    .health
+                    .send_replace(TriggerStreamHealth::Reconnecting {
+                        attempt,
+                        last_error: error.to_string(),
+                    });
+                tokio::select! {
+                    () = shutdown.cancelled() => return Ok(()),
+                    () = tokio::time::sleep(delay) => {}
+                }
+            }
+        }
     }
 }
 
@@ -460,9 +542,10 @@ async fn serve_once<Executor: crate::trigger::WorkExecutor>(
     cancel: &CancellationToken,
     agents_changed: &Notify,
     position: &mut StreamPosition,
-    health: &watch::Sender<TriggerStreamHealth>,
+    reports: &StreamReports,
     logs: &OperationalLogs,
 ) -> ServeOutcome {
+    let health = &reports.health;
     let read_at = std::time::SystemTime::now();
     let bots = match client.bound_agents().await {
         Ok(agents) => {
@@ -477,6 +560,8 @@ async fn serve_once<Executor: crate::trigger::WorkExecutor>(
         }
     };
     if bots.is_empty() {
+        // The read was accepted, and there is no stream to open.
+        reports.credentials_accepted();
         health.send_replace(TriggerStreamHealth::NoAgentsBound);
         tracing::info!("no agents are bound; waiting for one before opening the event stream");
         tokio::select! {
@@ -507,6 +592,7 @@ async fn serve_once<Executor: crate::trigger::WorkExecutor>(
         lasted: Some(opened.elapsed()),
     };
     position.opened();
+    reports.credentials_accepted();
     let verified = stream.heartbeat_interval().is_some();
     health.send_replace(TriggerStreamHealth::Live {
         verified,
