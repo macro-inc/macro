@@ -135,12 +135,12 @@ impl DailyUsageCostReader for PgUsageReader {
     )]
     async fn daily_usage_cost_cents(
         &self,
-        user: &MacroUserIdStr<'_>,
+        agent: &MacroUserIdStr<'_>,
         period: BillingPeriod,
     ) -> Result<Vec<DailyUsageCost>> {
         let rows = sqlx::query_file!(
             "src/pg_usage_reader/daily_cost.sql",
-            user.as_ref(),
+            agent.as_ref(),
             period.start,
             period.end,
             FALLBACK_PRICE_PER_MILLION_IN,

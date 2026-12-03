@@ -105,15 +105,17 @@ pub trait UsageReader: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<SeatUsage>>> + Send;
 }
 
-/// A user's AI usage cost per day, for showing what an account spends rather
-/// than for charging it.
+/// An agent teammate's AI usage cost per day, for showing what it spends
+/// rather than for charging it.
 pub trait DailyUsageCostReader: Send + Sync + 'static {
     /// Each UTC day in `period` with usage, oldest first, priced with
-    /// [`UsageReader`]'s cost expression: every row the user recorded, and
-    /// separately the `count_usage = TRUE` rows [`UsageReader`] charges.
+    /// [`UsageReader`]'s cost expression: every call the agent made (billed
+    /// to its creator with `agent_user_id`, or, from before that column,
+    /// recorded as its own), and separately the `count_usage = TRUE` rows
+    /// [`UsageReader`] charges.
     fn daily_usage_cost_cents(
         &self,
-        user: &MacroUserIdStr<'_>,
+        agent: &MacroUserIdStr<'_>,
         period: BillingPeriod,
     ) -> impl Future<Output = Result<Vec<DailyUsageCost>>> + Send;
 }
