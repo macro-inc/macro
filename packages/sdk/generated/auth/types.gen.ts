@@ -4669,6 +4669,13 @@ export type LogoutData = {
     url: '/logout';
 };
 
+export type LogoutErrors = {
+    /**
+     * A browser request from an origin outside Macro's
+     */
+    403: unknown;
+};
+
 export type LogoutResponses = {
     200: EmptyResponse;
 };

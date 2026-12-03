@@ -1648,6 +1648,63 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   failed or lost a cache write since),
   for readers that must not trust a cached record read before then to still
   exist: its removal may never have reached the cache.
+- Signing out (`signOutDevice` in `core/auth/logout.ts`) first stops session
+  refreshes (`suspendSessionRefresh`, which waits for every one under way,
+  including one a login's `unsetTokenPromise` detached) and
+  closes the Soup websockets (`closeGraphqlSoupWebSockets`), whose reconnects
+  refresh: a refresh landing after `POST /logout` cleared the cookies would
+  write the signed-out account's back. Where push is registered (iOS,
+  Android), `useLogout` refreshes a stale session before the push unregister,
+  which can outlast its time box and could not refresh on a late 401 once
+  refreshes are suspended; elsewhere it skips the refresh, which would only
+  mint tokens the sign-out discards and hold it for its 12 s deadline.
+  `authServiceClient.logout` is a plain request (the server ends the
+  account's SSO sessions from an expired access token cookie too).
+  `endServerSession` gives up after 15 s (`SERVER_SIGN_OUT_TIMEOUT_MS`) and
+  checks the logout's result and, on a 401 from an auth service that
+  predates optional-auth logout, refreshes once (`refreshSessionForSignOut`)
+  and retries. `useSyncLoginCookie` ends the Soup session before clearing its
+  account on a 401, so no live socket is asked who it is again. A sign-out whose local clear or server request throws resumes
+  refreshes once both have settled; its Soup websockets stay closed until the
+  page reloads. A logout the server answers with an error still signs this
+  device out: the page then leaves or reloads, which ends the suspension.
+- The Soup websockets are keyed on the signed-in account, like the connection
+  gateway's: `setGraphqlSoupSessionAccount` terminates them when a login
+  reports another account than the last one (through a pending login too), so
+  they reopen with the new account's cookies, and wakes reconnect waits
+  (`wakeGraphqlSoupWebSocketRetries`) so the previous socket's backoff does
+  not hold the new account's. terminate() cannot stop an attempt still
+  resolving its URL, so one resolved across such a login resolves again. The
+  cache clients stay: the login's cache swap
+  still needs their host.
+- On every connect, and whenever the signed-in account changes under an open
+  socket, the Soup GraphQL websocket reads `user { id }` over itself
+  (`SocketViewer`) and compares it with the signed-in account
+  (`setGraphqlSoupSessionAccount`, from `useSyncLoginCookie`, which forgets the
+  account while a login replaces the session and until the query shows the new
+  identity); `graphql-soup-socket-identity.ts` holds live notification patches
+  until then, through a login however long it takes (at most 50 per check;
+  the rest are dropped). The viewer is read from the result frame, not its
+  `complete`, so the timeout cannot land between them. A socket authenticated as
+  another account has its notifications dropped and is terminated to
+  reconnect, at most three times in a row until the account changes. A check
+  that fails (an error or no viewer) while a login hides the account asks the
+  socket again once the account is known. Otherwise a check
+  that fails or takes five seconds releases them, so a server hiccup never
+  silences notifications, unless a socket was already found to be another
+  account's for this account and none verified since (a login that hides the
+  account and reports it again keeps that evidence): then it drops them and
+  reconnects, within the same limit. The account wait is a plain callback list, not `until`: a check
+  can start inside the hook's effect, whose next run would dispose a reactive
+  wait.
+  A socket that closes or is replaced before its verdict drops what it held,
+  which may be another account's. A dropped patch stays on the server, but this
+  device skips everything it drives (banner, sound, the inbox's refetch) until
+  the inbox next refetches. The check's span is anonymous and carries
+  `user.id_hash` (`graphql.websocket.identity_check`,
+  `notification.identity_gate`). Only notification listeners are gated: the
+  normalized cache and the socket's other subscriptions are not. DSS records
+  the opaque `viewer.id` on the `graphql.websocket.upgrade` span.
 - The page that owns the cache engine keeps the engine's compiled WebAssembly
   and hands it to each new engine worker (`worker/compiled-engine.ts`), keyed by
   the asset it was compiled from: the browser compiles the engine's functions
