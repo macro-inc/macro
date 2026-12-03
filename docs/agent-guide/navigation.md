@@ -1888,6 +1888,22 @@ builds the viewer's draft from the template (`core/template-draft.ts`). The
 draft is kept like a new routine's, so leaving
 and coming back to the same template keeps the edits.
 
+When the author shares a template again (a new version), the owner of each
+routine made from it sees **An update to <template> is available** above the
+routine's page, with **Review update** and **Ignore** (nothing for anyone
+else, a template no longer shared, or with the flag off). **Ignore** hides it
+until a newer version. **Review update** opens the same new routine page in
+place, titled **Update from author’s template**: the new version filled in for
+the owner, keeping their values wherever the same slot is still there (a code
+step's knob by step id and knob name, an Ask AI step's agent by position and
+its instructions when the author didn't change them, each trigger the routine
+still has in the owner's order, their time zone and watched items, the name).
+What the new version adds and can't fill in is required as above, under
+**Fill in N values to update it**. **Update routine** accepts that version for
+the existing routine (it never creates one) and returns to the routine page;
+**Cancel** leaves the routine as it was. The merge is
+`core/template-update.ts`.
+
 A channel message that mentions a shared routine shows a template card under
 its text: name, author, description, triggers, activation count, and **View
 template**, which opens the template as above; for the author it reads **Open
