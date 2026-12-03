@@ -91,6 +91,11 @@ before touching the edit flow.
 
 - This worker never deploys without explicit approval — `just deploy-dev` /
   `deploy-prod` run `generate-sandbox` first; don't run them unprompted.
+- In the local stack the worker sees only `wrangler.toml` vars and
+  `.dev.vars`, never its container's environment. A new secret binding goes
+  into the `.dev.vars` that `docker/ai-editing-worker.Dockerfile` writes at
+  start (e.g. `INTERNAL_API_KEY`: without it previews answer 401 and the trace
+  routes 503).
 
 ## Related
 
