@@ -289,6 +289,14 @@ open the file, and Down after clicking a tab moves into the list so Enter opens
 the file it lands on:
 `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`.
 
+The keyboard around a tutorial entry (the real row, sidebar items and video
+dialog, with the support link stubbed out) has a backend-free regression:
+closing the video by Escape or its X returns the keyboard to the tutorial that
+opened it, a keyboard Dismiss moves it to the next tutorial in the sidebar
+group, the one before it, or the list beside the entry, and a mouse Dismiss
+leaves it where it was:
+`bunx playwright test --config src/features/video-tutorials/browser-test/playwright.config.ts`.
+
 The universal input's search (operators written into **Search for**, an
 extracted person the directory can't match holding the search, through edits
 that leave it as written, while a typed name searches by name and an address

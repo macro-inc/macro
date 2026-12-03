@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
-const fixture = '/src/features/video-tutorials/browser-test/tutorial-focus.html';
+const fixture =
+  '/src/features/video-tutorials/browser-test/tutorial-focus.html';
 
 let pageErrors: string[] = [];
 
@@ -42,7 +43,9 @@ async function open(page: Page) {
       ).toBeFocused();
       await dialog.evaluate((element) =>
         Promise.all(
-          element.getAnimations({ subtree: true }).map((animation) => animation.finished)
+          element
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished)
         )
       );
     },
