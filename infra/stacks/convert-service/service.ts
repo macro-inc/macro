@@ -29,9 +29,9 @@ const REPO_ROOT = '../../..';
 const STOP_TIMEOUT_SECONDS = 120;
 // One task alone cannot keep up with production's busy hours.
 const MIN_TASKS = stack === 'prod' ? 2 : 1;
-// Visible messages per running task that the backlog policy holds the
-// service to: about half a minute of one task's conversions.
-const BACKLOG_PER_TASK = 40;
+// Visible messages per task that the backlog policy holds the service to:
+// about half a minute of one task's conversions (about 150 a minute).
+const BACKLOG_PER_TASK = 75;
 
 type CreateConvertServiceArgs = {
   convertQueueArn: pulumi.Output<string> | string;
@@ -439,7 +439,7 @@ export class ConvertService extends pulumi.ComponentResource {
                   stat: 'Average',
                   metric: {
                     namespace: 'ECS/ContainerInsights',
-                    metricName: 'RunningTaskCount',
+                    metricName: 'DesiredTaskCount',
                     dimensions: [
                       {
                         name: 'ClusterName',
@@ -456,7 +456,7 @@ export class ConvertService extends pulumi.ComponentResource {
               {
                 id: 'backlog_per_task',
                 expression: 'visible / tasks',
-                label: 'Visible messages per running task',
+                label: 'Visible messages per task',
                 returnData: true,
               },
             ],
