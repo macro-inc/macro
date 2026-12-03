@@ -24,7 +24,9 @@ Their isolation and threat model is in
   `Computer` field, not part of the phase.
   `Crashed` with no `retry` gave up (too many crashes, a failed effect, a lost
   host): it paged, and `OperatorRetry` (the harness's
-  `POST /internal/computers/{id}/retry`) restarts it. A give-up stops
+  `POST /internal/computers/{id}/retry`) restarts it; one that gave up only because its agent
+  never reported online, with macrod still connected, is `Running` again at once,
+  with the agent handed over anew on that connection. A give-up stops
   nothing, so a sign of life ends one whose cause can pass (`Failure::ended_by`):
   macrod connecting ends `Power` and `KeptCrashing`, the agent reporting
   online ends those and `AgentNotStarted`; the computer is `Running` again
