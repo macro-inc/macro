@@ -14,6 +14,7 @@ import {
   makeCopyLinkAction,
   makeCreateReminderAction,
   makeDeleteAction,
+  makeDiscardDraftAction,
   makeDownloadAction,
   makeFavoriteAction,
   makeGithubLinkAction,
@@ -86,6 +87,7 @@ import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import UserIcon from '@icon/system/regular/user.svg';
 import SignalIcon from '@icon/system/regular/wave-sine.svg';
 import NoiseIcon from '@icon/system/regular/waveform.svg';
+import XCircleIcon from '@icon/system/regular/x-circle.svg';
 import PriorityHighIcon from '@icon/wide-priority-high.svg';
 import type { NotificationMuteMenuProps } from '@notifications/components/NotificationMuteMenu';
 import type { NotificationSettingsMenuProps } from '@notifications/components/NotificationSettingsMenu';
@@ -257,6 +259,7 @@ export function createSoupEntityActions(
   const createReminderAction = makeCreateReminderAction();
   const shareAction = makeShareAction();
   const blockSenderAction = makeBlockSenderAction();
+  const discardDraftAction = makeDiscardDraftAction();
   const archiveSessionAction = makeArchiveSessionAction({
     userId: () => userId(),
   });
@@ -814,6 +817,19 @@ export function createSoupEntityActions(
 
     // Delete group
     const deleteItems: SoupEntityActionItem[] = [];
+
+    if (canExecuteAll(discardDraftAction.canExecute)) {
+      deleteItems.push({
+        id: 'discard-draft',
+        icon: XCircleIcon,
+        label: t('entityActions.discardDraftCommand', {
+          count: entities.length,
+        }),
+        hotkeyToken: TOKENS.email.discardDraft,
+        onClick: handle(discardDraftAction.executeWithSoup),
+        destructive: true,
+      });
+    }
 
     if (canExecuteAll(deleteAction.canExecute)) {
       deleteItems.push({

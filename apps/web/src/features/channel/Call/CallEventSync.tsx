@@ -23,6 +23,7 @@ export function CallEventSync() {
       setCallRecordTeamShareCache(callId, shareWithTeam);
       callCtx.setSharedWithTeam(shareWithTeam);
     },
+    onRecordingStopped: ({ callId }) => callCtx.recording.markStopped(callId),
   });
 
   return null;

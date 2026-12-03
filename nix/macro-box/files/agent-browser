@@ -1,4 +1,4 @@
-# `agent-browser <applied> <forwarder port> <direct pages> <chromium> <args...>`:
+# `agent-browser <applied> <forwarder port> <chromium> <args...>`:
 # the agent's Chromium, started as root's snapshot <applied> says
 # (files/agent-browser-check, written just before; neither the sandbox nor
 # the browser network's user can write it). It always starts.
@@ -9,12 +9,12 @@
 #   sees them), Macro's hosts bypassed, no QUIC, no WebRTC UDP outside the
 #   proxy, and the country's time zone and locale.
 # - `direct` (or no snapshot at all): Chromium with no proxy, in `en-US`
-#   and the computer's own time zone, its first tab
-#   <direct pages>/<reason>.html, which says why on the agent's screen.
+#   and the computer's own time zone. Silently: it opens no page of its own,
+#   so nothing about the network shows on the agent's screen; the journal
+#   says why, and Macro shows it in the teammate's Computer pane.
 applied=$1
 port=$2
-pages=$3
-shift 3
+shift 2
 
 snapshot=$(cat "$applied" 2>/dev/null) || snapshot=
 if [[ $(jq -r '.agent' <<<"$snapshot" 2>/dev/null) == false ]]; then
@@ -43,4 +43,4 @@ case $reason in
     echo "browser network: browsing directly ($reason)"
     ;;
 esac
-exec "$@" --lang=en-US --accept-lang=en-US,en "file://$pages/$reason.html"
+exec "$@" --lang=en-US --accept-lang=en-US,en

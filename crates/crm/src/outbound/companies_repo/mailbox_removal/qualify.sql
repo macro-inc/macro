@@ -1,7 +1,8 @@
 -- What one mailbox alone added to a team's CRM and nobody has worked on.
 -- $1 team, $2 mailbox (email_links.id), $3 whether archived companies may go
 -- (only an admin or owner can lift their exclusion). Returns
--- ('company' | 'contact', id, archived).
+-- ('company' | 'contact', id, archived). A removal moves this set to the
+-- Trash; mailbox teardown deletes it, with $3 false.
 --
 -- A person qualifies when the mailbox is their only source and nobody made,
 -- edited, noted, favorited, set a reminder on, shared by rule or referenced

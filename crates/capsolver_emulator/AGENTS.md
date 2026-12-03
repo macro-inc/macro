@@ -16,15 +16,18 @@ CapSolver is never called.
 - `CapsolverEmulator::start()` listens on a `127.0.0.1` port; `cargo run -p
   capsolver_emulator` is the same emulator as a process (`--listen`, default
   `127.0.0.1:8483`).
-- It accepts the five token task types the gateway sends
+- It accepts the seven token task types the gateway sends
   (`ReCaptchaV2[Enterprise]TaskProxyLess`, `ReCaptchaV3[Enterprise]TaskProxyLess`,
-  `AntiTurnstileTaskProxyLess`) and the three recognition types
-  (`ReCaptchaV2Classification`, `VisionEngine`, `ImageToTextTask`); any other
-  is `ERROR_TASK_NOT_SUPPORTED`. An
-  empty `clientKey` is `ERROR_KEY_DENIED_ACCESS` (401); a missing
-  `websiteURL`/`websiteKey` on a token task, or a recognition's missing image
-  (`image`; `body` for image-to-text), `question` (tiles) or `module`
-  (vision), is `ERROR_INVALID_TASK_DATA`. Requests up to 8 MiB are taken.
+  `AntiTurnstileTaskProxyLess`, and the proxy tasks
+  `ReCaptchaV2EnterpriseTask` / `ReCaptchaV3EnterpriseTask`) and the three
+  recognition types (`ReCaptchaV2Classification`, `VisionEngine`,
+  `ImageToTextTask`); any other is `ERROR_TASK_NOT_SUPPORTED`. An empty
+  `clientKey` is `ERROR_KEY_DENIED_ACCESS` (401); a missing
+  `websiteURL`/`websiteKey` on a token task, a proxy task without
+  `proxyType`/`proxyAddress`/`proxyPort`/`proxyLogin`/`proxyPassword` (or one
+  `proxy` string), or a recognition's missing image (`image`; `body` for
+  image-to-text), `question` (tiles) or `module` (vision), is
+  `ERROR_INVALID_TASK_DATA`. Requests up to 8 MiB are taken.
 - A task is answered the `Outcome` scripted for its `websiteKey`, `ready`
   when none is: `ready`, `processingThenReady { polls }`, `processing`
   (forever), `unsolvable`, `timeout`, `rateLimited` and `zeroBalance` (the
@@ -45,10 +48,11 @@ CapSolver is never called.
   with `{"outcome": "..."}`, `PUT /_emulator/recognitions/{taskType}` with
   `{"outcome": "...", "polls"?: n, "solution"?: {...}}` (the solution in
   CapSolver's own shape, sent as given), `GET /_emulator/tasks` (the last 500
-  `createTask` requests, with the task id each got and `clientKeySent`;
-  the `clientKey` itself is never kept or returned, since a service may
-  send a real key here; an image over 4096 characters is kept as
-  `"<N base64 chars>"`).
+  `createTask` requests, with the task id each got, `clientKeySent` and
+  `proxyPasswordSent`; the `clientKey` and `proxyPassword` themselves are
+  never kept or returned, since a service may send real ones here; a
+  `proxyLogin` is kept, so tests can check its session; an image over 4096
+  characters is kept as `"<N base64 chars>"`).
 - A service reaches it through `OVERRIDE_CAPSOLVER_API_URL`
   (`macro_service_urls::CapsolverApiUrl`). On a local stack it listens on
   container port 8080 as `capsolver-emulator`, published on the instance's

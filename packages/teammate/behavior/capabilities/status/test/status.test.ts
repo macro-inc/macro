@@ -194,9 +194,18 @@ test('idle, the line says what is next: a queued job or an owner’s schedule, n
     schedules: [
       {
         name: 'tick',
-        schedule: { rule: 'FREQ=HOURLY' },
+        schedule: { rule: 'FREQ=HOURLY', internal: true },
         when: 'hourly',
         next: '2026-12-01T10:01:00Z',
+        paused: false,
+        running: false,
+      },
+      // The runtime's own, whatever its name: marked at the source.
+      {
+        name: 'migrations-check',
+        schedule: { every: '1d', internal: true },
+        when: 'every day',
+        next: '2026-12-01T10:05:00Z',
         paused: false,
         running: false,
       },
@@ -218,7 +227,6 @@ test('idle, the line says what is next: a queued job or an owner’s schedule, n
       },
     ],
     digests: [],
-    internal: (name) => name === 'tick',
   });
   expect(idleLine([], now, 'UTC', guard)).toBe('Idle');
   expect(idleLine(coming, now, 'UTC', guard)).toBe(

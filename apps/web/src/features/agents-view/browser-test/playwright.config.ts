@@ -28,7 +28,8 @@ export default defineConfig({
     reuseExistingServer: false,
   },
   // The @ mention check drives the desktop composer; the touch projects run
-  // the phone accessory composer's model selector.
+  // the phone accessory composer's model selector. Every project lays out the
+  // session composers.
   projects: [
     {
       name: 'desktop',
@@ -37,12 +38,12 @@ export default defineConfig({
     },
     {
       name: 'phone',
-      testMatch: '*.touch.browser.e2e.ts',
+      testMatch: ['*.touch.browser.e2e.ts', 'session-composer.browser.e2e.ts'],
       use: { ...devices['iPhone 13'], browserName: 'chromium' },
     },
     {
       name: 'tablet',
-      testMatch: '*.touch.browser.e2e.ts',
+      testMatch: ['*.touch.browser.e2e.ts', 'session-composer.browser.e2e.ts'],
       use: { ...devices['iPad Mini'], browserName: 'chromium' },
     },
   ],

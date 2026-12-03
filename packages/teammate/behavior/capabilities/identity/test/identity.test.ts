@@ -4,7 +4,9 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { source } from '@macro-inc/muppet/core/event';
 import { simple } from '@macro-inc/muppet/runtimes/simple';
 import { memoryStore, scheduler } from '@macro-inc/muppet/utilities/schedules';
-import { invoke } from '../../../../test/invoke.ts';
+import { chatModule as standInChat } from '../../../../eval/world/chat.ts';
+import { script as worldScript } from '../../../../eval/world/index.ts';
+import { invoke, scriptErrors } from '../../../../test/invoke.ts';
 import {
   ensureIntroduction,
   introduction,
@@ -12,7 +14,13 @@ import {
 } from '../../../events/handlers/identity.ts';
 import { sectionsInOrder } from '../../../events/handlers/prompt.ts';
 import { identityModule, readIdentity, writeIdentity } from '../index.ts';
-import { introduce, known } from '../prompt.ts';
+import {
+  helloPlaceholder,
+  helloScript,
+  introduce,
+  known,
+  packagedHello,
+} from '../prompt.ts';
 
 const now = Temporal.Instant.from('2026-01-05T10:00:00Z');
 const clock = { now: () => now, sleep: async () => {} };
@@ -77,7 +85,7 @@ test.each([
       },
     };
     const wakes = async function* () {
-      yield introduce(false);
+      yield introduce(false, packagedHello);
       yield 'Reply to the owner';
     };
 
@@ -165,7 +173,7 @@ test('a new agent with nothing described is woken on its first start to say hell
     [
       introduction,
       {
-        wake: introduce(false),
+        wake: introduce(false, packagedHello),
         owesOwnerDm: {
           fallback:
             "Hi, I'm Sam, your new agent. I don't know yet what I'm here to do: what would you like me to take on first?",
@@ -219,7 +227,7 @@ test('an agent its owner described when they invited it still says hello on its 
     [
       introduction,
       {
-        wake: introduce(true),
+        wake: introduce(true, packagedHello),
         owesOwnerDm: {
           fallback:
             "Hi, I'm Sam, your new agent. What would you like me to take on first?",
@@ -230,7 +238,26 @@ test('an agent its owner described when they invited it still says hello on its 
       },
     ],
   ]);
-  expect(introduce(true)).toContain('in your own words from that description');
+  expect(introduce(true, packagedHello)).toContain(
+    'in your own words from that description'
+  );
+});
+
+test("the first wake's hello script posts once the agent's words are in it, against the real dmOwner and the eval stand-in, and never as it is handed over", () => {
+  const filled = (hello: Parameters<typeof helloScript>[0]) =>
+    helloScript(hello).replace(
+      helloPlaceholder,
+      "`Hi, I'm Sam, your new agent: what should I take on first?`"
+    );
+  expect(introduce(false, packagedHello)).toContain(helloScript(packagedHello));
+  expect(
+    scriptErrors(packagedHello.script, filled(packagedHello))
+  ).toBeUndefined();
+  expect(
+    scriptErrors(packagedHello.script, helloScript(packagedHello))
+  ).toContain(`Cannot find name '${helloPlaceholder}'`);
+  const inEval = { script: worldScript, chat: standInChat };
+  expect(scriptErrors(inEval.script, filled(inEval))).toBeUndefined();
 });
 
 test("until it writes its own, the invite's description is who it is", async () => {

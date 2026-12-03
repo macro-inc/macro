@@ -21,9 +21,10 @@ import common from './en/common';
 import computers from './en/computers';
 import create from './en/create';
 import crm from './en/crm';
+import crmRecord from './en/crm-record';
 import databaseAnswers from './en/database-answers';
-import databaseSyncs from './en/database-syncs';
 import dictation from './en/dictation';
+import drive from './en/drive';
 import emailThread from './en/email-thread';
 import emailViews from './en/email-views';
 import entityActions from './en/entity-actions';
@@ -91,14 +92,15 @@ export default {
   channelNotificationStacks,
   channelSections,
   commandMenu,
+  crmRecord,
   commands,
   common,
   computers,
   create,
   crm,
   databaseAnswers,
-  databaseSyncs,
   dictation,
+  drive,
   emailThread,
   emailViews,
   entityActions,

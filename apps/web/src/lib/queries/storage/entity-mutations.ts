@@ -99,7 +99,8 @@ export type OnSoupDeletion = {
 async function deleteEntity(
   entity: EntityRefInput,
   write: typeof trashGraphqlEntity,
-  onDeletion: OnSoupDeletion | undefined
+  onDeletion: OnSoupDeletion | undefined,
+  trace?: TraceContext
 ) {
   const generation = cacheSessionGeneration.capture();
   const host = onDeletion ? getGraphqlCacheHost() : undefined;
@@ -117,7 +118,10 @@ async function deleteEntity(
     ) {
       // The server may have trashed the item and its descendants before the
       // response was lost. Restore the failed overlay and read for recovery.
-      refreshAfterWrite({ effectsResolved: false, listsReadAgain: false });
+      refreshAfterWrite(
+        { effectsResolved: false, listsReadAgain: false },
+        trace
+      );
     }
     throw error;
   }
@@ -126,7 +130,7 @@ async function deleteEntity(
     return;
   }
   if (!onDeletion) {
-    refreshAfterWrite(result);
+    refreshAfterWrite(result, trace);
     return;
   }
   const key = soupEntityKey(entity);
@@ -140,12 +144,12 @@ async function deleteEntity(
   if (hasTombstone) {
     // Raw list snapshots gate release separately. A failed reread of an
     // unrelated unmaintained list must not veto this tombstone.
-    refreshAfterWrite(result);
+    refreshAfterWrite(result, trace);
     onDeletion.onAcknowledged(Promise.resolve(true));
     return;
   }
   onDeletion.onAcknowledged(
-    refreshAfterWrite({ ...result, effectsResolved: false }, undefined, true)
+    refreshAfterWrite({ ...result, effectsResolved: false }, trace, true)
   );
 }
 
@@ -222,11 +226,13 @@ export async function moveEntities(
   return result.results;
 }
 
+/** `trace` parents the list reads that follow the write. */
 export function trashEntity(
   entity: EntityRefInput,
-  onDeletion?: OnSoupDeletion
+  onDeletion?: OnSoupDeletion,
+  trace?: TraceContext
 ) {
-  return deleteEntity(entity, trashGraphqlEntity, onDeletion);
+  return deleteEntity(entity, trashGraphqlEntity, onDeletion, trace);
 }
 
 /** A restore can also update the enclosing folder. Only the target and its

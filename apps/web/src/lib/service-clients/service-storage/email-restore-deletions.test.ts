@@ -1,9 +1,4 @@
 import { UNKNOWN_CACHE_GENERATION } from '@graphql-cache/generation-mirror';
-import type { CacheHost } from '@graphql-cache/host/types';
-import {
-  parseCacheRevision,
-  type ReadRecordsByKeysResult,
-} from '@graphql-cache/protocol';
 import { Telemetry } from '@macro-inc/observability';
 import { trace } from '@opentelemetry/api';
 import {
@@ -57,8 +52,6 @@ beforeAll(() =>
   })
 );
 
-const KEY = 'GraphqlSoupEmailThread:one';
-
 type Thread = {
   __typename: string;
   id: string;
@@ -101,8 +94,6 @@ type Frame = {
 type Recheck = {
   /** What the re-read answers; undefined fails it. */
   soupEntity?: Thread | null;
-  /** The thread as the cache holds it after the re-read. */
-  cached?: Thread;
   /** The session the subscription was sent under. */
   generation?: string;
   /** The socket frame that carries the Trash's deletion of 'one'. */
@@ -113,16 +104,9 @@ type Recheck = {
  * socket. What the subscriber is handed, and how the recheck ended. */
 async function deliver({
   soupEntity,
-  cached,
   generation = UNKNOWN_CACHE_GENERATION,
   frame = { data: { soupUpdates: [deletion('one'), update('two')] } },
 }: Recheck) {
-  const host: Pick<CacheHost, 'readRecordsByKeys'> = {
-    readRecordsByKeys: async (): Promise<ReadRecordsByKeysResult> => ({
-      revision: parseCacheRevision('1'),
-      records: cached ? [{ recordKey: KEY, record: cached }] : [],
-    }),
-  };
   const frames = makeSubject<Frame>();
   const transport: Exchange = () => (operations$) => {
     const operations = pipe(operations$, share);
@@ -152,7 +136,7 @@ async function deliver({
   };
   const client = createClient({
     url: 'http://localhost/graphql',
-    exchanges: [createEmailRestoreDeletionExchange(host), transport],
+    exchanges: [createEmailRestoreDeletionExchange(), transport],
   });
   const delivered: OperationResult[] = [];
   const { unsubscribe } = pipe(
@@ -197,16 +181,27 @@ describe('createEmailRestoreDeletionExchange', () => {
     exporter.reset();
   });
 
-  it('keeps the deletion from the cache and keeps a thread its re-read shows in Mail', async () => {
-    expect(await deliver({ soupEntity: IN_INBOX, cached: IN_INBOX })).toEqual({
-      delivered: [updateOfTwo],
-      outcome: 'kept',
-    });
-  });
+  // The cache is not read: in a busy one, the Trash's own late writes can
+  // land between the answer and a read of it.
+  it.each([
+    ['in Inbox', IN_INBOX],
+    [
+      'in Mail by a preview alone',
+      { ...IN_TRASH, mailAllPreview: IN_INBOX.mailAllPreview },
+    ],
+  ])(
+    'keeps the deletion from the cache when the re-read from the primary shows the thread %s',
+    async (_case, soupEntity) => {
+      expect(await deliver({ soupEntity })).toEqual({
+        delivered: [updateOfTwo],
+        outcome: 'kept',
+      });
+    }
+  );
 
   it.each([
     ['is gone', { soupEntity: null }],
-    ['is out of Mail', { soupEntity: IN_TRASH, cached: IN_TRASH }],
+    ['is out of Mail', { soupEntity: IN_TRASH }],
   ])(
     'passes the deletion on when the re-read finds the thread %s',
     async (_case, read) => {
@@ -272,7 +267,6 @@ describe('createEmailRestoreDeletionExchange', () => {
     expect(
       await deliver({
         soupEntity: IN_INBOX,
-        cached: IN_INBOX,
         frame: {
           data: { soupUpdates: [deletion('one')] },
           errors: [{ message: 'subscriber fell behind' }],

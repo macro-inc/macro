@@ -71,7 +71,7 @@ import {
 import { batch, createSignal, untrack } from 'solid-js';
 import { delegateChannelNotificationRefresh } from '../../queries/channel/notification-refresh';
 import { soupOptimisticResolvers } from '../../queries/optimistic-resolvers';
-import { resolveCrmExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
+import { resolveSoupExternalWriteTypes } from '../../queries/soup/graphql/external-write-scope';
 import { forgetSoupNetworkAnswers } from '../../queries/soup/graphql/network-freshness';
 import {
   cacheResponseErrorCode,
@@ -96,7 +96,10 @@ import {
   createEmailMailboxEffectsExchange,
   emailMailboxEffectsExchange,
 } from './email-mailbox-effects-exchange';
-import { createEmailRestoreDeletionExchange } from './email-restore-deletions';
+import {
+  createEmailRestoreDeletionExchange,
+  emailTrashRereadLeftToRestore,
+} from './email-restore-deletions';
 import type {
   ChannelListItemFieldsFragment,
   GroupSoupQuery,
@@ -1016,8 +1019,10 @@ export function getGraphqlSoupClient(): Client {
             mutationQueueTelemetry,
             // Undefined where the browser has no Web Locks.
             mutationQueueLocks: navigator.locks,
-            delegateRevalidation: delegateChannelNotificationRefresh,
-            externalWriteTypes: resolveCrmExternalWriteTypes,
+            delegateRevalidation: (client, query, trace, mutation) =>
+              emailTrashRereadLeftToRestore(mutation) ||
+              delegateChannelNotificationRefresh(client, query, trace),
+            externalWriteTypes: resolveSoupExternalWriteTypes,
             isUncachedSubscription: isActivityUpdatesSubscription,
             onUpdatesMissed: (refetch) => {
               refetchQueries = refetch;
@@ -1026,7 +1031,7 @@ export function getGraphqlSoupClient(): Client {
               };
             },
           }),
-          createEmailRestoreDeletionExchange(host),
+          createEmailRestoreDeletionExchange(),
           ...(native ? [] : [channelListWitnessExchange]),
           notificationReceiptExchange(publishNotificationPatch),
           channelMembershipReceiptExchange(),

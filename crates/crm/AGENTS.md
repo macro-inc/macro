@@ -219,6 +219,8 @@ tools/HTTP/GraphQL surfaces over them.
   policy mutation compares the legacy observation under locks, initializes
   identity and transfers history atomically. `Existing` never creates a row.
   `email_policy_api.rs` owns opaque CAS, direct activation and trusted actor audit.
+  The Settings Stop (`SetConsent { enabled: false }`) writes the same `withdrawn`
+  entry when it changes the policy version, with the actor its route derives.
   Use empty struct variants for payload-free policy commands so serde rejects unknown fields.
   Fingerprint explicit authority fields, never whole mailbox/member row versions
   or sync/billing fields. A cleared same-grant reauth may preserve intent; an
@@ -631,8 +633,14 @@ tools/HTTP/GraphQL surfaces over them.
   a record (a new owner of rows that name it) adds a probe there, or a
   removal deletes work: an `AND NOT EXISTS` on an index, never an `OR`, which
   turned a 20,000-person mailbox's qualification from under a second into
-  53 s. Its shape takes a team and a link, so depopulation can
-  call it later. A member removes for their own mailbox, an admin for any;
+  53 s. Mailbox teardown (`depopulate_link_in_team`, on mailbox deletion and
+  when a member leaves the team) deletes the same set, archived companies kept,
+  then drops the link's remaining sources, so worked-on records stay without
+  them; never give teardown an orphan rule of its own. Like a removal, it
+  locks the set's people after the companies and qualifies again before
+  deleting: a rename locks only the person, and a deleted company takes its
+  people with it. A member removes for
+  their own mailbox, an admin for any;
   an admin's removal stops a still-sharing mailbox first (`stopped_by_admin`
   in its sharing history and a notice to its owner). A removal that took
   every person a mailbox found leaves it out of `shared_mailbox`, so `remove`

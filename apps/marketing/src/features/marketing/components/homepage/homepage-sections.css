@@ -28,11 +28,6 @@
   text-wrap: pretty;
 }
 
-.macro-homepage .homepage-section-caption {
-  width: var(--product-feature-intro-width);
-  margin: 22px auto 0;
-}
-
 .macro-homepage .product-feature-intro .homepage-feature-more {
   justify-content: flex-start;
   margin-top: 8px;
@@ -77,7 +72,6 @@
   .macro-homepage .product-feature-intro { margin-bottom: 24px; }
   .macro-homepage .product-feature-intro h2 { font-size: clamp(22px, 6.2vw, 27px); margin-bottom: 14px; }
   .macro-homepage .product-feature-intro p,
-  .macro-homepage .homepage-section-caption { font-size: 15px; line-height: 1.6; }
-  .macro-homepage .homepage-section-caption { margin-top: 20px; }
+  .macro-homepage .homepage-founder-letter-body p { font-size: 15px; line-height: 1.6; }
   .homepage-modules { width: 100%; column-gap: 24px; }
 }
