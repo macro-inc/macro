@@ -13,7 +13,7 @@ fn message(line: &str, conversation: &str) -> NormalizedMessage {
 
 #[test]
 fn cross_day_reply_and_edit_request_the_same_exact_root() {
-    let lines: Vec<_> = include_str!("../../../../tests/fixtures/message-events.ndjson")
+    let lines: Vec<_> = include_str!("../../../../fixtures/message-events.ndjson")
         .lines()
         .collect();
     let root = message(lines[0], "C100");
@@ -35,7 +35,7 @@ fn cross_day_reply_and_edit_request_the_same_exact_root() {
 
 #[test]
 fn absent_roots_keep_orphan_metadata_without_a_history_map() {
-    let line = include_str!("../../../../tests/fixtures/message-events.ndjson")
+    let line = include_str!("../../../../fixtures/message-events.ndjson")
         .lines()
         .nth(6)
         .unwrap();

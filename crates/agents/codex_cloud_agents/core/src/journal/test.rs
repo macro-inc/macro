@@ -295,10 +295,8 @@ fn terminal_poll_preserves_multiple_equal_messages_once_across_repeated_reads() 
 
 #[test]
 fn recorded_two_turn_conversation_has_identical_complete_live_and_replayed_answers() {
-    let entries: Vec<JournalEntry> = serde_json::from_str(include_str!(
-        "../../../tests/fixtures/missing_live_deltas.json"
-    ))
-    .unwrap();
+    let entries: Vec<JournalEntry> =
+        serde_json::from_str(include_str!("../../../fixtures/missing_live_deltas.json")).unwrap();
     let mut live = ReplayMachine::default();
     let mut replay = ReplayMachine::default();
     let mut live_output = Vec::new();

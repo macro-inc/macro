@@ -4,15 +4,15 @@ fn directory() -> UserDirectory {
     let mut users = Vec::new();
     for (json, filename) in [
         (
-            include_str!("../../../../tests/fixtures/standard-export.json"),
+            include_str!("../../../../fixtures/standard-export.json"),
             "users.json",
         ),
         (
-            include_str!("../../../../tests/fixtures/corporate-export.json"),
+            include_str!("../../../../fixtures/corporate-export.json"),
             "users.json",
         ),
         (
-            include_str!("../../../../tests/fixtures/enterprise-export.json"),
+            include_str!("../../../../fixtures/enterprise-export.json"),
             "org_users.json",
         ),
     ] {

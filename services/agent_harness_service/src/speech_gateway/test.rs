@@ -13,7 +13,10 @@ use {ai_billing_core::AiAdmissionService, ai_billing_core::admission::AdmissionF
 use super::protocol::{GenerationConfig, check_event, check_query};
 use super::*;
 use crate::anthropic_gateway::brain::{BrainAuthenticator, BrainLookup, BrainRollout};
-use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_core::fake::FakeFeatureFlags};
+use {
+    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+    feature_flags_core::fake::FakeFeatureFlags,
+};
 
 const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
 const AGENT_KEY: &str = "mak_agent";

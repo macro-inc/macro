@@ -15,7 +15,7 @@ and projects. Document/page templates are a separate feature.
 ## Scope
 
 - Owns: entity-template policy and shared field/date rules.
-- Not here: task/project CRUD, capture orchestration, or persistence → `crates/projects/task_templates` and `crates/project_templates`.
+- Not here: task/project CRUD, capture orchestration, or persistence → `crates/projects/task_templates` and `crates/projects/project_templates`.
 - Not here: authoritative membership lookup → `crates/accounts/teams`.
 
 ## Boundaries

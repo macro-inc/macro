@@ -27,7 +27,7 @@ fn cross_language_fixtures_use_shared_serializers_and_the_rust_parser() {
     use mention_utils::serialize::{ChannelMentionParams, channel_mention};
 
     let fixtures: Vec<serde_json::Value> = serde_json::from_str(include_str!(
-        "../../../../tests/fixtures/native-message-links.json"
+        "../../../../fixtures/native-message-links.json"
     ))
     .unwrap();
     let users = users();

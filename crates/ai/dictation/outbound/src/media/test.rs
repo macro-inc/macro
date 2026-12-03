@@ -4,10 +4,10 @@ use bytes::Bytes;
 #[tokio::test]
 async fn inspects_real_browser_containers_without_decoding_or_transcoding() {
     for bytes in [
-        include_bytes!("../../../tests/fixtures/tone.webm").as_slice(),
-        include_bytes!("../../../tests/fixtures/tone.ogg").as_slice(),
-        include_bytes!("../../../tests/fixtures/tone.mp4").as_slice(),
-        include_bytes!("../../../tests/fixtures/tone.wav").as_slice(),
+        include_bytes!("../../../fixtures/tone.webm").as_slice(),
+        include_bytes!("../../../fixtures/tone.ogg").as_slice(),
+        include_bytes!("../../../fixtures/tone.mp4").as_slice(),
+        include_bytes!("../../../fixtures/tone.wav").as_slice(),
     ] {
         let recording = Recording::new(Bytes::from_static(bytes), None).unwrap();
         let format = recording.format();
@@ -26,7 +26,7 @@ async fn inspects_real_browser_containers_without_decoding_or_transcoding() {
 #[tokio::test]
 async fn inspects_a_chrome_media_recorder_stream_without_container_duration() {
     let recording = Recording::new(
-        Bytes::from_static(include_bytes!("../../../tests/fixtures/chrome.webm")),
+        Bytes::from_static(include_bytes!("../../../fixtures/chrome.webm")),
         None,
     )
     .unwrap();
@@ -53,7 +53,7 @@ async fn rejects_header_only_audio() {
 #[tokio::test]
 async fn identifies_long_compressed_audio_even_below_the_byte_limit() {
     let recording = Recording::new(
-        Bytes::from_static(include_bytes!("../../../tests/fixtures/long.ogg")),
+        Bytes::from_static(include_bytes!("../../../fixtures/long.ogg")),
         None,
     )
     .unwrap();

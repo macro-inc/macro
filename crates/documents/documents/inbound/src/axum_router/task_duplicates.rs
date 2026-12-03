@@ -10,9 +10,7 @@ use axum::{
 };
 use entity_access_core::models::MemberTeamRole;
 use entity_access_core::ports::EntityAccessService;
-use {entity_access_inbound::axum_extractors::DocumentAccessExtractor, entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2};
 use lexical_client::{LexicalClient, parse_markdown::EmbeddingMarkdown};
-use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::{OwnerAccessLevel, ViewAccessLevel};
 use serde::{Deserialize, Serialize};
 use shared_types::document::DocumentBasic;
@@ -22,14 +20,22 @@ use task_dedup_core::{
     service::TaskDuplicateDetection,
 };
 use uuid::Uuid;
+use {
+    entity_access_inbound::axum_extractors::DocumentAccessExtractor,
+    entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use super::{DocumentRouterState, Params};
 use documents_core::models::DocumentError;
 use documents_core::ports::DocumentService;
 
 /// Response for duplicate task lookup.
-#[derive(Debug, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskDuplicatesResponse {
     /// Active duplicate matches for the requested task.
@@ -37,8 +43,7 @@ pub struct TaskDuplicatesResponse {
 }
 
 /// Request body for dismissing duplicate matches.
-#[derive(Debug, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DismissTaskDuplicatesRequest {
     /// Match ids to dismiss.
@@ -46,8 +51,7 @@ pub struct DismissTaskDuplicatesRequest {
 }
 
 /// Request body for searching tasks similar to an unsaved draft.
-#[derive(Debug, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskSimilaritySearchRequest {
     /// Draft task title.
@@ -61,8 +65,7 @@ pub struct TaskSimilaritySearchRequest {
 }
 
 /// Response for searching tasks similar to an unsaved draft.
-#[derive(Debug, Serialize, Deserialize)]
-#[derive(utoipa::ToSchema)]
+#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskSimilaritySearchResponse {
     /// Existing tasks similar to the draft.

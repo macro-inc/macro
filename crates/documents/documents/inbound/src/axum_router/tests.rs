@@ -8,12 +8,10 @@ use axum::{
 };
 use bot_id::NonSystemBotId;
 use document_id::DocumentId;
-use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::BotReceiptScope, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService};
 use entity_kind::Entity;
 use entity_registry_core::NonUserOwners;
 use http_body_util::BodyExt;
 use lexical_client::{LexicalClient, parse_markdown::EmbeddingMarkdown};
-use {macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER, macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::BotScope, macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId, user_id::MacroUserIdStr};
 use model_owner::{CreationPrincipal, Owner};
 use model_user::UserContext;
@@ -31,6 +29,29 @@ use task_dedup_core::{
 };
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
+    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
+    entity_access_core::models::BotReceiptScope, entity_access_core::models::CallChannelInfo,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
+    entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole,
+    entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole,
+    entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService,
+};
+use {
+    macro_authorization_core::models::BotActingUserClaims,
+    macro_authorization_core::models::BotAuthentication,
+    macro_authorization_core::models::BotScope,
+    macro_authorization_core::models::InternalIdentityClaims,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER,
+    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use super::{
     DocumentRejection, DocumentRouterState, content_uploaded::content_uploaded_handler,
@@ -335,9 +356,7 @@ impl DocumentService for FakeDocumentService {
 
     async fn delete_document(
         &self,
-        _entity_access_receipt: EntityAccessReceipt<
-            entity_access_core::models::OwnerAccessLevel,
-        >,
+        _entity_access_receipt: EntityAccessReceipt<entity_access_core::models::OwnerAccessLevel>,
         _project_id: Option<String>,
     ) -> Result<(), DocumentError> {
         panic!("unexpected delete_document call")
@@ -1002,7 +1021,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<
+        macro_authorization_core::models::ValidatedCredential,
+        Report<MacroAuthorizationError>,
+    > {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)
@@ -2437,8 +2459,8 @@ async fn missing_email_attachment_is_a_coded_not_found() {
 /// the path is the same either way, so the handler reads the body.
 #[tokio::test]
 async fn a_scoped_session_edits_a_document_but_not_its_sharing() {
-    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
     use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     let (router, documents, _, _) = test_router();
     let edit = |body: Value| {

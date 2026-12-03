@@ -6,7 +6,6 @@ pub use std::sync::{Arc, Mutex};
 pub use chrono::Utc;
 pub use entity_kind::EntityType;
 pub use feature_flags_core::fake::FakeFeatureFlags;
-pub use {feature_flags_core::FeatureFlags, feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 pub use futures::StreamExt as _;
 pub use macro_db_migrator::MACRO_DB_MIGRATIONS;
 pub use macro_user_id::user_id::MacroUserIdStr;
@@ -32,6 +31,10 @@ pub use suggestions_core::prompt;
 pub use suggestions_core::service::*;
 pub use suggestions_core::topic::{NameTopic, TopicChange, name_topics_from};
 pub use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
+pub use {
+    feature_flags_core::FeatureFlags, feature_flags_core::FlagSnapshot,
+    feature_flags_core::FlagValue,
+};
 pub use {
     feature_flags_core::FeatureFlags, feature_flags_core::FlagSnapshot,
     feature_flags_core::FlagValue,

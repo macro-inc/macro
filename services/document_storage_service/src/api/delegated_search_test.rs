@@ -195,10 +195,7 @@ impl calendar_events_core::ports::CalendarEventLabelReader for NoLabels {
         Box<
             dyn std::future::Future<
                     Output = Result<
-                        std::collections::HashMap<
-                            Uuid,
-                            calendar_events_core::labels::EventLabels,
-                        >,
+                        std::collections::HashMap<Uuid, calendar_events_core::labels::EventLabels>,
                         rootcause::Report,
                     >,
                 > + Send
@@ -214,10 +211,7 @@ impl calendar_events_core::ports::CalendarEventLabelReader for NoLabels {
     ) -> std::pin::Pin<
         Box<
             dyn std::future::Future<
-                    Output = Result<
-                        calendar_events_core::models::OwnOrganizers,
-                        rootcause::Report,
-                    >,
+                    Output = Result<calendar_events_core::models::OwnOrganizers, rootcause::Report>,
                 > + Send
                 + 'a,
         >,
@@ -317,8 +311,14 @@ async fn post(
         .oneshot(
             Request::post(route)
                 .header("content-type", "application/json")
-                .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
-                .header(macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, user)
+                .header(
+                    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
+                    INTERNAL_KEY,
+                )
+                .header(
+                    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
+                    user,
+                )
                 .body(Body::from(serde_json::to_vec(request)?))?,
         )
         .await?;

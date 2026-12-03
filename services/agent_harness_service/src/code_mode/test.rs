@@ -746,7 +746,10 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
 #[tokio::test]
 async fn the_egress_flag_fails_closed_to_direct() {
     use code_execution_core::Egress;
-    use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_core::fake::FakeFeatureFlags};
+    use {
+        feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+        feature_flags_core::fake::FakeFeatureFlags,
+    };
     let user = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
     let flags = |result: Result<FlagSnapshot, String>| {
         let mut flags = FakeFeatureFlags::default();

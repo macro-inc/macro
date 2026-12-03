@@ -58,7 +58,7 @@ async fn malformed_provider_responses_never_log_transcript_content() {
         )
         .unwrap();
         let recording = Recording::new(
-            Bytes::from_static(include_bytes!("fixtures/tone.ogg")),
+            Bytes::from_static(include_bytes!("../../fixtures/tone.ogg")),
             None,
         )
         .unwrap();

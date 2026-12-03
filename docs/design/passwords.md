@@ -142,7 +142,7 @@ mounts, keys, policy and roles, but cannot read values, delete, or write root
 policies. DSS holds it: its provisioner logs in at `macro-provisioner` with a
 JWT from the Passwords signing key. A team's first write asks it to create what
 is missing; a namespace that existed and vanished is recorded for recovery, never
-recreated (`crates/passwords` AGENTS.md). Agents may become typed
+recreated (`crates/accounts/passwords` AGENTS.md). Agents may become typed
 grantees later, but v1 exposes no agent tool, requests, approvals, or agent UI.
 
 OpenBao's encrypted storage barrier provides envelope encryption. Namespaces are

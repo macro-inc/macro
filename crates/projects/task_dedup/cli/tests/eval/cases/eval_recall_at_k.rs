@@ -26,7 +26,7 @@ use {lexical_client::parse_markdown::EmbeddingMarkdown, task_dedup_core::service
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../../../documents/documents/fixtures", scripts("documents_test_data"))
+    fixtures(path = "../../../../../../documents/documents/fixtures", scripts("documents_test_data"))
 )]
 #[ignore = "hits OpenAI; run locally with API keys"]
 async fn recall_at_k_baseline(pool: PgPool) {

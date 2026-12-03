@@ -1,9 +1,9 @@
 use super::*;
 
-const STANDARD: &str = include_str!("../../../../tests/fixtures/standard-export.json");
-const CORPORATE: &str = include_str!("../../../../tests/fixtures/corporate-export.json");
-const ENTERPRISE: &str = include_str!("../../../../tests/fixtures/enterprise-export.json");
-const EVENTS: &str = include_str!("../../../../tests/fixtures/message-events.ndjson");
+const STANDARD: &str = include_str!("../../../../fixtures/standard-export.json");
+const CORPORATE: &str = include_str!("../../../../fixtures/corporate-export.json");
+const ENTERPRISE: &str = include_str!("../../../../fixtures/enterprise-export.json");
+const EVENTS: &str = include_str!("../../../../fixtures/message-events.ndjson");
 
 #[test]
 fn root_files_preserve_full_metadata_and_kind() {

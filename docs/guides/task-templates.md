@@ -4,7 +4,7 @@ Task templates store a name and typed task configuration. Personal templates are
 
 `crates/projects/task_templates` owns task-template CRUD and persistence. Shared ownership,
 revision guards, calendar arithmetic, and reusable field configuration live in
-`crates/entity_templates`; the existing JSON and OpenAPI contracts stay unchanged.
+`crates/projects/entity_templates`; the existing JSON and OpenAPI contracts stay unchanged.
 
 ## Rollout
 

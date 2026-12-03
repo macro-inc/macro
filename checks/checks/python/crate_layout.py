@@ -140,8 +140,9 @@ def problems(root: Path) -> list[str]:
             continue
         found.append(f"{member}: move to crates/<group>/<name>"
                      " or crates/<group>/<name>/{core,inbound,outbound,cli}")
-    if (root / "crates/client").exists():
-        found.append("crates/client: merge into crates/clients, the one client group")
+    singular_client_group = Path("crates") / "client"
+    if (root / singular_client_group).exists():
+        found.append(f"{singular_client_group}: merge into crates/clients, the one client group")
     return found
 
 

@@ -120,8 +120,9 @@ class CrateLayout(unittest.TestCase):
         self.assertEqual(self.layout(), [])
 
     def test_a_crates_client_directory_fails(self) -> None:
-        (self.root / "crates/client").mkdir(parents=True)
-        self.assertTrue(any(problem.startswith("crates/client:") for problem in self.layout()))
+        singular_client_group = Path("crates") / "client"
+        (self.root / singular_client_group).mkdir(parents=True)
+        self.assertTrue(any(problem.startswith(f"{singular_client_group}:") for problem in self.layout()))
 
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@ they need.
 - `src/outbound/static_media_sizes.rs`: `StaticFileMediaSizes`, the
   `StaticMediaSizes` port over the static file client (feature
   `static_media`); it reads an image's first bytes and a video's movie box by
-  byte range, through `crates/media_shape`.
+  byte range, through `crates/comms/media_shape`.
 
 ## Scope
 

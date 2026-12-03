@@ -13,8 +13,8 @@ use {
 };
 
 use feature_flags_core::fake::FakeFeatureFlags;
-use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 use macro_user_id::user_id::MacroUserIdStr;
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 
 use super::{FlaggedMerge, SharingNotices, names_any, retargeted};

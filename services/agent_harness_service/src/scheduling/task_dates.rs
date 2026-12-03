@@ -1,4 +1,4 @@
-//! The task date timer (`crates/task_date_firings`) in this process: its
+//! The task date timer (`crates/projects/task_date_firings`) in this process: its
 //! property consumer, its sweep on every instance, and the reads it needs.
 //! Routines' "Task is due" and "Task starts" are its handler.
 

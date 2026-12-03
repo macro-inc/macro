@@ -35,7 +35,7 @@ use {lexical_client::parse_markdown::EmbeddingMarkdown, task_dedup_core::models:
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../../../documents/documents/fixtures", scripts("documents_test_data"))
+    fixtures(path = "../../../../../../documents/documents/fixtures", scripts("documents_test_data"))
 )]
 #[ignore = "hits OpenAI + Anthropic; run locally with API keys"]
 async fn end_to_end_detection_baseline(pool: PgPool) {

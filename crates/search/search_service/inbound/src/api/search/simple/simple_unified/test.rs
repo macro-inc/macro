@@ -402,10 +402,7 @@ impl calendar_events_core::ports::CalendarEventLabelReader for NoLabels {
         Box<
             dyn std::future::Future<
                     Output = Result<
-                        std::collections::HashMap<
-                            Uuid,
-                            calendar_events_core::labels::EventLabels,
-                        >,
+                        std::collections::HashMap<Uuid, calendar_events_core::labels::EventLabels>,
                         rootcause::Report,
                     >,
                 > + Send
@@ -421,10 +418,7 @@ impl calendar_events_core::ports::CalendarEventLabelReader for NoLabels {
     ) -> std::pin::Pin<
         Box<
             dyn std::future::Future<
-                    Output = Result<
-                        calendar_events_core::models::OwnOrganizers,
-                        rootcause::Report,
-                    >,
+                    Output = Result<calendar_events_core::models::OwnOrganizers, rootcause::Report>,
                 > + Send
                 + 'a,
         >,
@@ -849,7 +843,10 @@ async fn an_api_key_search_runs_when_its_allowance_cannot_be_read() {
 /// services, Macro API tokens and account managers never ask the bucket.
 #[tokio::test(start_paused = true)]
 async fn only_user_api_key_searches_draw_on_the_allowance() {
-    use {macro_authorization_core::models::AccountManagerCredential, macro_authorization_core::models::CredentialOrigin};
+    use {
+        macro_authorization_core::models::AccountManagerCredential,
+        macro_authorization_core::models::CredentialOrigin,
+    };
 
     let bucket = std::sync::Arc::new(FixedBucket::answering(Some(
         rate_limit_core::TokenBucketResult::Empty {

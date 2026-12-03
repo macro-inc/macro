@@ -35,10 +35,12 @@ pub fn load_corpus() -> EvalCorpus {
         include_bytes!("../../../../outbound/fixtures/eval/prod_pairs.json").as_slice(),
         include_bytes!("../../../../outbound/fixtures/eval/prod_mined_pairs.json").as_slice(),
         include_bytes!("../../../../outbound/fixtures/eval/prod_hard_negatives.json").as_slice(),
-        include_bytes!("../../../../outbound/fixtures/eval/prod_hard_negative_pairs.json").as_slice(),
+        include_bytes!("../../../../outbound/fixtures/eval/prod_hard_negative_pairs.json")
+            .as_slice(),
         include_bytes!("../../../../outbound/fixtures/eval/synthetic.json").as_slice(),
         include_bytes!("../../../../outbound/fixtures/eval/synthetic_generated.json").as_slice(),
-        include_bytes!("../../../../outbound/fixtures/eval/synthetic_hard_positives.json").as_slice(),
+        include_bytes!("../../../../outbound/fixtures/eval/synthetic_hard_positives.json")
+            .as_slice(),
     ] {
         corpus.merge(EvalCorpus::from_json(bytes).expect("fixture parses"));
     }

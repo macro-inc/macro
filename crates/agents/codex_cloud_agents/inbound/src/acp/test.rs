@@ -4,7 +4,7 @@ use serde_json::json;
 #[test]
 fn reported_gitkeep_citation_is_markdown_in_native_and_poll_messages() {
     // Text transcribed from the user's rendered reply, not a provider recording.
-    let body = include_str!("../../../tests/fixtures/reported_gitkeep_message.md");
+    let body = include_str!("../../../fixtures/reported_gitkeep_message.md");
     for id in ["native-message", "poll-message:0"] {
         let event = CloudEvent {
             id: "citation-example".into(),

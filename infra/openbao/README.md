@@ -17,7 +17,7 @@ and `--provisioner-issuer`, the scoped provisioner's identity: JWT mount
 `macro-provisioner`, role `provisioner`, and root policy `openbao-provisioner`.
 
 The provisioner runs inside the document storage service
-(`OpenBaoVaultSetup` in `crates/passwords`). It signs its login JWT (`sub` and
+(`OpenBaoVaultSetup` in `crates/accounts/passwords`). It signs its login JWT (`sub` and
 `aud` `macro-openbao-provisioner`, 60 seconds) with its Passwords key and
 issuer, so pass that same public key and issuer as `--provisioner-public-key`
 and `--provisioner-issuer`. The entrypoints trust `RS256` for it
