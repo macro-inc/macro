@@ -71,7 +71,9 @@ in `packages/sdk`:
   agent's remote. Code that fetches or pushes uses `heartbeat.git`: in a
   script it sends `fetch`/`push` to the agent's process over the relay
   (`capabilities/heartbeat/remote.ts`, `/local/git/run`), which refuses any
-  other command, remote, program-running option, or forced move of `main`.
+  other command, remote or option, and any forced push or delete of `main`.
+  That allowlist is not a sandbox boundary: a script can still write the
+  checkout's `.git/config`, which git in the agent's process reads.
 - Anything in an agent's repository is read from `config.root` (the
   workspace), never beside this package: the package is read-only on a
   computer. `config/screen.json` is the example: the agent tunes it.

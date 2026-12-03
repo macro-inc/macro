@@ -105,9 +105,41 @@ test('the agent runs what its own code sends the remote', () => {
     ['fetch', '--quiet', 'origin', 'main'],
     ['push', '-q', 'origin', 'HEAD:main'],
     ['push', '-q', '--force', 'origin', '0a1b2c:refs/heads/feat'],
-    ['push', '-q', 'origin', '--delete', 'feat'],
+    ['push', '-q', 'origin', '--delete', 'refs/heads/feat'],
   ])
     expect(refusal(args, places)).toBeUndefined();
+});
+
+test("what the agent's process won't run, or a relay that doesn't answer, fails as git does", async () => {
+  const box = await setup();
+  const refused = wired(sandboxed(box), box.repository().git);
+  expect(
+    await refused.git(['push', '-q', '--force', 'origin', 'HEAD:main'])
+  ).toEqual({
+    code: 128,
+    stdout: '',
+    stderr:
+      'fatal: a forced push or delete names each branch in full (refs/heads/<name>), not HEAD:main\n',
+  });
+  const unreachable = scriptGit({
+    local: sandboxed(box),
+    relay: async () => ({ url: 'http://relay', token: 'secret' }),
+    keyHeader,
+    send: async () => {
+      throw new Error('connection refused');
+    },
+  });
+  expect(await unreachable(['fetch', '-q', 'origin', 'main'])).toEqual({
+    code: 128,
+    stdout: '',
+    stderr:
+      "fatal: can't reach your agent's process for git fetch: connection refused\n",
+  });
+  // A script's git.push reports it as a failed push, to retry.
+  expect(await push(box.repository({ git: unreachable }), 0)).toEqual({
+    result: 'failed',
+    reason: 'pull-failed',
+  });
 });
 
 test('and nothing that runs a program, goes elsewhere, or forces or deletes main', () => {
@@ -124,7 +156,16 @@ test('and nothing that runs a program, goes elsewhere, or forces or deletes main
       ['push', '-q', 'origin', '+HEAD:main'],
       ['push', '-q', '--force', 'origin', 'HEAD:main'],
       ['push', '-q', '--force', 'origin', 'HEAD:refs/heads/main'],
+      ['push', '-q', 'origin', '--delete', 'refs/heads/main'],
+      // Names git resolves to main.
+      ['push', '-q', '--force', 'origin', 'HEAD:heads/main'],
+      ['push', '-q', 'origin', '--delete', 'heads/main'],
       ['push', '-q', 'origin', '--delete', 'main'],
+      ['push', '-q', '--force', 'origin', 'HEAD'],
+      ['push', '-q', '--force', 'origin', 'HEAD:refs/heads/./main'],
+      // No refspec pushes the branch the checkout is on: main.
+      ['push', '-q', '--force', 'origin'],
+      ['push', '-q', 'origin'],
       ['push', '-q', 'origin', 'HEAD:$(touch /tmp/x)'],
     ].map((args) => refusal(args, places))
   ).toEqual([
@@ -137,9 +178,16 @@ test('and nothing that runs a program, goes elsewhere, or forces or deletes main
     'git push goes only to origin',
     'git push goes only to origin',
     'a push is forced with --force, never +',
+    'a forced push or delete names each branch in full (refs/heads/<name>), not HEAD:main',
     'main is never forced or deleted',
     'main is never forced or deleted',
-    'main is never forced or deleted',
+    'a forced push or delete names each branch in full (refs/heads/<name>), not HEAD:heads/main',
+    'a forced push or delete names each branch in full (refs/heads/<name>), not heads/main',
+    'a forced push or delete names each branch in full (refs/heads/<name>), not main',
+    'a forced push or delete names each branch in full (refs/heads/<name>), not HEAD',
+    'a forced push or delete names each branch in full (refs/heads/<name>), not HEAD:refs/heads/./main',
+    'a push names what it updates',
+    'a push names what it updates',
     "HEAD:$(touch /tmp/x) isn't a ref",
   ]);
 });
@@ -168,7 +216,11 @@ test('the handler runs only what it would, by POST, at its one route', async () 
     await post('run', { args: ['push', '--force', 'origin', 'HEAD:main'] })
   ).toEqual({
     status: 400,
-    body: { ok: false, error: 'main is never forced or deleted' },
+    body: {
+      ok: false,
+      error:
+        'a forced push or delete names each branch in full (refs/heads/<name>), not HEAD:main',
+    },
   });
   expect(
     (

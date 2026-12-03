@@ -7,6 +7,7 @@
  * checkout as it runs its own. It runs only a fetch or a push to the agent's
  * remote, with no option that names a program and no forced move of main.
  */
+import { errorMessage } from '@macro-inc/muppet/core/error';
 import { z } from 'zod';
 import type { Ran } from '../../context/shell.ts';
 import type { Git } from './repository.ts';
@@ -28,10 +29,15 @@ const refspec = /^(\+?)([\w.][\w./-]*)(?::([\w.][\w./-]*))?$/;
 export const reachesRemote = (args: readonly string[]): boolean =>
   args[0] !== undefined && Object.hasOwn(allowed, args[0]);
 
+/** A branch's full name on the remote: `refs/heads/<name>`, no `.` or empty part. */
+const branchRefName = /^refs\/heads\/([\w-][\w.-]*(?:\/[\w-][\w.-]*)*)$/;
+
 /**
  * Why the agent's process won't run `args` for a script, or undefined if it
  * will: a fetch or push to `remote`, with only the options above, whose
- * refspecs are plain refs, and that never forces or deletes `main`.
+ * refspecs are plain refs. A push names what it updates. One that forces or
+ * deletes names each branch in full (`refs/heads/<name>`), never `main`: git
+ * would resolve a short name, `HEAD` or no refspec at all to `main` itself.
  */
 export const refusal = (
   args: readonly string[],
@@ -46,7 +52,8 @@ export const refusal = (
   const unknown = flags.find((flag) => !options.has(flag));
   if (unknown !== undefined) return `git ${command} can't take ${unknown} here`;
   if (to !== remote) return `git ${command} goes only to ${remote}`;
-  const mains = new Set([main, `refs/heads/${main}`]);
+  if (command === 'push' && refs.length === 0)
+    return 'a push names what it updates';
   const rewrites =
     command === 'push' &&
     flags.some((flag) => flag === '--force' || flag === '--delete');
@@ -56,8 +63,11 @@ export const refusal = (
     const [, forced, source, destination] = parts;
     if (command === 'push' && forced === '+')
       return 'a push is forced with --force, never +';
-    if (rewrites && mains.has(destination ?? source ?? ''))
-      return `${main} is never forced or deleted`;
+    if (!rewrites) continue;
+    const branch = branchRefName.exec(destination ?? source ?? '')?.[1];
+    if (branch === undefined)
+      return `a forced push or delete names each branch in full (refs/heads/<name>), not ${ref}`;
+    if (branch === main) return `${main} is never forced or deleted`;
   }
   return undefined;
 };
@@ -130,24 +140,37 @@ export const scriptGit = ({
   readonly keyHeader: string;
   readonly send: (request: Request) => Promise<Response>;
 }): Git => {
-  const forward = async (args: readonly string[]): Promise<Ran> => {
+  // Failed as git fails, so the callers' own handling of a failed fetch or
+  // push (retry on the next commit, refuse a landing) applies.
+  const failed = (why: string): Ran => ({
+    code: 128,
+    stdout: '',
+    stderr: `fatal: ${why}\n`,
+  });
+  const ask = async (args: readonly string[]): Promise<Response> => {
     const { url, token } = await relay();
-    const response = await send(
+    return send(
       new Request(`${url}/local/${routeName}/${runPath}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', [keyHeader]: token },
         body: JSON.stringify({ args }),
       })
     );
+  };
+  const forward = async (args: readonly string[]): Promise<Ran> => {
+    const response = await ask(args).catch((error: unknown) => error);
+    if (!(response instanceof Response))
+      return failed(
+        `can't reach your agent's process for git ${args[0]}: ${errorMessage(response)}`
+      );
     const answer = AnswerSchema.safeParse(
       await response.json().catch(() => undefined)
     );
     if (!answer.success)
-      throw new Error(
+      return failed(
         `your agent's process didn't answer for git ${args[0]} (HTTP ${response.status})`
       );
-    if (!answer.data.ok)
-      throw new Error(`git ${args[0]}: ${answer.data.error}`);
+    if (!answer.data.ok) return failed(answer.data.error);
     const { code, stdout, stderr } = answer.data;
     return { code, stdout, stderr };
   };
