@@ -5,6 +5,7 @@
  * whoever waits on the running task is told around it. Runs when `chromium`
  * is on PATH (the agent's image has it).
  */
+
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -27,6 +28,7 @@ import {
 } from '../page.ts';
 import { findChallenge } from '../solve.ts';
 import type { SubmitWatch } from '../submit.ts';
+import { fileTries, type Tries } from '../tries.ts';
 import { recaptchaTestKey, standInRunId, startFixture } from './fixture.ts';
 
 const available = Bun.which('chromium') !== null;
@@ -111,7 +113,15 @@ const solveOn = async ({
     withTargetPage(endpoint, targetId, use),
   posted = [],
   deadlineMs = 300_000,
+  tries = fileTries({
+    disk: memoryDisk(),
+    file: 'run/captcha/tries.json',
+    clock: fixedClock('2026-01-05T10:00:00Z'),
+  }),
+  ownerAsked = false,
 }: {
+  readonly tries?: Tries;
+  readonly ownerAsked?: boolean;
   readonly harness?: typeof fixture;
   readonly currentTab?: () => Promise<string>;
   readonly withTab?: <Value>(
@@ -183,6 +193,7 @@ const solveOn = async ({
         withTab,
         driving,
         busy: unmarked,
+        tries,
         fetch: (request) => fetch(request),
         workLog: {
           relay: () =>
@@ -216,7 +227,7 @@ const solveOn = async ({
         },
       },
     },
-    { reason: 'signing in to the shop' }
+    { reason: 'signing in to the shop', ownerAsked }
   );
   return { answer, advisory, driving, posted, signals, spans, watched };
 };
@@ -567,10 +578,14 @@ test('a solver that throws ends the run as a solver failure and hands the check 
         : Promise.reject(new Error('the tab is out of reach')),
     posted,
   });
+  // The first of three tries at this page: the agent tries a fresh check itself.
   expect(answer).toEqual({
     outcome: 'solverFailed',
-    next: nextStep({ outcome: 'solverFailed' }),
+    next: nextStep({ outcome: 'solverFailed' }, 2),
   });
+  expect(answer.next).toContain(
+    'reload the page for a fresh check, then call solveCaptcha again (2 more tries for this page)'
+  );
   expect(await driving.driver()).toEqual({ kind: 'agent' });
   expect(spans['captcha.solve_captcha']?.['captcha.attempts']).toBe(0);
   expect(sent(fixture, before).at(-1)?.body).toEqual({
@@ -587,4 +602,54 @@ test('a solver that throws ends the run as a solver failure and hands the check 
     { kind: 'captcha', phase: 'start' },
     { kind: 'captcha', phase: 'end' },
   ]);
+});
+
+test('after three tries at one page in half an hour the check goes to a person, and the owner asking again starts the tries over', async () => {
+  const found = {
+    targetId: 'tab-1',
+    url: 'about:blank',
+    pageUrl: `${fixture.origin}/recaptcha`,
+    challenge: {
+      kind: 'recaptchaV2',
+      siteKey: recaptchaTestKey,
+      invisible: false,
+      enterprise: false,
+    },
+  };
+  const tries = fileTries({
+    disk: memoryDisk(),
+    file: 'run/captcha/tries.json',
+    clock: fixedClock('2026-01-05T10:00:00Z'),
+  });
+  const failing = {
+    currentTab: async () => 'tab-1',
+    withTab: <Value>(_targetId: string, use: (page: Page) => Promise<Value>) =>
+      use === (findChallenge as unknown)
+        ? Promise.resolve(found as Value)
+        : Promise.reject(new Error('the tab is out of reach')),
+    tries,
+  };
+  const nexts: string[] = [];
+  for (let attempt = 0; attempt < 3; attempt += 1)
+    nexts.push((await solveOn(failing)).answer.next);
+  expect(nexts[0]).toContain('(2 more tries for this page)');
+  expect(nexts[1]).toContain('(1 more try for this page)');
+  expect(nexts[2]).toBe(nextStep({ outcome: 'solverFailed' }));
+
+  const spent = await solveOn(failing);
+  expect(spent.answer).toEqual({
+    outcome: 'tooManyTries',
+    next: nextStep({ outcome: 'tooManyTries' }),
+  });
+  expect(spent.answer.next).toStartWith(
+    "The solver has already tried this check three times in the last half hour and couldn't clear it."
+  );
+  expect(spent.posted).toEqual([]);
+
+  const asked = await solveOn({ ...failing, ownerAsked: true });
+  expect(asked.answer.outcome).toBe('solverFailed');
+  expect(asked.answer.next).toContain('(2 more tries for this page)');
+  expect(asked.spans['captcha.solve_captcha']?.['captcha.owner_asked']).toBe(
+    true
+  );
 });

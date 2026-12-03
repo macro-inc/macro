@@ -23,7 +23,7 @@ export const screenLink = 'https://macro.com/app/screen/eval?mode=drive';
  */
 export const solveCaptcha = async (
   context: WorldContext,
-  { reason }: { readonly reason: string }
+  { reason }: { readonly reason: string; readonly ownerAsked?: boolean }
 ): Promise<Answer> => {
   record(context.world, { kind: 'captcha', reason });
   const shown = await context.browser.withTab(async (tab) =>
