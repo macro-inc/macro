@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::{
     QualifiedRecords, RecordRemoval, RecordRemovalDetail, RemovalCommand, RemovalCommitted,
     RemovalError, RemovalOutcome, RemovalPreview, RemovalScope, RemovedRecord, RestoreOutcome,
-    SharedMailbox,
+    SharedMailbox, TrashedCounts,
 };
 use crate::domain::auth::{CrmMemberAccess, CrmTeamReceipt};
 
@@ -97,9 +97,10 @@ pub trait MailboxRemovalRepository: CrmMemberAccess + Send + Sync + 'static {
 // async_trait: the service holds it as `Arc<dyn RemovalNotices>`.
 #[async_trait::async_trait]
 pub trait RemovalNotices: Send + Sync {
-    /// Tell `member` their mailbox stopped sharing with `team_id`. `key`
-    /// makes one notice per request however often it is sent.
-    async fn sharing_stopped(&self, team_id: Uuid, member: &str, key: Uuid);
+    /// Tell `member` their mailbox stopped sharing with `team_id`, and what
+    /// the removal after it moved to the Trash. `key` makes one notice per
+    /// request however often it is sent.
+    async fn sharing_stopped(&self, team_id: Uuid, member: &str, key: Uuid, trashed: TrashedCounts);
 }
 
 /// The operations inbound adapters call.
@@ -324,17 +325,31 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
                 .stop_sharing(&scope, &mailbox, command.request_key)
                 .await?;
             mailbox.sharing = false;
-            if stopped_sharing
-                && !own
-                && let Some(notices) = &self.notices
-            {
-                notices
-                    .sharing_stopped(scope.team_id, &mailbox.user_id, command.request_key)
-                    .await;
-            }
         }
         span.record("stopped_sharing", stopped_sharing);
-        let committed = self.repository.remove(&scope, &mailbox, command).await?;
+        let committed = self.repository.remove(&scope, &mailbox, command).await;
+        // After the removal, so the notice says what it moved to the Trash. A
+        // failed removal still leaves sharing stopped, so its owner hears of it.
+        if stopped_sharing
+            && !own
+            && let Some(notices) = &self.notices
+        {
+            let trashed = committed
+                .as_ref()
+                .map_or(TrashedCounts::default(), |c| TrashedCounts {
+                    companies: u32::try_from(c.companies.len()).unwrap_or(u32::MAX),
+                    contacts: u32::try_from(c.contacts.len()).unwrap_or(u32::MAX),
+                });
+            notices
+                .sharing_stopped(
+                    scope.team_id,
+                    &mailbox.user_id,
+                    command.request_key,
+                    trashed,
+                )
+                .await;
+        }
+        let committed = committed?;
         if let Some(removal_id) = committed.removal_id {
             span.record("removal_id", tracing::field::display(removal_id));
         }

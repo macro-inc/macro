@@ -11,14 +11,11 @@ import {
   SettingsRow,
   SettingsSection,
 } from '../../../settings/primitives';
-import {
-  removalRecords,
-  restoreMessage,
-  trashDate,
-} from '../../components/mailbox-removal';
+import { restoreMessage, trashDate } from '../../components/mailbox-removal';
 import type { CrmQuery } from '../../context/crm-sources';
 import {
   type RemovalRefusal,
+  removalRecords,
   type SharedMailbox,
   type TrashCompany,
   type TrashContact,

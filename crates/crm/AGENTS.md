@@ -634,7 +634,8 @@ tools/HTTP/GraphQL surfaces over them.
   53 s. Its shape takes a team and a link, so depopulation can
   call it later. A member removes for their own mailbox, an admin for any;
   an admin's removal stops a still-sharing mailbox first (`stopped_by_admin`
-  in its sharing history and a notice to its owner). A removal that took
+  in its sharing history, and a notice to its owner sent after the removal,
+  with only the counts it moved to the Trash, or none if it failed). A removal that took
   every person a mailbox found leaves it out of `shared_mailbox`, so `remove`
   answers a retry for an unlisted mailbox from its request key
   (`replayed_removal`, for the owner or an admin). Removed rows are deleted

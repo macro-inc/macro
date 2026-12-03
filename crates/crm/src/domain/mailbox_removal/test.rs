@@ -86,6 +86,8 @@ fn members_see_only_their_own_removals() {
 struct Repo {
     mailbox: Option<SharedMailbox>,
     replay_owner: Option<String>,
+    /// The removal fails after sharing stopped.
+    fail_remove: bool,
     calls: Mutex<Vec<String>>,
 }
 
@@ -152,6 +154,9 @@ impl MailboxRemovalRepository for Arc<Repo> {
     ) -> Result<RemovalCommitted, RemovalError> {
         assert!(!mailbox.sharing, "the removal runs once sharing stopped");
         self.log(format!("remove as {}", scope.actor));
+        if self.fail_remove {
+            return Err(RemovalError::Crm(CrmError::AccessDenied));
+        }
         Ok(RemovalCommitted {
             removal_id: Some(id(9)),
             companies: records().companies,
@@ -213,12 +218,13 @@ impl MailboxRemovalRepository for Arc<Repo> {
 }
 
 #[derive(Default)]
-struct Notices(Mutex<Vec<String>>);
+struct Notices(Mutex<Vec<String>>, Mutex<Vec<TrashedCounts>>);
 
 #[async_trait::async_trait]
 impl RemovalNotices for Notices {
-    async fn sharing_stopped(&self, _: Uuid, member: &str, _: Uuid) {
+    async fn sharing_stopped(&self, _: Uuid, member: &str, _: Uuid, trashed: TrashedCounts) {
         self.0.lock().unwrap().push(member.to_owned());
+        self.1.lock().unwrap().push(trashed);
     }
 }
 
@@ -380,6 +386,32 @@ async fn an_admin_stops_a_sharing_mailbox_first_and_tells_its_owner() {
         ]
     );
     assert_eq!(*notices.0.lock().unwrap(), [MEMBER]);
+    assert_eq!(
+        *notices.1.lock().unwrap(),
+        [TrashedCounts {
+            companies: 1,
+            contacts: 2
+        }]
+    );
+}
+
+#[tokio::test]
+async fn a_failed_removal_still_tells_the_owner_their_sharing_stopped() {
+    let repo = Arc::new(Repo {
+        mailbox: Some(mailbox(MEMBER, true)),
+        fail_remove: true,
+        ..Repo::default()
+    });
+    let notices = Arc::new(Notices::default());
+    let service = MailboxRemovalService::new(repo.clone()).with_notices(notices.clone());
+    assert!(
+        service
+            .remove(&receipt(ADMIN, TeamRole::Admin), &command())
+            .await
+            .is_err()
+    );
+    assert_eq!(*notices.0.lock().unwrap(), [MEMBER]);
+    assert_eq!(*notices.1.lock().unwrap(), [TrashedCounts::default()]);
 }
 
 #[tokio::test]

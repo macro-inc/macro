@@ -13,12 +13,14 @@ function MailboxSheet(props: {
   mailbox: SharedMailbox;
   name: string;
   disabled: boolean;
-  onRemove: () => void;
+  onRemove: (opener: HTMLElement | undefined) => void;
 }) {
   const [open, setOpen] = createSignal(false);
+  let trigger: HTMLButtonElement | undefined;
   return (
     <MobileDrawer side="bottom" open={open()} onOpenChange={setOpen}>
       <MobileDrawer.Trigger
+        ref={trigger}
         as={Button}
         variant="ghost"
         size="icon-md"
@@ -51,7 +53,7 @@ function MailboxSheet(props: {
                   class="text-failure"
                   onClick={() => {
                     setOpen(false);
-                    props.onRemove();
+                    props.onRemove(trigger);
                   }}
                 >
                   <TrashIcon class="size-4 shrink-0" />
@@ -72,7 +74,7 @@ export function SharedMailboxesSection(props: {
   userId: string | undefined;
   nameOf: (userId: string) => string;
   disabled: boolean;
-  onRemove: (mailbox: SharedMailbox) => void;
+  onRemove: (mailbox: SharedMailbox, opener: HTMLElement | undefined) => void;
 }) {
   return (
     <Section
@@ -84,7 +86,7 @@ export function SharedMailboxesSection(props: {
           mailbox={mailbox}
           name={name}
           disabled={props.disabled}
-          onRemove={() => props.onRemove(mailbox)}
+          onRemove={(opener) => props.onRemove(mailbox, opener)}
         />
       )}
     />

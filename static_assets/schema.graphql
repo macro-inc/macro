@@ -5237,13 +5237,22 @@ enum GraphqlCrmEmailSharingChangeReason {
 
 """
 A teammate's action changed the viewer's CRM email sharing rules. It names
-no company, count or person.
+no company or person.
 """
 type GraphqlCrmEmailSharingChangedMetadata {
 	"""
 	The team whose CRM the rules share mail with.
 	"""
 	teamId: ID!
+	"""
+	Companies an admin's removal moved to the Trash after stopping the
+	sharing; null for other reasons.
+	"""
+	trashedCompanies: Int
+	"""
+	People an admin's removal moved to the Trash, as `trashedCompanies`.
+	"""
+	trashedContacts: Int
 	"""
 	Why they changed.
 	"""

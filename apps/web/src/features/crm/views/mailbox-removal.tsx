@@ -12,37 +12,43 @@ export function SharedMailboxesSection(props: {
   userId: string | undefined;
   nameOf: (userId: string) => string;
   disabled: boolean;
-  onRemove: (mailbox: SharedMailbox) => void;
+  onRemove: (mailbox: SharedMailbox, opener: HTMLElement | undefined) => void;
 }) {
   return (
     <Section
       query={props.query}
       userId={props.userId}
       nameOf={props.nameOf}
-      menu={(mailbox) => (
-        <Dropdown placement="bottom-end">
-          <Dropdown.Trigger
-            variant="ghost"
-            size="icon-md"
-            class="shrink-0"
-            disabled={props.disabled}
-            aria-label={t('crm.sharedMailboxOptions', { name: mailbox.email })}
-          >
-            <DotsThreeIcon class="size-4" />
-          </Dropdown.Trigger>
-          <Dropdown.Content class="min-w-60 max-w-80">
-            <Dropdown.Group>
-              <Dropdown.Item
-                class="text-failure data-highlighted:bg-failure-bg"
-                onSelect={() => props.onRemove(mailbox)}
-              >
-                <TrashIcon class="size-4" />
-                {t('crm.sharedMailboxRemove')}
-              </Dropdown.Item>
-            </Dropdown.Group>
-          </Dropdown.Content>
-        </Dropdown>
-      )}
+      menu={(mailbox) => {
+        let trigger: HTMLButtonElement | undefined;
+        return (
+          <Dropdown placement="bottom-end">
+            <Dropdown.Trigger
+              ref={trigger}
+              variant="ghost"
+              size="icon-md"
+              class="shrink-0"
+              disabled={props.disabled}
+              aria-label={t('crm.sharedMailboxOptions', {
+                name: mailbox.email,
+              })}
+            >
+              <DotsThreeIcon class="size-4" />
+            </Dropdown.Trigger>
+            <Dropdown.Content class="min-w-60 max-w-80">
+              <Dropdown.Group>
+                <Dropdown.Item
+                  class="text-failure data-highlighted:bg-failure-bg"
+                  onSelect={() => props.onRemove(mailbox, trigger)}
+                >
+                  <TrashIcon class="size-4" />
+                  {t('crm.sharedMailboxRemove')}
+                </Dropdown.Item>
+              </Dropdown.Group>
+            </Dropdown.Content>
+          </Dropdown>
+        );
+      }}
     />
   );
 }

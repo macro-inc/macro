@@ -774,12 +774,27 @@ pub enum GraphqlCrmEmailSharingChangeReason {
 pub struct GraphqlCrmEmailSharingChangedMetadata(CrmEmailSharingChangedMetadata);
 
 /// A teammate's action changed the viewer's CRM email sharing rules. It names
-/// no company, count or person.
+/// no company or person.
 #[Object]
 impl GraphqlCrmEmailSharingChangedMetadata {
     /// The team whose CRM the rules share mail with.
     async fn team_id(&self) -> ID {
         ID(self.0.team_id.to_string())
+    }
+
+    /// Companies an admin's removal moved to the Trash after stopping the
+    /// sharing; null for other reasons.
+    async fn trashed_companies(&self) -> Option<i32> {
+        self.0
+            .trashed_companies
+            .map(|n| i32::try_from(n).unwrap_or(i32::MAX))
+    }
+
+    /// People an admin's removal moved to the Trash, as `trashedCompanies`.
+    async fn trashed_contacts(&self) -> Option<i32> {
+        self.0
+            .trashed_contacts
+            .map(|n| i32::try_from(n).unwrap_or(i32::MAX))
     }
 
     /// Why they changed.

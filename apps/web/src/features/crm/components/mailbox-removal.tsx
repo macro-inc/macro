@@ -1,19 +1,7 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { ConfirmDialog } from '@ui';
 import { Show } from 'solid-js';
-import type { RestoreDone } from '../core/mailbox-removal';
-
-/** "3 companies and 12 people", leaving out a kind there are none of. */
-export function removalRecords(companies: number, contacts: number) {
-  const companyText = t('crm.removalCompanies', { count: companies });
-  const peopleText = t('crm.removalPeople', { count: contacts });
-  if (contacts === 0) return companyText;
-  if (companies === 0) return peopleText;
-  return t('crm.removalCompaniesAndPeople', {
-    companies: companyText,
-    people: peopleText,
-  });
-}
+import { type RestoreDone, removalRecords } from '../core/mailbox-removal';
 
 export function trashDate(value: string) {
   return new Intl.DateTimeFormat(formatLocale(), {
@@ -65,6 +53,8 @@ export function RemovalConfirmDialog(props: {
   unconfirmed: boolean;
   onConfirm: () => void;
   onDismiss: () => void;
+  /** Where focus goes once the prompt closes: the control that led to it. */
+  returnFocus?: () => HTMLElement | undefined;
 }) {
   const records = () => removalRecords(props.companies, props.contacts);
   const title = () =>
@@ -86,6 +76,17 @@ export function RemovalConfirmDialog(props: {
       }
       pending={props.pending}
       onConfirm={props.onConfirm}
+      onCloseAutoFocus={(event) => {
+        const target = props.returnFocus?.();
+        if (!target?.isConnected) return;
+        event.preventDefault();
+        // A row's menu stays disabled until the prompt has closed.
+        queueMicrotask(() => {
+          if (target.isConnected && !target.matches(':disabled')) {
+            target.focus({ preventScroll: true });
+          }
+        });
+      }}
       body={
         <div class="flex flex-col gap-2">
           <Show when={props.changed}>
