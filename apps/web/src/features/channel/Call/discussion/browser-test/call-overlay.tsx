@@ -40,6 +40,7 @@ import { CallOverlay } from '../../CallOverlay';
 import { ActiveCallHeader } from '../../views/ActiveCallHeader';
 import { ActiveCallPopover } from '../../views/ActiveCallPopover';
 import { CallMiniPlayer } from '../../views/CallMiniPlayer';
+import { RecordingConsentHost } from '../../views/RecordingConsentHost';
 import { CallDiscussionContent } from '../CallDiscussionContent';
 
 function SeedVolume() {
@@ -119,6 +120,7 @@ function Fixture() {
                             <CallFullscreenProvider
                               callId={() => 'fixture-call'}
                             >
+                              <RecordingConsentHost call={useCallContext()} />
                               <main
                                 class="h-screen bg-page text-ink"
                                 data-call-pin={activePin() ? 'pinned' : 'auto'}

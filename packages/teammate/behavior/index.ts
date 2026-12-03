@@ -43,9 +43,7 @@ import {
   nextWakeReporter,
   type ReportNextWake,
 } from './capabilities/heartbeat/next-wake.ts';
-import { standing } from './capabilities/heartbeat/schedules.ts';
 import { identityCapabilities } from './capabilities/identity/index.ts';
-import { ownedByJobs } from './capabilities/jobs/names.ts';
 import {
   wakes as wakeDigest,
   wakesDirectory,
@@ -66,7 +64,6 @@ import {
 } from './capabilities/people/context.ts';
 import { peopleCapabilities } from './capabilities/people/index.ts';
 import { screenContext } from './capabilities/screen/context.ts';
-import { pollSchedule } from './capabilities/secrets/config.ts';
 import { secretsContext } from './capabilities/secrets/context.ts';
 import {
   type Needs as SecretsNeeds,
@@ -117,7 +114,7 @@ import { credentialsHandlers } from './events/handlers/credentials.ts';
 import { diagnosisHandlers } from './events/handlers/diagnose.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
-import { introduction, showIdentity } from './events/handlers/identity.ts';
+import { showIdentity } from './events/handlers/identity.ts';
 import { laterHandlers, showTasks } from './events/handlers/later.ts';
 import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
 import { mailboxHandlers } from './events/handlers/mailbox.ts';
@@ -144,13 +141,6 @@ const schedulesFile = 'schedules.json';
 const bootOwner = 'boot';
 const bootRecordFile = 'record.json';
 const cleanStopFile = 'clean-stop.json';
-
-/** The agent's own schedules, which the status line never shows as what is next. */
-const internalSchedule = (name: string): boolean =>
-  Object.hasOwn(standing, name) ||
-  name === pollSchedule ||
-  name === introduction ||
-  ownedByJobs(name);
 
 export const assistant = (
   base: Base,
@@ -247,7 +237,6 @@ export const assistant = (
     schedules: scheduled.decorations.schedules,
     jobs: later.decorations.jobs,
     catalog: () => functionNames,
-    internal: internalSchedule,
     side,
   });
   const people = peopleContext(base, chat.decorations, side);

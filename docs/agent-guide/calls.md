@@ -280,9 +280,7 @@ dated by its calendar event, else by when its note was created. Imported calls a
 in `All` and `Attended`, never in a channel's `Calls` tab, and open in the
 normal call detail with title, summary, attendees
 (shown as guests), and transcript but no recording. Rename and delete do not
-apply to imported calls yet. A database table can mirror these meetings (see
-Synced tables in `databases.md`); each import marks it to run within seconds.
-Webhooks require a public HTTPS cognition callback origin (`CognitionPublicUrl`);
+apply to imported calls yet. Webhooks require a public HTTPS cognition callback origin (`CognitionPublicUrl`);
 on a laptop stack, expose the webhook path with a tunnel such as Tailscale Funnel.
 
 A channel's `Calls` tab lists that channel's recordings with the same rows, filtered
@@ -532,7 +530,10 @@ Channel-linked calls require sign-in. While authentication is loading or the
 viewer is signed out, setup must not request microphone or camera access; the
 guest name form is available only for standalone meetings.
 
-The call page shows a recording/transcription notice. It uses the normal call controls
+The call page shows a recording/transcription notice under Join and, when the
+call's owner asks, asks for consent after joining (see
+[Recording consent](#recording-consent)).
+It uses the normal call controls
 for audio, video, device selection, screen sharing, and effects. `Leave call` uses
 the destinations above after the server confirms whether the call ended.
 Check channel, scheduled, and instant calls with another participant remaining
@@ -805,6 +806,67 @@ and macOS shows its prompt; the user reopens Macro after allowing it. A refused
 or failed capture shows its reason under the call controls. Browsers
 and older desktop builds keep the browser's own picker. Verify on a Mac by
 sharing a display and a window, stopping, and cancelling the picker.
+
+### Call recording settings
+
+A call's owner decides whether it is recorded: the person who starts a channel
+call, or the organizer of a meeting (`calls.created_by` in both cases). When a
+call starts, it copies its owner's Settings › Calls choices onto its `calls`
+row, so changing them mid-call never affects a call in progress. With
+**Record calls** off, neither the recorder (egress) nor the transcription agent
+starts, so the call has no recording, transcript or AI summary; the call
+record carries `recordingEnabled: false` (kept when the call is archived), its
+page shows the title, people and chat, and its Transcript says the call wasn't
+recorded. `call.started` reports `recording_enabled: false`.
+
+Every join response (channel calls, meetings and guests) carries
+`recordingEnabled`, the call's own flag, and `consentRequired`: true only when
+the call is recorded, its owner turned on **Ask people to agree before they’re
+recorded**, and the person joining is not the owner (they set the policy, so
+they are never asked). Settings are read and saved through
+`GET`/`PUT /call/settings`; programs may not change them.
+
+Verify on a local stack with Doppler (real LiveKit): with recording off, a new
+call's `calls.egress_id` stays empty and no transcript arrives; with it on, the
+egress id is set. Join as a second person to see the consent notice.
+
+### Recording consent
+
+`CallContext` reads both flags from the join response before any media is set
+up (`Call/primitives/create-recording-consent.ts`). A **Recording** pill with a
+red dot stays at the top left of the call stage on every width whenever the
+call is recorded (`recordingEnabled`), and never on a call that isn't. With
+`consentRequired` off, media publishes as it always did and no notice shows.
+
+With `consentRequired` on, in browser call sessions (web, the desktop app,
+phone browsers, and meeting links for members and guests on every platform), a
+person joins with the microphone, camera and screen share off and sees **This
+call is recorded and transcribed** (a centered dialog; a bottom sheet on
+phones) with **Agree** and **Stay muted**. The notice opens with focus on
+itself, not on a button, so a stray Space picks neither. Agreeing publishes
+their own defaults: the microphone unless setup left it off, and the camera if
+setup turned it on. Stay muted, Escape, the backdrop or the sheet's close keep
+them listening; Leave is one step away (dismiss the notice first). Until they
+agree, turning on the microphone, camera or screen share (buttons, ⌘D, ⇧⌘E,
+permission recovery) shows the notice again and publishes nothing; holding
+Space opens it when the key is released. Agreeing then turns on the
+microphone or camera they tried (Stay muted forgets those attempts and the
+join defaults), and screen share waits for the next click. A browser full
+screen exits so the notice is visible. Consent lasts for that call in this app
+session: rejoining or recovering the same call publishes as before, another
+call that asks asks again, and a reload asks again. Stay muted also lasts for
+the call: a reconnect or restored visit keeps the person listening without
+reopening the notice, while a new join or turning something on asks again.
+`call_action` records `recording_consented` and `recording_declined`.
+
+Native CallKit/Telecom sessions (the iOS app, and Android 8+ apps with native
+calling) capture media natively and are not gated yet: they show the pill but
+not the notice. A call answered from the native call screen (VoIP push) joins
+with a token minted for the push, which never passes through the web join
+response, so it shows neither. Agents and programs joining through the SDK are
+unaffected. Check that nothing is published before consent with
+`chrome://webrtc-internals` or the participant list's microphone state on a
+second client.
 
 ### Programs in calls
 

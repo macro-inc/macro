@@ -488,7 +488,6 @@ impl IntoResponse for DatabaseError {
             DatabaseError::NotFound => StatusCode::NOT_FOUND,
             DatabaseError::Unauthorized => StatusCode::FORBIDDEN,
             DatabaseError::VersionConflict
-            | DatabaseError::SyncLeaseLost
             | DatabaseError::OptionInUse
             | DatabaseError::RowInUse
             | DatabaseError::InvalidSharing(SharingError::Changed) => StatusCode::CONFLICT,
