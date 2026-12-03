@@ -422,29 +422,35 @@ describe('GraphQL websocket identity gate', () => {
     expect(terminate).toHaveBeenCalledTimes(1);
   });
 
-  it('asks again once the new account is known when the socket fails to answer during a login', async () => {
-    const { gate, answers, shown, notify, terminate, report } =
-      createSessionHarness();
-    report('macro|old@example.com');
-    gate.connected();
-    answers[0]?.resolve('macro|old@example.com');
-    await vi.advanceTimersByTimeAsync(0);
+  it.each<[string, (answer: ViewerAnswer | undefined) => void]>([
+    ['fails', (answer) => answer?.reject(new Error('server error'))],
+    ['names no viewer', (answer) => answer?.resolve(undefined)],
+  ])(
+    'asks again once the new account is known when the socket %s during a login',
+    async (_name, answerDuringLogin) => {
+      const { gate, answers, shown, notify, terminate, report } =
+        createSessionHarness();
+      report('macro|old@example.com');
+      gate.connected();
+      answers[0]?.resolve('macro|old@example.com');
+      await vi.advanceTimersByTimeAsync(0);
 
-    report(undefined);
-    notify('during-login');
-    answers[1]?.reject(new Error('server error'));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(shown).toEqual([]);
-    expect(notify('still-during-login')).toBe('held');
+      report(undefined);
+      notify('during-login');
+      answerDuringLogin(answers[1]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(shown).toEqual([]);
+      expect(notify('still-during-login')).toBe('held');
 
-    report('macro|new@example.com');
-    expect(answers).toHaveLength(3);
-    answers[2]?.resolve('macro|old@example.com');
-    await vi.advanceTimersByTimeAsync(0);
+      report('macro|new@example.com');
+      expect(answers).toHaveLength(3);
+      answers[2]?.resolve('macro|old@example.com');
+      await vi.advanceTimersByTimeAsync(0);
 
-    expect(shown).toEqual([]);
-    expect(terminate).toHaveBeenCalledTimes(1);
-  });
+      expect(shown).toEqual([]);
+      expect(terminate).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('holds without a timeout on a gate created while a login replaces the session', async () => {
     const answers: ViewerAnswer[] = [];

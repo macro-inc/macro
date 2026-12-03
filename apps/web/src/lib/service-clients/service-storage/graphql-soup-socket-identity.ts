@@ -237,9 +237,18 @@ export function createGraphqlSoupSocketIdentityGate({
   const runCheck = async (check: Checking) => {
     let viewer: string | undefined;
     let signedIn: string;
+    const askViewer = async () => {
+      const answer = await queryViewer(check.abort.signal);
+      // An answer naming no viewer is a failure, and during a login it gets
+      // the same second try, rather than waiting for the account only to
+      // release what it held.
+      if (answer === undefined && state === check && !check.timed)
+        throw new Error('No viewer during a login');
+      return answer;
+    };
     try {
       [viewer, signedIn] = await Promise.all([
-        queryViewer(check.abort.signal),
+        askViewer(),
         signedInUserId(check.abort.signal),
       ]);
     } catch {
