@@ -40,4 +40,6 @@ export const ImportKind = {
   clickup_folder: 'clickup_folder',
   clickup_list: 'clickup_list',
   clickup_task: 'clickup_task',
+  fusion_folder: 'fusion_folder',
+  fusion_file: 'fusion_file',
 } as const;

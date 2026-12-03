@@ -32,7 +32,9 @@ export type ImportPlanEntry = {
     | 'pipeline'
     | 'company'
     | 'contact'
-    | 'deal';
+    | 'deal'
+    | 'folder'
+    | 'file';
   title: string;
   /** `null` while planning has not decided it yet. */
   decision: ImportPlanDecision | null;
@@ -500,6 +502,9 @@ export type ImportVolume = {
   contacts: number;
   deals: number;
   documents: number;
+  /** Autodesk Fusion folders and files. */
+  folders: number;
+  files: number;
   databases: number;
   rows: number;
   taskLists: number;
@@ -518,6 +523,8 @@ export function importVolume(
     contacts: 0,
     deals: 0,
     documents: 0,
+    folders: 0,
+    files: 0,
     databases: 0,
     rows: 0,
     taskLists: 0,
@@ -542,6 +549,10 @@ export function importVolume(
           volume.contacts += 1;
         } else if (entry.kind === 'deal') {
           volume.deals += 1;
+        } else if (entry.kind === 'folder') {
+          volume.folders += 1;
+        } else if (entry.kind === 'file') {
+          volume.files += 1;
         } else {
           volume.documents += 1;
         }
@@ -571,6 +582,10 @@ export function planTotals(
   ).length;
   const already = alreadyInMacro(entries).length;
   return [
+    volume.folders > 0
+      ? { label: 'Folders', value: `${volume.folders}` }
+      : null,
+    volume.files > 0 ? { label: 'Files', value: `${volume.files}` } : null,
     volume.projects > 0
       ? { label: 'Projects', value: `${volume.projects}` }
       : null,
@@ -701,6 +716,8 @@ export function volumeLabel(
 ): string {
   const parts = [
     volume.documents > 0 ? plural(volume.documents, 'page', 'pages') : '',
+    volume.files > 0 ? plural(volume.files, 'file', 'files') : '',
+    volume.folders > 0 ? plural(volume.folders, 'folder', 'folders') : '',
     volume.databases > 0
       ? `${plural(volume.databases, 'database', 'databases')} (${plural(volume.rows, 'row', 'rows')})`
       : '',
@@ -736,7 +753,8 @@ export function planCounts(entries: ImportPlanEntry[]): ImportPlanCounts {
     if (
       entry.kind === 'database' ||
       entry.kind === 'project' ||
-      entry.kind === 'pipeline'
+      entry.kind === 'pipeline' ||
+      entry.kind === 'folder'
     )
       counts.databases += 1;
     else counts.pages += 1;
@@ -886,12 +904,14 @@ export function sourceLabel(source: ImportDraft['source']): string {
     .with('hubspot', () => 'HubSpot')
     .with('attio', () => 'Attio')
     .with('clickup', () => 'ClickUp')
+    .with('fusion', () => 'Autodesk Fusion')
     .exhaustive();
 }
 
 /** What a source's scan counts, singular and plural, in the source's own
  * words: Notion pages and databases, Linear and Jira issues, Asana tasks,
- * tracker projects, HubSpot and Attio records and pipelines. */
+ * tracker projects, HubSpot and Attio records and pipelines, Autodesk
+ * Fusion files and folders. */
 function scanUnits(source: ImportDraft['source']): {
   items: [string, string];
   groups: [string, string];
@@ -912,6 +932,10 @@ function scanUnits(source: ImportDraft['source']): {
     .with('hubspot', 'attio', () => ({
       items: ['record', 'records'] as [string, string],
       groups: ['pipeline', 'pipelines'] as [string, string],
+    }))
+    .with('fusion', () => ({
+      items: ['file', 'files'] as [string, string],
+      groups: ['folder', 'folders'] as [string, string],
     }))
     .exhaustive();
 }

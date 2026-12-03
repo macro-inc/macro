@@ -289,6 +289,7 @@ fn workspace(source: ImportSource) -> Option<ImportWorkspace> {
         ImportSource::Hubspot => Some(ImportWorkspace::Hubspot),
         ImportSource::Attio => Some(ImportWorkspace::Attio),
         ImportSource::Clickup => Some(ImportWorkspace::Clickup),
+        ImportSource::Fusion => Some(ImportWorkspace::Fusion),
         ImportSource::Slack => None,
     }
 }

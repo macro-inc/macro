@@ -224,7 +224,8 @@ where
             | ImportSource::Asana
             | ImportSource::Notion
             | ImportSource::Slack
-            | ImportSource::Clickup => Err(NOT_AVAILABLE),
+            | ImportSource::Clickup
+            | ImportSource::Fusion => Err(NOT_AVAILABLE),
         }
     }
 

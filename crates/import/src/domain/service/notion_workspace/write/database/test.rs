@@ -188,6 +188,18 @@ impl crate::domain::ports::ImportedTargetReader for FakeWriter {
 }
 
 impl WorkspaceWriter for FakeWriter {
+    async fn create_file(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        _: &str,
+        _: model_file_type::FileType,
+        _: Vec<u8>,
+        _: Option<Uuid>,
+        _: crate::domain::ports::ImportVisibility,
+    ) -> anyhow::Result<String> {
+        unreachable!("Notion-only test writer")
+    }
     async fn create_tracker_project(
         &self,
         _: &MacroUserIdStr<'static>,

@@ -1,0 +1,14 @@
+{
+  "jsonapi": {
+    "version": "1.0"
+  },
+  "links": {
+    "self": {
+      "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticDeepFolder1/contents?page%5Bnumber%5D=0&page%5Blimit%5D=50"
+    },
+    "first": {
+      "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticDeepFolder1/contents?page%5Bnumber%5D=0&page%5Blimit%5D=50"
+    }
+  },
+  "data": []
+}

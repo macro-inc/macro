@@ -109,3 +109,24 @@ fn illustrator_documents_keep_their_extension_and_media_type() {
     assert_eq!(FileType::Ai.mime_type(), "application/postscript");
     assert_eq!(FileType::Ai.macro_app_path().to_string(), "vector");
 }
+
+#[test]
+fn cad_types_parse_and_open_as_3d_files() {
+    for (extension, expected, mime) in [
+        ("f3d", FileType::F3d, "application/octet-stream"),
+        ("F3Z", FileType::F3z, "application/octet-stream"),
+        ("step", FileType::Step, "model/step"),
+        ("STP", FileType::Stp, "model/step"),
+        ("iges", FileType::Iges, "model/iges"),
+        ("igs", FileType::Igs, "model/iges"),
+    ] {
+        let file_type = FileType::from_str(extension).unwrap();
+        assert_eq!(file_type, expected, "{extension}");
+        assert_eq!(file_type.mime_type(), mime, "{extension}");
+        assert_eq!(file_type.macro_app_path().to_string(), "3d", "{extension}");
+        assert_eq!(
+            serde_json::to_string(&file_type).unwrap(),
+            format!("\"{}\"", extension.to_lowercase())
+        );
+    }
+}

@@ -1,3 +1,4 @@
+import { sourceAppSlug } from '@app/features/import-jobs/core/import-job';
 import { dismissImportRun } from '@app/features/import-jobs/dismissed-runs';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
@@ -72,7 +73,7 @@ export function ImportReview(props: {
     setReconnecting(true);
     setReconnected(null);
     const outcome = await ResultAsync.fromPromise(
-      connectConnector({ key: appConnectorKey(source()) }),
+      connectConnector({ key: appConnectorKey(sourceAppSlug(source())) }),
       () => ({ kind: 'connect-failed' as const })
     );
     const result = outcome.isErr()

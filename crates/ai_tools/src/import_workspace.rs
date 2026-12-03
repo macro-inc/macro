@@ -342,6 +342,23 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
         }
     }
 
+    #[tracing::instrument(skip(self, user, name, bytes), fields(bytes = bytes.len()), err)]
+    async fn create_file(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        name: &str,
+        file_type: model::document::FileType,
+        bytes: Vec<u8>,
+        folder: Option<Uuid>,
+        visibility: import::domain::ports::ImportVisibility,
+    ) -> anyhow::Result<String> {
+        let created = self
+            .create_imported_file(user, id, name, file_type, bytes, folder, visibility)
+            .await;
+        already_created(created, id)
+    }
+
     async fn owns_notion_link_target(
         &self,
         user: &MacroUserIdStr<'static>,

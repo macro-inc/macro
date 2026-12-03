@@ -1,0 +1,12 @@
+{
+  "status": "chunked",
+  "urls": {
+    "4-7": "https://synthetic-bucket.s3.example.test/chunk/synthetic-chunk-2?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=600&X-Amz-Signature=synthetic-signature-2",
+    "0-3": "https://synthetic-bucket.s3.example.test/chunk/synthetic-chunk-1?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=600&X-Amz-Signature=synthetic-signature-1"
+  },
+  "params": {
+    "content-type": "application/octet-stream",
+    "content-disposition": "attachment; filename=\"synthetic-object\""
+  },
+  "size": 8
+}

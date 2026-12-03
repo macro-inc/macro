@@ -185,6 +185,20 @@ describe('ImportNamespace', () => {
     expect(requests).toEqual([]);
   });
 
+  test('recordImported refuses an Autodesk Fusion file, which only the reviewed import writes', async () => {
+    const { client, requests } = importsClient();
+
+    await expect(
+      new ImportNamespace(client).recordImported(
+        { source: 'fusion', foreignId: 'urn:adsk.wipprod:dm.lineage:a', metadata: {} },
+        Task.byId(client, 'task-1'),
+      ),
+    ).rejects.toThrow(
+      'A fusion import is recorded only by the reviewed Autodesk Fusion import',
+    );
+    expect(requests).toEqual([]);
+  });
+
   test('recordImported refuses an item of the wrong kind for its source', async () => {
     const { client, requests } = importsClient();
 

@@ -209,6 +209,7 @@ function workspaceImportReportQueryOptions(
     | 'attio'
     | 'asana'
     | 'clickup'
+    | 'fusion'
 ) {
   return queryOptions({
     queryKey: importKeys.workspace(source).queryKey,
@@ -221,7 +222,14 @@ function workspaceImportReportQueryOptions(
 /** A reviewed workspace report, isolated by source and refreshed on pushes. */
 export function useWorkspaceImportReportQuery(
   source: Accessor<
-    'notion' | 'linear' | 'jira' | 'hubspot' | 'attio' | 'asana' | 'clickup'
+    | 'notion'
+    | 'linear'
+    | 'jira'
+    | 'hubspot'
+    | 'attio'
+    | 'asana'
+    | 'clickup'
+    | 'fusion'
   >
 ) {
   createConnectionWebsocketEffect((message) => {
@@ -239,7 +247,14 @@ export function useWorkspaceImportReportQuery(
 /** Cancel only the workspace source displayed by this review. */
 export function useCancelWorkspaceImportMutation(
   source: Accessor<
-    'notion' | 'linear' | 'jira' | 'hubspot' | 'attio' | 'asana' | 'clickup'
+    | 'notion'
+    | 'linear'
+    | 'jira'
+    | 'hubspot'
+    | 'attio'
+    | 'asana'
+    | 'clickup'
+    | 'fusion'
   >
 ) {
   return useMutation(() => ({

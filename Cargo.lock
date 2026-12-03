@@ -1421,6 +1421,7 @@ dependencies = [
  "import_asana",
  "import_attio",
  "import_clickup",
+ "import_fusion",
  "import_hubspot",
  "import_jira",
  "import_linear",
@@ -11765,6 +11766,7 @@ dependencies = [
  "feature_flags",
  "futures",
  "import_attio",
+ "import_fusion",
  "import_hubspot",
  "import_notion",
  "import_tracker",
@@ -11773,6 +11775,7 @@ dependencies = [
  "macro_db_migrator",
  "macro_user_id",
  "model-entity",
+ "model_file_type",
  "model_user",
  "models_databases",
  "models_properties",
@@ -11852,6 +11855,27 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "import_fusion"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "connectors",
+ "http 1.4.0",
+ "import_tracker",
+ "macro_tower_layers",
+ "macro_user_id",
+ "reqwest 0.13.4",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
+ "wiremock",
  "workspace-hack",
 ]
 

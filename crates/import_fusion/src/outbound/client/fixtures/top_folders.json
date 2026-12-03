@@ -1,0 +1,84 @@
+{
+  "jsonapi": {
+    "version": "1.0"
+  },
+  "links": {
+    "self": {
+      "href": "/project/v1/hubs/a.c3ludGhldGljLWh1Yi0x/projects/a.c3ludGhldGljLXByb2plY3QtMQ/topFolders"
+    }
+  },
+  "data": [
+    {
+      "type": "folders",
+      "id": "urn:adsk.wipprod:fs.folder:co.SyntheticTopFolder1",
+      "attributes": {
+        "name": "Synthetic Designs",
+        "displayName": "Synthetic Designs",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-05T10:00:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "objectCount": 5,
+        "hidden": false,
+        "extension": {
+          "type": "folders:autodesk.core:Folder",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/folders%3Aautodesk.core%3AFolder-1.0"
+          },
+          "data": {}
+        }
+      },
+      "links": {
+        "self": {
+          "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticTopFolder1"
+        }
+      },
+      "relationships": {
+        "parent": {
+          "data": {
+            "type": "folders",
+            "id": "urn:adsk.wipprod:fs.folder:co.SyntheticRootFolder1"
+          }
+        },
+        "contents": {
+          "links": {
+            "related": {
+              "href": "/data/v1/projects/a.c3ludGhldGljLXByb2plY3QtMQ/folders/urn%3Aadsk.wipprod%3Afs.folder%3Aco.SyntheticTopFolder1/contents"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "folders",
+      "id": "urn:adsk.wipprod:fs.folder:co.SyntheticHiddenTop",
+      "attributes": {
+        "name": "Synthetic Hidden",
+        "displayName": "Synthetic Hidden",
+        "createTime": "2026-01-05T10:00:00.000Z",
+        "createUserId": "SYNTHETICUSER1",
+        "lastModifiedTime": "2026-01-05T10:00:00.000Z",
+        "lastModifiedUserId": "SYNTHETICUSER1",
+        "objectCount": 0,
+        "hidden": true,
+        "extension": {
+          "type": "folders:autodesk.core:Folder",
+          "version": "1.0",
+          "schema": {
+            "href": "/schema/v1/versions/folders%3Aautodesk.core%3AFolder-1.0"
+          },
+          "data": {}
+        }
+      },
+      "relationships": {
+        "parent": {
+          "data": {
+            "type": "folders",
+            "id": "urn:adsk.wipprod:fs.folder:co.SyntheticRootFolder1"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import { isMobile } from '@core/mobile/isMobile';
 import IconAsana from '@icon/import/asana.svg';
+import IconAutodeskFusion from '@icon/import/autodesk-fusion.svg';
 import { ClickUpIcon } from '@icon/import/clickup-icon';
 import IconHubSpot from '@icon/import/hubspot.svg';
 import IconJira from '@icon/import/jira.svg';
@@ -417,6 +418,7 @@ function PlanContents(
             .with('hubspot', () => <IconHubSpot class="size-4" />)
             .with('attio', () => <IconAddressBook class="size-4" />)
             .with('clickup', () => <ClickUpIcon class="size-4" />)
+            .with('fusion', () => <IconAutodeskFusion class="size-4" />)
             .exhaustive()}
         </span>
         <Show

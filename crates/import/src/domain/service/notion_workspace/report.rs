@@ -225,7 +225,8 @@ pub(in crate::domain::service) fn report(
             | ImportKind::ClickupWorkspace
             | ImportKind::ClickupSpace
             | ImportKind::ClickupFolder
-            | ImportKind::ClickupList => report.projects += 1,
+            | ImportKind::ClickupList
+            | ImportKind::FusionFolder => report.projects += 1,
             ImportKind::Page
             | ImportKind::Database
             | ImportKind::Row
@@ -238,7 +239,8 @@ pub(in crate::domain::service) fn report(
             | ImportKind::AttioPipeline
             | ImportKind::AttioCompany
             | ImportKind::AttioPerson
-            | ImportKind::AttioDeal => report.pages += 1,
+            | ImportKind::AttioDeal
+            | ImportKind::FusionFile => report.pages += 1,
         }
         // A row planned to link a teammate's copy whose own write then failed
         // (its link was refused) is a failure of this review, not a copy.
@@ -275,7 +277,8 @@ pub(in crate::domain::service) fn report(
                 | ImportKind::ClickupWorkspace
                 | ImportKind::ClickupSpace
                 | ImportKind::ClickupFolder
-                | ImportKind::ClickupList,
+                | ImportKind::ClickupList
+                | ImportKind::FusionFolder,
             ) => {
                 report.copy += 1;
             }
@@ -473,8 +476,14 @@ fn current_plan<'a>(run: Option<&ImportRun>, rows: &'a [ImportEntity]) -> Curren
     // after: a plan with no rows, or only rows an earlier import holds,
     // still reports as that review's. Rows say which review only for runs
     // that recorded none (older runs).
+    // A Fusion run always records its review, so before it is presented its
+    // plan is only the rows staged since: an earlier import's rows keep that
+    // import's review and are never this plan's.
+    let fresh_fusion =
+        run.is_some_and(|run| run.source == ImportSource::Fusion && run.review_id.is_none());
     let review_id = match run.and_then(|run| run.review_id) {
         Some(review) => Some(review),
+        None if fresh_fusion => None,
         None => planned
             .iter()
             .filter(|(row, _)| row.review_id.is_some())
@@ -488,6 +497,7 @@ fn current_plan<'a>(run: Option<&ImportRun>, rows: &'a [ImportEntity]) -> Curren
                 row.review_id == Some(review)
                     || (row.review_id.is_none() && row.status == ImportStatus::Staged)
             }
+            None if fresh_fusion => row.review_id.is_none() && row.status == ImportStatus::Staged,
             None => true,
         })
         .collect();

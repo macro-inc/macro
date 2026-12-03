@@ -344,6 +344,8 @@ describe('importVolume', () => {
       contacts: 0,
       deals: 0,
       documents: 2,
+      folders: 0,
+      files: 0,
       databases: 1,
       rows: 405,
       taskLists: 1,
@@ -558,6 +560,8 @@ describe('planning', () => {
       contacts: 0,
       deals: 0,
       documents: 1,
+      folders: 0,
+      files: 0,
       databases: 0,
       rows: 0,
       taskLists: 1,
@@ -618,6 +622,8 @@ it('counts tracker issues as tasks independently of their projects', () => {
     contacts: 0,
     deals: 0,
     documents: 0,
+    folders: 0,
+    files: 0,
     databases: 0,
     rows: 0,
     taskLists: 0,
@@ -764,5 +770,73 @@ describe('Attio plans', () => {
       { label: 'Workspace-member owners matched', value: '1 of 1' },
       { label: 'Deals with an unmapped owner', value: '2' },
     ]);
+  });
+});
+
+describe('Autodesk Fusion plans', () => {
+  const fusion: ImportPlanEntry[] = [
+    { ...entries[0], id: 'project', kind: 'folder', title: 'Robot arm' },
+    {
+      ...entries[0],
+      id: 'gripper',
+      kind: 'file',
+      parentId: 'project',
+      title: 'Gripper',
+    },
+    {
+      ...entries[0],
+      id: 'base',
+      kind: 'file',
+      parentId: 'project',
+      title: 'Base',
+    },
+    {
+      ...entries[0],
+      id: 'render',
+      kind: 'file',
+      parentId: 'project',
+      title: 'Render',
+      decision: 'skip',
+      reason: 'Too large to copy',
+    },
+  ];
+
+  it('counts folders and files, with the files left in Fusion skipped', () => {
+    expect(planTotals(fusion, [], 'fusion')).toEqual([
+      { label: 'Folders', value: '1' },
+      { label: 'Files', value: '2' },
+      { label: 'Skipped', value: '1' },
+    ]);
+    expect(volumeLabel(importVolume(fusion, []), 'fusion')).toBe(
+      '2 files, 1 folder'
+    );
+    expect(
+      planSummary(planCounts(fusion), importVolume(fusion, []), 'fusion')
+    ).toBe(
+      'Autodesk Fusion shared 3 files and 1 folder — importing 2 files, 1 folder · 1 skipped'
+    );
+  });
+
+  it('reads files and folders while planning', () => {
+    const progress: ImportProgress = {
+      reviewId: 'review',
+      status: 'running',
+      errorKind: null,
+      error: null,
+      scanned: { pages: 12, databases: 3 },
+      onTeam: true,
+      counts: planCounts([]),
+      imported: 0,
+      waiting: 0,
+      writing: 0,
+      failures: [],
+      crm: null,
+    };
+    expect(planningStatus(progress, [], 'fusion')).toBe(
+      'Reading Autodesk Fusion: 12 files, 3 folders'
+    );
+    expect(failureCopy('plan', 'fusion', 'forbidden').detail).toBe(
+      'Autodesk Fusion doesn’t let Macro read part of it.'
+    );
   });
 });

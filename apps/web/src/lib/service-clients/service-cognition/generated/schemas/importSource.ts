@@ -20,4 +20,5 @@ export const ImportSource = {
   attio: 'attio',
   asana: 'asana',
   clickup: 'clickup',
+  fusion: 'fusion',
 } as const;

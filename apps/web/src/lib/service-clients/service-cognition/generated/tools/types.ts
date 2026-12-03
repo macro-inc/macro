@@ -1052,7 +1052,8 @@ export type ImportSource =
   | 'hubspot'
   | 'attio'
   | 'asana'
-  | 'clickup';
+  | 'clickup'
+  | 'fusion';
 /**
  * Status values accepted by [`CreateImportEntity`].
  */
@@ -3775,7 +3776,9 @@ export type ImportKind =
   | 'clickup_space'
   | 'clickup_folder'
   | 'clickup_list'
-  | 'clickup_task';
+  | 'clickup_task'
+  | 'fusion_folder'
+  | 'fusion_file';
 /**
  * The kind and severity of a user-visible change to a saved view.
  */
@@ -11800,6 +11803,27 @@ export interface ImportFromClickup {
    * The user's visibility choice: team, personal or AI. Ask if required.
    */
   sharing?: NotionSharing | null;
+}
+/**
+ * Import Autodesk Fusion into Macro: every hub, project and folder becomes a Macro folder, and each file's latest version becomes a file document in its folder (Fusion designs, STEP, IGES, PDFs and any other file type Macro can open; drawings and other files Macro can't open are left in Fusion and listed as skipped). Plan reads through the user's connected Autodesk account; nothing is written to Autodesk. First plan without sharing unless the user already chose. If sharing is required, ask whether to share the import with their team or keep it personal; it applies to the whole import. Users without a team get a personal import. Present the plan immediately with PresentReview kind import, drafts [{source: fusion}], even while it is running. Do not poll status or recreate files with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps files already copied.
+ */
+export interface ImportFromFusion {
+  action: NotionImportAction;
+  /**
+   * The user's visibility choice for the whole import: team or personal.
+   * Ask if required.
+   */
+  sharing?: NotionSharing | null;
+}
+/**
+ * Where a Fusion import stands and what the agent should do next.
+ */
+export interface FusionImportResponse {
+  report: NotionImportReport;
+  /**
+   * Guidance on presenting or approving the current plan.
+   */
+  message: string;
 }
 /**
  * Import a connected HubSpot portal into the team's Macro CRM: deal pipelines become Sales pipelines with their stages, companies and contacts become CRM records, and deals become pipeline entries with stage, outcome, amount, close date and owner. Plan reads every company, contact and deal through the user's connected HubSpot account; nothing is written to HubSpot. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: hubspot}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written.

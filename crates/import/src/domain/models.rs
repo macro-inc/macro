@@ -37,6 +37,10 @@ pub use notion_sharing::{
 #[cfg(test)]
 mod test;
 
+/// The ledger's entity type for a file document an import wrote (a Fusion
+/// file).
+pub const FUSION_FILE_ENTITY: &str = "document";
+
 /// External systems items can be imported from.
 #[derive(
     Debug,
@@ -73,6 +77,9 @@ pub enum ImportSource {
     /// ClickUp tasks, and the Workspaces, Spaces, Folders and Lists they sit
     /// in.
     Clickup,
+    /// Autodesk Fusion files (each one's latest version), and the hubs,
+    /// projects and folders they sit in, read through Autodesk's APS API.
+    Fusion,
 }
 
 impl ImportSource {
@@ -87,11 +94,12 @@ impl ImportSource {
             Self::Attio => "Attio",
             Self::Asana => "Asana",
             Self::Clickup => "ClickUp",
+            Self::Fusion => "Autodesk Fusion",
         }
     }
 
     /// All import sources.
-    pub fn all() -> [ImportSource; 8] {
+    pub fn all() -> [ImportSource; 9] {
         [
             ImportSource::Linear,
             ImportSource::Jira,
@@ -101,6 +109,7 @@ impl ImportSource {
             ImportSource::Attio,
             ImportSource::Asana,
             ImportSource::Clickup,
+            ImportSource::Fusion,
         ]
     }
 
@@ -113,7 +122,9 @@ impl ImportSource {
             | ImportSource::Jira
             | ImportSource::Notion
             | ImportSource::Slack
-            | ImportSource::Hubspot => None,
+            | ImportSource::Hubspot
+            // Only users who can hold an Autodesk connection can import.
+            | ImportSource::Fusion => None,
             // Off until proved against a real Attio workspace.
             ImportSource::Attio => Some("enable-attio-import"),
             ImportSource::Asana => Some("enable-asana-import"),
@@ -132,7 +143,8 @@ impl ImportSource {
             | ImportSource::Hubspot
             | ImportSource::Attio
             | ImportSource::Asana
-            | ImportSource::Clickup => true,
+            | ImportSource::Clickup
+            | ImportSource::Fusion => true,
             ImportSource::Slack => false,
         }
     }
@@ -150,6 +162,7 @@ impl ImportSource {
             ImportSource::Attio => "attio",
             ImportSource::Asana => "asana",
             ImportSource::Clickup => "clickup",
+            ImportSource::Fusion => "autodesk",
         })
     }
 
@@ -165,6 +178,7 @@ impl ImportSource {
             ImportSource::Attio => ImportKind::AttioCompany,
             ImportSource::Asana => ImportKind::AsanaTask,
             ImportSource::Clickup => ImportKind::ClickupTask,
+            ImportSource::Fusion => ImportKind::FusionFile,
         }
     }
 
@@ -181,6 +195,9 @@ impl ImportSource {
             // Companies are the bulk of a CRM import; each written row records
             // its own kind's entity type.
             ImportSource::Hubspot | ImportSource::Attio => "crm_company",
+            // Files are the bulk of a Fusion import; folders record their
+            // own entity type.
+            ImportSource::Fusion => FUSION_FILE_ENTITY,
         }
     }
 
@@ -199,7 +216,8 @@ impl ImportSource {
             | ImportSource::Hubspot
             | ImportSource::Attio
             | ImportSource::Asana
-            | ImportSource::Clickup => raw.to_string(),
+            | ImportSource::Clickup
+            | ImportSource::Fusion => raw.to_string(),
             // Page ids survive renames; URLs don't. Accept either and store
             // the id whenever one is present.
             ImportSource::Notion => notion_page_id(raw).unwrap_or_else(|| raw.to_string()),
@@ -291,6 +309,10 @@ pub enum ImportKind {
     ClickupList,
     /// A ClickUp task or subtask.
     ClickupTask,
+    /// An Autodesk Fusion hub, project or folder.
+    FusionFolder,
+    /// An Autodesk Fusion file (its latest version).
+    FusionFile,
 }
 
 impl ImportKind {
@@ -319,6 +341,7 @@ impl ImportKind {
             | ImportKind::ClickupFolder
             | ImportKind::ClickupList
             | ImportKind::ClickupTask => ImportSource::Clickup,
+            ImportKind::FusionFolder | ImportKind::FusionFile => ImportSource::Fusion,
         }
     }
 }
@@ -948,6 +971,9 @@ pub fn validate_metadata(
         ImportSource::Clickup => Err(serde::de::Error::custom(
             "ClickUp rows are staged only by the ClickUp importer",
         )),
+        ImportSource::Fusion => Err(serde::de::Error::custom(
+            "Fusion rows are staged only by the Fusion importer",
+        )),
     }
 }
 
@@ -961,7 +987,8 @@ pub fn metadata_label(source: ImportSource, metadata: &serde_json::Value) -> Str
         | ImportSource::Hubspot
         | ImportSource::Attio
         | ImportSource::Asana
-        | ImportSource::Clickup => "title",
+        | ImportSource::Clickup
+        | ImportSource::Fusion => "title",
         ImportSource::Slack => "name",
     };
     metadata

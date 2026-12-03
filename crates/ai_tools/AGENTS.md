@@ -148,5 +148,10 @@ CRM's `ImportRequest`, CRM's `Imported`/`Requested` to the port's
 `CrmMatch` and recorded-record resolution (`CrmRecordImports::resolve`) to
 `CrmResolved`, each with a typed team change; CRM contention becomes
 `CrmContended`. Every host that builds the import service registers it
-with the `import_hubspot` and `import_attio` readers.
+with the `import_hubspot` and `import_attio` readers, and the Fusion reader
+`fusion_reader` builds (Autodesk's API, or the stand-in
+`OVERRIDE_AUTODESK_API_URL` names, read from the process like
+`macro_service_urls` overrides). `WorkspaceWriter::create_file` creates an
+imported file document from its bytes through `DocumentCreator::create_file`,
+under the import's stable id; an existing id is the earlier attempt's copy.
 

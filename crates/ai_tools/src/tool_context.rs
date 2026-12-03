@@ -1865,6 +1865,40 @@ impl ToolEntityCreator {
         Ok(created)
     }
 
+    /// Create imported file document `id` from its bytes, in `folder` when
+    /// given, with the reviewed visibility.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "an imported file carries its id, name, type, bytes, folder and visibility"
+    )]
+    pub(crate) async fn create_imported_file(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: uuid::Uuid,
+        name: &str,
+        file_type: model::document::FileType,
+        bytes: Vec<u8>,
+        folder: Option<uuid::Uuid>,
+        visibility: import::domain::ports::ImportVisibility,
+    ) -> anyhow::Result<String> {
+        let file_type = documents::domain::create::NonMarkdownFileType::new(file_type)?;
+        let mut metadata = imported_document_metadata(name, visibility).id(id);
+        if let Some(folder) = folder {
+            self.authorize_folder(user, folder).await?;
+            metadata = metadata.project_id(folder);
+        }
+        let created = self
+            .document_creator
+            .create_file(
+                &Self::creation_principal(user),
+                metadata.build(),
+                file_type,
+                bytes,
+            )
+            .await?;
+        Ok(created.document_id().to_owned())
+    }
+
     /// The user's team id (when they have one) and its member ids.
     pub(crate) async fn team_roster(
         &self,
@@ -2155,7 +2189,8 @@ fn imported_entity_type(source: import::domain::models::ImportSource) -> model_e
         | ImportSource::Jira
         | ImportSource::Asana
         | ImportSource::Clickup
-        | ImportSource::Notion => model_entity::EntityType::Document,
+        | ImportSource::Notion
+        | ImportSource::Fusion => model_entity::EntityType::Document,
         ImportSource::Slack => model_entity::EntityType::Channel,
         ImportSource::Hubspot | ImportSource::Attio => model_entity::EntityType::CrmCompany,
     }

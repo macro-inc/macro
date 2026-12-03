@@ -15,7 +15,8 @@ export type WorkspaceSource =
   | 'hubspot'
   | 'attio'
   | 'asana'
-  | 'clickup';
+  | 'clickup'
+  | 'fusion';
 
 /** Where one import job stands, as the tray shows it. */
 export type ImportJobPhase =
@@ -78,8 +79,17 @@ export function isWorkspaceSource(
     source === 'hubspot' ||
     source === 'attio' ||
     source === 'asana' ||
-    source === 'clickup'
+    source === 'clickup' ||
+    source === 'fusion'
   );
+}
+
+/**
+ * The Connect app a source connects through: its own name, except Fusion,
+ * which connects through Autodesk.
+ */
+export function sourceAppSlug(source: ImportSource): string {
+  return source === 'fusion' ? 'autodesk' : source;
 }
 
 /** Identifies one state of a run, so dismissing it hides only that state. */

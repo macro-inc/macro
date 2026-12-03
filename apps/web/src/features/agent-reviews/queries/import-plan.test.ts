@@ -320,3 +320,43 @@ it('decodes ClickUp tasks and its four group kinds as projects', () => {
     { id: 'l', kind: 'project' },
   ]);
 });
+
+it('decodes Autodesk Fusion folders and files, counted from pages and projects', () => {
+  const decoded = decodePlanEntries(
+    [
+      { ...row, id: 'f', source: 'fusion', kind: 'fusion_folder' },
+      { ...row, id: 'd', source: 'fusion', kind: 'fusion_file' },
+    ],
+    'review'
+  );
+  expect(decoded.map(({ id, kind }) => ({ id, kind }))).toEqual([
+    { id: 'f', kind: 'folder' },
+    { id: 'd', kind: 'file' },
+  ]);
+
+  const report: NotionImportReport = {
+    status: 'ready',
+    reviewId: 'review',
+    onTeam: true,
+    pages: 12,
+    projects: 3,
+    issues: 0,
+    dataSources: 0,
+    copy: 13,
+    tasks: 0,
+    skip: 2,
+    hand: 0,
+    documents: 10,
+    databases: 0,
+    databaseRows: 0,
+    taskRows: 0,
+    imported: 0,
+    waiting: 0,
+    writing: 0,
+    scanned: { pages: 12, dataSources: 3 },
+  };
+  const progress = decodeImportProgress(report, 'fusion');
+  expect(progress.counts).toMatchObject({ pages: 12, databases: 3, skip: 2 });
+  expect(progress.scanned).toEqual({ pages: 12, databases: 3 });
+  expect(progress.crm).toBeNull();
+});

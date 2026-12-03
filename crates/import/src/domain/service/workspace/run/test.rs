@@ -1099,6 +1099,7 @@ async fn a_plan_presented_while_planning_fills_in_batch_by_batch_and_restages_on
 
 mod attio;
 mod events;
+mod fusion;
 mod hubspot;
 mod inline;
 mod reimport;
