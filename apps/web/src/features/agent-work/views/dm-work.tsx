@@ -177,6 +177,7 @@ export function DmWorkPanel() {
               title={
                 <WorkIdentity
                   isAgent
+                  accountId={account()}
                   name={getDisplayName(tryMacroId(account()))}
                   avatar={
                     <UserIcon
