@@ -124,6 +124,9 @@ const pi =
         screenDriver: async () => 'agent',
         // As the live agent: a reply's request lists its conversation's messages already.
         shownInRequest: [conversationsSource],
+        // Nobody writes in an eval case's thread while it runs: nothing to steer.
+        notes: async () => undefined,
+        running: { started: async () => {}, ended: async () => {} },
       }),
     };
   };

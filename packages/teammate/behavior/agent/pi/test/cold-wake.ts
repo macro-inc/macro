@@ -36,6 +36,9 @@ const agent = agentPi({
     },
   },
   screenDriver: async () => 'agent',
+  // One wake and no job: nothing to steer.
+  notes: async () => undefined,
+  running: { started: async () => {}, ended: async () => {} },
   openSession: piSessions({
     runtime: async () => runtime,
     agentDirectory: join(root, 'pi'),
