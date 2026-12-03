@@ -622,10 +622,11 @@ savings calculator, and a closing "Pick a time" button.
 
 `core/sales-savings.ts` reduces the pricing calculator to one plan tier for all
 tools and reads prices from `core/savings-calculator.ts`; update prices there,
-not on the page. "Book a demo" and "Pick a time" are demo links: they open the
-Macro team booking link in `DemoBookingDialog`, which reports a booking made
-there to Meta. Verify at phone width: no horizontal scroll, calculator steppers
-and toggles, and that the dialog opens.
+not on the page. "Book a demo" scrolls to the inline booker instead of
+opening `DemoBookingDialog`. A refused frame falls back to "Pick a time", which
+loads the booking page. A booking made in the frame is reported to Meta.
+Verify at phone width: no horizontal scroll, calculator steppers and toggles,
+and that Book a demo scrolls to the booker.
 
 ## Blog presentation
 
