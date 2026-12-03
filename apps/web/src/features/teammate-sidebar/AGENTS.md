@@ -21,6 +21,13 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   a narrow pane `ViewShell`'s overlay (backdrop, `CollapseTransition`).
   Don't give it a one-off container or handle.
 - `views/shared/teammate-sidebar-body.tsx`: header, pane switcher, panes.
+- `primitives/teammate-edits.ts`: what owners and admins change from the
+  head (`components/teammate-identity.tsx`) and the DM header's avatar
+  (`views/teammate-header-face.tsx`, in Chat's `ChannelDetailTitle` and the channel split's `ChannelTopLeft`): the face through the creator's
+  `PortraitPicker` (`views/shared/teammate-face-dialog.tsx`, stored with
+  `storeFace` as its picture), the name and the role, all through
+  `PATCH /team_agents/{agent}` (`useUpdateTeamAgentMutation`). Everyone else
+  sees them read only.
 - `views/panes/`: one file per pane.
 
 ## Scope
@@ -29,7 +36,8 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 - Not here: the task list (`features/tasks-view`, embedded through
   `TasksViewProvider`), the screen session (`features/agent-screen`,
   `AgentScreenScope` + `ScreenControls`), password review requests
-  (`features/passwords/queries/agent-requests.ts`, `forAgent`), the teammate
+  (`features/passwords/queries/agent-requests.ts`, `forAgent`), the Access
+  pane's account manager row (`features/account-manager/account-manager-access-row.tsx`), the teammate
   mailbox and costs reads (`lib/queries/team-agents`).
 
 ## Gotchas
@@ -42,6 +50,9 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   panes until the agent exists.
 - In a teammate DM the floating Work panel (`DmWorkProvider disabled`) is off;
   the sidebar replaces it.
+- In a teammate DM the header's account manager button and the in-chat
+  account manager cards are off (`useTeammateSidebar()?.teammate()`); the
+  Access pane's row replaces them.
 - Mail and Costs are owner/admin reads through `/team_agents/{agent}/…`;
   agents still only reach their own mailbox (`crates/agent_mailbox/AGENTS.md`).
 

@@ -28,7 +28,12 @@ import {
 } from '@service-storage/graphql-soup';
 import { queryAccountSession } from '../auth/account-scope';
 import { getActiveGraphqlSoupRevalidations } from '../soup/graphql/active-queries';
-import { holdEmailTrash, releaseEmailTrashHolds } from './trash-visibility';
+import {
+  EMAIL_TRASH_HOLD_MS,
+  emailTrashHoldsOf,
+  holdEmailTrash,
+  releaseEmailTrashHolds,
+} from './trash-visibility';
 
 const FOLDER_BATCH_SIZE = 32;
 /** How long a Trash waits for its restore point before it is sent without. */
@@ -71,14 +76,35 @@ type FolderStateOptions = {
   onRestoreRefused?: () => void;
 };
 
+type BatchOptions = FolderStateOptions & {
+  /** Threads whose Trash hold this batch's restore releases once answered. */
+  heldUntilAnswered: readonly string[];
+  releaseHeld: (threadIds: readonly string[]) => void;
+};
+
 export async function setEmailMailboxFolderStates(
   threadIds: readonly string[],
   field: SetEmailThreadFolderStatesInput['field'],
   value: boolean,
   options?: FolderStateOptions
 ): Promise<PromiseSettledResult<void>[]> {
-  // Undo and Restore show every thread again at once, not batch by batch.
-  if (field === 'TRASHED' && !value) releaseEmailTrashHolds(threadIds);
+  // Undo and Restore show every thread again at once, not batch by batch,
+  // except one Undo cannot predict back: the cache could not read it before
+  // the Trash, so it stays hidden until its restore is answered rather than
+  // show from an older page and drop out again.
+  const restoring = field === 'TRASHED' && !value;
+  const unpredicted = new Set(
+    restoring && options?.restorePoint
+      ? threadIds
+          .map(String)
+          .filter((id) => !options.restorePoint?.threads.has(id))
+      : []
+  );
+  if (restoring)
+    releaseEmailTrashHolds(
+      threadIds.filter((id) => !unpredicted.has(String(id)))
+    );
+  const releaseHeld = emailTrashHoldsOf([...unpredicted]);
   const context = Telemetry.captureContext();
   // The client's exchange routes through this host; they are made together.
   const client = getGraphqlSoupClient();
@@ -97,6 +123,10 @@ export async function setEmailMailboxFolderStates(
           {
             ...options,
             onDispatched: last ? options?.onDispatched : undefined,
+            heldUntilAnswered: batch
+              .map(String)
+              .filter((id) => unpredicted.has(id)),
+            releaseHeld,
           }
         )
       );
@@ -117,7 +147,13 @@ async function setEmailMailboxFolderState(
   host: CacheHost | undefined,
   input: SetEmailThreadFolderStatesInput,
   trace: TraceContext,
-  { restorePoint, onDispatched, onRestoreRefused }: FolderStateOptions
+  {
+    restorePoint,
+    onDispatched,
+    onRestoreRefused,
+    heldUntilAnswered,
+    releaseHeld: releaseFromHolds,
+  }: BatchOptions
 ): Promise<PromiseSettledResult<void>[]> {
   const trashing = input.field === 'TRASHED' && input.value;
   const restoring = input.field === 'TRASHED' && !input.value;
@@ -127,6 +163,10 @@ async function setEmailMailboxFolderState(
   const refusal =
     restoring && uuid && host && onRestoreRefused
       ? observeRestoreRefusal(host, uuid, input.threadIds)
+      : undefined;
+  const releaseHeld =
+    restoring && uuid
+      ? releaseOnceAnswered(host, uuid, heldUntilAnswered, releaseFromHolds)
       : undefined;
   let queued = false;
   let committed: SetEmailThreadFolderStatesInput['threadIds'] = [];
@@ -206,7 +246,11 @@ async function setEmailMailboxFolderState(
   } finally {
     // A queued Trash settles through the cache host's mutation settlement.
     if (!queued && hold) hold.settle(committed);
-    if (!queued) refusal?.stop();
+    if (!queued) {
+      refusal?.stop();
+      // Answered (or refused) without the queue: show the threads now.
+      releaseHeld?.();
+    }
   }
 }
 
@@ -245,6 +289,38 @@ function observeRestoreRefusal(
     if (change.queue === 'reset') finish([]);
   });
   return { refused, stop: () => finish([]) };
+}
+
+/** Releases threads' Trash hold once the restore is answered, however it
+ * ends, if the queue resets, or after a Trash hold's own time, so a restore
+ * waiting offline never keeps them hidden for good. Listens before sending:
+ * a fast replay can settle before "queued" returns. */
+function releaseOnceAnswered(
+  host: CacheHost | undefined,
+  uuid: string,
+  threadIds: readonly string[],
+  show: (threadIds: readonly string[]) => void
+): () => void {
+  if (threadIds.length === 0) return () => {};
+  let released = false;
+  let unsubscribeSettlement: (() => void) | undefined;
+  let unsubscribeGeneration: (() => void) | undefined;
+  const release = () => {
+    if (released) return;
+    released = true;
+    unsubscribeSettlement?.();
+    unsubscribeGeneration?.();
+    clearTimeout(cap);
+    show(threadIds);
+  };
+  const cap = setTimeout(release, EMAIL_TRASH_HOLD_MS);
+  unsubscribeSettlement = host?.onMutationSettled((settlement) => {
+    if (settlement.mutationUuid === uuid) release();
+  });
+  unsubscribeGeneration = host?.onCacheGenerationChanged((change) => {
+    if (change.queue === 'reset') release();
+  });
+  return release;
 }
 
 async function reportRestoreRefusal(
