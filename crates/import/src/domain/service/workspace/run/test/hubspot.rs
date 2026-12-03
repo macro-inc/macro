@@ -213,6 +213,9 @@ impl HubspotConnections for Disconnected {
     }
 }
 
+/// Work a create runs first, once.
+pub(super) type Hook = std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
+
 /// A team's CRM in memory: natural keys behave like CRM's (one company per
 /// domain, one contact per address).
 #[derive(Default)]
@@ -239,13 +242,12 @@ pub(super) struct Crm {
     /// Creating the company with this name first settles this ledger row
     /// elsewhere, so the write finds it no longer importing.
     settle_on_create: Mutex<Option<(String, PgPool, String)>>,
-    /// When the first pipeline is created, this ledger row is linked to this
-    /// company, as a teammate's write finishing meanwhile would.
-    on_pipeline: Mutex<Option<(PgPool, Uuid, Uuid)>>,
-    /// When the first company is created, this teammate's ledger row and the
-    /// rows waiting on it are linked to this pipeline, as the teammate's write
+    /// Run when the first pipeline is created, as a teammate's write
     /// finishing meanwhile would.
-    on_company: Mutex<Option<(PgPool, Uuid, Uuid)>>,
+    pub(super) on_pipeline: Mutex<Option<Hook>>,
+    /// Run when the first company is created, as a teammate's write
+    /// finishing meanwhile would.
+    pub(super) on_company: Mutex<Option<Hook>>,
     /// The record each create request made, as CRM keeps it: a repeated
     /// request gets that record back.
     requests: Mutex<std::collections::HashMap<CrmCreateRequest, Uuid>>,
@@ -388,14 +390,8 @@ impl CrmImportWriter for Crm {
             .await?;
         }
         let hook = self.on_company.lock().unwrap().take();
-        if let Some((pool, row, pipeline)) = hook {
-            sqlx::query!(
-                "UPDATE import_entity SET status = 'imported', entity_id = $1, entity_type = 'crm_pipeline', waiting_on = NULL WHERE id = $2 OR waiting_on = $2",
-                pipeline.to_string(),
-                row
-            )
-            .execute(&pool)
-            .await?;
+        if let Some(hook) = hook {
+            hook.await;
         }
         let id = Uuid::now_v7();
         self.companies
@@ -470,14 +466,8 @@ impl CrmImportWriter for Crm {
             return Ok(made);
         }
         let hook = self.on_pipeline.lock().unwrap().take();
-        if let Some((pool, row, company)) = hook {
-            sqlx::query!(
-                "UPDATE import_entity SET status = 'imported', entity_id = $1, entity_type = 'crm_company', waiting_on = NULL WHERE id = $2",
-                company.to_string(),
-                row
-            )
-            .execute(&pool)
-            .await?;
+        if let Some(hook) = hook {
+            hook.await;
         }
         let id = Uuid::now_v7();
         self.pipelines
