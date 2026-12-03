@@ -255,12 +255,12 @@ successfully rather than hashing the empty JavaScript placeholder.
 
 | Route | Surface |
 | --- | --- |
-| `/app` | Redirects to the default page (Home unless the person moved another app above it in the sidebar) |
+| `/app` | Redirects to the default page (the first visible app in the sidebar, Home unless the person reordered or hid apps); on touch, an authenticated visit goes to `/app/notifications` |
 | `/app/welcome` | Login page (when unauthenticated) |
 | `/app/invite?token=<token>` | GTM invite welcome page ("Welcome, <first name>", Continue → signup). Links come from the staff portal, last 48h, and grant the first month of Premium free once the account is created |
 | `/app/internal/invite-links` | Macro staff only (`@macro.com`): create GTM invite links and track opens, signups, and subscriptions |
 | `/app/internal/status` | Macro staff only (`@macro.com`): set the system status (Operational, Degraded, Major outage + message), see its history and the `POST /auth/system-status` API. A non-operational status shows a banner across the top of the app for every user; open apps update over the connection gateway. Its close button hides that alert on this device, across reloads, remembered by the alert's id in localStorage; a new alert shows again and clears the stored id |
-| `/app/home` | Desktop: Home (notifications + recent activity); mobile: Notifications soup |
+| `/app/home` | Home (notifications + recent activity); the default page on desktop while it is the first visible app in the sidebar |
 | `/app/home/<block-type>/<uuid>` | Home with an item opened inline; `<block-type>` may be an alias such as `task`; a targeted channel message uses `sN.channels.messageId` (and optionally `sN.channels.threadId`) and a document comment `sN.drive.commentId`; a calendar row renders the Calendar view inline at `/app/home/calendar/<month-or-week-or-day>` with the event, occurrence, and locator range in `sN.calendar.*` |
 | `/app/mail` | Email client |
 | `/app/mail/<uuid>` | Email with a thread opened inline; a targeted message uses `sN.email-detail.messageId` |
@@ -671,7 +671,7 @@ closing Settings when nothing came before it all open it. Home is the default
 page until the person changes the order, and again when every app is hidden. A
 flag that has not loaded yet counts as on. The preferences live in this
 browser's storage (`macro:sidebar:prefs`) and do not sync. Touch devices use the
-mobile dock and always open Home. Verify that hovering within a destination row keeps the drag
+mobile dock: an authenticated visit to `/app` opens Notifications (`TOUCH_LAUNCH_ROUTE`), and the other default-page entries open Home. Verify that hovering within a destination row keeps the drag
 preview stable, dropping saves the order, and reopening retains it. In short
 desktop windows, the rail shows only whole app buttons: apps that don't fit move
 to the top of More in rail order, and More and the footer remain reachable.
