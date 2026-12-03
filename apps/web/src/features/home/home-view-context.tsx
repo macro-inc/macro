@@ -236,9 +236,11 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
     // A click or Enter hands the split already showing the item the keyboard.
     // Anything else follows the keyboard (a cursor move, or moving on from a
     // done), so the list keeps its keys.
+    const followsKeyboard = options?.activate !== true;
     return openPreviewTarget(
       target,
-      options?.activate === true ? { focus: true } : { keepActive: true }
+      followsKeyboard ? { keepActive: true } : { focus: true },
+      followsKeyboard
     );
   };
   const [listFocus, setListFocus] = createSignal<() => boolean>();
@@ -250,7 +252,8 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
   };
   const openPreviewTarget = (
     target: PreviewBlockTarget,
-    yieldOptions?: PreviewYieldOptions
+    yieldOptions: PreviewYieldOptions,
+    followsKeyboard: boolean
   ) => {
     if (!selectPreview.canSelect(target, undefined, yieldOptions)) return false;
     const current = previewTarget();
@@ -265,7 +268,7 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
       // row) changes nothing. Asking again locates it afresh, as a click
       // does, and the preview then sends a focus move inside it to the page:
       // n in a thread whose Reply had focus dropped the keyboard.
-      if (yieldOptions?.keepActive) return true;
+      if (followsKeyboard) return true;
       setPreviewNavigationRequest((count) => count + 1);
       return true;
     }

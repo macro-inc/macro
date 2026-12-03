@@ -125,6 +125,19 @@ describe('the item the preview already shows', () => {
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
+  it('gives way when the keyboard moves on to another item', () => {
+    const { view, setParams } = mount();
+    setParams({ documentType: 'md', documentId: 'doc-a' });
+    view.openPreview(doc('doc-b'));
+    expect(view.previewNavigationRequest()).toBe(0);
+    expect(mocks.navigate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        params: { documentType: 'md', documentId: 'doc-b' },
+      }),
+      expect.anything()
+    );
+  });
+
   it('is located again for a click or Enter', () => {
     const { view, setParams } = mount();
     setParams({ documentType: 'md', documentId: 'doc-a' });
