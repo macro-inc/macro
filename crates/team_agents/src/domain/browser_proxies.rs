@@ -121,8 +121,8 @@ pub trait BrowserProxyService: Send + Sync + 'static {
 
     /// The residential exit `agent`'s browser runs through now, with its
     /// sign-in, for a solver that must reach a site from the same address
-    /// (the CAPTCHA gateway); `None` while it has no usable lease and so
-    /// browses directly. Changes nothing: no lease is taken, renewed or
+    /// (the CAPTCHA gateway); `None` while it has no usable lease, or has
+    /// one but fell back to browsing directly. Changes nothing: no lease is taken, renewed or
     /// ended. The sign-in never reaches a span or a log.
     fn exit_of(
         &self,
@@ -852,7 +852,20 @@ where
             .lease_of(agent)
             .await
             .map_err(TeamAgentError::internal)?;
-        let Some(ProxyAtGeneration { proxy, .. }) = lease else {
+        // A browser that fell back keeps its lease but runs directly.
+        let newest = self
+            .store
+            .events(agent, None, 1)
+            .await
+            .map_err(TeamAgentError::internal)?
+            .into_iter()
+            .next()
+            .map(|event| NewestEvent {
+                kind: event.kind,
+                reason: event.reason,
+            });
+        let Some(ProxyAtGeneration { proxy, .. }) = lease.filter(|_| !lease::fell_back(newest))
+        else {
             span.record(
                 "browser_network",
                 tracing::field::display(NetworkMode::Direct),

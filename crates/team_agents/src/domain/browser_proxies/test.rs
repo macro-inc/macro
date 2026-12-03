@@ -675,7 +675,20 @@ async fn a_computer_browsing_directly_for_its_own_reason_keeps_its_lease_and_is_
                 Some(BrowserNetworkEventReason::ForwarderExited)
             ),
         ]
-    );
+    ); // It keeps its lease but runs directly: it has no exit to solve from.
+    assert_eq!(pool.exit_of(&user(ADA)).await.unwrap(), None);
+    // Back on its proxy, the exit is its proxy again.
+    pool.renew(
+        agent_caller(ADA),
+        RenewLease {
+            proxy_id: Some(proxy_id),
+            generation: Some(generation),
+            fallback: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(pool.exit_of(&user(ADA)).await.unwrap().is_some());
 }
 
 #[tokio::test]
