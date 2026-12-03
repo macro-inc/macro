@@ -538,9 +538,13 @@ async fn gmail_sweep_does_not_resend_what_gmail_accepted() -> Result<(), Report>
 
 /// A reply sent while the message it answers is still being sent joins that
 /// message's conversation for the recipient and in the sender's own Gmail.
-/// Gmail names a message only once it accepts it, so the reply goes after
-/// it, with the Message-ID Gmail gave it. When this fails, replying to your
-/// own email during its undo window starts a conversation of its own.
+/// Gmail names a message only once it accepts it, so the reply carries the
+/// Message-ID Gmail gave it, read from Gmail before the sender's mailbox
+/// syncs. One worker prepares sends in turn, so here the reply is prepared
+/// only once its parent is sent: a reply that waits for a parent still being
+/// sent is covered by the delivery workflow's unit tests. When this fails,
+/// replying to your own email during its undo window starts a conversation
+/// of its own.
 #[tokio::test(flavor = "multi_thread")]
 async fn gmail_reply_to_a_message_still_being_sent_joins_its_thread() -> Result<(), Report> {
     let stack = Stack::start().await?;
@@ -549,8 +553,9 @@ async fn gmail_reply_to_a_message_still_being_sent_joins_its_thread() -> Result<
     let from = ada.link_gmail().await?;
     let to = grace.link_gmail().await?;
 
-    // Gmail keeps back its answer to the first send, and Ada's mailbox does
-    // not sync, so the reply comes due before its parent is sent or synced.
+    // Gmail keeps back its answer to the first send while the reply comes
+    // due, and Ada's mailbox does not sync, so the reply is prepared after its
+    // parent is sent and before it syncs.
     stack.gmail().inject_fault(GmailFault {
         mailbox: Some(ada.email().to_owned()),
         route: Some(GmailRoute::MessagesSend),
