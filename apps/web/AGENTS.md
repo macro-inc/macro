@@ -1390,8 +1390,8 @@ stays cut off.
   the row), so it is sent at once even while the cache is busy writing the
   first Mail pages; only a thread no list shows is read from the cache
   (giving up after 250 ms; a later answer is not used, since the cache worker
-  runs queued writes ahead of reads, so it may already show the Trash's own
-  prediction). The restore sends them as its optimistic
+  runs queued local changes ahead of reads, so it may already show the
+  Trash's own prediction). The restore sends them as its optimistic
   answer. The restore waits only until the Trash is in the cache's queue
   (`onEnqueued`), never for its answer; without the queue it waits for the
   answer. A restore queued behind the Trash is reported done when admitted,

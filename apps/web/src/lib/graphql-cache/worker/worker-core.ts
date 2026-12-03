@@ -113,9 +113,11 @@ type QueuedEngineRequest = {
   request: QueuedWork;
   priority: number;
   readSignature?: string;
-  /** The operations it is about (`operationsOf`), which teardowns order. */
+  /** The operations it is about (`operationsOf`), which teardowns and
+   * network writes order. */
   ops: readonly string[];
-  /** Its place in arrival order, for `OperationIndex`. */
+  /** Its place in arrival order, for `OperationIndex`; a read a network
+   * write moves behind it takes a new one. */
   seq: number;
   waiters: RequestWaiter[];
   /** When the first of its waiters arrived, on the core's monotonic clock. */
@@ -217,12 +219,17 @@ const WAL_FLUSH_SLOW_MS = 200;
 // Hydration and authoritative writes still retain arrival order so stale
 // hydration cannot overwrite a newer queued response.
 const BACKGROUND_HYDRATION_PRIORITY = -1;
-const NORMAL_READ_PRIORITY = 0;
-const USER_VISIBLE_READ_PRIORITY = 1;
+// A network answer lands a moment later than a read someone waits on: the
+// read sees the cache as it was, and the write's cache change refreshes it.
+// An operation's own reads never pass its write (`operation-order.ts`).
+const NETWORK_WRITE_PRIORITY = 0;
+const NORMAL_READ_PRIORITY = 1;
+const USER_VISIBLE_READ_PRIORITY = 2;
 // Someone is typing and waiting on it, and unlike a list read it has no
 // network fallback, so it runs before the rereads of lists already on screen.
-const TYPED_SEARCH_PRIORITY = 2;
-const CACHE_WRITE_PRIORITY = 3;
+const TYPED_SEARCH_PRIORITY = 3;
+// A change made on this device shows in every read after it.
+const LOCAL_CHANGE_PRIORITY = 4;
 
 /**
  * Reads may reorder while they overlap, but never across lifecycle barriers.
@@ -317,9 +324,9 @@ function requestPriority(request: QueuedWork): number {
       ? USER_VISIBLE_READ_PRIORITY
       : NORMAL_READ_PRIORITY;
   }
+  if (request.kind === 'write' || request.kind === 'calendar-commit')
+    return NETWORK_WRITE_PRIORITY;
   if (
-    request.kind === 'write' ||
-    request.kind === 'calendar-commit' ||
     request.kind === 'enqueue-optimistic-mutation' ||
     request.kind === 'claim-next-mutation' ||
     request.kind === 'commit-optimistic-write' ||
@@ -327,7 +334,7 @@ function requestPriority(request: QueuedWork): number {
     request.kind === 'invalidate' ||
     request.kind === 'delete-records'
   ) {
-    return CACHE_WRITE_PRIORITY;
+    return LOCAL_CHANGE_PRIORITY;
   }
   return NORMAL_READ_PRIORITY;
 }
@@ -359,6 +366,9 @@ export class CacheWorkerCore {
   private running = false;
   /** Between two requests, while arrivals join the queue. */
   private yielding = false;
+  /** The operations the network write between its slices is about: their
+   * reads wait for its commit. */
+  private runningWriteOps: readonly string[] = [];
   /** A request that can write ran since the last WAL checkpoint. */
   private checkpointPending = false;
   /** The engine may hold Mail attachment facts still to write. */
@@ -722,8 +732,41 @@ export class CacheWorkerCore {
       this.queue.push(queued);
       this.operations.add(queued);
       if (isOrderingBarrier(request)) this.queuedBarriers.push(queued);
+      if (request.kind === 'write') this.queueReadsBehind(queued);
       this.collectArrivalsThenDrain();
     });
+  }
+
+  /**
+   * Moves the reads of the operations `write` is about that wait in the
+   * queue behind it, in their order, so none shows its operation the cache
+   * from before the write (`operation-order.ts`). A read queued before a
+   * barrier or a teardown of its operation keeps its place: it has to run
+   * before those.
+   */
+  private queueReadsBehind(write: QueuedEngineRequest): void {
+    if (write.ops.length === 0) return;
+    const barrier = this.queuedBarriers[this.queuedBarriers.length - 1];
+    const reads = new Set<QueuedEngineRequest>();
+    for (const op of write.ops) {
+      const fence = Math.max(
+        barrier?.seq ?? -1,
+        this.operations.lastTeardownOf(op)?.seq ?? -1
+      );
+      for (const read of this.operations.readsAfter(op, fence)) {
+        if (read.seq < write.seq) reads.add(read);
+      }
+    }
+    for (const read of [...reads].sort((a, b) => a.seq - b.seq)) {
+      const index = this.queue.indexOf(read);
+      if (index === -1) continue;
+      this.queue.splice(index, 1);
+      this.operations.remove(read);
+      read.seq = this.nextSeq;
+      this.nextSeq += 1;
+      this.queue.push(read);
+      this.operations.add(read);
+    }
   }
 
   /** Takes the request at `index` out of the queue and the indexes over it. */
@@ -1175,12 +1218,13 @@ export class CacheWorkerCore {
 
   /**
    * The priority each of the first `segmentEnd` queued requests runs at, for
-   * those an operation's teardown does not hold back: its own, or that of a
+   * those nothing holds back (`operation-order.ts`): its own, or that of a
    * request queued behind it that waits for it. A held-back request has none.
    *
-   * Authoritative writes run in queue order, so one behind the first lends
-   * nothing (it can't run yet), and a request waiting on such a write lends
-   * to the first one instead. With `writesHeld` only reads run (a hydrate's
+   * Authoritative writes run in queue order, so every one behind the first
+   * lends its priority to the first (a local change behind a network answer
+   * pulls that answer ahead of reads), and a request waiting on such a write
+   * lends to the first one too. With `writesHeld` only reads run (a write's
    * commit waits), so a loan could only hurry what can't run: nothing lends.
    */
   private runnablePriority(
@@ -1188,15 +1232,21 @@ export class CacheWorkerCore {
     writesHeld: boolean
   ): (index: number) => number | undefined {
     const operations = this.operations;
-    // Without a teardown nothing waits for anything but the write order.
-    if (!operations.hasTeardowns) return (i) => this.queue[i]?.priority;
+    const ordered = operations.ordersAny;
+    if (writesHeld) {
+      if (!ordered) return (i) => this.queue[i]?.priority;
+      return (i) => {
+        const queued = this.queue[i];
+        return queued && operations.blockerOf(queued) === undefined
+          ? queued.priority
+          : undefined;
+      };
+    }
 
     let firstWrite: QueuedEngineRequest | undefined;
-    if (!writesHeld) {
-      for (let i = 0; i < segmentEnd && firstWrite === undefined; i += 1) {
-        const queued = this.queue[i];
-        if (queued && isAuthoritativeWrite(queued.request)) firstWrite = queued;
-      }
+    for (let i = 0; i < segmentEnd && firstWrite === undefined; i += 1) {
+      const queued = this.queue[i];
+      if (queued && isAuthoritativeWrite(queued.request)) firstWrite = queued;
     }
     const waitsOnWriteOrder = (queued: QueuedEngineRequest) =>
       isAuthoritativeWrite(queued.request) && queued !== firstWrite;
@@ -1207,15 +1257,13 @@ export class CacheWorkerCore {
     for (let i = 0; i < segmentEnd; i += 1) {
       const queued = this.queue[i];
       if (!queued) continue;
-      if (operations.blockerOf(queued) === undefined) {
-        priorities[i] = queued.priority;
-        continue;
-      }
-      if (writesHeld || waitsOnWriteOrder(queued)) continue;
-      let target = operations.rootOf(queued, roots);
+      const blocked = ordered && operations.blockerOf(queued) !== undefined;
+      if (!blocked) priorities[i] = queued.priority;
+      if (!blocked && !waitsOnWriteOrder(queued)) continue;
+      let target = blocked ? operations.rootOf(queued, roots) : queued;
       if (waitsOnWriteOrder(target)) {
         if (firstWrite === undefined) continue;
-        target = operations.rootOf(firstWrite, roots);
+        target = ordered ? operations.rootOf(firstWrite, roots) : firstWrite;
       }
       if (queued.priority > (lent.get(target) ?? target.priority))
         lent.set(target, queued.priority);
@@ -1289,12 +1337,13 @@ export class CacheWorkerCore {
   }
 
   /**
-   * The queued request to run while a hydrate's write waits, when it only
-   * reads: the one `drainQueue` would pick were that write still queued
-   * first. Every authoritative write queued keeps its place behind it, and
-   * anything that is not a read waits for it.
+   * The queued request to run while a hydrate's or a network write's commit
+   * waits, when it only reads: the one `drainQueue` would pick were that
+   * write still queued first. Every authoritative write queued keeps its
+   * place behind it, anything that is not a read waits for it, and so does
+   * a read of an operation the write is about (`operation-order.ts`).
    */
-  private pickReadBeforeHydrateCommit(): number | undefined {
+  private pickReadBeforeWriteCommit(): number | undefined {
     let segmentEnd = this.queue.findIndex((queued) =>
       isOrderingBarrier(queued.request)
     );
@@ -1315,7 +1364,8 @@ export class CacheWorkerCore {
           candidate &&
           !isAuthoritativeWrite(candidate.request) &&
           // A teardown can't run here, and holds back only its own operation.
-          candidate.request.kind !== 'teardown'
+          candidate.request.kind !== 'teardown' &&
+          !candidate.ops.some((op) => this.runningWriteOps.includes(op))
         ) {
           index = i;
           priority = candidatePriority;
@@ -1331,14 +1381,15 @@ export class CacheWorkerCore {
   }
 
   /**
-   * Runs the reads that arrived while a step of a hydrate ran, before its
-   * next step. A hydrate runs in wasm without yielding, so a read sent
-   * meanwhile used to wait for all of it; now it waits for one step.
+   * Runs the reads that arrived while a step of a hydrate or a network
+   * write ran, before its next step. A write runs in wasm without yielding,
+   * so a read sent meanwhile used to wait for all of it; now it waits for
+   * one step.
    */
-  private async runReadsBeforeHydrateCommit(): Promise<void> {
+  private async runReadsBeforeWriteCommit(): Promise<void> {
     // A failed request forgets the authority so the next one checks it
     // again, in case it committed a transition. A read commits nothing, so
-    // the hydrate's notifications keep the authority it ran under.
+    // the write's notifications keep the authority it ran under.
     const authority = this.executingAuthority;
     for (let yields = 0; yields < MAX_ARRIVAL_YIELDS; yields += 1) {
       try {
@@ -1349,9 +1400,9 @@ export class CacheWorkerCore {
       }
       let ran = false;
       for (
-        let index = this.pickReadBeforeHydrateCommit();
+        let index = this.pickReadBeforeWriteCommit();
         index !== undefined;
-        index = this.pickReadBeforeHydrateCommit()
+        index = this.pickReadBeforeWriteCommit()
       ) {
         const queued = this.dequeue(index);
         if (!queued) break;
@@ -1398,21 +1449,70 @@ export class CacheWorkerCore {
       request.identity,
       request.hydrationScope
     );
-    await this.runReadsBeforeHydrateCommit();
-    const step = engine.stepHydrate?.bind(engine);
-    if (step) {
-      // One projection pass at a time, so a read waits for one, not all.
-      while (await step()) await this.runReadsBeforeHydrateCommit();
+    await this.readBetweenSlices(engine);
+    return await commit();
+  }
+
+  /**
+   * A network query write, its write held back for the reads that arrive
+   * meanwhile, except the reads of the operations it is about.
+   */
+  private async writeQuery(
+    request: Extract<CacheRequest, { kind: 'write' }>
+  ): Promise<WriteResult> {
+    const engine = this.requireEngine();
+    const context = {
+      originOpId: request.originOpId,
+      registration: request.registration,
+    };
+    const prepare = engine.prepareWrite?.bind(engine);
+    const commit = engine.commitWrite?.bind(engine);
+    if (!prepare || !commit) {
+      return await engine.writeQuery(
+        context,
+        request.query,
+        request.operationName,
+        request.variables,
+        request.data,
+        request.identity
+      );
     }
-    const stage = engine.stageHydrate?.bind(engine);
-    if (stage) {
-      // Most of the write is reading what it merges into: done here, it
-      // leaves the commit short for the reads that wait on it. A failed stage
-      // fails the hydrate before any read runs.
-      await stage();
-      await this.runReadsBeforeHydrateCommit();
+    await prepare(
+      context,
+      request.query,
+      request.operationName,
+      request.variables,
+      request.data,
+      request.identity
+    );
+    this.runningWriteOps = operationsOf(request);
+    try {
+      await this.readBetweenSlices(engine);
+    } finally {
+      this.runningWriteOps = [];
     }
     return await commit();
+  }
+
+  /**
+   * The slices of a prepared write before its commit, with the reads that
+   * arrive answered after each: one projection pass at a time, then the
+   * staging, which reads what the write merges into and leaves the commit
+   * short. Only reads run between them, so the engine stays as the write
+   * found it (the commit writes whole if it does not); a failed slice fails
+   * the write before any read runs.
+   */
+  private async readBetweenSlices(engine: CacheEngine): Promise<void> {
+    await this.runReadsBeforeWriteCommit();
+    const step = engine.stepWrite?.bind(engine);
+    if (step) {
+      while (await step()) await this.runReadsBeforeWriteCommit();
+    }
+    const stage = engine.stageWrite?.bind(engine);
+    if (stage) {
+      await stage();
+      await this.runReadsBeforeWriteCommit();
+    }
   }
 
   /**
@@ -1739,18 +1839,7 @@ export class CacheWorkerCore {
         return committed;
       })
       .with({ kind: 'write' }, async (request) => {
-        const engine = this.requireEngine();
-        const result = await engine.writeQuery(
-          {
-            originOpId: request.originOpId,
-            registration: request.registration,
-          },
-          request.query,
-          request.operationName,
-          request.variables,
-          request.data,
-          request.identity
-        );
+        const result = await this.writeQuery(request);
         result.revision = parseCacheRevision(result.revision);
         this.fanOut(result, true);
         return result;

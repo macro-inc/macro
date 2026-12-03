@@ -1538,11 +1538,11 @@ describe('CacheWorkerCore', () => {
       'rows:GraphqlSoupDocument:typed-after-network-write',
       'read:visible',
       'generation',
-      // An operation's teardown orders only requests about that operation.
-      'write',
+      // A local change runs ahead of reads, and a network result after them.
       'local-change',
       'rows:GraphqlSoupDocument:plain',
       'teardown',
+      'write',
       'generation',
       'read:later',
       'rows:GraphqlSoupDocument:typed-after-local-change',
@@ -1749,19 +1749,20 @@ describe('CacheWorkerCore', () => {
       await run(['teardown', 'write', 'write', 'write', 'generation', 'search'])
     ).toEqual([
       'rows:GraphqlSoupDocument:typed',
-      'write',
-      'write',
-      'write',
+      // Network writes run after the teardown, which ranks as a read.
       'teardown',
+      'write',
+      'write',
+      'write',
       'generation',
     ]);
     // Already first among the requests ahead of the teardown.
     expect(await run(['search', 'teardown', 'write'])).toEqual([
       'rows:GraphqlSoupDocument:typed',
-      'write',
       'teardown',
+      'write',
     ]);
-    // The write lends the teardown its priority, which the search still beats.
+    // The write waits for the teardown, which the search still beats.
     expect(await run(['teardown', 'registering write', 'search'])).toEqual([
       'rows:GraphqlSoupDocument:typed',
       'teardown',
@@ -4209,7 +4210,7 @@ describe('CacheWorkerCore', () => {
     now = 2_100;
     await Promise.all([requests.write(), requests.read('next')]);
     await settle();
-    expect(order).toEqual(['write', 'write', 'flush', 'write', 'read:next']);
+    expect(order).toEqual(['write', 'write', 'flush', 'read:next', 'write']);
     expect(flushWal).toHaveBeenCalledOnce();
 
     // The cap counts from the first write after the flush.
@@ -5888,8 +5889,8 @@ describe('CacheWorkerCore', () => {
         ['prepare:first', 'stage', 'read:client:visible', 'commit', 'write'],
       ],
       // A failed stage may have marked storage for reset: it fails the
-      // hydrate before any read runs, and the rest keep their order.
-      [false, ['prepare:first', 'stage', 'write', 'read:client:visible']],
+      // hydrate before any read runs between its slices.
+      [false, ['prepare:first', 'stage', 'read:client:visible', 'write']],
     ])(
       'runs the reads sent while a hydrate stages its write before the write (staged: %s)',
       async (stagedOk, expected) => {
@@ -5899,7 +5900,7 @@ describe('CacheWorkerCore', () => {
         const releaseStage = Promise.withResolvers<void>();
         const staged = {
           ...engine,
-          stageHydrate: vi.fn(async () => {
+          stageWrite: vi.fn(async () => {
             order.push('stage');
             stageStarted.resolve();
             await releaseStage.promise;
@@ -5945,7 +5946,7 @@ describe('CacheWorkerCore', () => {
       let pass = 0;
       const stepped = {
         ...engine,
-        stepHydrate: vi.fn(async () => {
+        stepWrite: vi.fn(async () => {
           const current = pass;
           pass += 1;
           if (current >= passes.length) {
@@ -5957,7 +5958,7 @@ describe('CacheWorkerCore', () => {
           await passes[current]?.promise;
           return true;
         }),
-        stageHydrate: vi.fn(async () => {
+        stageWrite: vi.fn(async () => {
           order.push('stage');
         }),
       };
@@ -5997,6 +5998,302 @@ describe('CacheWorkerCore', () => {
       await core.handleRequest(port, hydrate(2, 'first'));
       expect(order).toEqual(['hydrateQuery']);
       expect(messages.at(-1)).toMatchObject({ id: 2, ok: true });
+    });
+  });
+
+  describe('a network write in slices', () => {
+    const written = {
+      revision: INITIAL_CACHE_REVISION,
+      changed: [],
+      affectedOps: [],
+      reset: false,
+    };
+
+    /**
+     * An engine that writes in slices, recording each; the first prepare
+     * waits until `release` is called, and `stage` may fail.
+     */
+    function slicedEngine(order: string[], stageFails = false) {
+      const prepareStarted = Promise.withResolvers<void>();
+      const releasePrepare = Promise.withResolvers<void>();
+      let prepares = 0;
+      let steps = 0;
+      const engine = {
+        prepareWrite: vi.fn(async (_context: unknown, query: string) => {
+          prepares += 1;
+          steps = 0;
+          order.push(`prepare:${query}`);
+          if (prepares === 1) {
+            prepareStarted.resolve();
+            await releasePrepare.promise;
+          }
+        }),
+        stepWrite: vi.fn(async () => {
+          if (steps === 2) return false;
+          steps += 1;
+          order.push(`step:${steps}`);
+          return true;
+        }),
+        stageWrite: vi.fn(async () => {
+          order.push('stage');
+          if (stageFails) throw new Error('stage failed');
+        }),
+        commitWrite: vi.fn(async () => {
+          order.push('commit');
+          return written;
+        }),
+        writeQuery: vi.fn(async () => {
+          order.push('writeQuery');
+          return written;
+        }),
+        readQuery: vi.fn(async (opId: string | undefined) => {
+          order.push(`read:${opId}`);
+          return { kind: 'miss' as const };
+        }),
+        readRecordsByKeys: vi.fn(
+          async (_document: string, _fragment: string, keys: string[]) => {
+            order.push(`rows:${keys[0]}`);
+            return { revision: INITIAL_CACHE_REVISION, records: [] };
+          }
+        ),
+        enqueueOptimisticMutation: vi.fn(async () => {
+          order.push('local-change');
+          return {
+            ...written,
+            revalidations: [],
+            transactionId: '1',
+            upsertKind: { kind: 'inserted' },
+            initialClaim: { kind: 'not-runnable' },
+          };
+        }),
+        commitOptimisticWrite: vi.fn(async () => {
+          order.push('commit-optimistic');
+          return { ...written, kind: 'committed' };
+        }),
+      };
+      return {
+        engine,
+        prepareStarted: prepareStarted.promise,
+        release: () => releasePrepare.resolve(),
+      };
+    }
+
+    async function start(engine: object) {
+      loadCacheWasmMock.mockResolvedValue({
+        openCache: vi.fn().mockResolvedValue(engine),
+      });
+      const messages: { id: number; ok: boolean }[] = [];
+      const port = {
+        postMessage: (message: { id: number; ok: boolean }) =>
+          messages.push(message),
+      };
+      const core = new CacheWorkerCore();
+      await core.handleRequest(port, { id: 1, kind: 'init', scope: 'scope-1' });
+      return { core, port, messages };
+    }
+
+    const write = (id: number, query: string, opId?: string): CacheRequest => ({
+      generation: TEST_AUTHORITY_GENERATION,
+      id,
+      kind: 'write',
+      query,
+      data: { current: true },
+      ...(opId === undefined
+        ? {}
+        : { originOpId: opId, registration: { opId } }),
+    });
+    const read = (id: number, opId: string, visible = false): CacheRequest => ({
+      id,
+      kind: 'read',
+      opId,
+      query: `query Q${id} { q }`,
+      ...(visible ? { priority: 'user-visible' as const } : {}),
+    });
+    const typedRows = (id: number, key: string): CacheRequest => ({
+      id,
+      kind: 'read-records-by-keys',
+      document: 'fragment Item on GraphqlSoupDocument { id }',
+      fragmentName: 'Item',
+      keys: [`GraphqlSoupDocument:${key}`],
+      priority: 'typed-search',
+    });
+    const localChange = (id: number): CacheRequest => ({
+      generation: TEST_AUTHORITY_GENERATION,
+      id,
+      kind: 'enqueue-optimistic-mutation',
+      uuid: `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`,
+      query: 'mutation M { m }',
+      data: { m: true },
+      createdAtMs: id,
+      owner: 'runner',
+      nowMs: id,
+      leaseExpiresAtMs: id + 1_000,
+    });
+
+    it("answers reads between its slices, but not its own operation's, which wait for the commit", async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order);
+      const { core, port, messages } = await start(engine);
+
+      const sent = [core.handleRequest(port, write(2, 'first', 'client:own'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, read(3, 'client:own', true)),
+        core.handleRequest(port, read(4, 'client:other')),
+        core.handleRequest(port, typedRows(5, 'typed')),
+        core.handleRequest(port, write(6, 'second'))
+      );
+      release();
+      await Promise.all(sent);
+
+      expect(order).toEqual([
+        'prepare:first',
+        'rows:GraphqlSoupDocument:typed',
+        'read:client:other',
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+        // The read of the write's own operation sees its answer, and the
+        // next write keeps its place behind it.
+        'read:client:own',
+        'prepare:second',
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+      ]);
+      expect(engine.writeQuery).not.toHaveBeenCalled();
+      expect(messages.filter((message) => !message.ok)).toEqual([]);
+    });
+
+    it('runs typed searches and reads ahead of queued network writes, and a local change ahead of them all', async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order);
+      const { core, port } = await start(engine);
+
+      // The first write holds the engine while the rest queue.
+      const sent = [core.handleRequest(port, write(2, 'first'))];
+      await prepareStarted;
+      sent.push(
+        core.handleRequest(port, write(3, 'queued')),
+        core.handleRequest(port, read(4, 'client:plain')),
+        core.handleRequest(port, read(5, 'client:visible', true)),
+        core.handleRequest(port, typedRows(6, 'typed')),
+        core.handleRequest(port, localChange(7)),
+        core.handleRequest(port, typedRows(8, 'after-local-change'))
+      );
+      release();
+      await Promise.all(sent);
+
+      expect(order).toEqual([
+        'prepare:first',
+        // A local change ranks above every read, and the reads wait for it:
+        // none runs between the slices.
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+        'local-change',
+        'rows:GraphqlSoupDocument:typed',
+        'read:client:visible',
+        'read:client:plain',
+        // A typed search's rows queued behind a local change rank as a read.
+        'rows:GraphqlSoupDocument:after-local-change',
+        'prepare:queued',
+        'step:1',
+        'step:2',
+        'stage',
+        'commit',
+      ]);
+    });
+
+    it('pulls a network write ahead of reads for the local change queued behind it', async () => {
+      const order: string[] = [];
+      const { engine } = slicedEngine(order);
+      const blocker = Promise.withResolvers<void>();
+      const blockerStarted = Promise.withResolvers<void>();
+      const { prepareWrite: _p, commitWrite: _c, ...whole } = engine;
+      const { core, port } = await start({
+        ...whole,
+        readQuery: async (opId: string | undefined) => {
+          if (opId === 'client:blocker') {
+            blockerStarted.resolve();
+            await blocker.promise;
+          }
+          return await engine.readQuery(opId);
+        },
+      });
+
+      const sent = [core.handleRequest(port, read(2, 'client:blocker'))];
+      await blockerStarted.promise;
+      sent.push(
+        core.handleRequest(port, write(3, 'queued')),
+        core.handleRequest(port, {
+          generation: TEST_AUTHORITY_GENERATION,
+          id: 4,
+          kind: 'commit-optimistic-write',
+          transactionId: '1',
+          leaseOwner: 'runner',
+          leaseGeneration: '1',
+          query: 'mutation Update { update }',
+          data: { update: true },
+        }),
+        core.handleRequest(port, read(5, 'client:visible', true))
+      );
+      blocker.resolve();
+      await Promise.all(sent);
+
+      // The commit keeps its place behind the network write, and lends it
+      // its priority over the read.
+      expect(order).toEqual([
+        'read:client:blocker',
+        'writeQuery',
+        'commit-optimistic',
+        'read:client:visible',
+      ]);
+    });
+
+    it('fails the write on a failed slice before any read runs, and writes nothing', async () => {
+      const order: string[] = [];
+      const { engine, prepareStarted, release } = slicedEngine(order, true);
+      const { core, port, messages } = await start(engine);
+
+      const sent = [core.handleRequest(port, write(2, 'first'))];
+      await prepareStarted;
+      release();
+      await vi.waitFor(() => expect(order).toContain('step:2'));
+      sent.push(core.handleRequest(port, read(3, 'client:visible', true)));
+      await Promise.all(sent);
+
+      expect(order).toEqual([
+        'prepare:first',
+        'step:1',
+        'step:2',
+        'stage',
+        'read:client:visible',
+      ]);
+      expect(engine.commitWrite).not.toHaveBeenCalled();
+      expect(
+        messages.filter((message) => !message.ok).map((message) => message.id)
+      ).toEqual([2]);
+    });
+
+    it('writes with writeQuery when the engine cannot split a write', async () => {
+      const order: string[] = [];
+      const { engine } = slicedEngine(order);
+      const { prepareWrite: _p, commitWrite: _c, ...whole } = engine;
+      const { core, port } = await start(whole);
+      await core.handleRequest(port, write(2, 'first', 'client:own'));
+      expect(order).toEqual(['writeQuery']);
+      expect(engine.writeQuery).toHaveBeenCalledWith(
+        { originOpId: 'client:own', registration: { opId: 'client:own' } },
+        'first',
+        undefined,
+        undefined,
+        { current: true },
+        undefined
+      );
     });
   });
 

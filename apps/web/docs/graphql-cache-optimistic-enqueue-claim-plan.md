@@ -203,10 +203,10 @@ Because the claim attempt is complete before `fanOut`, affected reads may start 
 
 Update `requestPriority`:
 
-- `enqueue-optimistic-mutation` is `CACHE_WRITE_PRIORITY`;
-- standalone `claim-next-mutation` is also `CACHE_WRITE_PRIORITY` because it mutates the durable lease and must outrank observational reads.
+- `enqueue-optimistic-mutation` is `LOCAL_CHANGE_PRIORITY`;
+- standalone `claim-next-mutation` is also `LOCAL_CHANGE_PRIORITY` because it mutates the durable lease and must outrank observational reads.
 
-Keep FIFO behavior among requests with equal write priority. Do not make claim a lifecycle barrier.
+Keep FIFO behavior among requests with equal priority. Do not make claim a lifecycle barrier.
 
 ## 8. CacheHost implementations
 

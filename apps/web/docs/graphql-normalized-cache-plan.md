@@ -2536,12 +2536,29 @@ whose epoch is superseded returns an error before touching storage. The worker
 owner applies the same rule by rejecting earlier queued hydration within the
 current lifecycle segment. Foreground write order is preserved. An already
 running storage transaction finishes atomically. The browser worker runs a
-hydrate in steps (`prepareHydrate`, one `stepHydrate` per projection pass,
-`stageHydrate`, then `commitHydrate`) and answers the read-only requests that
-arrived between them, the ones its queue would rank ahead of the hydrate's
-write; nothing that writes runs between them. The passes and the stage
-compute the write while they only read, so a read waits for one step and the
-commit that blocks reads is short.
+hydrate or a network query write in steps (`prepareHydrate` or
+`prepareWrite`, one `stepWrite` per projection pass, `stageWrite`, then
+`commitHydrate` or `commitWrite`) and answers the read-only requests that
+arrived between them, the ones its queue would rank ahead of the write;
+nothing that writes runs between them, and neither does a read of an
+operation the write is about. The passes and the stage compute the write
+while they only read, so a read waits for one step and the commit that blocks
+reads is short. Nothing before the commit writes: a crash, a close or a
+latched reset between steps leaves storage as it was, and the commit writes
+whole when anything changed since the stage.
+
+The worker queue ranks, from first to last: local changes (enqueue, claim,
+commit, rollback, `invalidate`, `delete-records`), typed searches and their
+row reads, user-visible reads, other reads, network writes (`write`,
+`calendar-commit`), then background hydration and sync. Authoritative writes
+(network writes, hydrates, sync pages, commits, deletions) keep arrival order
+with each other: one queued behind the first lends it its priority, so a
+local commit behind a network answer pulls that answer ahead of reads. An
+operation's reads never pass a network write about it (`operation-order.ts`):
+a read of X queued after the write waits for it and lends it its priority,
+and a read of X already queued when the write arrives moves behind it. Other
+reads may run before a network answer that arrived earlier; they see the
+cache as it was, and the write's change refreshes them.
 
 Soup backfill treats this supersession as flow control: it refetches the same
 cursor after a short interruptible delay, preserving its checkpoint. Ordinary
