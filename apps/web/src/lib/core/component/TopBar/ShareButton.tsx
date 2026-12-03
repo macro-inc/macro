@@ -2040,12 +2040,13 @@ export function ShareTrigger(props: {
   const iconSize = () =>
     isTouchDevice() || props.size === 'md' ? 'icon-md' : 'icon-sm';
   // The entity's own link updates recipients' access when sent in a message;
-  // say so where the old toast did, on desktop only.
+  // say so where the old toast did, on desktop only. Restricted items' links
+  // grant no access, so they skip the note.
   const copyLinkTooltip = () =>
     isTouchDevice() ||
     props.copyLink ||
     blockType() === 'agent' ||
-    blockType() === 'initiative'
+    RESTRICTED_SHARE_DESCRIPTIONS[itemType()] !== undefined
       ? 'Copy Share Link'
       : {
           content: (

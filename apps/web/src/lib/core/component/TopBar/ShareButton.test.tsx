@@ -1637,6 +1637,13 @@ describe('native project sharing', () => {
     );
     view.unmount();
 
+    // A restricted item's link grants no access, so it makes no such promise.
+    const chat = render(() => (
+      <ShareTrigger onClick={vi.fn()} id="chat-1" blockType="external_chat" />
+    ));
+    expect(tooltip() ?? '').not.toContain('Sending this link');
+    chat.unmount();
+
     mocks.touch = true;
     render(() => (
       <ShareTrigger onClick={vi.fn()} id="task-1" blockType="task" />
