@@ -1,12 +1,36 @@
+import { prMergeabilityQueryKey } from '@app/features/block-pr/data/keys';
+import { changesKeys } from '@app/features/changes/queries/keys';
+import {
+  externalWriteVersion,
+  predatesExternalWrite,
+} from '@graphql-cache/exchange/external-writes';
+import { createNoopCacheHost } from '@graphql-cache/host/noop-host';
+import type { CacheHost } from '@graphql-cache/host/types';
 import type { ForeignEntity } from '@service-storage/generated/schemas';
-import { QueryObserver } from '@tanstack/query-core';
+import { isCancelledError, QueryObserver } from '@tanstack/query-core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { invalidateActivePrGithubQueries } from './pr-detail-sync';
 
+vi.mock('@core/constant/allBlocks', () => ({
+  blockNameToDefaultFile: (block: unknown) => String(block),
+  itemToSafeName: (item: unknown) => String(item),
+}));
+vi.mock('@core/context/channels', () => ({ useChannelDirectory: vi.fn() }));
+vi.mock('@core/user', () => ({ emailToId: vi.fn() }));
 const refreshLists = vi.hoisted(() => vi.fn(async () => {}));
+const account = vi.hoisted(() => ({ userId: 'viewer', session: 1 }));
+const getCacheHost = vi.hoisted(() => vi.fn<() => CacheHost | undefined>());
+vi.mock('@service-storage/graphql-soup', () => ({
+  getGraphqlSoupCacheHost: getCacheHost,
+}));
+vi.mock('@queries/auth/account-scope', () => ({
+  currentQueryAccount: () => ({ ...account }),
+  isCurrentQueryAccount: (captured: typeof account) =>
+    captured.userId === account.userId && captured.session === account.session,
+}));
 vi.mock('@queries/agent-session/list-sync', () => ({
   refreshAgentSessionLists: refreshLists,
 }));
-
 vi.mock('@queries/client', async () => {
   const { QueryClient } = await import('@tanstack/query-core');
   return {
@@ -17,13 +41,13 @@ vi.mock('@queries/client', async () => {
 });
 
 import { queryClient } from '@queries/client';
-import { pullRequestMentionKeys } from './keys';
+import { pullRequestMentionKeys, reviewsMergeabilityKeys } from './keys';
 import {
   handlePullRequestUpdated,
   invalidatePullRequestMentions,
 } from './pr-mention-sync';
 
-const entity: ForeignEntity = {
+const entity = {
   id: '019f0000-0000-7000-8000-000000000001',
   foreignEntityId: 'owner/repo/pull/12',
   foreignEntitySource: 'github_pull_request',
@@ -32,7 +56,7 @@ const entity: ForeignEntity = {
   metadata: { status: 'open' },
   createdAt: '2026-09-14T00:00:00Z',
   updatedAt: '2026-09-14T00:00:00Z',
-};
+} satisfies ForeignEntity;
 const byKey = pullRequestMentionKeys.byGithubKey(
   entity.foreignEntityId
 ).queryKey;
@@ -41,9 +65,51 @@ const byId = pullRequestMentionKeys.foreignEntity(entity.id).queryKey;
 beforeEach(() => {
   queryClient.clear();
   vi.clearAllMocks();
+  account.session = 1;
+  getCacheHost.mockReset();
 });
 
 describe('PR gateway updates', () => {
+  it('fences pending Soup PR responses without copying gateway metadata', async () => {
+    const host = createNoopCacheHost();
+    getCacheHost.mockReturnValue(host);
+    const write = vi.spyOn(host, 'writeQuery');
+    const read = vi.spyOn(host, 'readQuery');
+    const version = externalWriteVersion(host);
+    // A same-timestamp update still invalidates a previously dispatched page.
+    queryClient.setQueryData(byKey, entity);
+    const pending = handlePullRequestUpdated({
+      ...entity,
+      metadata: { status: 'closed' },
+    });
+    expect(
+      predatesExternalWrite(host, version, {
+        __typename: 'GraphqlSoupForeignEntity',
+        id: entity.id,
+        updatedAt: entity.updatedAt,
+        sourceMetadata: { status: 'open' },
+      })
+    ).toBe(true);
+    await pending;
+    expect(
+      predatesExternalWrite(host, version, {
+        __typename: 'GraphqlSoupDocument',
+        id: 'document-1',
+      })
+    ).toBe(false);
+    expect(
+      predatesExternalWrite(host, externalWriteVersion(host), {
+        __typename: 'GraphqlSoupForeignEntity',
+        id: entity.id,
+      })
+    ).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(byId)).toMatchObject({
+      metadata: { status: 'closed' },
+    });
+  });
+
   it('resolves a pending mapping and updates the by-id cache', async () => {
     queryClient.setQueryData(byKey, null);
     await handlePullRequestUpdated(entity);
@@ -81,6 +147,128 @@ describe('PR gateway updates', () => {
     expect(queryClient.getQueryData(byId)).toEqual(merged);
   });
 
+  it('updates a team copy behind a newer personal copy of the same PR', async () => {
+    const personal = {
+      ...entity,
+      metadata: { status: 'closed' },
+      updatedAt: '2026-09-14T00:02:00Z',
+    };
+    const team = {
+      ...entity,
+      id: '019f0000-0000-7000-8000-000000000002',
+      storedForId: '019f0000-0000-7000-8000-000000000003',
+      storedForAuthEntity: 'team',
+      metadata: { status: 'merged' },
+      updatedAt: '2026-09-14T00:01:00Z',
+    } satisfies ForeignEntity;
+    const teamKey = pullRequestMentionKeys.foreignEntity(team.id).queryKey;
+    queryClient.setQueryData(teamKey, {
+      ...team,
+      metadata: { status: 'open' },
+      updatedAt: entity.updatedAt,
+    });
+
+    await handlePullRequestUpdated(personal);
+    let finish!: (value: ForeignEntity) => void;
+    const request = queryClient.fetchQuery({
+      queryKey: byKey,
+      queryFn: () =>
+        new Promise<ForeignEntity>((resolve) => {
+          finish = resolve;
+        }),
+    });
+    const settled = request.then(
+      (value) => ({ value }),
+      (error: unknown) => ({ error })
+    );
+    await handlePullRequestUpdated(team);
+
+    expect(queryClient.getQueryData(teamKey)).toEqual(team);
+    expect(queryClient.getQueryData(byId)).toEqual(personal);
+    expect(queryClient.getQueryData(byKey)).toEqual(personal);
+    const newestPersonal = { ...personal, updatedAt: '2026-09-14T00:04:00Z' };
+    finish(newestPersonal);
+    expect(await settled).toEqual({ value: newestPersonal });
+    expect(queryClient.getQueryData(byKey)).toEqual(newestPersonal);
+  });
+
+  it('updates the shared key while retaining a newer by-id snapshot', async () => {
+    const newer = {
+      ...entity,
+      metadata: { status: 'merged' },
+      updatedAt: '2026-09-14T00:02:00Z',
+    };
+    const incoming = {
+      ...entity,
+      metadata: { status: 'closed' },
+      updatedAt: '2026-09-14T00:01:00Z',
+    };
+    queryClient.setQueryData(byId, newer);
+    queryClient.setQueryData(byKey, entity);
+
+    await handlePullRequestUpdated(incoming);
+
+    expect(queryClient.getQueryData(byId)).toEqual(newer);
+    expect(queryClient.getQueryData(byKey)).toEqual(newer);
+  });
+
+  it.each([false, true])(
+    'refreshes a by-id snapshot from a newer shared entry (cached: %s)',
+    async (cached) => {
+      const newer = {
+        ...entity,
+        metadata: { status: 'merged' },
+        updatedAt: '2026-09-14T00:02:00Z',
+      };
+      queryClient.setQueryData(byKey, newer);
+      if (cached) queryClient.setQueryData(byId, entity);
+
+      await handlePullRequestUpdated(entity);
+
+      expect(queryClient.getQueryData(byKey)).toEqual(newer);
+      expect(queryClient.getQueryData(byId)).toEqual(newer);
+    }
+  );
+
+  it('retains a newer record that arrives during lookup cancellation', async () => {
+    const newer = {
+      ...entity,
+      metadata: { status: 'merged' },
+      updatedAt: '2026-09-14T00:02:00Z',
+    };
+    const originalCancel = queryClient.cancelQueries.bind(queryClient);
+    const cancel = vi
+      .spyOn(queryClient, 'cancelQueries')
+      .mockImplementation(async (...args) => {
+        await originalCancel(...args);
+        queryClient.setQueryData(byId, newer);
+      });
+    try {
+      await handlePullRequestUpdated(entity);
+      expect(queryClient.getQueryData(byId)).toEqual(newer);
+      expect(queryClient.getQueryData(byKey)).toEqual(newer);
+    } finally {
+      cancel.mockRestore();
+    }
+  });
+
+  it('does not cancel lookups when both snapshots are already newer', async () => {
+    const newer = {
+      ...entity,
+      metadata: { status: 'merged' },
+      updatedAt: '2026-09-14T00:02:00Z',
+    };
+    queryClient.setQueryData(byId, newer);
+    queryClient.setQueryData(byKey, { ...newer });
+    const cancel = vi.spyOn(queryClient, 'cancelQueries');
+    try {
+      await handlePullRequestUpdated(entity);
+      expect(cancel).not.toHaveBeenCalled();
+    } finally {
+      cancel.mockRestore();
+    }
+  });
+
   it('ignores malformed events and other foreign entity sources', async () => {
     await handlePullRequestUpdated({ id: entity.id });
     await handlePullRequestUpdated({ ...entity, foreignEntitySource: 'other' });
@@ -88,6 +276,61 @@ describe('PR gateway updates', () => {
     expect(refreshLists).not.toHaveBeenCalled();
   });
 
+  it('revalidates only matching live GitHub queries and conflict batches, not lists', async () => {
+    const liveKey = [
+      ...prMergeabilityQueryKey('personal-copy'),
+      'owner',
+      'repo',
+      12,
+    ];
+    const unrelatedLiveKey = [
+      ...prMergeabilityQueryKey('unrelated'),
+      'owner',
+      'repo',
+      99,
+    ];
+    const conflictsKey = reviewsMergeabilityKeys.mergeability([
+      'owner/repo#12',
+    ]).queryKey;
+    const unrelatedConflictsKey = reviewsMergeabilityKeys.mergeability([
+      'owner/repo#99',
+    ]).queryKey;
+    const listKey = ['reviews-list'];
+    queryClient.setQueryData(liveKey, 'mergeable');
+    queryClient.setQueryData(unrelatedLiveKey, 'mergeable');
+    for (const key of [conflictsKey, unrelatedConflictsKey, listKey]) {
+      queryClient.setQueryData(key, []);
+    }
+
+    await handlePullRequestUpdated({
+      ...entity,
+      metadata: { status: 'closed' },
+    });
+
+    expect(queryClient.getQueryState(liveKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(conflictsKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(unrelatedLiveKey)?.isInvalidated).toBe(
+      false
+    );
+    expect(
+      queryClient.getQueryState(unrelatedConflictsKey)?.isInvalidated
+    ).toBe(false);
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(false);
+  });
+
+  it('does not publish a pending event into a replacement account', async () => {
+    const originalCancel = queryClient.cancelQueries.bind(queryClient);
+    const cancel = vi
+      .spyOn(queryClient, 'cancelQueries')
+      .mockImplementation(async (...args) => {
+        await originalCancel(...args);
+        account.session += 1;
+      });
+    await handlePullRequestUpdated(entity);
+    expect(queryClient.getQueryData(byKey)).toBeUndefined();
+    expect(queryClient.getQueryData(byId)).toBeUndefined();
+    cancel.mockRestore();
+  });
   it('refetches mounted queries after connection recovery', async () => {
     queryClient.setQueryData(byKey, null);
     const fetch = vi.fn().mockResolvedValue(entity);
@@ -103,5 +346,401 @@ describe('PR gateway updates', () => {
     );
     expect(fetch).toHaveBeenCalledTimes(1);
     unsubscribe();
+  });
+
+  it.each([100, 200])(
+    'bounds copy-update fanout with %i cached records',
+    async (count) => {
+      const rows = Array.from({ length: count }, (_, index) => {
+        const id = `019f0000-0000-7000-8000-${String(index + 1).padStart(12, '0')}`;
+        const githubKey =
+          index < 2 ? entity.foreignEntityId : `owner/repo/pull/${100 + index}`;
+        return {
+          ...entity,
+          id,
+          foreignEntityId: githubKey,
+        };
+      });
+      for (const row of rows) {
+        queryClient.setQueryData(
+          pullRequestMentionKeys.foreignEntity(row.id).queryKey,
+          { ...entity, id: row.id, foreignEntityId: row.foreignEntityId }
+        );
+      }
+      queryClient.setQueryData(byKey, entity);
+      const releases: (() => void)[] = [];
+      const mergeabilityReads: string[] = [];
+      const observe = (
+        queryKey: readonly unknown[],
+        data: unknown,
+        queryFn: () => Promise<unknown>
+      ) => {
+        queryClient.setQueryData(queryKey, data);
+        const observer = new QueryObserver(queryClient, {
+          queryKey,
+          queryFn,
+          staleTime: Infinity,
+        });
+        releases.push(observer.subscribe(() => {}));
+      };
+      for (const row of rows.slice(0, 2)) {
+        observe(
+          [
+            ...prMergeabilityQueryKey(row.id),
+            'owner',
+            'repo',
+            Number(row.foreignEntityId.split('/').at(-1)),
+          ],
+          'mergeable',
+          async () => {
+            mergeabilityReads.push(row.id);
+            return 'mergeable';
+          }
+        );
+      }
+      const conflicts = vi.fn(async () => []);
+      observe(
+        reviewsMergeabilityKeys.mergeability(['owner/repo#12']).queryKey,
+        [],
+        conflicts
+      );
+      const statistics = vi.fn(async () => ({ additions: 0, deletions: 0 }));
+      for (const capture of ['first', 'second']) {
+        observe(
+          changesKeys.pullRequestStats(entity.foreignEntityId, capture)
+            .queryKey,
+          { additions: 0, deletions: 0 },
+          statistics
+        );
+      }
+      const reads = vi.spyOn(queryClient, 'getQueryData');
+      try {
+        for (const [phase, index, updatedAt] of [
+          ['personal', 0, '2026-09-14T00:02:00Z'],
+          ['team', 1, '2026-09-14T00:01:00Z'],
+          ['unrelated', count - 1, '2026-09-14T00:03:00Z'],
+        ] as const) {
+          mergeabilityReads.length = 0;
+          conflicts.mockClear();
+          statistics.mockClear();
+          reads.mockClear();
+          const started = performance.now();
+          await handlePullRequestUpdated({
+            ...entity,
+            id: rows[index].id,
+            foreignEntityId: rows[index].foreignEntityId,
+            metadata: { ...rows[index].metadata, status: 'merged' },
+            updatedAt,
+          });
+          const elapsedMs = performance.now() - started;
+          const cachedReads = reads.mock.calls.length;
+          const target = phase !== 'unrelated';
+          expect([...mergeabilityReads].sort()).toEqual(
+            target ? [rows[0].id, rows[1].id].sort() : []
+          );
+          expect(conflicts).toHaveBeenCalledTimes(target ? 1 : 0);
+          expect(statistics).toHaveBeenCalledTimes(target ? 2 : 0);
+          expect(cachedReads).toBe(4);
+          expect(
+            queryClient.getQueryData<ForeignEntity>(
+              pullRequestMentionKeys.foreignEntity(rows[index].id).queryKey
+            )?.metadata
+          ).toEqual({ ...rows[index].metadata, status: 'merged' });
+          console.info(
+            'COPY_UPDATE_FANOUT',
+            JSON.stringify({
+              cachedRecords: count,
+              phase,
+              cachedReads,
+              mergeabilityReads: mergeabilityReads.length,
+              returnedLiveRows: mergeabilityReads.length,
+              conflictBatchReads: conflicts.mock.calls.length,
+              statisticsReads: statistics.mock.calls.length,
+              elapsedMs,
+            })
+          );
+        }
+      } finally {
+        reads.mockRestore();
+        for (const release of releases) release();
+      }
+    }
+  );
+});
+
+describe('live GitHub query cancellation', () => {
+  it('cancels a superseded PR push before its old response settles', async () => {
+    for (const failFirst of [false, true]) {
+      const id = '019a5faa-d2cd-7c55-8e8a-23aac4f0bc88';
+      let release!: () => void;
+      let firstSignal: AbortSignal | undefined;
+      let started!: () => void;
+      const oldGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const firstRead = new Promise<void>((resolve) => {
+        started = resolve;
+      });
+      const read = vi
+        .fn()
+        .mockImplementationOnce(async ({ signal }: { signal: AbortSignal }) => {
+          firstSignal = signal;
+          started();
+          await oldGate;
+          if (failFirst) throw new Error('Old read failed');
+          return 'before-push';
+        })
+        .mockResolvedValue('latest');
+      const key = prMergeabilityQueryKey(id);
+      const observer = new QueryObserver(queryClient, {
+        queryKey: key,
+        queryFn: read,
+        initialData: 'old',
+        staleTime: Infinity,
+        retry: false,
+      });
+      const unsubscribe = observer.subscribe(() => {});
+      const payload = {
+        id,
+        foreignEntityId: 'example/repo/pull/7',
+        foreignEntitySource: 'github_pull_request',
+        metadata: {},
+        storedForId: '019a5faa-d2cd-7c55-8e8a-23aac4f0bc89',
+        storedForAuthEntity: 'team',
+        createdAt: '2026-11-01T10:00:00Z',
+        updatedAt: '2026-11-02T10:00:00Z',
+      };
+      const first = handlePullRequestUpdated(payload);
+      try {
+        await firstRead;
+        await handlePullRequestUpdated({
+          ...payload,
+          updatedAt: '2026-11-02T10:01:00Z',
+        });
+        expect(firstSignal?.aborted).toBe(true);
+        expect(read).toHaveBeenCalledTimes(2);
+        expect(queryClient.getQueryData(key)).toBe('latest');
+        release();
+        await first;
+        expect(queryClient.getQueryData(key)).toBe('latest');
+      } finally {
+        release();
+        await first;
+        unsubscribe();
+        observer.destroy();
+        queryClient.clear();
+      }
+    }
+  });
+
+  it('marks inactive mergeability stale without refetching it', async () => {
+    const id = 'inactive-id';
+    const read = vi.fn().mockResolvedValue('stored');
+    const options = {
+      queryKey: prMergeabilityQueryKey(id),
+      queryFn: read,
+      staleTime: Infinity,
+    };
+    await queryClient.fetchQuery(options);
+    read.mockClear();
+    await invalidateActivePrGithubQueries(queryClient, id);
+    expect(read).not.toHaveBeenCalled();
+    expect(
+      queryClient.getQueryState(prMergeabilityQueryKey(id))?.isInvalidated
+    ).toBe(true);
+    const observer = new QueryObserver(queryClient, options);
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+      expect(queryClient.getQueryData(options.queryKey)).toBe('stored');
+      await vi.waitFor(() =>
+        expect(queryClient.getQueryState(options.queryKey)?.isInvalidated).toBe(
+          false
+        )
+      );
+    } finally {
+      unsubscribe();
+      observer.destroy();
+    }
+  });
+
+  it('keeps an inactive query stale when its pre-push read completes', async () => {
+    const id = 'inactive-pending';
+    const key = prMergeabilityQueryKey(id);
+    queryClient.setQueryData(key, 'old');
+    let release!: (value: string) => void;
+    const earlier = queryClient.fetchQuery({
+      queryKey: key,
+      queryFn: () =>
+        new Promise<string>((resolve) => {
+          release = resolve;
+        }),
+      staleTime: 0,
+    });
+    const settled = earlier.catch((error: unknown) => {
+      expect(isCancelledError(error)).toBe(true);
+    });
+    await invalidateActivePrGithubQueries(queryClient, id);
+    release('before-push');
+    await settled;
+    expect(queryClient.getQueryData(key)).toBe('old');
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+  });
+  it('cancels an active read started before invalidation', async () => {
+    const id = 'earlier-read';
+    let release!: () => void;
+    let signal: AbortSignal | undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const read = vi
+      .fn()
+      .mockImplementationOnce(async (context: { signal: AbortSignal }) => {
+        signal = context.signal;
+        await gate;
+        return 'before-push';
+      })
+      .mockResolvedValue('after-push');
+    const key = prMergeabilityQueryKey(id);
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: read,
+      initialData: 'old',
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const earlier = observer.refetch();
+    try {
+      const pushed = invalidateActivePrGithubQueries(queryClient, id);
+      expect(signal?.aborted).toBe(true);
+      await pushed;
+      expect(read).toHaveBeenCalledTimes(2);
+      release();
+      await earlier;
+      expect(queryClient.getQueryData(key)).toBe('after-push');
+      expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    } finally {
+      release();
+      unsubscribe();
+      observer.destroy();
+    }
+  });
+
+  it('cancels a replacement read when a newer push arrives', async () => {
+    const id = 'replacement-read';
+    let releaseOld!: () => void;
+    let releaseReplacement!: () => void;
+    const oldGate = new Promise<void>((resolve) => {
+      releaseOld = resolve;
+    });
+    const replacementGate = new Promise<void>((resolve) => {
+      releaseReplacement = resolve;
+    });
+    let replacementStarted!: () => void;
+    const replacementStart = new Promise<void>((resolve) => {
+      replacementStarted = resolve;
+    });
+    const signals: AbortSignal[] = [];
+    const read = vi
+      .fn()
+      .mockImplementationOnce(async ({ signal }: { signal: AbortSignal }) => {
+        signals.push(signal);
+        await oldGate;
+        return 'before-push';
+      })
+      .mockImplementationOnce(async ({ signal }: { signal: AbortSignal }) => {
+        signals.push(signal);
+        replacementStarted();
+        await replacementGate;
+        return 'first-push';
+      })
+      .mockResolvedValue('second-push');
+    const key = prMergeabilityQueryKey(id);
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: read,
+      initialData: 'old',
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const old = observer.refetch();
+    try {
+      const first = invalidateActivePrGithubQueries(queryClient, id);
+      await replacementStart;
+      const second = invalidateActivePrGithubQueries(queryClient, id);
+      expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+      await second;
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(queryClient.getQueryData(key)).toBe('second-push');
+      releaseOld();
+      releaseReplacement();
+      await Promise.all([old, first]);
+      expect(queryClient.getQueryData(key)).toBe('second-push');
+    } finally {
+      releaseOld();
+      releaseReplacement();
+      unsubscribe();
+      observer.destroy();
+    }
+  });
+
+  it('starts each newer active read without a trailing queue', async () => {
+    const id = 'successive-pushes';
+    let releaseFirst!: () => void;
+    let releaseSecond!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const secondGate = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    let firstStarted!: () => void;
+    let secondStarted!: () => void;
+    const firstStart = new Promise<void>((resolve) => {
+      firstStarted = resolve;
+    });
+    const secondStart = new Promise<void>((resolve) => {
+      secondStarted = resolve;
+    });
+    const read = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        firstStarted();
+        await firstGate;
+        return 'first';
+      })
+      .mockImplementationOnce(async () => {
+        secondStarted();
+        await secondGate;
+        return 'second';
+      })
+      .mockResolvedValue('latest');
+    const key = prMergeabilityQueryKey(id);
+    const observer = new QueryObserver(queryClient, {
+      queryKey: key,
+      queryFn: read,
+      initialData: 'old',
+      staleTime: Infinity,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      const first = invalidateActivePrGithubQueries(queryClient, id);
+      await firstStart;
+      const second = invalidateActivePrGithubQueries(queryClient, id);
+      await secondStart;
+      const latest = invalidateActivePrGithubQueries(queryClient, id);
+      await latest;
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(queryClient.getQueryData(key)).toBe('latest');
+      releaseFirst();
+      releaseSecond();
+      await Promise.all([first, second]);
+      expect(queryClient.getQueryData(key)).toBe('latest');
+    } finally {
+      releaseFirst();
+      releaseSecond();
+      unsubscribe();
+      observer.destroy();
+    }
   });
 });

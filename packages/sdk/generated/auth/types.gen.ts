@@ -836,9 +836,18 @@ export type EnrichedGithubPullRequest = {
      */
     checks?: Array<GithubPullRequestCheckRun> | null;
     /**
+     * When GitHub closed the pull request, including merges.
+     */
+    closedAt?: string | null;
+    closedBy?: null | GithubPullRequestUser;
+    /**
      * Comments collected from the pull request, when enrichment includes them.
      */
     comments?: Array<GithubPullRequestComment> | null;
+    /**
+     * The base repository's default branch, when known.
+     */
+    defaultBranch?: string | null;
     /**
      * The number of deleted lines reported by GitHub, when enrichment succeeds.
      */
@@ -852,6 +861,14 @@ export type EnrichedGithubPullRequest = {
      */
     displayName: string;
     /**
+     * Whether the pull request is a draft, when known.
+     */
+    draft?: boolean | null;
+    /**
+     * When GitHub opened the pull request, when known.
+     */
+    githubCreatedAt?: string | null;
+    /**
      * The stored GitHub association key, in `owner/repo/pull/number` format.
      */
     githubKey: string;
@@ -859,6 +876,11 @@ export type EnrichedGithubPullRequest = {
      * The pull request's labels, when known.
      */
     labels?: Array<GithubPullRequestLabel> | null;
+    /**
+     * When GitHub merged the pull request.
+     */
+    mergedAt?: string | null;
+    mergedBy?: null | GithubPullRequestUser;
     /**
      * The GitHub pull request title, when enrichment succeeds.
      */
@@ -881,6 +903,14 @@ export type EnrichedGithubPullRequest = {
      * The GitHub repository name.
      */
     repo: string;
+    /**
+     * Stable numeric GitHub user ids (as strings) of the users asked to review, when known.
+     */
+    requestedReviewerGithubUserIds?: Array<string> | null;
+    /**
+     * The users asked to review, when known.
+     */
+    requestedReviewers?: Array<GithubPullRequestUser> | null;
     /**
      * Each reviewer's latest submitted review, when known. Stored metadata merges this per
      * reviewer, so a write that knows one review keeps the others.
@@ -1107,6 +1137,7 @@ export type GithubPullRequestComment = {
      * Only ever present on `review_comment` sources.
      */
     pullRequestReviewId?: number | null;
+    reviewState?: null | GithubPullRequestReviewState;
     /**
      * The GitHub source for the comment, such as `issue_comment` or `review_comment`.
      */

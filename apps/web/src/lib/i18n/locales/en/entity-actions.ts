@@ -318,6 +318,7 @@ export default {
   prMerge: 'Merge',
   prMerging: 'Merging…',
   prMergeWaitsOnChecksTooltip: 'Merge is available once every check passes',
+  prMergeConflictsTooltip: 'This pull request has merge conflicts',
   prReadyForReview: 'Ready for review',
   prConvertToDraft: 'Convert to draft',
   prClose: 'Close pull request',

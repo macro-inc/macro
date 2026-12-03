@@ -60,6 +60,11 @@ link flow, following the hexagonal architecture pattern.
   behavior needs domain handlers or persistence changes.
 - Add a new GitHub API call: `src/outbound/github_sync_client.rs` or
   `github_auth_client.rs` → the domain service that needs it.
+- PR enrichment reads GitHub opening time, requested reviewer users, and the base
+  repository's default branch without extra API calls. Webhook fallback uses the
+  payload repository's default branch only when the base repository omits it.
+- Submitted reviews remain timeline comments even with empty bodies and carry
+  their review state; pending reviews remain excluded. Comment author ids stay numeric.
 
 ## Checks
 
@@ -90,6 +95,8 @@ link flow, following the hexagonal architecture pattern.
 - Webhook signature verification uses `hmac`/`subtle` for constant-time
   comparison — don't swap in a plain `==` when touching
   `github_sync_router.rs`.
+- Preserve merge/close actors and timestamps in PR metadata; take `closedBy` only from the closing webhook sender, leave sparse event status unknown, and clear closing details only on confirmed reopen.
+- Keep webhook, PR-sync, and gateway-publish spans connected, with the PR record ID and outcome at publication.
 - A GitHub or sign-in outage is `GithubError::Upstream`, answered 502/503 by
   `inbound.rs`. Outbound adapters classify it (`github_oauth_client.rs`
   `throttling`/`unexpected_response`, `github_auth_client.rs`

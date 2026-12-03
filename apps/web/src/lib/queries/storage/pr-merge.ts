@@ -1,4 +1,9 @@
 import { throwOnErr } from '@core/util/result';
+import {
+  assertQueryAccount,
+  isCurrentQueryAccount,
+  type QueryAccount,
+} from '@queries/auth/account-scope';
 import { queryClient } from '@queries/client';
 import { authServiceClient } from '@service-auth/client';
 import type {
@@ -8,7 +13,9 @@ import type {
 import { useMutation } from '@tanstack/solid-query';
 import { documentGithubPullRequestsKeys, pullRequestMentionKeys } from './keys';
 
-export type MergeGithubPullRequestInput = MergeGithubPullRequestRequest;
+export type MergeGithubPullRequestInput = MergeGithubPullRequestRequest & {
+  queryAccount: QueryAccount;
+};
 
 type UseMergeGithubPullRequestMutationOptions = {
   /** Runs after the shared caches are refreshed, for feature-owned ones. */
@@ -40,9 +47,17 @@ export function useMergeGithubPullRequestMutation(
   options?: UseMergeGithubPullRequestMutationOptions
 ) {
   return useMutation(() => ({
-    mutationFn: async (input: MergeGithubPullRequestInput) =>
-      await throwOnErr(() => authServiceClient.mergeGithubPullRequest(input)),
+    mutationFn: async ({
+      queryAccount,
+      ...request
+    }: MergeGithubPullRequestInput) => {
+      assertQueryAccount(queryAccount);
+      return await throwOnErr(() =>
+        authServiceClient.mergeGithubPullRequest(request)
+      );
+    },
     onSuccess: (response, input) => {
+      if (!isCurrentQueryAccount(input.queryAccount)) return;
       invalidateMergedPullRequestCaches();
       options?.onSuccess?.(response, input);
     },

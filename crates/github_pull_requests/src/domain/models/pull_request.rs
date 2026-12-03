@@ -115,6 +115,9 @@ pub struct GithubPullRequestComment {
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
     /// The GitHub source for the comment, such as `issue_comment` or `review_comment`.
     pub source: String,
+    /// The submitted review's state; absent on ordinary comments.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_state: Option<GithubPullRequestReviewState>,
     /// The id of the comment this one replies to, when it is part of a review
     /// thread. Only ever present on `review_comment` sources.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -317,6 +320,12 @@ pub struct GithubPullRequestDetails {
     pub repository_id: Option<u64>,
     /// The merge timestamp returned by GitHub, when the pull request was merged.
     pub merged_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The GitHub user who merged the pull request, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_by: Option<GithubPullRequestUser>,
+    /// When GitHub closed the pull request, including merges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_at: Option<chrono::DateTime<chrono::Utc>>,
     /// The number of added lines reported by GitHub.
     pub additions: u64,
     /// The number of deleted lines reported by GitHub.
@@ -368,6 +377,19 @@ pub struct GithubPullRequestDetails {
     #[cfg_attr(feature = "schema", schema(ignore))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub github_updated_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// When GitHub opened the pull request, when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_created_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The users asked to review, when available.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_optional_array"
+    )]
+    pub requested_reviewers: Option<Vec<GithubPullRequestUser>>,
+    /// The base repository's default branch, when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_branch: Option<String>,
     /// The users assigned to the pull request, when available.
     #[serde(
         default,
@@ -457,17 +479,24 @@ pub struct EnrichedGithubPullRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub participant_github_user_ids: Option<Vec<String>>,
     /// Whether the pull request is a draft, when known.
-    #[cfg_attr(feature = "schema", schema(ignore))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub draft: Option<bool>,
     /// Stable numeric GitHub user ids (as strings) of the users asked to review, when known.
-    #[cfg_attr(feature = "schema", schema(ignore))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requested_reviewer_github_user_ids: Option<Vec<String>>,
     /// When GitHub last updated the pull request, when known.
     #[cfg_attr(feature = "schema", schema(ignore))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub github_updated_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// When GitHub opened the pull request, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_created_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The users asked to review, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_reviewers: Option<Vec<GithubPullRequestUser>>,
+    /// The base repository's default branch, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_branch: Option<String>,
     /// The users assigned to the pull request, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assignees: Option<Vec<GithubPullRequestUser>>,
@@ -486,6 +515,18 @@ pub struct EnrichedGithubPullRequest {
     #[cfg_attr(feature = "schema", schema(ignore))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<GitRef>,
+    /// The GitHub user who merged the pull request, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_by: Option<GithubPullRequestUser>,
+    /// The sender of the closing webhook. Unknown for older pull requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_by: Option<GithubPullRequestUser>,
+    /// When GitHub closed the pull request, including merges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// When GitHub merged the pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 impl EnrichedGithubPullRequest {
@@ -512,11 +553,18 @@ impl EnrichedGithubPullRequest {
             draft: None,
             requested_reviewer_github_user_ids: None,
             github_updated_at: None,
+            github_created_at: None,
+            requested_reviewers: None,
+            default_branch: None,
             assignees: None,
             labels: None,
             reviews: None,
             base: None,
             head: None,
+            merged_by: None,
+            closed_by: None,
+            closed_at: None,
+            merged_at: None,
         }
     }
 
@@ -548,11 +596,18 @@ impl EnrichedGithubPullRequest {
             draft: details.draft,
             requested_reviewer_github_user_ids: details.requested_reviewer_github_user_ids,
             github_updated_at: details.github_updated_at,
+            github_created_at: details.github_created_at,
+            requested_reviewers: details.requested_reviewers,
+            default_branch: details.default_branch,
             assignees: details.assignees,
             labels: details.labels,
             reviews: details.reviews,
             base: details.base,
             head: details.head,
+            merged_by: details.merged_by,
+            closed_by: None,
+            closed_at: details.closed_at,
+            merged_at: details.merged_at,
         }
     }
 
@@ -560,9 +615,10 @@ impl EnrichedGithubPullRequest {
     ///
     /// Partial refreshes may omit `comments` or `checks`. When an omitted field exists as an array in
     /// `existing_metadata`, the existing array is copied forward so richer metadata is not discarded.
-    /// The same applies to `authorLogin`, `authorId`, `description`, `repositoryId`, `draft`,
-    /// `requestedReviewerGithubUserIds`, `githubUpdatedAt`, `assignees`, `labels`, `base`, and
-    /// `head`, which fallback write paths (such as comment webhooks without a `pull_request`
+    /// The same applies to `status`, `authorLogin`, `authorId`, `description`, `repositoryId`, `draft`,
+    /// `requestedReviewerGithubUserIds`, `requestedReviewers`, `githubCreatedAt`,
+    /// `githubUpdatedAt`, `defaultBranch`, `assignees`, `labels`, `base`, and `head`,
+    /// which fallback write paths (such as comment webhooks without a `pull_request`
     /// payload) omit.
     /// `reviews` merges per reviewer, keeping each reviewer's most recently submitted review.
     pub fn foreign_entity_metadata(
@@ -570,12 +626,33 @@ impl EnrichedGithubPullRequest {
         existing_metadata: Option<&serde_json::Value>,
     ) -> serde_json::Result<serde_json::Value> {
         let mut metadata = serde_json::to_value(self)?;
+        // Reopening is authoritative: do not resurrect closing details from a
+        // previous snapshot when a later sparse refresh omits those fields.
+        if self.status == Some(GithubPullRequestStatus::Open)
+            && let Some(object) = metadata.as_object_mut()
+        {
+            for field in ["mergedBy", "closedBy", "closedAt", "mergedAt"] {
+                let previously_known =
+                    existing_metadata.is_some_and(|value| value.get(field).is_some());
+                if object.contains_key(field) || previously_known {
+                    object.insert(field.to_string(), serde_json::Value::Null);
+                }
+            }
+        }
         let Some(existing_object) = existing_metadata.and_then(|value| value.as_object()) else {
-            return Ok(metadata);
+            return with_review_decision(metadata);
         };
         let Some(metadata_object) = metadata.as_object_mut() else {
             return Ok(metadata);
         };
+
+        // Status serializes as null on sparse events. Null is unknown, not a
+        // state transition, so retain the last confirmed status.
+        if self.status.is_none()
+            && let Some(status) = existing_object.get("status")
+        {
+            metadata_object.insert("status".to_string(), status.clone());
+        }
 
         for field in ["comments", "checks"] {
             if metadata_object.contains_key(field) {
@@ -597,10 +674,17 @@ impl EnrichedGithubPullRequest {
             "draft",
             "requestedReviewerGithubUserIds",
             "githubUpdatedAt",
+            "githubCreatedAt",
+            "requestedReviewers",
+            "defaultBranch",
             "assignees",
             "labels",
             "base",
             "head",
+            "mergedBy",
+            "closedBy",
+            "closedAt",
+            "mergedAt",
         ] {
             if metadata_object.contains_key(field) {
                 continue;
@@ -649,10 +733,33 @@ impl EnrichedGithubPullRequest {
             );
         }
 
-        Ok(metadata)
+        with_review_decision(metadata)
     }
 }
 
+// Realtime messages carry stored metadata rather than the listing's typed-row
+// overlay, so keep their aggregate decision consistent with the same domain rule.
+fn with_review_decision(mut metadata: serde_json::Value) -> serde_json::Result<serde_json::Value> {
+    if metadata.get("reviews").is_none() && metadata.get("requestedReviewerGithubUserIds").is_none()
+    {
+        return Ok(metadata);
+    }
+    let reviews: Vec<GithubPullRequestReview> = metadata
+        .get("reviews")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()?
+        .unwrap_or_default();
+    let requests: Vec<String> = metadata
+        .get("requestedReviewerGithubUserIds")
+        .cloned()
+        .map(serde_json::from_value)
+        .transpose()?
+        .unwrap_or_default();
+    metadata["reviewDecision"] =
+        serde_json::to_value(GithubPullRequestReviewDecision::derive(&reviews, &requests))?;
+    Ok(metadata)
+}
 /// Each reviewer's latest review across the stored and then the incoming metadata.
 fn merge_reviews(
     existing: Option<&serde_json::Value>,
