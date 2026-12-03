@@ -259,6 +259,9 @@ pub(super) struct Crm {
     pub(super) pauses: Mutex<std::collections::HashMap<String, (Arc<Notify>, Arc<Notify>)>>,
     /// Users from whom every recorded company is hidden.
     pub(super) hidden_from: Mutex<HashSet<String>>,
+    /// Each user's team as CRM sees it: a resolve for any other team is a
+    /// team change, as CRM's is.
+    pub(super) memberships: Mutex<std::collections::HashMap<String, Uuid>>,
 }
 
 impl Crm {
@@ -544,10 +547,11 @@ impl CrmImportWriter for Crm {
     async fn resolve(
         &self,
         user: &MacroUserIdStr<'static>,
-        _: Uuid,
+        team: Uuid,
         target: CrmTarget,
     ) -> anyhow::Result<CrmResolved> {
-        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+        let member_of = self.memberships.lock().unwrap().get(user.as_ref()).copied();
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) || member_of != Some(team) {
             return Ok(CrmResolved::TeamChanged);
         }
         if matches!(target, CrmTarget::Company(_))
@@ -716,6 +720,12 @@ pub(super) fn crm_for(team: Uuid, members: &[&MacroUserIdStr<'static>]) -> Arc<C
                 })
                 .collect(),
         }),
+        memberships: Mutex::new(
+            members
+                .iter()
+                .map(|member| (member.as_ref().to_owned(), team))
+                .collect(),
+        ),
         ..Crm::default()
     })
 }

@@ -145,6 +145,10 @@ async fn a_parked_member_who_changed_teams_is_not_linked(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
+    crm.memberships
+        .lock()
+        .unwrap()
+        .insert(owner.as_ref().to_owned(), elsewhere);
 
     import(
         &pool,
