@@ -8,7 +8,10 @@ use super::models::{
     RunHistory, RunningRun, ScheduledAction, ScheduledActionUpdate, SubRoutineKey,
 };
 use super::routine_limit::RoutineLimit;
-use super::templates::{RoutineTemplate, ShareRoutineTemplate, TemplateSnapshot};
+use super::templates::{
+    AcceptTemplateUpdate, DerivedRoutine, IgnoreTemplateUpdate, PublishedTemplate, RoutineTemplate,
+    RoutineTemplateUpdate, ShareRoutineTemplate, TemplateSnapshot, TemplateVersions,
+};
 use ai_billing::PlanTier;
 use anyhow::Result;
 use bots::domain::models::AgentMcpServer;
@@ -828,11 +831,14 @@ impl RequestSessions for NoRequestSessions {
 
 /// Templates shared from routines, keyed by their source routine's ID.
 pub trait RoutineTemplateRepo: Send + Sync + 'static {
-    /// Create the template or replace its snapshot, keeping its creation time.
+    /// Create the template or replace its snapshot, keeping its creation
+    /// time. Its version goes up by one when the name, description, trigger
+    /// or task differ from the stored ones; a new template and each new
+    /// version keep their snapshot for [`Self::get_template_version`].
     fn upsert_template(
         &self,
         snapshot: TemplateSnapshot,
-    ) -> impl Future<Output = Result<RoutineTemplate>> + Send;
+    ) -> impl Future<Output = Result<PublishedTemplate>> + Send;
 
     /// A missing template is `Ok(())`.
     fn delete_template(&self, id: &Uuid) -> impl Future<Output = Result<()>> + Send;
@@ -841,6 +847,44 @@ pub trait RoutineTemplateRepo: Send + Sync + 'static {
         &self,
         id: &Uuid,
     ) -> impl Future<Output = Result<Option<RoutineTemplate>>> + Send;
+
+    /// The template as it was at `version`, with its current variables and
+    /// appearance; `None` when that version's snapshot wasn't kept.
+    fn get_template_version(
+        &self,
+        id: &Uuid,
+        version: i64,
+    ) -> impl Future<Output = Result<Option<RoutineTemplate>>> + Send;
+
+    /// Up to `limit` routines activated from the template, oldest first.
+    fn derived_routines(
+        &self,
+        template_id: &Uuid,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<DerivedRoutine>>> + Send;
+
+    /// The template versions a routine has accepted and ignored; a missing
+    /// routine has seen none.
+    fn template_versions(
+        &self,
+        routine_id: &Uuid,
+    ) -> impl Future<Output = Result<TemplateVersions>> + Send;
+
+    /// Record that the routine now follows `version` of its template. An
+    /// older version than it already follows changes nothing.
+    fn accept_version(
+        &self,
+        routine_id: &Uuid,
+        version: i64,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Record that the routine's owner ignored `version` of its template. An
+    /// older version than one already ignored changes nothing.
+    fn ignore_version(
+        &self,
+        routine_id: &Uuid,
+        version: i64,
+    ) -> impl Future<Output = Result<()>> + Send;
 }
 
 /// Sharing routines as templates and activating them.
@@ -875,6 +919,51 @@ pub trait RoutineTemplateService: Send + Sync + 'static {
         input: ActionConfiguration,
         requester: Requester,
     ) -> impl Future<Output = Result<ScheduledAction>> + Send;
+
+    /// A newer version of the template the receipt's routine was activated
+    /// from, unless the owner accepted or ignored it. `None` for a routine
+    /// not activated from a template, or whose template is no longer shared.
+    fn template_update(
+        &self,
+        receipt: EntityAccessReceipt<OwnerAccessLevel>,
+    ) -> impl Future<Output = Result<Option<RoutineTemplateUpdate>>> + Send;
+
+    /// Stop offering the routine's template update until a newer version.
+    fn ignore_template_update(
+        &self,
+        receipt: EntityAccessReceipt<OwnerAccessLevel>,
+        input: IgnoreTemplateUpdate,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Save the routine as the owner edited it from the template update, as
+    /// an ordinary edit, then record the accepted version.
+    fn accept_template_update(
+        &self,
+        receipt: EntityAccessReceipt<OwnerAccessLevel>,
+        input: AcceptTemplateUpdate,
+        requester: Requester,
+    ) -> impl Future<Output = Result<ScheduledAction>> + Send;
+}
+
+/// A template its author republished with a new version, and the routines
+/// activated from it whose owners are told.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TemplateUpdated {
+    pub template_id: Uuid,
+    pub template_name: String,
+    pub version: i64,
+    pub routines: Vec<DerivedRoutine>,
+}
+
+/// Told when a republish gives a template a new version, e.g. to notify the
+/// owners of routines activated from it. Called on the publish request, so
+/// implementations must be quick or spawn, and never fail it.
+pub trait TemplateUpdateObserver: Send + Sync + 'static {
+    fn template_updated(&self, update: TemplateUpdated);
+}
+
+impl TemplateUpdateObserver for () {
+    fn template_updated(&self, _update: TemplateUpdated) {}
 }
 
 pub trait ScheduledActionDispatcher {

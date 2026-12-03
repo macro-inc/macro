@@ -9,7 +9,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
-use entity_access::domain::models::{EntityAccessReceipt, OwnerAccessLevel};
+use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel};
 use feature_flags::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -20,12 +20,17 @@ use serde_json::Value;
 use utoipa::ToSchema;
 
 use super::event_trigger::ActionTrigger;
-use super::models::{ActionConfiguration, ActionPolicyError, Requester, ScheduledAction};
+use super::models::{
+    ActionConfiguration, ActionConfigurationUpdate, ActionPolicyError, Requester, ScheduledAction,
+};
 use super::nul_characters::holds_nul;
-use super::ports::{RoutineTemplateRepo, RoutineTemplateService, ScheduledActionService};
+use super::ports::{
+    RoutineTemplateRepo, RoutineTemplateService, ScheduledActionService, TemplateUpdateObserver,
+    TemplateUpdated,
+};
 
 #[cfg(test)]
-mod test;
+pub(crate) mod test;
 
 /// Longest description a template can carry, as for a routine.
 pub use super::models::MAX_DESCRIPTION_CHARS;
@@ -97,6 +102,10 @@ pub struct RoutineTemplate {
     pub task: Value,
     pub variables: Vec<TemplateVariable>,
     pub appearance: EntityAppearance,
+    /// Starts at 1 and goes up by one each time its author republishes a
+    /// changed name, description, trigger or work. Variables and appearance
+    /// alone don't change it.
+    pub version: i64,
     /// Routines activated from this template, including stopped ones.
     pub active_count: u32,
     pub created_at: DateTime<Utc>,
@@ -115,6 +124,80 @@ pub struct TemplateSnapshot {
     pub appearance: EntityAppearance,
 }
 
+/// A stored template after an upsert, and whether the upsert gave it a new
+/// version: a republish whose snapshot changed. A first share is version 1
+/// and not a change.
+#[derive(Debug, Clone)]
+pub struct PublishedTemplate {
+    pub template: RoutineTemplate,
+    pub version_changed: bool,
+}
+
+/// Which template versions a routine activated from a template has seen.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TemplateVersions {
+    /// The version it was activated from or last accepted; `None` on
+    /// routines activated before versions existed, which means 1.
+    pub accepted: Option<i64>,
+    /// The latest version its owner chose to ignore.
+    pub ignored: Option<i64>,
+}
+
+impl TemplateVersions {
+    /// Whether `version` is newer than everything the owner accepted or ignored.
+    pub fn offers(&self, version: i64) -> bool {
+        version > self.accepted.unwrap_or(1).max(self.ignored.unwrap_or(0))
+    }
+}
+
+/// A newer version of the template a routine was activated from, for its
+/// owner to accept or ignore.
+#[derive(Serialize, Deserialize, Debug, Clone, ToSchema)]
+pub struct RoutineTemplateUpdate {
+    /// The template as it is now; its `version` is the update's.
+    pub template: RoutineTemplate,
+    /// The version the routine was activated from or last accepted; null on
+    /// routines activated before versions existed, which means 1.
+    pub accepted_version: Option<i64>,
+    /// The latest version the owner ignored, if any.
+    pub ignored_version: Option<i64>,
+    /// The template as it was at the version the routine last took
+    /// (`accepted_version`, or 1), to compare with. Its variables and
+    /// appearance are the current ones. Null when that version's snapshot
+    /// wasn't kept, as for templates shared before versions were.
+    pub previous: Option<RoutineTemplate>,
+}
+
+/// Ignore a template update until the template's next version.
+#[derive(Serialize, Deserialize, Debug, Clone, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct IgnoreTemplateUpdate {
+    /// The template version being ignored.
+    pub version: i64,
+}
+
+/// Accept a template update by saving the routine as the owner edited it.
+#[derive(Serialize, Deserialize, Debug, Clone, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AcceptTemplateUpdate {
+    /// The template version being accepted.
+    pub version: i64,
+    /// The routine's new configuration, saved as an ordinary edit.
+    pub routine: ActionConfigurationUpdate,
+}
+
+/// A routine activated from a template, as told about the template's updates.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DerivedRoutine {
+    pub id: Uuid,
+    pub name: String,
+    pub owner: Owner,
+}
+
+/// Most routines told about one template update. Routines past it still see
+/// the update on their page.
+pub const MAX_UPDATE_NOTIFICATIONS: usize = 1000;
+
 /// Rejected template input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum TemplateInputError {
@@ -131,6 +214,8 @@ pub enum TemplateInputError {
          remove it"
     )]
     NulCharacter,
+    #[error("the template has no such version")]
+    UnknownVersion,
 }
 
 impl ShareRoutineTemplate {
@@ -182,6 +267,7 @@ pub struct RoutineTemplateServiceImpl<Actions, Templates, Flags> {
     actions: Arc<Actions>,
     templates: Arc<Templates>,
     flags: Option<Flags>,
+    updates: Arc<dyn TemplateUpdateObserver>,
 }
 
 impl<Actions, Templates, Flags: FeatureFlags>
@@ -192,7 +278,14 @@ impl<Actions, Templates, Flags: FeatureFlags>
             actions,
             templates,
             flags,
+            updates: Arc::new(()),
         }
+    }
+
+    /// Tell `updates` about each republish that gives a template a new version.
+    pub fn with_update_observer(mut self, updates: Arc<dyn TemplateUpdateObserver>) -> Self {
+        self.updates = updates;
+        self
     }
 
     #[tracing::instrument(name = "routine.sharing_flag", err, skip_all)]
@@ -233,6 +326,95 @@ impl<Actions: ScheduledActionService, Templates, Flags>
     }
 }
 
+impl<Actions, Templates, Flags> RoutineTemplateServiceImpl<Actions, Templates, Flags>
+where
+    Actions: ScheduledActionService,
+    Templates: RoutineTemplateRepo,
+{
+    /// The routine behind an owner receipt, and the template it was
+    /// activated from while that template is still shared.
+    async fn routine_template(
+        &self,
+        receipt: &EntityAccessReceipt<OwnerAccessLevel>,
+    ) -> Result<(Uuid, Option<RoutineTemplate>)> {
+        let (id, action) = self.owned_action(receipt).await?;
+        let template = match action.template_id {
+            Some(template_id) => self.templates.get_template(&template_id).await?,
+            None => None,
+        };
+        Ok((id, template))
+    }
+
+    /// The routine and its template for accepting or ignoring `version`: one
+    /// of the template's versions, up to its current one.
+    async fn update_target(
+        &self,
+        receipt: &EntityAccessReceipt<OwnerAccessLevel>,
+        version: i64,
+    ) -> Result<(Uuid, RoutineTemplate)> {
+        let (id, template) = self.routine_template(receipt).await?;
+        let template = template.ok_or(ActionPolicyError::NotFound)?;
+        let span = tracing::Span::current();
+        span.record("template_id", tracing::field::display(template.id));
+        if !(1..=template.version).contains(&version) {
+            anyhow::bail!(TemplateInputError::UnknownVersion);
+        }
+        Ok((id, template))
+    }
+
+    /// Tell the owner of each routine activated from `template` that it has a
+    /// new version. Failures are logged: publishing never fails over them.
+    #[tracing::instrument(
+        name = "routine.template.publish_fanout",
+        skip_all,
+        fields(
+            template_id = %template.id,
+            version = template.version,
+            recipients = tracing::field::Empty,
+            truncated = tracing::field::Empty,
+        )
+    )]
+    async fn publish_update(&self, template: &RoutineTemplate) {
+        let routines = match self
+            .templates
+            .derived_routines(&template.id, MAX_UPDATE_NOTIFICATIONS + 1)
+            .await
+        {
+            Ok(routines) => routines,
+            Err(error) => {
+                tracing::warn!(
+                    ?error,
+                    "could not list the routines activated from a template; none are told about its update"
+                );
+                return;
+            }
+        };
+        let truncated = routines.len() > MAX_UPDATE_NOTIFICATIONS;
+        let routines: Vec<DerivedRoutine> = routines
+            .into_iter()
+            .take(MAX_UPDATE_NOTIFICATIONS)
+            .collect();
+        let span = tracing::Span::current();
+        span.record("recipients", routines.len());
+        span.record("truncated", truncated);
+        if truncated {
+            tracing::warn!(
+                notified = routines.len(),
+                "a template update has more routines than are notified; the rest see it on their page"
+            );
+        }
+        if routines.is_empty() {
+            return;
+        }
+        self.updates.template_updated(TemplateUpdated {
+            template_id: template.id,
+            template_name: template.name.clone(),
+            version: template.version,
+            routines,
+        });
+    }
+}
+
 impl<Actions, Templates, Flags> RoutineTemplateService
     for RoutineTemplateServiceImpl<Actions, Templates, Flags>
 where
@@ -250,7 +432,11 @@ where
         let (id, action) = self.owned_action(&receipt).await?;
         action.owner_user()?;
         let snapshot = input.into_snapshot(&action, id)?;
-        self.templates.upsert_template(snapshot).await
+        let published = self.templates.upsert_template(snapshot).await?;
+        if published.version_changed {
+            self.publish_update(&published.template).await;
+        }
+        Ok(published.template)
     }
 
     #[tracing::instrument(err, skip_all, fields(action_id = %receipt.entity().entity_id))]
@@ -282,7 +468,8 @@ where
             .get_template(&template_id)
             .await?
             .ok_or(ActionPolicyError::NotFound)?;
-        self.actions
+        let created = self
+            .actions
             .create_action_from_template(
                 principal,
                 input,
@@ -290,6 +477,110 @@ where
                 template.appearance,
                 requester,
             )
-            .await
+            .await?;
+        // The routine is made either way; without its version recorded it
+        // counts as version 1, so at worst its owner is offered an update.
+        if let Some(id) = created.id {
+            let _ = self
+                .templates
+                .accept_version(&id, template.version)
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(
+                        ?error,
+                        routine_id = %id,
+                        version = template.version,
+                        "could not record the template version a routine was activated from"
+                    );
+                });
+        }
+        Ok(created)
+    }
+
+    #[tracing::instrument(
+        name = "routine.template.update.read",
+        err,
+        skip_all,
+        fields(
+            routine_id = %receipt.entity().entity_id,
+            template_id = tracing::field::Empty,
+            version = tracing::field::Empty,
+        )
+    )]
+    async fn template_update(
+        &self,
+        receipt: EntityAccessReceipt<OwnerAccessLevel>,
+    ) -> Result<Option<RoutineTemplateUpdate>> {
+        self.require_sharing(receipt.acting_user_id()).await?;
+        let (id, template) = self.routine_template(&receipt).await?;
+        let Some(template) = template else {
+            return Ok(None);
+        };
+        let span = tracing::Span::current();
+        span.record("template_id", tracing::field::display(template.id));
+        span.record("version", template.version);
+        let versions = self.templates.template_versions(&id).await?;
+        if !versions.offers(template.version) {
+            return Ok(None);
+        }
+        let previous = self
+            .templates
+            .get_template_version(&template.id, versions.accepted.unwrap_or(1))
+            .await?;
+        Ok(Some(RoutineTemplateUpdate {
+            template,
+            accepted_version: versions.accepted,
+            ignored_version: versions.ignored,
+            previous,
+        }))
+    }
+
+    #[tracing::instrument(
+        name = "routine.template.update.ignore",
+        err,
+        skip_all,
+        fields(
+            routine_id = %receipt.entity().entity_id,
+            template_id = tracing::field::Empty,
+            version = input.version,
+        )
+    )]
+    async fn ignore_template_update(
+        &self,
+        receipt: EntityAccessReceipt<OwnerAccessLevel>,
+        input: IgnoreTemplateUpdate,
+    ) -> Result<()> {
+        self.require_sharing(receipt.acting_user_id()).await?;
+        let (id, _) = self.update_target(&receipt, input.version).await?;
+        self.templates.ignore_version(&id, input.version).await
+    }
+
+    #[tracing::instrument(
+        name = "routine.template.update.accept",
+        err,
+        skip_all,
+        fields(
+            routine_id = %receipt.entity().entity_id,
+            template_id = tracing::field::Empty,
+            version = input.version,
+        )
+    )]
+    async fn accept_template_update(
+        &self,
+        receipt: EntityAccessReceipt<OwnerAccessLevel>,
+        input: AcceptTemplateUpdate,
+        requester: Requester,
+    ) -> Result<ScheduledAction> {
+        self.require_sharing(receipt.acting_user_id()).await?;
+        let (id, _) = self.update_target(&receipt, input.version).await?;
+        let edit = receipt.try_into_requirement::<EditAccessLevel>()?;
+        // Saved as an ordinary edit first, so the update is accepted only once
+        // the routine passes the same checks; accepting again repeats both.
+        let updated = self
+            .actions
+            .update_action(edit, input.routine, requester)
+            .await?;
+        self.templates.accept_version(&id, input.version).await?;
+        Ok(updated)
     }
 }

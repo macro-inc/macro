@@ -43,7 +43,8 @@ async fn resharing_replaces_the_snapshot_and_counts_activations(pool: PgPool) {
     let first = templates
         .upsert_template(snapshot(&source, "first"))
         .await
-        .unwrap();
+        .unwrap()
+        .template;
     assert_eq!(first.author, user_owner(USER_A));
     assert_eq!(first.active_count, 0);
 
@@ -61,7 +62,8 @@ async fn resharing_replaces_the_snapshot_and_counts_activations(pool: PgPool) {
     let second = templates
         .upsert_template(snapshot(&source, "second"))
         .await
-        .unwrap();
+        .unwrap()
+        .template;
     assert_eq!(second.description, "second");
     assert_eq!(second.created_at, first.created_at);
     assert_eq!(second.active_count, 1);
@@ -103,4 +105,228 @@ async fn stopping_or_deleting_the_source_removes_the_template_only(pool: PgPool)
         .unwrap()
         .expect("activated routines outlive their template");
     assert_eq!(kept.template_id, Some(id));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn only_a_changed_snapshot_gets_a_new_version_and_each_version_is_kept(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    let actions = test_repo(pool.clone());
+    let templates = PgRoutineTemplateRepo::new(pool);
+    let source = actions
+        .create_action(sample_action(user_owner(USER_A), "digest"), None)
+        .await
+        .unwrap();
+    let id = source.id.unwrap();
+
+    let first = templates
+        .upsert_template(snapshot(&source, "first"))
+        .await
+        .unwrap();
+    assert_eq!(first.template.version, 1);
+    assert!(!first.version_changed, "a first share is not an update");
+
+    let identical = templates
+        .upsert_template(snapshot(&source, "first"))
+        .await
+        .unwrap();
+    assert_eq!(identical.template.version, 1);
+    assert!(!identical.version_changed);
+
+    let mut looks = snapshot(&source, "first");
+    looks.appearance = model_entity::EntityAppearance {
+        icon: None,
+        color: Some(model_entity::AppearanceColor::Green),
+    };
+    looks.variables = vec![];
+    let looks = templates.upsert_template(looks).await.unwrap();
+    assert_eq!(looks.template.version, 1, "variables and appearance alone");
+    assert!(!looks.version_changed);
+
+    let described = templates
+        .upsert_template(snapshot(&source, "second"))
+        .await
+        .unwrap();
+    assert_eq!(described.template.version, 2);
+    assert!(described.version_changed);
+
+    let mut worked = snapshot(&source, "second");
+    worked.task =
+        json!({"model": "model", "prompt": "summarize more", "user_prompt": "summarize more"});
+    let worked = templates.upsert_template(worked).await.unwrap();
+    assert_eq!(worked.template.version, 3);
+    assert!(worked.version_changed);
+
+    let mut renamed = snapshot(&source, "second");
+    renamed.name = "weekly digest".into();
+    renamed.task = worked.template.task.clone();
+    let renamed = templates.upsert_template(renamed).await.unwrap();
+    assert_eq!(renamed.template.version, 4);
+
+    let v1 = templates
+        .get_template_version(&id, 1)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(v1.version, 1);
+    assert_eq!(v1.description, "first");
+    assert_eq!(v1.task, first.template.task);
+    assert_eq!(v1.created_at, first.template.created_at);
+    assert_eq!(
+        v1.appearance, renamed.template.appearance,
+        "variables and appearance are the current ones"
+    );
+    let v3 = templates
+        .get_template_version(&id, 3)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(v3.description, "second");
+    assert_eq!(v3.task, worked.template.task);
+    assert_eq!(v3.name, "digest");
+    assert!(
+        templates
+            .get_template_version(&id, 5)
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    templates.delete_template(&id).await.unwrap();
+    assert!(
+        templates
+            .get_template_version(&id, 1)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_template_shared_before_history_keeps_its_version_on_the_next_republish(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    let actions = test_repo(pool.clone());
+    let templates = PgRoutineTemplateRepo::new(pool.clone());
+    let source = actions
+        .create_action(sample_action(user_owner(USER_A), "digest"), None)
+        .await
+        .unwrap();
+    let id = source.id.unwrap();
+    templates
+        .upsert_template(snapshot(&source, "first"))
+        .await
+        .unwrap();
+    sqlx::query!(
+        "DELETE FROM scheduled_action_template_version WHERE action_id = $1",
+        id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        templates
+            .get_template_version(&id, 1)
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    templates
+        .upsert_template(snapshot(&source, "second"))
+        .await
+        .unwrap();
+
+    let v1 = templates
+        .get_template_version(&id, 1)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(v1.description, "first");
+    let v2 = templates
+        .get_template_version(&id, 2)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(v2.description, "second");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn derived_routines_are_the_templates_own_oldest_first_and_bounded(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    insert_user(&pool, USER_B).await;
+    let actions = test_repo(pool.clone());
+    let templates = PgRoutineTemplateRepo::new(pool);
+    let source = actions
+        .create_action(sample_action(user_owner(USER_A), "digest"), None)
+        .await
+        .unwrap();
+    let id = source.id.unwrap();
+    let other = actions
+        .create_action(sample_action(user_owner(USER_A), "other"), None)
+        .await
+        .unwrap();
+    let mut derived = Vec::new();
+    for name in ["first copy", "second copy"] {
+        let mut copy = sample_action(user_owner(USER_B), name);
+        copy.template_id = Some(id);
+        derived.push(actions.create_action(copy, None).await.unwrap());
+    }
+    let mut elsewhere = sample_action(user_owner(USER_B), "copy of other");
+    elsewhere.template_id = other.id;
+    actions.create_action(elsewhere, None).await.unwrap();
+    actions
+        .create_action(sample_action(user_owner(USER_B), "plain"), None)
+        .await
+        .unwrap();
+
+    let found = templates.derived_routines(&id, 10).await.unwrap();
+    assert_eq!(
+        found,
+        derived
+            .iter()
+            .map(|action| DerivedRoutine {
+                id: action.id.unwrap(),
+                name: action.name.clone(),
+                owner: user_owner(USER_B),
+            })
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        templates.derived_routines(&id, 1).await.unwrap(),
+        found[..1]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn accepted_and_ignored_versions_only_move_forward(pool: PgPool) {
+    insert_user(&pool, USER_B).await;
+    let actions = test_repo(pool.clone());
+    let templates = PgRoutineTemplateRepo::new(pool);
+    let routine = actions
+        .create_action(sample_action(user_owner(USER_B), "copy"), None)
+        .await
+        .unwrap();
+    let id = routine.id.unwrap();
+    assert_eq!(
+        templates.template_versions(&id).await.unwrap(),
+        TemplateVersions::default()
+    );
+    assert_eq!(
+        templates.template_versions(&Uuid::nil()).await.unwrap(),
+        TemplateVersions::default()
+    );
+
+    templates.accept_version(&id, 3).await.unwrap();
+    templates.accept_version(&id, 2).await.unwrap();
+    templates.ignore_version(&id, 5).await.unwrap();
+    templates.ignore_version(&id, 4).await.unwrap();
+
+    assert_eq!(
+        templates.template_versions(&id).await.unwrap(),
+        TemplateVersions {
+            accepted: Some(3),
+            ignored: Some(5),
+        }
+    );
+    let reread = actions.get_action(&id).await.unwrap().unwrap();
+    assert_eq!(reread.updated_at, routine.updated_at, "not an edit");
 }
