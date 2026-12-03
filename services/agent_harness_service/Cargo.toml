@@ -24,11 +24,6 @@ path = "src/cognition_openapi.rs"
 name = "scheduled_action_openapi"
 path = "src/scheduling_openapi.rs"
 
-# The operator command that fills the agent browser residential proxy pool.
-[[bin]]
-name = "agent_browser_proxies"
-path = "src/agent_browser_proxies_main.rs"
-
 # A dev server for the brain CAPTCHA and Fireworks routes; never deployed.
 [[bin]]
 name = "brain_bench"
