@@ -28,7 +28,9 @@ for (const viewport of [
     await answerName(page);
     await page.getByRole('button', { name: 'Continue to booking' }).click();
     await expect(
-      page.getByText('Preview: browse the real availability. Nothing is booked.')
+      page.getByText(
+        'Preview: browse the real availability. Nothing is booked.'
+      )
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Fail loading times' }).click();
@@ -45,7 +47,9 @@ for (const viewport of [
     await capture(page, `preview-times-failed-${viewport.name}`);
 
     await retry.click();
-    await expect(page.getByRole('button', { name: /^2:00\sPM$/ })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /^2:00\sPM$/ })
+    ).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(startOver).toHaveCount(1);
 
