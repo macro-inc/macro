@@ -1,6 +1,7 @@
 //! Planning: My Drive's inventory as ledger rows with typed losses.
 
 use super::*;
+use crate::domain::ports::RunAttempt;
 
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
 where
@@ -18,12 +19,16 @@ where
     ) -> Result<()> {
         self.check_rolled_out(user).await?;
         let drive = self.drive.clone().ok_or(NOT_AVAILABLE)?;
-        // This plan's attempt: its totals are written only while the run is
-        // still marked with it (a newer plan's start clears the mark).
+        // This plan: everything it writes to the run and the ledger (its
+        // start, scan progress, renewals, staging and totals) is fenced on
+        // the attempt holding the run (`RunLease::attempt`) and, past its
+        // start, on the run still being marked with this plan.
+        let held = control.lease();
+        let attempt = RunAttempt(held.attempt);
         let plan = Uuid::now_v7();
         if !self
             .repo
-            .begin_plan_summary(user, self.workspace_source, self.jobs.instance, plan)
+            .begin_plan_summary(user, self.workspace_source, held, plan)
             .await?
         {
             control.superseded();
@@ -49,7 +54,8 @@ where
                 &self.repo,
                 user,
                 scanned,
-                self.workspace_source
+                self.workspace_source,
+                Some(attempt),
             )
         );
         let found = found?;
@@ -60,12 +66,10 @@ where
         let span = tracing::Span::current();
         span.record("items", found.items.len());
         span.record("rows", rows.len());
-        // Staged only while this plan still is the run's, under the run's
-        // row lock: a plan another plan replaced (in this process, or one
-        // that adopted the run) never overwrites the newer plan's rows.
-        // Renewals before it need no fence: each renews a row only while it
-        // still points at the copy found deleted (`renew_deleted_copy`), so
-        // a newer plan renews the same rows the same way.
+        // Renewed and staged only while this plan still is the run's, each
+        // under the run's row lock (taken before any ledger row): a plan
+        // another plan replaced, or whose run another attempt adopted, never
+        // renews or overwrites the newer plan's rows.
         let staged = async {
             super::super::lifecycle::prepare_replace(
                 &self.repo,
@@ -73,17 +77,22 @@ where
                 user,
                 self.workspace_source,
                 &rows,
+                Some(attempt),
             )
             .await?;
             self.repo
-                .replace_drive_plan(user, self.workspace_source, plan, &rows)
+                .replace_drive_plan(user, self.workspace_source, plan, attempt, &rows)
                 .await
         }
         .instrument(tracing::info_span!("import.drive.plan.stage"))
-        .await?;
-        if staged.is_none() {
-            control.superseded();
-            return Ok(());
+        .await;
+        match staged {
+            Ok(Some(_)) => {}
+            Ok(None) | Err(ImportError::Superseded) => {
+                control.superseded();
+                return Ok(());
+            }
+            Err(error) => return Err(error),
         }
         // Items of this Drive still in Macro: staging checked each earlier
         // copy and renewed the deleted ones, so what stays imported is live.
@@ -111,6 +120,7 @@ where
                 user,
                 self.workspace_source,
                 plan,
+                attempt,
                 serde_json::to_value(&summary)?,
             )
             .await?

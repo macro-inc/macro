@@ -821,11 +821,13 @@ Documents and files record a
 (and id) through the next plan, so a copy made whose row could not be marked
 imported is settled later; a failure to mark it is
 `ImportError::CopyNotRecorded`, whose row says the copy is in Macro. The
-next run settles a Doc whose content is stored in place and a file the
-upload finalizer made Ready as it is, without reading Drive; a file still
-Pending then (its upload unconfirmed) is copied again as the next
-generation, and the earlier copy resolved as a stale copy (trashed while
-untouched). Losing
+next run settles, without reading Drive, a Doc whose content is stored (in
+place, while its folder still reaches only the owner) and a file the upload
+finalizer made Ready (as it is). A Doc whose folder was shared since, or a
+file still Pending (its upload unconfirmed), is copied again as the next
+generation; only once that copy is published is the earlier one resolved as
+a stale copy (a file trashed while it still matches its recorded
+fingerprint, a Doc kept). Losing
 the connection mid-write (401, missing scope, the connection removed or
 needing reauthorization) stops it and fails the run as AccessLost
 (reconnect), and Macro's daily quota running out stops it as `project_quota`
@@ -971,9 +973,15 @@ section), and an `importing` run's also on the lease's attempt, so a
 superseded writer whose owner, epoch and review still match (a retry by the
 same process after the adoption count was reset) leaves the run unchanged; a
 `dismissed` one settles as the lease allows.
-Drive's plan staging is fenced on its plan attempt
-(`replace_drive_plan`, under the run's row lock), and a plan that finds
-itself superseded returns as handed over, never ending the run.
+A Drive plan is fenced on the attempt of the lease it runs under
+(`RunLease::attempt`): its start (`begin_plan_summary`), scan progress
+(`record_scan`), renewals of deleted copies (`renew_deleted_copy`, which for
+Drive locks the run row before the ledger row, the order staging takes),
+staging (`replace_drive_plan`, also on its plan marker, under the run's row
+lock) and totals (`set_inventory_summary`); a superseded plan changes none of
+them and returns as handed over. Every plan's end (`end_plan`) is fenced on
+its lease, as a write's is, so a planner another attempt took over never
+moves the run or produces its event.
 Resolved by the shared approval fix: claims are taken in the approval
 transaction (`fence_reviewed_write`). Shared follow-ups: fence every
 importer's row settlement on the attempt, and fence other importers' plans

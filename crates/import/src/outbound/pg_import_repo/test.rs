@@ -1165,7 +1165,8 @@ async fn scan_counts_show_only_while_the_run_is_running_and_reset_on_restart(poo
                 ScanCounts {
                     pages: 1,
                     data_sources: 1
-                }
+                },
+                None
             )
             .await
             .unwrap()
@@ -1182,7 +1183,8 @@ async fn scan_counts_show_only_while_the_run_is_running_and_reset_on_restart(poo
             ScanCounts {
                 pages: 40,
                 data_sources: 12
-            }
+            },
+            None
         )
         .await
         .unwrap()
@@ -1213,7 +1215,8 @@ async fn scan_counts_show_only_while_the_run_is_running_and_reset_on_restart(poo
                 ScanCounts {
                     pages: 41,
                     data_sources: 12
-                }
+                },
+                None
             )
             .await
             .unwrap()

@@ -335,3 +335,42 @@ async fn a_private_folder_shared_while_another_is_made_in_it_is_replaced(pool: P
     assert!(kickoff.is_some());
     assert!(!reachable_by_others(&writer, kickoff).await);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_private_folder_deleted_during_the_write_is_replaced_for_what_follows(pool: PgPool) {
+    let owner = teammate(&pool, "drive-twin-deleted-mid-write", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    import(&pool, Arc::new(reader()), writer.clone(), &owner).await;
+    let projects = writer.folder("Projects").id;
+    writer.shared.lock().unwrap().insert(projects);
+    let mut grown = reader();
+    for (file, name) in [
+        ("1DocAgenda00000001", "Agenda"),
+        ("1DocMinutes0000001", "Minutes"),
+    ] {
+        grown.inventory.items.push(item(
+            file,
+            name,
+            ItemKind::Document,
+            "application/vnd.google-apps.document",
+            Some("1FolderProjects0001"),
+        ));
+        grown.exports.insert(
+            (file.to_owned(), ExportFormat::Markdown),
+            format!("# {name}\n").into_bytes(),
+        );
+    }
+    // Once Agenda is filed in Projects' private folder, the owner deletes
+    // that folder.
+    *writer.delete_after_filing.lock().unwrap() = Some("Agenda".to_owned());
+
+    let report = import(&pool, Arc::new(grown), writer.clone(), &owner).await;
+
+    assert_eq!(report.status, Some(RunStatus::Completed), "{report:?}");
+    assert!(report.failures.is_empty(), "{report:?}");
+    let deleted = writer.made("Agenda").folder.unwrap();
+    let minutes = writer.made("Minutes").folder.unwrap();
+    assert_ne!(minutes, deleted);
+    assert_ne!(minutes, projects);
+    assert!(!reachable_by_others(&writer, Some(minutes)).await);
+}

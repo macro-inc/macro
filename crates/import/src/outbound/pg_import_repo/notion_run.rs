@@ -487,18 +487,20 @@ impl NotionRunRepo for PgImportRepo {
         &self,
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
-        owner: Uuid,
+        held: RunLease,
         plan: Uuid,
     ) -> Result<bool> {
         let updated = sqlx::query!(
             r#"
             UPDATE import_run SET plan_summary = jsonb_build_object('plan', $4::uuid)
             WHERE user_id = $1 AND source = $2 AND status = 'running' AND lease_owner = $3
+              AND attempt_id = $5
             "#,
             user.as_ref(),
             source.as_ref(),
-            owner,
+            held.owner,
             plan,
+            held.attempt,
         )
         .execute(&self.pool)
         .await?;
@@ -510,6 +512,7 @@ impl NotionRunRepo for PgImportRepo {
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
         plan: Uuid,
+        attempt: RunAttempt,
         summary: serde_json::Value,
     ) -> Result<bool> {
         let updated = sqlx::query!(
@@ -517,12 +520,13 @@ impl NotionRunRepo for PgImportRepo {
             UPDATE import_run
             SET plan_summary = $4::jsonb || jsonb_build_object('plan', $3::uuid)
             WHERE user_id = $1 AND source = $2 AND status = 'running'
-              AND plan_summary->>'plan' = $3::uuid::text
+              AND plan_summary->>'plan' = $3::uuid::text AND attempt_id = $5
             "#,
             user.as_ref(),
             source.as_ref(),
             plan,
             summary,
+            attempt.0,
         )
         .execute(&self.pool)
         .await?;
@@ -535,9 +539,11 @@ impl NotionRunRepo for PgImportRepo {
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
         plan: Uuid,
+        attempt: RunAttempt,
         rows: &[crate::domain::ports::PlanRow],
     ) -> Result<Option<Vec<ImportEntity>>> {
-        self.stage_plan(user, source, Some(plan), rows).await
+        self.stage_plan(user, source, Some((plan, attempt)), rows)
+            .await
     }
 
     async fn holds_attempt(

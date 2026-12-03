@@ -434,7 +434,9 @@ where
             };
             // A cancelled run is `dismissed` already, so this moves nothing.
             let stop = control.reason();
-            let outcome = match self.end_plan(user, to, error.as_deref(), kind).await {
+            let outcome = match self
+                .end_plan(user, to, error.as_deref(), kind, Some(lease))
+                .await {
                 Ok(moved) => stop
                     .as_ref()
                     .map_or(if moved { to.as_ref() } else { "unchanged" }, AsRef::as_ref),
@@ -484,7 +486,7 @@ where
         };
         let (found, ()) = tokio::join!(
             walk,
-            scan::record_scan(&self.repo, user, scanned, ImportSource::Notion)
+            scan::record_scan(&self.repo, user, scanned, ImportSource::Notion, None)
         );
         let Some(discovery) = found? else {
             return Ok(());
@@ -1043,6 +1045,7 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         | ImportError::CrmTeamChanged
         | ImportError::CrmRecordUnavailable
         | ImportError::LedgerBusy
+        | ImportError::Superseded
         // A run adopted after its source's rollout was turned off.
         | ImportError::NotRolledOut(_) => RunErrorKind::Internal,
         ImportError::CopyNotRecorded => RunErrorKind::Internal,

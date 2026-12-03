@@ -418,6 +418,9 @@ struct Macro {
     /// after the import's own check, the owner shares the folder it is
     /// about to be filed in.
     share_destination_at_filing: Mutex<Option<(String, usize)>>,
+    /// Right after the item with this name is filed, the owner deletes the
+    /// folder it was filed in.
+    delete_after_filing: Mutex<Option<String>>,
 }
 
 impl Macro {
@@ -462,6 +465,17 @@ impl Macro {
             .take_if(|item| item == name);
         if let (Some(_), Some(folder)) = (share, folder) {
             self.shared.lock().unwrap().insert(folder);
+        }
+        let delete = self
+            .delete_after_filing
+            .lock()
+            .unwrap()
+            .take_if(|item| item == name);
+        if let (Some(_), Some(folder)) = (delete, folder) {
+            self.folders
+                .lock()
+                .unwrap()
+                .retain(|made| made.id != folder);
         }
         Ok(())
     }
@@ -694,6 +708,15 @@ impl DriveImportWriter for Macro {
         _: &MacroUserIdStr<'static>,
         folder: Uuid,
     ) -> anyhow::Result<bool> {
+        // As the projects service does, a folder that is gone is an error.
+        anyhow::ensure!(
+            self.folders
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|made| made.id == folder),
+            "the folder is unavailable"
+        );
         Ok(self.reachable(folder))
     }
     async fn folder_exists(
@@ -804,11 +827,19 @@ impl DriveImportWriter for Macro {
 }
 
 /// The `enable-google-drive-import` rollout as a switch a test can flip.
-struct Rollout(std::sync::atomic::AtomicBool);
+struct Rollout(std::sync::atomic::AtomicBool, Mutex<Option<Arc<Pause>>>);
 
 impl Rollout {
     fn on() -> Arc<Self> {
-        Arc::new(Self(true.into()))
+        Arc::new(Self(true.into(), Mutex::default()))
+    }
+    /// On, with its first check (a plan's start) held at the returned pause.
+    fn on_pausing() -> (Arc<Self>, Arc<Pause>) {
+        let pause = Arc::new(Pause::default());
+        (
+            Arc::new(Self(true.into(), Mutex::new(Some(pause.clone())))),
+            pause,
+        )
     }
     fn turn_off(&self) {
         self.0.store(false, std::sync::atomic::Ordering::SeqCst);
@@ -819,6 +850,11 @@ impl Rollout {
 impl crate::domain::ports::ImportRollout for Rollout {
     async fn enabled_for(&self, _: &MacroUserIdStr<'static>, source: ImportSource) -> bool {
         assert_eq!(source, ImportSource::GoogleDrive);
+        let pause = self.1.lock().unwrap().take();
+        if let Some(pause) = pause {
+            pause.reached.notify_one();
+            pause.release.notified().await;
+        }
         self.0.load(std::sync::atomic::Ordering::SeqCst)
     }
 }

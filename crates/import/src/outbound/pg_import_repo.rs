@@ -225,7 +225,9 @@ async fn release_waiters(
 }
 
 impl ImportRepo for PgImportRepo {
-    #[tracing::instrument(skip(self, user), err)]
+    // The source's own id (a Drive file id, say) is not recorded; the span
+    // names the ledger row it found.
+    #[tracing::instrument(skip(self, user, foreign_id), fields(source = source.as_ref(), import_id = tracing::field::Empty), err)]
     async fn get_own_by_foreign_id(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -246,6 +248,9 @@ impl ImportRepo for PgImportRepo {
         )
         .fetch_optional(&self.pool)
         .await?;
+        if let Some(row) = &row {
+            tracing::Span::current().record("import_id", tracing::field::display(row.id));
+        }
         // A row of a source this build does not know (written by a newer
         // binary during a rollout) reads as absent, not as a failure.
         row.filter(|row| known_source(&row.source))

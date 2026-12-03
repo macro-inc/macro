@@ -96,8 +96,8 @@ impl JobControl {
     }
 
     /// The attempt this job runs as (`import_run.attempt_id`, its lease's).
-    pub(in crate::domain::service) fn attempt(&self) -> Option<Uuid> {
-        Some(self.lease.attempt)
+    pub(in crate::domain::service) fn attempt(&self) -> Uuid {
+        self.lease.attempt
     }
 
     fn stop(&self, reason: Stop) {

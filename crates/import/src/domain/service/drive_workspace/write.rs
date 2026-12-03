@@ -48,10 +48,7 @@ where
         // The attempt that took or adopted the run for this write: every
         // copy it publishes or removes, and every row it marks failed, is
         // fenced on it, so a writer that lost the run changes nothing.
-        let Some(attempt) = control.attempt().map(RunAttempt) else {
-            control.superseded();
-            return Ok(0);
-        };
+        let attempt = RunAttempt(control.attempt());
         // Stale copies an earlier write left (a writer that lost its run
         // and created its copy late) are resolved first.
         self.sweep_stale(user, attempt).await;
@@ -560,7 +557,7 @@ where
     /// same name, kept on the row as the latest `private_twin:<generation>`
     /// marker and reused while it is live and private, so an import never
     /// adds to a folder the owner shared. One twin per folder per write,
-    /// until the owner shares that twin: then it is replaced.
+    /// until the owner deletes or shares that twin: then it is replaced.
     async fn owner_only(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -570,7 +567,9 @@ where
         drive: &super::super::DriveImport,
     ) -> Result<Uuid> {
         if let Some(twin) = state.twins.get(&row.id).copied() {
-            if !drive.writer.folder_is_shared(user, twin).await? {
+            if drive.writer.folder_exists(user, twin).await?
+                && !drive.writer.folder_is_shared(user, twin).await?
+            {
                 return Ok(twin);
             }
             state.twins.remove(&row.id);

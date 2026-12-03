@@ -73,10 +73,12 @@ pub enum ImportError {
     NotRolledOut(crate::domain::models::ImportSource),
     /// An item's copy is in Macro, but recording it in the ledger failed;
     /// the next run settles it. A Doc (its content stored) is published in
-    /// place and a file the upload finalizer made Ready is settled as it is,
-    /// neither copied again; a file still Pending then is copied again as
-    /// the next generation and the earlier copy resolved as a stale copy
-    /// (trashed while untouched).
+    /// place while its folder still reaches only the owner, and a file the
+    /// upload finalizer made Ready is settled as it is, neither copied
+    /// again. A Doc in a folder shared since, or a file still Pending, is
+    /// copied again as the next generation; once that copy is published the
+    /// earlier one is resolved as a stale copy (a file trashed only while it
+    /// still matches its recorded fingerprint, a Doc always kept).
     #[error("the copy was made but could not be recorded yet")]
     CopyNotRecorded,
     /// The connected Attio workspace could not be read.
@@ -100,6 +102,10 @@ pub enum ImportError {
     /// object can be retried.
     #[error("the import was busy with this object; plan again to retry it")]
     LedgerBusy,
+    /// Another attempt holds the import's run now: a fenced write changed
+    /// nothing, and the job leaves the run to that attempt.
+    #[error("another process is finishing this import")]
+    Superseded,
     /// AI work was refused or usage validation is temporarily unavailable.
     #[error(transparent)]
     Admission(#[from] ai_billing::AiAdmissionError),
@@ -1292,12 +1298,16 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
     /// physical deletion through `still_deleted` after locking that generation.
     /// A restored target or transient read error preserves it. `reason` reports
     /// a deleted finished object skipped while the rest of a write continues.
+    /// With `fence` (a Drive plan's attempt), the run row is locked first and
+    /// the renewal refused with [`ImportError::Superseded`] once another
+    /// attempt holds the run.
     fn renew_deleted_copy<F, Fut>(
         &self,
         user: &MacroUserIdStr<'static>,
         import_id: Uuid,
         entity_id: &str,
         reason: Option<&str>,
+        fence: Option<RunAttempt>,
         still_deleted: F,
     ) -> impl Future<Output = Result<bool>> + Send
     where
@@ -1514,13 +1524,15 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         error: Option<&str>,
     ) -> impl Future<Output = Result<bool>> + Send;
 
-    /// Record what `user`'s `running` run for `source` has found so far.
-    /// Returns whether the run was still running.
+    /// Record what `user`'s `running` run for `source` has found so far,
+    /// with `fence` only while that attempt still holds it. Returns whether
+    /// the run was still running (and held).
     fn record_scan(
         &self,
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
         scanned: ScanCounts,
+        fence: Option<RunAttempt>,
     ) -> impl Future<Output = Result<bool>> + Send;
 
     /// Keep what the source's inventory warned about on `user`'s `running`
@@ -1672,41 +1684,45 @@ pub trait NotionRunRepo: Send + Sync + 'static {
     ) -> impl Future<Output = Result<()>> + Send;
 
     /// Mark `source`'s run, `running` and held by `owner`, as planned by plan
-    /// attempt `plan` (in `plan_summary`, which a new plan's start clears).
-    /// Returns whether it was marked.
+    /// attempt `plan` (in `plan_summary`, which a new plan's start clears),
+    /// only while `held` (its owner and attempt) still holds it. Returns
+    /// whether it was marked.
     fn begin_plan_summary(
         &self,
         user: &MacroUserIdStr<'static>,
         source: crate::domain::models::ImportSource,
-        owner: Uuid,
+        held: RunLease,
         plan: Uuid,
     ) -> impl Future<Output = Result<bool>> + Send;
 
     /// Set the inventory-wide totals plan attempt `plan` read, only while
     /// the run is still `running` and marked as planned by it
     /// ([`begin_plan_summary`](Self::begin_plan_summary)): a plan cancelled
-    /// and replaced, or one another process took over, writes nothing.
-    /// Returns whether they were set.
+    /// and replaced, or one another attempt took over (`attempt`), writes
+    /// nothing. Returns whether they were set.
     fn set_inventory_summary(
         &self,
         user: &MacroUserIdStr<'static>,
         source: crate::domain::models::ImportSource,
         plan: Uuid,
+        attempt: RunAttempt,
         summary: serde_json::Value,
     ) -> impl Future<Output = Result<bool>> + Send;
 
     /// Stage `rows` as `source`'s plan, as
     /// [`NotionPlanRepo::replace_plan`] does, only while the run is
     /// `running` and still marked as planned by plan attempt `plan`
-    /// ([`begin_plan_summary`](Self::begin_plan_summary)), checked under the
-    /// run's row lock in the staging transaction: a plan another plan
-    /// replaced (in this process or one that adopted the run) stages and
-    /// drops nothing. `None` when it was not staged.
+    /// ([`begin_plan_summary`](Self::begin_plan_summary)) and held by
+    /// `attempt`, checked under the run's row lock in the staging
+    /// transaction: a plan another plan replaced, or whose run another
+    /// attempt adopted, stages and drops nothing. `None` when it was not
+    /// staged.
     fn replace_drive_plan(
         &self,
         user: &MacroUserIdStr<'static>,
         source: crate::domain::models::ImportSource,
         plan: Uuid,
+        attempt: RunAttempt,
         rows: &[PlanRow],
     ) -> impl Future<Output = Result<Option<Vec<ImportEntity>>>> + Send;
 

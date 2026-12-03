@@ -41,15 +41,16 @@ fn is_deadlock(error: &sqlx::Error) -> bool {
 }
 
 impl PgImportRepo {
-    /// [`NotionPlanRepo::replace_plan`], and when `plan` is given only while
-    /// the run is `running` and still marked as planned by plan attempt
-    /// `plan` (`plan_summary`), checked under the run's row lock: `None`
-    /// (nothing staged or dropped) once another plan took the run.
+    /// [`NotionPlanRepo::replace_plan`], and when `fence` is given only while
+    /// the run is `running`, still marked as planned by its plan
+    /// (`plan_summary`) and held by its attempt (`attempt_id`), checked under
+    /// the run's row lock: `None` (nothing staged or dropped) once another
+    /// plan or attempt took the run.
     pub(super) async fn stage_plan(
         &self,
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
-        plan: Option<Uuid>,
+        fence: Option<(Uuid, crate::domain::ports::RunAttempt)>,
         rows: &[PlanRow],
     ) -> Result<Option<Vec<ImportEntity>>> {
         let mut transaction = self.pool.begin().await?;
@@ -62,16 +63,18 @@ impl PgImportRepo {
             r#"
             SELECT review_id FROM import_run
             WHERE user_id = $1 AND source = $2 AND status = 'running'
-              AND ($3::uuid IS NULL OR plan_summary->>'plan' = $3::uuid::text)
+              AND ($3::uuid IS NULL OR (plan_summary->>'plan' = $3::uuid::text
+                                        AND attempt_id = $4))
             FOR UPDATE
             "#,
             user.as_ref(),
             source.as_ref(),
-            plan,
+            fence.map(|(plan, _)| plan),
+            fence.map(|(_, attempt)| attempt.0),
         )
         .fetch_optional(&mut *transaction)
         .await?;
-        if plan.is_some() && run.is_none() {
+        if fence.is_some() && run.is_none() {
             return Ok(None);
         }
         let review_id = run.flatten();
@@ -224,13 +227,14 @@ impl NotionPlanRepo for PgImportRepo {
         import_id: Uuid,
         entity_id: &str,
         reason: Option<&str>,
+        fence: Option<crate::domain::ports::RunAttempt>,
         still_deleted: F,
     ) -> Result<bool>
     where
         F: FnOnce() -> Fut + Send,
         Fut: Future<Output = Result<bool>> + Send,
     {
-        self.renew_deleted_target(user, import_id, entity_id, reason, still_deleted)
+        self.renew_deleted_target(user, import_id, entity_id, reason, fence, still_deleted)
             .await
     }
 
@@ -544,6 +548,7 @@ impl NotionPlanRepo for PgImportRepo {
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
         scanned: ScanCounts,
+        fence: Option<crate::domain::ports::RunAttempt>,
     ) -> Result<bool> {
         let pages = i32::try_from(scanned.pages).unwrap_or(i32::MAX);
         let data_sources = i32::try_from(scanned.data_sources).unwrap_or(i32::MAX);
@@ -552,11 +557,13 @@ impl NotionPlanRepo for PgImportRepo {
             UPDATE import_run
             SET scanned_pages = $3, scanned_data_sources = $4
             WHERE user_id = $1 AND source = $2 AND status = 'running'
+              AND ($5::uuid IS NULL OR attempt_id = $5)
             "#,
             user.as_ref(),
             source.as_ref(),
             pages,
             data_sources,
+            fence.map(|fence| fence.0),
         )
         .execute(&self.pool)
         .await?;

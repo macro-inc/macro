@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::PgImportRepo;
 use crate::domain::models::ImportSource;
-use crate::domain::ports::Result;
+use crate::domain::ports::{ImportError, Result, RunAttempt};
 
 impl PgImportRepo {
     #[tracing::instrument(skip(self, user), err)]
@@ -75,6 +75,7 @@ impl PgImportRepo {
         import_id: Uuid,
         entity_id: &str,
         reason: Option<&str>,
+        fence: Option<RunAttempt>,
         still_deleted: F,
     ) -> Result<bool>
     where
@@ -85,6 +86,28 @@ impl PgImportRepo {
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *transaction)
             .await?;
+        // Drive's renewal updates its run (`stale_sweep`), so it locks the
+        // run before the ledger row, the order staging and every fenced
+        // Drive statement take; with `fence`, only while that attempt still
+        // holds the run.
+        if self.workspace_source == ImportSource::GoogleDrive || fence.is_some() {
+            let held = sqlx::query_scalar!(
+                r#"
+                SELECT ($3::uuid IS NULL OR (attempt_id = $3 AND status = 'running')) AS "held!"
+                FROM import_run
+                WHERE user_id = $1 AND source = $2
+                FOR UPDATE
+                "#,
+                user.as_ref(),
+                self.workspace_source.as_ref(),
+                fence.map(|fence| fence.0),
+            )
+            .fetch_optional(&mut *transaction)
+            .await?;
+            if fence.is_some() && held != Some(true) {
+                return Err(ImportError::Superseded);
+            }
+        }
         let row = sqlx::query_scalar!(
             r#"
             SELECT id FROM import_entity

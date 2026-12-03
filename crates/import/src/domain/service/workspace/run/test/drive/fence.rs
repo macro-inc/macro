@@ -343,17 +343,25 @@ async fn a_plan_another_plan_replaced_writes_no_totals(pool: PgPool) {
     let owner = teammate(&pool, "drive-fence-plan", Uuid::now_v7()).await;
     let repo = PgImportRepo::new(pool.clone());
     let instance = Uuid::now_v7();
+    let held = RunLease {
+        owner: instance,
+        epoch: 0,
+        review: None,
+        attempt: Uuid::now_v7(),
+    };
+    let attempt = RunAttempt(held.attempt);
     sqlx::query!(
-        "INSERT INTO import_run (user_id, source, status, lease_owner, lease_expires_at) VALUES ($1, 'google_drive', 'running', $2, NOW() + interval '30 seconds')",
+        "INSERT INTO import_run (user_id, source, status, lease_owner, lease_expires_at, attempt_id) VALUES ($1, 'google_drive', 'running', $2, NOW() + interval '30 seconds', $3)",
         owner.as_ref(),
-        instance
+        instance,
+        held.attempt
     )
     .execute(&pool)
     .await
     .unwrap();
     let first = Uuid::now_v7();
     assert!(
-        repo.begin_plan_summary(&owner, ImportSource::GoogleDrive, instance, first)
+        repo.begin_plan_summary(&owner, ImportSource::GoogleDrive, held, first)
             .await
             .unwrap()
     );
@@ -361,7 +369,7 @@ async fn a_plan_another_plan_replaced_writes_no_totals(pool: PgPool) {
     // finishes reading.
     let second = Uuid::now_v7();
     assert!(
-        repo.begin_plan_summary(&owner, ImportSource::GoogleDrive, instance, second)
+        repo.begin_plan_summary(&owner, ImportSource::GoogleDrive, held, second)
             .await
             .unwrap()
     );
@@ -371,6 +379,7 @@ async fn a_plan_another_plan_replaced_writes_no_totals(pool: PgPool) {
                 &owner,
                 ImportSource::GoogleDrive,
                 first,
+                attempt,
                 serde_json::json!({ "items": 1 })
             )
             .await
@@ -381,6 +390,7 @@ async fn a_plan_another_plan_replaced_writes_no_totals(pool: PgPool) {
             &owner,
             ImportSource::GoogleDrive,
             second,
+            attempt,
             serde_json::json!({ "items": 2 })
         )
         .await
@@ -400,6 +410,7 @@ async fn a_plan_another_plan_replaced_writes_no_totals(pool: PgPool) {
                 &owner,
                 ImportSource::GoogleDrive,
                 second,
+                attempt,
                 serde_json::json!({ "items": 3 })
             )
             .await
@@ -1162,10 +1173,18 @@ async fn a_plan_another_plan_replaced_stages_nothing(pool: PgPool) {
     let owner = teammate(&pool, "drive-fence-stage", Uuid::now_v7()).await;
     let repo = PgImportRepo::new(pool.clone());
     let instance = Uuid::now_v7();
+    let held = RunLease {
+        owner: instance,
+        epoch: 0,
+        review: None,
+        attempt: Uuid::now_v7(),
+    };
+    let attempt = RunAttempt(held.attempt);
     sqlx::query!(
-        "INSERT INTO import_run (user_id, source, status, lease_owner, lease_expires_at) VALUES ($1, 'google_drive', 'running', $2, NOW() + interval '30 seconds')",
+        "INSERT INTO import_run (user_id, source, status, lease_owner, lease_expires_at, attempt_id) VALUES ($1, 'google_drive', 'running', $2, NOW() + interval '30 seconds', $3)",
         owner.as_ref(),
-        instance
+        instance,
+        held.attempt
     )
     .execute(&pool)
     .await
@@ -1178,13 +1197,13 @@ async fn a_plan_another_plan_replaced_stages_nothing(pool: PgPool) {
     };
     let first = Uuid::now_v7();
     assert!(
-        repo.begin_plan_summary(&owner, ImportSource::GoogleDrive, instance, first)
+        repo.begin_plan_summary(&owner, ImportSource::GoogleDrive, held, first)
             .await
             .unwrap()
     );
     let second = Uuid::now_v7();
     assert!(
-        repo.begin_plan_summary(&owner, ImportSource::GoogleDrive, instance, second)
+        repo.begin_plan_summary(&owner, ImportSource::GoogleDrive, held, second)
             .await
             .unwrap()
     );
@@ -1193,6 +1212,7 @@ async fn a_plan_another_plan_replaced_stages_nothing(pool: PgPool) {
             &owner,
             ImportSource::GoogleDrive,
             second,
+            attempt,
             &[row("1DocNewer000000001")],
         )
         .await
@@ -1205,6 +1225,7 @@ async fn a_plan_another_plan_replaced_stages_nothing(pool: PgPool) {
             &owner,
             ImportSource::GoogleDrive,
             first,
+            attempt,
             &[row("1DocOlder000000001")],
         )
         .await
@@ -1291,5 +1312,335 @@ async fn a_superseded_writer_never_ends_the_run_its_adopter_holds(pool: PgPool) 
     assert_eq!(
         end(adopter).await.unwrap().map(|run| run.status),
         Some(RunStatus::Completed)
+    );
+}
+
+/// What `owner`'s Drive run says now: status, plan marker and totals, scan
+/// progress, lease and attempt.
+async fn run_state(pool: &PgPool, owner: &MacroUserIdStr<'static>) -> serde_json::Value {
+    sqlx::query_scalar!(
+        r#"SELECT jsonb_build_object('status', status::text, 'summary', plan_summary,
+                  'pages', scanned_pages, 'sources', scanned_data_sources,
+                  'owner', lease_owner, 'attempt', attempt_id, 'adoptions', adoptions)
+           AS "state!"
+           FROM import_run WHERE user_id = $1 AND source = 'google_drive'"#,
+        owner.as_ref()
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// How many Drive ledger rows `owner` has.
+async fn ledger_rows(pool: &PgPool, owner: &MacroUserIdStr<'static>) -> i64 {
+    sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!" FROM import_entity WHERE user_id = $1 AND source = 'google_drive'"#,
+        owner.as_ref()
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// The agent session notifications a run's transitions produced.
+#[derive(Default)]
+struct Produced(Mutex<Vec<PendingNotification>>);
+
+impl NotificationWriter<PgConnection> for Produced {
+    fn produce<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        notification: &'a PendingNotification,
+    ) -> NotificationFuture<'a, ()> {
+        self.0.lock().unwrap().push(notification.clone());
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// A Drive service whose run transitions tell `produced`, whose rollout is
+/// `rollout`, and whose state-change nudges go to `notify`.
+fn observed_drive_service(
+    pool: &PgPool,
+    reader: Arc<Reader>,
+    writer: Arc<Macro>,
+    tracker: TaskTracker,
+    produced: &Arc<Produced>,
+    rollout: Arc<Rollout>,
+    notify: Option<crate::domain::service::ImportNotify>,
+) -> Service {
+    writer.attach(pool);
+    let service = ImportServiceImpl::new(
+        PgImportRepo::new(pool.clone()).with_session_notifications(Arc::clone(produced) as _),
+        no_connections(),
+        Arc::new(Writer::default()),
+        Arc::new(ai_usage::NoOpUsageRecorder),
+    )
+    .with_notion_connections(Arc::new(Connected))
+    .with_job_shutdown(CancellationToken::new(), tracker)
+    .with_drive(reader, writer)
+    .with_import_rollout(rollout);
+    match notify {
+        Some(notify) => service.with_notifier(notify),
+        None => service,
+    }
+}
+
+/// While A plans `owner`'s Drive (held where `a_reader` pauses), its lease
+/// lapses and B adopts the run, B held before its plan starts. Returns B,
+/// its jobs and the pause holding it.
+async fn adopt_while_planning(
+    pool: &PgPool,
+    writer: &Arc<Macro>,
+    owner: &MacroUserIdStr<'static>,
+    produced: &Arc<Produced>,
+) -> (Service, TaskTracker, Arc<Pause>) {
+    expire_lease(pool, owner).await;
+    let (rollout, b_start) = Rollout::on_pausing();
+    let b_jobs = TaskTracker::new();
+    let b = observed_drive_service(
+        pool,
+        Arc::new(reader()),
+        writer.clone(),
+        b_jobs.clone(),
+        produced,
+        rollout,
+        None,
+    );
+    b.workspace_import_report(owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    b_start.reached.notified().await;
+    (b, b_jobs, b_start)
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_planner_whose_run_was_adopted_changes_nothing_before_the_adopter_starts(pool: PgPool) {
+    let owner = teammate(&pool, "drive-fence-plan-adopted", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    let produced = Arc::new(Produced::default());
+    // A has started its plan and is listing My Drive.
+    let listing = Arc::new(Pause::default());
+    let a_reader = reader();
+    *a_reader.listing_pause.lock().unwrap() = Some(listing.clone());
+    let a_jobs = TaskTracker::new();
+    let a = observed_drive_service(
+        &pool,
+        Arc::new(a_reader),
+        writer.clone(),
+        a_jobs.clone(),
+        &produced,
+        Rollout::on(),
+        None,
+    );
+    a.prepare_workspace_import(&owner, ImportSource::GoogleDrive, None, Duration::ZERO)
+        .await
+        .unwrap();
+    listing.reached.notified().await;
+
+    // B adopts the run (a new lease and attempt) but has not started its
+    // own plan, so the run still carries A's plan marker.
+    let (b, b_jobs, b_start) = adopt_while_planning(&pool, &writer, &owner, &produced).await;
+    let adopted = run_state(&pool, &owner).await;
+
+    // A finishes listing: it records no progress, stages no rows and
+    // writes no totals, and leaves the run as B adopted it.
+    listing.release.notify_one();
+    a_jobs.close();
+    a_jobs.wait().await;
+    assert_eq!(ledger_rows(&pool, &owner).await, 0);
+    assert_eq!(run_state(&pool, &owner).await, adopted);
+
+    // B plans as usual.
+    b_start.release.notify_one();
+    b_jobs.close();
+    b_jobs.wait().await;
+    let report = b
+        .workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    assert_eq!(report.status, Some(RunStatus::Ready), "{report:?}");
+    assert!(ledger_rows(&pool, &owner).await > 0);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_planner_that_finished_after_adoption_never_ends_the_adopters_run(pool: PgPool) {
+    let owner = teammate(&pool, "drive-fence-plan-end", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    let produced = Arc::new(Produced::default());
+    // A is held right after it staged its plan and wrote its totals, before
+    // it ends the plan.
+    let totals = Arc::new(Pause::default());
+    let notify: crate::domain::service::ImportNotify = {
+        let pool = pool.clone();
+        let totals = totals.clone();
+        let held = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        Arc::new(move |user: MacroUserIdStr<'static>| {
+            let pool = pool.clone();
+            let totals = totals.clone();
+            let held = held.clone();
+            Box::pin(async move {
+                let written = sqlx::query_scalar!(
+                    r#"SELECT (plan_summary - 'plan') <> '{}'::jsonb AS "written!" FROM import_run WHERE user_id = $1 AND source = 'google_drive' AND plan_summary IS NOT NULL"#,
+                    user.as_ref()
+                )
+                .fetch_optional(&pool)
+                .await
+                .unwrap()
+                .unwrap_or(false);
+                if written && !held.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                    totals.reached.notify_one();
+                    totals.release.notified().await;
+                }
+            })
+        })
+    };
+    // A lists only once its review is presented, so the presenting call's
+    // own nudge never reaches the hold.
+    let listing = Arc::new(Pause::default());
+    let a_reader = reader();
+    *a_reader.listing_pause.lock().unwrap() = Some(listing.clone());
+    let a_jobs = TaskTracker::new();
+    let a = observed_drive_service(
+        &pool,
+        Arc::new(a_reader),
+        writer.clone(),
+        a_jobs.clone(),
+        &produced,
+        Rollout::on(),
+        Some(notify),
+    );
+    a.prepare_workspace_import(&owner, ImportSource::GoogleDrive, None, Duration::ZERO)
+        .await
+        .unwrap();
+    listing.reached.notified().await;
+    present(&pool, &a, &owner).await;
+    listing.release.notify_one();
+    totals.reached.notified().await;
+    let staged = ledger_rows(&pool, &owner).await;
+    assert!(staged > 0);
+
+    let (b, b_jobs, b_start) = adopt_while_planning(&pool, &writer, &owner, &produced).await;
+    let adopted = run_state(&pool, &owner).await;
+
+    // A ends its plan as a success: the run stays B's, still planning, and
+    // no one hears the plan is ready.
+    totals.release.notify_one();
+    a_jobs.close();
+    a_jobs.wait().await;
+    assert_eq!(run_state(&pool, &owner).await, adopted);
+    assert!(produced.0.lock().unwrap().is_empty());
+
+    // B's own plan ends it, and the session hears of that one.
+    b_start.release.notify_one();
+    b_jobs.close();
+    b_jobs.wait().await;
+    let report = b
+        .workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    assert_eq!(report.status, Some(RunStatus::Ready), "{report:?}");
+    assert_eq!(produced.0.lock().unwrap().len(), 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_planner_that_failed_after_adoption_never_fails_the_adopters_run(pool: PgPool) {
+    let owner = teammate(&pool, "drive-fence-plan-fail", Uuid::now_v7()).await;
+    let writer = Arc::new(Macro::default());
+    let produced = Arc::new(Produced::default());
+    // A is listing My Drive, which then fails.
+    let listing = Arc::new(Pause::default());
+    let mut a_reader = reader();
+    a_reader.listing_error = Some(|| DriveError::Unavailable);
+    *a_reader.listing_pause.lock().unwrap() = Some(listing.clone());
+    let a_jobs = TaskTracker::new();
+    let a = observed_drive_service(
+        &pool,
+        Arc::new(a_reader),
+        writer.clone(),
+        a_jobs.clone(),
+        &produced,
+        Rollout::on(),
+        None,
+    );
+    a.prepare_workspace_import(&owner, ImportSource::GoogleDrive, None, Duration::ZERO)
+        .await
+        .unwrap();
+    present(&pool, &a, &owner).await;
+    listing.reached.notified().await;
+
+    let (b, b_jobs, b_start) = adopt_while_planning(&pool, &writer, &owner, &produced).await;
+    let adopted = run_state(&pool, &owner).await;
+
+    // A's plan fails: the run stays B's and planning.
+    listing.release.notify_one();
+    a_jobs.close();
+    a_jobs.wait().await;
+    assert_eq!(run_state(&pool, &owner).await, adopted);
+    assert!(produced.0.lock().unwrap().is_empty());
+
+    b_start.release.notify_one();
+    b_jobs.close();
+    b_jobs.wait().await;
+    let report = b
+        .workspace_import_report(&owner, ImportSource::GoogleDrive)
+        .await
+        .unwrap();
+    assert_eq!(report.status, Some(RunStatus::Ready), "{report:?}");
+    assert_eq!(produced.0.lock().unwrap().len(), 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_renewal_by_a_plan_whose_run_was_adopted_is_refused(pool: PgPool) {
+    let owner = teammate(&pool, "drive-fence-renewal", Uuid::now_v7()).await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::GoogleDrive);
+    let adopter = RunAttempt(Uuid::now_v7());
+    sqlx::query!(
+        "INSERT INTO import_run (user_id, source, status, attempt_id) VALUES ($1, 'google_drive', 'running', $2)",
+        owner.as_ref(),
+        adopter.0
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let row = Uuid::now_v7();
+    let copy = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO import_entity (id, user_id, source, kind, foreign_id, status, initiator, metadata, entity_id, entity_type)
+           VALUES ($1, $2, 'google_drive', 'drive_document', '1DocGone000000001', 'imported', 'chat', '{}'::jsonb, $3, 'document')"#,
+        row,
+        owner.as_ref(),
+        copy.to_string()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let copy = copy.to_string();
+    let renew = |fence| {
+        repo.renew_deleted_copy(&owner, row, &copy, None, Some(fence), || async { Ok(true) })
+    };
+
+    // The superseded plan's renewal changes nothing.
+    assert!(matches!(
+        renew(RunAttempt(Uuid::now_v7())).await,
+        Err(ImportError::Superseded)
+    ));
+    assert_eq!(
+        sqlx::query_scalar!("SELECT COUNT(*) AS \"count!\" FROM import_entity WHERE id = $1 AND status = 'imported'", row)
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+        1
+    );
+    // The attempt holding the run renews it.
+    assert!(renew(adopter).await.unwrap());
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT COUNT(*) AS \"count!\" FROM import_entity WHERE id = $1",
+            row
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        0
     );
 }

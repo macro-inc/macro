@@ -861,7 +861,7 @@ async fn audit_a_recreated_generation_drops_old_task_notices_and_folder_reports(
     .await
     .unwrap();
     assert!(
-        repo.renew_deleted_copy(&owner, row.id, &target, None, || async { Ok(true) })
+        repo.renew_deleted_copy(&owner, row.id, &target, None, None, || async { Ok(true) })
             .await
             .unwrap()
     );
