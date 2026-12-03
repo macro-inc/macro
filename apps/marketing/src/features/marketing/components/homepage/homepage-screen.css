@@ -8,7 +8,8 @@
   --screen-action-edge: rgb(255 255 255 / 0.06);
   --screen-action-edge-hover: rgb(255 255 255 / 0.12);
   --screen-action-shadow:
-    0 5px 16px rgb(0 0 0 / 0.42);
+    0 2px 6px rgb(0 0 0 / 0.6),
+    0 7px 20px rgb(0 0 0 / 0.65);
   --screen-action-ink: #fff;
   --screen-action-ink-muted: rgb(255 255 255 / 0.58);
   --screen-action-icon: rgb(255 255 255 / 0.72);
