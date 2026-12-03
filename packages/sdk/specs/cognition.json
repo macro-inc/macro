@@ -6510,7 +6510,9 @@
           "clickup_space",
           "clickup_folder",
           "clickup_list",
-          "clickup_task"
+          "clickup_task",
+          "fusion_folder",
+          "fusion_file"
         ]
       },
       "ImportNotionPageRequest": {
@@ -6617,7 +6619,8 @@
           "hubspot",
           "attio",
           "asana",
-          "clickup"
+          "clickup",
+          "fusion"
         ]
       },
       "ImportState": {

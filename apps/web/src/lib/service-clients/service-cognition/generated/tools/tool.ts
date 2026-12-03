@@ -255,6 +255,10 @@ type ToolParserMap = {
     call: types.ImportFromClickup;
     response: types.TrackerImportResponse;
   };
+  ImportFromFusion: {
+    call: types.ImportFromFusion;
+    response: types.FusionImportResponse;
+  };
   ImportFromHubspot: {
     call: types.ImportFromHubspot;
     response: types.HubspotImportResponse;
@@ -858,6 +862,10 @@ const toolParserMap = {
   ImportFromClickup: {
     call: schemas.ImportFromClickup,
     response: schemas.TrackerImportResponse,
+  },
+  ImportFromFusion: {
+    call: schemas.ImportFromFusion,
+    response: schemas.FusionImportResponse,
   },
   ImportFromHubspot: {
     call: schemas.ImportFromHubspot,
@@ -1506,6 +1514,10 @@ type ToolDataMap = {
   ImportFromClickup: {
     call: types.ImportFromClickup;
     response: types.TrackerImportResponse;
+  };
+  ImportFromFusion: {
+    call: types.ImportFromFusion;
+    response: types.FusionImportResponse;
   };
   ImportFromHubspot: {
     call: types.ImportFromHubspot;
