@@ -104,6 +104,7 @@ async fn a_superseded_write_never_refuses_its_successors_rows(pool: PgPool) {
             &NotionJob::Write {
                 review_id: planned.review,
             },
+            None,
         )
         .await
         .unwrap()
@@ -195,6 +196,7 @@ async fn a_moved_members_row_held_past_its_bound_leaves_the_others_refused(pool:
             &NotionJob::Write {
                 review_id: planned.review,
             },
+            None,
         )
         .await
         .unwrap()
@@ -260,4 +262,186 @@ async fn a_moved_members_row_held_past_its_bound_leaves_the_others_refused(pool:
             assert_eq!(row.last_error.as_deref(), Some(refused.as_str()));
         }
     }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_row_staged_with_no_team_is_refused_and_never_claimed(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-no-team", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let planned = plan(
+        &pool,
+        portal("hubspot-no-team@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    // A build from before team-bound plans staged this row: it names no
+    // team. A team claim on it fails loudly instead of the typed refusal.
+    let acme = row_id(&pool, &owner, "company:10").await;
+    sqlx::query!(
+        "UPDATE import_entity SET metadata = metadata - 'team' WHERE id = $1",
+        acme
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "CREATE FUNCTION refuse_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+             RAISE EXCEPTION 'a team claim was taken';
+         END $$"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(&format!(
+        "CREATE TRIGGER refuse_claim BEFORE UPDATE OF team_id ON import_entity
+         FOR EACH ROW WHEN (NEW.team_id IS NOT NULL AND NEW.id = '{acme}') EXECUTE FUNCTION refuse_claim()"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let report = finish(planned, &owner, NotionWriteChoices::default()).await;
+
+    let row = PgImportRepo::new(pool.clone())
+        .for_source(ImportSource::Hubspot)
+        .get(&owner, acme)
+        .await
+        .unwrap()
+        .unwrap();
+    let reason = ImportError::CrmPlannedBeforeUpgrade.to_string();
+    assert_eq!(row.status, ImportStatus::Staged, "{row:?}");
+    assert_eq!(row.team_id, None, "nothing is claimed: {row:?}");
+    assert_eq!(row.last_error.as_deref(), Some(reason.as_str()));
+    assert!(
+        report
+            .failures
+            .iter()
+            .any(|failure| failure.import_id == acme
+                && failure.reason.as_deref() == Some(reason.as_str())),
+        "{:?}",
+        report.failures
+    );
+    // Its company is never made; the rows that name their team still are.
+    let companies = crm.companies.lock().unwrap().clone();
+    assert!(
+        companies.iter().all(|(_, name, _)| name != "Acme"),
+        "{companies:?}"
+    );
+    assert_eq!(crm.pipelines.lock().unwrap().len(), 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_approval_refuses_a_row_staged_with_no_team_before_anything_writes(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-approved-no-team", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let planned = plan(
+        &pool,
+        portal("hubspot-approved-no-team@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    // A build from before team-bound plans staged this row: it names no team.
+    let acme = row_id(&pool, &owner, "company:10").await;
+    sqlx::query("UPDATE import_entity SET metadata = metadata - 'team' WHERE id = $1")
+        .bind(acme)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Every row the approval moves to importing is logged, and the take that
+    // follows the approval misses, so the process stops right after the
+    // approval commits: nothing writes, and nothing adopts.
+    sqlx::query("CREATE TABLE went_importing (id uuid NOT NULL)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE FUNCTION log_importing() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+             INSERT INTO went_importing VALUES (NEW.id);
+             RETURN NEW;
+         END $$",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER log_importing AFTER UPDATE OF status ON import_entity
+         FOR EACH ROW WHEN (NEW.status = 'importing') EXECUTE FUNCTION log_importing()",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE FUNCTION miss_take() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+             RETURN NULL;
+         END $$",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "CREATE TRIGGER miss_take BEFORE UPDATE ON import_run
+         FOR EACH ROW WHEN (OLD.lease_owner IS NULL AND NEW.lease_owner IS NOT NULL)
+         EXECUTE FUNCTION miss_take()",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Every other row the review copies names its team and is approved.
+    let mut approved: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM import_entity WHERE review_id = $1 AND status = 'staged' AND id <> $2
+           AND metadata->'plan'->>'decision' = 'copy'",
+    )
+    .bind(planned.review)
+    .bind(acme)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    approved.sort();
+    assert!(!approved.is_empty());
+
+    let started = planned
+        .service
+        .start_workspace_write(
+            &owner,
+            ImportSource::Hubspot,
+            planned.review,
+            NotionWriteChoices::default(),
+        )
+        .await;
+
+    assert!(
+        matches!(started, Err(ImportError::NotReady(_))),
+        "{started:?}"
+    );
+    let reason = ImportError::CrmPlannedBeforeUpgrade.to_string();
+    let rows = PgImportRepo::new(pool.clone())
+        .for_source(ImportSource::Hubspot)
+        .list(&owner, Some(ImportSource::Hubspot), None)
+        .await
+        .unwrap();
+    let mut went_importing: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM went_importing")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    went_importing.sort();
+    assert_eq!(went_importing, approved);
+    let refused = rows.iter().find(|row| row.id == acme).unwrap();
+    assert_eq!(refused.status, ImportStatus::Staged, "{refused:?}");
+    assert_eq!(refused.last_error.as_deref(), Some(reason.as_str()));
+    let mut importing: Vec<Uuid> = rows
+        .iter()
+        .filter(|row| row.status == ImportStatus::Importing)
+        .map(|row| row.id)
+        .collect();
+    importing.sort();
+    assert_eq!(importing, approved);
+    assert!(crm.companies.lock().unwrap().is_empty());
 }

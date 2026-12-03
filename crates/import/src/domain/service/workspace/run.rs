@@ -23,6 +23,7 @@ use super::super::notion_workspace::{CANCEL_CHECK_EVERY, write};
 use super::super::{AbortOnDrop, IMPORT_HEARTBEAT, ImportServiceImpl};
 use crate::domain::models::{
     AdoptedRun, ImportSource, ImportStatus, NotionDecision, NotionJob, RunErrorKind, RunStatus,
+    StartedWrite,
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, HeldWrite, ImportError, ImportRepo, NotionPlanRepo,
@@ -59,6 +60,9 @@ pub(in crate::domain::service) enum Stop {
     Shutdown,
     /// Another process holds the run now.
     LeaseLost,
+    /// A row the job had to refuse stayed locked past its bound; the run
+    /// was handed over so a later process refuses it with its reason.
+    Busy,
 }
 
 /// A running job's view of its run: whether, and why, it must stop.
@@ -70,6 +74,9 @@ pub(in crate::domain::service) struct JobControl {
     pub cancel: Arc<write::Cancel>,
     /// The job's lease on its run, which its fenced ledger writes name.
     lease: RunLease,
+    /// Whether a holder before this job may have made CRM records without
+    /// create receipts (see [`crate::domain::models::AdoptedRun`]).
+    pub unreceipted: bool,
 }
 
 impl JobControl {
@@ -80,6 +87,7 @@ impl JobControl {
             shutdown,
             cancel: Arc::new(write::Cancel::default()),
             lease,
+            unreceipted: false,
         }
     }
 
@@ -93,6 +101,13 @@ impl JobControl {
     pub fn lose_lease(&self) {
         tracing::warn!("a fenced import write found its lease taken over");
         self.stop(Stop::LeaseLost);
+    }
+
+    /// A refusal could not be recorded: stop and hand the run over with the
+    /// row still importing, so the adopter refuses it again rather than the
+    /// write settling it without its reason.
+    pub fn hand_over_busy(&self) {
+        self.stop(Stop::Busy);
     }
 
     fn stop(&self, reason: Stop) {
@@ -115,7 +130,10 @@ impl JobControl {
     /// Whether the job stopped without the user asking: what it was doing
     /// belongs to the next process, so it leaves the run and rows alone.
     pub fn handed_over(&self) -> bool {
-        matches!(self.reason(), Some(Stop::Shutdown | Stop::LeaseLost))
+        matches!(
+            self.reason(),
+            Some(Stop::Shutdown | Stop::LeaseLost | Stop::Busy)
+        )
     }
 
     /// Resolves once the job must stop.
@@ -134,6 +152,9 @@ pub(in crate::domain::service) struct WriteSet {
     pub all: Vec<write::WriteItem>,
     /// The objects still to write.
     pub pending: Vec<write::WriteItem>,
+    /// Whether the adopted run's holder before may have made CRM records
+    /// without create receipts.
+    pub unreceipted: bool,
 }
 
 impl<R, S, C, W, N> ImportServiceImpl<R, S, C, W, N>
@@ -174,14 +195,16 @@ where
         }
     }
 
-    /// Hold the user's run for this process, recording `job` on it.
+    /// Hold the user's run for this process, recording `job` on it;
+    /// `started` as [`NotionRunRepo::take_run`] takes it.
     pub(in crate::domain::service) async fn take_run(
         &self,
         user: &MacroUserIdStr<'static>,
         job: &NotionJob,
+        started: Option<StartedWrite>,
     ) -> Result<Option<RunLease>> {
         self.repo
-            .take_run(user, self.jobs.instance, LEASE, job)
+            .take_run(user, self.jobs.instance, LEASE, job, started)
             .await
     }
 
@@ -191,8 +214,12 @@ where
         &self,
         user: &MacroUserIdStr<'static>,
         lease: RunLease,
+        unreceipted: bool,
     ) -> (Arc<JobControl>, AbortOnDrop) {
-        let control = Arc::new(JobControl::new(self.jobs.shutdown.clone(), lease));
+        let control = Arc::new(JobControl {
+            unreceipted,
+            ..JobControl::new(self.jobs.shutdown.clone(), lease)
+        });
         let service = self.clone();
         let user = user.clone();
         let watched = Arc::clone(&control);
@@ -315,6 +342,7 @@ where
             source = self.workspace_source.as_ref(),
             status = run.status.as_ref(),
             adoptions = run.adoptions,
+            unreceipted = run.unreceipted,
             job,
             review_id = tracing::field::Empty,
             pending = tracing::field::Empty,
@@ -337,7 +365,8 @@ where
                 Some(NotionJob::Write { review_id }) if run.adoptions <= MAX_ADOPTIONS => {
                     tracing::Span::current().record("review_id", tracing::field::display(review_id));
                     match self.resumable_write(&user, review_id).await {
-                        Ok(set) => {
+                        Ok(mut set) => {
+                            set.unreceipted = run.unreceipted;
                             let span = tracing::Span::current();
                             span.record("pending", set.pending.len());
                             let writes = set.all.iter().filter(|item| item.writes()).count();

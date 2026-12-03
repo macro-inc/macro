@@ -30,7 +30,7 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
     };
 
     assert!(
-        repo.take_run(&alice, owner, LEASE, &job)
+        repo.take_run(&alice, owner, LEASE, &job, None)
             .await
             .unwrap()
             .is_none(),
@@ -40,7 +40,7 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
         .await
         .unwrap();
     let held = repo
-        .take_run(&alice, owner, LEASE, &job)
+        .take_run(&alice, owner, LEASE, &job, None)
         .await
         .unwrap()
         .unwrap();
@@ -49,16 +49,18 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
         RunLease {
             owner,
             epoch: 0,
-            review: None
+            review: None,
+            nonce: held.nonce,
         }
     );
     let others = RunLease {
         owner: other,
         epoch: 0,
         review: None,
+        nonce: held.nonce,
     };
     assert!(
-        repo.take_run(&alice, other, LEASE, &job)
+        repo.take_run(&alice, other, LEASE, &job, None)
             .await
             .unwrap()
             .is_none(),
@@ -95,9 +97,15 @@ async fn a_run_is_held_renewed_and_released_by_its_owner_only(pool: PgPool) {
                 owner: other,
                 epoch: 1,
                 review: None,
+                nonce: adopted[0].lease.nonce,
             },
+            unreceipted: false,
         }],
         "a released run is adopted at once, with its job"
+    );
+    assert_ne!(
+        adopted[0].lease.nonce, held.nonce,
+        "an adoption mints its own"
     );
     assert!(
         repo.renew_lease(&alice, adopted[0].lease, LEASE)
@@ -134,13 +142,20 @@ async fn an_expired_lease_is_adopted_once_and_a_finished_run_never(pool: PgPool)
             dead,
             Duration::ZERO,
             &NotionJob::Write { review_id },
+            None,
         )
         .await
         .unwrap()
         .unwrap();
-    repo.take_run(&bob, dead, Duration::ZERO, &NotionJob::Write { review_id })
-        .await
-        .unwrap();
+    repo.take_run(
+        &bob,
+        dead,
+        Duration::ZERO,
+        &NotionJob::Write { review_id },
+        None,
+    )
+    .await
+    .unwrap();
     repo.transition_run(
         &bob,
         ImportSource::Notion,
@@ -177,6 +192,260 @@ async fn an_expired_lease_is_adopted_once_and_a_finished_run_never(pool: PgPool)
     );
 }
 
+/// Lapse whatever lease `user`'s run holds and adopt it; returns whether the
+/// adoption counts it as held by a build from before CRM create receipts.
+async fn adopt_unreceipted(
+    pool: &PgPool,
+    repo: &PgImportRepo,
+    user: &MacroUserIdStr<'static>,
+) -> bool {
+    sqlx::query!(
+        "UPDATE import_run SET lease_expires_at = NOW() - interval '1 minute' WHERE user_id = $1 AND lease_owner IS NOT NULL",
+        user.as_ref(),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    let adopted = repo
+        .adopt_stalled_runs(Some(user), Uuid::now_v7(), LEASE, STALE, 1)
+        .await
+        .unwrap();
+    assert_eq!(adopted.len(), 1, "{adopted:?}");
+    adopted[0].unreceipted
+}
+
+/// Start `user`'s HubSpot write afresh and take it with this build.
+async fn take_fresh_write(pool: &PgPool, repo: &PgImportRepo, user: &MacroUserIdStr<'static>) {
+    repo.start_run(
+        user,
+        ImportSource::Hubspot,
+        &[RunStatus::Importing, RunStatus::Failed],
+    )
+    .await
+    .unwrap();
+    repo.transition_run(
+        user,
+        ImportSource::Hubspot,
+        &[RunStatus::Running],
+        RunStatus::Importing,
+        None,
+    )
+    .await
+    .unwrap();
+    repo.take_run(
+        user,
+        Uuid::now_v7(),
+        LEASE,
+        &NotionJob::Write {
+            review_id: review(pool, user).await,
+        },
+        None,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+}
+
+/// The lease `user`'s run holds now.
+async fn held_lease(pool: &PgPool, user: &MacroUserIdStr<'static>) -> RunLease {
+    let held = sqlx::query!(
+        r#"SELECT lease_owner AS "owner!", adoptions, lease_nonce AS "nonce!" FROM import_run WHERE user_id = $1"#,
+        user.as_ref(),
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    RunLease {
+        owner: held.owner,
+        epoch: held.adoptions,
+        review: None,
+        nonce: held.nonce,
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_adoption_trusts_receipts_only_from_the_lease_it_takes_over(pool: PgPool) {
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    let alice = user("receipts-marker");
+    repo.start_run(&alice, ImportSource::Hubspot, &[])
+        .await
+        .unwrap();
+    repo.transition_run(
+        &alice,
+        ImportSource::Hubspot,
+        &[RunStatus::Running],
+        RunStatus::Importing,
+        None,
+    )
+    .await
+    .unwrap();
+
+    // A run an older build held when this one was deployed: its marker is as
+    // the migration left it.
+    sqlx::query!(
+        "UPDATE import_run SET lease_owner = $2, lease_expires_at = NOW() + interval '1 minute' WHERE user_id = $1",
+        alice.as_ref(),
+        Uuid::now_v7(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let marker = sqlx::query!(
+        "SELECT crm_receipts_owner, crm_receipts_epoch, crm_receipts_released_at, crm_receipts_failed_at FROM import_run WHERE user_id = $1",
+        alice.as_ref(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(marker.crm_receipts_owner, None);
+    assert_eq!(marker.crm_receipts_epoch, None);
+    assert_eq!(marker.crm_receipts_released_at, None);
+    assert_eq!(marker.crm_receipts_failed_at, None);
+    assert!(
+        adopt_unreceipted(&pool, &repo, &alice).await,
+        "an older build held it"
+    );
+    // Its adopter may die before refusing anything: every later adopter
+    // still finds it unreceipted.
+    assert!(
+        adopt_unreceipted(&pool, &repo, &alice).await,
+        "an older build held it before the adopter before"
+    );
+    let released = held_lease(&pool, &alice).await;
+    assert!(repo.release_lease(&alice, released).await.unwrap());
+    assert!(
+        adopt_unreceipted(&pool, &repo, &alice).await,
+        "an older build held it before the adopter that released it"
+    );
+
+    // This build's own lease from a fresh start, lapsed or released, is
+    // trusted.
+    take_fresh_write(&pool, &repo, &alice).await;
+    assert!(
+        !adopt_unreceipted(&pool, &repo, &alice).await,
+        "this build took it"
+    );
+    assert!(
+        !adopt_unreceipted(&pool, &repo, &alice).await,
+        "this build's adopter held it"
+    );
+    let released = held_lease(&pool, &alice).await;
+    assert!(repo.release_lease(&alice, released).await.unwrap());
+    assert!(
+        !adopt_unreceipted(&pool, &repo, &alice).await,
+        "this build's adopter released it"
+    );
+
+    // An older build adopts it in between, as a rolling deploy can: it moves
+    // the lease on and leaves the marker.
+    sqlx::query!(
+        "UPDATE import_run SET lease_owner = $2, adoptions = adoptions + 1 WHERE user_id = $1",
+        alice.as_ref(),
+        Uuid::now_v7(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        adopt_unreceipted(&pool, &repo, &alice).await,
+        "an older build adopted it last"
+    );
+
+    // This build releases a fresh take. An older build adopts it, fails it,
+    // retries it (back to adoption count 0, the marker's own) and releases
+    // it: each older step is main's statement as it stands, and the marker
+    // still names this build's release.
+    take_fresh_write(&pool, &repo, &alice).await;
+    // The write's review, as its approval records it.
+    let review_id: Uuid = sqlx::query_scalar(
+        "UPDATE import_run SET write_review_id = review_id WHERE user_id = $1 RETURNING review_id",
+    )
+    .bind(alice.as_ref())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let released = held_lease(&pool, &alice).await;
+    assert!(repo.release_lease(&alice, released).await.unwrap());
+    let older = Uuid::now_v7();
+    let adopted = sqlx::query(
+        "UPDATE import_run SET lease_owner = $2, lease_expires_at = NOW() + interval '1 minute',
+             adoptions = adoptions + 1, updated_at = NOW()
+         WHERE user_id = $1 AND source = 'hubspot' AND status IN ('running', 'importing')
+           AND (lease_expires_at < NOW()
+                OR (lease_expires_at IS NULL AND updated_at < NOW() - interval '1 minute'))",
+    )
+    .bind(alice.as_ref())
+    .bind(older)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(adopted.rows_affected(), 1, "the older build adopts it");
+    let failed = sqlx::query(
+        "UPDATE import_run
+         SET status = CASE WHEN status = 'dismissed' THEN status ELSE 'failed' END,
+             error = CASE WHEN status = 'dismissed' THEN error ELSE 'The import stopped' END,
+             error_kind = CASE WHEN status = 'dismissed' THEN error_kind ELSE 'interrupted' END,
+             updated_at = NOW(), lease_owner = NULL, lease_expires_at = NULL
+         WHERE user_id = $1 AND source = 'hubspot' AND status::text = ANY('{importing}')
+           AND lease_owner = $2 AND adoptions = 1 AND review_id = $3",
+    )
+    .bind(alice.as_ref())
+    .bind(older)
+    .bind(review_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(failed.rows_affected(), 1, "the older build fails it");
+    let retried = sqlx::query(
+        "UPDATE import_run AS run
+         SET status = 'importing', error = NULL, error_kind = NULL, updated_at = NOW(),
+             lease_owner = NULL, lease_expires_at = NULL, adoptions = 0,
+             write_review_id = $2
+         FROM import_run AS prior
+         WHERE prior.user_id = run.user_id AND prior.source = run.source
+           AND run.user_id = $1 AND run.source = 'hubspot'
+           AND run.status = 'failed' AND run.write_review_id = $2
+           AND (run.lease_expires_at IS NULL OR run.lease_expires_at < NOW())",
+    )
+    .bind(alice.as_ref())
+    .bind(review_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(retried.rows_affected(), 1, "the older build retries it");
+    let retrier = Uuid::now_v7();
+    let taken = sqlx::query(
+        "UPDATE import_run
+         SET lease_owner = $2, lease_expires_at = NOW() + interval '1 minute',
+             scope = NULL, review_id = $3, sharing = NULL, updated_at = NOW()
+         WHERE user_id = $1 AND source = 'hubspot' AND status IN ('running', 'importing')
+           AND lease_owner IS NULL AND lease_expires_at IS NULL",
+    )
+    .bind(alice.as_ref())
+    .bind(retrier)
+    .bind(review_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(taken.rows_affected(), 1, "the older build takes its retry");
+    let released = sqlx::query(
+        "UPDATE import_run SET lease_owner = NULL, lease_expires_at = NOW()
+         WHERE user_id = $1 AND source = 'hubspot' AND lease_owner = $2 AND adoptions = 0
+           AND review_id = $3",
+    )
+    .bind(alice.as_ref())
+    .bind(retrier)
+    .bind(review_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(released.rows_affected(), 1, "the older build releases it");
+    assert!(
+        adopt_unreceipted(&pool, &repo, &alice).await,
+        "an older build released it last"
+    );
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn concurrent_adopters_split_stalled_runs_without_overlap(pool: PgPool) {
     let repo = PgImportRepo::new(pool);
@@ -196,6 +465,7 @@ async fn concurrent_adopters_split_stalled_runs_without_overlap(pool: PgPool) {
                 sharing: NotionSharing::Ai,
                 scope: ImportScope::Everything,
             },
+            None,
         )
         .await
         .unwrap();
@@ -550,12 +820,12 @@ async fn workspace_sources_have_independent_leases_roots_and_adoption(pool: PgPo
         sharing: NotionSharing::Personal,
     };
     let linear_lease = linear
-        .take_run(&owner, holder, LEASE, &job)
+        .take_run(&owner, holder, LEASE, &job, None)
         .await
         .unwrap()
         .unwrap();
     let jira_lease = jira
-        .take_run(&owner, holder, LEASE, &job)
+        .take_run(&owner, holder, LEASE, &job, None)
         .await
         .unwrap()
         .unwrap();

@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_run AS run\n            SET status = 'dismissed', error = 'Cancelled', error_kind = NULL, updated_at = NOW(),\n                lease_owner = NULL, lease_expires_at = NULL,\n                crm_receipts_owner = NULL, crm_receipts_epoch = NULL,\n                crm_receipts_released_at = NULL, crm_receipts_failed_at = NULL\n            FROM (\n                SELECT user_id, source, status FROM import_run\n                WHERE user_id = $1 AND source = $2 AND status IN ('running', 'importing')\n                FOR UPDATE\n            ) AS before\n            WHERE run.user_id = before.user_id AND run.source = before.source\n            RETURNING before.status::text AS \"was!\", run.error, run.review_id,\n                      run.review_session_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "was!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "error",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "review_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "review_session_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "b0f8f56b788141c0717f1900592899f94e3ecb5c7390236c950fe6f689157716"
+}

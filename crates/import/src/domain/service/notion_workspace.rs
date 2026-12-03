@@ -29,7 +29,7 @@ use super::{ImportServiceImpl, NOTION_IMPORT_MODEL, NotionWorkspaceImporter};
 use crate::domain::models::{
     ImportEntity, ImportKind, ImportSource, ImportStatus, NotionDecision, NotionImportReport,
     NotionJob, NotionSharing, NotionWriteChoices, RunErrorKind, RunStatus, ScanCounts,
-    explain_failure,
+    StartedWrite, explain_failure,
 };
 use crate::domain::ports::{
     CanonicalImportRepo, EntityCreator, HeldWrite, ImportError, ImportRepo, ImportVisibility,
@@ -234,6 +234,8 @@ where
                 } else {
                     NotionJob::TrackerPlan { sharing }
                 },
+                // A fresh plan: nothing of an earlier write is left to it.
+                None,
             )
             .await?;
         self.notify(user).await;
@@ -349,14 +351,24 @@ where
 
     /// Hold the run that just moved to `status` and record its job, so it
     /// survives this process; fails the run when that is not possible.
+    /// `receipted` as [`NotionRunRepo::take_run`] takes it.
     pub(super) async fn hold_new_run(
         &self,
         user: &MacroUserIdStr<'static>,
         status: RunStatus,
         job: &NotionJob,
+        started: Option<StartedWrite>,
     ) -> Result<RunLease> {
-        if let Some(lease) = self.take_run(user, job).await? {
+        if let Some(lease) = self.take_run(user, job, started).await? {
             return Ok(lease);
+        }
+        // A write's attempt that is no longer the run's last update belongs
+        // to whoever moved it (a later retry, or an adopter), and one still
+        // unheld is adopted once stale: only a plan's run is failed here.
+        if started.is_some() {
+            return Err(ImportError::NotReady(
+                "The import is already running and will resume on its own.",
+            ));
         }
         self.repo
             .transition_reviewed_run(
@@ -396,7 +408,7 @@ where
             stopped = tracing::field::Empty,
         );
         async move {
-            let (control, _held) = self.hold_run(user, lease);
+            let (control, _held) = self.hold_run(user, lease, false);
             let outcome = tokio::select! {
                 outcome = Importer::plan(self, user, scope, sharing, &control) => Some(outcome),
                 () = control.stopped() => None,
@@ -594,7 +606,7 @@ where
         lease: RunLease,
         set: WriteSet,
     ) {
-        let (control, _held) = self.hold_run(user, lease);
+        let (control, _held) = self.hold_run(user, lease, set.unreceipted);
         let outcome = Importer::write(self, user, set.review_id, &control).await;
         if let Some(reason) = control.reason() {
             tracing::Span::current().record("stopped", reason.as_ref());
@@ -607,7 +619,7 @@ where
         }
         // The rows still `importing` belong to whoever resumes the write.
         if control.handed_over() {
-            if control.reason() == Some(Stop::Shutdown) {
+            if matches!(control.reason(), Some(Stop::Shutdown | Stop::Busy)) {
                 self.release_run(user, lease).await;
             }
             return;
@@ -1031,6 +1043,8 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         | ImportError::RunNotReviewable(_)
         | ImportError::CrmAccessRequired
         | ImportError::CrmTeamChanged
+        | ImportError::CrmStartedBeforeUpgrade
+        | ImportError::CrmPlannedBeforeUpgrade
         | ImportError::CrmRecordUnavailable
         | ImportError::LedgerBusy
         // A run adopted after its source's rollout was turned off.

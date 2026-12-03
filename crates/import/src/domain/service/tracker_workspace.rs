@@ -202,6 +202,10 @@ where
         if planned.is_empty() {
             return Err(crate::domain::ports::UnreviewableRun::NothingLeft.into());
         }
+        let crm = matches!(
+            self.workspace_source,
+            ImportSource::Hubspot | ImportSource::Attio
+        );
         let mut approval = ReviewedApproval::default();
         for row in &planned {
             let meta: Planned = serde_json::from_value(row.metadata.clone())
@@ -218,15 +222,22 @@ where
             {
                 approval.discard.push(row.id);
             } else if meta.plan.decision == Some(NotionDecision::Copy) {
-                approval.claim.push(row.id);
+                if crm && !super::crm_workspace::names_team(row) {
+                    approval
+                        .refused
+                        .push((row.id, ImportError::CrmPlannedBeforeUpgrade.to_string()));
+                } else {
+                    approval.claim.push(row.id);
+                }
             }
         }
         // One transaction: the fence (a stale card never approves the
-        // replacement plan), the sharing choices, the exclusions and the rows
-        // to write. A process that stops before it commits changed nothing;
+        // replacement plan), the sharing choices, the exclusions, the
+        // refusals and the rows to write. A process that stops before it commits changed nothing;
         // one that stops after leaves exactly the claimed rows, which an
         // adopted write resumes; a refused write changes nothing.
-        self.repo
+        let started = self
+            .repo
             .approve_reviewed_write(user, self.workspace_source, review, &approval)
             .await
             .map_err(ImportError::not_started)?;
@@ -235,6 +246,7 @@ where
                 user,
                 RunStatus::Importing,
                 &NotionJob::Write { review_id: review },
+                Some(started),
             )
             .await?;
         let service = self.clone();
@@ -247,6 +259,7 @@ where
                         lease,
                         WriteSet {
                             review_id: review,
+                            unreceipted: started.unreceipted,
                             ..WriteSet::default()
                         },
                     )

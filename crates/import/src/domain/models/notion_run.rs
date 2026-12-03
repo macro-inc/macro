@@ -31,6 +31,21 @@ pub enum NotionJob {
     },
 }
 
+/// A reviewed write the fence just started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartedWrite {
+    /// The status it started from: `ready`, or `failed` for a retry.
+    pub from: RunStatus,
+    /// Whether a CRM write before it may have made records without create
+    /// receipts: a retried failure this build's receipted lease did not
+    /// stamp as the run's last update.
+    pub unreceipted: bool,
+    /// The `updated_at` the fence wrote. Only the take that follows it while
+    /// it is still the run's last update holds this attempt: a later retry,
+    /// or an older build's adoption or failure, moves it.
+    pub at: chrono::DateTime<chrono::Utc>,
+}
+
 /// A Notion run whose process stopped holding it, now held by the caller.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdoptedRun {
@@ -44,6 +59,11 @@ pub struct AdoptedRun {
     pub adoptions: u16,
     /// The lease this adoption took.
     pub lease: crate::domain::ports::RunLease,
+    /// Whether a holder before this adoption may have made CRM records
+    /// without create receipts: the run's receipts marker does not name the
+    /// lease this adoption took over, so a build from before receipts may
+    /// have held it.
+    pub unreceipted: bool,
 }
 
 /// A Notion run as a transition left it, with the review presenting it.

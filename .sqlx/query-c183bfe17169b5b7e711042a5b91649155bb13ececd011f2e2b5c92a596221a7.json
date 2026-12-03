@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_entity AS entity\n            SET last_error = refused.reason, updated_at = NOW()\n            FROM unnest($4::uuid[], $5::text[]) AS refused(id, reason)\n            WHERE entity.user_id = $1 AND entity.source = $2 AND entity.review_id = $3\n              AND entity.status = 'staged' AND entity.id = refused.id\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c183bfe17169b5b7e711042a5b91649155bb13ececd011f2e2b5c92a596221a7"
+}

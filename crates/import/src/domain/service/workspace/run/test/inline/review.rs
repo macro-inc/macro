@@ -360,6 +360,7 @@ async fn audit_reservations_run_four_sources_at_once_with_a_fixed_bound(pool: Pg
         review_id: Uuid::now_v7(),
         pending: all.clone(),
         all,
+        unreceipted: false,
     };
     let control = JobControl::new(
         CancellationToken::new(),
@@ -367,6 +368,7 @@ async fn audit_reservations_run_four_sources_at_once_with_a_fixed_bound(pool: Pg
             owner: Uuid::nil(),
             epoch: 0,
             review: None,
+            nonce: Uuid::nil(),
         },
     );
     let (result, ()) = tokio::join!(service.try_write_plan(&owner, &set, &control), async {
@@ -503,6 +505,7 @@ async fn audit_adopted_dependency_cannot_use_another_reviews_inclusion_marker(po
             Uuid::now_v7(),
             Duration::from_secs(60),
             &NotionJob::Write { review_id: review },
+            None,
         )
         .await
         .unwrap()
@@ -511,6 +514,7 @@ async fn audit_adopted_dependency_cannot_use_another_reviews_inclusion_marker(po
         review_id: review,
         pending: all.clone(),
         all,
+        unreceipted: false,
     };
     let failed = service
         .try_write_plan(

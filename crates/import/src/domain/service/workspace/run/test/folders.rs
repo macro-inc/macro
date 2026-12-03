@@ -64,6 +64,7 @@ async fn write_plan_rows(service: &Service, owner: &MacroUserIdStr<'static>, row
         review_id: Uuid::now_v7(),
         pending,
         all,
+        unreceipted: false,
     };
     assert_eq!(
         service
@@ -76,6 +77,7 @@ async fn write_plan_rows(service: &Service, owner: &MacroUserIdStr<'static>, row
                         owner: Uuid::nil(),
                         epoch: 0,
                         review: None,
+                        nonce: Uuid::nil(),
                     }
                 )
             )

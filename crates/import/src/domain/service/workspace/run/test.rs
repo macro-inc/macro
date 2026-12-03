@@ -530,6 +530,7 @@ async fn a_stalled_write_is_adopted_on_read_and_finishes_without_duplicates(pool
         Uuid::now_v7(),
         std::time::Duration::ZERO,
         &NotionJob::Write { review_id: review },
+        None,
     )
     .await
     .unwrap();
@@ -643,6 +644,7 @@ async fn a_run_that_keeps_stopping_is_given_up_with_its_rows_back_in_staged(pool
         Uuid::now_v7(),
         std::time::Duration::ZERO,
         &NotionJob::Write { review_id: review },
+        None,
     )
     .await
     .unwrap();
@@ -836,6 +838,7 @@ async fn a_teammate_writing_the_same_page_waits_and_links_to_the_first_copy(pool
             scope: import_notion::domain::model::ImportScope::Everything,
             sharing: NotionSharing::Team,
         },
+        None,
     )
     .await
     .unwrap();
@@ -968,6 +971,7 @@ async fn a_plan_presented_while_planning_fills_in_batch_by_batch_and_restages_on
                     scope: import_notion::domain::model::ImportScope::Everything,
                     sharing: NotionSharing::Personal,
                 },
+                None,
             )
             .await
             .unwrap()
@@ -1016,6 +1020,7 @@ async fn a_plan_presented_while_planning_fills_in_batch_by_batch_and_restages_on
             owner: Uuid::nil(),
             epoch: 0,
             review: None,
+            nonce: Uuid::nil(),
         },
     );
 

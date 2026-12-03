@@ -107,11 +107,12 @@ where
         // review's write, or a still-planning plan is refused here, whoever
         // approved, before anything about it changes. Until the write is held, every
         // failure leaves the plan as it was (`NotStarted`); after, it may not.
-        let from = self
+        let started = self
             .repo
             .start_reviewed_write(user, self.workspace_source, review_id)
             .await
             .map_err(ImportError::not_started)?;
+        let from = started.from;
         // The reviewed Copy overrides are saved right after the fence, before
         // the run is held, so a resume rebuilds the same selection and a
         // failure here leaves the plan as it was, approvable again.
@@ -155,7 +156,12 @@ where
             }
         }
         let lease = self
-            .hold_new_run(user, RunStatus::Importing, &NotionJob::Write { review_id })
+            .hold_new_run(
+                user,
+                RunStatus::Importing,
+                &NotionJob::Write { review_id },
+                Some(started),
+            )
             .await?;
 
         let mut to_write = Vec::new();
@@ -221,6 +227,7 @@ where
             review_id,
             all: to_write.clone(),
             pending: to_write,
+            unreceipted: started.unreceipted,
         };
         self.jobs
             .tracker

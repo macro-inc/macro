@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::{ImportEntityDbRow, PgImportRepo, decode_error_kind, run_status_strings};
 use crate::domain::models::{
-    ImportEntity, ImportSource, RunStatus, ScanCounts, TeamClaim, WrittenObject,
+    ImportEntity, ImportSource, RunStatus, ScanCounts, StartedWrite, TeamClaim, WrittenObject,
 };
 use crate::domain::ports::{
     HeldClaim, HeldWrite, ImportError, NotionPlanRepo, PlanRow, Result, ReviewedApproval,
@@ -376,7 +376,7 @@ impl NotionPlanRepo for PgImportRepo {
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
         review_id: Uuid,
-    ) -> Result<RunStatus> {
+    ) -> Result<StartedWrite> {
         // The fence's connection goes back to the pool before the refusal
         // reads the run on another, so refusals never wait on each other.
         let fenced = {
@@ -384,7 +384,7 @@ impl NotionPlanRepo for PgImportRepo {
             fence_reviewed_write(&mut connection, user, source, review_id).await?
         };
         match fenced {
-            Some(from) => Ok(from),
+            Some(started) => Ok(started),
             None => Err(self.write_refusal(user, source).await),
         }
     }
@@ -395,7 +395,8 @@ impl NotionPlanRepo for PgImportRepo {
             shared = approval.shared.len(),
             personal = approval.personal.len(),
             discard = approval.discard.len(),
-            claim = approval.claim.len()
+            claim = approval.claim.len(),
+            refused = approval.refused.len()
         ),
         err
     )]
@@ -405,12 +406,12 @@ impl NotionPlanRepo for PgImportRepo {
         source: ImportSource,
         review_id: Uuid,
         approval: &ReviewedApproval,
-    ) -> Result<RunStatus> {
+    ) -> Result<StartedWrite> {
         let mut transaction = self.pool.begin().await?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *transaction)
             .await?;
-        let Some(from) = fence_reviewed_write(&mut transaction, user, source, review_id).await?
+        let Some(started) = fence_reviewed_write(&mut transaction, user, source, review_id).await?
         else {
             transaction.rollback().await?;
             return Err(self.write_refusal(user, source).await);
@@ -464,6 +465,25 @@ impl NotionPlanRepo for PgImportRepo {
         )
         .execute(&mut *transaction)
         .await?;
+        // Refused in the approval itself, before any row goes importing, so
+        // no process (an older build's adopter included) ever writes them.
+        let (refused, reasons): (Vec<Uuid>, Vec<String>) = approval.refused.iter().cloned().unzip();
+        sqlx::query!(
+            r#"
+            UPDATE import_entity AS entity
+            SET last_error = refused.reason, updated_at = NOW()
+            FROM unnest($4::uuid[], $5::text[]) AS refused(id, reason)
+            WHERE entity.user_id = $1 AND entity.source = $2 AND entity.review_id = $3
+              AND entity.status = 'staged' AND entity.id = refused.id
+            "#,
+            user.as_ref(),
+            source.as_ref(),
+            review_id,
+            &refused,
+            &reasons,
+        )
+        .execute(&mut *transaction)
+        .await?;
         // Team claims are taken per object while writing, so one failed
         // claimant does not hold up unrelated rows.
         sqlx::query!(
@@ -482,7 +502,7 @@ impl NotionPlanRepo for PgImportRepo {
         .execute(&mut *transaction)
         .await?;
         transaction.commit().await?;
-        Ok(from)
+        Ok(started)
     }
 
     #[tracing::instrument(skip(self, user, error), err)]
@@ -500,7 +520,9 @@ impl NotionPlanRepo for PgImportRepo {
             UPDATE import_run
             SET status = $3::text::import_run_status, error = $4, error_kind = NULL,
                 updated_at = NOW(),
-                lease_owner = NULL, lease_expires_at = NULL
+                lease_owner = NULL, lease_expires_at = NULL,
+                crm_receipts_owner = NULL, crm_receipts_epoch = NULL,
+                crm_receipts_released_at = NULL, crm_receipts_failed_at = NULL
             WHERE user_id = $1 AND source = $2 AND status::text = ANY($5::text[])
             "#,
             user.as_ref(),
@@ -1077,18 +1099,37 @@ async fn fence_reviewed_write(
     user: &MacroUserIdStr<'static>,
     source: ImportSource,
     review_id: Uuid,
-) -> Result<Option<RunStatus>> {
-    // `prior` is the row as it was before this statement, which says
-    // whether the write started from a ready plan or a failed write.
-    let started = sqlx::query_scalar!(
+) -> Result<Option<StartedWrite>> {
+    // `prior` is the run as this statement found it, locked: it says whether
+    // the write started from a ready plan or a failed write, and whether
+    // that failed write's CRM writes carried receipts. The verdict is read
+    // under the same row lock, in the same statement as the move to
+    // `importing`, so no other build's retry can land between them. Only a
+    // failure this build stamped while its lease held the receipts marker,
+    // still the run's last update, is trusted: an older build's take,
+    // renewal, retry or failure since bumps `updated_at` without the stamp.
+    // A ready plan starts afresh.
+    let started = sqlx::query!(
         r#"
+        WITH prior AS (
+            SELECT user_id, source, status,
+                   COALESCE(status = 'ready'
+                            OR (status = 'failed'
+                                AND crm_receipts_owner IS NOT NULL
+                                AND crm_receipts_failed_at = updated_at),
+                            false) AS receipted
+            FROM import_run
+            WHERE user_id = $1 AND source = $2
+            FOR UPDATE
+        )
         UPDATE import_run AS run
         SET status = 'importing', error = NULL, error_kind = NULL, updated_at = NOW(),
             lease_owner = NULL, lease_expires_at = NULL, adoptions = 0,
+            crm_receipts_owner = NULL, crm_receipts_epoch = NULL,
+            crm_receipts_released_at = NULL, crm_receipts_failed_at = NULL,
             write_review_id = $3
-        FROM import_run AS prior
+        FROM prior
         WHERE prior.user_id = run.user_id AND prior.source = run.source
-          AND run.user_id = $1 AND run.source = $2
           AND ((run.status = 'ready'
                 AND (run.review_id = $3
                      OR (run.review_id IS NULL AND EXISTS (
@@ -1100,7 +1141,8 @@ async fn fence_reviewed_write(
                -- no earlier writer can still hold the run.
                OR (run.status = 'failed' AND run.write_review_id = $3
                    AND (run.lease_expires_at IS NULL OR run.lease_expires_at < NOW())))
-        RETURNING prior.status::text AS "status!"
+        RETURNING prior.status::text AS "status!", NOT prior.receipted AS "unreceipted!",
+                  run.updated_at
         "#,
         user.as_ref(),
         source.as_ref(),
@@ -1109,9 +1151,13 @@ async fn fence_reviewed_write(
     .fetch_optional(&mut *connection)
     .await?;
     started
-        .map(|from| {
-            RunStatus::from_str(&from)
-                .map_err(|_| anyhow::anyhow!("unknown run status: {from}").into())
+        .map(|row| {
+            Ok(StartedWrite {
+                from: RunStatus::from_str(&row.status)
+                    .map_err(|_| anyhow::anyhow!("unknown run status: {}", row.status))?,
+                unreceipted: row.unreceipted,
+                at: row.updated_at,
+            })
         })
         .transpose()
 }

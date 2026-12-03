@@ -1587,7 +1587,7 @@ async fn only_the_review_admitted_to_write_can_retry_its_failed_write(pool: PgPo
     // The first submit starts from Ready and records the admission.
     plan().await;
     to(RunStatus::Running, RunStatus::Ready).await;
-    assert_eq!(start(first).await.unwrap(), RunStatus::Ready);
+    assert_eq!(start(first).await.unwrap().from, RunStatus::Ready);
 
     // The write fails: the admitted review retries it, once; no other
     // review can.
@@ -1629,7 +1629,7 @@ async fn only_the_review_admitted_to_write_can_retry_its_failed_write(pool: PgPo
     .execute(&pool)
     .await
     .unwrap();
-    assert_eq!(start(first).await.unwrap(), RunStatus::Failed);
+    assert_eq!(start(first).await.unwrap().from, RunStatus::Failed);
     assert_eq!(
         repo.list_runs(&actor).await.unwrap()[0].status,
         RunStatus::Importing

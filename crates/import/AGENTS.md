@@ -219,14 +219,22 @@ from this import's other databases into it are not linked.
   read for that user or by the harness's sweeper (`agent_harness_service::cognition`): planning
   restarts, writing continues with the rows still `importing`. After five
   adoptions the run fails. A job's lease is a `RunLease`: the owner, the
-  run's `adoptions` when the job took it, and for a write job its review
+  run's `adoptions` when the job took it, for a write job its review
   (`review_id`; a planning job has none, since its run is presented while it
-  plans). Every adoption bumps that count, and a new plan resets it and
-  replaces the review, so renewing, releasing, the write's settlement and its
-  fenced ledger writes (CRM's, and every writer's row failure through
-  `fail_row`) match all three: a job whose run its own process adopted again,
-  or whose review was cancelled and replaced, loses the lease (`LeaseLost`)
-  and hands over. Stale-run and stale-row reapers skip Notion
+  plans), and the `lease_nonce` its take or adoption minted. Every adoption
+  bumps that count, a new plan or a retry resets it, and every take or
+  adoption mints a fresh nonce, so renewing, releasing, the write's
+  settlement and its fenced ledger writes (CRM's, and every writer's row
+  failure through `fail_row`) match all four: a job whose run its own
+  process adopted or retried again, even for the same review at the same
+  count, or whose review was cancelled and replaced, loses the lease
+  (`LeaseLost`) and hands over. Owner and count stay in the fence beside the
+  nonce, since an older build moves them without minting one. A reviewed
+  write's take (`take_run` with the fence's `StartedWrite`) holds only that
+  attempt, while the fence's `updated_at` is still the run's last update: an
+  approval delayed past a later retry, or past an older build's adoption,
+  takes nothing and fails nothing, and the attempt is left to whoever moved
+  it, or adopted once stale. Stale-run and stale-row reapers skip Notion
   workspace imports for this reason.
 - Resumed documents, row bodies and tasks use UUIDv5 ids from their ledger
   generation. Databases, starter tables, title columns and saved views also
@@ -699,8 +707,57 @@ differs when the write starts has every object refused with
 requests, natural-key lookups (`company_by_domain`, `contact_by_email`,
 which CRM answers only while that team is still the user's, else
 `CrmMatch::TeamChanged`) and `resolve` all name that team. A row an older
-build staged names no team and is written for the user's team at write
-start.
+build staged names no team and is refused
+(`ImportError::CrmPlannedBeforeUpgrade`): the approval leaves it staged with
+that reason in the transaction that moves the others to `importing`, so no
+process, an older build's adopter included, ever writes it, and the write
+counts it among its failures. One an older build already approved is
+refused by the writer before anything is claimed, through `fail_held` like
+the team change. The rows that name their team are written.
+A run an older build may have held is guarded on adoption and on retry.
+Two kinds of older writer exist: builds from before CRM create receipts
+(#12740) pass no request, so a keyless record they made before journaling
+it is lost; builds since #12740 but before the run marker pass the request,
+so CRM could replay it, but they leave no trace on the run. Adoption cannot
+tell them apart and conservatively refuses keyless rows from both. Taking or
+adopting a run records that lease in the same UPDATE as the receipts marker
+(`import_run.crm_receipts_owner`, `crm_receipts_epoch`;
+`crm_receipts_released_at` once released, equal to the released lease's
+expiry) when every earlier holder since a fresh start wrote with receipts.
+A fresh start, a cancel, a retry's fence and every other run transition
+clear it, except two that keep its data: an explicit release, which stamps
+the release time, and a write that fails under the lease the marker names
+(`transition_reviewed_run` with that lease), which keeps the marker and stamps
+`crm_receipts_failed_at` with the `updated_at` it writes. Retrying the
+failed write (`fence_reviewed_write`) reads the run `FOR UPDATE` in the
+statement that moves it to `importing` and trusts it only when that stamp is
+still the run's last update (`StartedWrite::unreceipted` otherwise): every
+older-build statement that can take, renew, retry or fail a run bumps
+`updated_at`. The retry's `take_run` records the marker only when trusted,
+and its write is guarded like an adopted one. A run update that bumps
+`updated_at` on a failed run (a `reopen_plan` back to failed) leaves the
+retry untrusted, which errs safe. Adoption reads the run under its row lock and reports it
+`AdoptedRun::unreceipted` unless the marker names the lease it takes over:
+the same owner and adoption count, or, once released, the same count and
+expiry. An older build moves the lease without touching the marker, so one
+holding the run at any point since a newer build counts. An adopter of an
+unreceipted run leaves the marker empty, so the run stays unreceipted for
+every later adopter until a fresh start, even when that adopter dies before
+refusing anything (marking it receipted after a finished refusal pass is a
+follow-up). The adopted write
+(`JobControl::unreceipted`) then refuses every keyless object still
+`importing` (`CrmObject::keyless`: a pipeline, a company with no domain, a
+contact with no address) with `ImportError::CrmStartedBeforeUpgrade` before
+claiming it, unless the import journaled its record, since nothing could find
+a record that build made again; the report counts them as failures for the
+user to check for a copy. Objects with a natural key and deals proceed.
+Either refusal whose ledger row stays locked past the bound stops the job
+(`Stop::Busy`) before it writes anything more: it releases the run with
+that row still importing, so the next adopter refuses it with its reason
+rather than the write settling it as one that stopped.
+Each Busy round is a new adoption, so a row locked through every round ends,
+after five adoptions, with the run's generic `Interrupted` text instead of its
+reason; that needs a ledger lock held for minutes.
 A held object's `CrmRecord` marker and its finish go through
 `record_held_written` and `mark_held_imported` with a `HeldClaim` (the team and
 the job's `RunLease`): each first share-locks the run row and checks there
