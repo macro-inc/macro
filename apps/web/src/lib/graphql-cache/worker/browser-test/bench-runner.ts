@@ -257,6 +257,14 @@ async function main() {
     context = await chromium.launchPersistentContext(profileDir, {
       headless: !args.headed,
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+      // The page needs nothing but this runner's server: no other host is
+      // reachable.
+      args: [
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1, EXCLUDE [::1]',
+        '--proxy-server=http://127.0.0.1:1',
+        '--proxy-bypass-list=localhost;127.0.0.1;[::1]',
+        '--disable-quic',
+      ],
     });
     await runBench(context, fresh);
   } finally {
