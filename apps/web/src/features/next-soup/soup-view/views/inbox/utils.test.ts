@@ -1,6 +1,6 @@
 import type { EntityData, Notification } from '@entity';
 import { expect, it } from 'vitest';
-import { itemContent, replyCardContent } from './utils';
+import { itemContent, replyCardContent, sentOnlyAttachments } from './utils';
 
 it.each(['view', 'comment', 'edit'] as const)(
   'shows readable %s request and grant previews without a text field',
@@ -133,4 +133,11 @@ it('shows a message naming a document without the quote it opens with', () => {
     },
   };
   expect(itemContent(entity, notification)).toBe('Here is the plan');
+});
+
+it('says a channel message sent an attachment only when it has no text at all', () => {
+  expect(sentOnlyAttachments('', '')).toBe(true);
+  expect(sentOnlyAttachments('', QUOTE)).toBe(false);
+  expect(sentOnlyAttachments('On it', `${QUOTE}On it`)).toBe(false);
+  expect(sentOnlyAttachments('', undefined)).toBe(false);
 });

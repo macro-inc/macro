@@ -90,6 +90,7 @@ import {
   getNotificationTag,
   itemContent,
   replyCardContent,
+  sentOnlyAttachments,
 } from './utils';
 
 export interface InboxCardLayoutProps {
@@ -739,7 +740,10 @@ export function ChannelCardLayout(
     const latestMessage =
       value.type === 'channel' ? value.latestRootMessage : undefined;
 
-    const contentIsAttachmentSummary = !content?.trim() && !!latestMessage;
+    const contentIsAttachmentSummary = sentOnlyAttachments(
+      content,
+      latestMessage?.content
+    );
 
     return {
       title: buildActionLabel({

@@ -221,3 +221,10 @@ export function replyCardContent(reply: {
   const summary = attachmentSummary(count);
   return { content: summary ?? '', isAttachmentSummary: !!summary };
 }
+
+/** Whether a channel card shows "sent an attachment": nothing to show, and
+ * the message itself holds no text, not even a quote of another message. */
+export const sentOnlyAttachments = (
+  shown: string | undefined,
+  message: string | undefined
+): boolean => !shown?.trim() && message !== undefined && !message.trim();
