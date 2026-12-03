@@ -18,17 +18,18 @@ type ExportDocument = (args: {
 /**
  * Whether document storage answers that a Word document has nothing to
  * download: no stored parts and no kept original, past the time either could
- * still arrive. Still processing, or any other failure, is not that answer.
+ * still arrive. A served export means it has something. Any other failure,
+ * still processing included, is no answer either way: it throws, so it is
+ * never kept as one and the next viewer asks again.
  */
 export async function isWordDownloadUnavailable(
   documentId: string,
   exportDocument: ExportDocument
 ): Promise<boolean> {
   const exported = await exportDocument({ documentId });
-  return (
-    exported.isErr() &&
-    exported.error.some((error) => error.code === 'NOT_FOUND')
-  );
+  if (exported.isOk()) return false;
+  if (exported.error.some((error) => error.code === 'NOT_FOUND')) return true;
+  throw exported.error;
 }
 
 /**

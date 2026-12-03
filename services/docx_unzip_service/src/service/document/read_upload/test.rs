@@ -24,11 +24,19 @@ fn compound_file(streams: &[&str]) -> Vec<u8> {
 }
 
 fn zip_archive(entries: &[(&str, &str)]) -> Vec<u8> {
+    let entries: Vec<(&str, &[u8])> = entries
+        .iter()
+        .map(|(path, content)| (*path, content.as_bytes()))
+        .collect();
+    zip_of_bytes(&entries)
+}
+
+fn zip_of_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (path, content) in entries {
         zip.start_file::<_, ()>(*path, zip::write::FileOptions::default())
             .unwrap();
-        zip.write_all(content.as_bytes()).unwrap();
+        zip.write_all(content).unwrap();
     }
     zip.finish().unwrap().into_inner()
 }
@@ -67,6 +75,30 @@ fn a_word_document_whose_main_part_has_another_name_is_still_word() {
         ("word/document2.xml", "<w:document/>"),
     ]);
     assert!(matches!(read_upload(&bytes), Upload::Word(_)));
+}
+
+#[test]
+fn a_word_document_with_utf16_content_types_is_still_word() {
+    let declaration = content_types(
+        "word/document.xml",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+    )
+    .replace("UTF-8", "UTF-16");
+    let little_endian = [0xFF, 0xFE]
+        .into_iter()
+        .chain(declaration.encode_utf16().flat_map(u16::to_le_bytes))
+        .collect::<Vec<u8>>();
+    let big_endian = [0xFE, 0xFF]
+        .into_iter()
+        .chain(declaration.encode_utf16().flat_map(u16::to_be_bytes))
+        .collect::<Vec<u8>>();
+    for encoded in [little_endian, big_endian] {
+        let bytes = zip_of_bytes(&[
+            ("[Content_Types].xml", &encoded),
+            ("word/document.xml", b"<w:document/>"),
+        ]);
+        assert!(matches!(read_upload(&bytes), Upload::Word(_)));
+    }
 }
 
 #[test]

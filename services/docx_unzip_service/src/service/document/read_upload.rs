@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::io::Cursor;
 
 use documents::domain::content::DocumentContentFailure;
@@ -69,12 +70,31 @@ fn declares_word_main_part(parts: &[DocumentBomPart]) -> bool {
     parts
         .iter()
         .find(|part| part.path == CONTENT_TYPES_PART)
-        .and_then(|part| std::str::from_utf8(&part.content).ok())
+        .and_then(|part| decode_xml(&part.content))
         .is_some_and(|content_types| {
             WORD_MAIN_CONTENT_TYPES
                 .iter()
                 .any(|content_type| content_types.contains(content_type))
         })
+}
+
+/// Decodes an XML part, which a package may store as UTF-8 or as UTF-16
+/// marked by its byte order mark.
+fn decode_xml(bytes: &[u8]) -> Option<Cow<'_, str>> {
+    match bytes {
+        [0xFF, 0xFE, rest @ ..] => decode_utf16(rest, u16::from_le_bytes),
+        [0xFE, 0xFF, rest @ ..] => decode_utf16(rest, u16::from_be_bytes),
+        _ => std::str::from_utf8(bytes).ok().map(Cow::Borrowed),
+    }
+}
+
+fn decode_utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> Option<Cow<'static, str>> {
+    let pairs = bytes.chunks_exact(2);
+    if !pairs.remainder().is_empty() {
+        return None;
+    }
+    let units: Vec<u16> = pairs.map(|pair| unit([pair[0], pair[1]])).collect();
+    String::from_utf16(&units).ok().map(Cow::Owned)
 }
 
 #[cfg(test)]

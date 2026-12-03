@@ -16,24 +16,24 @@ describe('isWordDownloadUnavailable', () => {
     expect(exportDocument).toHaveBeenCalledWith({ documentId: 'doc' });
   });
 
-  it('stays available while the upload is still processing', async () => {
+  it('has something to download when the export is served', async () => {
     const exportDocument = vi.fn(async () =>
-      err([{ code: 'CONFLICT', message: 'Resource conflict' }])
+      ok({ presigned_url: 'https://bucket/export.docx' })
     );
 
     expect(await isWordDownloadUnavailable('doc', exportDocument)).toBe(false);
   });
 
-  it('stays available when the export is ready or the request fails', async () => {
-    const ready = vi.fn(async () =>
-      ok({ presigned_url: 'https://bucket/export.docx' })
-    );
-    const failed = vi.fn(async () =>
-      err([{ code: 'SERVER_ERROR', message: 'Internal server error' }])
-    );
+  it('gives no answer while processing or when the request fails', async () => {
+    const processing = [{ code: 'CONFLICT', message: 'Resource conflict' }];
+    const failed = [{ code: 'SERVER_ERROR', message: 'Internal server error' }];
 
-    expect(await isWordDownloadUnavailable('doc', ready)).toBe(false);
-    expect(await isWordDownloadUnavailable('doc', failed)).toBe(false);
+    await expect(
+      isWordDownloadUnavailable('doc', async () => err(processing))
+    ).rejects.toBe(processing);
+    await expect(
+      isWordDownloadUnavailable('doc', async () => err(failed))
+    ).rejects.toBe(failed);
   });
 });
 
