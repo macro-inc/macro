@@ -1,13 +1,16 @@
 //! The addresses an agent teammate's brain reaches Macro at, as its computer
 //! sees them: each service's canonical URL type, resolved afresh for every
-//! enrollment. Local stacks override them per fleet (`OVERRIDE_*`).
+//! enrollment (authentication_service) and every browser network the proxy
+//! pool hands out (agent_harness_service). Local stacks override them per
+//! fleet (`OVERRIDE_*`).
 
 use macro_service_urls::{
     AgentHarnessEgressUrl, AgentHarnessServiceUrl, ApiGatewayUrl, AppServiceUrl, AuthServiceUrl,
     ConnectionGatewayWebsocketUrl, DocumentCognitionServiceUrl, DocumentStorageServiceUrl,
     McpServiceUrl, ScheduledActionServiceUrl, TelemetryIntakeUrl,
 };
-use team_agents::domain::{models::TeamAgentError, ports::EnrollmentEnvironment};
+
+use crate::domain::{models::TeamAgentError, ports::EnrollmentEnvironment};
 
 #[cfg(test)]
 mod test;
@@ -28,6 +31,7 @@ pub const TELEMETRY_ENVIRONMENT_KEY: &str = "OTEL_DEPLOYMENT_ENVIRONMENT";
 
 /// Resolves [`EnrollmentEnvironment`] from the service URL types, in the
 /// service's configured environment.
+#[derive(Clone, Copy)]
 pub struct AgentAddresses {
     /// The deployment the agent's spans are tagged with.
     pub environment: macro_service_urls::macro_env::Environment,

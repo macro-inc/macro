@@ -130,7 +130,10 @@ queryClient.setDefaultOptions({
 // Edits from the head are answered with the agent as changed, and kept in
 // `window.teammateEdits` for the tests to read.
 const edits: unknown[] = [];
-Object.assign(window, { teammateEdits: edits });
+// Removals from the head's ⋯, in `window.teammateRemovals`; the team's
+// agents read without the removed one after.
+const removals: string[] = [];
+Object.assign(window, { teammateEdits: edits, teammateRemovals: removals });
 window.fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : input.toString();
   if (init?.method === 'PATCH' && url.includes('/team_agents/')) {
@@ -138,6 +141,12 @@ window.fetch = async (input, init) => {
     edits.push(body);
     return Response.json({ ...agent, ...body });
   }
+  if (init?.method === 'DELETE' && url.includes('/team_agents/')) {
+    removals.push(decodeURIComponent(url.split('/team_agents/')[1] ?? ''));
+    return new Response(null, { status: 204 });
+  }
+  if ((init?.method ?? 'GET') === 'GET' && url.endsWith('/team_agents'))
+    return Response.json({ agents: removals.length > 0 ? [] : [agent] });
   // `?picture`: the teammate has a stored picture.
   if (url.endsWith('/user/profile_pictures') && params.has('picture'))
     return Response.json({ pictures: [{ id: AGENT, url: PICTURE }] });

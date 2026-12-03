@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const fixture = '/src/features/agents-view/browser-test/teammate-agents/';
 
@@ -78,17 +78,23 @@ test('the sidebar search filters teammates by name', async ({ page }) => {
   const { list } = await open(page, '?search=fl');
 
   await expect(list.locator('[data-teammate-agent]')).toHaveCount(1);
-  await expect(list.getByRole('button', { name: 'Flo' })).toBeVisible();
+  await expect(
+    list.getByRole('button', { name: 'Flo', exact: true })
+  ).toBeVisible();
 });
 
 test('+ opens an agent being invited as a row above the teammates', async ({
   page,
 }) => {
   const { errors, list } = await open(page);
+  const count = page.locator('[data-teammate-agents] .tabular-nums').first();
+  const teammates = Number(await count.textContent());
   await page.getByRole('button', { name: 'Invite agent' }).click();
 
   const draft = list.locator('[data-agent-draft]');
   await expect(draft).toHaveCount(1);
+  // Not one of the team's agents until it is added.
+  await expect(count).toHaveText(String(teammates));
   await expect(draft).toContainText('New agent');
   await expect(draft).toContainText('Not added yet');
   await expect(
@@ -111,7 +117,51 @@ test('+ opens an agent being invited as a row above the teammates', async ({
 
   // Added, it opens the agent's DM until a teammate's row has that DM.
   await page.evaluate(() => window.agentDraft.add('dm-juno'));
+  await expect(count).toHaveText(String(teammates + 1));
   await draft.getByRole('button', { name: 'Juno' }).click();
   await expect(page.getByTestId('selected')).toHaveText('dm-juno');
   expect(errors).toEqual([]);
+});
+
+test("an owner removes a teammate from its row's ⋯; its open DM stays @phone", async ({
+  page,
+}) => {
+  const { errors, list } = await open(page);
+  const phone = test.info().project.name === 'phone';
+  const press = (target: Locator) => (phone ? target.tap() : target.click());
+
+  await press(list.getByRole('button', { name: 'Bo', exact: true }));
+  await expect(page.getByTestId('selected')).toHaveText('dm-bo');
+
+  // On hover or focus on desktop, always on touch.
+  const more = list.getByRole('button', { name: 'Actions for Bo' });
+  if (!phone)
+    await list.getByRole('button', { name: 'Bo', exact: true }).hover();
+  await expect(more).toBeVisible();
+  await press(more);
+  await press(page.getByRole('menuitem', { name: 'Remove agent' }));
+
+  // The confirmation Members' ⋯ asks with.
+  const confirm = page.getByRole('dialog').filter({ hasText: 'Remove Bo?' });
+  await expect(confirm).toContainText("This can't be undone.");
+  await press(confirm.getByRole('button', { name: 'Remove', exact: true }));
+  await expect(confirm).toBeHidden();
+
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, 'teammateRemovals')))
+    .toEqual(['macro|bo-agent@example.test']);
+  await expect(
+    list.locator('[data-teammate-agent="macro|bo-agent@example.test"]')
+  ).toHaveCount(0);
+  await expect(page.getByTestId('selected')).toHaveText('dm-bo');
+  expect(errors).toEqual([]);
+});
+
+test('a member gets no ⋯ on teammate rows', async ({ page }) => {
+  const { list } = await open(page, '?role=member');
+
+  await expect(list.locator('[data-teammate-agent]')).toHaveCount(5);
+  await expect(list.getByRole('button', { name: /^Actions for / })).toHaveCount(
+    0
+  );
 });

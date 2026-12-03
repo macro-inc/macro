@@ -205,16 +205,30 @@ test('desktop: dragging the divider resizes the sidebar and the width stays', as
     .toBe(dragged);
 });
 
-test('desktop: a narrow pane covers the conversation', async ({ page }) => {
+test('desktop: a narrow pane keeps the sidebar hidden until asked, then covers the conversation without a scrim', async ({
+  page,
+}) => {
   test.skip(test.info().project.name === 'phone', 'desktop frame');
-  await open(page, 'pane=tasks&width=600');
-  await expect(page.locator('[data-teammate-sidebar]')).not.toHaveAttribute(
-    'data-docked'
-  );
-  await shot(page, 'narrow');
-  // As over the left sidebar's overlay, a click beside it closes it.
-  await page.mouse.click(40, 300);
+  await page.goto(`${fixture}?pane=tasks&width=600`);
+  await expect(page.getByText('Can you dig into why')).toBeVisible();
   await expect(page.locator('[data-teammate-sidebar]')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Show teammate details' }).click();
+  const sidebar = page.locator('[data-teammate-sidebar]');
+  await expect(
+    sidebar.getByRole('heading', { name: 'Atlas', exact: true })
+  ).toBeVisible();
+  await expect(sidebar).not.toHaveAttribute('data-docked');
+  const beside = page
+    .getByRole('button', { name: 'Hide teammate details' })
+    .and(page.locator('.absolute.inset-0'));
+  expect(
+    await beside.evaluate((button) => getComputedStyle(button).backgroundColor)
+  ).toBe('rgba(0, 0, 0, 0)');
+  await shot(page, 'narrow');
+  // A click beside it closes it.
+  await page.mouse.click(40, 300);
+  await expect(sidebar).toHaveCount(0);
   await expect(page.getByText('Can you dig into why')).toBeVisible();
 });
 
@@ -276,8 +290,43 @@ test('the face opens the portrait editor', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("an owner removes the teammate from the head's ⋯, and the conversation stays", async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=tasks');
+  await sidebar.getByRole('button', { name: 'Actions for Atlas' }).click();
+  await page.getByRole('menuitem', { name: 'Remove agent' }).click();
+  // The confirmation Members' ⋯ asks with; Cancel keeps the teammate.
+  const confirm = page.getByRole('dialog').filter({ hasText: 'Remove Atlas?' });
+  await expect(confirm).toContainText(
+    "Its computer, mailbox and workspace are deleted, and its connected apps are disconnected. What it shared stays. This can't be undone."
+  );
+  await shot(page, 'remove-confirm');
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toBeHidden();
+  expect(
+    await page.evaluate(() => Reflect.get(window, 'teammateRemovals'))
+  ).toEqual([]);
+
+  await sidebar.getByRole('button', { name: 'Actions for Atlas' }).click();
+  await page.getByRole('menuitem', { name: 'Remove agent' }).click();
+  await confirm.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, 'teammateRemovals')))
+    .toEqual(['macro|atlas-agent@example.test']);
+  // No longer the team's teammate, so no sidebar; the conversation stays.
+  await expect(
+    page.getByRole('heading', { name: 'Atlas', exact: true })
+  ).toHaveCount(0);
+  await expect(page.getByText('On it. I made a task')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('a member sees the head read only', async ({ page }) => {
   const { sidebar } = await open(page, 'pane=tasks&viewer=member');
+  await expect(
+    sidebar.getByRole('button', { name: 'Actions for Atlas' })
+  ).toHaveCount(0);
   await expect(sidebar.getByRole('textbox', { name: 'Name' })).toHaveCount(0);
   await expect(
     sidebar.getByRole('button', { name: 'Change Atlas’s picture' })

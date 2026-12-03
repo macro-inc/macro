@@ -282,12 +282,24 @@ list/board switches:
 
 Drive's list Enter beside the pane's controls (the real tabs, folder tree,
 row checkbox, Filter, Sort, New and Search, and the tutorial row and a Try again
-inside the grid, over the hotkey engine, list controller and
-`driveListKeyboard`) has a backend-free regression: Enter and Shift+Enter on a
+inside the grid, over the hotkey engine and the list controller's `element`
+option) has a backend-free regression: Enter and Shift+Enter on a
 control do what a click does, on a checkbox a click left focused they still
 open the file, and Down after clicking a tab moves into the list so Enter opens
 the file it lands on:
 `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`.
+
+The list controller's `element` option across Tasks, Home, Chat and Reviews
+(each list's DOM shape over the real hotkey engine, list controller, column
+header and tutorial row, pill and sidebar item), and tutorial entries beside
+the Soup list keys, have a backend-free regression: Enter on a tutorial plays
+or dismisses it, Enter on a pane control or column header does what a click
+does, a row's checkbox or Chat's row button still leaves Enter to the list, a
+Retry marked `data-owns-enter` on Tasks' load-more row answers its own Enter,
+an arrow after a click, held while a page loads or with Shift, moves the
+keyboard into the list, and one at either end of Home's list leaves it in the
+preview beside the list, on its text or its button, whose own key still answers:
+`bunx playwright test --config src/components/list/browser-test/playwright.config.ts`.
 
 The universal input's search (operators written into **Search for**, an
 extracted person the directory can't match holding the search, through edits

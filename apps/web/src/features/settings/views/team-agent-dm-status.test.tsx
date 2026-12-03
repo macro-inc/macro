@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@solidjs/testing-library';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { TeamAgentRunState } from '../core/team-agent-setup';
 import {
+  RemovedTeamAgentGate,
   TeamAgentStatusBanner,
   TeamAgentStatusChip,
 } from './team-agent-dm-status';
@@ -26,6 +27,7 @@ vi.mock('@core/user', async (original) => ({
   ...(await original<typeof import('@core/user')>()),
   isDeactivatedAccount: (id: string | undefined) =>
     !!id && status.deactivated.has(id),
+  getDisplayName: () => 'Ada',
 }));
 
 const ADA = 'macro|ada@agents.macro.invalid';
@@ -45,18 +47,41 @@ const both = () =>
     </>
   ));
 
-it('a removed agent teammate (its account deactivated) says so in the header and above the composer', () => {
+it('a removed agent teammate (its account deactivated) says so in the header, and its note replaces the composer', () => {
   status.deactivated.add(ADA);
 
-  both();
+  render(() => (
+    <>
+      <TeamAgentStatusChip userId={ADA} />
+      <TeamAgentStatusBanner userId={ADA} />
+      <RemovedTeamAgentGate userId={ADA}>
+        <textarea aria-label="Message Ada" />
+      </RemovedTeamAgentGate>
+    </>
+  ));
 
-  expect(screen.getByRole('status').textContent).toBe(
-    "This agent was removed from the team. It won't answer messages here."
-  );
   expect(
     document.querySelector('[data-agent-dm-chip="removed"]')?.textContent
   ).toBe('Removed');
+  expect(screen.getByRole('status').textContent).toBe(
+    'Ada was removed from the team. You can still read this conversation.'
+  );
+  expect(screen.queryByRole('textbox', { name: 'Message Ada' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+});
+
+it('an agent teammate still on the team keeps its composer', () => {
+  status.agent = { userId: ADA, name: 'Ada' } as TeamAgent;
+  status.state = 'running';
+
+  render(() => (
+    <RemovedTeamAgentGate userId={ADA}>
+      <textarea aria-label="Message Ada" />
+    </RemovedTeamAgentGate>
+  ));
+
+  expect(screen.getByRole('textbox', { name: 'Message Ada' })).toBeTruthy();
+  expect(screen.queryByRole('status')).toBeNull();
 });
 
 it("an agent missing from the team's agents but not deactivated shows nothing", () => {

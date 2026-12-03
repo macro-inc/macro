@@ -8,6 +8,8 @@ use uuid::Uuid;
 use super::activity::Activity;
 
 pub use agent_credentials::{AgentApiKey, RepoToken};
+
+use super::browser_network::ProxyCountry;
 pub use agent_git::domain::voice::VoiceModel;
 pub use harness_id::HarnessId;
 pub use hosted_runtimes::domain::ids::ComputerId;
@@ -345,6 +347,8 @@ pub struct TeamAgentRecord {
     pub created_at: DateTime<Utc>,
     /// When the agent first reported itself online, if it has.
     pub first_online_at: Option<DateTime<Utc>>,
+    /// The country its browser exits in.
+    pub browser_country: ProxyCountry,
     /// The agent's last status line, if it ever wrote one.
     pub activity: Option<Activity>,
 }
@@ -482,6 +486,9 @@ pub enum TeamAgentError {
     /// The path is not a Macro user id.
     #[error("that is not a user id")]
     InvalidAgentId,
+    /// A page cursor needs both `beforeAt` and `beforeId`, or neither.
+    #[error("beforeAt and beforeId go together")]
+    InvalidCursor,
     /// No agent with that id on the caller's team.
     #[error("no such agent on this team")]
     NotFound,

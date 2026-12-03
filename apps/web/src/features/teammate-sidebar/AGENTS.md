@@ -18,7 +18,8 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   `Resize.Panel` in the frame's `Resize.Zone` (1px dragging divider,
   `collapsed` when hidden, width saved in `macro:pref:teammate-sidebar:width`,
   bounds in `core/layout.ts`), `ViewSidebar.Root`/`Header`/`Control`, and in
-  a narrow pane `ViewShell`'s overlay (backdrop, `CollapseTransition`).
+  a narrow pane an overlay with `CollapseTransition` and no scrim. A narrow
+  pane starts with it hidden (the frame reports it through `setNarrow`).
   Don't give it a one-off container or handle.
 - `views/shared/teammate-sidebar-body.tsx`: header, pane switcher, panes.
 - `primitives/teammate-edits.ts`: what owners and admins change from the
@@ -27,7 +28,10 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   `PortraitPicker` (`views/shared/teammate-face-dialog.tsx`, stored with
   `storeFace` as its picture), the name and the role, all through
   `PATCH /team_agents/{agent}` (`useUpdateTeamAgentMutation`). Everyone else
-  sees them read only.
+  sees them read only. The head's ⋯ (`TeammateIdentity`'s `menu`) holds
+  Remove agent for the same viewers, with Members' confirmation
+  (`features/settings/views/remove-team-agent.tsx`); once removed the
+  teammate is no longer the team's, so the sidebar goes and the DM stays.
 - `views/panes/`: one file per pane.
 
 ## Scope

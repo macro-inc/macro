@@ -500,7 +500,10 @@ the shimmer.
   badge (working, waiting on you, online, setting up, setup failed, offline,
   no computer), its name, and its live status line while working or else the
   newest DM line. The most recently active teammates lead; five show before
-  **N more**, and the sidebar search filters them by name. A row opens the
+  **N more**, and the sidebar search filters them by name. For owners and
+  admins a row's ⋯ (on hover or focus; always shown on touch) holds **Remove
+  agent**, with the Members confirmation; the row goes and an open DM stays,
+  read only. A row opens the
   teammate's DM in the Agents main pane at `/app/agents/dm/<channelId>`, with
   the teammate's right sidebar; in a narrow pane that link opens the channel
   itself. **Invite agent** (`+`, for admins and owners) opens the agent
@@ -509,8 +512,10 @@ the shimmer.
   (**New agent** until named) and "Not added yet". Add replaces the creator
   with the agent's DM in the same pane, and the row then opens that DM until
   the teammate's own row has it; a reload of the draft shows the Agents view
-  without it. On a phone the section heads the Agents list and its rows and
-  `+` open the DM, or the creator, as a page. Teammates' DMs are listed here,
+  without it. The section's count leaves out agents not added yet. On a
+  phone the section heads the Agents list and its rows and `+` open the DM,
+  or the creator, as a page; for a viewer who can invite, that `+` is the
+  list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,
   not in Chat. Backend-free regression:
   `bunx playwright test --config src/features/agents-view/browser-test/teammate-agents/playwright.config.ts`.
 

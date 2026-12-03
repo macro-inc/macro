@@ -11,6 +11,7 @@ import {
 import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import {
   TeamAgentDmBanner,
+  TeamAgentDmComposer,
   TeamAgentDmSetup,
 } from '@app/features/settings/views/team-agent-dm-status';
 import { taskSourceComposerContext } from '@app/features/task-composer/source-context';
@@ -1371,146 +1372,150 @@ export function Channel(props: ChannelProps) {
                           composerTarget(el);
                         }}
                       >
-                        <Switch>
-                          <Match
-                            when={
-                              usesUnifiedInput() &&
-                              messageEditor.state()?.messageId
-                            }
-                            keyed
-                          >
-                            {(_messageId) => (
-                              <UnifiedEditInput
-                                channelId={props.channelId}
-                                messageEditor={messageEditor}
-                                onNavigateToMessage={(message) =>
-                                  goToMessage(
-                                    message.thread_id ?? message.id,
-                                    message.thread_id ? message.id : undefined
-                                  )
-                                }
-                              />
-                            )}
-                          </Match>
-                          <Match
-                            when={
-                              usesUnifiedInput() &&
-                              unifiedInput.replyTarget()?.threadId
-                            }
-                            keyed
-                          >
-                            {(threadId) => (
-                              <UnifiedReplyInput
-                                channelId={props.channelId}
-                                threadId={threadId}
-                                state={threadManager.getOrCreateThreadState(
-                                  threadId
-                                )}
-                                getTargetMessage={() => {
-                                  const target = unifiedInput.replyTarget();
-                                  if (target?.message) return target.message;
-                                  // A restored referenced reply has no resolvable
-                                  // message (messageById only indexes thread
-                                  // roots) — don't misattribute it to the root.
-                                  if (target?.replyId) return undefined;
-                                  return messageById().get(threadId);
-                                }}
-                                threadHasReplies={() =>
-                                  (messageById().get(threadId)?.thread
-                                    .reply_count ?? 0) > 0
-                                }
-                                plain={isDefaultCallThread()}
-                                // A call's thread stays as the call chat
-                                // was: dictation only.
-                                voiceMemos={!isDefaultCallThread()}
-                                placeholder={
-                                  isDefaultCallThread()
-                                    ? t('calls.messageThisCall')
-                                    : undefined
-                                }
-                                pinnedLabel={
-                                  isDefaultCallThread()
-                                    ? () => t('calls.replyingInCallThread')
-                                    : undefined
-                                }
-                                onNavigateToTarget={() =>
-                                  goToMessage(
-                                    threadId,
-                                    unifiedInput.replyTarget()?.replyId
-                                  )
-                                }
-                                onExit={unifiedInput.closeReply}
-                              />
-                            )}
-                          </Match>
-                          <Match when={true}>
-                            {/* An agent DM gates only a new message on its
-                                agent: editing and thread replies stay open. */}
-                            <AgentDmComposer
-                              channelId={props.channelId}
-                              botId={channel()?.agentDm?.botId}
+                        {/* A removed agent teammate's DM is read only. */}
+                        <TeamAgentDmComposer channelId={props.channelId}>
+                          <Switch>
+                            <Match
+                              when={
+                                usesUnifiedInput() &&
+                                messageEditor.state()?.messageId
+                              }
+                              keyed
                             >
-                              <ChannelInput
-                                autofocus={props.autofocus}
-                                onEscape={focusMessageList}
-                                collapsible
-                                features={{ voiceMemos: true }}
-                                input={{
-                                  mode: 'channel',
-                                  id: `channel-input-${props.channelId}`,
-                                  placeholder: inputPlaceholder(),
-                                }}
-                                participants={participants.users}
-                                bots={channelBotMentionUsers}
-                                attachmentTracker={attachmentTracker}
-                                persistenceKey={makeInputValuePersistenceKey({
-                                  channelId: props.channelId,
-                                })}
-                                onReady={(handle) => {
-                                  dragState.setAttachFilesToChannel(
-                                    handle.attachFiles
-                                  );
-                                  dragState.setEntityMentionInputHandlers(
-                                    handle
-                                  );
-                                  setChannelInputHandle(handle);
-                                }}
-                                onChange={(snapshot) => {
-                                  setChannelInputSnapshot(snapshot);
-                                }}
-                                onSend={onSend}
-                                onStartCall={
-                                  ENABLE_CALLS && !channelCall.isInThisChannel()
-                                    ? () =>
-                                        fireAndForget(
-                                          channelCall.start(),
-                                          'channel-call'
-                                        )
-                                    : undefined
-                                }
-                                callInProgress={channelCall.isCallInProgress()}
-                                onStartTyping={() =>
-                                  typingMutation.mutate({
-                                    parent: {
-                                      type: 'channel',
-                                      id: props.channelId,
-                                    },
-                                    action: 'start',
-                                  })
-                                }
-                                onStopTyping={() =>
-                                  typingMutation.mutate({
-                                    parent: {
-                                      type: 'channel',
-                                      id: props.channelId,
-                                    },
-                                    action: 'stop',
-                                  })
-                                }
-                              />
-                            </AgentDmComposer>
-                          </Match>
-                        </Switch>
+                              {(_messageId) => (
+                                <UnifiedEditInput
+                                  channelId={props.channelId}
+                                  messageEditor={messageEditor}
+                                  onNavigateToMessage={(message) =>
+                                    goToMessage(
+                                      message.thread_id ?? message.id,
+                                      message.thread_id ? message.id : undefined
+                                    )
+                                  }
+                                />
+                              )}
+                            </Match>
+                            <Match
+                              when={
+                                usesUnifiedInput() &&
+                                unifiedInput.replyTarget()?.threadId
+                              }
+                              keyed
+                            >
+                              {(threadId) => (
+                                <UnifiedReplyInput
+                                  channelId={props.channelId}
+                                  threadId={threadId}
+                                  state={threadManager.getOrCreateThreadState(
+                                    threadId
+                                  )}
+                                  getTargetMessage={() => {
+                                    const target = unifiedInput.replyTarget();
+                                    if (target?.message) return target.message;
+                                    // A restored referenced reply has no resolvable
+                                    // message (messageById only indexes thread
+                                    // roots) — don't misattribute it to the root.
+                                    if (target?.replyId) return undefined;
+                                    return messageById().get(threadId);
+                                  }}
+                                  threadHasReplies={() =>
+                                    (messageById().get(threadId)?.thread
+                                      .reply_count ?? 0) > 0
+                                  }
+                                  plain={isDefaultCallThread()}
+                                  // A call's thread stays as the call chat
+                                  // was: dictation only.
+                                  voiceMemos={!isDefaultCallThread()}
+                                  placeholder={
+                                    isDefaultCallThread()
+                                      ? t('calls.messageThisCall')
+                                      : undefined
+                                  }
+                                  pinnedLabel={
+                                    isDefaultCallThread()
+                                      ? () => t('calls.replyingInCallThread')
+                                      : undefined
+                                  }
+                                  onNavigateToTarget={() =>
+                                    goToMessage(
+                                      threadId,
+                                      unifiedInput.replyTarget()?.replyId
+                                    )
+                                  }
+                                  onExit={unifiedInput.closeReply}
+                                />
+                              )}
+                            </Match>
+                            <Match when={true}>
+                              {/* An agent DM gates only a new message on its
+                                agent: editing and thread replies stay open. */}
+                              <AgentDmComposer
+                                channelId={props.channelId}
+                                botId={channel()?.agentDm?.botId}
+                              >
+                                <ChannelInput
+                                  autofocus={props.autofocus}
+                                  onEscape={focusMessageList}
+                                  collapsible
+                                  features={{ voiceMemos: true }}
+                                  input={{
+                                    mode: 'channel',
+                                    id: `channel-input-${props.channelId}`,
+                                    placeholder: inputPlaceholder(),
+                                  }}
+                                  participants={participants.users}
+                                  bots={channelBotMentionUsers}
+                                  attachmentTracker={attachmentTracker}
+                                  persistenceKey={makeInputValuePersistenceKey({
+                                    channelId: props.channelId,
+                                  })}
+                                  onReady={(handle) => {
+                                    dragState.setAttachFilesToChannel(
+                                      handle.attachFiles
+                                    );
+                                    dragState.setEntityMentionInputHandlers(
+                                      handle
+                                    );
+                                    setChannelInputHandle(handle);
+                                  }}
+                                  onChange={(snapshot) => {
+                                    setChannelInputSnapshot(snapshot);
+                                  }}
+                                  onSend={onSend}
+                                  onStartCall={
+                                    ENABLE_CALLS &&
+                                    !channelCall.isInThisChannel()
+                                      ? () =>
+                                          fireAndForget(
+                                            channelCall.start(),
+                                            'channel-call'
+                                          )
+                                      : undefined
+                                  }
+                                  callInProgress={channelCall.isCallInProgress()}
+                                  onStartTyping={() =>
+                                    typingMutation.mutate({
+                                      parent: {
+                                        type: 'channel',
+                                        id: props.channelId,
+                                      },
+                                      action: 'start',
+                                    })
+                                  }
+                                  onStopTyping={() =>
+                                    typingMutation.mutate({
+                                      parent: {
+                                        type: 'channel',
+                                        id: props.channelId,
+                                      },
+                                      action: 'stop',
+                                    })
+                                  }
+                                />
+                              </AgentDmComposer>
+                            </Match>
+                          </Switch>
+                        </TeamAgentDmComposer>
                       </ChannelInputContainer>
                     </Dynamic>
                   </DebugSuspense>

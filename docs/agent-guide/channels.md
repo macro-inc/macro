@@ -165,7 +165,9 @@ the Agents view (see [ai-chat.md](ai-chat.md)), not in Chat's lists: with
 `enable-agent-teammates` on, **Direct messages** and the recent feed leave out
 a DM with one of the team's agent teammates, on desktop and phone, and a DM
 with a removed teammate (its account deactivated) is listed nowhere. Chat
-search still finds them.
+search still finds them. A removed teammate's DM is read only: a note
+("<name> was removed from the team. You can still read this conversation.")
+takes the composer's place.
 
 A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
 teammate's sidebar, toggled from the header's sidebar button (an island on
@@ -174,11 +176,14 @@ touch): its face, role and status, then one pane at a time picked from
 owners and admins the head edits in place: the face (and the DM header's
 avatar) opens the creator's portrait editor, whose Save stores it as the
 teammate's picture; the name renames it (Enter or leaving the field saves,
-Escape puts it back); the role line turns into a field the same way. Everyone
-else sees them read only. On a wide desktop
+Escape puts it back); the role line turns into a field the same way. A ⋯ in
+the head's top corner holds **Remove agent**, with the Members confirmation;
+the sidebar goes and the DM stays, read only. Everyone else sees them read
+only, with no ⋯. On a wide desktop
 pane it docks at the right like the left sidebar, resized by dragging the
-divider; in a narrow pane it covers the conversation, and a click beside it
-closes it; on touch it is a bottom sheet. Desktop remembers whether it is open,
+divider; in a narrow pane it starts hidden, and the header's button opens it
+over the conversation without a scrim, a click beside it closing it; on touch
+it is a bottom sheet. Desktop remembers whether it is open in a wide pane,
 its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
 in a split; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
@@ -192,8 +197,9 @@ teammate's sidebar, toggled from the header's sidebar button (an island on
 touch): its face, role and status, then one pane at a time picked from
 **Tasks**, **Computer**, **Mail**, **Access** and **Costs**. On a wide desktop
 pane it docks at the right like the left sidebar, resized by dragging the
-divider; in a narrow pane it covers the conversation, and a click beside it
-closes it; on touch it is a bottom sheet. Desktop remembers whether it is open,
+divider; in a narrow pane it starts hidden, and the header's button opens it
+over the conversation without a scrim, a click beside it closing it; on touch
+it is a bottom sheet. Desktop remembers whether it is open in a wide pane,
 its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
 in a split; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
@@ -1345,7 +1351,7 @@ in place until the result arrives.
 
 ## Chat navigation rail
 
-With no conversation open, the desktop **Select a conversation** pane shows the Chat `TutorialPill` (from `features/video-tutorials`) once that video is in its catalog; touch devices show no tutorials.
+With no conversation open, the desktop **Select a conversation** pane shows the Chat `TutorialPill` (from `features/video-tutorials`) once that video is in its catalog; touch devices show no tutorials. Enter on it plays or dismisses the tutorial instead of acting on the sidebar's highlighted row (a section heading toggles on Enter); any other button or link outside the sidebar's rows (the conversation header's **Call**, **Search conversations**, the create menu) also does what a click does, and the arrow keys bring the keyboard back into the sidebar (the list controller's `element` option).
 
 Following a channel mention or browser notification for the conversation already
 shown in Chat activates that workspace and jumps to the targeted message or reply.

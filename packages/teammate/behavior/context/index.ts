@@ -137,6 +137,8 @@ export type Base = {
   readonly sandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
   readonly browserEndpoint: string;
+  /** Where a use of the browser marks it busy (`Startup.browserBusy`). */
+  readonly browserBusy?: string;
   /**
    * Which process this is: the agent's own, which owns the relay and holds
    * the Macro key, or a script's (or a call's), which reaches both through
@@ -714,6 +716,9 @@ export const base = (
             }),
       sandbox: startup.sandbox,
       browserEndpoint: startup.browserEndpoint,
+      ...(startup.browserBusy === undefined
+        ? {}
+        : { browserBusy: startup.browserBusy }),
       side:
         given === undefined
           ? {

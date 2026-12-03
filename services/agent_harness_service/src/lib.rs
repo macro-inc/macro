@@ -27,6 +27,7 @@ mod bots_directory;
 pub mod brain_bench;
 mod brain_gateways;
 mod brain_status;
+mod browser_proxies;
 mod captcha_gateway;
 mod code_mode;
 mod coding_agent;
@@ -43,6 +44,7 @@ mod model_providers;
 mod operational_telemetry;
 mod permission_policy;
 mod preview;
+mod proxy_gateway;
 mod public_mcp;
 mod pull_request_archive;
 mod routine_code;
@@ -1667,6 +1669,10 @@ pub async fn run() -> anyhow::Result<()> {
             tasks: brain_tasks.clone(),
         },
     );
+    // Teammates' wakes, stamped by every brain gateway on each brain call.
+    let teammate_wakes = teammates::wakes(pool.clone());
+    let brain_wakes: Arc<dyn brain_gateway::domain::ports::WakeStamps> =
+        Arc::new(brain_gateways::LedgerWakes(teammate_wakes.clone()));
     let openai_brain = brain_gateway::inbound::axum_router::openai_router(
         brain_gateway::domain::service::BrainGateway::new(
             brain_gateway::outbound::openai::OpenaiWire::new(
@@ -1676,6 +1682,7 @@ pub async fn run() -> anyhow::Result<()> {
             brain_gateways::AccessCallers(thinking_access.clone()),
             Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
             recorder.clone(),
+            brain_wakes.clone(),
             brain_tasks.clone(),
         ),
     );
@@ -1694,9 +1701,11 @@ pub async fn run() -> anyhow::Result<()> {
             brain_gateways::AccessCallers(thinking_access.clone()),
             Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
             recorder.clone(),
+            brain_wakes.clone(),
             brain_tasks.clone(),
         ),
     );
+    let proxy = proxy_gateway::ProxyGateway::new(brain_access.clone());
     let fireworks = fireworks_gateway::FireworksGateway::new(
         brain_access,
         recorder.clone(),
@@ -1705,9 +1714,7 @@ pub async fn run() -> anyhow::Result<()> {
         config.firework_api_key.as_ref(),
         brain_tasks.clone(),
     )?;
-    // Teammates' wakes, stamped by the gateway on each brain call, and their
-    // work log, with a worker that logs take-overs.
-    let teammate_wakes = teammates::wakes(pool.clone());
+    // Teammates' work log, with a worker that logs take-overs.
     let teammate_teams = teammates::HarnessTeams::new(pool.clone(), Arc::clone(&entity_access));
     let teammate_work_log = teammates::work_log(
         pool.clone(),
@@ -1722,6 +1729,19 @@ pub async fn run() -> anyhow::Result<()> {
             clock: teammate_billing::domain::ports::SystemClock,
         },
         &computer_tasks,
+        service_shutdown.clone(),
+    );
+    // The residential proxy pool agent teammates' browsers lease from, and
+    // its round on every replica, drained at shutdown.
+    let browser_proxies = Arc::new(browser_proxies::service(
+        &pool,
+        aws_sdk_kms::Client::new(&aws_config),
+        &config,
+    )?);
+    let browser_proxy_tasks = tokio_util::task::TaskTracker::new();
+    browser_proxies::spawn_rounds(
+        Arc::clone(&browser_proxies),
+        &browser_proxy_tasks,
         service_shutdown.clone(),
     );
     let teammate_routes = teammates::router(teammates::TeammateRoutes {
@@ -1752,6 +1772,7 @@ pub async fn run() -> anyhow::Result<()> {
     .merge(teammate_routes)
     .merge(speech_gateway::router(speech.clone()))
     .merge(captcha_gateway::router(captcha))
+    .merge(proxy_gateway::router(proxy))
     .merge(fireworks_gateway::router(fireworks))
     .merge(openai_brain)
     .merge(google_brain)
@@ -2307,6 +2328,11 @@ pub async fn run() -> anyhow::Result<()> {
         access: entity_access.clone(),
         authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     });
+    let browser_network = browser_proxies::router(
+        browser_proxies,
+        entity_access.clone(),
+        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+    );
     let gateway_state = RuntimeGatewayState::new(
         Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2580,6 +2606,7 @@ pub async fn run() -> anyhow::Result<()> {
             })
             .with_capabilities(capabilities)
             .with_voices(voices)
+            .with_browser_network(browser_network)
             .with_mode_choice(mode_choice)
             .with_pull_requests(pull_requests)
             .with_session_tasks(session_task_links)
@@ -3117,6 +3144,14 @@ pub async fn run() -> anyhow::Result<()> {
         .is_err()
     {
         tracing::warn!("CAPTCHA solves or brain answers were still running at shutdown");
+    }
+    // Lets a round in progress commit its lease changes.
+    browser_proxy_tasks.close();
+    if tokio::time::timeout(browser_proxies::DRAIN_TIMEOUT, browser_proxy_tasks.wait())
+        .await
+        .is_err()
+    {
+        tracing::warn!("timed out waiting for the agent browser proxy round to finish");
     }
     scheduling_runtime.stop();
     cognition_runtime.stop();

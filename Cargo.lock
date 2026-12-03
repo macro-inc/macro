@@ -3884,6 +3884,7 @@ name = "brain_gateway"
 version = "0.1.0"
 dependencies = [
  "agent",
+ "agent_wake",
  "ai_usage",
  "axum",
  "axum-extra",
@@ -12305,6 +12306,16 @@ name = "is_terminal_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
+
+[[package]]
+name = "isocountry"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ea1dc4bf0fb4904ba83ffdb98af3d9c325274e92e6e295e4151e86c96363e04"
+dependencies = [
+ "serde",
+ "thiserror 1.0.69",
+]
 
 [[package]]
 name = "item-filter-index"
@@ -21759,26 +21770,35 @@ version = "0.1.0"
 dependencies = [
  "agent_credentials",
  "agent_git",
+ "aws-sdk-kms",
  "axum",
  "bot_id",
  "chrono",
+ "chrono-tz",
  "entity_access",
  "feature_flags",
  "futures",
  "harness_id",
  "hosted_runtimes",
+ "isocountry",
  "macro_authorization",
  "macro_db_migrator",
  "macro_service_urls",
+ "macro_tower_layers",
  "macro_user_id",
  "model-entity",
  "model-error-response",
  "model_notifications",
  "model_user",
+ "nom 8.0.0",
  "notification",
+ "opentelemetry",
+ "rand 0.9.4",
+ "reqwest 0.13.4",
  "rootcause",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",
  "team_agents",
@@ -21788,10 +21808,12 @@ dependencies = [
  "tokio-util",
  "tower 0.5.3",
  "tracing",
+ "url",
  "user_api_key",
  "utoipa",
  "uuid",
  "workspace-hack",
+ "zeroize",
 ]
 
 [[package]]
@@ -21841,16 +21863,24 @@ version = "0.1.0"
 dependencies = [
  "agent_credentials",
  "agent_mailbox",
+ "aws-sdk-kms",
+ "chrono",
  "clap",
+ "database_env_vars",
  "feature_flags",
+ "macro_aws_config",
  "macro_env_var",
  "macro_service_urls",
  "macro_user_id",
  "rootcause",
  "sqlx",
+ "team_agents",
+ "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "uuid",
  "workspace-hack",
+ "zeroize",
 ]
 
 [[package]]
