@@ -121,6 +121,7 @@ test('a wake on the shipped brain role runs on GPT-6.2 Sol at low effort through
     speech: 'ws://127.0.0.1:1/speech',
     brain: `${harness.url.origin}/brain`,
     apiKey,
+    gate: async () => undefined,
   });
   try {
     // The package's own roles, with no teammate override.
