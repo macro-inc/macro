@@ -801,6 +801,7 @@ async fn native_queue_enqueue_sends_expected_head_without_merge_method() {
             Some("head".into()),
             GithubAutoMergeOperation::Enqueue,
             None,
+            false,
         )
         .await
         .unwrap();
@@ -830,6 +831,7 @@ async fn native_queue_dequeue_uses_pull_request_id() {
             None,
             GithubAutoMergeOperation::Dequeue,
             None,
+            false,
         )
         .await
         .unwrap();
@@ -883,12 +885,170 @@ async fn merge_options_preserve_graphql_rate_limits_even_with_partial_data() {
                 None,
                 GithubAutoMergeOperation::Enable,
                 Some(GithubMergeMethod::Squash),
+                false,
             )
             .await
             .unwrap_err();
         assert_eq!(
             upstream_failure(changed),
             Some(UpstreamFailure::RateLimited { retry_after: None })
+        );
+    }
+}
+
+#[tokio::test]
+async fn stack_merge_preserves_pending_handles_and_terminal_outcomes() {
+    use crate::domain::models::{
+        GithubAsyncMergeAction, GithubAsyncMergeResult, GithubAsyncMergeSubmission,
+    };
+    let uuid = "630b9d5e-3f2a-4f7e-8b0c-2d5f9a8c1e42";
+    for (status, body) in [
+        (
+            "202 Accepted",
+            serde_json::json!({"status":"pending","details":{"uuid":uuid,"merge_method":"squash","merge_action":"direct_merge","expected_head_sha":"head","message":"Accepted"}}),
+        ),
+        (
+            "409 Conflict",
+            serde_json::json!({"status":"pending","details":{"uuid":uuid,"merge_method":"default","merge_action":"merge_queue","expected_head_sha":"earlier-head","message":"Existing request"}}),
+        ),
+        (
+            "200 OK",
+            serde_json::json!({"status":"merged","details":{"sha":"merged-head","message":"Merged"}}),
+        ),
+        (
+            "200 OK",
+            serde_json::json!({"status":"enqueued","details":{"message":"Queued"}}),
+        ),
+        (
+            "400 Bad Request",
+            serde_json::json!({"status":"failed","details":{"message":"Pull request is closed"}}),
+        ),
+    ] {
+        let server = MockServer::start(MockResponse {
+            status,
+            body: body.to_string(),
+        });
+        let client = GithubOauthImpl::with_api_base_url(server.base_url.clone());
+        let outcome = client
+            .submit_pull_request_merge(
+                "token",
+                &GithubPullRequestNumber {
+                    owner: "owner".into(),
+                    repo: "repo".into(),
+                    number: 7,
+                },
+                &GithubAsyncMergeSubmission {
+                    action: GithubAsyncMergeAction::DirectMerge,
+                    merge_method: Some(GithubMergeMethod::Squash),
+                    expected_head_sha: "head".into(),
+                },
+            )
+            .await
+            .unwrap();
+        match outcome {
+            GithubAsyncMergeResult::Pending {
+                uuid: actual,
+                merge_method,
+                expected_head_sha,
+                ..
+            } => {
+                assert_eq!(actual.to_string(), uuid);
+                assert_eq!(merge_method, body["details"]["merge_method"]);
+                assert_eq!(expected_head_sha, body["details"]["expected_head_sha"]);
+            }
+            GithubAsyncMergeResult::Merged { sha, .. } => assert_eq!(sha, "merged-head"),
+            GithubAsyncMergeResult::Enqueued { .. } => assert_eq!(body["status"], "enqueued"),
+            GithubAsyncMergeResult::Failed { message } => {
+                assert_eq!(message, "Pull request is closed")
+            }
+        }
+        let request = server.finish();
+        assert!(request.starts_with("PUT /repos/owner/repo/pulls/7/merge-async "));
+        let input = graphql_body(&request);
+        assert_eq!(
+            input,
+            serde_json::json!({"merge_action":"direct_merge","merge_method":"squash","sha":"head"})
+        );
+    }
+}
+
+#[tokio::test]
+async fn unusable_async_merge_responses_are_upstream_failures() {
+    for status in ["202 Accepted", "409 Conflict", "200 OK", "400 Bad Request"] {
+        let server = MockServer::start(MockResponse {
+            status,
+            body: r#"{"status":"pending","details":"#.into(),
+        });
+        let client = GithubOauthImpl::with_api_base_url(server.base_url.clone());
+        let error = client
+            .read_pull_request_merge_status(
+                "token",
+                &ReadGithubPullRequestMergeStatus {
+                    owner: "owner".into(),
+                    repo: "repo".into(),
+                    number: 7,
+                    uuid: uuid::Uuid::nil(),
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(upstream_failure(error), Some(UpstreamFailure::Unavailable));
+        server.finish();
+    }
+}
+
+#[tokio::test]
+async fn stack_merge_status_reads_one_operation_without_resubmitting() {
+    use crate::domain::models::{GithubAsyncMergeResult, ReadGithubPullRequestMergeStatus};
+    let server = MockServer::start(MockResponse {
+        status: "200 OK",
+        body: serde_json::json!({"status":"enqueued","details":{"message":"Queued, not merged"}})
+            .to_string(),
+    });
+    let client = GithubOauthImpl::with_api_base_url(server.base_url.clone());
+    let request = ReadGithubPullRequestMergeStatus {
+        owner: "owner".into(),
+        repo: "repo".into(),
+        number: 7,
+        uuid: uuid::Uuid::nil(),
+    };
+    assert!(matches!(
+        client
+            .read_pull_request_merge_status("token", &request)
+            .await
+            .unwrap(),
+        GithubAsyncMergeResult::Enqueued { .. }
+    ));
+    assert!(server.finish().starts_with(
+        "GET /repos/owner/repo/pulls/7/merge-async/00000000-0000-0000-0000-000000000000 "
+    ));
+}
+
+#[tokio::test]
+async fn stack_auto_merge_enable_and_disable_send_explicit_scope() {
+    for operation in [
+        GithubAutoMergeOperation::Enable,
+        GithubAutoMergeOperation::Disable,
+    ] {
+        let server = MockServer::start(MockResponse {
+            status: "200 OK",
+            body: serde_json::json!({"data":{"changed":{"clientMutationId":null}}}).to_string(),
+        });
+        let client = GithubOauthImpl::with_api_base_url(server.base_url.clone());
+        client
+            .set_pull_request_auto_merge(
+                "token",
+                "PR_7",
+                Some("head".into()),
+                operation,
+                Some(GithubMergeMethod::Squash),
+                true,
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            graphql_body(&server.finish())["variables"]["input"]["includeStack"],
+            true
         );
     }
 }

@@ -833,6 +833,9 @@ pub struct MergeGithubPullRequestRequest {
     /// The merge method to use. Omitted uses the allowed viewer default or squash, merge, rebase.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merge_method: Option<GithubMergeMethod>,
+    /// Explicit consent to merge this PR and all eligible open downstack PRs.
+    #[serde(default)]
+    pub include_stack: bool,
 }
 
 impl MergeGithubPullRequestRequest {
@@ -847,15 +850,14 @@ impl MergeGithubPullRequestRequest {
     }
 }
 
-/// Response body for a merged pull request.
+/// A merge's actual state, including accepted work and queue admission.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct MergeGithubPullRequestResponse {
-    /// The merge commit's SHA.
-    pub sha: String,
-    /// GitHub's own summary of the merge.
-    pub message: String,
+    /// Actual result; acceptance and queue admission are not completed merges.
+    #[serde(flatten)]
+    pub outcome: super::GithubAsyncMergeResult,
     /// The pull request as GitHub reports it after the merge, when the
     /// refresh succeeded.
     #[serde(default, skip_serializing_if = "Option::is_none")]

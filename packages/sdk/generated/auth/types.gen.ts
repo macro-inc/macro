@@ -1031,6 +1031,55 @@ export type GetUserInfo = {
 };
 
 /**
+ * GitHub's asynchronous merge result. Pending and enqueued never mean merged.
+ */
+export type GithubAsyncMergeResult = {
+    /**
+     * The head bound to the accepted operation.
+     */
+    expectedHeadSha: string;
+    /**
+     * GitHub's actual action, including `default` for existing requests.
+     */
+    mergeAction: string;
+    /**
+     * GitHub's actual method, including `default` for queue requests.
+     */
+    mergeMethod: string;
+    /**
+     * GitHub's description.
+     */
+    message: string;
+    status: 'pending';
+    /**
+     * The opaque operation handle, retained by GitHub for 24 hours after its last update.
+     */
+    uuid: string;
+} | {
+    /**
+     * GitHub's description.
+     */
+    message: string;
+    /**
+     * The resulting commit.
+     */
+    sha: string;
+    status: 'merged';
+} | {
+    /**
+     * GitHub's description.
+     */
+    message: string;
+    status: 'enqueued';
+} | {
+    /**
+     * GitHub's reason.
+     */
+    message: string;
+    status: 'failed';
+};
+
+/**
  * Active native auto-merge request.
  */
 export type GithubAutoMerge = {
@@ -1224,6 +1273,11 @@ export type GithubPullRequestMergeOptions = {
      * Queue configuration and current entry.
      */
     mergeQueue: GithubMergeQueue;
+    mergeRequest?: null | GithubAsyncMergeResult;
+    /**
+     * GitHub reports native stack membership, so writes require explicit stack scope.
+     */
+    nativeStack?: boolean;
     /**
      * GitHub permits this viewer to disable auto-merge.
      */
@@ -1618,6 +1672,10 @@ export type MacroApiTokenResponse = {
  * A request to merge one pull request on the user's behalf.
  */
 export type MergeGithubPullRequestRequest = {
+    /**
+     * Explicit consent to merge this PR and all eligible open downstack PRs.
+     */
+    includeStack?: boolean;
     mergeMethod?: null | GithubMergeMethod;
     /**
      * The GitHub pull request number.
@@ -1634,18 +1692,10 @@ export type MergeGithubPullRequestRequest = {
 };
 
 /**
- * Response body for a merged pull request.
+ * A merge's actual state, including accepted work and queue admission.
  */
-export type MergeGithubPullRequestResponse = {
-    /**
-     * GitHub's own summary of the merge.
-     */
-    message: string;
+export type MergeGithubPullRequestResponse = GithubAsyncMergeResult & {
     pullRequest?: null | EnrichedGithubPullRequest;
-    /**
-     * The merge commit's SHA.
-     */
-    sha: string;
 };
 
 export type PasswordRequest = {
@@ -2062,6 +2112,28 @@ export type PutUserNameQueryParams = {
 };
 
 /**
+ * Reads one native asynchronous request using the same linked viewer identity.
+ */
+export type ReadGithubPullRequestMergeStatus = {
+    /**
+     * Pull request number.
+     */
+    number: number;
+    /**
+     * Repository owner.
+     */
+    owner: string;
+    /**
+     * Repository name.
+     */
+    repo: string;
+    /**
+     * The accepted operation handle.
+     */
+    uuid: string;
+};
+
+/**
  * Request body to redeem a link.
  */
 export type RedeemGtmInviteLinkRequest = {
@@ -2165,6 +2237,10 @@ export type SetGithubPullRequestAutoMergeRequest = {
      * Whether to enable merging when ready.
      */
     enabled: boolean;
+    /**
+     * Explicit consent to include eligible downstack PRs, or cancel their covering request.
+     */
+    includeStack?: boolean;
     mergeMethod?: null | GithubMergeMethod;
     /**
      * Pull request number.
@@ -3948,6 +4024,34 @@ export type GetGithubPullRequestMergeOptionsResponses = {
 };
 
 export type GetGithubPullRequestMergeOptionsResponse = GetGithubPullRequestMergeOptionsResponses[keyof GetGithubPullRequestMergeOptionsResponses];
+
+export type GetGithubPullRequestMergeStatusData = {
+    body: ReadGithubPullRequestMergeStatus;
+    path?: never;
+    query?: never;
+    url: '/github_pull_requests/merge_status';
+};
+
+export type GetGithubPullRequestMergeStatusErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    /**
+     * Request expired or is not visible; this does not prove a failed merge
+     */
+    404: ErrorResponse;
+    428: ErrorResponse;
+    500: ErrorResponse;
+    502: UpstreamErrorResponse;
+    503: UpstreamErrorResponse;
+};
+
+export type GetGithubPullRequestMergeStatusError = GetGithubPullRequestMergeStatusErrors[keyof GetGithubPullRequestMergeStatusErrors];
+
+export type GetGithubPullRequestMergeStatusResponses = {
+    200: MergeGithubPullRequestResponse;
+};
+
+export type GetGithubPullRequestMergeStatusResponse = GetGithubPullRequestMergeStatusResponses[keyof GetGithubPullRequestMergeStatusResponses];
 
 export type GetGithubPullRequestMergeabilityData = {
     body: GithubPullRequestMergeabilityRequest;

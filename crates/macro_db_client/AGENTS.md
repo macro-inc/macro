@@ -71,6 +71,7 @@ long an update keeps the teammate unavailable (`crates/hosted_runtimes`).
 `github_pull_request` stores nullable `github_created_at` and `default_branch`,
 plus `requested_reviewers` JSONB defaulting to an empty array. These additive
 columns fill on sync, without a backfill; indexed reviewer ids remain separate.
+The partial `idx_foreign_entity_github_source_key_record` uses one source/key array expression, so stale statistics cannot select a source-only index for stack-member ID lookups. It is built concurrently and leaves older readers and writers unchanged.
 
 `release_channel` (one row per teammate runtime release channel) and
 `hosted_runtime.runtime_channel` / `runtime_version` belong to

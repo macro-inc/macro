@@ -1,4 +1,7 @@
-import { prMergeabilityQueryKey } from '@app/features/block-pr/data/keys';
+import {
+  prMergeabilityQueryKey,
+  prMergeOptionsQueryKey,
+} from '@app/features/block-pr/data/keys';
 import { prMergeOptionsQueryOptions } from '@app/features/block-pr/data/merge-options';
 import { changesKeys } from '@app/features/changes/queries/keys';
 import {
@@ -301,9 +304,10 @@ describe('PR gateway updates', () => {
     const unrelatedLiveKey = [
       ...prMergeabilityQueryKey('unrelated'),
       'owner',
-      'repo',
+      'other-repo',
       99,
     ];
+
     const conflictsKey = reviewsMergeabilityKeys.mergeability([
       'owner/repo#12',
     ]).queryKey;
@@ -313,6 +317,7 @@ describe('PR gateway updates', () => {
     const listKey = ['reviews-list'];
     queryClient.setQueryData(liveKey, 'mergeable');
     queryClient.setQueryData(unrelatedLiveKey, 'mergeable');
+
     for (const key of [conflictsKey, unrelatedConflictsKey, listKey]) {
       queryClient.setQueryData(key, []);
     }
@@ -362,18 +367,69 @@ describe('PR gateway updates', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     unsubscribe();
   });
+  it('refreshes related live queries when a previously unknown stack member changes', async () => {
+    const relatedKey = [
+      ...prMergeabilityQueryKey('related'),
+      'owner',
+      'repo',
+      11,
+    ];
+    const inactiveKey = [
+      ...prMergeOptionsQueryKey('inactive'),
+      'owner',
+      'repo',
+      10,
+    ];
+    const unrelatedKey = [
+      ...prMergeabilityQueryKey('unrelated'),
+      'owner',
+      'different',
+      11,
+    ];
+    const relatedRead = vi.fn(async () => 'mergeable');
+    const unrelatedRead = vi.fn(async () => 'mergeable');
+    queryClient.setQueryData(relatedKey, 'unknown');
+    queryClient.setQueryData(inactiveKey, { autoMerge: null });
+    queryClient.setQueryData(unrelatedKey, 'unknown');
+    const first = new QueryObserver(queryClient, {
+      queryKey: relatedKey,
+      queryFn: relatedRead,
+      staleTime: Infinity,
+    });
+    const other = new QueryObserver(queryClient, {
+      queryKey: unrelatedKey,
+      queryFn: unrelatedRead,
+      staleTime: Infinity,
+    });
+    const unsubscribe = first.subscribe(() => {});
+    const stopOther = other.subscribe(() => {});
+    try {
+      await handlePullRequestUpdated(entity);
+      expect(relatedRead).toHaveBeenCalledOnce();
+      expect(unrelatedRead).not.toHaveBeenCalled();
+      expect(queryClient.getQueryState(inactiveKey)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(inactiveKey)?.fetchStatus).toBe('idle');
+    } finally {
+      unsubscribe();
+      stopOther();
+      first.destroy();
+      other.destroy();
+    }
+  });
 
   it.each([100, 200])(
     'bounds copy-update fanout with %i cached records',
     async (count) => {
       const rows = Array.from({ length: count }, (_, index) => {
         const id = `019f0000-0000-7000-8000-${String(index + 1).padStart(12, '0')}`;
-        const githubKey =
-          index < 2 ? entity.foreignEntityId : `owner/repo/pull/${100 + index}`;
+        const repo = index < 2 ? 'repo' : 'other-repo';
+        const number = index < 2 ? 12 : 100 + index;
+        const githubKey = `owner/${repo}/pull/${number}`;
         return {
           ...entity,
           id,
           foreignEntityId: githubKey,
+          metadata: { ...entity.metadata, githubKey, repo, number },
         };
       });
       for (const row of rows) {

@@ -9,9 +9,13 @@ import {
 } from '@queries/auth/account-scope';
 import { queryClient } from '@queries/client';
 import { authServiceClient } from '@service-auth/client';
-import type { SetGithubPullRequestAutoMergeRequest } from '@service-auth/generated/schemas';
+import type {
+  GithubPullRequestMergeOptions,
+  SetGithubPullRequestAutoMergeRequest,
+} from '@service-auth/generated/schemas';
 import { type QueryClient, useMutation } from '@tanstack/solid-query';
 import { invalidateActivePrGithubQueries } from './pr-detail-sync';
+import { rememberMergeOperation } from './pr-merge-progress';
 
 export type SetGithubPullRequestAutoMergeInput = {
   id: string;
@@ -35,6 +39,22 @@ export function prAutoMergeMutationOptions(client: QueryClient) {
           authServiceClient.setGithubPullRequestAutoMerge(input.request)
         )
       );
+    },
+    onSuccess: (
+      response: GithubPullRequestMergeOptions,
+      input: SetGithubPullRequestAutoMergeInput
+    ) => {
+      if (!isCurrentQueryAccount(input.queryAccount)) return;
+      // This is the accepted operation handle, not an optimistic PR record.
+      if (response.mergeRequest) {
+        rememberMergeOperation(
+          { ...input.request, foreignEntityId: input.id },
+          response.mergeRequest,
+          'queue',
+          input.queryAccount,
+          input.traceContext
+        );
+      }
     },
     onSettled: (
       _response: unknown,

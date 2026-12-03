@@ -356,3 +356,71 @@ fn submitted_reviews_keep_empty_bodies_state_and_numeric_authors() {
         assert!(review.into_pull_request_comment().is_none());
     }
 }
+
+#[test]
+fn native_stack_mapping_orders_base_to_tip_and_rejects_incomplete_or_ambiguous_members() {
+    use crate::outbound::code_review_stack::Stack;
+    use github_pull_requests::domain::models::CodeReviewStackStatus;
+    let fixture = serde_json::json!({"id":"stack-1","size":4,"entries":{
+        "nodes":[
+            {"position":4,"pullRequest":{"id":"review-4","number":4,"title":"Closed","state":"CLOSED","isDraft":false,"url":"https://github.com/owner/repo/pull/4"}},
+            {"position":2,"pullRequest":{"id":"review-2","number":2,"title":"Draft","state":"OPEN","isDraft":true,"url":"https://github.com/owner/repo/pull/2"}},
+            {"position":1,"pullRequest":{"id":"review-1","number":1,"title":"Open","state":"OPEN","isDraft":false,"url":"https://github.com/owner/repo/pull/1"}},
+            {"position":3,"pullRequest":{"id":"review-3","number":3,"title":"Merged","state":"MERGED","isDraft":false,"url":"https://github.com/owner/repo/pull/3"}}
+        ],"pageInfo":{"hasNextPage":false,"endCursor":null}
+    }});
+    let result = serde_json::from_value::<Stack>(fixture.clone())
+        .unwrap()
+        .into_domain(3, 3)
+        .unwrap();
+    assert_eq!(
+        result
+            .items
+            .iter()
+            .map(|item| item.number)
+            .collect::<Vec<_>>(),
+        vec![1, 2, 3, 4]
+    );
+    assert_eq!(
+        result
+            .items
+            .iter()
+            .map(|item| item.status)
+            .collect::<Vec<_>>(),
+        vec![
+            CodeReviewStackStatus::Open,
+            CodeReviewStackStatus::Draft,
+            CodeReviewStackStatus::Merged,
+            CodeReviewStackStatus::Closed
+        ]
+    );
+    assert!(result.items.iter().all(|item| item.macro_pr_id.is_none()));
+    for reason in [
+        "missing",
+        "duplicate-number",
+        "duplicate-position",
+        "hidden",
+        "wrong-current",
+    ] {
+        let mut invalid = fixture.clone();
+        match reason {
+            "missing" => invalid["size"] = serde_json::json!(5),
+            "duplicate-number" => {
+                invalid["entries"]["nodes"][0]["pullRequest"]["number"] = serde_json::json!(3)
+            }
+            "duplicate-position" => {
+                invalid["entries"]["nodes"][0]["position"] = serde_json::json!(3)
+            }
+            "hidden" => invalid["entries"]["nodes"][0]["pullRequest"] = serde_json::Value::Null,
+            _ => {}
+        }
+        let position = if reason == "wrong-current" { 2 } else { 3 };
+        assert!(
+            serde_json::from_value::<Stack>(invalid)
+                .unwrap()
+                .into_domain(3, position)
+                .is_err(),
+            "{reason}"
+        );
+    }
+}

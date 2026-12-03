@@ -1,5 +1,13 @@
 import type { GithubPullRequestEntity } from '@entity/types/entity';
-import { describe, expect, it } from 'vitest';
+import { currentQueryAccount } from '@queries/auth/account-scope';
+import { authKeys } from '@queries/auth/keys';
+import { queryClient } from '@queries/client';
+import {
+  claimAcceptedMergeResult,
+  rememberMergeOperation,
+  updateAcceptedMerge,
+} from '@queries/storage/pr-merge-progress';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { prForeignEntityDataFromSoup } from '../data/queries';
 
 const pr: GithubPullRequestEntity = {
@@ -103,5 +111,87 @@ describe('Soup PR detail mapping', () => {
     expect(result.requestedReviewers).toBeUndefined();
     expect(result.pullRequest.reviews).toBeUndefined();
     expect(result.baseIsDefault).toBeUndefined();
+  });
+});
+
+describe('accepted native merge ownership', () => {
+  const target = { owner: 'owner', repo: 'repo', number: 12 };
+  const pending = {
+    status: 'pending' as const,
+    uuid: '00000000-0000-0000-0000-000000000005',
+    mergeMethod: 'squash',
+    mergeAction: 'direct_merge',
+    expectedHeadSha: 'head',
+    message: 'Accepted',
+  };
+  beforeEach(() => {
+    queryClient.clear();
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'viewer',
+      authenticated: true,
+    });
+  });
+  afterEach(() => queryClient.clear());
+
+  it('retains an unobserved handle and rejects progress from a replaced UUID', () => {
+    const account = currentQueryAccount();
+    rememberMergeOperation(target, pending, 'direct', account);
+    const replacement = {
+      ...pending,
+      uuid: '00000000-0000-0000-0000-000000000006',
+    };
+    rememberMergeOperation(target, replacement, 'direct', account);
+    expect(
+      updateAcceptedMerge(
+        { ...target, uuid: pending.uuid },
+        { status: 'merged', sha: 'commit', message: 'Merged' },
+        account
+      )
+    ).toBeUndefined();
+    const stored = queryClient
+      .getQueryCache()
+      .find({ queryKey: ['pr-accepted-merge'], exact: false });
+    expect(stored?.options.gcTime).toBe(24 * 60 * 60 * 1000);
+    expect(stored?.state.data).toMatchObject({
+      uuid: replacement.uuid,
+      response: replacement,
+    });
+    updateAcceptedMerge(
+      { ...target, uuid: replacement.uuid },
+      { status: 'merged', sha: 'commit', message: 'Merged' },
+      account
+    );
+    expect(
+      claimAcceptedMergeResult(target, replacement.uuid)?.response.status
+    ).toBe('merged');
+    expect(claimAcceptedMergeResult(target, replacement.uuid)).toBeUndefined();
+  });
+
+  it('rejects late acceptance and progress after the account changes', () => {
+    const account = currentQueryAccount();
+    rememberMergeOperation(target, pending, 'queue', account);
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'replacement',
+      authenticated: true,
+    });
+    rememberMergeOperation(
+      target,
+      { ...pending, uuid: 'late' },
+      'direct',
+      account
+    );
+    expect(
+      updateAcceptedMerge(
+        { ...target, uuid: pending.uuid },
+        { status: 'merged', sha: 'commit', message: 'Merged' },
+        account
+      )
+    ).toBeUndefined();
+    expect(
+      queryClient.getQueriesData({ queryKey: ['pr-accepted-merge'] })
+    ).toHaveLength(1);
+    expect(
+      queryClient.getQueriesData({ queryKey: ['pr-accepted-merge'] })[0]?.[1]
+    ).toMatchObject({ uuid: pending.uuid, response: pending });
   });
 });

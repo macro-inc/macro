@@ -26,6 +26,7 @@ import type { StoredGithubPullRequestLinkedMacroUsers } from './storedGithubPull
 import type { StoredGithubPullRequestMergedAt } from './storedGithubPullRequestMergedAt';
 import type { StoredGithubPullRequestMergedBy } from './storedGithubPullRequestMergedBy';
 import type { StoredGithubPullRequestReviewDecision } from './storedGithubPullRequestReviewDecision';
+import type { StoredGithubPullRequestStack } from './storedGithubPullRequestStack';
 import type { StoredGithubPullRequestStatus } from './storedGithubPullRequestStatus';
 import type { StoredGithubPullRequestTitle } from './storedGithubPullRequestTitle';
 
@@ -94,6 +95,7 @@ convert it to a decimal string before comparing it with `authorGithubUserId`. */
   reviewDecision?: StoredGithubPullRequestReviewDecision;
   /** Each reviewer's latest submitted review. */
   reviews: GithubPullRequestReview[];
+  stack?: StoredGithubPullRequestStack;
   /** The normalized pull request status. */
   status?: StoredGithubPullRequestStatus;
   /** The pull request title. */

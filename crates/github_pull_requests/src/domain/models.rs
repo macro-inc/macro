@@ -4,6 +4,7 @@
 mod test;
 
 mod changes;
+mod code_review_stack;
 mod diff;
 mod index;
 mod key;
@@ -19,6 +20,10 @@ pub use changes::{
     GithubPullRequestChangesError, GithubPullRequestChangeset, changeset_id, changeset_patch_key,
     github_key_of,
 };
+pub use code_review_stack::{
+    CodeReviewReference, CodeReviewStack, CodeReviewStackError, CodeReviewStackItem,
+    CodeReviewStackSource, CodeReviewStackStatus,
+};
 pub use diff::{
     ChangesetRange, GitRef, GithubPullRequestDiff, GithubPullRequestDiffError, PullRequestRef,
     RepositorySlug,
@@ -26,8 +31,9 @@ pub use diff::{
 pub use index::{PullRequestIndexOutcome, PullRequestIndexRecord, PullRequestIndexSummary};
 pub use key::GithubKey;
 pub use merge_options::{
-    GithubAutoMerge, GithubMergeMethod, GithubMergeOptionsSnapshot, GithubMergeQueue,
-    GithubMergeQueueEntry, GithubPullRequestMergeOptions, GithubRepositoryMergeSettings,
+    GithubAsyncMergeAction, GithubAsyncMergeResult, GithubAsyncMergeSubmission, GithubAutoMerge,
+    GithubMergeMethod, GithubMergeOptionsSnapshot, GithubMergeQueue, GithubMergeQueueEntry,
+    GithubPullRequestMergeOptions, GithubRepositoryMergeSettings, ReadGithubPullRequestMergeStatus,
     SetGithubPullRequestAutoMergeRequest,
 };
 pub use pull_request::{
@@ -403,6 +409,9 @@ pub enum GithubPullRequestSortDirection {
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct StoredGithubPullRequest {
+    /// Complete provider-authorized stack; absent when standalone or unavailable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack: Option<CodeReviewStack>,
     /// The caller's record for the pull request.
     pub id: uuid::Uuid,
     /// The pull request's `owner/repo/pull/number` key.
@@ -503,6 +512,7 @@ impl StoredGithubPullRequest {
         );
 
         Ok(Self {
+            stack: None,
             id: record.id,
             github_key: row.github_key,
             owner: row.owner,

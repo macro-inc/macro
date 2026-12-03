@@ -19,8 +19,27 @@ use super::models::{
     UpsertGithubPullRequest, UpsertedGithubPullRequest,
 };
 
-/// Stores GitHub pull requests as foreign entity records, one record per user or team the pull
-/// request is synced for.
+/// Reads an authoritative provider stack, or a bounded indexed derived stack.
+/// Providers own access to their external repositories; domain services own Macro source access.
+pub trait CodeReviewStackProvider: Send + Sync + 'static {
+    /// Read the complete stack as the current actor; `None` means a confirmed standalone review.
+    fn read_stack<'a>(
+        &'a self,
+        user: &'a MacroUserIdStr<'static>,
+        review: &'a super::models::CodeReviewReference,
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        Option<super::models::CodeReviewStack>,
+                        super::models::CodeReviewStackError,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    >;
+}
+/// Stores GitHub pull requests as foreign entity records, one record per source.
 pub trait GithubPullRequestService: Send + Sync + 'static {
     /// Store a pull request's latest data on the record for
     /// [`UpsertGithubPullRequest::stored_for`], creating it when that source has none.
@@ -111,6 +130,15 @@ pub trait GithubPullRequestRepository: Send + Sync + 'static {
         source: &SourceId,
         viewer: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<std::collections::BTreeMap<String, String>, Self::Err>> + Send;
+
+    /// Resolve at most 1,000 keys inside the anchor's source, never a different source.
+    /// Team sources require membership; personal sources require their owner.
+    fn stack_pr_ids(
+        &self,
+        github_keys: &[String],
+        source: &SourceId,
+        viewer: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<std::collections::BTreeMap<String, uuid::Uuid>, Self::Err>> + Send;
 }
 
 /// Reads the stored pull request records the indexer writes rows from.

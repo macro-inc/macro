@@ -17,7 +17,8 @@ pub use app_jwt::AppJwt;
 pub(crate) use app_jwt::app_jwt;
 pub use github_pull_requests::domain::models::{
     EnrichGithubPullRequestsProxyRequest, EnrichGithubPullRequestsResponse,
-    EnrichedGithubPullRequest, GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE, GitRef, GithubAutoMerge,
+    EnrichedGithubPullRequest, GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE, GitRef,
+    GithubAsyncMergeAction, GithubAsyncMergeResult, GithubAsyncMergeSubmission, GithubAutoMerge,
     GithubDraftOutcome, GithubKey, GithubMergeMethod, GithubMergeOptionsSnapshot,
     GithubMergeOutcome, GithubMergeQueue, GithubMergeQueueEntry, GithubMergeRejection,
     GithubPullRequestCheckRun, GithubPullRequestComment, GithubPullRequestDetails,
@@ -28,9 +29,9 @@ pub use github_pull_requests::domain::models::{
     GithubPullRequestReviewState, GithubPullRequestState, GithubPullRequestStatus,
     GithubPullRequestUpdateRejection, GithubPullRequestUser, GithubRepositoryMergeSettings,
     GithubStateOutcome, MergeGithubPullRequestRequest, MergeGithubPullRequestResponse,
-    SetGithubPullRequestAutoMergeRequest, SetGithubPullRequestDraftRequest,
-    SetGithubPullRequestDraftResponse, SetGithubPullRequestStateRequest,
-    SetGithubPullRequestStateResponse, latest_reviews,
+    ReadGithubPullRequestMergeStatus, SetGithubPullRequestAutoMergeRequest,
+    SetGithubPullRequestDraftRequest, SetGithubPullRequestDraftResponse,
+    SetGithubPullRequestStateRequest, SetGithubPullRequestStateResponse, latest_reviews,
 };
 pub use installation_state::{
     InstallationState, InstallationStateError, sign_installation_state, verify_installation_state,

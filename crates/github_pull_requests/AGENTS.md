@@ -23,6 +23,7 @@ lists visible PRs.
 
 - Owns: the PR domain model, merge-on-refresh semantics, PR listing/filtering,
   and the changeset/diff path.
+- Code-review stacks use provider-neutral models and `CodeReviewStackProvider`; detail reads attach source-authorized Macro record IDs. Native facts stay outside shared metadata, and derived discovery stays absent until branch-chain indexes exist.
 - Not here: GitHub App auth, webhook receipt, and account linking →
   `crates/github`, which depends on this crate, not the reverse.
 

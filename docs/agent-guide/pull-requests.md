@@ -43,8 +43,17 @@ and prevents pending mutation startup from submitting it as the replacement user
 The existing Merge button uses GitHub's preferred allowed merge method, or the
 first allowed method in squash, merge, rebase order. The server rechecks repository
 settings before merging and refuses a disabled method; commit text stays GitHub-owned.
-Merged and closed PRs have no split button. PRs are not tasks and do not appear
-in the Tasks list. PRs cannot be favorited.
+Native-stack confirmations explicitly include eligible open downstack PRs. An accepted
+request first reports **Merge requested**, not merged. Progress reads back off from two
+to thirty seconds and stop on completion or error. Queue admission reports **Added to
+the merge queue** and never reports a merge. Failed progress reads expose **Retry status**
+in either merge button, even if the PR is no longer eligible for a new merge. Retry only
+reads the accepted UUID; it never submits another merge. Accepted operations stay in
+memory across navigation for the same sign-in, including responses received after leaving
+the page. Outside this recovery state, merged and closed PRs have no split button.
+Account changes discard unfinished scope lookups and confirmations before any merge
+write; the new sign-in must start its own merge action.
+PRs are not tasks and do not appear in the Tasks list. PRs cannot be favorited.
 **Ask Macro**, before Share, opens a new agent conversation whose unsent draft
 holds the PR chip with the PR's Macro id and GitHub URL; the agent reads the diff
 through the SDK's `githubPullRequests`. On touch screens the header's actions wrap
@@ -194,3 +203,9 @@ not empty. Requested reviewer IDs determine which requests remain outstanding;
 submitted reviews override requests from those IDs. Older rows fill missing
 stored fields on their next sync. Read-time linked Macro users are not stored in
 Soup metadata and are not fetched through a second PR-record cache.
+
+Native stack metadata remains a provider-authorized service read, not client-written
+Soup metadata. Source-scoped Macro IDs and provider identities remain available in
+the service contract. Native stack updates revalidate live GitHub reads in the same
+repository. Derived branch-chain discovery remains absent because stored head/base
+fields have no traversal indexes.

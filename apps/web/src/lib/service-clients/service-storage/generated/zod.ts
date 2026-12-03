@@ -50580,6 +50580,10 @@ export const getGithubPullRequestResponseCommentsItemPullRequestReviewIdMin = 0;
 
 export const getGithubPullRequestResponseDeletionsMin = 0;
 
+export const getGithubPullRequestResponseStackItemsItemNumberMin = 0;
+
+export const getGithubPullRequestResponseStackPositionMin = 0;
+
 export const getGithubPullRequestResponse = zod
   .object({
     additions: zod
@@ -50947,6 +50951,65 @@ export const getGithubPullRequestResponse = zod
           .describe("A reviewer's latest submitted review on a pull request.")
       )
       .describe("Each reviewer's latest submitted review."),
+    stack: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            id: zod
+              .string()
+              .describe('Stable opaque provider or derived stack identity.'),
+            items: zod
+              .array(
+                zod
+                  .object({
+                    macroPrId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        "A visible record in the anchor's source; absent for unindexed or inaccessible records."
+                      ),
+                    number: zod
+                      .number()
+                      .min(getGithubPullRequestResponseStackItemsItemNumberMin)
+                      .describe('Provider review number.'),
+                    providerId: zod
+                      .string()
+                      .describe(
+                        'Stable opaque provider identity; never use this as a Macro navigation ID.'
+                      ),
+                    status: zod
+                      .enum(['open', 'draft', 'merged', 'closed'])
+                      .describe(
+                        "A review's display state, independent of its provider."
+                      ),
+                    title: zod.string().describe('Review title.'),
+                    url: zod
+                      .string()
+                      .describe(
+                        'Provider URL, including for members without a Macro record.'
+                      ),
+                  })
+                  .describe('One member of an ordered stack.')
+              )
+              .describe(
+                'Complete ordered members. Providers must reject truncated or inconsistent snapshots.'
+              ),
+            position: zod
+              .number()
+              .min(getGithubPullRequestResponseStackPositionMin)
+              .describe(
+                'Current review position; one is nearest the base branch.'
+              ),
+            source: zod
+              .enum(['provider_native', 'derived'])
+              .describe('Where the stack relationship comes from.'),
+          })
+          .describe(
+            "An authoritative base-to-tip stack, including the current review's one-based position."
+          ),
+      ])
+      .optional(),
     status: zod
       .union([
         zod.null(),

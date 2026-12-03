@@ -10,20 +10,57 @@ export async function invalidateActivePrQuery(
   isCurrent: () => boolean = () => true
 ): Promise<void> {
   if (!isCurrent()) return;
-  // Include first loads and inactive reads, which invalidation alone cannot fence.
   await client.cancelQueries({ queryKey });
   if (!isCurrent()) return;
   await client.invalidateQueries({ queryKey, refetchType: 'active' });
 }
 
-/** Revalidate live GitHub facts; the PR record itself belongs to Soup. */
+/** Refresh related live GitHub reads without creating or updating a PR-record cache. */
 export async function invalidateActivePrGithubQueries(
   client: QueryClient,
   id: string,
-  isCurrent: () => boolean = () => true
+  isCurrent: () => boolean = () => true,
+  githubKey?: string
 ): Promise<void> {
-  await Promise.all([
-    invalidateActivePrQuery(client, prMergeabilityQueryKey(id), isCurrent),
-    invalidateActivePrQuery(client, prMergeOptionsQueryKey(id), isCurrent),
-  ]);
+  if (!isCurrent()) return;
+  const queries = client.getQueryCache().findAll({
+    queryKey: prMergeabilityQueryKey(id).slice(0, 1),
+    predicate: ({ queryKey }) =>
+      queryKey[1] === 'mergeability' || queryKey[1] === 'merge-options',
+  });
+  const anchor = queries.find(
+    ({ queryKey }) =>
+      queryKey[2] === id &&
+      typeof queryKey[3] === 'string' &&
+      typeof queryKey[4] === 'string'
+  );
+  const repository =
+    githubKey?.split('/pull/')[0].toLowerCase() ??
+    (anchor
+      ? `${anchor.queryKey[3]}/${anchor.queryKey[4]}`.toLowerCase()
+      : undefined);
+  const ids = new Set([id]);
+  for (const { queryKey } of queries) {
+    if (
+      repository &&
+      typeof queryKey[2] === 'string' &&
+      `${queryKey[3]}/${queryKey[4]}`.toLowerCase() === repository
+    ) {
+      ids.add(queryKey[2]);
+    }
+  }
+  await Promise.all(
+    [...ids].flatMap((memberId) => [
+      invalidateActivePrQuery(
+        client,
+        prMergeabilityQueryKey(memberId),
+        isCurrent
+      ),
+      invalidateActivePrQuery(
+        client,
+        prMergeOptionsQueryKey(memberId),
+        isCurrent
+      ),
+    ])
+  );
 }

@@ -143,3 +143,76 @@ async fn detail_people_lookup_collects_every_author_once_and_guards_personal_sou
         vec!["1", "3", "4", "5", "6"]
     );
 }
+
+#[tokio::test]
+async fn detail_stack_keeps_provider_order_and_never_trusts_provider_macro_ids() {
+    use crate::domain::{
+        models::{
+            CodeReviewReference, CodeReviewStack, CodeReviewStackError, CodeReviewStackItem,
+            CodeReviewStackSource, CodeReviewStackStatus,
+        },
+        ports::CodeReviewStackProvider,
+    };
+    struct Provider(CodeReviewStack);
+    impl CodeReviewStackProvider for Provider {
+        fn read_stack<'a>(
+            &'a self,
+            _user: &'a MacroUserIdStr<'static>,
+            review: &'a CodeReviewReference,
+        ) -> std::pin::Pin<
+            Box<
+                dyn std::future::Future<
+                        Output = Result<Option<CodeReviewStack>, CodeReviewStackError>,
+                    > + Send
+                    + 'a,
+            >,
+        > {
+            Box::pin(async move {
+                assert_eq!(review.repository, "macro/app");
+                assert_eq!(review.number, 7);
+                Ok(Some(self.0.clone()))
+            })
+        }
+    }
+    let metadata = pull_request(GithubPullRequestStatus::Open)
+        .foreign_entity_metadata(None)
+        .unwrap();
+    let record = stored_record(&team(), metadata);
+    let foreign_entities = StubForeignEntityService::with_records(vec![record.clone()]);
+    let rows = StubPullRequestRows::default();
+    let items: Vec<_> = [6, 7]
+        .into_iter()
+        .map(|number| CodeReviewStackItem {
+            provider_id: format!("review-{number}"),
+            macro_pr_id: Some(Uuid::nil()),
+            number,
+            title: format!("Review {number}"),
+            status: CodeReviewStackStatus::Open,
+            url: format!("https://github.com/macro/app/pull/{number}"),
+        })
+        .collect();
+    let provider = Provider(CodeReviewStack {
+        id: "stack-1".into(),
+        source: CodeReviewStackSource::ProviderNative,
+        position: 2,
+        items,
+    });
+    let service = service(&foreign_entities, &rows).with_stack_provider(provider);
+    let stack = service
+        .get_pull_request(view_receipt(&record))
+        .await
+        .unwrap()
+        .stack
+        .unwrap();
+    assert_eq!(stack.position, 2);
+    assert_eq!(
+        stack
+            .items
+            .iter()
+            .map(|item| item.number)
+            .collect::<Vec<_>>(),
+        vec![6, 7]
+    );
+    assert_eq!(stack.items[0].macro_pr_id, None);
+    assert_eq!(stack.items[1].macro_pr_id, Some(record.id));
+}

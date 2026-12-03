@@ -8,6 +8,7 @@ import type { GithubMergeMethod } from './githubMergeMethod';
 import type { GithubMergeQueue } from './githubMergeQueue';
 import type { GithubPullRequestMergeOptionsAutoMerge } from './githubPullRequestMergeOptionsAutoMerge';
 import type { GithubPullRequestMergeOptionsDefaultMergeMethod } from './githubPullRequestMergeOptionsDefaultMergeMethod';
+import type { GithubPullRequestMergeOptionsMergeRequest } from './githubPullRequestMergeOptionsMergeRequest';
 
 /**
  * A viewer-authenticated snapshot of repository merge methods and PR state.
@@ -21,6 +22,9 @@ export interface GithubPullRequestMergeOptions {
   defaultMergeMethod?: GithubPullRequestMergeOptionsDefaultMergeMethod;
   /** Queue configuration and current entry. */
   mergeQueue: GithubMergeQueue;
+  mergeRequest?: GithubPullRequestMergeOptionsMergeRequest;
+  /** GitHub reports native stack membership, so writes require explicit stack scope. */
+  nativeStack?: boolean;
   /** GitHub permits this viewer to disable auto-merge. */
   viewerCanDisableAutoMerge: boolean;
   /** GitHub permits this viewer to enable auto-merge. */

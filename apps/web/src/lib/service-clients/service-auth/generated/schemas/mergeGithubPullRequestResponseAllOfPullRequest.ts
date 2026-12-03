@@ -6,5 +6,5 @@
  */
 import type { EnrichedGithubPullRequest } from './enrichedGithubPullRequest';
 
-export type MergeGithubPullRequestResponsePullRequest =
+export type MergeGithubPullRequestResponseAllOfPullRequest =
   null | EnrichedGithubPullRequest;

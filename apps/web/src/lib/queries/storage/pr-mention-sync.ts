@@ -1,4 +1,3 @@
-import { prMergeabilityQueryKey } from '@app/features/block-pr/data/keys';
 import { changesKeys } from '@app/features/changes/queries/keys';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { recordExternalWrite } from '@graphql-cache/exchange/external-writes';
@@ -12,7 +11,10 @@ import { getForeignEntityResponse } from '@service-storage/generated/zod';
 import { getGraphqlSoupCacheHost } from '@service-storage/graphql-soup';
 import { z } from 'zod';
 import { pullRequestMentionKeys, reviewsMergeabilityKeys } from './keys';
-import { invalidateActivePrQuery } from './pr-detail-sync';
+import {
+  invalidateActivePrGithubQueries,
+  invalidateActivePrQuery,
+} from './pr-detail-sync';
 
 const pullRequestUpdatedSchema = getForeignEntityResponse.extend({
   metadata: z.record(z.string(), z.unknown()),
@@ -71,20 +73,6 @@ export async function handlePullRequestUpdated(
   }
 
   const githubKey = entity.foreignEntityId.toLowerCase();
-  const liveQueries = queryClient.getQueryCache().findAll({
-    queryKey: prMergeabilityQueryKey(entity.id).slice(0, 1),
-    predicate: ({ queryKey }) => {
-      if (queryKey[1] !== 'mergeability' && queryKey[1] !== 'merge-options')
-        return false;
-      if (queryKey[2] === entity.id) return true;
-      const [, , , owner, repo, number] = queryKey;
-      return (
-        typeof owner === 'string' &&
-        typeof repo === 'string' &&
-        `${owner}/${repo}/pull/${number}`.toLowerCase() === githubKey
-      );
-    },
-  });
   const mergeabilityKey = githubKey.replace('/pull/', '#');
   const mergeabilityQueries = queryClient.getQueryCache().findAll({
     queryKey: reviewsMergeabilityKeys.mergeability._def,
@@ -130,10 +118,11 @@ export async function handlePullRequestUpdated(
   }
   if (!published) return;
   await Promise.all([
-    ...liveQueries.map((query) =>
-      invalidateActivePrQuery(queryClient, query.queryKey, () =>
-        isCurrentQueryAccount(account)
-      )
+    invalidateActivePrGithubQueries(
+      queryClient,
+      entity.id,
+      () => isCurrentQueryAccount(account),
+      entity.foreignEntityId
     ),
     ...mergeabilityQueries.map((query) =>
       invalidateActivePrQuery(queryClient, query.queryKey, () =>

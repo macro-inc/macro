@@ -93,6 +93,8 @@ export const authExcluded = [
   'getGithubPullRequestMergeability',
   // PR page lifecycle controls follow the existing web-only GitHub actions.
   'getGithubPullRequestMergeOptions',
+  // Internal progress reader for the same web-only PR lifecycle actions.
+  'getGithubPullRequestMergeStatus',
   'getGtmInviteOffer',
   'getLegacyUserPermissions',
   'getPermissions',

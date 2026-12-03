@@ -257,6 +257,7 @@ impl GithubPullRequestService for StubPullRequests {
 
 fn stored_pull_request(github_key: &str, head_sha: Option<&str>) -> StoredGithubPullRequest {
     StoredGithubPullRequest {
+        stack: None,
         id: Uuid::new_v4(),
         github_key: github_key.to_string(),
         owner: "macro".to_string(),

@@ -519,6 +519,57 @@ async fn linked_people_stay_source_scoped_and_resolve_current_links(pool: PgPool
             .is_empty()
     );
 
+    // Related stack records resolve only inside the anchor source, even when keys repeat.
+    let team_record = uuid::Uuid::now_v7();
+    let other_record = uuid::Uuid::now_v7();
+    let personal_record = uuid::Uuid::now_v7();
+    for (id, source_id, source_type) in [
+        (team_record, team_id.to_string(), "team"),
+        (other_record, other_team.to_string(), "team"),
+        (personal_record, outside.to_string(), "user"),
+    ] {
+        sqlx::query!("INSERT INTO foreign_entity (id, foreign_entity_id, foreign_entity_source, stored_for_id, stored_for_auth_entity) VALUES ($1, 'Owner/Repo/pull/7', 'github_pull_request', $2, $3)", id, source_id, source_type)
+            .execute(&pool).await.unwrap();
+    }
+    let stack_keys = vec![
+        "owner/repo/pull/7".to_string(),
+        "owner/repo/pull/999".to_string(),
+    ];
+    assert_eq!(
+        repo.stack_pr_ids(&stack_keys, &source, &viewer)
+            .await
+            .unwrap(),
+        BTreeMap::from([(stack_keys[0].clone(), team_record)])
+    );
+    assert!(
+        repo.stack_pr_ids(&stack_keys, &source, &outside)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        repo.stack_pr_ids(&stack_keys, &SourceId::user(outside.to_string()), &outside)
+            .await
+            .unwrap(),
+        BTreeMap::from([(stack_keys[0].clone(), personal_record)])
+    );
+    assert!(
+        repo.stack_pr_ids(&stack_keys, &SourceId::user(outside.to_string()), &viewer)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        repo.stack_pr_ids(&[], &source, &viewer)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        repo.stack_pr_ids(&vec![stack_keys[0].clone(); 1001], &source, &viewer)
+            .await
+            .is_err()
+    );
     sqlx::query!("DELETE FROM github_links WHERE macro_id = 'macro|viewer@example.com'")
         .execute(&pool)
         .await

@@ -13,10 +13,15 @@ import type {
 } from '@service-auth/generated/schemas';
 import { useMutation } from '@tanstack/solid-query';
 import { documentGithubPullRequestsKeys, pullRequestMentionKeys } from './keys';
+import {
+  type AcceptedMergeTarget,
+  rememberMergeOperation,
+} from './pr-merge-progress';
 
 export type MergeGithubPullRequestInput = MergeGithubPullRequestRequest & {
   queryAccount: QueryAccount;
   traceContext?: ReturnType<typeof Telemetry.captureContext>;
+  target?: Pick<AcceptedMergeTarget, 'title' | 'foreignEntityId'>;
 };
 
 type UseMergeGithubPullRequestMutationOptions = {
@@ -51,7 +56,12 @@ export function useMergeGithubPullRequestMutation(
   return useMutation(
     () => ({
       mutationFn: (input: MergeGithubPullRequestInput) => {
-        const { queryAccount, traceContext, ...request } = input;
+        const {
+          queryAccount,
+          traceContext,
+          target: _target,
+          ...request
+        } = input;
         assertQueryAccount(queryAccount);
         const send = () =>
           throwOnErr(() => authServiceClient.mergeGithubPullRequest(request));
@@ -59,7 +69,21 @@ export function useMergeGithubPullRequestMutation(
       },
       onSuccess: (response, input) => {
         if (!isCurrentQueryAccount(input.queryAccount)) return;
-        invalidateMergedPullRequestCaches();
+        rememberMergeOperation(
+          {
+            owner: input.owner,
+            repo: input.repo,
+            number: input.number,
+            includeStack: input.includeStack,
+            ...input.target,
+          },
+          response,
+          'direct',
+          input.queryAccount,
+          input.traceContext
+        );
+        if ((response.status ?? 'merged') === 'merged')
+          invalidateMergedPullRequestCaches();
         options?.onSuccess?.(response, input);
       },
     }),

@@ -104,6 +104,7 @@ import type {
   PutProfilePictureFileRequest,
   PutProfilePictureParams,
   PutUserNameParams,
+  ReadGithubPullRequestMergeStatus,
   RedeemGtmInviteLinkRequest,
   ReleaseBody,
   ResendFusionauthVerifyUserEmailRequest,
@@ -2016,6 +2017,96 @@ export const getGithubPullRequestMergeOptions = async (
     status: res.status,
     headers: res.headers,
   } as getGithubPullRequestMergeOptionsResponse;
+};
+
+/**
+ * @summary Reads one asynchronous merge as the linked viewer; an expired UUID leaves the outcome unknown.
+ */
+export type getGithubPullRequestMergeStatusResponse200 = {
+  data: MergeGithubPullRequestResponse;
+  status: 200;
+};
+
+export type getGithubPullRequestMergeStatusResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getGithubPullRequestMergeStatusResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getGithubPullRequestMergeStatusResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getGithubPullRequestMergeStatusResponse428 = {
+  data: ErrorResponse;
+  status: 428;
+};
+
+export type getGithubPullRequestMergeStatusResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getGithubPullRequestMergeStatusResponse502 = {
+  data: UpstreamErrorResponse;
+  status: 502;
+};
+
+export type getGithubPullRequestMergeStatusResponse503 = {
+  data: UpstreamErrorResponse;
+  status: 503;
+};
+
+export type getGithubPullRequestMergeStatusResponseSuccess =
+  getGithubPullRequestMergeStatusResponse200 & {
+    headers: Headers;
+  };
+export type getGithubPullRequestMergeStatusResponseError = (
+  | getGithubPullRequestMergeStatusResponse401
+  | getGithubPullRequestMergeStatusResponse403
+  | getGithubPullRequestMergeStatusResponse404
+  | getGithubPullRequestMergeStatusResponse428
+  | getGithubPullRequestMergeStatusResponse500
+  | getGithubPullRequestMergeStatusResponse502
+  | getGithubPullRequestMergeStatusResponse503
+) & {
+  headers: Headers;
+};
+
+export type getGithubPullRequestMergeStatusResponse =
+  | getGithubPullRequestMergeStatusResponseSuccess
+  | getGithubPullRequestMergeStatusResponseError;
+
+export const getGetGithubPullRequestMergeStatusUrl = () => {
+  return `/github_pull_requests/merge_status`;
+};
+
+export const getGithubPullRequestMergeStatus = async (
+  readGithubPullRequestMergeStatus: ReadGithubPullRequestMergeStatus,
+  options?: RequestInit
+): Promise<getGithubPullRequestMergeStatusResponse> => {
+  const res = await fetch(getGetGithubPullRequestMergeStatusUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(readGithubPullRequestMergeStatus),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getGithubPullRequestMergeStatusResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getGithubPullRequestMergeStatusResponse;
 };
 
 /**

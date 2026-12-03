@@ -179,7 +179,11 @@ describe('ReviewsBoard source stages', () => {
           async () => {
             dispatched.resolve();
             await release.promise;
-            return ok({ sha: 'abc', message: 'Merged' });
+            return ok({
+              status: 'merged' as const,
+              sha: 'abc',
+              message: 'Merged',
+            });
           }
         );
       } else {
@@ -316,7 +320,11 @@ describe('ReviewsBoard merge account', () => {
           dispatched.resolve();
           await release.promise;
           if (outcome === 'failure') throw new Error('merge failed');
-          return ok({ sha: 'abc', message: 'Merged' });
+          return ok({
+            status: 'merged' as const,
+            sha: 'abc',
+            message: 'Merged',
+          });
         }
       );
       mocks.confirm.mockResolvedValue(true);

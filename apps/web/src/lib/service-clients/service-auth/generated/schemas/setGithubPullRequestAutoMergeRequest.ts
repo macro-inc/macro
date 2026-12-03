@@ -12,6 +12,8 @@ import type { SetGithubPullRequestAutoMergeRequestMergeMethod } from './setGithu
 export interface SetGithubPullRequestAutoMergeRequest {
   /** Whether to enable merging when ready. */
   enabled: boolean;
+  /** Explicit consent to include eligible downstack PRs, or cancel their covering request. */
+  includeStack?: boolean;
   mergeMethod?: SetGithubPullRequestAutoMergeRequestMergeMethod;
   /**
    * Pull request number.

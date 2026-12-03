@@ -21,7 +21,7 @@ export function confirmMergePullRequest(
 ) {
   return confirmDialog(
     {
-      title: 'Merge pull request?',
+      title: t('entityActions.prMergeConfirmTitle'),
       get body() {
         return (
           <div class="space-y-4 pt-2">
@@ -42,22 +42,23 @@ export function confirmMergePullRequest(
               </div>
             </div>
             <p>
-              This will merge the pull request into its base branch on GitHub.
+              {target.includeStack
+                ? t('entityActions.prMergeStackDescription')
+                : t('entityActions.prMergeDescription')}
             </p>
           </div>
         );
       },
-      confirmLabel: 'Merge pull request',
+      confirmLabel: t('entityActions.prMergeConfirmLabel'),
     },
     { owner }
   );
 }
 
 /**
- * Merge an open pull request as the signed-in user. Renders nothing unless
- * the pull request is open, not a draft, and its checks have finished
- * without failing. GitHub's own permissions decide whether the merge goes
- * through once asked.
+ * Merge an eligible open PR, or retry the read for an already accepted merge.
+ * Recovery stays available when eligibility changes; it never submits a write.
+ * GitHub's own permissions decide whether a new merge goes through.
  */
 export function MergePullRequestButton(props: {
   target: MergePullRequestTarget;
@@ -73,14 +74,19 @@ export function MergePullRequestButton(props: {
   onMerged?: () => void;
 }) {
   const owner = getOwner();
+  const ownsTarget = (target: MergePullRequestTarget) =>
+    target.owner === props.target.owner &&
+    target.repo === props.target.repo &&
+    target.number === props.target.number &&
+    target.foreignEntityId === props.target.foreignEntityId;
   const action = createMergePullRequestAction({
-    onMerged: props.onMerged,
+    target: () => props.target,
+    onMerged: (target) => {
+      if (ownsTarget(target)) props.onMerged?.();
+    },
     confirm: (target) => confirmMergePullRequest(target, owner),
     canMerge: (target) =>
-      target.owner === props.target.owner &&
-      target.repo === props.target.repo &&
-      target.number === props.target.number &&
-      target.foreignEntityId === props.target.foreignEntityId &&
+      ownsTarget(target) &&
       pullRequestReadyToMerge({
         status: props.status,
         draft: props.draft,
@@ -88,44 +94,68 @@ export function MergePullRequestButton(props: {
         mergeability: props.mergeability,
       }),
   });
-  const label = () => (action.pending() ? 'Merging…' : 'Merge');
+  const retry = () => action.statusError();
+  const label = () =>
+    retry()
+      ? t('entityActions.prMergeRetryStatus')
+      : action.pending()
+        ? t('entityActions.prMerging')
+        : t('entityActions.prMerge');
   const Control = props.grouped ? ButtonGroup.Button : Button;
   return (
     <Show
-      when={pullRequestReadyToMerge({
-        status: props.status,
-        draft: props.draft,
-        checks: props.checks,
-      })}
+      when={
+        retry() ||
+        pullRequestReadyToMerge({
+          status: props.status,
+          draft: props.draft,
+          checks: props.checks,
+        })
+      }
     >
       <Control
-        variant="success"
+        variant={retry() ? 'secondary' : 'success'}
         size={props.size ?? 'sm'}
         class={cn('shrink-0', props.class)}
-        aria-label={`${label()} pull request #${props.target.number}`}
+        aria-label={t(
+          retry()
+            ? 'entityActions.prMergeRetryStatusAria'
+            : action.pending()
+              ? 'entityActions.prMergingAria'
+              : 'entityActions.prMergeAria',
+          { identifier: props.target.number.toString() }
+        )}
         disabled={
-          action.pending() ||
-          !pullRequestReadyToMerge({
-            status: props.status,
-            draft: props.draft,
-            checks: props.checks,
-            mergeability: props.mergeability,
-          })
+          retry()
+            ? action.statusFetching()
+            : action.pending() ||
+              !pullRequestReadyToMerge({
+                status: props.status,
+                draft: props.draft,
+                checks: props.checks,
+                mergeability: props.mergeability,
+              })
         }
         tooltip={
-          props.mergeability === 'conflicting'
-            ? t('entityActions.prMergeConflictsTooltip')
-            : undefined
+          retry()
+            ? t('entityActions.prMergeStatusUnknownTooltip')
+            : props.mergeability === 'conflicting'
+              ? t('entityActions.prMergeConflictsTooltip')
+              : undefined
         }
         aria-description={
-          props.mergeability === 'conflicting'
-            ? t('entityActions.prMergeConflictsTooltip')
-            : undefined
+          retry()
+            ? t('entityActions.prMergeStatusUnknownTooltip')
+            : props.mergeability === 'conflicting'
+              ? t('entityActions.prMergeConflictsTooltip')
+              : undefined
         }
         data-merge-pull-request={props.target.number}
         on:click={(event) => {
           event.stopPropagation();
-          fireAndForget(action.merge(props.target), 'pr-merge');
+          if (retry())
+            fireAndForget(action.retryStatus(), 'pr-merge-status-retry');
+          else fireAndForget(action.merge(props.target), 'pr-merge');
         }}
       >
         <GitMerge aria-hidden="true" class="size-3.5" />

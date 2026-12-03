@@ -1284,6 +1284,15 @@ struct NoPullRequestRows;
 impl GithubPullRequestRepository for NoPullRequestRows {
     type Err = std::convert::Infallible;
 
+    async fn stack_pr_ids(
+        &self,
+        _keys: &[String],
+        _source: &foreign_entity::domain::models::SourceId,
+        _viewer: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<std::collections::BTreeMap<String, uuid::Uuid>, Self::Err> {
+        Ok(Default::default())
+    }
+
     async fn linked_macro_users(
         &self,
         _github_user_ids: &[String],
@@ -3971,9 +3980,15 @@ async fn auto_merge_webhooks_upsert_and_publish_pull_request_updates() {
         pull_request_details("Review a change", 10, 2, None, None),
     );
     // GitHub-only auto-merge state must refresh even when stored metadata is unchanged.
-    for (index, action) in ["auto_merge_enabled", "auto_merge_disabled"]
-        .into_iter()
-        .enumerate()
+    for (index, action) in [
+        "auto_merge_enabled",
+        "auto_merge_disabled",
+        "stacked",
+        "edited",
+        "opened",
+    ]
+    .into_iter()
+    .enumerate()
     {
         let event = notification_pull_request_event(
             action,

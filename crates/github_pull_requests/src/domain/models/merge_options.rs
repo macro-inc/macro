@@ -79,6 +79,9 @@ impl GithubRepositoryMergeSettings {
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct GithubPullRequestMergeOptions {
+    /// GitHub reports native stack membership, so writes require explicit stack scope.
+    #[serde(default)]
+    pub native_stack: bool,
     /// Methods currently permitted by the repository.
     pub allowed_merge_methods: Vec<GithubMergeMethod>,
     /// Allowed viewer default, or the first allowed fallback.
@@ -93,6 +96,9 @@ pub struct GithubPullRequestMergeOptions {
     pub viewer_can_enable_auto_merge: bool,
     /// GitHub permits this viewer to disable auto-merge.
     pub viewer_can_disable_auto_merge: bool,
+    /// Outcome of a native stack queue submission, when this action starts one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merge_request: Option<GithubAsyncMergeResult>,
 }
 
 /// Active native auto-merge request.
@@ -146,6 +152,9 @@ pub struct SetGithubPullRequestAutoMergeRequest {
     /// Optional method, checked against current repository or queue configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub merge_method: Option<GithubMergeMethod>,
+    /// Explicit consent to include eligible downstack PRs, or cancel their covering request.
+    #[serde(default)]
+    pub include_stack: bool,
 }
 
 /// GitHub-owned facts used internally to perform a native mutation.
@@ -157,4 +166,88 @@ pub struct GithubMergeOptionsSnapshot {
     pub pull_request_id: String,
     /// Current head SHA, used as an optimistic concurrency check.
     pub head_oid: Option<String>,
+}
+
+/// Whether a native asynchronous request merges directly or joins the merge queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum GithubAsyncMergeAction {
+    /// Merge now, applying repository rules.
+    DirectMerge,
+    /// Add the stack to the configured merge queue.
+    MergeQueue,
+}
+
+/// One native asynchronous merge submission. GitHub never receives rule bypass consent.
+#[derive(Debug, Clone)]
+pub struct GithubAsyncMergeSubmission {
+    /// The requested action.
+    pub action: GithubAsyncMergeAction,
+    /// Direct merge method; queue submissions leave this absent.
+    pub merge_method: Option<GithubMergeMethod>,
+    /// The head the caller confirmed.
+    pub expected_head_sha: String,
+}
+
+/// GitHub's asynchronous merge result. Pending and enqueued never mean merged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[serde(
+    tag = "status",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum GithubAsyncMergeResult {
+    /// GitHub accepted work; preserve its handle and actual options, including existing requests.
+    Pending {
+        /// The opaque operation handle, retained by GitHub for 24 hours after its last update.
+        uuid: uuid::Uuid,
+        /// GitHub's actual method, including `default` for queue requests.
+        #[serde(rename = "mergeMethod")]
+        #[cfg_attr(feature = "schema", schema(rename = "mergeMethod"))]
+        merge_method: String,
+        /// GitHub's actual action, including `default` for existing requests.
+        #[serde(rename = "mergeAction")]
+        #[cfg_attr(feature = "schema", schema(rename = "mergeAction"))]
+        merge_action: String,
+        /// The head bound to the accepted operation.
+        #[serde(rename = "expectedHeadSha")]
+        #[cfg_attr(feature = "schema", schema(rename = "expectedHeadSha"))]
+        expected_head_sha: String,
+        /// GitHub's description.
+        message: String,
+    },
+    /// The pull request actually merged.
+    Merged {
+        /// The resulting commit.
+        sha: String,
+        /// GitHub's description.
+        message: String,
+    },
+    /// The request entered the queue, not the base branch.
+    Enqueued {
+        /// GitHub's description.
+        message: String,
+    },
+    /// GitHub completed the operation without merging or queueing.
+    Failed {
+        /// GitHub's reason.
+        message: String,
+    },
+}
+
+/// Reads one native asynchronous request using the same linked viewer identity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ReadGithubPullRequestMergeStatus {
+    /// Repository owner.
+    pub owner: String,
+    /// Repository name.
+    pub repo: String,
+    /// Pull request number.
+    pub number: u64,
+    /// The accepted operation handle.
+    pub uuid: uuid::Uuid,
 }

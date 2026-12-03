@@ -58,6 +58,8 @@ link flow, following the hexagonal architecture pattern.
   apply the registration settings manually after approval. Ingestion already
   publishes any verified installation event; only new PR/installation sync
   behavior needs domain handlers or persistence changes.
+- `outbound/code_review_stack.rs` reads complete native stacks with repository-scoped App authorization; positions are one-based and incomplete snapshots remain unavailable.
+- Native stack writes require explicit scope, use asynchronous direct merge or queue submission, retain pending UUIDs, and distinguish queue admission from merged. Automatic enable/disable forwards `includeStack` through the linked viewer token.
 - Add a new GitHub API call: `src/outbound/github_sync_client.rs` or
   `github_auth_client.rs` → the domain service that needs it.
 - Merge options read GitHub repository methods, viewer default, native auto-merge and queue state through the linked viewer token; GraphQL writes use the selected method or the queue configuration and refetch confirmed state. Never disable an existing request before enabling another method.

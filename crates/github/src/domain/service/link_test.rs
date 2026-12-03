@@ -24,14 +24,16 @@ use macro_user_id::{
 use crate::domain::{
     models::{
         EnrichedGithubPullRequest, GITHUB_PULL_REQUEST_FOREIGN_ENTITY_SOURCE, GithubAccessToken,
-        GithubAutoMerge, GithubDraftOutcome, GithubError, GithubExchangeTokenResponse,
-        GithubGrantLinkOutcome, GithubLink, GithubMergeMethod, GithubMergeOptionsSnapshot,
-        GithubMergeOutcome, GithubMergeQueue, GithubMergeRejection, GithubPullRequestDetails,
-        GithubPullRequestMerge, GithubPullRequestMergeOptions, GithubPullRequestMergeability,
+        GithubAsyncMergeResult, GithubAsyncMergeSubmission, GithubAutoMerge, GithubDraftOutcome,
+        GithubError, GithubExchangeTokenResponse, GithubGrantLinkOutcome, GithubLink,
+        GithubMergeMethod, GithubMergeOptionsSnapshot, GithubMergeOutcome, GithubMergeQueue,
+        GithubMergeRejection, GithubPullRequestDetails, GithubPullRequestMerge,
+        GithubPullRequestMergeOptions, GithubPullRequestMergeability,
         GithubPullRequestMergeabilityEntry, GithubPullRequestNumber, GithubPullRequestRef,
         GithubPullRequestState, GithubPullRequestUpdateRejection, GithubRepositoryMergeSettings,
         GithubStateOutcome, GithubUserInfo, MergeGithubPullRequestRequest,
-        SetGithubPullRequestAutoMergeRequest, SetGithubPullRequestDraftRequest,
+        ReadGithubPullRequestMergeStatus, SetGithubPullRequestAutoMergeRequest,
+        SetGithubPullRequestDraftRequest,
     },
     ports::{Auth, GithubAutoMergeOperation, GithubLinkService, GithubOauth, GithubRepo},
 };
@@ -218,6 +220,11 @@ struct StubGithubOauthState {
     merge_settings_error: Option<String>,
     merge_settings_calls: u32,
     merge_options: Option<GithubPullRequestMergeOptions>,
+    is_stack: bool,
+    async_result: Option<GithubAsyncMergeResult>,
+    async_calls: Vec<(GithubPullRequestNumber, GithubAsyncMergeSubmission)>,
+    status_reads: Vec<ReadGithubPullRequestMergeStatus>,
+    auto_merge_stack_scopes: Vec<bool>,
     auto_merge_calls: Vec<(GithubAutoMergeOperation, Option<GithubMergeMethod>)>,
     fail_auto_merge: bool,
     merge_outcome: Option<GithubMergeOutcome>,
@@ -333,6 +340,7 @@ fn merged_outcome() -> GithubMergeOutcome {
 
 fn merge_request(merge_method: Option<GithubMergeMethod>) -> MergeGithubPullRequestRequest {
     MergeGithubPullRequestRequest {
+        include_stack: false,
         owner: "macro".to_string(),
         repo: "app".to_string(),
         number: 7,
@@ -470,14 +478,25 @@ impl GithubOauth for StubGithubOauth {
         _repo: &str,
         _number: u64,
     ) -> Result<GithubMergeOptionsSnapshot, Self::Err> {
-        let options = self.state.lock().unwrap().merge_options.clone().unwrap_or(
-            GithubPullRequestMergeOptions {
-                allowed_merge_methods: vec![
+        let settings = self
+            .get_repository_merge_settings(_token, _owner, _repo)
+            .await?;
+        let state = self.state.lock().unwrap();
+        let mut options = state
+            .merge_options
+            .clone()
+            .unwrap_or(GithubPullRequestMergeOptions {
+                native_stack: false,
+                merge_request: None,
+                allowed_merge_methods: [
                     GithubMergeMethod::Merge,
                     GithubMergeMethod::Squash,
                     GithubMergeMethod::Rebase,
-                ],
-                default_merge_method: Some(GithubMergeMethod::Squash),
+                ]
+                .into_iter()
+                .filter(|method| settings.allows(*method))
+                .collect(),
+                default_merge_method: settings.default_method(),
                 auto_merge_allowed: true,
                 auto_merge: None,
                 merge_queue: GithubMergeQueue {
@@ -487,8 +506,8 @@ impl GithubOauth for StubGithubOauth {
                 },
                 viewer_can_enable_auto_merge: true,
                 viewer_can_disable_auto_merge: true,
-            },
-        );
+            });
+        options.native_stack = state.is_stack;
         Ok(GithubMergeOptionsSnapshot {
             pull_request_id: "PR_7".into(),
             head_oid: Some("head".into()),
@@ -503,9 +522,11 @@ impl GithubOauth for StubGithubOauth {
         _head_oid: Option<String>,
         operation: GithubAutoMergeOperation,
         method: Option<GithubMergeMethod>,
+        include_stack: bool,
     ) -> Result<(), Self::Err> {
         let mut state = self.state.lock().unwrap();
         state.auto_merge_calls.push((operation, method));
+        state.auto_merge_stack_scopes.push(include_stack);
         if state.fail_auto_merge {
             return Err(GithubError::PullRequestMergeRejected {
                 rejection: GithubMergeRejection::Invalid,
@@ -533,6 +554,34 @@ impl GithubOauth for StubGithubOauth {
         Ok(())
     }
 
+    async fn submit_pull_request_merge(
+        &self,
+        _token: &str,
+        pull_request: &GithubPullRequestNumber,
+        submission: &GithubAsyncMergeSubmission,
+    ) -> Result<GithubAsyncMergeResult, Self::Err> {
+        let mut state = self.state.lock().unwrap();
+        state
+            .async_calls
+            .push((pull_request.clone(), submission.clone()));
+        state
+            .async_result
+            .clone()
+            .ok_or_else(|| GithubError::Internal(anyhow::anyhow!("async merge unavailable")))
+    }
+
+    async fn read_pull_request_merge_status(
+        &self,
+        _token: &str,
+        request: &ReadGithubPullRequestMergeStatus,
+    ) -> Result<GithubAsyncMergeResult, Self::Err> {
+        let mut state = self.state.lock().unwrap();
+        state.status_reads.push(request.clone());
+        state
+            .async_result
+            .clone()
+            .ok_or_else(|| GithubError::Internal(anyhow::anyhow!("async merge unavailable")))
+    }
     async fn merge_pull_request(
         &self,
         access_token: &str,
@@ -967,6 +1016,15 @@ struct NoPullRequestRows;
 impl GithubPullRequestRepository for NoPullRequestRows {
     type Err = std::convert::Infallible;
 
+    async fn stack_pr_ids(
+        &self,
+        _keys: &[String],
+        _source: &foreign_entity::domain::models::SourceId,
+        _viewer: &macro_user_id::user_id::MacroUserIdStr<'static>,
+    ) -> Result<std::collections::BTreeMap<String, uuid::Uuid>, Self::Err> {
+        Ok(Default::default())
+    }
+
     async fn linked_macro_users(
         &self,
         _github_user_ids: &[String],
@@ -1229,6 +1287,7 @@ async fn auto_merge_switch_failure_preserves_existing_request_and_disable_ignore
         StubAuth::new("valid-token"),
     );
     let request = SetGithubPullRequestAutoMergeRequest {
+        include_stack: false,
         owner: "macro".into(),
         repo: "app".into(),
         number: 7,
@@ -1274,6 +1333,7 @@ async fn auto_merge_switch_failure_preserves_existing_request_and_disable_ignore
         .set_pull_request_auto_merge(
             &user_id,
             SetGithubPullRequestAutoMergeRequest {
+                include_stack: false,
                 owner: "macro".into(),
                 repo: "app".into(),
                 number: 7,
@@ -1297,6 +1357,7 @@ async fn native_auto_merge_requires_the_linked_viewer_grant() {
         StubAuth::new("expired-token"),
     );
     let request = SetGithubPullRequestAutoMergeRequest {
+        include_stack: false,
         owner: "macro".into(),
         repo: "app".into(),
         number: 7,
@@ -1339,6 +1400,7 @@ async fn native_auto_merge_confirms_enabled_method_and_rejects_permission_change
         StubAuth::new("valid-token"),
     );
     let request = SetGithubPullRequestAutoMergeRequest {
+        include_stack: false,
         owner: "macro".into(),
         repo: "app".into(),
         number: 7,
@@ -1413,6 +1475,7 @@ async fn queue_uses_configured_method_and_dequeues_without_auto_merge_permission
         StubAuth::new("valid-token"),
     );
     let request = SetGithubPullRequestAutoMergeRequest {
+        include_stack: false,
         owner: "macro".into(),
         repo: "app".into(),
         number: 7,
@@ -1513,8 +1576,13 @@ async fn merge_pull_request_validates_the_requested_method_against_settings() {
         .await
         .unwrap();
 
-    assert_eq!(response.sha, "6dcb09b5");
-    assert_eq!(response.message, "Pull Request successfully merged");
+    assert_eq!(
+        response.outcome,
+        GithubAsyncMergeResult::Merged {
+            sha: "6dcb09b5".into(),
+            message: "Pull Request successfully merged".into(),
+        }
+    );
     assert_eq!(oauth.merge_settings_calls(), 1);
     assert_eq!(
         oauth.merge_calls(),
@@ -1749,7 +1817,9 @@ async fn merge_pull_request_still_reports_the_merge_when_the_refresh_fails() {
         .await
         .unwrap();
 
-    assert_eq!(response.sha, "6dcb09b5");
+    assert!(
+        matches!(response.outcome, GithubAsyncMergeResult::Merged { ref sha, .. } if sha == "6dcb09b5")
+    );
     assert!(response.pull_request.is_none());
     assert!(foreign_entity_service.patch_calls().is_empty());
 }
@@ -2032,4 +2102,139 @@ async fn delete_user_link_last_unlinks_fusionauth() {
     // Last/only row for this github account: tear down the FusionAuth grant.
     assert_eq!(auth.delete_user_link_calls(), 1);
     assert_eq!(repo.delete_github_link_calls(), 1);
+}
+
+#[tokio::test]
+async fn native_stack_merge_preserves_acceptance_and_reads_progress_as_the_linked_viewer() {
+    let user_id = test_user_id();
+    let oauth = StubGithubOauth::new(false);
+    let accepted = GithubAsyncMergeResult::Pending {
+        uuid: uuid::Uuid::nil(),
+        merge_method: "squash".into(),
+        merge_action: "direct_merge".into(),
+        expected_head_sha: "head".into(),
+        message: "Accepted, not merged".into(),
+    };
+    {
+        let mut state = oauth.state.lock().unwrap();
+        state.is_stack = true;
+        state.async_result = Some(accepted.clone());
+    }
+    let service = service(
+        StubGithubRepo::linked(test_link(&user_id)),
+        oauth.clone(),
+        StubAuth::new("valid-token"),
+    );
+    let mut request = merge_request(Some(GithubMergeMethod::Squash));
+    request.include_stack = true;
+    let result = service.merge_pull_request(&user_id, request).await.unwrap();
+    assert_eq!(result.outcome, accepted);
+    assert!(result.pull_request.is_none());
+    assert!(oauth.merge_calls().is_empty());
+    {
+        let mut state = oauth.state.lock().unwrap();
+        assert_eq!(state.async_calls.len(), 1);
+        assert_eq!(state.async_calls[0].1.expected_head_sha, "head");
+        assert_eq!(
+            state.async_calls[0].1.merge_method,
+            Some(GithubMergeMethod::Squash)
+        );
+        state.async_result = Some(GithubAsyncMergeResult::Enqueued {
+            message: "Queued, not merged".into(),
+        });
+    }
+    let progress = service
+        .read_pull_request_merge_status(
+            &user_id,
+            ReadGithubPullRequestMergeStatus {
+                owner: "macro".into(),
+                repo: "app".into(),
+                number: 7,
+                uuid: uuid::Uuid::nil(),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        progress.outcome,
+        GithubAsyncMergeResult::Enqueued { .. }
+    ));
+    assert!(progress.pull_request.is_none());
+    assert_eq!(oauth.state.lock().unwrap().status_reads.len(), 1);
+}
+
+#[tokio::test]
+async fn native_stack_automatic_merge_requires_scope_and_enqueues_without_a_method() {
+    let user_id = test_user_id();
+    let oauth = StubGithubOauth::new(false);
+    oauth.state.lock().unwrap().is_stack = true;
+    let service = service(
+        StubGithubRepo::linked(test_link(&user_id)),
+        oauth.clone(),
+        StubAuth::new("valid-token"),
+    );
+    let mut request = SetGithubPullRequestAutoMergeRequest {
+        owner: "macro".into(),
+        repo: "app".into(),
+        number: 7,
+        enabled: true,
+        merge_method: Some(GithubMergeMethod::Squash),
+        include_stack: false,
+    };
+    assert!(matches!(
+        service
+            .set_pull_request_auto_merge(&user_id, request.clone())
+            .await,
+        Err(GithubError::PullRequestMergeRejected { .. })
+    ));
+    assert!(oauth.state.lock().unwrap().auto_merge_calls.is_empty());
+    request.include_stack = true;
+    service
+        .set_pull_request_auto_merge(&user_id, request.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        oauth.state.lock().unwrap().auto_merge_stack_scopes,
+        vec![true]
+    );
+    {
+        let mut state = oauth.state.lock().unwrap();
+        let options = state
+            .merge_options
+            .get_or_insert_with(|| GithubPullRequestMergeOptions {
+                native_stack: true,
+                merge_request: None,
+                allowed_merge_methods: vec![GithubMergeMethod::Squash],
+                default_merge_method: Some(GithubMergeMethod::Squash),
+                auto_merge_allowed: true,
+                auto_merge: None,
+                merge_queue: GithubMergeQueue {
+                    required: true,
+                    merge_method: Some(GithubMergeMethod::Squash),
+                    entry: None,
+                },
+                viewer_can_enable_auto_merge: true,
+                viewer_can_disable_auto_merge: true,
+            });
+        options.merge_queue.required = true;
+        options.merge_queue.merge_method = Some(GithubMergeMethod::Squash);
+        state.async_result = Some(GithubAsyncMergeResult::Pending {
+            uuid: uuid::Uuid::nil(),
+            merge_method: "default".into(),
+            merge_action: "merge_queue".into(),
+            expected_head_sha: "head".into(),
+            message: "Accepted".into(),
+        });
+    }
+    let result = service
+        .set_pull_request_auto_merge(&user_id, request)
+        .await
+        .unwrap();
+    assert!(matches!(
+        result.merge_request,
+        Some(GithubAsyncMergeResult::Pending { .. })
+    ));
+    let state = oauth.state.lock().unwrap();
+    assert_eq!(state.async_calls.len(), 1);
+    assert!(state.async_calls[0].1.merge_method.is_none());
 }

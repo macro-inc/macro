@@ -42,6 +42,7 @@ import type {
   MergeGithubPullRequestResponse,
   PatchUserTutorialRequest,
   PutCursorDefaultModelRequest,
+  ReadGithubPullRequestMergeStatus,
   SendMobileWelcomeEmailResponse,
   SetGithubPullRequestAutoMergeRequest,
   SetGithubPullRequestDraftRequest,
@@ -619,6 +620,19 @@ export const authServiceClient = {
         }
       )
     ).map((result) => result);
+  },
+
+  async getGithubPullRequestMergeStatus(
+    args: ReadGithubPullRequestMergeStatus
+  ) {
+    return fetchWithAuth<MergeGithubPullRequestResponse, GithubMergeErrorCode>(
+      `${authHost}/github_pull_requests/merge_status`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args),
+        errorResponseHandler: githubMergeErrorResponseHandler,
+      }
+    );
   },
   async getGithubPullRequestMergeOptions(args: GithubPullRequestNumber) {
     return fetchWithAuth<GithubPullRequestMergeOptions, GithubMergeErrorCode>(

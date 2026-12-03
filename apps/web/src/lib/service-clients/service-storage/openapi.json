@@ -40354,6 +40354,78 @@
         "type": "string",
         "enum": ["document", "chat", "project"]
       },
+      "CodeReviewStack": {
+        "type": "object",
+        "description": "An authoritative base-to-tip stack, including the current review's one-based position.",
+        "required": ["id", "source", "position", "items"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable opaque provider or derived stack identity."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeReviewStackItem"
+            },
+            "description": "Complete ordered members. Providers must reject truncated or inconsistent snapshots."
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Current review position; one is nearest the base branch.",
+            "minimum": 0
+          },
+          "source": {
+            "$ref": "#/components/schemas/CodeReviewStackSource",
+            "description": "Relationship authority."
+          }
+        }
+      },
+      "CodeReviewStackItem": {
+        "type": "object",
+        "description": "One member of an ordered stack.",
+        "required": ["providerId", "number", "title", "status", "url"],
+        "properties": {
+          "macroPrId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "A visible record in the anchor's source; absent for unindexed or inaccessible records."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Provider review number.",
+            "minimum": 0
+          },
+          "providerId": {
+            "type": "string",
+            "description": "Stable opaque provider identity; never use this as a Macro navigation ID."
+          },
+          "status": {
+            "$ref": "#/components/schemas/CodeReviewStackStatus",
+            "description": "Normalized review state."
+          },
+          "title": {
+            "type": "string",
+            "description": "Review title."
+          },
+          "url": {
+            "type": "string",
+            "description": "Provider URL, including for members without a Macro record."
+          }
+        }
+      },
+      "CodeReviewStackSource": {
+        "type": "string",
+        "description": "Where the stack relationship comes from.",
+        "enum": ["provider_native", "derived"]
+      },
+      "CodeReviewStackStatus": {
+        "type": "string",
+        "description": "A review's display state, independent of its provider.",
+        "enum": ["open", "draft", "merged", "closed"]
+      },
       "CollabSurfaceResponse": {
         "type": "object",
         "description": "A collab surface, as returned by the API.",
@@ -71699,6 +71771,17 @@
               "$ref": "#/components/schemas/GithubPullRequestReview"
             },
             "description": "Each reviewer's latest submitted review."
+          },
+          "stack": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CodeReviewStack",
+                "description": "Complete provider-authorized stack; absent when standalone or unavailable."
+              }
+            ]
           },
           "status": {
             "oneOf": [

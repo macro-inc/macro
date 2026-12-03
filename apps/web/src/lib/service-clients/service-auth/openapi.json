@@ -1655,6 +1655,105 @@
         }
       }
     },
+    "/github_pull_requests/merge_status": {
+      "post": {
+        "tags": ["github_pull_requests"],
+        "summary": "Reads one asynchronous merge as the linked viewer; an expired UUID leaves the outcome unknown.",
+        "operationId": "get_github_pull_request_merge_status",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadGithubPullRequestMergeStatus"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeGithubPullRequestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Request expired or is not visible; this does not prove a failed merge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpstreamErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/github_pull_requests/mergeability": {
       "post": {
         "tags": ["github_pull_requests"],
@@ -9705,6 +9804,99 @@
           }
         }
       },
+      "GithubAsyncMergeResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "GitHub accepted work; preserve its handle and actual options, including existing requests.",
+            "required": [
+              "uuid",
+              "mergeMethod",
+              "mergeAction",
+              "expectedHeadSha",
+              "message",
+              "status"
+            ],
+            "properties": {
+              "expectedHeadSha": {
+                "type": "string",
+                "description": "The head bound to the accepted operation."
+              },
+              "mergeAction": {
+                "type": "string",
+                "description": "GitHub's actual action, including `default` for existing requests."
+              },
+              "mergeMethod": {
+                "type": "string",
+                "description": "GitHub's actual method, including `default` for queue requests."
+              },
+              "message": {
+                "type": "string",
+                "description": "GitHub's description."
+              },
+              "status": {
+                "type": "string",
+                "enum": ["pending"]
+              },
+              "uuid": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The opaque operation handle, retained by GitHub for 24 hours after its last update."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The pull request actually merged.",
+            "required": ["sha", "message", "status"],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "GitHub's description."
+              },
+              "sha": {
+                "type": "string",
+                "description": "The resulting commit."
+              },
+              "status": {
+                "type": "string",
+                "enum": ["merged"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The request entered the queue, not the base branch.",
+            "required": ["message", "status"],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "GitHub's description."
+              },
+              "status": {
+                "type": "string",
+                "enum": ["enqueued"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "GitHub completed the operation without merging or queueing.",
+            "required": ["message", "status"],
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "GitHub's reason."
+              },
+              "status": {
+                "type": "string",
+                "enum": ["failed"]
+              }
+            }
+          }
+        ],
+        "description": "GitHub's asynchronous merge result. Pending and enqueued never mean merged."
+      },
       "GithubAutoMerge": {
         "type": "object",
         "description": "Active native auto-merge request.",
@@ -9984,6 +10176,21 @@
           "mergeQueue": {
             "$ref": "#/components/schemas/GithubMergeQueue",
             "description": "Queue configuration and current entry."
+          },
+          "mergeRequest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GithubAsyncMergeResult",
+                "description": "Outcome of a native stack queue submission, when this action starts one."
+              }
+            ]
+          },
+          "nativeStack": {
+            "type": "boolean",
+            "description": "GitHub reports native stack membership, so writes require explicit stack scope."
           },
           "viewerCanDisableAutoMerge": {
             "type": "boolean",
@@ -10494,6 +10701,10 @@
         "description": "A request to merge one pull request on the user's behalf.",
         "required": ["owner", "repo", "number"],
         "properties": {
+          "includeStack": {
+            "type": "boolean",
+            "description": "Explicit consent to merge this PR and all eligible open downstack PRs."
+          },
           "mergeMethod": {
             "oneOf": [
               {
@@ -10522,30 +10733,29 @@
         }
       },
       "MergeGithubPullRequestResponse": {
-        "type": "object",
-        "description": "Response body for a merged pull request.",
-        "required": ["sha", "message"],
-        "properties": {
-          "message": {
-            "type": "string",
-            "description": "GitHub's own summary of the merge."
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/GithubAsyncMergeResult",
+            "description": "Actual result; acceptance and queue admission are not completed merges."
           },
-          "pullRequest": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/EnrichedGithubPullRequest",
-                "description": "The pull request as GitHub reports it after the merge, when the\nrefresh succeeded."
+          {
+            "type": "object",
+            "properties": {
+              "pullRequest": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EnrichedGithubPullRequest",
+                    "description": "The pull request as GitHub reports it after the merge, when the\nrefresh succeeded."
+                  }
+                ]
               }
-            ]
-          },
-          "sha": {
-            "type": "string",
-            "description": "The merge commit's SHA."
+            }
           }
-        }
+        ],
+        "description": "A merge's actual state, including accepted work and queue admission."
       },
       "PasswordRequest": {
         "type": "object",
@@ -11093,6 +11303,32 @@
           }
         }
       },
+      "ReadGithubPullRequestMergeStatus": {
+        "type": "object",
+        "description": "Reads one native asynchronous request using the same linked viewer identity.",
+        "required": ["owner", "repo", "number", "uuid"],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pull request number.",
+            "minimum": 0
+          },
+          "owner": {
+            "type": "string",
+            "description": "Repository owner."
+          },
+          "repo": {
+            "type": "string",
+            "description": "Repository name."
+          },
+          "uuid": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The accepted operation handle."
+          }
+        }
+      },
       "RedeemGtmInviteLinkRequest": {
         "type": "object",
         "description": "Request body to redeem a link.",
@@ -11214,6 +11450,10 @@
           "enabled": {
             "type": "boolean",
             "description": "Whether to enable merging when ready."
+          },
+          "includeStack": {
+            "type": "boolean",
+            "description": "Explicit consent to include eligible downstack PRs, or cancel their covering request."
           },
           "mergeMethod": {
             "oneOf": [
