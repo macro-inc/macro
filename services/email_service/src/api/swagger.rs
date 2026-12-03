@@ -67,6 +67,7 @@ use utoipa::OpenApi;
         agent_mailbox::inbound::axum_router::get_own_mailbox,
         agent_mailbox::inbound::axum_router::list_messages,
         agent_mailbox::inbound::axum_router::read_message,
+        agent_mailbox::inbound::axum_router::list_arrivals,
         agent_mailbox::inbound::axum_router::send_message,
         agent_mailbox::inbound::axum_router::reply_to_message,
         crate::api::calendar_invitations::handler,
@@ -140,6 +141,8 @@ use utoipa::OpenApi;
             agent_mailbox::domain::models::MessageList,
             agent_mailbox::domain::models::MailMessage,
             agent_mailbox::domain::models::SentMessage,
+            agent_mailbox::domain::models::WakeArrivals,
+            agent_mailbox::domain::models::WakeArrival,
             // Backfill types
             CancelBackfillParams,
             GetBackfillJobResponse,

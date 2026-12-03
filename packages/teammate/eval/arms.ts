@@ -108,6 +108,8 @@ const pi =
           return () => clearTimeout(timer);
         },
         clock: { now: () => Temporal.Now.instant() },
+        // The eval has no harness, so nothing is told when a wake ends.
+        billing: { finish: async () => undefined },
         guards: inputs.guards,
         record: inputs.record,
         wakeId: inputs.wakeId,

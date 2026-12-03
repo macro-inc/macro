@@ -696,22 +696,47 @@ describe('onboarding flow', () => {
     });
   });
 
-  it('passes over the team step for someone who already joined a team', async () => {
-    const { fake } = setup({
+  it('passes over the team step and the plan for someone who already joined a free team', async () => {
+    const { fake, navigate } = setup({
       resume: 'tools',
       world: { teams: [ACME] },
     });
     await heading('Connect your tools.');
     click('Continue');
-    await heading('Free Claude & GPT for 30 days.');
+    // Only the team's owner buys a plan, for the whole team.
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
+    );
     expect(screen.queryByText("You're on Acme")).toBeNull();
+    expect(screen.queryByText('Free Claude & GPT for 30 days.')).toBeNull();
     expect(fake.events()).toContainEqual({
       event: 'onboarding_v4_team',
       data: { action: 'already_on_team' },
     });
-    click('Back to previous step');
-    await heading('Connect your tools.');
   });
+
+  it.each([
+    { entry: 'saved plan step', options: { resume: 'plan' as const } },
+    { entry: 'plan step link', options: { step: 'plan' } },
+  ])(
+    'finishes a $entry on Free for a member of someone else’s team',
+    async ({ options }) => {
+      const { navigate, redirect } = setup({
+        ...options,
+        world: { teams: [ACME] },
+        teamsLatencyMs: 20,
+      });
+      // Only the team's owner buys a plan; a member's checkout is refused.
+      await waitFor(() =>
+        expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
+      );
+      expect(screen.queryByText('Free Claude & GPT for 30 days.')).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Start 30 day trial' })
+      ).toBeNull();
+      expect(redirect).not.toHaveBeenCalled();
+    }
+  );
 
   it('finishes from the tools step for a licensed member of a team', async () => {
     const { navigate } = setup({
@@ -809,6 +834,28 @@ describe('onboarding flow', () => {
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
     );
+  });
+
+  it('finishes a free team member on Free without offering a plan', async () => {
+    const { fake, navigate, redirect } = setup({
+      resume: 'team',
+      world: { teams: [ACME] },
+    });
+    await heading('Built for teams.');
+    click('Continue');
+
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
+    );
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Start 30 day trial' })
+    ).toBeNull();
+    expect(redirect).not.toHaveBeenCalled();
+    expect(fake.events()).toContainEqual({
+      event: 'onboarding_v4_team',
+      data: { action: 'already_on_team' },
+    });
   });
 
   it('lets a licensed member retry a failed save from the team step', async () => {
