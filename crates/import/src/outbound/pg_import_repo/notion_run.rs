@@ -528,7 +528,12 @@ impl NotionRunRepo for PgImportRepo {
         )
         .fetch_all(&mut *transaction)
         .await?;
-        super::release_waiters(&mut transaction, &settled).await?;
+        super::release_waiters(
+            &mut transaction,
+            &settled,
+            crate::domain::models::TEAMMATE_STOPPED,
+        )
+        .await?;
         transaction.commit().await?;
         Ok(u64::try_from(settled.len()).unwrap_or(u64::MAX))
     }

@@ -123,10 +123,6 @@ impl NotionPlanRepo for Recorder {
         unreachable!("recording a scan never reads team copies")
     }
 
-    async fn stranded_waiters(&self, _: &MacroUserIdStr<'static>) -> Result<Vec<ImportEntity>> {
-        unreachable!("recording a scan never settles waiters")
-    }
-
     async fn set_plan_sharing(
         &self,
         _: &MacroUserIdStr<'static>,
@@ -172,7 +168,7 @@ impl NotionPlanRepo for Recorder {
         _: &str,
         _: &str,
         _: crate::domain::ports::HeldClaim,
-    ) -> Result<crate::domain::ports::HeldWrite<crate::domain::ports::HeldFinish>> {
+    ) -> Result<crate::domain::ports::HeldWrite<ImportEntity>> {
         unreachable!("recording a scan never writes objects")
     }
 

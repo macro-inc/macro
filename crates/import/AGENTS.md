@@ -707,13 +707,13 @@ receipt's replay reads it) before it is reused: a merged company or contact
 files its survivor, and a trashed pipeline, a deleted record or one the user
 can no longer see fails the object (`CrmRecordUnavailable`). It is never
 written fresh, since a copy hidden from this user may still be live. Rows
-parked on a teammate's write of the object (`Waiting`) are settled the same
-way when that write finishes it: `mark_held_imported` hands back the waiting
-rows instead of linking them, and the writer resolves each as its own user,
-against the team that user's plan was staged for (`settle_waiters`). A
-finish whose process stopped before settling them leaves them waiting on an
-imported row; the holder's next write, including an adopted resume, settles
-them first (`stranded_waiters`). A
+parked on a teammate's write of the object (`Waiting`) are never linked by
+that write: in the same transaction that finishes the object,
+`mark_held_imported` locks them (waiters before the holder, the order a claim
+takes) and sends them back to staged with `TEAMMATE_IMPORTED`, listed with
+the failures. Planned again, the row links the teammate's copy through its
+own write, which resolves it as its own user for the team its plan was
+staged for. A
 recorded deal whose pipeline this import could not take is resolved in the
 team's copy of that pipeline, so a trashed pipeline reports its entry
 unavailable rather than not yet imported.

@@ -9,7 +9,6 @@ use std::collections::{HashMap, HashSet};
 
 use connectors::McpConnectionsService;
 use import_notion::domain::ports::NotionConnections;
-use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
@@ -354,34 +353,6 @@ where
             Some(expected) => Some(expected),
             None => current,
         };
-        // Teammates' rows a finish of this user's left waiting when its
-        // process stopped before settling them, settled now as each
-        // teammate can see the record.
-        for waiter in self.repo.stranded_waiters(user).await? {
-            let holder = rows.iter().find(|row| Some(row.id) == waiter.waiting_on);
-            let Some(holder) = holder else {
-                continue;
-            };
-            let entity_id = holder.entity_id.as_deref().and_then(|id| id.parse().ok());
-            let entity_type = holder.entity_type.as_deref();
-            let meta = serde_json::from_value::<CrmMeta>(holder.metadata.clone()).ok();
-            let (Some(entity_id), Some(entity_type), Some(meta)) = (entity_id, entity_type, meta)
-            else {
-                continue;
-            };
-            let Some(planned) = meta.team.or(team) else {
-                continue;
-            };
-            self.settle_waiters(
-                planned,
-                &meta,
-                entity_id,
-                entity_type,
-                vec![waiter],
-                writer.as_ref(),
-            )
-            .await;
-        }
         // Records a stopped write already made, read once for the whole write.
         let ids: Vec<Uuid> = todo.iter().map(|row| row.id).collect();
         let earlier = self
@@ -575,11 +546,7 @@ where
                     .mark_held_imported(user, row.id, &id.to_string(), &entity_type, linked)
                     .await?;
                 return Ok(match marked {
-                    HeldWrite::Done(finish) => {
-                        self.settle_waiters(team, &meta, id, &entity_type, finish.waiters, writer)
-                            .await;
-                        (Some(id), WriteOutcome::Linked)
-                    }
+                    HeldWrite::Done(_) => (Some(id), WriteOutcome::Linked),
                     HeldWrite::Skipped => (None, WriteOutcome::FencedOut),
                     HeldWrite::LeaseLost => {
                         control.lose_lease();
@@ -651,18 +618,7 @@ where
             )
             .await?;
         match marked {
-            HeldWrite::Done(finish) => {
-                self.settle_waiters(
-                    team,
-                    &meta,
-                    id,
-                    meta.object.entity_type(),
-                    finish.waiters,
-                    writer,
-                )
-                .await;
-                Ok((Some(id), outcome))
-            }
+            HeldWrite::Done(_) => Ok((Some(id), outcome)),
             HeldWrite::Skipped => Ok((None, WriteOutcome::FencedOut)),
             HeldWrite::LeaseLost => {
                 control.lose_lease();
@@ -698,69 +654,6 @@ where
             CrmResolved::Live(now) => Ok(now),
             CrmResolved::Unavailable => Err(ImportError::CrmRecordUnavailable),
             CrmResolved::TeamChanged => Err(ImportError::CrmTeamChanged),
-        }
-    }
-
-    /// Settle the teammates' rows that waited on this write's object `id`
-    /// in `team`: each is read through CRM as that teammate, against the
-    /// team its own plan was staged for, exactly as a link of its own would
-    /// be. A merged record links its survivor; one the teammate cannot see,
-    /// or a teammate whose team changed, fails that row.
-    async fn settle_waiters(
-        &self,
-        team: Uuid,
-        holder: &CrmMeta,
-        id: Uuid,
-        entity_type: &str,
-        waiters: Vec<ImportEntity>,
-        writer: &dyn CrmImportWriter,
-    ) {
-        for waiter in waiters {
-            let span = tracing::info_span!(
-                "import.crm.settle_waiter",
-                entity_id = %waiter.id,
-                outcome = tracing::field::Empty
-            );
-            async {
-                let Ok(user) =
-                    MacroUserIdStr::parse_from_str(&waiter.user_id).map(|user| user.into_owned())
-                else {
-                    tracing::warn!("a waiting row's user could not be read");
-                    return;
-                };
-                let meta = serde_json::from_value::<CrmMeta>(waiter.metadata.clone())
-                    .unwrap_or_else(|_| holder.clone());
-                let planned = meta.team.unwrap_or(team);
-                let now = self
-                    .recorded_now(&user, planned, &meta, id, &mut HashMap::new(), writer)
-                    .await;
-                let settled = match &now {
-                    Ok(now) => self
-                        .repo
-                        .mark_imported(&user, waiter.id, &now.to_string(), entity_type, None)
-                        .await
-                        .map(|_| "linked"),
-                    Err(error) => self
-                        .repo
-                        .mark_import_failed(&user, waiter.id, &error.to_string())
-                        .await
-                        .map(|_| crm_error_kind(error)),
-                };
-                match settled {
-                    Ok(outcome) => {
-                        tracing::Span::current().record("outcome", outcome);
-                    }
-                    Err(error) => {
-                        tracing::warn!(
-                            error.kind = crm_error_kind(&error),
-                            "a waiting row was not settled"
-                        );
-                    }
-                }
-                self.notify(&user).await;
-            }
-            .instrument(span)
-            .await;
         }
     }
 

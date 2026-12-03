@@ -259,8 +259,6 @@ pub(super) struct Crm {
     pub(super) pauses: Mutex<std::collections::HashMap<String, (Arc<Notify>, Arc<Notify>)>>,
     /// Users from whom every recorded company is hidden.
     pub(super) hidden_from: Mutex<HashSet<String>>,
-    /// Users whose team is no longer the one their import is written for.
-    pub(super) moved: Mutex<HashSet<String>>,
 }
 
 impl Crm {
@@ -549,9 +547,7 @@ impl CrmImportWriter for Crm {
         _: Uuid,
         target: CrmTarget,
     ) -> anyhow::Result<CrmResolved> {
-        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst)
-            || self.moved.lock().unwrap().contains(user.as_ref())
-        {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
             return Ok(CrmResolved::TeamChanged);
         }
         if matches!(target, CrmTarget::Company(_))

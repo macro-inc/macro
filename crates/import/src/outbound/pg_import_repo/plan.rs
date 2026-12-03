@@ -561,13 +561,6 @@ impl NotionPlanRepo for PgImportRepo {
         Ok(result.rows_affected() > 0)
     }
 
-    #[tracing::instrument(skip(self, user), fields(waiters = tracing::field::Empty), err)]
-    async fn stranded_waiters(&self, user: &MacroUserIdStr<'static>) -> Result<Vec<ImportEntity>> {
-        let waiters = self.read_stranded_waiters(user).await?;
-        tracing::Span::current().record("waiters", waiters.len());
-        Ok(waiters)
-    }
-
     #[tracing::instrument(skip(self, foreign_ids, user), fields(objects = foreign_ids.len()), err)]
     async fn team_copies(
         &self,
@@ -829,7 +822,7 @@ impl NotionPlanRepo for PgImportRepo {
         entity_id: &str,
         entity_type: &str,
         held: HeldClaim,
-    ) -> Result<HeldWrite<crate::domain::ports::HeldFinish>> {
+    ) -> Result<HeldWrite<ImportEntity>> {
         self.finish_importing(user, id, entity_id, entity_type, held.team, Some(held))
             .await
     }

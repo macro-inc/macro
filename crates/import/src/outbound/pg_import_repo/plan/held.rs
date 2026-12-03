@@ -13,8 +13,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use super::super::{ImportEntityDbRow, PgImportRepo};
-use crate::domain::models::{ImportEntity, WrittenObject};
-use crate::domain::ports::{HeldClaim, HeldFinish, HeldWrite, ImportError, Result, RunLease};
+use crate::domain::models::{ImportEntity, TEAMMATE_IMPORTED, TEAMMATE_STOPPED, WrittenObject};
+use crate::domain::ports::{HeldClaim, HeldWrite, ImportError, Result, RunLease};
 
 /// Begin a ledger transaction; a fenced one is bounded as reviewed approval
 /// is, so it never holds its run row's share lock, which renewal, release,
@@ -47,6 +47,28 @@ fn bounded(error: sqlx::Error) -> ImportError {
         Some("55P03" | "57014" | "40P01") => ImportError::LedgerBusy,
         _ => error.into(),
     }
+}
+
+/// Lock the rows waiting on ledger row `id`, in id order, before the row
+/// itself is updated: a teammate's claim locks its own (waiting) row before
+/// the row it waits on, so taking them the other way round could deadlock
+/// with it.
+async fn lock_waiters(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    id: Uuid,
+) -> sqlx::Result<()> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT id FROM import_entity
+        WHERE waiting_on = $1 AND status = 'importing'
+        ORDER BY id
+        FOR UPDATE
+        "#,
+        id,
+    )
+    .fetch_all(&mut **transaction)
+    .await?;
+    Ok(())
 }
 
 /// Share-lock the run of the user's ledger row `import_id` while `lease`
@@ -145,7 +167,7 @@ impl PgImportRepo {
         entity_type: &str,
         team_id: Option<Uuid>,
         held: Option<HeldClaim>,
-    ) -> Result<HeldWrite<HeldFinish>> {
+    ) -> Result<HeldWrite<ImportEntity>> {
         let mut transaction = begin_held(&self.pool, held.is_some())
             .await
             .map_err(bounded)?;
@@ -155,6 +177,9 @@ impl PgImportRepo {
                 .map_err(bounded)?
         {
             return Ok(HeldWrite::LeaseLost);
+        }
+        if held.is_some() {
+            lock_waiters(&mut transaction, id).await.map_err(bounded)?;
         }
         // A takeover updates the row, so this update waits for it and then
         // rechecks the claim on the row as the takeover left it.
@@ -184,24 +209,13 @@ impl PgImportRepo {
             return Ok(HeldWrite::Skipped);
         };
         // Its own statement, so it sees waiters that committed while the
-        // update above waited for their lock on this row. A held finish hands
-        // its waiters back instead: each is settled as its own user can see
-        // the record, not linked to it here.
-        let waiters = if held.is_some() {
-            sqlx::query_as!(
-                ImportEntityDbRow,
-                r#"
-                SELECT id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,
-                       initiator, metadata, entity_id, entity_type, last_error, waiting_on,
-                       created_at, updated_at
-                FROM import_entity
-                WHERE waiting_on = $1 AND status = 'importing'
-                "#,
-                id,
-            )
-            .fetch_all(&mut *transaction)
-            .await
-            .map_err(bounded)?
+        // update above waited for their lock on this row. A held (CRM)
+        // finish never links its waiters: each goes back to staged to be
+        // planned again, and its own write then reads the copy as its user.
+        if held.is_some() {
+            super::super::release_waiters(&mut transaction, &[id], TEAMMATE_IMPORTED)
+                .await
+                .map_err(bounded)?;
         } else {
             sqlx::query!(
                 r#"
@@ -217,16 +231,9 @@ impl PgImportRepo {
             .execute(&mut *transaction)
             .await
             .map_err(bounded)?;
-            Vec::new()
-        };
+        }
         transaction.commit().await.map_err(bounded)?;
-        Ok(HeldWrite::Done(HeldFinish {
-            row: ImportEntity::try_from(row)?,
-            waiters: waiters
-                .into_iter()
-                .map(ImportEntity::try_from)
-                .collect::<Result<_>>()?,
-        }))
+        Ok(HeldWrite::Done(ImportEntity::try_from(row)?))
     }
 
     /// Move one `importing` row back to `staged` with `error`, dropping its
@@ -249,22 +256,7 @@ impl PgImportRepo {
         {
             return Ok(HeldWrite::LeaseLost);
         }
-        // Lock the rows waiting on this one before the row itself, in id
-        // order: a teammate's claim locks its own (waiting) row before the
-        // row it waits on, so taking them the other way round could
-        // deadlock with it.
-        sqlx::query_scalar!(
-            r#"
-            SELECT id FROM import_entity
-            WHERE waiting_on = $1 AND status = 'importing'
-            ORDER BY id
-            FOR UPDATE
-            "#,
-            id,
-        )
-        .fetch_all(&mut *transaction)
-        .await
-        .map_err(bounded)?;
+        lock_waiters(&mut transaction, id).await.map_err(bounded)?;
         let result = sqlx::query!(
             r#"
             UPDATE import_entity
@@ -282,37 +274,10 @@ impl PgImportRepo {
         if result.rows_affected() == 0 {
             return Ok(HeldWrite::Skipped);
         }
-        super::super::release_waiters(&mut transaction, &[id])
+        super::super::release_waiters(&mut transaction, &[id], TEAMMATE_STOPPED)
             .await
             .map_err(bounded)?;
         transaction.commit().await.map_err(bounded)?;
         Ok(HeldWrite::Done(()))
-    }
-
-    /// Rows still `importing` and waiting on one of the user's rows of this
-    /// source that is already imported. Driven by the waiting rows (few, and
-    /// indexed by `waiting_on`), not by the user's ledger.
-    pub(in crate::outbound::pg_import_repo) async fn read_stranded_waiters(
-        &self,
-        user: &MacroUserIdStr<'static>,
-    ) -> Result<Vec<ImportEntity>> {
-        let rows = sqlx::query_as!(
-            ImportEntityDbRow,
-            r#"
-            SELECT waiter.id, waiter.user_id, waiter.team_id, waiter.source, waiter.kind,
-                   waiter.foreign_id, waiter.parent_id, waiter.review_id, waiter.status,
-                   waiter.initiator, waiter.metadata, waiter.entity_id, waiter.entity_type,
-                   waiter.last_error, waiter.waiting_on, waiter.created_at, waiter.updated_at
-            FROM import_entity AS waiter
-            JOIN import_entity AS holder ON holder.id = waiter.waiting_on
-            WHERE waiter.waiting_on IS NOT NULL AND waiter.status = 'importing'
-              AND holder.user_id = $1 AND holder.source = $2 AND holder.status = 'imported'
-            "#,
-            user.as_ref(),
-            self.workspace_source.as_ref(),
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        rows.into_iter().map(ImportEntity::try_from).collect()
     }
 }

@@ -206,6 +206,11 @@ impl WrittenObject {
 pub const TEAMMATE_STOPPED: &str =
     "A teammate's import of this stopped before it finished. Import it again.";
 
+/// What a CRM row waiting on a teammate's copy says once that teammate's
+/// write imported it: the row is planned again to link it, which reads the
+/// record as its own user.
+pub const TEAMMATE_IMPORTED: &str = "A teammate imported this; plan it again to link it.";
+
 /// Who writes a Notion object for the team, as seen by one ledger row.
 ///
 /// The team keeps one copy of each object (`import_entity_team_object_key`):

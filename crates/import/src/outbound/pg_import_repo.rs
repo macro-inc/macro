@@ -6,7 +6,7 @@
 
 use crate::domain::models::{
     ImportEntity, ImportKind, ImportRun, ImportSource, ImportStatus, Initiator, RunErrorKind,
-    RunStatus, ScanCounts, TEAMMATE_STOPPED,
+    RunStatus, ScanCounts,
 };
 use crate::domain::ports::{HeldWrite, ImportError, ImportRepo, Result};
 use agent_session::domain::notifications::NotificationWriter;
@@ -205,6 +205,7 @@ fn run_status_strings(statuses: &[RunStatus]) -> Vec<String> {
 async fn release_waiters(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     holders: &[Uuid],
+    message: &str,
 ) -> sqlx::Result<u64> {
     let result = sqlx::query!(
         r#"
@@ -213,7 +214,7 @@ async fn release_waiters(
         WHERE waiting_on = ANY($1::uuid[]) AND status = 'importing'
         "#,
         holders,
-        TEAMMATE_STOPPED,
+        message,
     )
     .execute(&mut **transaction)
     .await?;
@@ -503,7 +504,7 @@ impl ImportRepo for PgImportRepo {
                 .finish_importing(user, id, entity_id, entity_type, team_id, None)
                 .await?
             {
-                HeldWrite::Done(finish) => Some(finish.row),
+                HeldWrite::Done(row) => Some(row),
                 HeldWrite::Skipped | HeldWrite::LeaseLost => None,
             },
         )

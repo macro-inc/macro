@@ -935,17 +935,6 @@ pub struct HeldClaim {
     pub lease: RunLease,
 }
 
-/// A held row a fenced write finished, with the teammates' rows that were
-/// waiting on it: each is still `importing`, and the writer settles it as
-/// that teammate can see the record.
-#[derive(Debug, Clone, PartialEq)]
-pub struct HeldFinish {
-    /// The finished row.
-    pub row: ImportEntity,
-    /// The rows that were waiting on it.
-    pub waiters: Vec<ImportEntity>,
-}
-
 /// How a fenced ledger write ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeldWrite<T> {
@@ -1311,14 +1300,6 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         review: Uuid,
     ) -> impl Future<Output = Result<Vec<Uuid>>> + Send;
 
-    /// Teammates' rows still waiting on rows of the user's that are already
-    /// imported: what a held finish left when its process stopped before
-    /// settling them.
-    fn stranded_waiters(
-        &self,
-        user: &MacroUserIdStr<'static>,
-    ) -> impl Future<Output = Result<Vec<ImportEntity>>> + Send;
-
     /// Teammates' rows for the Notion objects `foreign_ids` that hold the
     /// user's team's claim (`importing` or `imported`, shared with the team).
     fn team_copies(
@@ -1378,8 +1359,9 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
     /// [`ImportRepo::mark_imported`] for a row `held` names, fenced as
     /// [`Self::record_held_written`] is: the team claim is kept, never
     /// restored. Unlike `mark_imported`, the rows waiting on it are not
-    /// linked here: they come back for the writer to resolve for each
-    /// teammate.
+    /// linked to it: they go back to `staged` with
+    /// [`crate::domain::models::TEAMMATE_IMPORTED`], so each is planned again
+    /// and links the copy as its own user.
     fn mark_held_imported(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -1387,7 +1369,7 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         entity_id: &str,
         entity_type: &str,
         held: HeldClaim,
-    ) -> impl Future<Output = Result<HeldWrite<HeldFinish>>> + Send;
+    ) -> impl Future<Output = Result<HeldWrite<ImportEntity>>> + Send;
 
     /// [`ImportRepo::mark_import_failed`] fenced on `lease`, as
     /// [`Self::record_held_written`] is.

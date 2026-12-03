@@ -128,8 +128,8 @@ async fn a_writer_whose_claim_was_taken_over_can_neither_journal_nor_finish(pool
     else {
         panic!("Bo holds the claim");
     };
-    assert_eq!(bos_row.row.status, ImportStatus::Imported);
-    assert_eq!(bos_row.row.team_id, Some(team));
+    assert_eq!(bos_row.status, ImportStatus::Imported);
+    assert_eq!(bos_row.team_id, Some(team));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -280,7 +280,7 @@ async fn a_run_its_own_process_adopted_again_fences_out_the_earlier_job(pool: Pg
     else {
         panic!("the adopter holds the lease");
     };
-    assert_eq!(row.row.status, ImportStatus::Imported);
+    assert_eq!(row.status, ImportStatus::Imported);
 }
 
 /// Wait until some backend is blocked on `holder`'s locks.
@@ -470,7 +470,7 @@ async fn a_finish_waiting_on_its_row_keeps_its_run_from_being_adopted(pool: PgPo
     );
     assert_eq!(
         match finished {
-            HeldWrite::Done(finish) => Some(finish.row.status),
+            HeldWrite::Done(finish) => Some(finish.status),
             _ => None,
         },
         Some(ImportStatus::Imported),

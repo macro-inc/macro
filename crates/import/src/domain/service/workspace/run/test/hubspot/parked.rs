@@ -1,8 +1,10 @@
-//! A row parked on a teammate's write of the same object is settled, once
-//! that write finishes, as its own user can see the record and against the
-//! team its own plan was staged for: never linked blindly.
+//! A row parked on a teammate's write of the same object is never linked by
+//! that write: once it finishes, the row is staged to be planned again, and
+//! its own write then links the teammate's copy as its own user can see it,
+//! for the team its plan was staged for.
 
 use super::*;
+use crate::domain::models::TEAMMATE_IMPORTED;
 
 /// A teammate writing Acme for the team in a live process, and the owner's
 /// write that parked its own Acme on it. Returns the teammate's service,
@@ -83,17 +85,31 @@ async fn a_parked_member_is_not_linked_to_a_company_hidden_from_them(pool: PgPoo
         .await
         .unwrap();
 
-    let row = PgImportRepo::new(pool.clone())
-        .get(&owner, mine)
-        .await
-        .unwrap()
-        .unwrap();
+    let repo = PgImportRepo::new(pool.clone());
+    let row = repo.get(&owner, mine).await.unwrap().unwrap();
     assert_eq!(row.status, ImportStatus::Staged, "{row:?}");
+    assert_eq!(row.waiting_on, None);
+    assert_eq!(row.entity_id, None, "never linked by the teammate's write");
+    assert_eq!(row.last_error.as_deref(), Some(TEAMMATE_IMPORTED));
+
+    // Planned again, the member's own write reads the copy as the member.
+    import(
+        &pool,
+        portal("hubspot-parked@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+
+    // The new plan stages the object as a row of its own.
+    let replanned = row_id(&pool, &owner, "company:10").await;
+    let row = repo.get(&owner, replanned).await.unwrap().unwrap();
+    assert_eq!(row.status, ImportStatus::Staged, "{row:?}");
+    assert_eq!(row.entity_id, None);
     assert_eq!(
         row.last_error.as_deref(),
         Some(ImportError::CrmRecordUnavailable.to_string().as_str())
     );
-    assert_eq!(row.entity_id, None);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -101,10 +117,10 @@ async fn a_parked_member_who_changed_teams_is_not_linked(pool: PgPool) {
     let team = Uuid::now_v7();
     let mate = teammate(&pool, "hubspot-parked-stays", team).await;
     let owner = teammate(&pool, "hubspot-parked-moves", team).await;
+    let elsewhere = Uuid::now_v7();
+    teammate(&pool, "hubspot-parked-elsewhere", elsewhere).await;
     let crm = crm_for(team, &[&mate, &owner]);
     let (theirs, lease, mine) = parked(&pool, crm.clone(), &mate, &owner).await;
-    // The member moves to another team while parked.
-    crm.moved.lock().unwrap().insert(owner.as_ref().to_owned());
 
     theirs
         .service
@@ -116,72 +132,35 @@ async fn a_parked_member_who_changed_teams_is_not_linked(pool: PgPool) {
         )
         .await
         .unwrap();
-
-    let row = PgImportRepo::new(pool.clone())
-        .get(&owner, mine)
-        .await
-        .unwrap()
-        .unwrap();
+    let repo = PgImportRepo::new(pool.clone());
+    let row = repo.get(&owner, mine).await.unwrap().unwrap();
     assert_eq!(row.status, ImportStatus::Staged, "{row:?}");
+    assert_eq!(row.last_error.as_deref(), Some(TEAMMATE_IMPORTED));
+    // The member moves to another team, then plans and writes again.
+    sqlx::query!(
+        "UPDATE team_user SET team_id = $1 WHERE user_id = $2",
+        elsewhere,
+        owner.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    import(
+        &pool,
+        portal("hubspot-parked@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+
+    // The new plan stages the object as a row of its own.
+    let replanned = row_id(&pool, &owner, "company:10").await;
+    let row = repo.get(&owner, replanned).await.unwrap().unwrap();
+    assert_eq!(row.status, ImportStatus::Staged, "{row:?}");
+    assert_eq!(row.entity_id, None);
     assert_eq!(
         row.last_error.as_deref(),
         Some(ImportError::CrmTeamChanged.to_string().as_str())
-    );
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_finish_cut_short_before_its_waiters_is_settled_on_resume(pool: PgPool) {
-    let team = Uuid::now_v7();
-    let mate = teammate(&pool, "hubspot-stranded-admin", team).await;
-    let owner = teammate(&pool, "hubspot-stranded-member", team).await;
-    let crm = crm_for(team, &[&mate, &owner]);
-    let (theirs, _, mine) = parked(&pool, crm.clone(), &mate, &owner).await;
-    // The teammate's write finished Acme, then its process stopped before
-    // settling the owner's parked row; its lease ran out.
-    let acme = Uuid::now_v7();
-    crm.companies
-        .lock()
-        .unwrap()
-        .push((acme, "Acme".into(), Some("acme.example".into())));
-    sqlx::query!(
-        "UPDATE import_entity SET status = 'imported', entity_id = $1, entity_type = 'crm_company'
-         WHERE id = $2",
-        acme.to_string(),
-        row_id(&pool, &mate, "company:10").await,
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    sqlx::query!(
-        "UPDATE import_run SET lease_expires_at = NOW() - INTERVAL '1 minute' WHERE user_id = $1",
-        mate.as_ref()
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    crm.hidden_from
-        .lock()
-        .unwrap()
-        .insert(owner.as_ref().to_owned());
-
-    // The run is adopted and its write resumed.
-    let adopted = theirs
-        .service
-        .scoped(ImportSource::Hubspot)
-        .adopt_stalled(Some(&mate))
-        .await;
-    theirs.tracker.close();
-    theirs.tracker.wait().await;
-
-    assert_eq!(adopted, 1);
-    let row = PgImportRepo::new(pool.clone())
-        .get(&owner, mine)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(row.status, ImportStatus::Staged, "{row:?}");
-    assert_eq!(
-        row.last_error.as_deref(),
-        Some(ImportError::CrmRecordUnavailable.to_string().as_str())
     );
 }
