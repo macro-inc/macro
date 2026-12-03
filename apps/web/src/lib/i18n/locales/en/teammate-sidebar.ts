@@ -39,6 +39,15 @@ export default {
   mailEmptyDescription: 'Mail sent to {{address}} shows here.',
   /** Rare and brief: a mailbox is set up when the teammate is added. */
   mailSettingUp: 'Setting up {{name}}’s mailbox…',
+  mailSetupFailed: 'Couldn’t set up {{name}}’s mailbox',
+  /** `when` reads like "in 5 minutes". */
+  mailSetupRetry: '{{reason}}. Trying again {{when}}.',
+  mailFailureLimit: 'The mail provider’s mailbox limit is reached',
+  mailFailureUnavailable: 'The mail provider isn’t answering',
+  mailFailureRejected: 'The mail provider refused the mailbox',
+  mailFailureKey: 'The mail provider refused Macro’s key',
+  mailFailureOff: 'Agent teammates are off for this team',
+  mailFailureInternal: 'Something went wrong on our side',
   mailFailed: 'Mail couldn’t be loaded.',
   mailBack: 'Back to mail',
   mailFrom: 'From',

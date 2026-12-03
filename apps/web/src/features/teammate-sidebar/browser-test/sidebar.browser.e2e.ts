@@ -237,3 +237,19 @@ test('with no account manager the row offers to ask', async ({ page }) => {
   await row.getByRole('button', { name: 'Ask' }).click();
   await expect(page.getByText(/full access to your account/)).toBeVisible();
 });
+
+test('a mailbox whose setup failed says why and when it is tried again', async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=mail&mailbox=failed');
+  await expect(
+    sidebar.getByText('Couldn’t set up Atlas’s mailbox')
+  ).toBeVisible();
+  await expect(
+    sidebar.getByText(
+      'The mail provider’s mailbox limit is reached. Trying again in 5 minutes.'
+    )
+  ).toBeVisible();
+  await shot(page, 'mail-setup-failed');
+  expect(errors).toEqual([]);
+});
