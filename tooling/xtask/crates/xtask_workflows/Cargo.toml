@@ -20,6 +20,5 @@ serde_yaml = { workspace = true }
 xtask_paths = { path = "../xtask_paths" }
 
 [dev-dependencies]
-glob = { workspace = true }
 tempfile = { workspace = true }
 toml = { workspace = true }

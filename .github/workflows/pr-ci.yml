@@ -35,7 +35,7 @@ jobs:
       observability_image: ${{ steps.filter.outputs.observability_image }}
       observability_cluster: ${{ steps.filter.outputs.observability_cluster }}
       macrod_update: ${{ steps.filter.outputs.macrod_update }}
-      desktop_windows: ${{ steps.filter-ignoring.outputs.desktop_windows__0 == 'true' || steps.filter-ignoring.outputs.desktop_windows__1 == 'true' || steps.filter-ignoring.outputs.desktop_windows__2 == 'true' || steps.filter-ignoring.outputs.desktop_windows__3 == 'true' || steps.filter-ignoring.outputs.desktop_windows__4 == 'true' || steps.filter-ignoring.outputs.desktop_windows__5 == 'true' || steps.filter-ignoring.outputs.desktop_windows__6 == 'true' || steps.filter-ignoring.outputs.desktop_windows__7 == 'true' || steps.filter-ignoring.outputs.desktop_windows__8 == 'true' || steps.filter-ignoring.outputs.desktop_windows__9 == 'true' || steps.filter-ignoring.outputs.desktop_windows__10 == 'true' || steps.filter-ignoring.outputs.desktop_windows__11 == 'true' || steps.filter-ignoring.outputs.desktop_windows__12 == 'true' }}
+      desktop_windows: ${{ steps.filter.outputs.desktop_windows }}
     timeout-minutes: 5
     steps:
       - name: Take the request
@@ -635,51 +635,20 @@ jobs:
             macrod_update:
               - 'crates/coding_agent_worker/**'
               - '.github/workflows/test_macrod_update.yml'
-      - id: filter-ignoring
-        name: Filter changed paths, ignoring some files
-        uses: dorny/paths-filter@d1c1ffe0248fe513906c8e24db8ea791d46f8590
-        with:
-          filters: |
-            desktop_windows__0:
+            desktop_windows:
               - 'apps/web/tauri/src-tauri/**'
-              - '!**/*.md'
-            desktop_windows__1:
               - 'apps/web/tauri/Cargo.toml'
-              - '!**/*.md'
-            desktop_windows__2:
               - 'apps/web/tauri/Cargo.lock'
-              - '!**/*.md'
-            desktop_windows__3:
               - 'apps/web/tauri/graphql_cache_plugin/**'
-              - '!**/*.md'
-            desktop_windows__4:
               - 'apps/web/tauri/logger/**'
-              - '!**/*.md'
-            desktop_windows__5:
               - 'apps/web/tauri/macro_bundle_updater_plugin/**'
-              - '!**/*.md'
-            desktop_windows__6:
               - 'apps/web/tauri/navigation_plugin/**'
-              - '!**/*.md'
-            desktop_windows__7:
               - 'apps/web/tauri/ios_push_plugin/**'
-              - '!**/*.md'
-            desktop_windows__8:
               - 'apps/web/tauri/staged_upload_constants/**'
-              - '!**/*.md'
-            desktop_windows__9:
               - 'apps/web/scripts/desktop-release.mjs'
-              - '!**/*.md'
-            desktop_windows__10:
               - 'tooling/xtask/crates/xtask_workflows/src/workflows/desktop_windows.rs'
-              - '!**/*.md'
-            desktop_windows__11:
               - 'tooling/xtask/crates/xtask_workflows/src/workflows/scripts/*windows*'
-              - '!**/*.md'
-            desktop_windows__12:
               - '.github/workflows/desktop_windows.yml'
-              - '!**/*.md'
-          predicate-quantifier: every
   cloud-storage:
     needs:
       - start

@@ -826,19 +826,13 @@ Release builds come from `Build Desktop on Tag` (`xtask_workflows`'
 (`.#tauri-frontend`) and the Tauri release config
 (`desktop-release.mjs tauri-config`); the Namespace Windows runner builds macrod
 and the installer with MSVC and the pinned `tauri-cli`, installs it silently and
-checks the `macro://` handler. Before the build it puts the NSIS toolset the
-pinned `tauri-cli`'s bundler would download into the bundler's tools directory,
-through a retried, checksum-verified download (cached for pull request
-re-runs; never restored into the signed build), so the bundler
-downloads nothing; a `tauri-cli` bump that moves the bundler's NSIS pins
-updates them in `desktop_windows.rs`. WebView2 cannot start there (the runner runs jobs
+checks the `macro://` handler. WebView2 cannot start there (the runner runs jobs
 elevated in session 0), so a GitHub-hosted `windows-2025` job installs it again,
 checks the Start menu shortcut carries the app identifier as its AppUserModelID
 and the toast activator,
 launches it, checks that Macro and WebView2 start and stay up for 30 seconds,
 and uninstalls it; only an installer that passed reaches the release. The
-unsigned pull request build (`Desktop Windows smoke`, never published; `PR CI`
-skips it when only markdown changed) is the
+unsigned pull request build (`Desktop Windows smoke`, never published) is the
 only one that opens WebView2's DevTools port, through the window's
 `additionalBrowserArgs` (Tauri's own switches make WebView2 ignore
 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`), so its launch job also checks the page

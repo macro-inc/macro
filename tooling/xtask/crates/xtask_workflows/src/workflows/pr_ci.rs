@@ -75,12 +75,8 @@ pub const GATE_JOB: &str = "CI gate";
 /// Takes the request and path-filters the calls; its outputs are one flag
 /// per path-filtered call, named by [`output_name`] at run time.
 const START: JobHandle<()> = JobHandle::new("start", ());
-/// The path filter in [`START`]; one output per path-filtered call without
-/// [`Call::ignored`] files.
+/// The path filter in [`START`]; one output per path-filtered call.
 const FILTER: StepHandle<()> = StepHandle::new("filter", ());
-/// The path filter in [`START`] for the calls with [`Call::ignored`] files;
-/// one output per path of theirs, named by [`ignoring_output_name`].
-const FILTER_IGNORING: StepHandle<()> = StepHandle::new("filter-ignoring", ());
 
 /// A check workflow `PR CI` calls.
 struct Call {
@@ -91,9 +87,6 @@ struct Call {
     workflow: fn() -> CallJob,
     /// Files that make it run; `None` runs it on every request.
     paths: Option<&'static [RepoGlob<'static>]>,
-    /// Files that never make it run, even under one of its `paths`: a PR
-    /// that changes only these skips it.
-    ignored: &'static [RepoGlob<'static>],
     /// Whether `CI gate` waits for it. A call outside the gate still runs and
     /// shows its checks on the PR, but cannot block merging.
     gating: bool,
@@ -105,7 +98,6 @@ const CALLS: &[Call] = &[
         name: "Cloud Storage",
         workflow: || CallCodeCheckCloudStorage::new().job().inherit_secrets(),
         paths: None,
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -113,7 +105,6 @@ const CALLS: &[Call] = &[
         name: "Web App",
         workflow: || CallWebAppCheckMain::new().job().inherit_secrets(),
         paths: None,
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -121,7 +112,6 @@ const CALLS: &[Call] = &[
         name: "Analytics Proxy",
         workflow: || CallCodeCheckAnalyticsProxy::new().job(),
         paths: Some(code_check_analytics_proxy::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -136,7 +126,6 @@ const CALLS: &[Call] = &[
         name: "Infra",
         workflow: || CallCodeCheckInfra::new().job().inherit_secrets(),
         paths: Some(code_check_infra::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -144,7 +133,6 @@ const CALLS: &[Call] = &[
         name: "Conventions",
         workflow: || CallCodeCheckConventions::new().job().inherit_secrets(),
         paths: Some(code_check_conventions::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -152,7 +140,6 @@ const CALLS: &[Call] = &[
         name: "cargo deny",
         workflow: || CallCargoDeny::new().job().inherit_secrets(),
         paths: Some(cargo_deny::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -164,7 +151,6 @@ const CALLS: &[Call] = &[
                 .inherit_secrets()
         },
         paths: Some(cargo_workspace_dependency_check::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -172,7 +158,6 @@ const CALLS: &[Call] = &[
         name: "Generated workflows",
         workflow: || CallCheckGenerated::new().job().inherit_secrets(),
         paths: Some(check_generated::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -180,7 +165,6 @@ const CALLS: &[Call] = &[
         name: "node_modules nix",
         workflow: || CallCheckNodeModulesNix::new().job().inherit_secrets(),
         paths: Some(check_node_modules_nix::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -188,7 +172,6 @@ const CALLS: &[Call] = &[
         name: "Deploy nix sources",
         workflow: || CallCheckDeployNixSources::new().job().inherit_secrets(),
         paths: Some(check_deploy_nix_sources::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -196,7 +179,6 @@ const CALLS: &[Call] = &[
         name: "Tauri lockfiles",
         workflow: || CallCheckTauriLockfiles::new().job().inherit_secrets(),
         paths: Some(check_tauri_lockfiles::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -204,7 +186,6 @@ const CALLS: &[Call] = &[
         name: "Teammate runtime version",
         workflow: || CallCheckTeammateRuntimeVersion::new().job(),
         paths: Some(check_teammate_runtime_version::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -212,7 +193,6 @@ const CALLS: &[Call] = &[
         name: "Desktop app",
         workflow: || CallDesktopCheck::new().job().inherit_secrets(),
         paths: Some(desktop_check::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -220,7 +200,6 @@ const CALLS: &[Call] = &[
         name: "SDK",
         workflow: || CallSdkCheck::new().job().inherit_secrets(),
         paths: Some(sdk_check::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -228,7 +207,6 @@ const CALLS: &[Call] = &[
         name: "Observability AWS layer",
         workflow: || CallObservabilityAws::new().job().inherit_secrets(),
         paths: Some(observability_aws::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -236,7 +214,6 @@ const CALLS: &[Call] = &[
         name: "Observability image",
         workflow: || CallObservabilityImage::new().job().inherit_secrets(),
         paths: Some(observability_image::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -244,7 +221,6 @@ const CALLS: &[Call] = &[
         name: "Observability cluster",
         workflow: || CallObservabilityCluster::new().job().inherit_secrets(),
         paths: Some(observability_cluster::PATHS),
-        ignored: &[],
         gating: true,
     },
     Call {
@@ -252,7 +228,6 @@ const CALLS: &[Call] = &[
         name: "macrod update",
         workflow: || CallTestMacrodUpdate::new().job().inherit_secrets(),
         paths: Some(test_macrod_update::PATHS),
-        ignored: &[],
         gating: true,
     },
     // Outside the gate until the Windows runner has a track record: a cold
@@ -262,7 +237,6 @@ const CALLS: &[Call] = &[
         name: "Desktop Windows",
         workflow: || CallDesktopWindows::new().job().inherit_secrets(),
         paths: Some(desktop_windows::PATHS),
-        ignored: desktop_windows::IGNORED,
         gating: false,
     },
 ];
@@ -350,43 +324,21 @@ fn start() -> Job {
                 .add_env(("MERGE_SHA", github().sha())),
         )
         .add_step(paths_filter());
-    let job = if CALLS.iter().any(|call| !call.ignored.is_empty()) {
-        job.add_step(paths_filter_ignoring())
-    } else {
-        job
-    };
 
     CALLS
         .iter()
-        .filter_map(|call| call.paths.map(|paths| (call, paths)))
-        .fold(job, |job, (call, paths)| {
+        .filter(|call| call.paths.is_some())
+        .fold(job, |job, call| {
             let output = output_name(call);
-            let matched = if call.ignored.is_empty() {
-                steps(FILTER.id()).output(&output).to_string()
-            } else {
-                // `'true'` when a changed file outside the ignored ones
-                // matches any of the call's paths.
-                (0..paths.len())
-                    .map(|index| {
-                        steps(FILTER_IGNORING.id())
-                            .output(&ignoring_output_name(call, index))
-                            .is_true()
-                    })
-                    .reduce(Expr::or)
-                    .expect("a path-filtered call has paths")
-                    .to_string()
-            };
-            job.add_output(output, matched)
+            job.add_output(output.clone(), steps(FILTER.id()).output(&output))
         })
 }
 
-/// One filter per path-filtered call without ignored files, from the same
-/// list its push trigger uses. The PR's files come from the API, so no
-/// checkout.
+/// One filter per path-filtered call, from the same list its push trigger uses.
+/// The PR's files come from the API, so no checkout.
 fn paths_filter() -> Step<Use> {
     let filters: String = CALLS
         .iter()
-        .filter(|call| call.ignored.is_empty())
         .filter_map(|call| call.paths.map(|paths| (output_name(call), paths)))
         .map(|(output, paths)| {
             let globs: String = paths
@@ -400,43 +352,6 @@ fn paths_filter() -> Step<Use> {
     DornyPathsFilter::new("Filter changed paths", filters)
         .step()
         .id(FILTER.id())
-}
-
-/// The filter output for one path of a call with ignored files.
-fn ignoring_output_name(call: &Call, index: usize) -> String {
-    format!("{}__{index}", output_name(call))
-}
-
-/// The calls with ignored files. A file matches a filter of `paths-filter`
-/// when any of its patterns does, so a `!` pattern there would match every
-/// other file; with `predicate-quantifier: every` it must match all of them,
-/// so each of a call's paths gets a filter of its own, holding that path and
-/// the exclusions, and [`start`] ORs them.
-fn paths_filter_ignoring() -> Step<Use> {
-    let filters: String = CALLS
-        .iter()
-        .filter(|call| !call.ignored.is_empty())
-        .filter_map(|call| call.paths.map(|paths| (call, paths)))
-        .flat_map(|(call, paths)| {
-            paths.iter().enumerate().map(move |(index, path)| {
-                let excluded: String = call
-                    .ignored
-                    .iter()
-                    .map(|ignored| format!("  - '!{}'\n", ignored.as_str()))
-                    .collect();
-                format!(
-                    "{}:\n  - '{}'\n{excluded}",
-                    ignoring_output_name(call, index),
-                    path.as_str()
-                )
-            })
-        })
-        .collect();
-
-    DornyPathsFilter::new("Filter changed paths, ignoring some files", filters)
-        .predicate_quantifier("every")
-        .step()
-        .id(FILTER_IGNORING.id())
 }
 
 fn call_job(call: &Call) -> CallJob {
