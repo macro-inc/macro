@@ -130,6 +130,7 @@ struct ChannelComputerRow {
     id: uuid::Uuid,
     runtime_version: Option<String>,
     ready: bool,
+    driven: bool,
     held_since: Option<DateTime<Utc>>,
 }
 
@@ -568,8 +569,8 @@ impl ReleaseChannels for PgReleaseChannels {
                 r#"
                 SELECT computer.id, computer.runtime_version,
                        (computer.state->'phase'->>'phase' = 'running'
-                        AND computer.hibernated_at IS NULL
-                        AND computer.host_id = ANY($2)) AS "ready!",
+                        AND computer.hibernated_at IS NULL) AS "ready!",
+                       computer.host_id = ANY($2) AS "driven!",
                        (
                            SELECT max(CASE WHEN held.outcome = 'needs_operator'
                                            THEN LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')
@@ -598,8 +599,8 @@ impl ReleaseChannels for PgReleaseChannels {
                 r#"
                 SELECT computer.id, computer.runtime_version,
                        (computer.state->'phase'->>'phase' = 'running'
-                        AND computer.hibernated_at IS NULL
-                        AND computer.host_id = ANY($2)) AS "ready!",
+                        AND computer.hibernated_at IS NULL) AS "ready!",
+                       computer.host_id = ANY($2) AS "driven!",
                        (
                            SELECT max(CASE WHEN held.outcome = 'needs_operator'
                                            THEN LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')
@@ -629,6 +630,7 @@ impl ReleaseChannels for PgReleaseChannels {
                     id: ComputerId::new_from_uuid(row.id),
                     runtime_version: stored_version(row.runtime_version)?,
                     ready: row.ready,
+                    driven: row.driven,
                     held_since: row.held_since,
                 })
             })

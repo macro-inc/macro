@@ -66,9 +66,14 @@ pub struct ChannelComputer {
     /// that applied it; `None` for its image's runtime or a bundle that is
     /// no release (the CLI's). A new image clears it.
     pub runtime_version: Option<Version>,
-    /// Running, awake and on a host the operator reaches: an update can
-    /// start now. Otherwise it is deferred.
+    /// Running and awake. Otherwise it is deferred: it blocks no batch and
+    /// no promotion until it runs again.
     pub ready: bool,
+    /// On a host this pass's control plane drives, so its update can start
+    /// from here. An awake computer on another control plane's host is not
+    /// deferred: it still blocks its batch and promotion until it runs the
+    /// release.
+    pub driven: bool,
     /// Since when it is held for operator recovery, if it is: a
     /// `needs_operator` update not cleared (since it ended), or an update
     /// still unsettled 30 minutes past its deadline (since then).
@@ -518,7 +523,8 @@ pub fn plan_rollout(
     let mut free = usize::try_from(MAX_IN_FLIGHT.saturating_sub(in_flight)).unwrap_or(0);
 
     // Retries of computers already in the rollout first, then new ones.
-    for member in members.iter().filter(|member| member.computer.ready) {
+    let startable = |member: &&Member<'_>| member.computer.ready && member.computer.driven;
+    for member in members.iter().filter(startable) {
         if let (Standing::Due, Some(batch)) = (member.standing, member.batch())
             && free > 0
         {
@@ -530,7 +536,7 @@ pub fn plan_rollout(
             });
         }
     }
-    for member in members.iter().filter(|member| member.computer.ready) {
+    for member in members.iter().filter(startable) {
         if member.standing == Standing::Unstarted && slots > 0 && free > 0 {
             slots -= 1;
             free -= 1;

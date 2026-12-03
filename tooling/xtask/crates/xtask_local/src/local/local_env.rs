@@ -765,12 +765,6 @@ impl BootStubEnv {
         // connection_gateway config reads `REDIS_HOST` (a Redis URL, not a
         // hostname — see `redis::Client::open`).
         env.insert("REDIS_HOST".into(), "redis://redis:6379".into());
-        // The bucket of teammate runtime releases the harness's rollout pass
-        // reads. Nothing is read until a release channel row exists.
-        env.insert(
-            "TEAMMATE_RUNTIME_BUCKET".into(),
-            resources::TEAMMATE_RUNTIME_BUCKET.into(),
-        );
         // The harness's agent repo limits; the deployed values live in Doppler.
         env.insert("MAX_REPO_SIZE_BYTES".into(), "524288000".into());
         env.insert("PUSHES_PER_MINUTE".into(), "30".into());

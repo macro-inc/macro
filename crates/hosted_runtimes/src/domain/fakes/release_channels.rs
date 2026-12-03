@@ -20,8 +20,10 @@ use crate::domain::release_rollout::ChannelComputer;
 pub struct ComputerRuntime {
     pub channel: Option<ChannelName>,
     pub version: Option<Version>,
-    /// An update could start on it now.
+    /// Running and awake.
     pub ready: bool,
+    /// Its host, when not one every pass drives.
+    pub host: Option<HostId>,
     /// Since when it is held for operator recovery.
     pub held_since: Option<DateTime<Utc>>,
 }
@@ -276,13 +278,13 @@ impl ReleaseChannels for FakeReleaseChannels {
         Ok(std::mem::replace(&mut runtime.channel, channel.cloned()))
     }
 
-    /// Every computer here is an agent computer, and `ready` stands in for
-    /// being on one of `hosts`.
+    /// Every computer here is an agent computer; one with no `host` is on
+    /// a driven host.
     async fn channel_computers(
         &self,
         name: &ChannelName,
         is_default: bool,
-        _hosts: &[HostId],
+        hosts: &[HostId],
     ) -> FakeResult<Vec<ChannelComputer>> {
         let mut computers: Vec<ChannelComputer> = self
             .computers
@@ -297,6 +299,7 @@ impl ReleaseChannels for FakeReleaseChannels {
                 id: *id,
                 runtime_version: runtime.version.clone(),
                 ready: runtime.ready,
+                driven: runtime.host.is_none_or(|host| hosts.contains(&host)),
                 held_since: runtime.held_since,
             })
             .collect();

@@ -360,6 +360,14 @@ pub const BUCKETS: &[Bucket] = &[
         name: "github-pull-request-patches",
         env_key: "GITHUB_PULL_REQUEST_PATCH_BUCKET",
     },
+    Bucket {
+        // Teammate runtime releases and bundles: the harness reads releases
+        // and presigns bundles from it, and Docker computers download them
+        // from its origin (`OVERRIDE_TEAMMATE_RUNTIME_BUCKET_URL`, the same
+        // name). Nothing is read until a release channel row exists.
+        name: TEAMMATE_RUNTIME_BUCKET,
+        env_key: "TEAMMATE_RUNTIME_BUCKET",
+    },
 ];
 
 /// Every local DynamoDB table and the env var that references it.

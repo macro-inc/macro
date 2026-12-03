@@ -690,6 +690,7 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
             id: first,
             runtime_version: None,
             ready: true,
+            driven: true,
             held_since: None,
         }]
     );
@@ -702,6 +703,7 @@ async fn channel_computers_say_which_can_update_and_which_are_held(pool: PgPool)
             id: second,
             runtime_version: None,
             ready: false,
+            driven: true,
             held_since: None,
         }]
     );
@@ -1076,7 +1078,7 @@ async fn a_queued_rollout_update_is_claimed_halted_once_its_channel_pauses_or_mo
 }
 
 /// Only the hosts a control plane drives claim updates, so only computers on
-/// them are requested and ready: the local Docker home host has no endpoint
+/// them are requested and driven from here: the local Docker home host has no endpoint
 /// yet is driven, and a host no control plane drives gets none.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn updates_follow_the_driven_hosts_whether_or_not_they_have_an_endpoint(pool: PgPool) {
@@ -1109,7 +1111,7 @@ async fn updates_follow_the_driven_hosts_whether_or_not_they_have_an_endpoint(po
             .channel_computers(&stable, true, &[elsewhere])
             .await
             .unwrap()[0]
-            .ready
+            .driven
     );
     assert!(
         !channels
@@ -1135,7 +1137,7 @@ async fn updates_follow_the_driven_hosts_whether_or_not_they_have_an_endpoint(po
             .channel_computers(&stable, true, &[home])
             .await
             .unwrap()[0]
-            .ready
+            .driven
     );
     assert!(
         channels

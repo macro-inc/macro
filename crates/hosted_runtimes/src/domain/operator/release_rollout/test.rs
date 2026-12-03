@@ -605,6 +605,37 @@ async fn an_applied_update_passes_its_batch_on_the_updaters_own_readiness() {
 }
 
 #[tokio::test]
+async fn an_awake_computer_another_control_plane_drives_blocks_promotion() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 2).await;
+    // The second computer runs on a host this pass's control plane does
+    // not drive.
+    rollout
+        .channels
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&computer(2))
+        .unwrap()
+        .host = Some(HostId::new(Uuid::from_u128(99)));
+    promote(&rollout, "1.1.0").await;
+
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+
+    // Awake, it is not deferred: the candidate waits for it.
+    rollout.pass(DRIVEN).await.unwrap();
+    assert_eq!(channel(&rollout).candidate, Some(version("1.1.0")));
+    assert_eq!(channel(&rollout).target, None);
+    assert!(running(&rollout).is_empty());
+}
+
+#[tokio::test]
 async fn a_candidate_missing_from_the_catalog_pauses_the_channel() {
     let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
     // A candidate the catalog has not published, as a promotion without a

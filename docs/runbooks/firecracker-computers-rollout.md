@@ -377,7 +377,13 @@ there path-style, and each Docker computer's enrollment names that origin,
 the only plain-http one an updater accepts. A computer downloads only from
 the origin its enrollment named (`/var/lib/macrod/runtime-bucket-url`); one
 enrolled before enrollments named it keeps the deployed bucket,
-`https://macro-nix-cache.s3.us-east-1.amazonaws.com`.
+`https://macro-nix-cache.s3.us-east-1.amazonaws.com`, and an already
+enrolled guest does not enroll again on a restart, so it never learns the
+local origin. Its rollout updates fail their download (and an older image
+refuses plain http outright). Recreate such a local computer (release it
+and buy a new one, or rebuild the local stack's computers) from an image
+built from this change, so it enrolls with the origin. Nothing backfills
+the file on a running guest.
 
 To put one dev computer on one commit's runtime, dispatch
 **Agent runtime rollout** from `main` with `environment=dev`, one

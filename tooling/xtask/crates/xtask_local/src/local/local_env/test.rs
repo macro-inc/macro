@@ -346,6 +346,9 @@ fn emits_in_network_service_url_overrides() {
             "OVERRIDE_TEAMMATE_RUNTIME_BUCKET_URL",
             "http://localstack:4566/local-teammate-runtime",
         ),
+        // The same bucket by name, provisioned with the other buckets and
+        // over whatever Doppler says.
+        ("TEAMMATE_RUNTIME_BUCKET", "local-teammate-runtime"),
     ] {
         assert_eq!(env.get(key).map(String::as_str), Some(expected));
     }
