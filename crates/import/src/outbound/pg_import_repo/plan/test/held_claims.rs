@@ -674,3 +674,53 @@ async fn waiting_on_a_held_holder_gives_up_within_its_bound(pool: PgPool) {
     assert!(matches!(waited, Err(ImportError::LedgerBusy)), "{waited:?}");
     assert_eq!(repo.get(&bo, bos).await.unwrap().unwrap().waiting_on, None);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn waiting_again_and_finishing_the_holder_never_deadlock(pool: PgPool) {
+    let repo = PgImportRepo::new(pool.clone());
+    let team = Uuid::now_v7();
+    let ana = member(&pool, "rewait-ana", team).await;
+    let bo = member(&pool, "rewait-bo", team).await;
+    let anas = roadmap_plan(&repo, &ana).await;
+    let bos = roadmap_plan(&repo, &bo).await;
+    repo.claim_importing(&ana, &[anas], &[anas], Some(team))
+        .await
+        .unwrap();
+    repo.claim_importing(&bo, &[bos], &[bos], Some(team))
+        .await
+        .unwrap();
+    assert!(repo.wait_on(&bo, bos, anas).await.unwrap());
+    // Finishing Ana's row locks its waiters first, as a held finish does...
+    let mut finish = pool.begin().await.unwrap();
+    let finish_pid = sqlx::query_scalar!(r#"SELECT pg_backend_pid() AS "pid!""#)
+        .fetch_one(&mut *finish)
+        .await
+        .unwrap();
+    sqlx::query!("SELECT id FROM import_entity WHERE id = $1 FOR UPDATE", bos)
+        .fetch_one(&mut *finish)
+        .await
+        .unwrap();
+    // ...while Bo's row registers its wait on Ana's again.
+    let waited = tokio::spawn({
+        let repo = repo.clone();
+        let bo = bo.clone();
+        async move { repo.wait_on(&bo, bos, anas).await }
+    });
+    blocked_by(&pool, finish_pid).await;
+    // The finish then updates the holder.
+    let updated = sqlx::query!(
+        "UPDATE import_entity SET updated_at = NOW() WHERE id = $1",
+        anas
+    )
+    .execute(&mut *finish)
+    .await;
+    let committed = finish.commit().await;
+    let waited = waited.await.unwrap();
+
+    assert!(
+        updated.is_ok(),
+        "the finish updated the holder: {updated:?}"
+    );
+    assert!(committed.is_ok(), "{committed:?}");
+    assert!(waited.is_ok(), "the wait finished: {waited:?}");
+}

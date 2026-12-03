@@ -850,6 +850,23 @@ impl NotionPlanRepo for PgImportRepo {
         let mut transaction = held::begin_held(&self.pool, true)
             .await
             .map_err(held::bounded)?;
+        // The waiting row first, then its holder: the order a claim and a
+        // held finish or failure (which lock waiters before the holder) take.
+        let own = sqlx::query_scalar!(
+            r#"
+            SELECT id FROM import_entity
+            WHERE user_id = $1 AND id = $2 AND status = 'importing'
+            FOR UPDATE
+            "#,
+            user.as_ref(),
+            import_id,
+        )
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(held::bounded)?;
+        if own.is_none() {
+            return Ok(false);
+        }
         // Holding the holder's row keeps it from being imported or released
         // until this row is waiting, so whichever comes second sees the other.
         let writing = sqlx::query_scalar!(

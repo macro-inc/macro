@@ -50,9 +50,9 @@ pub(super) fn bounded(error: sqlx::Error) -> ImportError {
 }
 
 /// Lock the rows waiting on ledger row `id`, in id order, before the row
-/// itself is updated: a teammate's claim locks its own (waiting) row before
-/// the row it waits on, so taking them the other way round could deadlock
-/// with it.
+/// itself is updated: a teammate's claim and its wait registration lock
+/// their own (waiting) row before the row it waits on, so taking them the
+/// other way round could deadlock with them.
 async fn lock_waiters(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     id: Uuid,
