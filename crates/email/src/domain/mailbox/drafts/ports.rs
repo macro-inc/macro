@@ -150,6 +150,13 @@ pub trait DraftGateway: Send + Sync + 'static {
         total: u64,
         bytes: &[u8],
     ) -> impl Future<Output = Result<UploadProgress, EmailApiError>> + Send;
+    /// Whether `submit_draft` is idempotent for one draft: it returns the
+    /// outcome it already committed, and commits none until the provider may
+    /// have accepted the message. The coordinator then replays an interrupted
+    /// submission instead of only waiting for evidence of it.
+    fn submission_replayable(&self) -> bool {
+        false
+    }
     /// RateLimited with Local origin is permitted only before this call performs
     /// provider IO; the coordinator may then undo admission and retry safely.
     fn submit_draft(

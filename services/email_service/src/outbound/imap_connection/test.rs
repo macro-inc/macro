@@ -369,7 +369,7 @@ async fn verified_reconnect_clears_old_health_without_replacing_the_link(db: PgP
 mod recovery;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn reconnect_during_unknown_submission_reconciles_without_another_submit(db: PgPool) {
+async fn reconnect_during_unknown_submission_settles_without_a_second_transmission(db: PgPool) {
     use crate::outbound::email_api::imap::ImapMailboxGateway;
     use axum::{Json, Router, extract::State, http::HeaderMap, routing::post};
     use email::{
@@ -421,6 +421,7 @@ async fn reconnect_during_unknown_submission_reconciles_without_another_submit(d
         started: Notify,
         release: Notify,
         submits: AtomicUsize,
+        replays: AtomicUsize,
     }
     async fn provider(
         State(transport): State<Arc<Transport>>,
@@ -437,9 +438,14 @@ async fn reconnect_during_unknown_submission_reconciles_without_another_submit(d
                 app_revision: 1,
                 content_fingerprint: "frozen-content".into(),
             })),
+            // The engine returns the outcome it already committed; a replay
+            // on the new binding never transmits again.
+            Operation::Submit { .. } if !old => {
+                transport.replays.fetch_add(1, Ordering::AcqRel);
+                Json(serde_json::json!(SubmissionOutcome::Unknown))
+            }
             Operation::Submit { .. } => {
                 transport.submits.fetch_add(1, Ordering::AcqRel);
-                assert!(old, "replacement coordinator attempted to resubmit");
                 transport.started.notify_one();
                 transport.release.notified().await;
                 Json(serde_json::json!(SubmissionOutcome::Unknown))
@@ -543,6 +549,7 @@ async fn reconnect_during_unknown_submission_reconciles_without_another_submit(d
         started: Notify::new(),
         release: Notify::new(),
         submits: AtomicUsize::new(0),
+        replays: AtomicUsize::new(0),
     });
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
         .await
@@ -585,6 +592,17 @@ async fn reconnect_during_unknown_submission_reconciles_without_another_submit(d
     );
 
     let replacement_worker = MailboxDraftService::new(sync, gateway, FrozenDraft);
+    // The replacement replays Submit, which reports the committed outcome,
+    // then confirms it from the engine's draft.
+    assert!(replacement_worker.execute_once().await.unwrap());
+    assert_eq!(transport.replays.load(Ordering::Acquire), 1);
+    sqlx::query!(
+        "UPDATE email_mailbox_drafts SET available_at = now() WHERE message_id = $1",
+        message
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     assert!(replacement_worker.execute_once().await.unwrap());
     let sent = sqlx::query_scalar!(
         "SELECT sent FROM email_scheduled_messages WHERE message_id = $1",

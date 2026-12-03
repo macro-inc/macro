@@ -321,6 +321,10 @@ pub(crate) fn error(error: models::Error) -> EmailApiError {
             origin: RateLimitOrigin::Local,
         },
         models::Error::MessageTooLarge => EmailApiError::ContentTooLarge,
+        // A stopping engine refused the work before any provider IO.
+        models::Error::ShuttingDown => EmailApiError::Transient {
+            message: "IMAP service is restarting".into(),
+        },
         models::Error::RateLimited {
             retry_after_seconds,
         } => EmailApiError::RateLimited {

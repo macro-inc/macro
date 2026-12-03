@@ -27,16 +27,22 @@ async fn only_typed_pre_data_failure_is_definite_not_a_generic_service_outage() 
 }
 
 #[tokio::test]
-async fn a_conflict_or_missing_draft_response_can_follow_smtp_acceptance() {
-    let conflict = submit_engine_response(409, serde_json::json!({"code": "conflict"})).await;
+async fn a_missing_draft_response_can_follow_smtp_acceptance() {
     let missing = submit_engine_response(404, serde_json::json!({"code": "not_found"})).await;
-    assert_eq!(
-        [conflict, missing],
-        [
-            Ok(SubmissionOutcome::Unknown),
-            Ok(SubmissionOutcome::Unknown)
-        ],
-    );
+    assert_eq!(missing, Ok(SubmissionOutcome::Unknown));
+}
+
+#[tokio::test]
+async fn a_lost_lease_or_a_stopping_engine_is_replayed() {
+    // The engine commits Unknown before the SMTP terminator, so neither
+    // response can follow a send it may have made.
+    for (status, code) in [(409, "conflict"), (503, "shutting_down")] {
+        let result = submit_engine_response(status, serde_json::json!({"code": code})).await;
+        assert!(
+            matches!(result, Err(EmailApiError::Transient { .. })),
+            "{code}: {result:?}"
+        );
+    }
 }
 
 #[tokio::test]

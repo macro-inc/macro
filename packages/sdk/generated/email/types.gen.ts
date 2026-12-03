@@ -1163,6 +1163,32 @@ export type CreateLabelResponse = {
 };
 
 /**
+ * Mailbox-independent provider settings returned without accepting a password.
+ */
+export type Discovery = {
+    /**
+     * Provider's application-password instructions.
+     */
+    helpUrl?: string | null;
+    /**
+     * Explicit endpoint confirmation is required before sending any password.
+     */
+    hostConfirmationRequired: boolean;
+    imap?: null | Endpoint;
+    /**
+     * Known provider identifier.
+     */
+    provider?: string | null;
+    smtp?: null | Endpoint;
+    steer?: null | DiscoverySteer;
+};
+
+/**
+ * Closed provider guidance; password connections remain a separate user choice.
+ */
+export type DiscoverySteer = 'gmail' | 'outlook' | 'none';
+
+/**
  * A model a person chose for drafts: a `provider/model` id from the chat
  * catalog. Whether their plan offers it is the writer's call.
  */
@@ -1238,30 +1264,6 @@ export type DraftReplySettings = {
  * Who asked for a draft.
  */
 export type DraftReplyTrigger = 'click' | 'ahead';
- * Mailbox-independent provider settings returned without accepting a password.
- */
-export type Discovery = {
-    /**
-     * Provider's application-password instructions.
-     */
-    helpUrl?: string | null;
-    /**
-     * Explicit endpoint confirmation is required before sending any password.
-     */
-    hostConfirmationRequired: boolean;
-    imap?: null | Endpoint;
-    /**
-     * Known provider identifier.
-     */
-    provider?: string | null;
-    smtp?: null | Endpoint;
-    steer?: null | DiscoverySteer;
-};
-
-/**
- * Closed provider guidance; password connections remain a separate user choice.
- */
-export type DiscoverySteer = 'gmail' | 'outlook' | 'none';
 
 /**
  * Publication coverage for an opted-in delete.

@@ -92,7 +92,8 @@ impl IntoResponse for ConnectionError {
             ImapConnectionError::PaymentRequired => {
                 (StatusCode::PAYMENT_REQUIRED, Code::PaymentRequired)
             }
-            ImapConnectionError::Unavailable => {
+            ImapConnectionError::Unavailable
+            | ImapConnectionError::Provider(Error::ShuttingDown) => {
                 (StatusCode::SERVICE_UNAVAILABLE, Code::ConnectionUnavailable)
             }
             ImapConnectionError::Provider(Error::Invalid) => {

@@ -214,6 +214,15 @@ impl<R: DraftRepository, G: DraftGateway, M: DraftMaterializer> MailboxDraftServ
                 DraftStage::Attachments => self.attach(lease, &mut checkpoint).await?,
                 DraftStage::Ready => return self.ready(lease, &mut checkpoint).await,
                 DraftStage::Deleting => return self.delete(lease, &mut checkpoint).await,
+                // An interrupted submission may never have reached the
+                // provider. Where submission is idempotent, replay it; the
+                // provider returns any outcome it already committed.
+                DraftStage::Submitting if self.provider.submission_replayable() => {
+                    if checkpoint.send_rejection_reason.is_some() {
+                        return self.fail(lease, DraftFailure::SendRejected, None).await;
+                    }
+                    return self.submit(lease, &mut checkpoint, true).await;
+                }
                 DraftStage::Submitting | DraftStage::Confirming => {
                     return self.confirm(lease, &mut checkpoint).await;
                 }
@@ -637,59 +646,80 @@ impl<R: DraftRepository, G: DraftGateway, M: DraftMaterializer> MailboxDraftServ
                 self.repo.settle_draft(lease, checkpoint).await
             }
             DeliveryStart::Denied => self.fail(lease, DraftFailure::Denied, None).await,
-            DeliveryStart::Started => {
-                let id = &checkpoint
-                    .draft
-                    .as_ref()
-                    .ok_or(MailboxError::Persistence)?
-                    .id;
-                match self.provider.submit_draft(lease.mailbox, id).await {
-                    Ok(SubmissionOutcome::Accepted | SubmissionOutcome::Unknown) => {
-                        checkpoint.advance(DraftStage::Confirming);
-                        self.repo.checkpoint_draft(lease, checkpoint).await?;
-                        self.repo.release_draft(lease, 5).await
+            DeliveryStart::Started => self.submit(lease, checkpoint, false).await,
+        }
+    }
+
+    /// Submit the claimed delivery. `replay` marks a delivery an earlier run
+    /// already started, whose original submission may still be in flight.
+    async fn submit(
+        &self,
+        lease: &DraftLease,
+        checkpoint: &mut DraftCheckpoint,
+        replay: bool,
+    ) -> Result<(), MailboxError> {
+        let id = &checkpoint
+            .draft
+            .as_ref()
+            .ok_or(MailboxError::Persistence)?
+            .id;
+        match self.provider.submit_draft(lease.mailbox, id).await {
+            Ok(SubmissionOutcome::Accepted | SubmissionOutcome::Unknown) => {
+                checkpoint.advance(DraftStage::Confirming);
+                self.repo.checkpoint_draft(lease, checkpoint).await?;
+                self.repo.release_draft(lease, 5).await
+            }
+            Err(
+                error @ EmailApiError::RateLimited {
+                    origin: RateLimitOrigin::Local,
+                    ..
+                },
+            ) if replay => {
+                // The original submission may still hold the provider's
+                // account. Stay Submitting: undoing the claim would let Undo
+                // report a send that is still in flight as cancelled.
+                Err(error.into())
+            }
+            Err(error) => {
+                if matches!(
+                    error,
+                    EmailApiError::RateLimited {
+                        origin: RateLimitOrigin::Local,
+                        ..
                     }
-                    Err(error) => {
-                        if matches!(
-                            error,
-                            EmailApiError::RateLimited {
-                                origin: RateLimitOrigin::Local,
-                                ..
-                            }
-                        ) {
-                            // Local admission precedes the engine's durable
-                            // submission fence and all provider IO. Undo this
-                            // host claim atomically; the outer retry releases
-                            // the same draft for a short local backoff.
-                            checkpoint.submission_started = false;
-                            checkpoint.advance(DraftStage::Ready);
-                            super::record_after_provider("drafts", || {
-                                self.repo.defer_unsubmitted_delivery(lease, checkpoint)
-                            })
-                            .await?;
-                            return Err(error.into());
-                        }
-                        // Definitive rejections are surfaced for a deliberate retry.
-                        // A crash after recording Submitting always resumes reads.
-                        if definitively_rejected(&error) {
-                            if let EmailApiError::SendRejected {
-                                reason, refusal, ..
-                            } = &error
-                            {
-                                tracing::warn!(send.failure.reason = ?reason, "Message was not submitted");
-                                checkpoint.send_rejection_reason = Some(*reason);
-                                checkpoint.send_refusal = *refusal;
-                                // Persist the fact before terminal settlement. A crash
-                                // between these writes resumes failure, never SMTP.
-                                self.checkpoint_after_provider(lease, checkpoint).await?;
-                            }
-                            return self
-                                .fail(lease, DraftFailure::SendRejected, Some(&error.into()))
-                                .await;
-                        }
-                        Err(error.into())
-                    }
+                ) {
+                    // Local admission precedes the engine's durable
+                    // submission fence and all provider IO. Undo this
+                    // host claim atomically; the outer retry releases
+                    // the same draft for a short local backoff.
+                    checkpoint.submission_started = false;
+                    checkpoint.advance(DraftStage::Ready);
+                    super::record_after_provider("drafts", || {
+                        self.repo.defer_unsubmitted_delivery(lease, checkpoint)
+                    })
+                    .await?;
+                    return Err(error.into());
                 }
+                // Definitive rejections are surfaced for a deliberate retry.
+                // Anything else leaves Submitting, which resumes by replaying an
+                // idempotent submission or else by reading the outcome.
+                if definitively_rejected(&error) {
+                    if let EmailApiError::SendRejected {
+                        reason, refusal, ..
+                    } = &error
+                    {
+                        tracing::warn!(send.failure.reason = ?reason, "Message was not submitted");
+                        checkpoint.send_rejection_reason = Some(*reason);
+                        checkpoint.send_refusal = *refusal;
+                        // Persist the fact before terminal settlement. A crash
+                        // between these writes resumes failure, never SMTP.
+                        self.checkpoint_after_provider(lease, checkpoint).await?;
+                    }
+                    return self
+                        .fail(lease, DraftFailure::SendRejected, Some(&error.into()))
+                        .await;
+                }
+                Err(error.into())
             }
         }
     }

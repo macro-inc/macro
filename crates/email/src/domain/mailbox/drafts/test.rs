@@ -38,6 +38,8 @@ struct State {
     locked_checkpoints: u32,
     locked_deferred_deliveries: u32,
     release_delays: Vec<u32>,
+    /// Submission is idempotent, as the IMAP engine's is.
+    replayable: bool,
 }
 
 fn harness(stage: Option<DraftStage>) -> Harness {
@@ -133,6 +135,7 @@ fn harness(stage: Option<DraftStage>) -> Harness {
         locked_checkpoints: 0,
         locked_deferred_deliveries: 0,
         release_delays: Vec::new(),
+        replayable: false,
     })))
 }
 
@@ -383,6 +386,9 @@ impl DraftGateway for Harness {
         _: &[u8],
     ) -> Result<UploadProgress, EmailApiError> {
         panic!("unexpected upload")
+    }
+    fn submission_replayable(&self) -> bool {
+        self.0.lock().unwrap().replayable
     }
     async fn submit_draft(
         &self,
@@ -1265,4 +1271,78 @@ async fn a_moved_version_without_an_edit_is_logged() {
     assert_eq!(*level, tracing::Level::INFO);
     assert_eq!(event["message_id"], lease.message_id.to_string());
     assert_eq!(event["stage"], "ready");
+}
+
+fn replayable(stage: DraftStage) -> Harness {
+    let h = harness(Some(stage));
+    h.0.lock().unwrap().replayable = true;
+    h
+}
+
+fn stage(h: &Harness) -> DraftStage {
+    h.0.lock().unwrap().lease.checkpoint.as_ref().unwrap().stage
+}
+
+#[tokio::test]
+async fn an_interrupted_idempotent_submission_is_replayed_instead_of_only_read_back() {
+    // The worker stopped after claiming the delivery and before the provider
+    // committed an outcome: only a replay can still send it.
+    let h = replayable(DraftStage::Submitting);
+    assert!(service(&h).execute_once().await.unwrap());
+    assert_eq!(h.0.lock().unwrap().submissions, 1);
+    assert_eq!(stage(&h), DraftStage::Confirming);
+}
+
+#[tokio::test]
+async fn a_transient_submit_failure_is_replayed_on_the_next_claim() {
+    let h = replayable(DraftStage::Ready);
+    h.0.lock().unwrap().submission_error = Some(EmailApiError::Transient {
+        message: "IMAP service is restarting".into(),
+    });
+    let service = service(&h);
+    assert!(service.execute_once().await.is_err());
+    assert_eq!(stage(&h), DraftStage::Submitting);
+    assert!(h.0.lock().unwrap().failure.is_none());
+    assert!(service.execute_once().await.unwrap());
+    let state = h.0.lock().unwrap();
+    assert_eq!(state.submissions, 2);
+    assert_eq!(state.submitted_bodies, 1);
+    assert_eq!(
+        state.lease.checkpoint.as_ref().unwrap().stage,
+        DraftStage::Confirming
+    );
+}
+
+#[tokio::test]
+async fn a_replay_that_finds_the_account_busy_keeps_the_delivery_claimed() {
+    // The original submission may still hold the account. Undo must not be
+    // able to cancel a send that could still complete.
+    let h = replayable(DraftStage::Submitting);
+    h.0.lock().unwrap().submission_error = Some(EmailApiError::RateLimited {
+        retry_after: Some(std::time::Duration::from_secs(5)),
+        origin: RateLimitOrigin::Local,
+    });
+    assert!(service(&h).execute_once().await.is_err());
+    let state = h.0.lock().unwrap();
+    let checkpoint = state.lease.checkpoint.as_ref().unwrap();
+    assert_eq!(checkpoint.stage, DraftStage::Submitting);
+    assert!(checkpoint.submission_started);
+    assert!(state.failure.is_none());
+    assert_eq!(state.submitted_bodies, 0);
+}
+
+#[tokio::test]
+async fn a_recorded_rejection_fails_a_replayable_send_without_submitting_again() {
+    let h = replayable(DraftStage::Submitting);
+    h.0.lock()
+        .unwrap()
+        .lease
+        .checkpoint
+        .as_mut()
+        .unwrap()
+        .send_rejection_reason = Some(SendRejectionReason::ProviderRejected);
+    assert!(service(&h).execute_once().await.unwrap());
+    let state = h.0.lock().unwrap();
+    assert!(matches!(state.failure, Some(DraftFailure::SendRejected)));
+    assert_eq!(state.submissions, 0);
 }

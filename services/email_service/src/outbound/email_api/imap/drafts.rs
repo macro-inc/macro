@@ -209,19 +209,33 @@ impl DraftGateway for ImapMailboxGateway {
             UploadProgress::Continue(upload(mailbox, session))
         })
     }
+    /// The engine returns a draft's committed outcome without sending again,
+    /// and commits Unknown only immediately before the SMTP terminator. A draft
+    /// with no outcome was never terminated, so Submit may be replayed.
+    fn submission_replayable(&self) -> bool {
+        true
+    }
     async fn submit_draft(
         &self,
         mailbox: MailboxKey,
         id: &ProviderId,
     ) -> Result<SubmissionOutcome, EmailApiError> {
         let result = self.client.submit(binding(mailbox), id.as_str()).await;
-        // Once Submit is issued, a generic failure cannot establish that
-        // SMTP did not accept the message.
-        if matches!(
-            result,
-            Err(models::Error::Conflict | models::Error::NotFound | models::Error::Invalid)
-        ) {
-            return Ok(SubmissionOutcome::Unknown);
+        match result {
+            // The engine lost its command lease or binding before committing
+            // an outcome, or is stopping. Either way it sent no terminator;
+            // the coordinator replays the submission.
+            Err(models::Error::Conflict | models::Error::ShuttingDown) => {
+                return Err(EmailApiError::Transient {
+                    message: "IMAP submission was interrupted before SMTP could accept it".into(),
+                });
+            }
+            // Without the draft or a readable request, the outcome cannot be
+            // established; confirm it from Sent evidence instead.
+            Err(models::Error::NotFound | models::Error::Invalid) => {
+                return Ok(SubmissionOutcome::Unknown);
+            }
+            _ => {}
         }
         Ok(match self.record(mailbox, result).await? {
             models::SubmissionOutcome::Accepted => SubmissionOutcome::Accepted,

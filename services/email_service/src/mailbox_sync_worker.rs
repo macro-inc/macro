@@ -176,6 +176,10 @@ pub async fn run_contacts<R, G, S>(
     }
 }
 
+/// How long shutdown waits for a claimed draft unit, inside the pubsub
+/// worker's ECS stop timeout.
+const DRAFT_DRAIN: Duration = Duration::from_secs(90);
+
 /// Draft synchronization and sends run independently of bulk mailbox imports.
 pub async fn run_drafts<R, G, M>(
     service: email::domain::mailbox::drafts::MailboxDraftService<R, G, M>,
@@ -186,7 +190,24 @@ pub async fn run_drafts<R, G, M>(
     M: email::domain::mailbox::drafts::ports::DraftMaterializer,
 {
     loop {
-        let worked = tokio::select! { biased; _ = cancellation.cancelled() => return, result = service.execute_once() => reported(result) };
+        if cancellation.is_cancelled() {
+            return;
+        }
+        let unit = service.execute_once();
+        tokio::pin!(unit);
+        let worked = tokio::select! {
+            biased;
+            result = &mut unit => reported(result),
+            _ = cancellation.cancelled() => {
+                // A claimed draft may be mid-submission. Let it settle and
+                // release its lease rather than leave it to lease expiry; an
+                // interrupted IMAP submission is replayed by the next claim.
+                if tokio::time::timeout(DRAFT_DRAIN, unit).await.is_err() {
+                    tracing::warn!("draft work exceeded the shutdown drain; its lease will expire");
+                }
+                return;
+            }
+        };
         if !worked {
             tokio::select! { biased; _ = cancellation.cancelled() => return, _ = tokio::time::sleep(Duration::from_secs(1)) => {} }
         }
@@ -262,7 +283,24 @@ pub async fn run_commands<R, G>(
     G: email::domain::mailbox::commands::MailboxCommandGateway,
 {
     loop {
-        let worked = tokio::select! { biased; _ = cancellation.cancelled() => return, result = service.execute_once() => reported(result) };
+        if cancellation.is_cancelled() {
+            return;
+        }
+        let unit = service.execute_once();
+        tokio::pin!(unit);
+        let worked = tokio::select! {
+            biased;
+            result = &mut unit => reported(result),
+            _ = cancellation.cancelled() => {
+                // A claimed draft may be mid-submission. Let it settle and
+                // release its lease rather than leave it to lease expiry; an
+                // interrupted IMAP submission is replayed by the next claim.
+                if tokio::time::timeout(DRAFT_DRAIN, unit).await.is_err() {
+                    tracing::warn!("draft work exceeded the shutdown drain; its lease will expire");
+                }
+                return;
+            }
+        };
         if !worked {
             tokio::select! { biased; _ = cancellation.cancelled() => return, _ = tokio::time::sleep(Duration::from_secs(1)) => {} }
         }
