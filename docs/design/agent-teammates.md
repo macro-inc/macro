@@ -13,7 +13,7 @@ memory).
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| Account, seat, invite | `crates/team_agents`, auth service `/team_agents` | The agent's Macro user, its team seat (included, not billed), its API key, and the invite UI under Settings → Team. |
+| Account, seat, invite | `crates/team_agents`, auth service `/team_agents` | The agent's Macro user, its team seat (included, not billed), its API key, and the invite UI under Settings → Team. Its computer is free too (teams on a paid plan only); its AI usage is billed as before. |
 | Email mailbox | `crates/agent_mailbox` in email_service | Its own address, made the first time the agent uses it; new mail wakes the agent (`mail.received`, waking a hibernated computer); deleted with its mail when the agent is removed. See `agent-mailboxes.md`. |
 | Connected apps | `crates/connectors` in document cognition | Held under the agent's own account; each is removed when the agent is removed, before it leaves the team: Pipedream and Connect grants are revoked (a refusal fails the removal for a retry), a GitHub link is unlinked, a native server's stored tokens are deleted. |
 | Computer | `crates/hosted_runtimes` (#10186) | Buys and runs the computer. A computer linked to an agent (`agent_user_id`) is created from the agent image (`macro-box-agent`, `macro.box.agentMode`). |
@@ -278,7 +278,7 @@ still runs, and the prune then fails, which the tick logs.
   mailbox, the agent vault, and on the web the Members rows and invite, the
   DM status, the DM and member-card Screen action, setup toasts and their
   inbox rows, and Passwords' agent access requests. Removal stays open with
-  it off, so billing can always stop. General agents (chat agents, coding
+  it off, so a team can always take an agent and its computer back. General agents (chat agents, coding
   agents, persona DMs, the generic Macro computer and its screen) are not
   behind it. People's
   requests check the acting person. What the agent itself calls (enrollment,

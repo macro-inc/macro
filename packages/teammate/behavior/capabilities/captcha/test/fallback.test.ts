@@ -268,6 +268,7 @@ const solveWithFallback = async (
         posted.push(text);
         return { messageId: `m${posted.length}` };
       },
+      status: { signal: () => undefined },
     },
     { reason: 'signing up to the shop' }
   );

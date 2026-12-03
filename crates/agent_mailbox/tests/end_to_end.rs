@@ -205,7 +205,8 @@ async fn two_teammates_send_receive_and_reply_and_removal_deletes_the_mailbox(po
         "textBody": "Can you send me the Q3 sheet?",
     });
     let (status, sent) = call(routes, ADA, "POST", "/messages", send.clone()).await;
-    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(sent["status"], "sent");
     let (_, resent) = call(routes, ADA, "POST", "/messages", send).await;
     assert_eq!(resent, sent);
 
@@ -233,7 +234,7 @@ async fn two_teammates_send_receive_and_reply_and_removal_deletes_the_mailbox(po
         json!({"idempotencyKey": Uuid::from_u128(2), "textBody": "Attached, see the link."}),
     )
     .await;
-    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(status, StatusCode::OK);
 
     // Ada sees the reply in the same thread; Ben's message ids are not hers.
     let (_, page) = call(routes, ADA, "GET", "/messages", Value::Null).await;

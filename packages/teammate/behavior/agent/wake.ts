@@ -96,6 +96,35 @@ export const scriptMaskedAttribute = 'agent.script_secrets_masked';
 /** How many were masked out of its other tools' output (a shell, the desktop's accessibility tree). */
 export const toolMaskedAttribute = 'agent.tool_output_secrets_masked';
 
+/** The tool a wake runs capability scripts with, by the name the model calls it. */
+export const scriptTool = 'RunCapabilityScript';
+
+/**
+ * What a wake tells the agent's status line (`capabilities/status`): that
+ * it started, each tool call the guards let through, and that it ended.
+ * Each is quick and never throws.
+ */
+export type WakeStatus = {
+  readonly started: (id: string, event: EventContext, request: string) => void;
+  readonly tool: (id: string, tool: string, input: unknown) => void;
+  readonly ended: (id: string) => void;
+};
+
+/** A wake's run that tells `status` as it starts and as it ends, however it ends. */
+export const toldStatus =
+  (
+    status: WakeStatus,
+    run: (wake: WakeContext, id: string, span: TraceSpan) => Promise<Woke>
+  ) =>
+  async (wake: WakeContext, id: string, span: TraceSpan): Promise<Woke> => {
+    status.started(id, wake.event, wake.request);
+    try {
+      return await run(wake, id, span);
+    } finally {
+      status.ended(id);
+    }
+  };
+
 /**
  * The two tools a wake uses its capabilities with (code mode): run a script,
  * and read capabilities' docs. Scripts run with the wake's id. What a script
@@ -109,7 +138,7 @@ export const capabilityTools = (
 ) => {
   let masked = 0;
   const runScript: WakeTool<{ source: z.ZodString }> = {
-    name: 'RunCapabilityScript',
+    name: scriptTool,
     description:
       'Type-check a TypeScript module that exports `async function main({ context, log })`, then run it with your context, and get back what main returned and everything it passed to log, or the type errors that kept it from running. Use it to use your capabilities.',
     shape: { source: z.string() },

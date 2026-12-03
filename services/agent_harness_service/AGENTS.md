@@ -383,7 +383,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   the status pass skips it. The
   `ClaudeStatus` pass (every 60 s) refreshes every awake computer under the
   same lock (a sign-in nobody finished ends there once it is ten minutes old), and `sign_in_ahead.rs` refreshes on connect and then starts a
-  sign-in when setup is unfinished or the credential expired. Spans:
+  sign-in when setup is unfinished or the credential expired, never on an
+  agent teammate's computer (which runs on Macro's model access; `claude.rs`
+  refuses it too). Spans:
   `computer.harnessd.command`/`.refresh`/`.refresh_all`.
 - `src/computers/screen.rs` + `src/computers/screen/`: agent screens over
   VNC (domain in `crates/computer_screen`). `POST
@@ -474,14 +476,21 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`human:<driveId>:<takenAtMs>`). The agent is never frozen: its runtime
   (`packages/teammate/behavior/capabilities/screen`) refuses its own computer
   use while a person drives, gets the take-over and hand-back as events, and
-  keeps running; the guest image's display gate holds the display. A tell
+  keeps running. Before the records, `TELL_SCRIPT` creates
+  `/run/macro-agent-screen/driver` (the hand-back removes it; an agent's
+  computer where it can't refuses the take-over): the guest's
+  display gate (`nix/macro-box/files/macro-agent-xgate.py`), which every X
+  client of the agent goes through, drops their input while it exists, so
+  not even a Bash `xdotool` reaches the display. That gate is the
+  enforcement; nothing freezes the agent. A tell
   that fails or takes over 15 s refuses the take-over with
   `agentNotPausable`; a guest without the agent's state directory (not an
   agent's computer) has nothing to tell. A take-over whose access check fails
   answers `takeOverUnavailable` and keeps the socket. The hand-back's files
   are written off the request path: only each computer's latest change, a
   few computers at a time by one worker, and never over a newer take-over's
-  files (`RELEASE_SCRIPT` checks the advisory still names its drive). It also keeps `state/harness-id`
+  files, the gate's driver file among them (`RELEASE_SCRIPT` checks the
+  advisory still names its drive). It also keeps `state/harness-id`
   (written from `sign_in_ahead.rs`). Each replica runs `ScreenService::reap`
   every minute (lapsed leases nobody read).
   Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.tell`/
