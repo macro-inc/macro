@@ -290,6 +290,24 @@ pub struct EntityRef {
     pub id: String,
     #[serde(rename = "type")]
     pub entity_type: EntityType,
+    /// The channel a channel_message or channel_thread is in; required for those.
+    #[serde(default, rename = "channelId", skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub channel_id: Option<String>,
+}
+
+impl EntityRef {
+    /// Whether this is a channel message or thread named without its channel,
+    /// which the web cannot load or open.
+    pub fn needs_channel(&self) -> bool {
+        matches!(
+            self.entity_type,
+            EntityType::ChannelMessage | EntityType::ChannelThread
+        ) && self
+            .channel_id
+            .as_deref()
+            .is_none_or(|channel| channel.trim().is_empty())
+    }
 }
 
 /// The kinds of workspace item a view can show.

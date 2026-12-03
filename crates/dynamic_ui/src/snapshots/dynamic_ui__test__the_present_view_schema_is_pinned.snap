@@ -425,6 +425,13 @@ expression: schema
     "EntityRef": {
       "description": "A reference to a workspace item.",
       "properties": {
+        "channelId": {
+          "description": "The channel a channel_message or channel_thread is in; required for those.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "id": {
           "type": "string"
         },
