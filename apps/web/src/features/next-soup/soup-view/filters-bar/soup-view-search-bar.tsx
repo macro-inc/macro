@@ -115,8 +115,11 @@ const MIN_MENU_ROOM = 112;
 /** The gap between the field and its menu, with a little space to spare. */
 const MENU_GAP = 12;
 
+/** One edit of the field's text. */
+type FieldEdit = { text: string };
+
 /** The suggestion row the keyboard picked out, for the edit it was picked in. */
-type ActiveRow = { edit: { text: string } | undefined; index: number };
+type ActiveRow = { edit: FieldEdit | undefined; index: number };
 
 const NO_ACTIVE_ROW: ActiveRow = { edit: undefined, index: -1 };
 
@@ -392,14 +395,18 @@ export function SearchbarInput(
       ? createSearchPeopleValues(personTyped, props.people)
       : createSearchOperatorValues(personTyped);
   });
-  // The text whose rows were closed, and whether by leaving them (an arrow
+  // Each edit of the field is a new object, so what the keyboard did to the
+  // rows before an edit (a row picked out, the rows closed) no longer counts,
+  // even when the edit brings the same text back, as in Mail's field.
+  const fieldEdit = createMemo((): FieldEdit => ({ text: fieldText() }));
+  // The edit whose rows were closed, and whether by leaving them (an arrow
   // past them) rather than Escape: rows left come back when focus does.
   const [dismissed, setDismissed] = createSignal<{
-    text: string;
+    edit: FieldEdit;
     byLeaving: boolean;
   }>();
   const operatorRows = createMemo(() =>
-    operatorValues && focused() && dismissed()?.text !== fieldText()
+    operatorValues && focused() && dismissed()?.edit !== fieldEdit()
       ? searchOperatorCompletions(
           fieldText(),
           operatorValues(),
@@ -408,10 +415,7 @@ export function SearchbarInput(
         )
       : []
   );
-  // Each edit of the field is a new object, so a row the keyboard picked out
-  // before an edit no longer counts, even when the edit brings the same text
-  // back, as in Mail's field: rows open on a token with none highlighted.
-  const fieldEdit = createMemo(() => ({ text: fieldText() }));
+  // Rows open on a token with none highlighted.
   const [activeRow, setActiveRow] = createSignal<ActiveRow>(NO_ACTIVE_ROW);
   const activeIndex = () =>
     activeRow().edit === fieldEdit() ? activeRow().index : -1;
@@ -642,7 +646,7 @@ export function SearchbarInput(
     });
   };
   const dismissRows = (byLeaving = false) => {
-    setDismissed({ text: fieldText(), byLeaving });
+    setDismissed({ edit: fieldEdit(), byLeaving });
     setActiveRow(NO_ACTIVE_ROW);
   };
   // The row Enter and Tab take: the highlighted one, or the first while an
