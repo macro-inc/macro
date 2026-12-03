@@ -292,7 +292,7 @@ test('the arrows and Enter in Search for take its suggestion rows before the res
   await expect(query).toBeFocused();
 
   // Escape closes the rows, not the whole menu.
-  await page.keyboard.type('pri');
+  await page.keyboard.type('priority:u');
   await expect(rows.getByRole('option')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(rows).toHaveCount(0);
