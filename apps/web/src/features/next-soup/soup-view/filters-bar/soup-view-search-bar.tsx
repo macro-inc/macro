@@ -115,6 +115,11 @@ const MIN_MENU_ROOM = 112;
 /** The gap between the field and its menu, with a little space to spare. */
 const MENU_GAP = 12;
 
+/** The suggestion row the keyboard picked out, for the edit it was picked in. */
+type ActiveRow = { edit: { text: string } | undefined; index: number };
+
+const NO_ACTIVE_ROW: ActiveRow = { edit: undefined, index: -1 };
+
 /**
  * The room below `field` for its menu: down to the edge of the nearest box
  * around it that clips what overflows it, inside that box's padding, or to
@@ -403,14 +408,23 @@ export function SearchbarInput(
         )
       : []
   );
-  // The active row belongs to the text it was chosen for; typing resets it.
-  const [activeRow, setActiveRow] = createSignal({ text: '', index: -1 });
+  // Each edit of the field is a new object, so a row the keyboard picked out
+  // before an edit no longer counts, even when the edit brings the same text
+  // back, as in Mail's field: rows open on a token with none highlighted.
+  const fieldEdit = createMemo(() => ({ text: fieldText() }));
+  const [activeRow, setActiveRow] = createSignal<ActiveRow>(NO_ACTIVE_ROW);
   const activeIndex = () =>
-    activeRow().text === fieldText() ? activeRow().index : -1;
+    activeRow().edit === fieldEdit() ? activeRow().index : -1;
   const moveActive = (step: number) => {
     const count = operatorRows().length;
     const next = Math.max(-1, Math.min(count - 1, activeIndex() + step));
-    setActiveRow({ text: fieldText(), index: next });
+    setActiveRow({ edit: fieldEdit(), index: next });
+  };
+  // Focus arriving or leaving starts the rows over too.
+  const setFieldFocused = (next: boolean) => {
+    if (next === focused()) return;
+    setActiveRow(NO_ACTIVE_ROW);
+    setFocused(next);
   };
   const listId = createUniqueId();
   const publish = (value: string) => {
@@ -629,7 +643,7 @@ export function SearchbarInput(
   };
   const dismissRows = (byLeaving = false) => {
     setDismissed({ text: fieldText(), byLeaving });
-    setActiveRow({ text: '', index: -1 });
+    setActiveRow(NO_ACTIVE_ROW);
   };
   // The row Enter and Tab take: the highlighted one, or the first while an
   // operator is still being typed. A plain word, or an operator typed whole,
@@ -793,12 +807,12 @@ export function SearchbarInput(
         // again. Rows closed with Escape stay closed: a dialog hands focus
         // back to the field after its own keys move it.
         if (!focused() && dismissed()?.byLeaving) setDismissed(undefined);
-        setFocused(true);
+        setFieldFocused(true);
       }}
       onFocusOut={(event) => {
         const next = event.relatedTarget as Node | null;
         if (next && event.currentTarget.contains(next)) return;
-        setFocused(false);
+        setFieldFocused(false);
         if (hasContent() || !props.onDismiss) return;
         props.onDismiss();
       }}
