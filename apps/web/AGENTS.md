@@ -159,7 +159,9 @@ not. Gate the admin switch
 with the server's
 remote `enable-crm-member-access-changes` flag, never denial enforcement.
 Use `crmAccessAllowed` for navigation and create entry points, and
-`crmAccessAuthority.allowed` for record data and `CrmContext.canAccess`; pending
+`crmAccessAuthority.allowed` for record data and `CrmContext.canAccess`; the
+app's Customers entry uses `useCustomersEntry` (`features/crm/customers-entry.ts`),
+which keeps it for a denied member while a pipeline is shared with them; pending
 or failed proofs keep entry points visible while workspace content shows its
 loading or retry state. Fields that link a task to CRM records (the task
 composer's Customer / Contact pill, a task's, project's or document's

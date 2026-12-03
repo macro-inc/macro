@@ -20,6 +20,7 @@ import { emailToMacroId, getInitialsFromName } from '@core/user';
 import { idToEmail } from '@core/user/util';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazy } from '@core/util/lazy';
+import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import type { EntityData } from '@entity';
 import { useAllProperties } from '@property/editor/hooks/useAllProperties';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
@@ -70,6 +71,7 @@ import {
 } from './navigation-adapter';
 import { PipelineDatabaseEditor, PipelineShare } from './pipeline-adapter';
 import { createCrmPipelineEntries } from './pipeline-entries-adapter';
+import { createLastPipeline } from './primitives/last-pipeline';
 import { createCrmPermissions } from './primitives/team-config';
 import { useCrmActivityQuery } from './queries/activity';
 import { crmActivityItemMatches } from './queries/activity-options';
@@ -224,6 +226,8 @@ function withReadyGate<T>(query: CrmQuery<T>): CrmQuery<T> {
 }
 
 /** Only this app-facing adapter constructs production capabilities. */
+const LAST_PIPELINE = createUserScopedStorage('macro:crm:last-pipeline');
+
 export function createAppCrmContext(): CrmContext {
   const deps = {
     client: useQueryClient(),
@@ -282,6 +286,7 @@ export function createAppCrmContext(): CrmContext {
       }));
     },
     createPipelines: (teamId) => createPipelinesSource(deps, teamId),
+    createLastPipeline: () => createLastPipeline(userId, LAST_PIPELINE),
     PipelineEditor: PipelineDatabaseEditor,
     PipelineEntries: createCrmPipelineEntries({
       graphql: getGraphqlSoupClient,

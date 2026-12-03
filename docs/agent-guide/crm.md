@@ -1099,9 +1099,23 @@ Viewing access does not authorize changes to another member's contribution.
 Existing and new members start with CRM access. An admin or owner can patch a
 team with `member_crm_access: { user_id, enabled }`; ordinary members cannot
 change this setting, and admins and owners cannot be denied. Mailbox contribution
-consent stays unchanged. Denied members have no Customers entry in desktop navigation,
-Go To hotkeys, or the mobile dock. Company/contact search, Quick Access, user-card
-actions, and the Customer / Contact picker retire immediately when access is revoked.
+consent stays unchanged. A denied member keeps the Customers entry (desktop navigation,
+Go To hotkeys, the mobile dock and its More sheet) only while `GET /crm/pipelines` lists
+a pipeline granted to them directly or through a DM or channel; without one there is
+no entry (`useCustomersEntry`, `features/crm/customers-entry.ts`). The list is read
+only while access is denied, and again on focus and reconnect: sharing or unsharing a
+pipeline sends the recipient no event, so the entry follows at their next focus,
+reconnect, or change of access (which refetches every active query). Customers' default tab, with no record, item or settings
+open, then replaces its history entry with the pipeline the member opened last
+(remembered per person in this browser), else the first listed, and shows the
+loading skeleton instead of the access-denied screen while the list or the signed-in
+person loads. A URL that
+names People, a list, an activity feed or a record keeps the access-denied state,
+and a default saved view waits for the access proof and does not apply while access
+is denied. A linked pipeline the
+cached list lacks is read again once before it reads as unavailable. Company/contact
+search, Quick Access, user-card actions, and the Customer / Contact picker retire
+immediately when access is revoked.
 Preference mutations return 503 while the deployment
 rollout is disabled; existing access checks continue to enforce stored denials.
 In team settings, admins and owners find **CRM access** in each person's ⋯

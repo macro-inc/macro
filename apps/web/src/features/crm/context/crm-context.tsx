@@ -62,6 +62,7 @@ import type {
 import type { EmailPolicySource } from './email-policy';
 import type {
   AddToPipelineSource,
+  LastPipeline,
   PipelineEditor,
   PipelineEntriesView,
   PipelineSharing,
@@ -93,6 +94,7 @@ export type CrmContext = {
     update: CrmMutation<EmailPrivacyChange, EmailPrivacy>;
   };
   createPipelines(teamId: Accessor<string | undefined>): PipelinesSource;
+  createLastPipeline(): LastPipeline;
   PipelineEditor: PipelineEditor;
   PipelineEntries: PipelineEntriesView;
   /**
