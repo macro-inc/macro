@@ -1,9 +1,9 @@
 /**
- * The person's artifacts on touch Home, which is the Notifications list: a
+ * The person's items on touch Home, which is the Notifications list: a
  * compact Widgets section at its top that the person can fold away, and that
- * stays folded. Each page shows live but takes no input, so the list scrolls
- * over it, short enough to keep the inbox in reach; a tap opens the artifact
- * full screen. Adding and removing go through the artifact's title menu.
+ * stays folded. Each shows live but takes no input, so the list scrolls over
+ * it, short enough to keep the inbox in reach; a tap opens the item. Adding
+ * and removing go through the item's title menu.
  */
 
 import {
@@ -19,11 +19,10 @@ import {
   TraceFlow,
   usePending,
 } from '@app/observability/flow';
-import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useUserId } from '@core/context/user';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import { queryReadyGate } from '@queries/gate';
-import type { ArtifactHomeWidget } from '@service-storage/artifacts';
+import type { HomeWidget } from '@service-storage/home-widgets';
 import { Button, cn } from '@ui';
 import { For, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -39,19 +38,20 @@ import {
   useHomeWidgets,
   useRemoveHomeWidget,
 } from '../../queries/home-widgets';
-import { HomeWidgetPage } from '../shared/home-widget-page';
 import { useHomeWidgetsAvailable } from '../shared/home-widgets-available';
+import { useOpenWidget } from '../shared/open-widget';
+import { WidgetBody } from '../shared/widget-body';
 
 /** The section's id in the remembered folded sections. */
 const SECTION_ID = 'home-widgets';
 
 function MobileHomeWidget(props: {
-  widget: ArtifactHomeWidget;
-  onOpen: (documentId: string) => void;
-  onRemove: (documentId: string) => void;
+  widget: HomeWidget;
+  onOpen: (widget: HomeWidget) => void;
+  onRemove: (itemId: string) => void;
 }) {
   const load = createWidgetLoad(WIDGET_READY_TIMEOUT_MS);
-  const open = () => props.onOpen(props.widget.documentId);
+  const open = () => props.onOpen(props.widget);
 
   return (
     <Switch>
@@ -61,28 +61,28 @@ function MobileHomeWidget(props: {
           class="flex min-w-0 items-center gap-1 text-sm text-ink-muted"
         >
           <span class="min-w-0 truncate">
-            {t('artifacts.homeWidgetFailed', { name: props.widget.name })}
+            {t('homeWidgets.failed', { name: props.widget.name })}
           </span>
           <span aria-hidden="true">·</span>
           <Button
             variant="ghost"
             size="sm"
             class="shrink-0"
-            onClick={() => props.onRemove(props.widget.documentId)}
+            onClick={() => props.onRemove(props.widget.itemId)}
           >
-            {t('artifacts.homeRemove')}
+            {t('homeWidgets.remove')}
           </Button>
         </p>
       </Match>
       <Match when={true}>
-        {/* A frame is interactive content, which a <button> may not hold. */}
+        {/* A widget can hold interactive content, which a <button> may not. */}
         <div
           role="button"
           tabIndex={0}
-          aria-label={t('artifacts.embedOpen', { name: props.widget.name })}
+          aria-label={t('homeWidgets.openNamed', { name: props.widget.name })}
           class="flex min-w-0 flex-col gap-1 rounded-xl"
           data-press-surface=""
-          data-home-widget={props.widget.documentId}
+          data-home-widget={props.widget.itemId}
           onClick={open}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -95,10 +95,13 @@ function MobileHomeWidget(props: {
           </span>
           <div class="overflow-hidden rounded-xl border border-edge-muted bg-surface">
             <TraceFlow
-              name="artifact.home_widget"
-              attributes={{ 'artifact.id': props.widget.documentId }}
+              name="home.widget"
+              attributes={{
+                'home_widget.item_type': props.widget.itemType,
+                'home_widget.item_id': props.widget.itemId,
+              }}
             >
-              <HomeWidgetPage
+              <WidgetBody
                 widget={props.widget}
                 maxHeight={TOUCH_WIDGET_MAX_HEIGHT}
                 interactive={false}
@@ -116,7 +119,7 @@ function WidgetSection() {
   const userId = useUserId();
   const widgets = useHomeWidgets(() => true);
   const remove = useRemoveHomeWidget();
-  const layout = useSplitLayout();
+  const openWidget = useOpenWidget();
   usePending('home.widgets.list', () => widgets.isPending);
   const list = () => (queryReadyGate(widgets) ? widgets.data : []);
 
@@ -139,16 +142,16 @@ function WidgetSection() {
       setSidebarSectionCollapsed(SECTION_ID, !open())
     );
 
-  const openArtifact = (documentId: string) => {
-    const interaction = beginInteraction('artifact.home_widget.open', {
-      attributes: { 'artifact.id': documentId },
+  const openItem = (widget: HomeWidget) => {
+    const interaction = beginInteraction('home.widget.open', {
+      attributes: {
+        'home_widget.item_type': widget.itemType,
+        'home_widget.item_id': widget.itemId,
+      },
     });
     try {
-      // A phone shows one pane: the artifact opens in place, full screen.
-      layout.openWithSplit(
-        { type: 'artifact', id: documentId },
-        { activate: true }
-      );
+      // A phone shows one pane: the item opens in place.
+      openWidget(widget);
     } finally {
       interaction.end();
     }
@@ -157,7 +160,7 @@ function WidgetSection() {
   return (
     <Show when={list().length > 0}>
       <section
-        aria-label={t('artifacts.homeWidgets')}
+        aria-label={t('homeWidgets.title')}
         class="flex min-w-0 flex-col gap-2 px-4 pt-1 pb-3"
         data-home-widgets=""
       >
@@ -166,14 +169,10 @@ function WidgetSection() {
           size="sm"
           class="-ml-2 self-start text-ink-muted"
           aria-expanded={open()}
-          aria-label={
-            open()
-              ? t('artifacts.homeWidgetsHide')
-              : t('artifacts.homeWidgetsShow')
-          }
+          aria-label={open() ? t('homeWidgets.hide') : t('homeWidgets.show')}
           onClick={toggle}
         >
-          {t('artifacts.homeWidgets')}
+          {t('homeWidgets.title')}
           <CaretDown
             class={cn('size-4 transition-transform', !open() && 'rotate-180')}
           />
@@ -184,8 +183,8 @@ function WidgetSection() {
               <HomeSectionBoundary title="widget" fallback={null}>
                 <MobileHomeWidget
                   widget={widget}
-                  onOpen={openArtifact}
-                  onRemove={(documentId) => remove.mutate(documentId)}
+                  onOpen={openItem}
+                  onRemove={(itemId) => remove.mutate(itemId)}
                 />
               </HomeSectionBoundary>
             )}

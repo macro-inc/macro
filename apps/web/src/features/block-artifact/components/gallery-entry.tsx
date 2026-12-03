@@ -68,8 +68,8 @@ function AddToHomeButton(props: { onAddToHome?: () => void }) {
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={t('artifacts.homeAdd')}
-          tooltip={{ content: t('artifacts.homeAdd') }}
+          aria-label={t('homeWidgets.add')}
+          tooltip={{ content: t('homeWidgets.add') }}
           onClick={() => add()()}
         >
           <House class="size-4" />

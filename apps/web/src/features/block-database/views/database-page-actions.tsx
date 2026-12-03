@@ -1,5 +1,6 @@
 import { EntityAppearanceMenu } from '@app/features/entity-appearance/appearance-menu';
 import { readEntityAppearance } from '@app/features/entity-appearance/core/appearance';
+import { HomeWidgetMenuItem } from '@app/features/home-widgets/views/home-widget-menu-item';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { enableEntityAppearance } from '@core/constant/featureFlags';
@@ -118,6 +119,15 @@ export function DatabasePageActions(props: {
                     <StarIcon class="size-4 shrink-0" />
                     {actions().favorited ? 'Unfavorite' : 'Favorite'}
                   </Dropdown.Item>
+                  <HomeWidgetMenuItem
+                    entity={{
+                      type: 'database',
+                      id: props.detail.database.id,
+                      name: props.detail.database.name,
+                      ownerId: props.detail.database.owner_id,
+                      grant: props.detail.grant,
+                    }}
+                  />
                   <Show when={actions().onMoveToFolder}>
                     {(moveToFolder) => (
                       <Dropdown.Item onSelect={moveToFolder()}>

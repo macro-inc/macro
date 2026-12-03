@@ -190,6 +190,7 @@ import type { UserViewsResponse } from './generated/schemas/userViewsResponse';
 import type { View } from './generated/schemas/view';
 import type { ViewsResponse } from './generated/schemas/viewsResponse';
 import { saveDocumentHandlerResponse } from './generated/zod';
+import { createHomeWidgetsClient } from './home-widgets';
 import type { ItemType } from './itemType';
 
 export type { HistoryItemType, ItemType } from './itemType';
@@ -2662,6 +2663,7 @@ export const storageServiceClient = {
   },
 
   artifacts: createArtifactsClient(dssFetch),
+  homeWidgets: createHomeWidgetsClient(dssFetch),
   channelLabels: createChannelLabelsClient(dssFetch, '/channel-labels'),
   channelSections: createChannelLabelsClient(dssFetch, '/channel-sections'),
   reminders: {

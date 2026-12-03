@@ -317,6 +317,24 @@ export type AddFavoriteRequest = {
 };
 
 /**
+ * `POST /home-widgets`: the item to add, and how it shows.
+ */
+export type AddHomeWidgetRequest = {
+    /**
+     * The item's id.
+     */
+    entityId: string;
+    /**
+     * `document` or `database`; Home shows no other kind.
+     */
+    entityType: 'user' | 'chat' | 'channel' | 'channel_message' | 'document' | 'project' | 'email_thread' | 'calendar_event' | 'team' | 'call' | 'foreign_entity' | 'static_file' | 'crm_company' | 'crm_contact' | 'crm_pipeline' | 'reminder' | 'harness' | 'skill' | 'agent_session' | 'scheduled_action' | 'initiative' | 'database' | 'database_row' | 'form' | 'external_chat';
+    /**
+     * How it shows.
+     */
+    settings?: HomeWidgetSettings;
+};
+
+/**
  * Request to add participants.
  */
 export type AddParticipantsRequest = {
@@ -1687,73 +1705,6 @@ export type ArtifactGalleryResponse = {
      * Most recently saved first.
      */
     artifacts: Array<ArtifactGalleryEntryResponse>;
-};
-
-/**
- * `PUT /artifacts/home-widgets/order`.
- */
-export type ArtifactHomeWidgetOrderRequest = {
-    /**
-     * The caller's widgets in their new order; any not named follow.
-     */
-    documentIds: Array<string>;
-};
-
-/**
- * An artifact on the caller's Home.
- */
-export type ArtifactHomeWidgetResponse = {
-    /**
-     * When it was added.
-     */
-    addedAt: string;
-    /**
-     * The artifact document.
-     */
-    documentId: string;
-    /**
-     * Its name.
-     */
-    name: string;
-    /**
-     * Its owner.
-     */
-    ownerId: string;
-    /**
-     * What it shows.
-     */
-    settings: ArtifactHomeWidgetSettings;
-};
-
-/**
- * What a Home widget shows: the settings a document embed keeps.
- */
-export type ArtifactHomeWidgetSettings = {
-    /**
-     * The page's last measured height in pixels; `null` until measured.
-     */
-    height?: number | null;
-    /**
-     * Name to string, number or boolean, for the page's `macro.props`. The
-     * app passes the page only those its version declares, of their type.
-     */
-    props?: {
-        [key: string]: unknown;
-    };
-    /**
-     * A scene id; `null` or absent is the main page.
-     */
-    scene?: string | null;
-};
-
-/**
- * `GET /artifacts/home-widgets`.
- */
-export type ArtifactHomeWidgetsResponse = {
-    /**
-     * In their order on Home; only artifacts the caller can still open.
-     */
-    widgets: Array<ArtifactHomeWidgetResponse>;
 };
 
 /**
@@ -14450,6 +14401,85 @@ export type HashMap = {
 };
 
 export type HighlightType = 1 | 2 | 3;
+
+/**
+ * `PUT /home-widgets/order`.
+ */
+export type HomeWidgetOrderRequest = {
+    /**
+     * The caller's widgets' item ids in their new order; any not named
+     * follow.
+     */
+    itemIds: Array<string>;
+};
+
+/**
+ * An item on the caller's Home.
+ */
+export type HomeWidgetResponse = {
+    /**
+     * When it was added.
+     */
+    addedAt: string;
+    /**
+     * A document's file type (`md`, `pdf`, `canvas`, `artifact`, ...);
+     * `null` for a database.
+     */
+    fileType?: string | null;
+    /**
+     * The item's id.
+     */
+    itemId: string;
+    /**
+     * What kind of item it is.
+     */
+    itemType: WidgetItemKind;
+    /**
+     * Its name.
+     */
+    name: string;
+    /**
+     * Its owner.
+     */
+    ownerId: string;
+    /**
+     * How it shows.
+     */
+    settings: HomeWidgetSettings;
+};
+
+/**
+ * How a widget shows its item.
+ */
+export type HomeWidgetSettings = {
+    /**
+     * The widget's last measured height in pixels; `null` until measured.
+     */
+    height?: number | null;
+    /**
+     * An artifact's props, name to string, number or boolean, for the
+     * page's `macro.props`. The app passes the page only those its version
+     * declares, of their type; other items ignore them.
+     */
+    props?: {
+        [key: string]: unknown;
+    };
+    /**
+     * An artifact's scene id; `null` or absent is the main page. Other items
+     * ignore it.
+     */
+    scene?: string | null;
+};
+
+/**
+ * `GET /home-widgets`.
+ */
+export type HomeWidgetsResponse = {
+    /**
+     * In their order on Home; only items the caller can still open.
+     */
+    widgets: Array<HomeWidgetResponse>;
+};
 
 /**
  * A companies CSV to import: exactly one of its text or a CSV file in
@@ -27161,6 +27191,11 @@ export type WhatsAppPairingState = 'waiting' | 'qr' | 'passkey' | 'success' | 'e
 export type Widget = 'short' | 'paragraph' | 'datetime' | 'date' | 'url' | 'file' | 'choice' | 'dropdown' | 'checkboxes';
 
 /**
+ * The kinds of item Home shows.
+ */
+export type WidgetItemKind = 'document' | 'database';
+
+/**
  * Wrapper carrying just a call id. Used by the [`CallRecordPreview::DoesNotExist`]
  * variant.
  */
@@ -27767,47 +27802,6 @@ export type GetArtifactGalleryResponses = {
 
 export type GetArtifactGalleryResponse = GetArtifactGalleryResponses[keyof GetArtifactGalleryResponses];
 
-export type ListArtifactHomeWidgetsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/artifacts/home-widgets';
-};
-
-export type ListArtifactHomeWidgetsErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-};
-
-export type ListArtifactHomeWidgetsError = ListArtifactHomeWidgetsErrors[keyof ListArtifactHomeWidgetsErrors];
-
-export type ListArtifactHomeWidgetsResponses = {
-    200: ArtifactHomeWidgetsResponse;
-};
-
-export type ListArtifactHomeWidgetsResponse = ListArtifactHomeWidgetsResponses[keyof ListArtifactHomeWidgetsResponses];
-
-export type ReorderArtifactHomeWidgetsData = {
-    body: ArtifactHomeWidgetOrderRequest;
-    path?: never;
-    query?: never;
-    url: '/artifacts/home-widgets/order';
-};
-
-export type ReorderArtifactHomeWidgetsErrors = {
-    400: ErrorResponse;
-    401: ErrorResponse;
-    403: ErrorResponse;
-};
-
-export type ReorderArtifactHomeWidgetsError = ReorderArtifactHomeWidgetsErrors[keyof ReorderArtifactHomeWidgetsErrors];
-
-export type ReorderArtifactHomeWidgetsResponses = {
-    204: void;
-};
-
-export type ReorderArtifactHomeWidgetsResponse = ReorderArtifactHomeWidgetsResponses[keyof ReorderArtifactHomeWidgetsResponses];
-
 export type ListArtifactRailPinsData = {
     body?: never;
     path?: never;
@@ -28140,89 +28134,6 @@ export type SetArtifactGalleryListingResponses = {
 };
 
 export type SetArtifactGalleryListingResponse = SetArtifactGalleryListingResponses[keyof SetArtifactGalleryListingResponses];
-
-export type RemoveArtifactHomeWidgetData = {
-    body?: never;
-    path: {
-        /**
-         * The artifact document
-         */
-        document_id: string;
-    };
-    query?: never;
-    url: '/artifacts/{document_id}/home-widget';
-};
-
-export type RemoveArtifactHomeWidgetErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-};
-
-export type RemoveArtifactHomeWidgetError = RemoveArtifactHomeWidgetErrors[keyof RemoveArtifactHomeWidgetErrors];
-
-export type RemoveArtifactHomeWidgetResponses = {
-    204: void;
-};
-
-export type RemoveArtifactHomeWidgetResponse = RemoveArtifactHomeWidgetResponses[keyof RemoveArtifactHomeWidgetResponses];
-
-export type UpdateArtifactHomeWidgetData = {
-    body: ArtifactHomeWidgetSettings;
-    path: {
-        /**
-         * The artifact document
-         */
-        document_id: string;
-    };
-    query?: never;
-    url: '/artifacts/{document_id}/home-widget';
-};
-
-export type UpdateArtifactHomeWidgetErrors = {
-    400: ErrorResponse;
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-};
-
-export type UpdateArtifactHomeWidgetError = UpdateArtifactHomeWidgetErrors[keyof UpdateArtifactHomeWidgetErrors];
-
-export type UpdateArtifactHomeWidgetResponses = {
-    204: void;
-};
-
-export type UpdateArtifactHomeWidgetResponse = UpdateArtifactHomeWidgetResponses[keyof UpdateArtifactHomeWidgetResponses];
-
-export type AddArtifactHomeWidgetData = {
-    body: ArtifactHomeWidgetSettings;
-    path: {
-        /**
-         * The artifact document
-         */
-        document_id: string;
-    };
-    query?: never;
-    url: '/artifacts/{document_id}/home-widget';
-};
-
-export type AddArtifactHomeWidgetErrors = {
-    400: ErrorResponse;
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    /**
-     * Home shows as many artifacts as it holds
-     */
-    409: ErrorResponse;
-};
-
-export type AddArtifactHomeWidgetError = AddArtifactHomeWidgetErrors[keyof AddArtifactHomeWidgetErrors];
-
-export type AddArtifactHomeWidgetResponses = {
-    204: void;
-};
-
-export type AddArtifactHomeWidgetResponse = AddArtifactHomeWidgetResponses[keyof AddArtifactHomeWidgetResponses];
 
 export type UnpinArtifactFromRailData = {
     body?: never;
@@ -38388,6 +38299,124 @@ export type UpsertHistoryHandlerResponses = {
 };
 
 export type UpsertHistoryHandlerResponse = UpsertHistoryHandlerResponses[keyof UpsertHistoryHandlerResponses];
+
+export type ListHomeWidgetsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/home-widgets';
+};
+
+export type ListHomeWidgetsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+};
+
+export type ListHomeWidgetsError = ListHomeWidgetsErrors[keyof ListHomeWidgetsErrors];
+
+export type ListHomeWidgetsResponses = {
+    200: HomeWidgetsResponse;
+};
+
+export type ListHomeWidgetsResponse = ListHomeWidgetsResponses[keyof ListHomeWidgetsResponses];
+
+export type AddHomeWidgetData = {
+    body: AddHomeWidgetRequest;
+    path?: never;
+    query?: never;
+    url: '/home-widgets';
+};
+
+export type AddHomeWidgetErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    /**
+     * Home shows as many widgets as it holds
+     */
+    409: ErrorResponse;
+};
+
+export type AddHomeWidgetError = AddHomeWidgetErrors[keyof AddHomeWidgetErrors];
+
+export type AddHomeWidgetResponses = {
+    204: void;
+};
+
+export type AddHomeWidgetResponse = AddHomeWidgetResponses[keyof AddHomeWidgetResponses];
+
+export type ReorderHomeWidgetsData = {
+    body: HomeWidgetOrderRequest;
+    path?: never;
+    query?: never;
+    url: '/home-widgets/order';
+};
+
+export type ReorderHomeWidgetsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+};
+
+export type ReorderHomeWidgetsError = ReorderHomeWidgetsErrors[keyof ReorderHomeWidgetsErrors];
+
+export type ReorderHomeWidgetsResponses = {
+    204: void;
+};
+
+export type ReorderHomeWidgetsResponse = ReorderHomeWidgetsResponses[keyof ReorderHomeWidgetsResponses];
+
+export type RemoveHomeWidgetData = {
+    body?: never;
+    path: {
+        /**
+         * The item's id
+         */
+        item_id: string;
+    };
+    query?: never;
+    url: '/home-widgets/{item_id}';
+};
+
+export type RemoveHomeWidgetErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+};
+
+export type RemoveHomeWidgetError = RemoveHomeWidgetErrors[keyof RemoveHomeWidgetErrors];
+
+export type RemoveHomeWidgetResponses = {
+    204: void;
+};
+
+export type RemoveHomeWidgetResponse = RemoveHomeWidgetResponses[keyof RemoveHomeWidgetResponses];
+
+export type UpdateHomeWidgetData = {
+    body: HomeWidgetSettings;
+    path: {
+        /**
+         * The item's id
+         */
+        item_id: string;
+    };
+    query?: never;
+    url: '/home-widgets/{item_id}';
+};
+
+export type UpdateHomeWidgetErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type UpdateHomeWidgetError = UpdateHomeWidgetErrors[keyof UpdateHomeWidgetErrors];
+
+export type UpdateHomeWidgetResponses = {
+    204: void;
+};
+
+export type UpdateHomeWidgetResponse = UpdateHomeWidgetResponses[keyof UpdateHomeWidgetResponses];
 
 export type ListInitiativesData = {
     body?: never;

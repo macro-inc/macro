@@ -18,15 +18,15 @@ const HomePriorities = lazyNamed(
   'HomePriorities'
 );
 
-// The person's artifacts; loaded with the artifact runtime only once Home is up.
+// The person's widgets; their code loads only once Home is up.
 const HomeWidgets = lazyNamed(
-  () => import('@app/features/block-artifact/views/home-widgets'),
+  () => import('@app/features/home-widgets/views/home-widgets'),
   'HomeWidgets'
 );
 
 /**
  * Desktop Home's idle pane: the agent composer, the priorities when
- * suggestions are on, and the person's artifact widgets.
+ * suggestions are on, and the person's widgets.
  */
 export function HomeChatStart() {
   const shell = useViewShell();

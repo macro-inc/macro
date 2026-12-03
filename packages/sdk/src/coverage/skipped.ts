@@ -377,11 +377,11 @@ export const storageExcluded = [
   'unpinArtifactFromRail',
   // A person's Home widgets: theirs alone to add, change and remove, in
   // Macro; the routes refuse every SDK credential and program.
-  'addArtifactHomeWidget',
-  'listArtifactHomeWidgets',
-  'removeArtifactHomeWidget',
-  'reorderArtifactHomeWidgets',
-  'updateArtifactHomeWidget',
+  'addHomeWidget',
+  'listHomeWidgets',
+  'removeHomeWidget',
+  'reorderHomeWidgets',
+  'updateHomeWidget',
   // Sharing a read is the artifact owner's decision in person, in Macro's
   // own dialog; the routes refuse any program. The preview feeds that
   // dialog, and the database's share dialog lists the artifacts sharing it.

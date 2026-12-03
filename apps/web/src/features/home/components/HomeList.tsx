@@ -88,10 +88,10 @@ import { HomeEmptyState } from './HomeEmptyState';
 import { HomeListEntity } from './HomeListEntity';
 import { HomeListSkeleton } from './HomeListSkeleton';
 
-// The person's artifacts at the top of touch Home; loaded with the artifact
-// runtime only once the list is up.
+// The person's widgets at the top of touch Home; their code loads
+// only once the list is up.
 const MobileHomeWidgets = lazyNamed(
-  () => import('@app/features/block-artifact/views/mobile/home-widgets'),
+  () => import('@app/features/home-widgets/views/mobile/home-widgets'),
   'MobileHomeWidgets'
 );
 

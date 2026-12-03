@@ -1098,97 +1098,6 @@
         }
       }
     },
-    "/artifacts/home-widgets": {
-      "get": {
-        "tags": ["artifacts"],
-        "summary": "The artifacts on the caller's Home that they can still open, in order.",
-        "operationId": "list_artifact_home_widgets",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ArtifactHomeWidgetsResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/artifacts/home-widgets/order": {
-      "put": {
-        "tags": ["artifacts"],
-        "summary": "Put the caller's Home widgets in a new order.",
-        "operationId": "reorder_artifact_home_widgets",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ArtifactHomeWidgetOrderRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/artifacts/pins": {
       "get": {
         "tags": ["artifacts"],
@@ -1872,201 +1781,6 @@
           },
           "400": {
             "description": "The owner is not on a team",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/artifacts/{document_id}/home-widget": {
-      "put": {
-        "tags": ["artifacts"],
-        "summary": "Add the artifact last on the caller's Home. Anyone who can open it can\nadd it, only for themselves; adding it again keeps it as it is.",
-        "operationId": "add_artifact_home_widget",
-        "parameters": [
-          {
-            "name": "document_id",
-            "in": "path",
-            "description": "The artifact document",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ArtifactHomeWidgetSettings"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Home shows as many artifacts as it holds",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": ["artifacts"],
-        "summary": "Remove the artifact from the caller's Home. Needs no access to it.",
-        "operationId": "remove_artifact_home_widget",
-        "parameters": [
-          {
-            "name": "document_id",
-            "in": "path",
-            "description": "The artifact document",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": ["artifacts"],
-        "summary": "Replace the settings of the caller's widget of the artifact. Needs no\naccess to it: it is their own widget. 404 when it is not on their Home.",
-        "operationId": "update_artifact_home_widget",
-        "parameters": [
-          {
-            "name": "document_id",
-            "in": "path",
-            "description": "The artifact document",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ArtifactHomeWidgetSettings"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "400": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -25911,6 +25625,271 @@
         }
       }
     },
+    "/home-widgets": {
+      "get": {
+        "tags": ["home_widgets"],
+        "summary": "The items on the caller's Home that they can still open, in order.",
+        "operationId": "list_home_widgets",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeWidgetsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["home_widgets"],
+        "summary": "Add a document or a database last on the caller's Home. Anyone who can\nopen it can add it, only for themselves; adding it again keeps it as it\nis.",
+        "operationId": "add_home_widget",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddHomeWidgetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Home shows as many widgets as it holds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/home-widgets/order": {
+      "put": {
+        "tags": ["home_widgets"],
+        "summary": "Put the caller's Home widgets in a new order.",
+        "operationId": "reorder_home_widgets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeWidgetOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/home-widgets/{item_id}": {
+      "delete": {
+        "tags": ["home_widgets"],
+        "summary": "Remove an item from the caller's Home. Needs no access to it.",
+        "operationId": "remove_home_widget",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "The item's id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["home_widgets"],
+        "summary": "Replace the settings of the caller's widget of an item. Needs no access\nto it: it is their own widget. 404 when it is not on their Home.",
+        "operationId": "update_home_widget",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "The item's id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeWidgetSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/initiatives": {
       "get": {
         "tags": ["initiative"],
@@ -36497,6 +36476,57 @@
           }
         }
       },
+      "AddHomeWidgetRequest": {
+        "type": "object",
+        "description": "`POST /home-widgets`: the item to add, and how it shows.",
+        "required": ["entityType", "entityId"],
+        "properties": {
+          "entityId": {
+            "type": "string",
+            "description": "The item's id."
+          },
+          "entityType": {
+            "oneOf": [
+              {
+                "type": "string",
+                "description": "The type of an entity in Macro",
+                "enum": [
+                  "user",
+                  "chat",
+                  "channel",
+                  "channel_message",
+                  "document",
+                  "project",
+                  "email_thread",
+                  "calendar_event",
+                  "team",
+                  "call",
+                  "foreign_entity",
+                  "static_file",
+                  "crm_company",
+                  "crm_contact",
+                  "crm_pipeline",
+                  "reminder",
+                  "harness",
+                  "skill",
+                  "agent_session",
+                  "scheduled_action",
+                  "initiative",
+                  "database",
+                  "database_row",
+                  "form",
+                  "external_chat"
+                ]
+              }
+            ],
+            "description": "`document` or `database`; Home shows no other kind."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/HomeWidgetSettings",
+            "description": "How it shows."
+          }
+        }
+      },
       "AddParticipantsRequest": {
         "type": "object",
         "description": "Request to add participants.",
@@ -38460,82 +38490,6 @@
               "$ref": "#/components/schemas/ArtifactGalleryEntryResponse"
             },
             "description": "Most recently saved first."
-          }
-        }
-      },
-      "ArtifactHomeWidgetOrderRequest": {
-        "type": "object",
-        "description": "`PUT /artifacts/home-widgets/order`.",
-        "required": ["documentIds"],
-        "properties": {
-          "documentIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The caller's widgets in their new order; any not named follow."
-          }
-        }
-      },
-      "ArtifactHomeWidgetResponse": {
-        "type": "object",
-        "description": "An artifact on the caller's Home.",
-        "required": ["documentId", "name", "ownerId", "settings", "addedAt"],
-        "properties": {
-          "addedAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When it was added."
-          },
-          "documentId": {
-            "type": "string",
-            "description": "The artifact document."
-          },
-          "name": {
-            "type": "string",
-            "description": "Its name."
-          },
-          "ownerId": {
-            "type": "string",
-            "description": "Its owner."
-          },
-          "settings": {
-            "$ref": "#/components/schemas/ArtifactHomeWidgetSettings",
-            "description": "What it shows."
-          }
-        }
-      },
-      "ArtifactHomeWidgetSettings": {
-        "type": "object",
-        "description": "What a Home widget shows: the settings a document embed keeps.",
-        "properties": {
-          "height": {
-            "type": ["integer", "null"],
-            "format": "int32",
-            "description": "The page's last measured height in pixels; `null` until measured.",
-            "minimum": 0
-          },
-          "props": {
-            "type": "object",
-            "description": "Name to string, number or boolean, for the page's `macro.props`. The\napp passes the page only those its version declares, of their type."
-          },
-          "scene": {
-            "type": ["string", "null"],
-            "description": "A scene id; `null` or absent is the main page."
-          }
-        }
-      },
-      "ArtifactHomeWidgetsResponse": {
-        "type": "object",
-        "description": "`GET /artifacts/home-widgets`.",
-        "required": ["widgets"],
-        "properties": {
-          "widgets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ArtifactHomeWidgetResponse"
-            },
-            "description": "In their order on Home; only artifacts the caller can still open."
           }
         }
       },
@@ -58274,6 +58228,97 @@
         "type": "integer",
         "enum": [1, 2, 3]
       },
+      "HomeWidgetOrderRequest": {
+        "type": "object",
+        "description": "`PUT /home-widgets/order`.",
+        "required": ["itemIds"],
+        "properties": {
+          "itemIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The caller's widgets' item ids in their new order; any not named\nfollow."
+          }
+        }
+      },
+      "HomeWidgetResponse": {
+        "type": "object",
+        "description": "An item on the caller's Home.",
+        "required": [
+          "itemType",
+          "itemId",
+          "name",
+          "ownerId",
+          "settings",
+          "addedAt"
+        ],
+        "properties": {
+          "addedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was added."
+          },
+          "fileType": {
+            "type": ["string", "null"],
+            "description": "A document's file type (`md`, `pdf`, `canvas`, `artifact`, ...);\n`null` for a database."
+          },
+          "itemId": {
+            "type": "string",
+            "description": "The item's id."
+          },
+          "itemType": {
+            "$ref": "#/components/schemas/WidgetItemKind",
+            "description": "What kind of item it is."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "ownerId": {
+            "type": "string",
+            "description": "Its owner."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/HomeWidgetSettings",
+            "description": "How it shows."
+          }
+        }
+      },
+      "HomeWidgetSettings": {
+        "type": "object",
+        "description": "How a widget shows its item.",
+        "properties": {
+          "height": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "The widget's last measured height in pixels; `null` until measured.",
+            "minimum": 0
+          },
+          "props": {
+            "type": "object",
+            "description": "An artifact's props, name to string, number or boolean, for the\npage's `macro.props`. The app passes the page only those its version\ndeclares, of their type; other items ignore them."
+          },
+          "scene": {
+            "type": ["string", "null"],
+            "description": "An artifact's scene id; `null` or absent is the main page. Other items\nignore it."
+          }
+        }
+      },
+      "HomeWidgetsResponse": {
+        "type": "object",
+        "description": "`GET /home-widgets`.",
+        "required": ["widgets"],
+        "properties": {
+          "widgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeWidgetResponse"
+            },
+            "description": "In their order on Home; only items the caller can still open."
+          }
+        }
+      },
       "ImportCompaniesCsvRequest": {
         "type": "object",
         "description": "A companies CSV to import: exactly one of its text or a CSV file in\nMacro, and at most one of `pipelineId` or `newPipeline` for its Stage,\nOwner and Revenue values (a new private pipeline when neither is given).",
@@ -77964,6 +78009,11 @@
           "dropdown",
           "checkboxes"
         ]
+      },
+      "WidgetItemKind": {
+        "type": "string",
+        "description": "The kinds of item Home shows.",
+        "enum": ["document", "database"]
       },
       "WithCallId": {
         "type": "object",

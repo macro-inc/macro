@@ -6,7 +6,7 @@
  */
 
 /**
- * The page's last measured height in pixels; `null` until measured.
+ * The widget's last measured height in pixels; `null` until measured.
  * @minimum 0
  */
-export type ArtifactHomeWidgetSettingsHeight = number | null;
+export type HomeWidgetSettingsHeight = number | null;

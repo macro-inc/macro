@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   flagEnabled: true,
   addToHome: vi.fn(),
   /** The artifacts on the person's Home. */
-  homeWidgets: [] as { documentId: string }[],
+  homeWidgets: [] as { itemId: string }[],
   /** The page's `macro:size` reporter, while a page is mounted. */
   reportHeight: undefined as ((height: number) => void) | undefined,
 }));
@@ -67,17 +67,16 @@ vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => mocks.touch,
 }));
 vi.mock(
-  '@app/features/block-artifact/views/shared/home-widgets-available',
+  '@app/features/home-widgets/views/shared/home-widgets-available',
   () => ({ useHomeWidgetsAvailable: () => () => mocks.flagEnabled })
 );
-vi.mock('@app/features/block-artifact/queries/home-widgets', () => ({
+vi.mock('@app/features/home-widgets/queries/home-widgets', () => ({
   useHomeWidgets: () => ({ isSuccess: true, data: mocks.homeWidgets }),
 }));
 vi.mock('@app/features/block-artifact/views/shared/add-to-home', () => ({
-  useAddToHome: () => ({
+  useAddArtifactToHome: () => ({
     pending: () => false,
     add: mocks.addToHome,
-    pickAndAdd: vi.fn(),
   }),
 }));
 
@@ -279,7 +278,7 @@ describe('an artifact presented in chat', () => {
     expect(mocks.addToHome).toHaveBeenCalledWith('art-1', { source: 'chat' });
 
     cleanup();
-    mocks.homeWidgets = [{ documentId: 'art-1' }];
+    mocks.homeWidgets = [{ itemId: 'art-1' }];
     const again = render(() => (
       <ItemCard item={{ type: 'document', id: 'art-1' }} />
     ));

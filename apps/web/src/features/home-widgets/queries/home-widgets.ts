@@ -1,8 +1,8 @@
 /**
- * The artifacts a person shows on their Home, as widgets, kept on the server
- * so they follow the person across devices. Only the person adds, changes or
- * removes their own: the routes refuse any page, agent or program. The server
- * lists only artifacts the person can still open.
+ * The items a person shows on their Home, as widgets, kept on the server so
+ * they follow the person across devices. Only the person adds, changes or
+ * removes their own: the routes refuse any page, agent or program. The
+ * server lists only items the person can still open.
  */
 
 import { t } from '@app/lib/i18n';
@@ -10,25 +10,25 @@ import { toast } from '@core/component/Toast/Toast';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
-import type {
-  ArtifactHomeWidget,
-  ArtifactHomeWidgetSettings,
-} from '@service-storage/artifacts';
 import { storageServiceClient } from '@service-storage/client';
+import type {
+  HomeWidget,
+  HomeWidgetItemType,
+  HomeWidgetSettings,
+} from '@service-storage/home-widgets';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
-import { artifactKeys } from './keys';
+import { homeWidgetKeys } from './keys';
 
-const KEY = artifactKeys.homeWidgets.queryKey;
+const KEY = homeWidgetKeys.list.queryKey;
 
 function homeWidgetsQueryOptions() {
   return queryOptions({
     queryKey: KEY,
-    queryFn: async (): Promise<ArtifactHomeWidget[]> =>
-      (await throwOnErr(() => storageServiceClient.artifacts.homeWidgets()))
-        .widgets,
+    queryFn: async (): Promise<HomeWidget[]> =>
+      (await throwOnErr(() => storageServiceClient.homeWidgets.list())).widgets,
     staleTime: 60_000,
-    reconcile: 'documentId',
+    reconcile: 'itemId',
   });
 }
 
@@ -42,31 +42,33 @@ export function useHomeWidgets(enabled: Accessor<boolean>) {
 
 /** What adding a widget sends. */
 export type AddHomeWidgetArgs = {
-  documentId: string;
-  settings: ArtifactHomeWidgetSettings;
+  itemType: HomeWidgetItemType;
+  itemId: string;
+  settings: HomeWidgetSettings;
   /** The add interaction's trace, captured before the dialogs it awaited. */
   parent?: TraceContext;
 };
 
-/** Add an artifact to Home, with a toast saying what happened. */
+/** Add an item to Home, with a toast saying what happened. */
 export function useAddHomeWidget() {
   return useMutation(
     () => ({
       mutationFn: (args: AddHomeWidgetArgs) =>
         (args.parent ?? Telemetry.captureContext()).run(() =>
           throwOnErr(() =>
-            storageServiceClient.artifacts.addHomeWidget(
-              args.documentId,
-              args.settings
-            )
+            storageServiceClient.homeWidgets.add({
+              entityType: args.itemType,
+              entityId: args.itemId,
+              settings: args.settings,
+            })
           )
         ),
-      onSuccess: () => toast.success(t('artifacts.homeAdded')),
+      onSuccess: () => toast.success(t('homeWidgets.added')),
       onError: (error: unknown) => {
         toast.failure(
           thrownResultErrorHasCode(error, 'CONFLICT')
-            ? t('artifacts.homeFull')
-            : t('artifacts.homeAddFailed')
+            ? t('homeWidgets.full')
+            : t('homeWidgets.addFailed')
         );
       },
       onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
@@ -75,36 +77,34 @@ export function useAddHomeWidget() {
   );
 }
 
-type Snapshot = { previous: ArtifactHomeWidget[] | undefined };
+type Snapshot = { previous: HomeWidget[] | undefined };
 
 async function snapshotWidgets(): Promise<Snapshot> {
   await queryClient.cancelQueries({ queryKey: KEY });
-  return { previous: queryClient.getQueryData<ArtifactHomeWidget[]>(KEY) };
+  return { previous: queryClient.getQueryData<HomeWidget[]>(KEY) };
 }
 
 function restoreWidgets(context: Snapshot | undefined) {
   if (context?.previous) queryClient.setQueryData(KEY, context.previous);
 }
 
-/** Remove an artifact from Home; the widget leaves at once. */
+/** Remove an item from Home; the widget leaves at once. */
 export function useRemoveHomeWidget() {
   return useMutation(
     () => ({
-      mutationFn: (documentId: string) =>
-        throwOnErr(() =>
-          storageServiceClient.artifacts.removeHomeWidget(documentId)
-        ),
-      onMutate: async (documentId: string) => {
+      mutationFn: (itemId: string) =>
+        throwOnErr(() => storageServiceClient.homeWidgets.remove(itemId)),
+      onMutate: async (itemId: string) => {
         const context = await snapshotWidgets();
-        queryClient.setQueryData<ArtifactHomeWidget[]>(KEY, (widgets) =>
-          widgets?.filter((widget) => widget.documentId !== documentId)
+        queryClient.setQueryData<HomeWidget[]>(KEY, (widgets) =>
+          widgets?.filter((widget) => widget.itemId !== itemId)
         );
         return context;
       },
-      onSuccess: () => toast.success(t('artifacts.homeRemoved')),
-      onError: (_error: unknown, _documentId: string, context?: Snapshot) => {
+      onSuccess: () => toast.success(t('homeWidgets.removed')),
+      onError: (_error: unknown, _itemId: string, context?: Snapshot) => {
         restoreWidgets(context);
-        toast.failure(t('artifacts.homeRemoveFailed'));
+        toast.failure(t('homeWidgets.removeFailed'));
       },
       onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
     }),
@@ -117,16 +117,13 @@ export function useReorderHomeWidgets() {
   return useMutation(
     () => ({
       mutationFn: (order: string[]) =>
-        throwOnErr(() =>
-          storageServiceClient.artifacts.reorderHomeWidgets(order)
-        ),
+        throwOnErr(() => storageServiceClient.homeWidgets.reorder(order)),
       onMutate: async (order: string[]) => {
         const context = await snapshotWidgets();
-        queryClient.setQueryData<ArtifactHomeWidget[]>(KEY, (widgets) =>
+        queryClient.setQueryData<HomeWidget[]>(KEY, (widgets) =>
           widgets
             ? [...widgets].sort(
-                (a, b) =>
-                  order.indexOf(a.documentId) - order.indexOf(b.documentId)
+                (a, b) => order.indexOf(a.itemId) - order.indexOf(b.itemId)
               )
             : widgets
         );
@@ -141,24 +138,21 @@ export function useReorderHomeWidgets() {
 }
 
 /**
- * Save the height a widget's page measured, so Home reserves its slot next
- * time. Quiet: a widget removed meanwhile answers 404, which is fine, since
- * the server never adds one back for a late save.
+ * Save the height a widget measured, so Home reserves its slot next time.
+ * Quiet: a widget removed meanwhile answers 404, which is fine, since the
+ * server never adds one back for a late save.
  */
-export async function saveHomeWidgetHeight(
-  widget: ArtifactHomeWidget,
-  height: number
-) {
-  const settings: ArtifactHomeWidgetSettings = { ...widget.settings, height };
-  const saved = await storageServiceClient.artifacts.updateHomeWidget(
-    widget.documentId,
+export async function saveHomeWidgetHeight(widget: HomeWidget, height: number) {
+  const settings: HomeWidgetSettings = { ...widget.settings, height };
+  const saved = await storageServiceClient.homeWidgets.update(
+    widget.itemId,
     settings
   );
   if (saved.isErr()) return;
 
-  queryClient.setQueryData<ArtifactHomeWidget[]>(KEY, (widgets) =>
+  queryClient.setQueryData<HomeWidget[]>(KEY, (widgets) =>
     widgets?.map((stored) =>
-      stored.documentId === widget.documentId
+      stored.itemId === widget.itemId
         ? { ...stored, settings: { ...stored.settings, height } }
         : stored
     )

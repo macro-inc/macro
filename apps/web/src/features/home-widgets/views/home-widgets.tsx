@@ -1,11 +1,14 @@
 /**
- * The person's artifacts on desktop Home, under the composer: each a live
- * page with its name, its owner when that isn't them, Open, and a menu to
- * move or remove it; then Add widget. They start once Home has painted and
- * the browser is idle, and a page that fails collapses to one line, so Home
- * never waits on a widget or goes blank because of one.
+ * The person's items on desktop Home, under the composer: each live (an
+ * artifact's page, a database's table, a note or canvas in its editor, any
+ * other document as its card) with its name, its owner when that isn't them,
+ * Open, and a menu to move or remove it; then Add widget. They start once
+ * Home has painted and the browser is idle, and one that fails collapses to
+ * one line, so Home never waits on a widget or goes blank because of one.
  */
 
+import { widgetProps } from '@app/features/block-artifact/core/home-widget-page';
+import { useAddArtifactToHome } from '@app/features/block-artifact/views/shared/add-to-home';
 import { HomeSectionBoundary } from '@app/features/home/home-section-boundary';
 import { t } from '@app/lib/i18n';
 import {
@@ -23,15 +26,13 @@ import Plus from '@icon/system/regular/plus.svg';
 import Trash from '@icon/system/regular/trash.svg';
 import { useUserNames } from '@queries/auth';
 import { queryReadyGate } from '@queries/gate';
-import type { ArtifactHomeWidget } from '@service-storage/artifacts';
+import type { HomeWidget } from '@service-storage/home-widgets';
 import { Button, Card, Dropdown } from '@ui';
 import { For, Match, Show, Switch } from 'solid-js';
-import { useOpenRailArtifact } from '../components/rail-pins';
 import {
   DESKTOP_WIDGET_MAX_HEIGHT,
   moveWidget,
   WIDGET_READY_TIMEOUT_MS,
-  widgetProps,
 } from '../core/home-widgets';
 import {
   createIdleStart,
@@ -43,19 +44,20 @@ import {
   useReorderHomeWidgets,
 } from '../queries/home-widgets';
 import { useAddToHome } from './shared/add-to-home';
-import { HomeWidgetPage } from './shared/home-widget-page';
 import { useHomeWidgetsAvailable } from './shared/home-widgets-available';
+import { useOpenWidget } from './shared/open-widget';
+import { WidgetBody } from './shared/widget-body';
 
 type WidgetActions = {
-  open: (documentId: string, shiftKey: boolean) => void;
-  move: (documentId: string, delta: -1 | 1) => void;
-  remove: (documentId: string) => void;
-  remix: (widget: ArtifactHomeWidget) => void;
+  open: (widget: HomeWidget, shiftKey: boolean) => void;
+  move: (itemId: string, delta: -1 | 1) => void;
+  remove: (itemId: string) => void;
+  remix: (widget: HomeWidget) => void;
   remixing: () => boolean;
 };
 
 function WidgetMenu(props: {
-  widget: ArtifactHomeWidget;
+  widget: HomeWidget;
   first: boolean;
   last: boolean;
   actions: WidgetActions;
@@ -66,9 +68,7 @@ function WidgetMenu(props: {
         variant="ghost"
         size="icon-sm"
         class="shrink-0 text-ink-muted"
-        aria-label={t('artifacts.homeWidgetActions', {
-          name: props.widget.name,
-        })}
+        aria-label={t('homeWidgets.actions', { name: props.widget.name })}
       >
         <DotsThree class="size-4" />
       </Dropdown.Trigger>
@@ -76,27 +76,23 @@ function WidgetMenu(props: {
         <Dropdown.Group>
           <Dropdown.Item
             disabled={props.first}
-            onSelect={() => props.actions.move(props.widget.documentId, -1)}
+            onSelect={() => props.actions.move(props.widget.itemId, -1)}
           >
             <ArrowUp class="size-4 shrink-0" />
-            <span class="flex-1 truncate">
-              {t('artifacts.homeWidgetMoveUp')}
-            </span>
+            <span class="flex-1 truncate">{t('homeWidgets.moveUp')}</span>
           </Dropdown.Item>
           <Dropdown.Item
             disabled={props.last}
-            onSelect={() => props.actions.move(props.widget.documentId, 1)}
+            onSelect={() => props.actions.move(props.widget.itemId, 1)}
           >
             <ArrowDown class="size-4 shrink-0" />
-            <span class="flex-1 truncate">
-              {t('artifacts.homeWidgetMoveDown')}
-            </span>
+            <span class="flex-1 truncate">{t('homeWidgets.moveDown')}</span>
           </Dropdown.Item>
           <Dropdown.Item
-            onSelect={() => props.actions.remove(props.widget.documentId)}
+            onSelect={() => props.actions.remove(props.widget.itemId)}
           >
             <Trash class="size-4 shrink-0" />
-            <span class="flex-1 truncate">{t('artifacts.homeRemove')}</span>
+            <span class="flex-1 truncate">{t('homeWidgets.remove')}</span>
           </Dropdown.Item>
         </Dropdown.Group>
       </Dropdown.Content>
@@ -104,9 +100,9 @@ function WidgetMenu(props: {
   );
 }
 
-/** One widget: its header over its live page, or its failure line. */
+/** One widget: its header over its item, or its failure line. */
 function DesktopHomeWidget(props: {
-  widget: ArtifactHomeWidget;
+  widget: HomeWidget;
   first: boolean;
   last: boolean;
   actions: WidgetActions;
@@ -114,6 +110,12 @@ function DesktopHomeWidget(props: {
   const userId = useUserId();
   const load = createWidgetLoad(WIDGET_READY_TIMEOUT_MS);
   const mine = () => props.widget.ownerId === userId();
+  // Someone else's artifact runs as the person; their own copy doesn't change
+  // under them.
+  const offersRemix = () =>
+    !mine() &&
+    props.widget.itemType === 'document' &&
+    props.widget.fileType === 'artifact';
 
   return (
     <Switch>
@@ -123,16 +125,16 @@ function DesktopHomeWidget(props: {
           class="flex min-w-0 items-center gap-1 text-sm text-ink-muted"
         >
           <span class="min-w-0 truncate">
-            {t('artifacts.homeWidgetFailed', { name: props.widget.name })}
+            {t('homeWidgets.failed', { name: props.widget.name })}
           </span>
           <span aria-hidden="true">·</span>
           <Button
             variant="ghost"
             size="sm"
             class="shrink-0"
-            onClick={() => props.actions.remove(props.widget.documentId)}
+            onClick={() => props.actions.remove(props.widget.itemId)}
           >
-            {t('artifacts.homeRemove')}
+            {t('homeWidgets.remove')}
           </Button>
         </p>
       </Match>
@@ -140,7 +142,7 @@ function DesktopHomeWidget(props: {
         <section
           class="flex min-w-0 flex-col gap-1.5"
           aria-label={props.widget.name}
-          data-home-widget={props.widget.documentId}
+          data-home-widget={props.widget.itemId}
         >
           <header class="flex min-w-0 items-center gap-1.5 text-sm">
             <span class="min-w-0 shrink truncate font-medium text-ink">
@@ -148,10 +150,12 @@ function DesktopHomeWidget(props: {
             </span>
             <Show when={!mine()}>
               <span class="min-w-0 shrink truncate text-ink-extra-muted">
-                {t('artifacts.homeWidgetOwner', {
+                {t('homeWidgets.owner', {
                   name: idToDisplayName(props.widget.ownerId),
                 })}
               </span>
+            </Show>
+            <Show when={offersRemix()}>
               <Button
                 variant="ghost"
                 size="sm"
@@ -161,7 +165,7 @@ function DesktopHomeWidget(props: {
               >
                 {props.actions.remixing()
                   ? t('artifacts.galleryRemixing')
-                  : t('artifacts.homeWidgetRemixHint')}
+                  : t('homeWidgets.remixHint')}
               </Button>
             </Show>
             <span class="flex-1" />
@@ -169,10 +173,12 @@ function DesktopHomeWidget(props: {
               variant="ghost"
               size="icon-sm"
               class="shrink-0 text-ink-muted"
-              aria-label={t('artifacts.embedOpen', { name: props.widget.name })}
-              tooltip={{ content: t('artifacts.homeWidgetOpen') }}
+              aria-label={t('homeWidgets.openNamed', {
+                name: props.widget.name,
+              })}
+              tooltip={{ content: t('homeWidgets.open') }}
               onClick={(event: MouseEvent) =>
-                props.actions.open(props.widget.documentId, event.shiftKey)
+                props.actions.open(props.widget, event.shiftKey)
               }
             >
               <ArrowsOutSimple class="size-4" />
@@ -186,10 +192,13 @@ function DesktopHomeWidget(props: {
           </header>
           <Card variant="raised" class="overflow-hidden">
             <TraceFlow
-              name="artifact.home_widget"
-              attributes={{ 'artifact.id': props.widget.documentId }}
+              name="home.widget"
+              attributes={{
+                'home_widget.item_type': props.widget.itemType,
+                'home_widget.item_id': props.widget.itemId,
+              }}
             >
-              <HomeWidgetPage
+              <WidgetBody
                 widget={props.widget}
                 maxHeight={DESKTOP_WIDGET_MAX_HEIGHT}
                 interactive
@@ -208,7 +217,8 @@ function WidgetList() {
   const remove = useRemoveHomeWidget();
   const reorder = useReorderHomeWidgets();
   const addToHome = useAddToHome();
-  const openArtifact = useOpenRailArtifact();
+  const addArtifact = useAddArtifactToHome();
+  const openWidget = useOpenWidget();
   usePending('home.widgets.list', () => widgets.isPending);
 
   const list = () => (queryReadyGate(widgets) ? widgets.data : []);
@@ -216,39 +226,42 @@ function WidgetList() {
   useUserNames({ userIds: () => list().map((widget) => widget.ownerId) });
 
   const actions: WidgetActions = {
-    open: (documentId, shiftKey) => {
-      const interaction = beginInteraction('artifact.home_widget.open', {
-        attributes: { 'artifact.id': documentId },
+    open: (widget, shiftKey) => {
+      const interaction = beginInteraction('home.widget.open', {
+        attributes: {
+          'home_widget.item_type': widget.itemType,
+          'home_widget.item_id': widget.itemId,
+        },
       });
       try {
-        openArtifact(documentId, shiftKey);
+        openWidget(widget, { newSplit: shiftKey });
       } finally {
         interaction.end();
       }
     },
-    move: (documentId, delta) => {
+    move: (itemId, delta) => {
       const order = moveWidget(
-        list().map((widget) => widget.documentId),
-        documentId,
+        list().map((widget) => widget.itemId),
+        itemId,
         delta
       );
       if (order) reorder.mutate(order);
     },
-    remove: (documentId) => remove.mutate(documentId),
+    remove: (itemId) => remove.mutate(itemId),
     remix: (widget) =>
-      addToHome.add(widget.documentId, {
+      addArtifact.add(widget.itemId, {
         source: 'home',
         remixFirst: true,
         scene: widget.settings.scene ?? undefined,
         props: widgetProps(widget.settings.props),
-        replaces: widget.documentId,
+        replaces: widget.itemId,
       }),
-    remixing: addToHome.pending,
+    remixing: addArtifact.pending,
   };
 
   return (
     <section
-      aria-label={t('artifacts.homeWidgets')}
+      aria-label={t('homeWidgets.title')}
       class="flex min-w-0 flex-col gap-6"
       data-home-widgets=""
     >
@@ -273,7 +286,7 @@ function WidgetList() {
           onClick={addToHome.pickAndAdd}
         >
           <Plus class="size-4" />
-          {t('artifacts.homeAddWidget')}
+          {t('homeWidgets.addWidget')}
         </Button>
       </div>
     </section>

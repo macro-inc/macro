@@ -1,15 +1,20 @@
 /**
  * Adding an artifact to the person's Home, from every place that offers it:
  * the artifact's title menu, its chat card, the Artifacts page, and Home's
- * own Add widget. Each is the person's own click; nothing adds a widget for
- * them. Adding one listed in the team gallery remixes it first and adds the
- * copy, so nobody else's later edits run on the person's Home as them. The
- * widget asks for the props its version declares, as placing an embed does.
+ * own Add widget (`home-widgets`, which hands artifacts here). Each is the
+ * person's own click; nothing adds a widget for them. Adding one listed in
+ * the team gallery remixes it first and adds the copy, so nobody else's later
+ * edits run on the person's Home as them. The widget asks for the props its
+ * version declares, as placing an embed does.
  */
 
+import {
+  type AddHomeWidgetArgs,
+  useAddHomeWidget,
+  useRemoveHomeWidget,
+} from '@app/features/home-widgets/queries/home-widgets';
 import { beginInteraction } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { openDialog } from '@ui';
 import { ResultAsync } from 'neverthrow';
 import {
   decodePropDeclarations,
@@ -18,15 +23,6 @@ import {
 } from '../../core/embed-settings';
 import { fetchArtifact } from '../../queries/artifact';
 import { useRemixArtifact } from '../../queries/gallery';
-import {
-  type AddHomeWidgetArgs,
-  useAddHomeWidget,
-  useRemoveHomeWidget,
-} from '../../queries/home-widgets';
-import {
-  ArtifactPickerDialog,
-  type PickedArtifact,
-} from '../artifact-picker-dialog';
 import { openArtifactPropsDialog } from '../artifact-props-dialog';
 
 /** Where the person asked to add it; a span attribute, never content. */
@@ -62,23 +58,11 @@ async function askForProps(
   return saved;
 }
 
-/** Pick one of the artifacts the person can open; `undefined` when dismissed. */
-async function pickArtifact(): Promise<PickedArtifact | undefined> {
-  let picked: PickedArtifact | undefined;
-  const dialog = openDialog(ArtifactPickerDialog, {
-    onPick: (artifact) => {
-      picked = artifact;
-    },
-  });
-  await dialog.closed;
-  return picked;
-}
-
 /**
- * Add to Home, and Home's Add widget, for one surface. Create it where the
- * surface sets up: its mutations must not be made after an await.
+ * Add an artifact to Home, for one surface. Create it where the surface sets
+ * up: its mutations must not be made after an await.
  */
-export function useAddToHome() {
+export function useAddArtifactToHome() {
   const addWidget = useAddHomeWidget();
   const remove = useRemoveHomeWidget();
   const remix = useRemixArtifact();
@@ -86,7 +70,7 @@ export function useAddToHome() {
   const add = (args: AddHomeWidgetArgs, replaces: string | undefined) =>
     addWidget.mutate(args, {
       onSuccess: () => {
-        if (replaces !== undefined && replaces !== args.documentId) {
+        if (replaces !== undefined && replaces !== args.itemId) {
           remove.mutate(replaces);
         }
       },
@@ -125,7 +109,8 @@ export function useAddToHome() {
         // The server decides whether the person can open it.
         add(
           {
-            documentId: target,
+            itemType: 'document',
+            itemId: target,
             settings: { scene: options.scene, props: { ...options.props } },
             parent: interaction.span,
           },
@@ -146,7 +131,8 @@ export function useAddToHome() {
 
       add(
         {
-          documentId: target,
+          itemType: 'document',
+          itemId: target,
           settings: { scene: options.scene, props: { ...props } },
           parent: interaction.span,
         },
@@ -157,18 +143,10 @@ export function useAddToHome() {
     }
   }
 
-  /** Pick an artifact, then add it (Home's Add widget). */
-  async function pickAndAdd() {
-    const picked = await pickArtifact();
-    if (!picked) return;
-    await addFlow(picked.id, { source: 'home' });
-  }
-
   return {
     /** Whether an add, or the remix before it, is in flight. */
     pending: () => addWidget.isPending || remix.isPending,
     add: (documentId: string, options: AddToHomeOptions) =>
       fireAndForget(addFlow(documentId, options), 'artifact-home-widget'),
-    pickAndAdd: () => fireAndForget(pickAndAdd(), 'artifact-home-widget'),
   };
 }
