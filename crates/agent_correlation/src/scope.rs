@@ -322,11 +322,17 @@ const GENERATION_WRITES: &[(&str, &str)] = &[
     ("POST", "/structured-completion"),
 ];
 
-/// Requests only an artifact's page makes, at any level: each asks for what
-/// the artifact's owner approved for it (a routine run), never acts as the
-/// viewer, and carries nothing the page chose. Every background scope is
-/// refused them; that is why the artifact scopes have names of their own.
-const ARTIFACT_PAGE_ROUTES: &[(&str, &str)] = &[("POST", "/artifacts/{id}/refresh/{id}")];
+/// Requests only an artifact's page makes, at any level. One asks for what the
+/// artifact's owner approved for it (a routine run), carrying nothing the
+/// page chose. The other calls one of the viewer's own connected apps, which
+/// the route runs only for a tool the app marks read-only: a write is
+/// refused to every page, and the person makes it in Macro after confirming
+/// it. Every background scope is refused them; that is why the artifact
+/// scopes have names of their own.
+const ARTIFACT_PAGE_ROUTES: &[(&str, &str)] = &[
+    ("POST", "/artifacts/{id}/refresh/{id}"),
+    ("POST", "/connected-apps/{id}/calls"),
+];
 
 /// Reads the SDK sends as POST (batch lookups, search); the harness checks
 /// this list against the SDK's operation catalog.

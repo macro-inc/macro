@@ -71,8 +71,11 @@ where
     }
 
     /// `user`'s usable app connections, by app and display name. Servers
-    /// added by URL are not apps a routine can name.
-    async fn usable(&self, user: &MacroUserIdStr<'static>) -> anyhow::Result<Vec<AgentMcpServer>> {
+    /// added by URL are not apps a routine or a page can name.
+    pub(crate) async fn usable(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> anyhow::Result<Vec<AgentMcpServer>> {
         let connections = self
             .connectors
             .connections(user)

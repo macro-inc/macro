@@ -242,6 +242,16 @@ pub enum CodeModeError {
         /// How long the app last asked callers to wait.
         retry_after: Option<std::time::Duration>,
     },
+    /// The person has no usable connection to the connected app.
+    #[error("this app is not connected; connect it to continue")]
+    AppNotConnected,
+    /// A page asked to write to a connected app; only the person can, after
+    /// confirming it in Macro.
+    #[error("a page's write to a connected app needs the person to confirm it in Macro")]
+    ConfirmationRequired,
+    /// A page at "Can view" asked to write to a connected app.
+    #[error("this page can only read here")]
+    ReadOnly,
     /// A submitted identity cannot replay an execution or replace its journal.
     #[error("execution_id was already used; execution was not started")]
     Duplicate,

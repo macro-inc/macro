@@ -89,6 +89,18 @@ stacks. Process isolation belongs to
   routine from the scheduler's store and calls through `agent_egress`'s
   `RoutineMcpExchange`, under the rules the routine's Ask AI step runs
   under.
+- `src/domain/connected_apps/own.rs` + `src/inbound/own_apps.rs`: a
+  person's own connected apps outside any session (`macro.connectedApps.mine()`
+  and `own(key)`, and an artifact page's `macro.apps`).
+  `GET|POST /connected-apps…` admit only the person's own session in Macro
+  and an artifact page's credential (`OwnAppCaller::admit`); every other
+  program is refused. A page's call runs only for a tool the app marks
+  read-only (`ConnectedTool.read_only`); any other answers
+  `confirmation_required` ("Can use") or `read_only` ("Can view"), and Macro
+  sends it with the person's session once they confirm it. Refusals carry a
+  typed `code` (`OwnAppError`). Each call is a `connected_app.own_call`
+  span; the harness adapter (`agent_harness_service/src/own_apps.rs`) calls
+  through `agent_egress`'s `AccountMcpExchange`.
 - `src/domain/ui_commands.rs`: a running execution's `macro.ui.open`.
   `POST /agent-sessions/{id}/ui-commands` admits the same way connected apps
   do, then sends only for a turn a person prompted from an app tab

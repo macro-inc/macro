@@ -279,7 +279,8 @@ pub(crate) fn tool_result(result: &Value) -> ConnectedToolResult {
     }
 }
 
-/// The tools a `tools/list` result names, skipping entries with no name.
+/// The tools a `tools/list` result names, skipping entries with no name. A
+/// tool is read-only only when the app says so (`readOnlyHint: true`).
 pub(crate) fn listed_tools(result: &Value) -> Vec<ConnectedTool> {
     let Some(tools) = result["tools"].as_array() else {
         return Vec::new();
@@ -294,6 +295,9 @@ pub(crate) fn listed_tools(result: &Value) -> Vec<ConnectedTool> {
                     .get("inputSchema")
                     .cloned()
                     .unwrap_or_else(|| json!({"type": "object"})),
+                read_only: tool["annotations"]["readOnlyHint"]
+                    .as_bool()
+                    .unwrap_or(false),
             })
         })
         .collect()

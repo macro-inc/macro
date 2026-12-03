@@ -21,6 +21,7 @@ use utoipa::ToSchema;
 
 use super::{CodeModeError, ExecutionId, ExecutionStatus, ExecutionStore, ExecutionTurns};
 
+pub mod own;
 pub mod routine;
 #[cfg(test)]
 mod test;
@@ -68,6 +69,10 @@ pub struct ConnectedTool {
     /// JSON Schema for the tool's arguments.
     #[schema(value_type = Object)]
     pub input_schema: serde_json::Value,
+    /// Whether the app marks the tool as one that only reads
+    /// (`annotations.readOnlyHint`). It is the app's own claim.
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 /// One tool found by a search across the agent's connected apps.

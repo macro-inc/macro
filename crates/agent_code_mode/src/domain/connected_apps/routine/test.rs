@@ -58,6 +58,7 @@ impl RoutineAppTools for Apps {
             name: "list_charges".to_owned(),
             description: None,
             input_schema: serde_json::json!({"type": "object"}),
+            read_only: false,
         }])
     }
 
