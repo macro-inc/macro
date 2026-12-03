@@ -271,7 +271,7 @@ exports[`wake requests: diagnosis of a failure with no trace 1`] = `
 In a few turns, find out whether it was your own code, a site, or the package you run on. If it was your own code, fix it and land it (\`bin/agent land\`). Otherwise, add one line about it to your notes. Never patch the package's code."
 `;
 
-exports[`a hand-back after a take-over cut work short: screen returned, wake 1`] = `
+exports[`a hand-back: screen returned, wake 1`] = `
 "Alex Rivera has handed your computer back. While they had it, your desktop and browser steps were refused, so whatever you were doing on it stopped part way.
 
 They left a note: Signed you in to the bank.
@@ -279,10 +279,24 @@ They left a note: Signed you in to the bank.
 Look at the screen before you act on it: they may have changed what is open. Then carry on with what you were doing there, if it still needs doing, and say nothing about the take-over unless it changes something for someone."
 `;
 
-exports[`a hand-back after a take-over cut work short: screen returned without a name or note, wake 1`] = `
+exports[`a hand-back: screen returned without a name or note, wake 1`] = `
 "The person who took over has handed your computer back. While they had it, your desktop and browser steps were refused, so whatever you were doing on it stopped part way.
 
 Look at the screen before you act on it: they may have changed what is open. Then carry on with what you were doing there, if it still needs doing, and say nothing about the take-over unless it changes something for someone."
+`;
+
+exports[`a hand-back: screen returned after the agent asked for it 1`] = `
+"Alex Rivera has handed your computer back. You had asked for this: they took over to do what you couldn't (a human check, say), so look at the screen and carry on with what you were doing there.
+
+They left a note: Done.
+
+Look at the screen before you act on it: they may have changed what is open. Then carry on with what you were doing there, if it still needs doing, and say nothing about the take-over unless it changes something for someone."
+`;
+
+exports[`a hand-back: screen returned with nothing of the agent waiting 1`] = `
+"Alex Rivera has handed your computer back.
+
+Nothing of yours waited on it. If you have nothing to do on your computer now, end the run without a word: you don't have to act on a hand-back. If you do, look at the screen first: they may have changed what is open."
 `;
 
 exports[`mail arrived: mail arrived, wake 1`] = `

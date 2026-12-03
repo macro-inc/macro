@@ -254,22 +254,40 @@ test('wake requests', () => {
   ).toMatchSnapshot('diagnosis of a failure with no trace');
 });
 
-test('a hand-back after a take-over cut work short', () => {
+test('a hand-back', () => {
   const base = {
     kind: 'controlReturned' as const,
     driveId: 'd1',
     at: '2026-12-01T12:05:00Z',
   };
   expect(
-    returnedWake({
-      ...base,
-      driver: { name: 'Alex Rivera' },
-      note: 'Signed you in to the bank.',
-    })
+    returnedWake(
+      {
+        ...base,
+        driver: { name: 'Alex Rivera' },
+        note: 'Signed you in to the bank.',
+      },
+      { refused: true, asked: false }
+    )
   ).toMatchSnapshot('screen returned, wake');
-  expect(returnedWake({ ...base, driver: { name: null } })).toMatchSnapshot(
-    'screen returned without a name or note, wake'
-  );
+  expect(
+    returnedWake(
+      { ...base, driver: { name: null } },
+      { refused: true, asked: false }
+    )
+  ).toMatchSnapshot('screen returned without a name or note, wake');
+  expect(
+    returnedWake(
+      { ...base, driver: { name: 'Alex Rivera' }, note: 'Done.' },
+      { refused: false, asked: true }
+    )
+  ).toMatchSnapshot('screen returned after the agent asked for it');
+  expect(
+    returnedWake(
+      { ...base, driver: { name: 'Alex Rivera' } },
+      { refused: false, asked: false }
+    )
+  ).toMatchSnapshot('screen returned with nothing of the agent waiting');
 });
 
 test('mail arrived', () => {

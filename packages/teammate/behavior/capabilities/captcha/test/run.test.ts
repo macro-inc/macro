@@ -119,7 +119,10 @@ const solveOn = async ({
     clock: fixedClock('2026-01-05T10:00:00Z'),
   }),
   ownerAsked = false,
+  asks = [],
 }: {
+  /** Collects each time the solve asked a person to take over. */
+  readonly asks?: string[];
   readonly tries?: Tries;
   readonly ownerAsked?: boolean;
   readonly harness?: typeof fixture;
@@ -194,6 +197,9 @@ const solveOn = async ({
         driving,
         busy: unmarked,
         tries,
+        askTakeOver: async () => {
+          asks.push('asked');
+        },
         fetch: (request) => fetch(request),
         workLog: {
           relay: () =>
@@ -630,8 +636,12 @@ test('after three tries at one page in half an hour the check goes to a person, 
     tries,
   };
   const nexts: string[] = [];
-  for (let attempt = 0; attempt < 3; attempt += 1)
-    nexts.push((await solveOn(failing)).answer.next);
+  const asks: string[] = [];
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    nexts.push((await solveOn({ ...failing, asks })).answer.next);
+    // Only the try that hands the check to a person asks for a take-over.
+    expect(asks).toHaveLength(attempt === 2 ? 1 : 0);
+  }
   expect(nexts[0]).toContain('(2 more tries for this page)');
   expect(nexts[1]).toContain('(1 more try for this page)');
   expect(nexts[2]).toBe(nextStep({ outcome: 'solverFailed' }));

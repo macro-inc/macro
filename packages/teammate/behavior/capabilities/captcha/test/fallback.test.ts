@@ -258,6 +258,7 @@ const solveWithFallback = async (
         fallback: { run, ...(clicker === undefined ? {} : { clicker }) },
         watchSubmit: () => undefined,
         busy: unmarked,
+        askTakeOver: async () => undefined,
         tries: fileTries({
           disk: memoryDisk(),
           file: 'run/captcha/tries.json',

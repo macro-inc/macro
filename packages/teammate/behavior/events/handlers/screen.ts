@@ -9,9 +9,11 @@ import type { screenSources } from '../sources/screen.ts';
  * A take-over pauses only the agent's computer use: its desktop and browser
  * steps refuse while a person drives (`behavior/agent/computer.ts`,
  * `capabilities/browser/driver.ts`), and everything else (replies, calls,
- * mail, jobs) keeps running, so taking control wakes nothing. On hand-back
- * the agent is woken only if a step was refused during the drive, to look
- * at the screen again and carry on.
+ * mail, jobs) keeps running, so taking control wakes nothing. Every
+ * hand-back wakes the agent once, to say control is back: whether its steps
+ * were refused during the drive, and whether it had asked for the take-over
+ * (`screen.ask`, by the human-check solver's hand-off). It may have nothing
+ * to do.
  */
 export const screenHandlers = (sources: ReturnType<typeof screenSources>) =>
   behavior<{ readonly screen: ScreenPorts } & Pick<Base, 'log'>>()
@@ -19,22 +21,33 @@ export const screenHandlers = (sources: ReturnType<typeof screenSources>) =>
     .on(
       (sources) => sources.computer,
       async (event, context) => {
-        const interrupted =
-          event.kind === 'controlReturned' &&
-          (await context.screen.interrupted(event.driveId));
+        if (event.kind !== 'controlReturned') {
+          await context.log.event(logStream, {
+            event: event.kind,
+            drive: event.driveId,
+          });
+          return;
+        }
+        const interrupted = await context.screen.interrupted(event.driveId);
+        const asked = await context.screen.askedBefore(
+          event.takenAt ?? event.at
+        );
         await context.log.event(logStream, {
           event: event.kind,
           drive: event.driveId,
-          ...(event.kind === 'controlReturned' ? { interrupted } : {}),
+          interrupted,
+          asked,
         });
-        if (event.kind !== 'controlReturned' || !interrupted) return;
+        if (asked) await context.screen.answered();
         // Not awaited: the source moves on, so a take-over during this wake is still seen.
-        void context.wake(returnedWake(event)).catch((error: unknown) =>
-          context.log.event(logStream, {
-            event: 'resume_failed',
-            drive: event.driveId,
-            error: String(error),
-          })
-        );
+        void context
+          .wake(returnedWake(event, { refused: interrupted, asked }))
+          .catch((error: unknown) =>
+            context.log.event(logStream, {
+              event: 'resume_failed',
+              drive: event.driveId,
+              error: String(error),
+            })
+          );
       }
     );

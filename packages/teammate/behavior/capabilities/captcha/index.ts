@@ -164,6 +164,10 @@ const retryable = (result: HandOffOutcome): boolean =>
     ('why' in result && result.why === 'unsupported')
   );
 
+/** Whether `next` hands the check to a person: no try left, or none that may help. */
+const goesToPerson = (result: SolveCaptchaResult, left: number): boolean =>
+  isHandOff(result) && !(left > 0 && retryable(result));
+
 /** How many tries are left, in words. */
 const triesLeft = (left: number): string =>
   `${left} more ${left === 1 ? 'try' : 'tries'}`;
@@ -188,7 +192,7 @@ export const nextStep = (result: SolveCaptchaResult, left = 0): string => {
     return 'Your browser has no window or tab open: open the page in it, then try again.';
   if (outcome === 'pageChanged')
     return 'The tab moved on during the solve. Look at the page and try again if the check is still there.';
-  return left > 0 && retryable(result)
+  return isHandOff(result) && !goesToPerson(result, left)
     ? fill(retryText, { why: whyOf(result), left: triesLeft(left) })
     : handOff(result);
 };
@@ -467,6 +471,9 @@ export const solveCaptcha = (
     const answer = async (result: SolveCaptchaResult): Promise<Answer> => {
       span.set('captcha.outcome', result.outcome);
       const next = nextStep(result, left);
+      // Asked of a person: the hand-back's wake says the agent asked for it.
+      if (goesToPerson(result, left))
+        await needs.captcha.askTakeOver().catch(() => undefined);
       const screen =
         result.outcome === 'solved' || result.outcome === 'noChallenge'
           ? undefined
