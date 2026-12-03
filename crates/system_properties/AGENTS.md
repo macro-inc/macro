@@ -14,9 +14,9 @@ for their fixed property catalogs.
   setting/reading system property values.
 - `src/domain/port.rs`: repository and task-status rollout ports.
 - `src/domain/model/constants/options/status.rs`: public `StatusOption` enum
-  backed by the six builtin IDs and categories in
+  backed by the seven builtin IDs and categories in
   `models_properties::shared::task_status`.
-- `src/outbound/pgpool.rs`: the Postgres adapter; `src/outbound/rollout.rs`: shared Backlog rollout evaluation.
+- `src/outbound/pgpool.rs`: the Postgres adapter; `src/outbound/rollout.rs`: shared Backlog and Duplicate rollout evaluation.
 
 ## Scope
 
@@ -45,7 +45,7 @@ for their fixed property catalogs.
 
 ## Gotchas
 
-- Existing constructors deny new Backlog writes; supply `with_task_status_rollout` at composition roots. The shared `task-statuses` service context gates direct updates and exact copy snapshots, never decoding or existing assignments.
+- Gate new Backlog and Duplicate writes with `with_task_status_rollout`; keep decoding and retained assignments independent of rollout availability.
 
 - Validate the exact source Status snapshot against supported builtin IDs before copying any properties; preserve the source and destination when validation fails.
 - Time logged (`0x16`) is derived: the sum of a task's `time_entry` rows,

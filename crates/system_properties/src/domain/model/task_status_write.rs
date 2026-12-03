@@ -16,12 +16,13 @@ impl TaskStatusWritePermit {
         Self { backlog_enabled }
     }
 
-    /// Reject a disabled Backlog assignment without changing other status behavior.
+    /// Reject a gated assignment without changing existing status behavior.
     pub fn validate_status(self, status: StatusOption) -> Result<(), SystemPropertyError> {
-        if status == StatusOption::Backlog && !self.backlog_enabled {
-            return Err(SystemPropertyError::Validation(
-                "Backlog is not available".into(),
-            ));
+        if status.requires_rollout() && !self.backlog_enabled {
+            return Err(SystemPropertyError::Validation(format!(
+                "{} is not available",
+                status.display_value()
+            )));
         }
         Ok(())
     }

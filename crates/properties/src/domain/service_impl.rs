@@ -846,7 +846,10 @@ where
             {
                 return Err(PropertiesErr::StatusActionUnavailable);
             }
-            if option_ids.contains(&StatusOption::BACKLOG_UUID) {
+            if option_ids
+                .iter()
+                .any(|id| StatusOption::from_uuid(*id).is_some_and(StatusOption::requires_rollout))
+            {
                 self.require_backlog_enabled().await?;
             }
         }

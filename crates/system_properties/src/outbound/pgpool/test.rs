@@ -10,14 +10,14 @@ use sqlx::{Pool, Postgres};
 mod start_date_migration;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn backlog_seed_precedes_existing_statuses_without_reassigning_their_ids(
+async fn builtin_status_seeds_preserve_existing_ids_and_order(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let rows = sqlx::query!(
         "SELECT id, string_value, status_category, display_order FROM property_options WHERE property_definition_id = $1 ORDER BY display_order",
         SystemPropertyKey::STATUS_UUID,
     ).fetch_all(&pool).await?;
-    assert_eq!(rows.len(), 6);
+    assert_eq!(rows.len(), 7);
     for (row, status) in rows.iter().zip(StatusOption::ALL) {
         assert_eq!(row.id, status.uuid());
         assert_eq!(row.string_value.as_deref(), Some(status.display_value()));
@@ -26,8 +26,10 @@ async fn backlog_seed_precedes_existing_statuses_without_reassigning_their_ids(
             Some(status.category().as_ref())
         );
     }
-    assert_eq!(rows[0].display_order, -1);
-    assert_eq!(rows[1].display_order, 0);
+    assert_eq!(
+        rows.iter().map(|row| row.display_order).collect::<Vec<_>>(),
+        [-1, 0, 1, 2, 3, 4, 5],
+    );
     Ok(())
 }
 
@@ -46,12 +48,14 @@ async fn direct_status_writes_reject_backlog_when_rollout_is_disabled(
     repo.update_task_status("backlog-write", StatusOption::NotStarted)
         .await?;
     let service = SystemPropertiesServiceImpl::new(repo);
-    assert!(
-        service
-            .update_task_status("backlog-write", StatusOption::Backlog)
-            .await
-            .is_err()
-    );
+    for status in [StatusOption::Backlog, StatusOption::Duplicate] {
+        assert!(
+            service
+                .update_task_status("backlog-write", status)
+                .await
+                .is_err()
+        );
+    }
     let values = get_task_property_values(&pool, "backlog-write").await;
     assert_eq!(
         values[0].1.as_ref().unwrap()["value"][0],
@@ -75,16 +79,17 @@ async fn copying_backlog_rejects_before_creating_destination_properties(
         SystemPropertyKey::STATUS_UUID,
     )])
     .await?;
-    repo.update_task_status("backlog-source", StatusOption::Backlog)
-        .await?;
-    let service = SystemPropertiesServiceImpl::new(repo);
-    assert!(
-        service
-            .copy_task_properties("backlog-source", "backlog-copy")
-            .await
-            .is_err()
-    );
-    assert_eq!(count_task_properties(&pool, "backlog-copy").await, 0);
+    for status in [StatusOption::Backlog, StatusOption::Duplicate] {
+        repo.update_task_status("backlog-source", status).await?;
+        let service = SystemPropertiesServiceImpl::new(repo.clone());
+        assert!(
+            service
+                .copy_task_properties("backlog-source", "backlog-copy")
+                .await
+                .is_err()
+        );
+        assert_eq!(count_task_properties(&pool, "backlog-copy").await, 0);
+    }
     Ok(())
 }
 
@@ -119,21 +124,24 @@ async fn enabled_backlog_writes_and_copies_preserve_the_stable_id(
     .await?;
     let service =
         SystemPropertiesServiceImpl::new(repo).with_task_status_rollout(Arc::new(rollout));
-    service
-        .update_task_status("enabled-source", StatusOption::Backlog)
-        .await?;
-    service
-        .copy_task_properties("enabled-source", "enabled-copy")
-        .await?;
-    let rows = get_task_property_values(&pool, "enabled-copy").await;
-    let status = rows
-        .iter()
-        .find(|(id, _)| *id == SystemPropertyKey::STATUS_UUID)
-        .unwrap();
-    assert_eq!(
-        status.1.as_ref().unwrap()["value"][0],
-        StatusOption::BACKLOG_UUID.to_string()
-    );
+    for (status, destination) in [
+        (StatusOption::Backlog, "enabled-backlog-copy"),
+        (StatusOption::Duplicate, "enabled-duplicate-copy"),
+    ] {
+        service.update_task_status("enabled-source", status).await?;
+        service
+            .copy_task_properties("enabled-source", destination)
+            .await?;
+        let rows = get_task_property_values(&pool, destination).await;
+        let selected = rows
+            .iter()
+            .find(|(id, _)| *id == SystemPropertyKey::STATUS_UUID)
+            .unwrap();
+        assert_eq!(
+            selected.1.as_ref().unwrap()["value"][0],
+            status.uuid().to_string()
+        );
+    }
     Ok(())
 }
 

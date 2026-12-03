@@ -1980,7 +1980,8 @@ pub fn map_linear_status(status: &str) -> Option<&'static str> {
         "in progress" | "started" | "doing" => Some("In Progress"),
         "in review" | "review" | "code review" => Some("In Review"),
         "done" | "completed" | "closed" | "merged" => Some("Completed"),
-        "canceled" | "cancelled" | "duplicate" | "won't do" | "wont do" => Some("Canceled"),
+        "duplicate" => Some("Duplicate"),
+        "canceled" | "cancelled" | "won't do" | "wont do" => Some("Canceled"),
         _ => None,
     }
 }

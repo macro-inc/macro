@@ -134,6 +134,7 @@ export const SEARCH_OPERATOR_TASK_STATUSES = [
   'in_review',
   'completed',
   'canceled',
+  'duplicate',
 ] as const;
 
 /** A call's statuses as `status:` names them. */

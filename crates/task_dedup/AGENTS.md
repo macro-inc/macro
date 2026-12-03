@@ -23,6 +23,7 @@ LLM.
   storage.
 - Not here: the embedding provider implementation itself → `embedding` crate;
   task domain logic → `crates/documents`/wherever tasks are modeled.
+- Treat Duplicate as canceled: omit Duplicate from active duplicate suggestions without counting Duplicate as completed.
 
 ## Boundaries
 

@@ -15,6 +15,7 @@ pub enum StatusOption {
     InReview,
     Completed,
     Canceled,
+    Duplicate,
 }
 
 impl TryFrom<&str> for StatusOption {
@@ -28,6 +29,7 @@ impl TryFrom<&str> for StatusOption {
             "In Review" | "in_review" => Ok(Self::InReview),
             "Completed" | "completed" => Ok(Self::Completed),
             "Canceled" | "canceled" => Ok(Self::Canceled),
+            "Duplicate" | "duplicate" => Ok(Self::Duplicate),
             _ => Err(format!("unknown status option: {s}")),
         }
     }
@@ -42,6 +44,7 @@ impl StatusOption {
         Self::InReview,
         Self::Completed,
         Self::Canceled,
+        Self::Duplicate,
     ];
     pub const BACKLOG_UUID: Uuid = BuiltinTaskStatus::BACKLOG_UUID;
     pub const NOT_STARTED_UUID: Uuid = BuiltinTaskStatus::NOT_STARTED_UUID;
@@ -49,6 +52,12 @@ impl StatusOption {
     pub const IN_REVIEW_UUID: Uuid = BuiltinTaskStatus::IN_REVIEW_UUID;
     pub const COMPLETED_UUID: Uuid = BuiltinTaskStatus::COMPLETED_UUID;
     pub const CANCELED_UUID: Uuid = BuiltinTaskStatus::CANCELED_UUID;
+    pub const DUPLICATE_UUID: Uuid = BuiltinTaskStatus::DUPLICATE_UUID;
+
+    /// Whether new assignments require the shared Backlog and Duplicate rollout.
+    pub const fn requires_rollout(self) -> bool {
+        matches!(self, Self::Backlog | Self::Duplicate)
+    }
 
     /// Get the UUID for this option.
     pub const fn uuid(&self) -> Uuid {
@@ -69,6 +78,7 @@ impl StatusOption {
             BuiltinTaskStatus::InReview => Some(Self::InReview),
             BuiltinTaskStatus::Completed => Some(Self::Completed),
             BuiltinTaskStatus::Canceled => Some(Self::Canceled),
+            BuiltinTaskStatus::Duplicate => Some(Self::Duplicate),
         }
     }
 
@@ -85,6 +95,7 @@ impl StatusOption {
             Self::InReview => BuiltinTaskStatus::InReview,
             Self::Completed => BuiltinTaskStatus::Completed,
             Self::Canceled => BuiltinTaskStatus::Canceled,
+            Self::Duplicate => BuiltinTaskStatus::Duplicate,
         }
     }
 }

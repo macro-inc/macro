@@ -307,6 +307,7 @@ describe('searchOperatorCompletions', () => {
       'status:in_review',
       'status:completed',
       'status:canceled',
+      'status:duplicate',
     ]);
     expect(inserts('budget type:call status:')).toEqual([
       'status:missed',

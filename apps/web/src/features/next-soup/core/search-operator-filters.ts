@@ -63,6 +63,7 @@ const TASK_STATUS_IDS: Record<SearchOperatorTaskStatus, string> = {
   in_review: PROPERTY_OPTION_IDS.STATUS.IN_REVIEW,
   completed: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
   canceled: PROPERTY_OPTION_IDS.STATUS.CANCELED,
+  duplicate: PROPERTY_OPTION_IDS.STATUS.DUPLICATE,
 };
 
 const PRIORITY_IDS: Record<SearchOperatorPriority, string> = {

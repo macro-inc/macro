@@ -140,6 +140,7 @@ fn builtin_ids_and_categories_remain_stable_with_backlog() {
         (BuiltinTaskStatus::InReview, 3, StatusCategory::InReview),
         (BuiltinTaskStatus::Completed, 4, StatusCategory::Completed),
         (BuiltinTaskStatus::Canceled, 5, StatusCategory::Canceled),
+        (BuiltinTaskStatus::Duplicate, 7, StatusCategory::Canceled),
     ];
     for (builtin, suffix, category) in expected {
         assert_eq!(

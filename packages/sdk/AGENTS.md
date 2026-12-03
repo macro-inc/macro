@@ -377,7 +377,7 @@ the existing gateway prefixes.
   with `system_properties`' `StatusOption` and `PriorityOption`. Task creation
   keeps explicit values; the backend supplies Not Started when Status is omitted,
   even alongside other properties. `Task.create` still sends its explicit defaults.
-- Support `Task.setStatus('backlog')` through the existing property writer; let the server enforce Backlog rollout availability.
+- Support `Task.setStatus('backlog')` and `Task.setStatus('duplicate')` through the existing property writer; let the server enforce rollout availability.
 - Omit `shareWithTeam` from task requests when unspecified so the backend applies session-aware defaults; preserve explicit true and false.
 - `crm.emailPrivacy` (`src/entities/crm-email-privacy/`, the `crmEmailPrivacy` code-mode category) wraps own-member policy and existing privacy endpoints; preserve exact observed tokens, caller-supplied idempotency keys, preview slot identities and explicit partial counts. Never refresh a token or retry a sharing decision after a conflict. Rule target handles do not fetch content on inspection. Validation and replacement share server admission limits; preserve their named errors and never treat validation as reserved capacity. Live growth may later fail a Team read; withdrawal stays available.
 - `crm.sharedMailboxes` and `crm.trash` (`src/entities/crm-mailbox-removal/`,

@@ -138,6 +138,7 @@ export const TASK_STATUS_OPTIONS = [
   statusOption('in-review', 'In review', PROPERTY_OPTION_IDS.STATUS.IN_REVIEW),
   statusOption('completed', 'Completed', PROPERTY_OPTION_IDS.STATUS.COMPLETED),
   statusOption('canceled', 'Canceled', PROPERTY_OPTION_IDS.STATUS.CANCELED),
+  statusOption('duplicate', 'Duplicate', PROPERTY_OPTION_IDS.STATUS.DUPLICATE),
 ];
 
 export const TASK_PRIORITY_OPTIONS = [

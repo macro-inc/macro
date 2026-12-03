@@ -312,13 +312,18 @@ fn open_names_the_statuses_still_worked_on() {
 }
 
 #[test]
-fn backlog_names_the_exact_builtin_status() {
-    let (_, read, conditions) = apply("status:backlog launch");
-    assert_eq!(read.operators, 1);
-    assert_eq!(
-        filter_values(&conditions, SystemPropertyKey::STATUS_UUID),
-        [vec![StatusOption::Backlog.uuid().to_string()]]
-    );
+fn added_builtins_name_exact_statuses() {
+    for (query, status) in [
+        ("status:backlog launch", StatusOption::Backlog),
+        ("status:duplicate launch", StatusOption::Duplicate),
+    ] {
+        let (_, read, conditions) = apply(query);
+        assert_eq!(read.operators, 1);
+        assert_eq!(
+            filter_values(&conditions, SystemPropertyKey::STATUS_UUID),
+            [vec![status.uuid().to_string()]]
+        );
+    }
 }
 
 #[test]

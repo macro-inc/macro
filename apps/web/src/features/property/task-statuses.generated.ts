@@ -6,6 +6,7 @@ export const BUILTIN_TASK_STATUS_IDS = {
   IN_REVIEW: '00000001-0000-0000-0002-000000000003',
   COMPLETED: '00000001-0000-0000-0002-000000000004',
   CANCELED: '00000001-0000-0000-0002-000000000005',
+  DUPLICATE: '00000001-0000-0000-0002-000000000007',
 } as const;
 export const BUILTIN_TASK_STATUSES = [
   {
@@ -36,6 +37,11 @@ export const BUILTIN_TASK_STATUSES = [
   {
     id: '00000001-0000-0000-0002-000000000005',
     label: 'Canceled',
+    category: 'canceled',
+  },
+  {
+    id: '00000001-0000-0000-0002-000000000007',
+    label: 'Duplicate',
     category: 'canceled',
   },
 ] as const;

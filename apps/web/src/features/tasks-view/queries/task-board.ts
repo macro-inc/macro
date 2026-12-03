@@ -243,7 +243,8 @@ export function taskBoardColumns(
     .filter(
       (column) =>
         grouping !== 'status' ||
-        column.id !== PROPERTY_OPTION_IDS.STATUS.BACKLOG ||
+        (column.id !== PROPERTY_OPTION_IDS.STATUS.BACKLOG &&
+          column.id !== PROPERTY_OPTION_IDS.STATUS.DUPLICATE) ||
         backlogEnabled ||
         column.tasks.length > 0 ||
         (column.count ?? 0) > 0

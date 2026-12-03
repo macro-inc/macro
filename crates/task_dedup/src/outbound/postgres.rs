@@ -30,6 +30,7 @@ fn closed_status_option_ids() -> Vec<String> {
     vec![
         StatusOption::COMPLETED_UUID.to_string(),
         StatusOption::CANCELED_UUID.to_string(),
+        StatusOption::DUPLICATE_UUID.to_string(),
     ]
 }
 

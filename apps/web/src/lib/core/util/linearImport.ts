@@ -77,15 +77,19 @@ function parseLinearStatusOptionId(args: {
   canceled: string | undefined;
   archived: string | undefined;
 }): StatusOptionId {
-  // Timestamps override the status label when present.
+  const s = lower(args.status);
+  // Timestamps override the status label, preserving a canceled Duplicate's identity.
   if (hasValue(args.archived) || hasValue(args.canceled)) {
-    return PROPERTY_OPTION_IDS.STATUS.CANCELED;
+    return s === 'duplicate'
+      ? PROPERTY_OPTION_IDS.STATUS.DUPLICATE
+      : PROPERTY_OPTION_IDS.STATUS.CANCELED;
   }
   if (hasValue(args.completed)) {
     return PROPERTY_OPTION_IDS.STATUS.COMPLETED;
   }
 
-  const s = lower(args.status);
+  if (s === 'duplicate') return PROPERTY_OPTION_IDS.STATUS.DUPLICATE;
+  if (s === 'backlog') return PROPERTY_OPTION_IDS.STATUS.BACKLOG;
 
   if (s.includes('cancel')) return PROPERTY_OPTION_IDS.STATUS.CANCELED;
   if (s.includes('done') || s.includes('complete'))

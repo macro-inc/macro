@@ -41,6 +41,7 @@ const STATUS_OPTION_IDS = {
   in_review: '00000001-0000-0000-0002-000000000003',
   completed: COMPLETED_STATUS_OPTION_ID,
   canceled: '00000001-0000-0000-0002-000000000005',
+  duplicate: '00000001-0000-0000-0002-000000000007',
 } as const;
 
 const TASK_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
@@ -276,7 +277,8 @@ export class Task extends Document {
 
   /**
    * Sets the task's Status: `backlog`, `not_started`, `in_progress`, `in_review`,
-   * `completed` or `canceled`. New Backlog selections require the server rollout.
+   * `completed`, `canceled` or `duplicate`. New Backlog and Duplicate selections
+   * require the server rollout.
    *
    * @write
    * @idempotent

@@ -12,6 +12,7 @@ pub enum BuiltinTaskStatus {
     InReview,
     Completed,
     Canceled,
+    Duplicate,
 }
 
 impl BuiltinTaskStatus {
@@ -30,6 +31,8 @@ impl BuiltinTaskStatus {
     /// System Canceled option ID.
     pub const CANCELED_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000005);
 
+    /// System Duplicate option ID.
+    pub const DUPLICATE_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000007);
     /// Return the existing option ID.
     pub const fn uuid(self) -> Uuid {
         match self {
@@ -39,6 +42,7 @@ impl BuiltinTaskStatus {
             Self::InReview => Self::IN_REVIEW_UUID,
             Self::Completed => Self::COMPLETED_UUID,
             Self::Canceled => Self::CANCELED_UUID,
+            Self::Duplicate => Self::DUPLICATE_UUID,
         }
     }
 
@@ -51,6 +55,7 @@ impl BuiltinTaskStatus {
             Self::InReview => "In Review",
             Self::Completed => "Completed",
             Self::Canceled => "Canceled",
+            Self::Duplicate => "Duplicate",
         }
     }
 
@@ -62,7 +67,7 @@ impl BuiltinTaskStatus {
             Self::InProgress => StatusCategory::Started,
             Self::InReview => StatusCategory::InReview,
             Self::Completed => StatusCategory::Completed,
-            Self::Canceled => StatusCategory::Canceled,
+            Self::Canceled | Self::Duplicate => StatusCategory::Canceled,
         }
     }
 
@@ -75,6 +80,7 @@ impl BuiltinTaskStatus {
             x if x == Self::IN_REVIEW_UUID.as_u128() => Some(Self::InReview),
             x if x == Self::COMPLETED_UUID.as_u128() => Some(Self::Completed),
             x if x == Self::CANCELED_UUID.as_u128() => Some(Self::Canceled),
+            x if x == Self::DUPLICATE_UUID.as_u128() => Some(Self::Duplicate),
             _ => None,
         }
     }

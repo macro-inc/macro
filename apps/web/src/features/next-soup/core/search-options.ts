@@ -25,6 +25,10 @@ export const TASK_STATUS_OPTIONS: { id: string; label: string }[] = [
     id: PROPERTY_OPTION_IDS.STATUS.CANCELED,
     label: 'Canceled',
   },
+  {
+    id: PROPERTY_OPTION_IDS.STATUS.DUPLICATE,
+    label: 'Duplicate',
+  },
 ];
 
 export const TASK_PRIORITY_OPTIONS: { id: string; label: string }[] = [

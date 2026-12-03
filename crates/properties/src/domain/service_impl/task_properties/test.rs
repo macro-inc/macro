@@ -352,6 +352,48 @@ fn disabled_cancel_refuses_even_an_existing_canceled_status() {
     ));
 }
 
+#[test]
+fn duplicate_keeps_the_canceled_default_and_its_existing_selection() {
+    use models_properties::shared::status::StatusLifecycle;
+    let statuses: Vec<_> = StatusOption::ALL
+        .iter()
+        .map(|status| {
+            EffectiveStatus::new(
+                status.uuid(),
+                status.category(),
+                StatusLifecycle::Active,
+                true,
+                true,
+                true,
+            )
+        })
+        .collect();
+    let defaults: Vec<_> = StatusOption::ALL
+        .iter()
+        .map(|status| (status.category(), status.uuid()))
+        .collect();
+    assert_eq!(
+        resolve_status_transition(
+            Some(StatusOption::IN_PROGRESS_UUID),
+            StatusCategory::Canceled,
+            &statuses,
+            &defaults
+        )
+        .unwrap(),
+        Some(StatusOption::CANCELED_UUID)
+    );
+    assert_eq!(
+        resolve_status_transition(
+            Some(StatusOption::DUPLICATE_UUID),
+            StatusCategory::Canceled,
+            &statuses,
+            &defaults
+        )
+        .unwrap(),
+        None
+    );
+}
+
 fn backlog_write_repo(expect_write: bool) -> MockPropertiesRepo {
     use document_sub_type::DocumentSubType;
     use models_properties::service::property_definition::PropertyDefinition;
@@ -419,25 +461,25 @@ impl system_properties::TaskStatusRollout for FixedBacklogRollout {
 
 #[tokio::test]
 async fn generic_status_write_rejects_backlog_without_a_rollout() {
-    let service = PropertiesServiceImpl::new(
-        backlog_write_repo(false),
-        None::<MockPermissionService>,
-        None::<MockNotificationService>,
-    );
-    let user = MacroUserIdStr::parse_from_str("macro|writer@example.com").unwrap();
-    let result = service
-        .set_entity_property(
-            &task_edit(&user),
-            SystemPropertyKey::STATUS_UUID,
-            Some(SetPropertyValue::SelectOption {
-                option_id: StatusOption::BACKLOG_UUID,
-            }),
-        )
-        .await;
-    assert!(matches!(
-        result,
-        Err(PropertiesErr::StatusActionUnavailable)
-    ));
+    for option_id in [StatusOption::BACKLOG_UUID, StatusOption::DUPLICATE_UUID] {
+        let service = PropertiesServiceImpl::new(
+            backlog_write_repo(false),
+            None::<MockPermissionService>,
+            None::<MockNotificationService>,
+        );
+        let user = MacroUserIdStr::parse_from_str("macro|writer@example.com").unwrap();
+        let result = service
+            .set_entity_property(
+                &task_edit(&user),
+                SystemPropertyKey::STATUS_UUID,
+                Some(SetPropertyValue::SelectOption { option_id }),
+            )
+            .await;
+        assert!(matches!(
+            result,
+            Err(PropertiesErr::StatusActionUnavailable)
+        ));
+    }
 }
 
 #[tokio::test]
@@ -519,7 +561,7 @@ async fn a_backlog_transition_noop_still_requires_the_rollout() {
 #[tokio::test]
 async fn task_status_writes_reject_unsupported_catalog_options_before_persistence() {
     for option_id in [
-        Uuid::from_u128(0x00000001_0000_0000_0002_000000000007),
+        Uuid::from_u128(0x00000001_0000_0000_0002_000000000008),
         Uuid::from_u128(99),
     ] {
         let service = PropertiesServiceImpl::new(

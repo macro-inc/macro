@@ -17,6 +17,40 @@ fn backlog_is_an_unfinished_builtin_without_changing_existing_aliases() {
 }
 
 #[test]
+fn duplicate_is_canceled_and_uses_the_shared_status_rollout() {
+    let duplicate = StatusOption::try_from("duplicate").unwrap();
+    assert_eq!(StatusOption::try_from("Duplicate").unwrap(), duplicate);
+    assert_eq!(
+        duplicate.uuid(),
+        uuid::Uuid::from_u128(0x00000001_0000_0000_0002_000000000007)
+    );
+    assert!(duplicate.category().is_closed());
+    assert!(!duplicate.category().is_completed());
+    assert!(!duplicate.category().is_unresolved());
+    assert!(
+        TaskStatusWritePermit::default()
+            .validate_status(duplicate)
+            .is_err()
+    );
+    assert!(
+        TaskStatusWritePermit::new(true)
+            .validate_status(duplicate)
+            .is_ok()
+    );
+    let value = serde_json::json!({"type": "SelectOption", "value": [duplicate.uuid()]});
+    assert!(
+        TaskStatusWritePermit::default()
+            .validate_copy_value(SystemPropertyKey::STATUS_UUID, &value)
+            .is_err()
+    );
+    assert!(
+        TaskStatusWritePermit::new(true)
+            .validate_copy_value(SystemPropertyKey::STATUS_UUID, &value)
+            .is_ok()
+    );
+}
+
+#[test]
 fn initiatives_share_task_property_definitions_and_null_defaults() {
     let task_rows = collect_task_property_rows("task");
     let initiative_rows = collect_required_property_rows("initiative", EntityType::Initiative);

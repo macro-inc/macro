@@ -1987,17 +1987,20 @@ A semantic status search such as `status:done` refines an existing exact Status
 filter rather than replacing it. An explicit status operator such as
 `status:completed` keeps its exact built-in selection behavior.
 
-With `enable-task-backlog`, Backlog is available in status pickers, board moves,
-and `task.setStatus('backlog')` in the SDK. When disabled, existing Backlog tasks
-keep their status, icon, filters, and nonempty board column; new assignments,
-board drops, and creation in that column are unavailable. Empty Backlog columns
-stay hidden. `status:backlog` selects its exact status ID, and `status:open`
-includes Backlog among unresolved tasks. Backlog uses the neutral muted icon color.
+With `enable-task-backlog`, Backlog and Duplicate are available in status pickers,
+board moves, and `task.setStatus('backlog')` / `task.setStatus('duplicate')` in the SDK.
+When disabled, existing assignments keep their status, icon, filters, and nonempty
+board column; new assignments, board drops, and creation in those columns are
+unavailable. Empty Backlog and Duplicate columns stay hidden. `status:backlog`
+and `status:duplicate` select their exact IDs. `status:open` includes Backlog but
+excludes Duplicate. Duplicate belongs to the canceled category, not successful
+completion. The canceled-category default remains Canceled, and linking a
+Duplicate task to its original task is not available. Backlog uses a neutral muted icon.
 
 New tasks still default to Not started when Status is omitted, including API,
 agent, and import creation with other initial properties. Explicit supported
-statuses take precedence. Imports preserve an explicit source Backlog status;
-if the rollout rejects it, creation fails rather than silently changing its status.
+statuses take precedence. Imports preserve explicit source Backlog and Duplicate
+statuses; if rollout rejects a status, creation fails rather than silently changing it.
 
 The backend-free browser fixture exercises the real row icon, document
 mention, and mention menu row, including completing and reopening without a reload:

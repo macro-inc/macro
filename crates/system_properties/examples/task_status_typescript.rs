@@ -12,6 +12,7 @@ fn main() -> Result<(), serde_json::Error> {
         ("IN_REVIEW", BuiltinTaskStatus::InReview),
         ("COMPLETED", BuiltinTaskStatus::Completed),
         ("CANCELED", BuiltinTaskStatus::Canceled),
+        ("DUPLICATE", BuiltinTaskStatus::Duplicate),
     ];
     let ids: Map<String, Value> = statuses
         .iter()

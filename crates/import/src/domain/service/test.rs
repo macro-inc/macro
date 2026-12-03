@@ -71,7 +71,7 @@ fn linear_status_and_priority_map_onto_macro_labels() {
     assert_eq!(map_linear_status("In Review"), Some("In Review"));
     assert_eq!(map_linear_status("Done"), Some("Completed"));
     assert_eq!(map_linear_status("Cancelled"), Some("Canceled"));
-    assert_eq!(map_linear_status("Duplicate"), Some("Canceled"));
+    assert_eq!(map_linear_status("Duplicate"), Some("Duplicate"));
     assert_eq!(map_linear_status("Blocked on vendor"), None);
 
     assert_eq!(map_linear_priority("Urgent"), Some("Urgent"));

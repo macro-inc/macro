@@ -44,6 +44,28 @@ describe('linearCsvRecordToMacroTaskDraft', () => {
     expect(draft.content).toContain('Linear Archived: 2025-01-02');
   });
 
+  test.each([
+    ['Backlog', '', PROPERTY_OPTION_IDS.STATUS.BACKLOG],
+    ['Duplicate', '', PROPERTY_OPTION_IDS.STATUS.DUPLICATE],
+    ['Duplicate', '2025-01-02', PROPERTY_OPTION_IDS.STATUS.DUPLICATE],
+  ])(
+    'preserves %s identity when importing a task',
+    (label, canceled, optionId) => {
+      const draft = linearCsvRecordToMacroTaskDraft({
+        record: { Title: 'Imported task', Status: label, Canceled: canceled },
+        assigneeUserId: null,
+      });
+      expect(
+        draft.propertyValues.find(
+          (value) => value.propertyId === SYSTEM_PROPERTY_IDS.STATUS
+        )?.value
+      ).toEqual({
+        type: 'select_option',
+        option_id: optionId,
+      });
+    }
+  );
+
   test('maps priority strings', () => {
     const draft = linearCsvRecordToMacroTaskDraft({
       record: {

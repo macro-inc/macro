@@ -56,7 +56,11 @@ export function isTaskStatusSelectable(
   backlogEnabled = isFeatureEnabled(enableTaskBacklog)
 ): boolean {
   if (builtinStatusCategory(id) === undefined) return false;
-  if (id === PROPERTY_OPTION_IDS.STATUS.BACKLOG && !backlogEnabled)
+  if (
+    (id === PROPERTY_OPTION_IDS.STATUS.BACKLOG ||
+      id === PROPERTY_OPTION_IDS.STATUS.DUPLICATE) &&
+    !backlogEnabled
+  )
     return false;
   return !metadata || metadata.lifecycle === 'active';
 }

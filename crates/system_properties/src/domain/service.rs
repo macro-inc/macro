@@ -191,7 +191,7 @@ where
         task_id: &str,
         status: StatusOption,
     ) -> Result<(), SystemPropertyError> {
-        if status == StatusOption::Backlog {
+        if status.requires_rollout() {
             TaskStatusWritePermit::new(self.task_status_rollout.backlog_enabled().await)
                 .validate_status(status)?;
         }

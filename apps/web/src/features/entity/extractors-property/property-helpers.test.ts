@@ -203,7 +203,7 @@ describe('status selection metadata', () => {
     const property = { propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS };
     const options = [
       PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
-      '00000001-0000-0000-0002-000000000007',
+      '00000001-0000-0000-0002-000000000008',
       '00000000-0000-0000-0000-000000000099',
     ].map((id) => ({
       id,
