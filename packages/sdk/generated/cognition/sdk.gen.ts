@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { AddConnectorServerData, AddConnectorServerErrors, AddConnectorServerResponses, BrowseConnectorCatalogData, BrowseConnectorCatalogErrors, BrowseConnectorCatalogResponses, CallToolData, CallToolErrors, CallToolResponses, CancelNotionHandlerData, CancelNotionHandlerErrors, CancelNotionHandlerResponses, CancelWorkspaceHandlerData, CancelWorkspaceHandlerResponses, CompleteConnectorConnectData, CompleteConnectorConnectErrors, CompleteConnectorConnectResponses, CompleteHandlerData, CompleteHandlerErrors, CompleteHandlerResponses, ConnectorOauthCallbackData, ConnectorOauthCallbackErrors, ConnectorOauthCallbackResponses, ConnectorOauthClientMetadataData, ConnectorOauthClientMetadataResponses, CopyChatData, CopyChatErrors, CopyChatResponses, CreateChatData, CreateChatErrors, CreateChatResponses, CreateConfirmedCalendarEventData, CreateConfirmedCalendarEventErrors, CreateConfirmedCalendarEventResponses, CreateDatabaseSyncData, CreateDatabaseSyncErrors, CreateDatabaseSyncResponses, DecisionsData, DecisionsErrors, DecisionsResponses, DeclineImportEntityData, DeclineImportEntityErrors, DeclineImportEntityResponses, DeleteChatData, DeleteChatErrors, DeleteChatResponses, DeleteDatabaseSyncData, DeleteDatabaseSyncErrors, DeleteDatabaseSyncResponses, DiscoverHandlerData, DiscoverHandlerErrors, DiscoverHandlerResponses, DismissedPromptsHandlerData, DismissedPromptsHandlerErrors, DismissedPromptsHandlerResponses, DismissPromptHandlerData, DismissPromptHandlerErrors, DismissPromptHandlerResponses, EditExplicitMemoryData, EditExplicitMemoryErrors, EditExplicitMemoryResponses, FetchWebPageData, FetchWebPageErrors, FetchWebPageResponses, GenerateDatabaseQueryData, GenerateDatabaseQueryErrors, GenerateDatabaseQueryResponses, GenerateImageData, GenerateImageErrors, GenerateImageResponses, GetBatchPreviewData, GetBatchPreviewErrors, GetBatchPreviewResponses, GetChatData, GetChatErrors, GetChatHistoryBatchMessagesHandlerData, GetChatHistoryBatchMessagesHandlerErrors, GetChatHistoryBatchMessagesHandlerResponses, GetChatHistoryHandlerData, GetChatHistoryHandlerErrors, GetChatHistoryHandlerResponses, GetChatPermissionsData, GetChatPermissionsErrors, GetChatPermissionsResponses, GetChatResponses, GetChatsForAttachmentHandlerData, GetChatsForAttachmentHandlerErrors, GetChatsForAttachmentHandlerResponses, GetCitationHandlerData, GetCitationHandlerErrors, GetCitationHandlerResponses, GetMemoryHandlerData, GetMemoryHandlerErrors, GetMemoryHandlerResponses, GetStateHandler2Data, GetStateHandler2Errors, GetStateHandler2Responses, GetStateHandlerData, GetStateHandlerErrors, GetStateHandlerResponses, GetUsageHandlerData, GetUsageHandlerErrors, GetUsageHandlerResponses, GetUserActivityData, GetUserActivityErrors, GetUserActivityResponses, HealthHandlerData, HealthHandlerResponses, ImportNotionPageData, ImportNotionPageErrors, ImportNotionPageResponses, ListConnectorsData, ListConnectorsErrors, ListConnectorsResponses, ListDatabaseSyncsData, ListDatabaseSyncsErrors, ListDatabaseSyncSourcesData, ListDatabaseSyncSourcesErrors, ListDatabaseSyncSourcesResponses, ListDatabaseSyncsResponses, ListImportEntitiesData, ListImportEntitiesErrors, ListImportEntitiesResponses, ListSkillsData, ListSkillsErrors, ListSkillsResponses, NotionReportHandlerData, NotionReportHandlerErrors, NotionReportHandlerResponses, PatchChatData, PatchChatErrors, PatchChatResponses, PermanentlyDeleteChatData, PermanentlyDeleteChatErrors, PermanentlyDeleteChatResponses, ReadExplicitMemoryData, ReadExplicitMemoryErrors, ReadExplicitMemoryResponses, ReadMyActivityData, ReadMyActivityErrors, ReadMyActivityResponses, ReadSkillData, ReadSkillErrors, ReadSkillResponses, RejectToolCallData, RejectToolCallErrors, RejectToolCallResponses, RemoveConnectorData, RemoveConnectorErrors, RemoveConnectorResponses, RevertDeleteChatData, RevertDeleteChatErrors, RevertDeleteChatResponses, RunDatabaseSyncData, RunDatabaseSyncErrors, RunDatabaseSyncResponses, RunImportHandlerData, RunImportHandlerErrors, RunImportHandlerResponses, SearchWebData, SearchWebErrors, SearchWebResponses, SendChatMessageData, SendChatMessageErrors, SendChatMessageResponses, SendConfirmedEmailData, SendConfirmedEmailErrors, SendConfirmedEmailResponses, SetPricingHandlerData, SetPricingHandlerErrors, SetPricingHandlerResponses, StartConnectorConnectData, StartConnectorConnectErrors, StartConnectorConnectResponses, StopChatStreamData, StopChatStreamErrors, StopChatStreamResponses, StructuredCompletionData, StructuredCompletionErrors, StructuredCompletionResponses, TrackImportEntityData, TrackImportEntityErrors, TrackImportEntityResponses, UpdateConnectorData, UpdateConnectorErrors, UpdateConnectorResponses, UpdateToolCallData, UpdateToolCallErrors, UpdateToolCallResponses, UpdateToolResponseData, UpdateToolResponseErrors, UpdateToolResponseResponses, WorkspaceReportHandlerData, WorkspaceReportHandlerResponses } from './types.gen.js';
+import type { AddConnectorServerData, AddConnectorServerErrors, AddConnectorServerResponses, AddManagedConnectorServerData, AddManagedConnectorServerErrors, AddManagedConnectorServerResponses, BrowseConnectorCatalogData, BrowseConnectorCatalogErrors, BrowseConnectorCatalogResponses, CallToolData, CallToolErrors, CallToolResponses, CancelNotionHandlerData, CancelNotionHandlerErrors, CancelNotionHandlerResponses, CancelWorkspaceHandlerData, CancelWorkspaceHandlerResponses, CompleteConnectorConnectData, CompleteConnectorConnectErrors, CompleteConnectorConnectResponses, CompleteHandlerData, CompleteHandlerErrors, CompleteHandlerResponses, CompleteManagedConnectorConnectData, CompleteManagedConnectorConnectErrors, CompleteManagedConnectorConnectResponses, ConnectorOauthCallbackData, ConnectorOauthCallbackErrors, ConnectorOauthCallbackResponses, ConnectorOauthClientMetadataData, ConnectorOauthClientMetadataResponses, CopyChatData, CopyChatErrors, CopyChatResponses, CreateChatData, CreateChatErrors, CreateChatResponses, CreateConfirmedCalendarEventData, CreateConfirmedCalendarEventErrors, CreateConfirmedCalendarEventResponses, CreateDatabaseSyncData, CreateDatabaseSyncErrors, CreateDatabaseSyncResponses, DecisionsBatchData, DecisionsBatchErrors, DecisionsBatchResponses, DecisionsData, DecisionsErrors, DecisionsResponses, DeclineImportEntityData, DeclineImportEntityErrors, DeclineImportEntityResponses, DeleteChatData, DeleteChatErrors, DeleteChatResponses, DeleteDatabaseSyncData, DeleteDatabaseSyncErrors, DeleteDatabaseSyncResponses, DiscoverHandlerData, DiscoverHandlerErrors, DiscoverHandlerResponses, DismissedPromptsHandlerData, DismissedPromptsHandlerErrors, DismissedPromptsHandlerResponses, DismissPromptHandlerData, DismissPromptHandlerErrors, DismissPromptHandlerResponses, EditExplicitMemoryData, EditExplicitMemoryErrors, EditExplicitMemoryResponses, FetchWebPageData, FetchWebPageErrors, FetchWebPageResponses, GenerateDatabaseQueryData, GenerateDatabaseQueryErrors, GenerateDatabaseQueryResponses, GenerateImageData, GenerateImageErrors, GenerateImageResponses, GetBatchPreviewData, GetBatchPreviewErrors, GetBatchPreviewResponses, GetChatData, GetChatErrors, GetChatHistoryBatchMessagesHandlerData, GetChatHistoryBatchMessagesHandlerErrors, GetChatHistoryBatchMessagesHandlerResponses, GetChatHistoryHandlerData, GetChatHistoryHandlerErrors, GetChatHistoryHandlerResponses, GetChatPermissionsData, GetChatPermissionsErrors, GetChatPermissionsResponses, GetChatResponses, GetChatsForAttachmentHandlerData, GetChatsForAttachmentHandlerErrors, GetChatsForAttachmentHandlerResponses, GetCitationHandlerData, GetCitationHandlerErrors, GetCitationHandlerResponses, GetMemoryHandlerData, GetMemoryHandlerErrors, GetMemoryHandlerResponses, GetStateHandler2Data, GetStateHandler2Errors, GetStateHandler2Responses, GetStateHandlerData, GetStateHandlerErrors, GetStateHandlerResponses, GetUsageHandlerData, GetUsageHandlerErrors, GetUsageHandlerResponses, GetUserActivityData, GetUserActivityErrors, GetUserActivityResponses, HealthHandlerData, HealthHandlerResponses, ImportNotionPageData, ImportNotionPageErrors, ImportNotionPageResponses, ListConnectorsData, ListConnectorsErrors, ListConnectorsResponses, ListDatabaseSyncsData, ListDatabaseSyncsErrors, ListDatabaseSyncSourcesData, ListDatabaseSyncSourcesErrors, ListDatabaseSyncSourcesResponses, ListDatabaseSyncsResponses, ListImportEntitiesData, ListImportEntitiesErrors, ListImportEntitiesResponses, ListManagedConnectorsData, ListManagedConnectorsErrors, ListManagedConnectorsResponses, ListSkillsData, ListSkillsErrors, ListSkillsResponses, NotionReportHandlerData, NotionReportHandlerErrors, NotionReportHandlerResponses, PatchChatData, PatchChatErrors, PatchChatResponses, PermanentlyDeleteChatData, PermanentlyDeleteChatErrors, PermanentlyDeleteChatResponses, ReadExplicitMemoryData, ReadExplicitMemoryErrors, ReadExplicitMemoryResponses, ReadMyActivityData, ReadMyActivityErrors, ReadMyActivityResponses, ReadSkillData, ReadSkillErrors, ReadSkillResponses, RejectToolCallData, RejectToolCallErrors, RejectToolCallResponses, RemoveConnectorData, RemoveConnectorErrors, RemoveConnectorResponses, RemoveManagedConnectorData, RemoveManagedConnectorErrors, RemoveManagedConnectorResponses, RevertDeleteChatData, RevertDeleteChatErrors, RevertDeleteChatResponses, RunDatabaseSyncData, RunDatabaseSyncErrors, RunDatabaseSyncResponses, RunImportHandlerData, RunImportHandlerErrors, RunImportHandlerResponses, SearchWebData, SearchWebErrors, SearchWebResponses, SendChatMessageData, SendChatMessageErrors, SendChatMessageResponses, SendConfirmedEmailData, SendConfirmedEmailErrors, SendConfirmedEmailResponses, SetPricingHandlerData, SetPricingHandlerErrors, SetPricingHandlerResponses, StartConnectorConnectData, StartConnectorConnectErrors, StartConnectorConnectResponses, StartManagedConnectorConnectData, StartManagedConnectorConnectErrors, StartManagedConnectorConnectResponses, StopChatStreamData, StopChatStreamErrors, StopChatStreamResponses, StructuredCompletionData, StructuredCompletionErrors, StructuredCompletionResponses, TrackImportEntityData, TrackImportEntityErrors, TrackImportEntityResponses, UpdateConnectorData, UpdateConnectorErrors, UpdateConnectorResponses, UpdateManagedConnectorData, UpdateManagedConnectorErrors, UpdateManagedConnectorResponses, UpdateToolCallData, UpdateToolCallErrors, UpdateToolCallResponses, UpdateToolResponseData, UpdateToolResponseErrors, UpdateToolResponseResponses, WorkspaceReportHandlerData, WorkspaceReportHandlerResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -403,6 +403,21 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
+     * More than 32 named questions about one input: asked as parallel decisions
+     * of at most 32 under one deadline, each admitted and metered on its own.
+     */
+    public decisionsBatch<ThrowOnError extends boolean = false>(options: Options<DecisionsBatchData, ThrowOnError>): RequestResult<DecisionsBatchResponses, DecisionsBatchErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<DecisionsBatchResponses, DecisionsBatchErrors, ThrowOnError>({
+            url: '/decisions/batch',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
      * Send an email the user approved in conversation, quoting their approval.
      */
     public sendConfirmedEmail<ThrowOnError extends boolean = false>(options: Options<SendConfirmedEmailData, ThrowOnError>): RequestResult<SendConfirmedEmailResponses, SendConfirmedEmailErrors, ThrowOnError> {
@@ -713,6 +728,63 @@ export class Sdk extends HeyApiClient {
                 ...options.headers
             }
         });
+    }
+
+    /**
+     * Every app and server a managed account holds.
+     */
+    public listManagedConnectors<ThrowOnError extends boolean = false>(options: Options<ListManagedConnectorsData, ThrowOnError>): RequestResult<ListManagedConnectorsResponses, ListManagedConnectorsErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<ListManagedConnectorsResponses, ListManagedConnectorsErrors, ThrowOnError>({ url: '/teammates/{account}/connectors', ...options });
+    }
+
+    /**
+     * Add a server by URL to a managed account, enabled and not yet signed in
+     * to. Only an `https` URL: the teammate's calls carry its credentials.
+     */
+    public addManagedConnectorServer<ThrowOnError extends boolean = false>(options: Options<AddManagedConnectorServerData, ThrowOnError>): RequestResult<AddManagedConnectorServerResponses, AddManagedConnectorServerErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<AddManagedConnectorServerResponses, AddManagedConnectorServerErrors, ThrowOnError>({
+            url: '/teammates/{account}/connectors',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Remove a managed account's connection, revoking it where its provider can.
+     */
+    public removeManagedConnector<ThrowOnError extends boolean = false>(options: Options<RemoveManagedConnectorData, ThrowOnError>): RequestResult<RemoveManagedConnectorResponses, RemoveManagedConnectorErrors, ThrowOnError> {
+        return (options.client ?? this.client).delete<RemoveManagedConnectorResponses, RemoveManagedConnectorErrors, ThrowOnError>({ url: '/teammates/{account}/connectors/{kind}/{id}', ...options });
+    }
+
+    /**
+     * Turn a managed account's connection on or off, or rename it.
+     */
+    public updateManagedConnector<ThrowOnError extends boolean = false>(options: Options<UpdateManagedConnectorData, ThrowOnError>): RequestResult<UpdateManagedConnectorResponses, UpdateManagedConnectorErrors, ThrowOnError> {
+        return (options.client ?? this.client).patch<UpdateManagedConnectorResponses, UpdateManagedConnectorErrors, ThrowOnError>({
+            url: '/teammates/{account}/connectors/{kind}/{id}',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    /**
+     * Record the connection just made for a managed account.
+     */
+    public completeManagedConnectorConnect<ThrowOnError extends boolean = false>(options: Options<CompleteManagedConnectorConnectData, ThrowOnError>): RequestResult<CompleteManagedConnectorConnectResponses, CompleteManagedConnectorConnectErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<CompleteManagedConnectorConnectResponses, CompleteManagedConnectorConnectErrors, ThrowOnError>({ url: '/teammates/{account}/connectors/{kind}/{id}/complete', ...options });
+    }
+
+    /**
+     * Begin connecting an app, or signing in to a server, for a managed account.
+     */
+    public startManagedConnectorConnect<ThrowOnError extends boolean = false>(options: Options<StartManagedConnectorConnectData, ThrowOnError>): RequestResult<StartManagedConnectorConnectResponses, StartManagedConnectorConnectErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<StartManagedConnectorConnectResponses, StartManagedConnectorConnectErrors, ThrowOnError>({ url: '/teammates/{account}/connectors/{kind}/{id}/connect', ...options });
     }
 
     /**

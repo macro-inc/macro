@@ -102,7 +102,7 @@ Same steps as dev, with production approval for each:
 
 **Upgrading the host agent** (a NixOS rebuild of the host) restarts only the
 agent; VMs keep running and it adopts them. The first start of an agent whose
-goldens' snapshots lack an empty `/home` of a sold size (any agent upgraded
+goldens' snapshots lack an empty `/home` of a size in the host limits (any agent upgraded
 from one that cloned `/home` templates) adds them to every golden as a new
 snapshot and then destroys and rebuilds every spare disk set, since a spare
 names the snapshot it came from. Until the spares are back, creates
@@ -126,12 +126,22 @@ not shared across `zfs send`.
   publish it before the harness that checks the capability deploys. #11336's
   macrod is the first to declare `apply-agent` in its dial header; an agent
   computer whose macrod doesn't declare it fails at connect with
-  `AgentUnsupported` and pages, and a second failure releases and refunds it.
+  `AgentUnsupported` and pages, and a second failure releases it.
 - **Goldens are built per host**, not copied between hosts: a snapshot is tied
   to the host's CPU model, kernel and Firecracker version. Every build re-runs
   the secret scan and the golden checks. A warm-Chromium golden is refused on a
   non-Intel host, where Chromium starts after restore.
-- **Who moves**: new purchases always restore the newest golden for their size.
+- **Goldens stay warm**: the harness's goldens pass (every 60 s, every
+  environment, span `computer.goldens.ensure`) builds, on every admitting
+  Firecracker host, any golden of `COMPUTERS_IMAGE` and
+  `COMPUTERS_AGENT_IMAGE` in new computers' shape that the host lacks. It
+  covers switching those keys to an image no rollout prepared, a host added
+  later (ready within a minute plus a build), and a golden a host lost. It
+  logs a failed golden as an error without building it again (a create or an
+  image upgrade retries it), and it cannot stage files, so a host lacking
+  the image is logged (`image_missing`) until an image upgrade stages it
+  there. Placement does not look at goldens.
+- **Who moves**: new purchases always restore the newest golden.
   An existing computer keeps its image until an operator's rolling upgrade
   moves it: the **Firecracker image rollout** workflow (dev only for now;
   inputs: the immutable version, the `main` commit it is built from, the
@@ -141,8 +151,16 @@ not shared across `zfs send`.
   the CLI's checksum and uses it to record the upgrade.
   Subsequent rollouts of the same version and source commit reuse its
   published manifest. The harness's upgrade pass stages the image on each
-  host (checked by hash),
-  then gives each idle computer (no agent turn under way or queued, no screen
+  host of the named computers and on every admitting Firecracker host
+  (checked by hash), has each build the image's golden for every shape new
+  computers are created in (`new_computer_shapes`) and for the shapes of the
+  upgrade's computers on it, and rolls only once all of them are ready; a
+  golden that fails to build fails the upgrade before any computer is
+  touched, as a failed staging does. Every admitting host gates the upgrade:
+  one that cannot be reached holds it in staging until the deadline. So a
+  rollout prepares every host new computers land on even when none of its
+  computers is there, and neither those creates nor its replacements wait on
+  a golden build. It then gives each idle computer (no agent turn under way or queued, no screen
   open; terminal shells are not seen) a fresh
   system disk of it with its own `/home` and identity, a batch at a time. A
   failed boot, or no macrod within the timeout, rolls that computer back to
@@ -390,5 +408,8 @@ No customer data is migrated: there is none.
 - Recovery: [Firecracker runbook](firecracker-computers.md) (agent
   down, golden refused, out of memory, slow restores, create, hibernate and wake
   failures, drift, evacuating a host).
+- A computer that gave up (status failed): after fixing the cause,
+  retry it with `POST /internal/computers/<computer-id>/retry` on the harness
+  (`x-internal-auth-key`); 200 answers its status, 409 means it has not given up.
 - Capacity and overcommit: [computer capacity](computer-capacity.md).
 - Purchase traces: [computer setup traces](computer-setup-traces.md).

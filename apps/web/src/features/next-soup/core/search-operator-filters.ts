@@ -98,6 +98,12 @@ export type SearchOperatorLookup = {
    * Undefined: no name names anyone.
    */
   people?: (name: string) => readonly string[] | undefined;
+  /**
+   * The caller's mail labels with this name, ignoring case, or undefined
+   * while they load. Undefined: labels unknown, so an `in:` without `#` that
+   * reaches no channel is not called missing.
+   */
+  labels?: (name: string) => readonly string[] | undefined;
 };
 
 /** The kinds of name a lookup resolves. */

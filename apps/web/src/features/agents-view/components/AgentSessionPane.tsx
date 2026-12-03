@@ -28,7 +28,6 @@ import {
 } from '@app/features/changes/changes';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { SessionAgentRuntime } from '@app/features/runtime-sharing/views/SessionAgentRuntime';
-import { LocalRuntimePrompt } from '@app/features/settings/components/local-runtime-prompt';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { SplitHeaderScope } from '@components/app/SplitHeaderScope';
@@ -129,6 +128,7 @@ function SessionContent(props: {
     session,
     sessionId,
     startupError,
+    retryStartup,
   } = useAgentSession();
   const searchTarget = createAgentRouteTarget();
   const panel = useSplitPanelOrThrow();
@@ -367,6 +367,14 @@ function SessionContent(props: {
                           centered
                           title="The agent could not be started"
                           description={error()}
+                          primaryAction={
+                            retryStartup()
+                              ? {
+                                  label: 'Retry',
+                                  onClick: () => retryStartup()?.(),
+                                }
+                              : undefined
+                          }
                         />
                       )}
                     </Show>
@@ -401,7 +409,6 @@ function SessionContent(props: {
                         >
                           <ChangesHandoff />
                           <ReviewNotesDock />
-                          <LocalRuntimePrompt />
                           <Show when={session()?.botId}>
                             {(botId) => (
                               <SessionAgentRuntime

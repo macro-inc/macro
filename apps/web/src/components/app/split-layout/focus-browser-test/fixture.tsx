@@ -13,6 +13,7 @@ import {
   legacyContentRoute,
   notFoundRoute,
 } from '@app/routes/routes';
+import { mountGlobalFocusListener } from '@app/signal/focus';
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
 import { SplitLayoutContext } from '@components/app/split-layout/context';
 import {
@@ -46,6 +47,8 @@ function App() {
   // As the app's root and layout set up hotkeys.
   useHotKeyRoot();
   attachGlobalDOMScope(document.body);
+  // As the app's layout does: the split focus tracker follows focus through it.
+  mountGlobalFocusListener();
 
   let manager!: SplitManager;
   const router = createSplitRouter({

@@ -1,4 +1,6 @@
 import type {
+  BatchDecisionRequest,
+  BatchDecisionResponse,
   DecisionRequest,
   DecisionResponse,
   StructuredCompletionRequest,
@@ -10,6 +12,8 @@ import type { MacroClient } from '../../utils/client';
 import type { User } from '../users/user';
 
 export type {
+  BatchDecisionRequest,
+  BatchDecisionResponse,
   DecisionRequest,
   DecisionResponse,
   StructuredCompletionRequest,
@@ -63,5 +67,21 @@ export class AiNamespace {
    */
   async decide(request: DecisionRequest): Promise<DecisionResponse> {
     return unwrap(await this.client.cognition.decisions({ body: request }));
+  }
+
+  /**
+   * Ask up to 256 named yes/no questions about JSON input at once, as
+   * parallel requests of 32 under one deadline. Each probability estimates
+   * yes, from 0 to 1; a question whose request failed or ran late is listed
+   * in `unanswered` instead.
+   *
+   * @readonly
+   */
+  async decideInBatches(
+    request: BatchDecisionRequest,
+  ): Promise<BatchDecisionResponse> {
+    return unwrap(
+      await this.client.cognition.decisionsBatch({ body: request }),
+    );
   }
 }

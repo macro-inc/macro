@@ -82,11 +82,10 @@ export function subjectField(page: Page): Locator {
 }
 
 /** The notice a composer shows in place of a draft it cannot read. */
-export function unreadable(
-  page: Page,
-  text: 'Unable to load this draft.' | 'Unable to load local draft.'
-): Locator {
-  return page.getByRole('alert').filter({ hasText: text });
+export function unreadable(page: Page): Locator {
+  return page
+    .getByRole('alert')
+    .filter({ hasText: 'Unable to load this draft' });
 }
 
 /** The composer's banner that its edits wait on this device. */

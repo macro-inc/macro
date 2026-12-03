@@ -69,14 +69,19 @@ contents for everyone who can open it, inherits the folder's sharing like a
 document, and stays in the file tabs. Verify moving one into a nested folder
 shared with another user, that user opening it from the folder, and moving it
 back to root, by **Remove from folder** or a drop on the sidebar's **Drive**
-row. Each move toasts success once: databases and forms have no Soup record, so
-the move's result carries no cache patch for them. Deleting a folder trashes the
+row. Each move toasts success once. Drive lists databases and forms from the same
+Soup page as files (`databaseFilter` and `formFilter`); a move re-reads that
+page once it settles, so the row changes folder after the write's round trip.
+Other views' database and form lists are refiled at once and re-read. Deleting a folder trashes the
 documents and chats inside it but returns its databases and forms (and those in
 its subfolders) to the root, without the sharing the folder passed down; they show
 no folder chip, even after a reload, and restoring the folder does not file them
 again. Databases have no view history and do not appear in **Recent** or
-**Email attachments**. Creation time orders them when the selected sort has no
-corresponding database timestamp.
+**Email attachments**; they sort by the page's timestamp like files, and last
+under **Last viewed**. Search matches the tab's or folder's databases and
+forms by name, the first 500 A to Z, since search indexes neither. **Shared with me** labels a
+row shared through a channel (`#name`), a team, or a DM; a direct share has no
+label.
 
 An email attachment's Drive copy goes to the Trash within about a minute once
 its email is gone (the message deleted at the provider, a draft sent or
@@ -118,8 +123,8 @@ controls lists Folders and each ancestor; choosing one opens it. A docked sideba
 the date-sorted folder list beside the tree. By default the sidebar contains `New file or folder`, `My Files`, `Recent`,
 `Shared with me`, collapsible Favorites, a collapsible Databases section
 listing every database the viewer owns or has been shared, by name (past ten,
-it scrolls within its own height; hidden when there are none or databases are
-disabled), and a searchable folder hierarchy.
+it scrolls within its own height; hidden when there are none), and a
+searchable folder hierarchy.
 Drag the Favorites, Databases, or Folders heading before or after the unnamed
 My Files/Recent/Shared group to change their shared local order. The unnamed group
 has no grip or keyboard move control. Reload to verify persistence independently
@@ -303,7 +308,7 @@ comes from one Soup query over its own entities, so a folder sorted by Name
 lists files, chats, and subfolders without filed email threads; the date sorts
 still show them.
 Recent uses the viewer's own interaction order and does not offer a sort override.
-The New menu and drag/drop uploads target the selected folder. **New → Folder**
+The New menu and drag/drop uploads target the selected folder. Each New choice is one line: the title beside a muted description, in a wider menu that truncates the description only when the window is narrow. **New → Folder**
 and the launcher’s **Folder** action open the folder composer. Enter **Folder name**,
 choose **Add tags**, and stage files or nested folders in the large drop area
 (or use **Add files** / **Add folder**). Staged items can be removed before
@@ -344,7 +349,13 @@ files opened from inside it. Browser
 Back and Forward restore the exact path saved with each entry, and renamed files
 update in mounted ancestor breadcrumbs without rewriting history. Cmd/Ctrl-clicking a
 row toggles selection; Shift-clicking a checkbox selects a range, and Shift+Enter
-opens the focused row in a new split. Cmd/Ctrl-clicking a row's folder link or
+opens the focused row in a new split.
+Enter and Shift+Enter open the focused row unless a button or link outside the
+file rows has focus (the list controller's `element` option): Enter on a tab, a folder, **Filter**,
+**Sort**, **New**, **Search Drive**, a tutorial (the row above the files
+included) or **Try again** does what a click does, while a row's checkbox a click
+left focused still leaves Enter to the list. Moving with the arrows or j/k brings
+the keyboard into the list, so Enter then opens the file the highlight landed on. Cmd/Ctrl-clicking a row's folder link or
 search hit opens a new tab. Short filtered pages load more results automatically;
 a failed page shows a retry action instead of silently stopping. On touch, tabs
 switch from the sidebar sheet; on narrow desktop layouts the header keeps a plain
@@ -390,7 +401,10 @@ header exposes **Download** on desktop, phone, and tablet. The file menu uses
 the same action. Video routes also expose it in their header; channel videos
 expose it over the player on hover or keyboard focus (always visible on touch)
 and in the expanded viewer. Linked video cards also offer Download in their
-preview header without opening the file.
+preview header without opening the file. An email attachment chip's download
+segment saves the attachment under its original name, without filing a Drive
+copy, in the browser and in the desktop, iOS and Android apps. It hands off
+like the action below but shows no progress, Cancel or Retry.
 
 - Click Download once. The control shows preparation progress when the server
   provides a length, disables repeat clicks, and offers Cancel. Browser users
@@ -408,7 +422,9 @@ preview header without opening the file.
   for another attempt and does not report success.
 - Installed iOS binaries without the optional file-export bridge use the system
   share sheet for saving too. After a slow preparation, tap **Save file** to open
-  it, then choose Save to Files or another available system action. The dedicated
+  it, then choose Save to Files or another available system action. An email
+  attachment chip has no button of its own to tap again, so its **File ready**
+  notice carries the **Save file** button. The dedicated
   save picker becomes available when the new native binary ships.
 - Change files or close the viewer during preparation: the old request must stop
   and must not save a late response. Close the expanded viewer with Escape and

@@ -7,6 +7,8 @@ const port = Number(process.env.AGENTS_VIEW_BROWSER_PORT ?? 3018);
 export default defineConfig({
   testDir: directory,
   testMatch: '*.browser.e2e.ts',
+  // The teammates list has its own fixture and config.
+  testIgnore: 'teammate-agents/**',
   outputDir: `${directory}/test-results`,
   timeout: 30_000,
   workers: 1,
@@ -25,6 +27,23 @@ export default defineConfig({
     url: `http://127.0.0.1:${port}`,
     reuseExistingServer: false,
   },
-  // The fixture mounts the desktop composer; the phone composer is not covered.
-  projects: [{ name: 'desktop', use: { ...devices['Desktop Chrome'] } }],
+  // The @ mention check drives the desktop composer; the touch projects run
+  // the phone accessory composer's model selector.
+  projects: [
+    {
+      name: 'desktop',
+      testIgnore: '*.touch.browser.e2e.ts',
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'phone',
+      testMatch: '*.touch.browser.e2e.ts',
+      use: { ...devices['iPhone 13'], browserName: 'chromium' },
+    },
+    {
+      name: 'tablet',
+      testMatch: '*.touch.browser.e2e.ts',
+      use: { ...devices['iPad Mini'], browserName: 'chromium' },
+    },
+  ],
 });

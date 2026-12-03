@@ -45,6 +45,39 @@ async fn a_source_problem_answers_what_the_caller_can_do_about_it() {
     );
 }
 
+#[tokio::test]
+async fn a_busy_source_slot_answers_a_rate_limit_the_client_retries_after() {
+    let response = DatabaseSyncError::SlotBusy.into_response();
+
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        response.headers().get(axum::http::header::RETRY_AFTER),
+        Some(&axum::http::HeaderValue::from_static("1"))
+    );
+}
+
+#[tokio::test]
+async fn an_interrupted_create_answers_a_conflict_to_retry_not_a_busy_slot() {
+    assert_eq!(
+        answer(DatabaseSyncError::CreateInterrupted).await,
+        (
+            StatusCode::CONFLICT,
+            json!({ "message": "the database changed while the synced table was made; try again" })
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_create_whose_claim_ended_answers_a_conflict() {
+    assert_eq!(
+        answer(DatabaseSyncError::ClaimEnded).await,
+        (
+            StatusCode::CONFLICT,
+            json!({ "message": "the sync was stopped or removed while it was being made" })
+        )
+    );
+}
+
 #[test]
 fn a_sync_serializes_its_source_and_status_tagged() {
     let sync = DatabaseSync {
@@ -126,4 +159,19 @@ async fn a_databases_refusal_answers_by_class_without_quoting_the_source() {
 
     assert_eq!(status, StatusCode::CONFLICT);
     assert!(!body.to_string().contains("Sentinel-4b2c"), "{body}");
+}
+
+#[test]
+fn the_create_route_documents_when_its_429_names_a_wait() {
+    let spec = serde_json::to_value(DatabaseSyncsApi::openapi()).unwrap();
+    let limited = &spec["paths"]["/databases/{id}/syncs"]["post"]["responses"]["429"];
+
+    assert_eq!(
+        limited["headers"]["Retry-After"]["schema"],
+        json!({ "type": "integer", "format": "int64", "minimum": 0 })
+    );
+    assert_eq!(
+        limited["headers"]["Retry-After"]["description"],
+        "Seconds to wait before retrying: always sent while another create of the source is in progress; for a source's rate limit, only when the source gave a delay"
+    );
 }

@@ -290,3 +290,39 @@ async fn test_get_user_names_includes_accounts_without_a_name(
 
     Ok(())
 }
+
+#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
+async fn a_deactivated_account_reads_as_deactivated_and_others_as_active(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use model::user::AccountStatus;
+
+    sqlx::query!(
+        r#"UPDATE "User" SET "deactivatedAt" = now() WHERE id = 'macro|user_profile_2@macro.com'"#
+    )
+    .execute(&pool)
+    .await?;
+    let ids = vec![
+        "macro|user_profile_1@macro.com".to_owned(),
+        "macro|user_profile_2@macro.com".to_owned(),
+    ];
+
+    let mut with_email = get_user_names_with_email(
+        &pool,
+        "macro|user_profile_1@macro.com",
+        parse_user_ids(ids.iter().map(String::as_str).collect())?,
+    )
+    .await?;
+    with_email.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut plain = get_user_names(&pool, &ids).await?;
+    plain.sort_by(|a, b| a.id.cmp(&b.id));
+
+    for names in [&with_email, &plain] {
+        let statuses: Vec<_> = names.iter().map(|name| name.status).collect();
+        assert_eq!(
+            statuses,
+            [AccountStatus::Active, AccountStatus::Deactivated]
+        );
+    }
+    Ok(())
+}

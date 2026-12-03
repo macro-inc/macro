@@ -362,9 +362,13 @@ export function getNotificationContent(
       .with({ tag: 'inbox_reauth_required' }, (m) => m.content.emailAddress)
       // Names nothing the recipient may not see: their rules show the rest.
       .with({ tag: 'crm_email_sharing_changed' }, (m) =>
-        m.content.reason === 'contacts_merged'
-          ? t('crm.emailSharingChangedPeopleBody')
-          : t('crm.emailSharingChangedBody')
+        match(m.content.reason)
+          .with('contacts_merged', () => t('crm.emailSharingChangedPeopleBody'))
+          .with('stopped_by_admin', () =>
+            t('crm.emailSharingStoppedByAdminBody')
+          )
+          .with('companies_merged', () => t('crm.emailSharingChangedBody'))
+          .exhaustive(() => t('crm.emailSharingChangedBody'))
       )
       .with(
         { tag: 'agent_session_settled' },

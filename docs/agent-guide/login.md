@@ -76,8 +76,8 @@ account that isn't a new agent continues to `/app/team-invite?id=<id>`.
 
 After the code or Google sign-in, an agent skips onboarding and goes to
 `/app/agent-setup`, a markdown page with the SDK token as plain page text, the
-product and SDK docs links, how to set a name and profile picture, install and pair
-`macrod`, and create more tokens, and a link to the app. The app shell sends an unconfirmed agent back here. An
+product and SDK docs links, how to set a name and profile picture and create
+more tokens, and a link to the app. The app shell sends an unconfirmed agent back here. An
 invited agent also joins the inviting team at this point; if that fails, the page
 says so and the invite stays pending: reloading tries again, and the emailed invite
 link still works after confirming. Each reload before following the link to
@@ -395,8 +395,10 @@ authorization, and a connection that no longer counts shows Connect.
 A failed connection-status read disables every tile until its explicit retry. Verify unknown
 status never launches a duplicate OAuth flow and continuation remains possible.
 Someone already on a team when they leave the tools step (joined by invite
-link or by domain) never sees the team step: Continue goes to the plan step, or
-finishes for a licensed member, and Back from plan returns to tools. Pending
+link or by domain) never sees the team step: Continue finishes, on the team's
+paid plan for a licensed member or on Free for a member of a free team. Only a
+team's owner buys a plan, so a member of someone else's team never sees the
+plan step; joining a team on the team step finishes the same way. Pending
 email invites still show on the team step for acceptance, and a team created
 there shows the **You're on <team>** confirmation. Team setup retains invite
 acceptance, domain suggestions, and editable invite recipients; submitting the

@@ -68,3 +68,34 @@ it('advances to the current next row only after the email snooze has been saved'
     entity: next,
   });
 });
+it('stays on the open row when the snoozed email is another row', async () => {
+  const snoozed = entity('email', 'teak');
+  const open = { type: 'email', id: 'yew' } as EntityData;
+  const refocus = vi.fn();
+  const rows: Record<string, { id: string; original: EntityData }> = {
+    yew: { id: 'yew', original: open },
+    teak: { id: 'teak', original: snoozed },
+  };
+  const soup = {
+    navigate: { peekOffset: vi.fn() },
+    selection: { clear: vi.fn() },
+    focus: { id: () => 'teak', set: vi.fn() },
+    items: {
+      get: (id: string) => {
+        const row = rows[id];
+        return row && { ...row, isSelected: () => false };
+      },
+    },
+    openEntity: () => ({ id: 'yew', refocus }),
+  };
+  const onNavigate = vi.fn();
+  await makeCreateReminderAction().executeWithSoup(
+    [snoozed],
+    soup as unknown as EntityActionListState,
+    { advances: true, onNavigate }
+  );
+  await mocks.open.mock.calls[0][1].onCreated();
+  expect(refocus).toHaveBeenCalledOnce();
+  expect(soup.focus.set).not.toHaveBeenCalled();
+  expect(onNavigate).not.toHaveBeenCalled();
+});

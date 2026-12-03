@@ -18,6 +18,7 @@ import { useMaybeSoup } from '@app/features/next-soup/soup-context';
 import {
   openEntityInSplitFromUnifiedList,
   trashEmails,
+  undoTrashWithNotice,
 } from '@app/features/next-soup/utils';
 import { EmailReminderStatus } from '@app/features/reminders/email-reminder-status';
 import { t } from '@app/lib/i18n';
@@ -62,6 +63,8 @@ export type EmailThreadToolsOptions = {
   canCreateEvent?: () => boolean;
   onMarkedUnread?: () => void;
   onDeleted?: () => void;
+  /** The Undo of this thread's Trash, before the thread is restored. */
+  onTrashUndone?: (threadId: string, undone: Promise<void>) => void;
   listNavigation?: EmailThreadListNavigation;
 };
 
@@ -220,11 +223,15 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
           icon: ArrowCounterClockwise,
           onClick: () => {
             if (toastId != null) toast.dismiss(toastId);
-            handle.undo().then(
-              () => toast.success('Restored from Trash'),
-              () => toast.failure('Failed to restore from Trash')
-            );
+            const undone = undoTrashWithNotice(handle, {
+              restored: () => toast.success('Restored from Trash'),
+              failed: () => toast.failure('Failed to restore from Trash'),
+            });
+            props.onTrashUndone?.(thread.db_id, undone);
+            fireAndForget(undone, 'email.trash.undo');
           },
+          // A host that hands the keyboard on after Undo keeps it off this button.
+          keepFocus: props.onTrashUndone !== undefined,
         },
       ],
       duration: 10_000,

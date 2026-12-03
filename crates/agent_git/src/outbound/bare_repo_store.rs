@@ -8,8 +8,11 @@ use tokio::io::AsyncWriteExt;
 use tracing::Instrument as _;
 use uuid::Uuid;
 
-use crate::domain::jobs::{DigestFile, DigestListing, JOBS_DIRECTORY, is_job_id};
-use crate::domain::ports::RepoStore;
+use crate::domain::jobs::{JOB_FILE_SUFFIX, JOBS_DIRECTORY, JobFile, JobListing, is_job_id};
+use crate::domain::migrations::{
+    MANIFEST_FILE, MIGRATIONS_DIRECTORY, ManifestFile, ManifestListing, MigrationNumber,
+};
+use crate::domain::ports::{MigrationStore, RepoStore};
 use crate::domain::template::RenderedFile;
 use crate::outbound::repo_directories::{RepoDirectories, git_command};
 
@@ -545,11 +548,11 @@ impl RepoStore for BareRepoStore {
         Ok(Some(output.stdout))
     }
 
-    #[tracing::instrument(name = "agent_git.job_digests", skip_all, fields(files = tracing::field::Empty), err)]
-    async fn job_digests(
+    #[tracing::instrument(name = "agent_git.job_files", skip_all, fields(files = tracing::field::Empty), err)]
+    async fn job_files(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
-    ) -> Result<Option<DigestListing>, BareRepoStoreError> {
+    ) -> Result<Option<JobListing>, BareRepoStoreError> {
         let repo = self.directories.repo_path(agent_user_id);
         // A repo with no main yet has nothing to index.
         let Ok(commit_sha) = main_commit(&repo).await else {
@@ -567,9 +570,9 @@ impl RepoStore for BareRepoStore {
             ]);
         })
         .await?;
-        let files = digest_files(&listed);
+        let files = job_files_in(&listed);
         tracing::Span::current().record("files", files.len());
-        Ok(Some(DigestListing { commit_sha, files }))
+        Ok(Some(JobListing { commit_sha, files }))
     }
 
     async fn read_blob(
@@ -717,9 +720,9 @@ struct TreeEntry {
 
 /// The entry at `path` on `main`, if any; a symlinked parent directory is
 /// not followed, so its children are missing.
-/// The job digests in `ls-tree` output of `state/jobs/`: regular files
-/// named `<job id>.json` directly in it, nothing nested and nothing else.
-fn digest_files(listed: &str) -> Vec<DigestFile> {
+/// The job files in `ls-tree` output of `.jobs/`: regular files named
+/// `<job id>.md` directly in it, nothing nested and nothing else.
+fn job_files_in(listed: &str) -> Vec<JobFile> {
     let prefix = format!("{JOBS_DIRECTORY}/");
     listed
         .lines()
@@ -735,8 +738,8 @@ fn digest_files(listed: &str) -> Vec<DigestFile> {
             if mode != REGULAR_FILE_MODE {
                 return None;
             }
-            let job_id = path.strip_prefix(&prefix)?.strip_suffix(".json")?;
-            is_job_id(job_id).then(|| DigestFile {
+            let job_id = path.strip_prefix(&prefix)?.strip_suffix(JOB_FILE_SUFFIX)?;
+            is_job_id(job_id).then(|| JobFile {
                 job_id: job_id.to_owned(),
                 blob_sha: object.to_owned(),
             })
@@ -768,4 +771,73 @@ async fn tree_entry(repo: &Path, path: &str) -> Result<Option<TreeEntry>, BareRe
         })),
         _ => Ok(None),
     }
+}
+
+impl MigrationStore for BareRepoStore {
+    type Err = BareRepoStoreError;
+
+    #[tracing::instrument(name = "agent_git.migration_manifests", skip_all, fields(files = tracing::field::Empty), err)]
+    async fn migration_manifests(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ManifestListing>, BareRepoStoreError> {
+        let repo = self.directories.repo_path(agent_user_id);
+        // A repo with no main yet has nothing to index.
+        let Ok(commit_sha) = main_commit(&repo).await else {
+            return Ok(None);
+        };
+        // Read at that commit, so the listing and its sha agree even if a
+        // push lands meanwhile.
+        let listed = git_stdout("ls-tree", None, |git| {
+            git.arg("--git-dir").arg(&repo).args([
+                "ls-tree",
+                "-r",
+                "--full-tree",
+                &commit_sha,
+                "--",
+                &format!("{MIGRATIONS_DIRECTORY}/"),
+            ]);
+        })
+        .await?;
+        let files = manifest_files(&listed);
+        tracing::Span::current().record("files", files.len());
+        Ok(Some(ManifestListing { commit_sha, files }))
+    }
+
+    async fn read_blob(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        blob_sha: &str,
+    ) -> Result<Vec<u8>, BareRepoStoreError> {
+        RepoStore::read_blob(self, agent_user_id, blob_sha).await
+    }
+}
+
+/// The records in `ls-tree -r` output of `.migrations/`: regular files at
+/// `.migrations/<NN>/MIGRATION.md` whose folder is a migration number.
+fn manifest_files(listed: &str) -> Vec<ManifestFile> {
+    let prefix = format!("{MIGRATIONS_DIRECTORY}/");
+    let suffix = format!("/{MANIFEST_FILE}");
+    listed
+        .lines()
+        .filter_map(|line| {
+            // `<mode> <type> <object>\t<path>`
+            let (meta, path) = line.split_once('\t')?;
+            let mut fields = meta.split(' ');
+            let (Some(mode), Some("blob"), Some(object)) =
+                (fields.next(), fields.next(), fields.next())
+            else {
+                return None;
+            };
+            if mode != REGULAR_FILE_MODE {
+                return None;
+            }
+            let folder = path.strip_prefix(&prefix)?.strip_suffix(&suffix)?;
+            let number = MigrationNumber::from_folder(folder).ok()?;
+            Some(ManifestFile {
+                number,
+                blob_sha: object.to_owned(),
+            })
+        })
+        .collect()
 }

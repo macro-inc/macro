@@ -9,9 +9,11 @@ import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { jsonLine } from '../../context/disk.ts';
 import type { Base } from '../../context/index.ts';
+import type { Side } from '../../context/side.ts';
 import type { People, Work } from '../../contracts.ts';
 import type { Chat } from '../chat/macro.ts';
 import { readAsks } from './asks.ts';
+import type { CallSessions } from './brain.ts';
 import { callsPaths } from './config.ts';
 import { ledgerPorts } from './context/ledgers.ts';
 import { cliPath, running, signal, startJoin } from './context/processes.ts';
@@ -28,11 +30,14 @@ export type CallsNeeds = {
   readonly chat: Pick<Chat, 'send' | 'dm' | 'reply'>;
   readonly work: Work;
   readonly people: People;
+  readonly side: Side;
+  /** What a call's brain, a Pi session, is opened on. */
+  readonly sessions: CallSessions;
 };
 
 export const callsContext = (
   base: Base,
-  { chat, work, people }: CallsNeeds
+  { chat, work, people, side, sessions }: CallsNeeds
 ) => {
   const { disk, clock, shell, config, join } = base;
   const paths = callsPaths(base);
@@ -42,6 +47,7 @@ export const callsContext = (
     work,
     send: chat.send,
     dm: chat.dm,
+    side,
   });
   /** Channels whose calls the agent always joins. */
   const allowed = idList({ file: paths.channels, disk });
@@ -116,6 +122,7 @@ export const callsContext = (
     makeShare: share.make,
     work,
     people,
+    sessions,
   });
   return behavior<Base>().decorate({
     calls: { api, paths, watcher, allowed },

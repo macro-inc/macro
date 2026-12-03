@@ -66,6 +66,7 @@ import { commandSearchResultKey } from './contact-items';
 import { defaultCommandResultIndex } from './core/default-result-index';
 import { shouldUseUniversalInputForSearch } from './core/universal-input-mode';
 import { createCommandResultOpener } from './open-command-result';
+import { useCommandServiceSearch } from './queries/service-search';
 import { trackCommandUsage } from './recency';
 import { CommandState } from './state';
 import type { CategoryFilter } from './types';
@@ -445,6 +446,8 @@ function CommandSearchMenu(
 ) {
   const [commandMenuRef, setCommandMenuRef] = createSignal<HTMLDivElement>();
   let searchInput: HTMLTextAreaElement | undefined;
+  /** The last category interaction began with a pointer, not a key. */
+  let categoryPointer = false;
 
   const analytics = useAnalytics();
   const categories = () => CATEGORIES;
@@ -468,6 +471,7 @@ function CommandSearchMenu(
     : useCommandItems(query, categoryFilter, {
         searchActive: CommandState.isOpen,
         contactDiscovery: useCrmContactDiscovery,
+        serviceSearch: useCommandServiceSearch,
       });
   const filteredItems = props.items ?? defaultCommandItems!.items;
   const pagination = defaultCommandItems?.pagination;
@@ -963,13 +967,30 @@ function CommandSearchMenu(
           <Show
             when={isEntityActionMode()}
             fallback={
-              <Tabs
-                aria-label="Result categories"
-                size="sm"
-                options={categoryTabs()}
-                value={categoryFilter()}
-                onChange={CommandState.setCategoryFilter}
-              />
+              // The categories are radios: a click focuses the one clicked,
+              // picked already or not, so a pointer's clicks hand focus back
+              // to the field and typing goes on there. Arrow keys on a focused
+              // category keep moving between categories.
+              <div
+                class="contents"
+                onPointerDown={() => {
+                  categoryPointer = true;
+                }}
+                onKeyDown={() => {
+                  categoryPointer = false;
+                }}
+                onClick={() => {
+                  if (categoryPointer) searchInput?.focus();
+                }}
+              >
+                <Tabs
+                  aria-label="Result categories"
+                  size="sm"
+                  options={categoryTabs()}
+                  value={categoryFilter()}
+                  onChange={CommandState.setCategoryFilter}
+                />
+              </div>
             }
           >
             <EntityActionPreview

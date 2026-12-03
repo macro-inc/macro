@@ -167,6 +167,11 @@ fn routes() -> Vec<(&'static str, String, serde_json::Value)> {
         ("DELETE", format!("{item}/totp"), serde_json::json!({})),
         ("POST", format!("{item}/totp/code"), serde_json::json!({})),
         (
+            "DELETE",
+            format!("{item}/credential-use"),
+            serde_json::json!({}),
+        ),
+        (
             "GET",
             format!("/teams/{team}/folders"),
             serde_json::json!({}),
@@ -371,6 +376,8 @@ async fn live_metadata_routes_and_share_reject_cross_team_access(pool: sqlx::PgP
         deleting: false,
 
         totp_key_id: None,
+
+        credential_use: None,
         revision: 0,
         metadata: ItemMetadata {
             id: ItemId(Uuid::now_v7()),

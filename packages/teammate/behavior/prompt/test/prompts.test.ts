@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { textInstructions } from '../../capabilities/browser/fast/text.ts';
 import { weighPrompt } from '../../capabilities/calls/asks.ts';
 import {
   firstMessage,
@@ -6,21 +7,46 @@ import {
   uninvitedNote,
 } from '../../capabilities/calls/brain.ts';
 import { judgePrompt } from '../../capabilities/calls/judge.ts';
-import { openCodeConfig } from '../../capabilities/captcha/opencode.ts';
-import { replyPrompt, rescueTask } from '../../capabilities/chat/prompt.ts';
-import { tickRequest } from '../../capabilities/heartbeat/prompt.ts';
+import {
+  passedOnNote,
+  replyPrompt,
+  rescueTask,
+} from '../../capabilities/chat/prompt.ts';
+import {
+  lateLine,
+  lateRequest,
+  stuckRequest,
+  tickRequest,
+} from '../../capabilities/heartbeat/prompt.ts';
+import { starterPrinciples } from '../../capabilities/identity/principles.ts';
 import {
   introduce,
   known,
   unknown,
 } from '../../capabilities/identity/prompt.ts';
 import { request } from '../../capabilities/later/index.ts';
+import { arrivedWake } from '../../capabilities/mailbox/prompt.ts';
+import { availablePrompt } from '../../capabilities/migrations/prompt.ts';
 import {
   appraisePrompt,
   reflectPrompt,
 } from '../../capabilities/people/appraise.ts';
 import { section } from '../../capabilities/people/card.ts';
+import { returnedWake } from '../../capabilities/screen/wake.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
+import {
+  statusFacts,
+  statusSystem,
+} from '../../capabilities/status/compose.ts';
+import { renderNotes } from '../../capabilities/steer/deliver.ts';
+import {
+  jobsSection,
+  orphanedWork,
+  steeredNote,
+} from '../../capabilities/steer/index.ts';
+import { diagnosisRequest } from '../../capabilities/telemetry/diagnosis.ts';
+import { ourMessage } from '../../capabilities/telemetry/failures.ts';
+import { settingsSection } from '../../context/settings.ts';
 import { charter } from '../charter.ts';
 import { fill } from '../fill.ts';
 
@@ -78,7 +104,8 @@ test('identity sections', () => {
   expect(known('# Ada\n\nI keep the launch on track.')).toMatchSnapshot(
     'known'
   );
-  expect(introduce).toMatchSnapshot('introduce');
+  expect(introduce(false)).toMatchSnapshot('introduce');
+  expect(introduce(true)).toMatchSnapshot('introduce, described');
 });
 
 test('wake requests', () => {
@@ -90,6 +117,19 @@ test('wake requests', () => {
   expect(
     tickRequest({ notes: 'state/memory/shared/notes.md', repository: false })
   ).toMatchSnapshot('heartbeat tick, repository fine');
+  const late = {
+    due: '2026-11-09T11:40:00Z',
+    now: Temporal.Instant.from('2026-11-09T15:00:00Z'),
+  };
+  expect(
+    lateRequest({ request: 'Call the dentist back.', ...late })
+  ).toMatchSnapshot('late scheduled wake');
+  expect(lateLine({ text: 'The twilio thing.', ...late })).toMatchSnapshot(
+    'late line to the owner'
+  );
+  expect(
+    stuckRequest({ notes: 'state/memory/shared/notes.md' })
+  ).toMatchSnapshot('heartbeat stuck check');
   expect(
     request(
       { task: 'Summarize the launch doc.', label: 'launch summary' },
@@ -129,6 +169,88 @@ test('wake requests', () => {
   ];
   expect(decidedWake(resolved)).toMatchSnapshot('secrets decided, wake');
   expect(decidedNote(resolved)).toMatchSnapshot('secrets decided, note');
+  const migration = {
+    number: 2,
+    title: 'config/screen.json: rename "size" to "resolution"',
+    why: 'The runtime reads "resolution" from 0.3 on and ignores "size".',
+    ownerMessage:
+      'My runtime now calls my screen size "resolution".\nShall I rename the key? Nothing else changes.',
+    touches: ['config/screen.json'],
+    reversible: true,
+    path: '/runtime/.migrations/02',
+  };
+  expect(
+    availablePrompt({
+      pending: [
+        { ...migration, askOwner: true, askOwnerNow: true },
+        {
+          ...migration,
+          number: 3,
+          title: 'AGENT.md: reword "Calls"',
+          path: '/runtime/.migrations/03',
+          askOwner: true,
+          askedOwnerAt: '2026-11-30T10:00:00Z',
+          askOwnerNow: false,
+        },
+        {
+          ...migration,
+          number: 4,
+          title: 'state: move the call log',
+          reversible: false,
+          path: '/runtime/.migrations/04',
+          askOwner: false,
+          askOwnerNow: false,
+        },
+      ],
+    })
+  ).toMatchSnapshot('migrations available');
+  expect(
+    diagnosisRequest({
+      kind: 'script',
+      name: 'RunCapabilityScript',
+      version: 'own',
+      step: 'threw',
+      errorClass: 'threw',
+      ourMessage: ourMessage('script', 'threw'),
+      traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+      at: '2026-12-01T14:03:22Z',
+    })
+  ).toMatchSnapshot('diagnosis of a failed script');
+  expect(
+    diagnosisRequest({
+      kind: 'wake',
+      name: 'schedules',
+      version: '0.2.0',
+      step: 'wake',
+      errorClass: 'timed_out',
+      ourMessage: ourMessage('wake', 'timed_out'),
+      at: '2026-12-01T14:03:22Z',
+    })
+  ).toMatchSnapshot('diagnosis of a failure with no trace');
+});
+
+test('a hand-back after a take-over cut work short', () => {
+  const base = {
+    kind: 'controlReturned' as const,
+    driveId: 'd1',
+    at: '2026-12-01T12:05:00Z',
+  };
+  expect(
+    returnedWake({
+      ...base,
+      driver: { name: 'Alex Rivera' },
+      note: 'Signed you in to the bank.',
+    })
+  ).toMatchSnapshot('screen returned, wake');
+  expect(returnedWake({ ...base, driver: { name: null } })).toMatchSnapshot(
+    'screen returned without a name or note, wake'
+  );
+});
+
+test('mail arrived', () => {
+  expect(
+    arrivedWake({ messageId: 'mail-1', injectionRisk: 'medium' })
+  ).toMatchSnapshot('mail arrived, wake');
 });
 
 test('people card', () => {
@@ -176,6 +298,27 @@ test('call brain', () => {
 });
 
 test('side models', () => {
+  expect(statusSystem).toMatchSnapshot('status line, system');
+  expect(
+    statusFacts(
+      {
+        job: 'Sign up for the conference',
+        wakes: [
+          {
+            id: 'wake-1',
+            event: 'conversations',
+            request: 'Reply to the launch thread.',
+            messages: ['Can you sign me up for the conference?'],
+            startedAt: Temporal.Instant.from('2026-11-30T12:00:00Z'),
+            capabilities: ['solveCaptcha'],
+            desktop: 'left_click',
+            captcha: { host: 'conference.example' },
+          },
+        ],
+      },
+      []
+    )
+  ).toMatchSnapshot('status line, facts');
   expect(
     judgePrompt(
       {
@@ -225,29 +368,85 @@ test('side models', () => {
       'Ada'
     )
   ).toMatchSnapshot('reflect');
-  expect(
-    openCodeConfig({
-      relay: { url: 'http://127.0.0.1:1', token: 'token' },
-      browser: 'http://127.0.0.1:2',
-      runId: 'run-1',
-      server: 'mcp.ts',
-      record: 'record.jsonl',
-      screenDriver: 'driver',
-      bun: 'bun',
-      telemetry: { agentId: 'agent-1', environment: {} },
-    }).agent
-  ).toMatchSnapshot('captcha solver');
+  expect(textInstructions).toMatchSnapshot('browser field text');
 });
 
 /** A new teammate's `AGENT.md`: no standing instructions yet. */
 const standing = '## Standing instructions\n\nNone yet.\n';
 
-test('charter', () => {
-  expect(charter(standing)).toMatchSnapshot('new teammate');
-  expect(charter('')).toBe(charter('\n'));
+test('notes for a running wake', () => {
   expect(
-    charter('## Standing instructions\n\n- 2026-11-30: write {{this}} as is.\n')
+    renderNotes([
+      {
+        id: 'note-1',
+        kind: 'message',
+        at: '2026-11-30T12:00:00Z',
+        text: 'A message about this task: use the work email.',
+      },
+      {
+        id: 'note-2',
+        kind: 'computer',
+        at: '2026-11-30T12:01:00Z',
+        text: 'Your owner drove your screen.',
+      },
+    ])
+  ).toMatchSnapshot('notes');
+  expect(steeredNote('Owner: "use the work email instead"')).toMatchSnapshot(
+    'passed on'
+  );
+  expect(
+    jobsSection([
+      {
+        wakeId: 'wake-1',
+        event: 'schedules',
+        startedAt: '2026-11-30T12:00:00Z',
+        job: { taskId: 'later-1', label: 'sign up for Slack' },
+      },
+    ])
+  ).toMatchSnapshot('tasks running now');
+  expect(settingsSection(['mcpCallsPerWake', 'nmae'])).toMatchSnapshot(
+    'agent.json keys the runtime ignores'
+  );
+  expect(
+    orphanedWork({ taskId: 'later-1', label: 'sign up for Slack' }, [
+      {
+        id: 'note-1',
+        kind: 'message',
+        at: '2026-11-30T12:00:00Z',
+        text: steeredNote('Owner: "use the work email instead"'),
+      },
+    ])
+  ).toMatchSnapshot('messages its run never read');
+  expect(passedOnNote(message)).toMatchSnapshot('posted in the task thread');
+});
+
+test('charter', () => {
+  const principles = starterPrinciples(undefined);
+  expect(charter({ principles, standing })).toMatchSnapshot('new teammate');
+  expect(charter({ principles, standing: '' })).toBe(
+    charter({ principles, standing: '\n' })
+  );
+  expect(
+    charter({
+      principles: '- I write {{that}} as is.',
+      standing:
+        '## Standing instructions\n\n- 2026-11-30: write {{this}} as is.\n',
+    })
   ).toContain('{{this}}');
+});
+
+test('the charter is the base, then the principles, then the standing instructions', () => {
+  const text = charter({
+    principles: 'MY-PRINCIPLES-TEXT',
+    standing: 'MY-STANDING-TEXT',
+  });
+  const wins = text.indexOf('Where they conflict, these rules win.');
+  expect(wins).toBeGreaterThan(0);
+  expect(text.indexOf('MY-PRINCIPLES-TEXT')).toBeGreaterThan(wins);
+  expect(text.indexOf('MY-STANDING-TEXT')).toBeGreaterThan(
+    text.indexOf('MY-PRINCIPLES-TEXT')
+  );
+  expect(text.endsWith('MY-STANDING-TEXT')).toBe(true);
 });
 
 test('fill', () => {
