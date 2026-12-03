@@ -39,7 +39,6 @@ uuid = { workspace = true }
 activity_core = {workspace = true, default-features = false}
 activity_outbound = {workspace = true, default-features = false}
 entity_access_core = {workspace = true,  default-features = false}
-entity_access_inbound = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
 properties_core = {workspace = true, default-features = false, optional = true}
 properties_outbound = {workspace = true, default-features = false, optional = true}

@@ -41,7 +41,6 @@ uuid = { workspace = true }
 ai_usage_core = {workspace = true, default-features = false}
 channels_core = {workspace = true, default-features = false}
 entity_access_core = {workspace = true,  default-features = false}
-entity_access_inbound = {workspace = true, default-features = false}
 feature_flags_core = {workspace = true, default-features = false}
 messages_core = {workspace = true,  default-features = false}
 notification_core = {workspace = true, default-features = false}

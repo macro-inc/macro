@@ -22,7 +22,9 @@ internal API key, and the Axum JWT-decode middleware.
   for service-to-service calls.
 - `src/middleware/decode_jwt.rs`: Axum middleware that decodes and attaches
   the JWT to a request.
-- `src/headers.rs`: header name constants used across services.
+- `src/constant.rs`: shared internal key and acting-user header names used by
+  HTTP clients and extractors.
+- `src/headers.rs`: Axum token extractors.
 
 ## Scope
 

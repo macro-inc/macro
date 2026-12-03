@@ -16,7 +16,7 @@ routines_core = { workspace = true, default-features = false }
 serde = { workspace = true }
 serde_json = { workspace = true }
 uuid = { workspace = true }
-macro_authorization_inbound = {workspace = true, default-features = false}
+macro_auth = { workspace = true }
 
 [dev-dependencies]
 ai_toolset = { workspace = true }

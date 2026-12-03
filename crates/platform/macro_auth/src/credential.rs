@@ -22,6 +22,8 @@ use macro_env::Environment;
 
 use crate::constant::MACRO_ACCESS_TOKEN_COOKIE;
 
+pub use crate::constant::INTERNAL_API_KEY_HEADER;
+
 /// The query parameter a user token may travel in.
 pub const USER_TOKEN_QUERY_KEY: &str = "macro-api-token";
 /// The header a user's API key travels in.
@@ -30,8 +32,6 @@ pub const USER_API_KEY_HEADER: &str = "x-macro-user-api-key";
 pub const BOT_TOKEN_HEADER: &str = "x-macro-bot-token";
 /// The header a harness token travels in.
 pub const HARNESS_TOKEN_HEADER: &str = "x-macro-harness-token";
-/// The header the internal API key travels in.
-pub const INTERNAL_API_KEY_HEADER: &str = "x-internal-auth-key";
 /// The document storage service's older header for the internal API key.
 pub const LEGACY_DSS_INTERNAL_API_KEY_HEADER: &str = "x-document-storage-service-auth-key";
 

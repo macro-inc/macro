@@ -40,7 +40,6 @@ activity_core = {workspace = true, default-features = false}
 activity_outbound = {workspace = true, default-features = false}
 calendar_scheduling_core = {workspace = true, default-features = false, optional = true}
 entity_access_core = {workspace = true,  default-features = false}
-entity_access_inbound = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
 databases_core = {workspace = true,  default-features = false}
 

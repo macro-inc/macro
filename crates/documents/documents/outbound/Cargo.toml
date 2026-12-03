@@ -62,7 +62,6 @@ activity_core = {workspace = true, default-features = false}
 activity_outbound = {workspace = true, default-features = false}
 agent_attribution = {workspace = true}
 entity_registry_core = {workspace = true, default-features = false}
-entity_registry_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 axum = { workspace = true }
