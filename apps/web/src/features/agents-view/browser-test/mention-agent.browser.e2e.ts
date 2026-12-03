@@ -158,6 +158,89 @@ test('Auto sends to Macro when the choice gets no answer', async ({ page }) => {
   ).toBeVisible({ timeout: 10_000 });
 });
 
+test('a coding agent picked while Auto is choosing is checked before it gets the prompt', async ({
+  page,
+}) => {
+  await mockServices(page);
+  await offerAuto(page);
+  // The viewer's default repository, which a coding agent would be sent.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'agents-default-repository-v1:macro%7Cviewer%40example.com',
+      'https://github.com/acme/widgets'
+    );
+  });
+  // Both are answered only when the test says so.
+  let answerChoice = () => {};
+  const choiceAnswered = new Promise<void>((resolve) => {
+    answerChoice = resolve;
+  });
+  await page.route('**/agent-mode-choice', async (route) => {
+    await choiceAnswered;
+    await route.fulfill({ json: { mode: 'code' } });
+  });
+  let listRepositories = () => {};
+  const repositoriesListed = new Promise<void>((resolve) => {
+    listRepositories = resolve;
+  });
+  await page.route('**/agent-repositories', async (route) => {
+    await repositoriesListed;
+    await route.fulfill({
+      json: {
+        repositories: [
+          { url: 'https://github.com/acme/widgets', defaultBranch: 'main' },
+        ],
+      },
+    });
+  });
+  await page.goto('/');
+  const trigger = page.getByRole('button', {
+    name: 'Choose an agent or model',
+  });
+  await expect(trigger).toHaveText('Auto');
+  const input = page.getByRole('textbox').first();
+  const send = page.getByRole('button', { name: 'Send' });
+  const started = page
+    .getByRole('region', { name: 'Started' })
+    .getByText(/^Started/);
+
+  await input.click();
+  await page.keyboard.type('fix the flaky build', { delay: 30 });
+  const asked = page.waitForRequest('**/agent-mode-choice');
+  await send.click();
+  await asked;
+
+  // While the choice is pending: pick the coding agent, whose repositories
+  // start loading, and type something more.
+  await trigger.click();
+  const listing = page.waitForRequest('**/agent-repositories');
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Cursor', exact: true })
+    .click();
+  await listing;
+  await expect(trigger).toHaveText('Cursor');
+  // The pick leaves the selector on the agent's card.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await input.click();
+  await page.keyboard.type('and the docs', { delay: 30 });
+
+  // The answer arrives while the repositories are still loading: nothing
+  // starts, and the prompt is back ahead of what was typed since.
+  answerChoice();
+  await expect(input).toHaveText(/^fix the flaky build\s*and the docs$/);
+  await expect(send).toBeDisabled();
+  await expect(started).toHaveCount(0);
+
+  // Once they have loaded, the picked agent gets all of it.
+  listRepositories();
+  await send.click();
+  await expect(started).toHaveText(
+    /^Started Cursor: fix the flaky build\s*and the docs$/
+  );
+});
+
 test('the repository toggle starts a coding agent and turns off again', async ({
   page,
 }) => {
