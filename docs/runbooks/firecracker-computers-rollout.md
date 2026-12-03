@@ -277,24 +277,32 @@ Every 30 s each replica of agent_harness_service runs
 `computer.release_rollout.pass`, one `computer.release_rollout.channel`
 span per channel (`channel`, `major`, `target`, `candidate`, `batch`, and
 the counts `computers`, `applied`, `in_flight`, `waiting`, `excluded`,
-`deferred`, `unstarted`, `started`, `promoted`, `halted`, `idle`). For each
-unpaused channel:
+`deferred`, `unstarted`, `started`, `promoted`, `halted`, `idle`,
+`locked_elsewhere`). Each channel's pass holds its rollout lock (a Postgres
+advisory lock on `release-rollout:<channel>`): a replica that finds it held
+skips the channel (`locked_elsewhere`), and no update of the channel is
+claimed while it is held, so one replica's pass never acts on reads another
+changed. For each unpaused channel:
 
 1. A channel that follows the newest release makes the newest
    non-prerelease release of its major its candidate, when that is newer
    than both its target and its candidate. A candidate it replaces is
-   settled first: not while any of its updates waits or runs, its applied
-   updates are recorded, and its rollbacks pause the channel.
+   settled first: not while any of its updates waits or runs, and its
+   rollbacks pause the channel.
 2. The release it rolls is the candidate, or with none the target, so a
    new computer (which keeps its image's runtime) or one that slept through
    the rollout gets the target on a later pass. The release must be in the
    catalog; one that is not pauses the channel (`<version> is not in the
    release catalog`). With no candidate, one existence check (a running
-   computer not on the target, or an unsettled update) decides whether the
-   pass reads the channel's computers at all (`idle` when not).
+   computer not on the target, an unsettled update, or an applied one whose
+   agent has not reported back yet) decides whether the pass reads the
+   channel's computers at all (`idle` when not).
 3. Its computers are the agent computers pinned to it, or for the default
-   channel also those with no channel, except released ones. Each running
-   computer whose recorded `runtime_version` differs gets an
+   channel also those with no channel, except released ones. A computer's
+   `runtime_version` is written with the outcome of the update that applied
+   it (any channel's, or the CLI's, which records none), and cleared when
+   its image changes. Each running computer whose `runtime_version`
+   differs gets an
    `agent_runtime_update` row tagged with the channel, the release version
    and its batch, for the release's bundle (`sourceSha`, `digest`, a
    presigned URL of `agent-runtime-bundles/<sha>/runtime.tar.zst` asked to

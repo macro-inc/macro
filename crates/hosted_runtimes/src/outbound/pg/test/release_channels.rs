@@ -440,10 +440,13 @@ async fn a_computer_is_pinned_to_a_channel_and_records_its_runtime(pool: PgPool)
         .set_computer_channel(computer, Some(&canary))
         .await
         .unwrap();
-    channels
-        .record_runtime_version(computer, &Version::parse("1.4.0").unwrap())
-        .await
-        .unwrap();
+    sqlx::query!(
+        "UPDATE hosted_runtime SET runtime_version = '1.4.0' WHERE id = $1",
+        computer.as_uuid()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let stored = sqlx::query!(
         "SELECT runtime_channel, runtime_version FROM hosted_runtime WHERE id = $1",
         computer.as_uuid(),
@@ -457,12 +460,6 @@ async fn a_computer_is_pinned_to_a_channel_and_records_its_runtime(pool: PgPool)
     let unknown = ComputerId::new_from_uuid(Uuid::from_u128(99));
     assert!(matches!(
         channels.set_computer_channel(unknown, Some(&canary)).await,
-        Err(ReleaseChannelError::UnknownComputer(id)) if id == unknown
-    ));
-    assert!(matches!(
-        channels
-            .record_runtime_version(unknown, &Version::parse("1.4.0").unwrap())
-            .await,
         Err(ReleaseChannelError::UnknownComputer(id)) if id == unknown
     ));
 }

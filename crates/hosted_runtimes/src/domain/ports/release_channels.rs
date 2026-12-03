@@ -20,6 +20,8 @@ pub type ChannelResult<T, Err> = Result<T, ReleaseChannelError<Err>>;
 pub trait ReleaseChannels: Send + Sync {
     /// Adapter failure type.
     type Err: std::error::Error + Send + Sync + 'static;
+    /// A held rollout lock ([`Self::lock_rollout`]); dropping it releases it.
+    type RolloutLock: Send;
 
     /// Every channel, by name.
     fn list(&self) -> impl Future<Output = ChannelResult<Vec<ReleaseChannel>, Self::Err>> + Send;
@@ -153,8 +155,10 @@ pub trait ReleaseChannels: Send + Sync {
     /// Whether rolling `version` out on channel `name` could have anything
     /// to do: a running computer of the channel not on it and not skipped
     /// for it (see [`crate::domain::release_rollout::exclusion`]), or an
-    /// unsettled update of the rollout, or a computer of the channel held
-    /// for operator recovery since `resumed_at`. False
+    /// unsettled update of the rollout, or an applied one whose agent may
+    /// still report back (its batch's downtime is not judged yet), or a
+    /// computer of the channel held for operator recovery since
+    /// `resumed_at`. False
     /// lets a pass skip reading the channel's computers.
     fn rollout_pending(
         &self,
@@ -164,11 +168,14 @@ pub trait ReleaseChannels: Send + Sync {
         resumed_at: Option<DateTime<Utc>>,
     ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
 
-    /// Record the runtime release last applied to `computer`;
-    /// [`ReleaseChannelError::BuildMetadata`] for a version no release has.
-    fn record_runtime_version(
+    /// Take channel `name`'s rollout lock for one pass, or `None` while
+    /// another holder (a pass on another replica) has it. Every rollout
+    /// write of the channel (following its newest release, starting
+    /// updates, promoting, halting) happens under it, and the update pass
+    /// claims none of the channel's updates while it is held, so a pass's
+    /// reads stay true until it ends. Dropping the lock releases it.
+    fn lock_rollout(
         &self,
-        computer: ComputerId,
-        version: &Version,
-    ) -> impl Future<Output = ChannelResult<(), Self::Err>> + Send;
+        name: &ChannelName,
+    ) -> impl Future<Output = ChannelResult<Option<Self::RolloutLock>, Self::Err>> + Send;
 }

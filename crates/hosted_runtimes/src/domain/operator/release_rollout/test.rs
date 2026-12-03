@@ -134,7 +134,8 @@ fn updates(rollout: &Rollout) -> Vec<StoredRuntimeUpdate> {
     rollout.updates.runtime_updates.lock().unwrap().clone()
 }
 
-/// End every running update of `computers` with `outcome` at `at`.
+/// End every running update of `computers` with `outcome` at `at`, and as
+/// storage does, record what an applied one installed with it.
 fn finish(
     rollout: &Rollout,
     computers: &[ComputerId],
@@ -145,6 +146,19 @@ fn finish(
         if update.outcome.is_none() && computers.contains(&update.computer) {
             update.outcome = Some(outcome);
             update.finished_at = Some(at);
+            if outcome == RuntimeUpdateOutcome::Applied {
+                rollout
+                    .channels
+                    .computers
+                    .lock()
+                    .unwrap()
+                    .entry(update.computer)
+                    .or_default()
+                    .version = update
+                    .rollout
+                    .as_ref()
+                    .map(|rollout| rollout.version.clone());
+            }
         }
     }
 }
@@ -819,6 +833,71 @@ async fn an_agent_that_never_reports_back_counts_as_down_for_the_window() {
         channel(&rollout).pause.unwrap().reason.as_str(),
         "p95 unavailable 1800000 ms > 60000 ms in batch 1"
     );
+}
+
+#[tokio::test]
+async fn a_channel_whose_pass_another_replica_runs_is_skipped() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
+    promote(&rollout, "1.1.0").await;
+    let elsewhere = rollout
+        .channels
+        .lock_rollout(&stable())
+        .await
+        .unwrap()
+        .unwrap();
+
+    rollout.pass().await.unwrap();
+    assert!(updates(&rollout).is_empty());
+
+    drop(elsewhere);
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+}
+
+#[tokio::test]
+async fn a_release_that_applied_after_a_rollback_is_rolled_back_on_its_computer() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
+    // A (1.0.0) rolls out and becomes the target.
+    promote(&rollout, "1.0.0").await;
+    rollout.pass().await.unwrap();
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).target, Some(version("1.0.0")));
+
+    // B (1.1.0) starts; the operator pauses the channel and rolls it back
+    // to A; then B applies.
+    promote(&rollout, "1.1.0").await;
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+    let reason = PauseReason::try_new("rolling back").unwrap();
+    rollout
+        .channels
+        .pause(&stable(), &reason, now())
+        .await
+        .unwrap();
+    promote(&rollout, "1.0.0").await;
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    assert_eq!(
+        rollout.channels.computers.lock().unwrap()[&computer(1)].version,
+        Some(version("1.1.0")),
+        "what the computer runs is recorded with B's outcome"
+    );
+
+    // Resumed, the computer runs B, not A: A rolls to it again.
+    rollout.channels.unpause(&stable(), now()).await.unwrap();
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+    assert_eq!(updates(&rollout).last().unwrap().bundle.version, OLD_SHA);
 }
 
 #[tokio::test]

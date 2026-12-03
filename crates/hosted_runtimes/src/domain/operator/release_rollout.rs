@@ -76,6 +76,7 @@ where
                 deferred = Empty,
                 unstarted = Empty,
                 idle = Empty,
+                locked_elsewhere = Empty,
                 started = Empty,
                 promoted = Empty,
                 halted = Empty,
@@ -88,8 +89,25 @@ where
         Ok(())
     }
 
-    async fn roll(&self, channel: ReleaseChannel) -> Result<(), ComputerError> {
+    async fn roll(&self, listed: ReleaseChannel) -> Result<(), ComputerError> {
         let span = tracing::Span::current();
+        // One pass per channel at a time, across replicas: everything below
+        // reads and writes under the lock, and the update pass claims none
+        // of the channel's updates meanwhile. Another replica's pass has it:
+        // this one skips the channel.
+        let Some(_lock) = self
+            .channels
+            .lock_rollout(&listed.name)
+            .await
+            .map_err(internal)?
+        else {
+            span.record("locked_elsewhere", true);
+            return Ok(());
+        };
+        // Read again under the lock: the list was read before it.
+        let Some(channel) = self.channels.get(&listed.name).await.map_err(internal)? else {
+            return Ok(());
+        };
         if channel.pause.is_some() {
             record_releases(&channel);
             return self.page_once(&channel, PauseSource::Found).await;
@@ -132,7 +150,7 @@ where
 
         let plan = self.plan(&channel, &version).await?;
         record_counts(&plan);
-        if self.settle(&channel, &version, &plan).await? {
+        if self.settle(&channel, &plan).await? {
             return Ok(());
         }
 
@@ -151,6 +169,7 @@ where
                     computer: start.computer,
                     batch: start.batch,
                     bundle: bundle(&release, url.clone()),
+                    after: start.after,
                 })
                 .collect();
             let scope = RolloutScope {
@@ -207,20 +226,12 @@ where
         ))
     }
 
-    /// Record what `plan` found applied, and halt the channel when it says
-    /// so. True when it halted.
+    /// Halt the channel when `plan` says so. True when it halted.
     async fn settle(
         &self,
         channel: &ReleaseChannel,
-        version: &Version,
         plan: &RolloutPlan,
     ) -> Result<bool, ComputerError> {
-        for computer in &plan.record_applied {
-            self.channels
-                .record_runtime_version(*computer, version)
-                .await
-                .map_err(internal)?;
-        }
         let Some(reason) = &plan.halt else {
             return Ok(false);
         };
@@ -231,8 +242,8 @@ where
     /// Make the newest release of the channel's major its candidate when
     /// the channel follows it and it is newer than both its target and its
     /// candidate. The release the channel rolls now (its candidate, or with
-    /// none its target) is settled first: its applied updates are recorded
-    /// and its rollbacks and downtime halt the channel (`None`). The new
+    /// none its target) is settled first: its rollbacks and downtime halt
+    /// the channel (`None`). The new
     /// candidate waits while any of its updates still waits or runs, or an
     /// applied one's downtime is not judged yet, so two releases never roll
     /// at once and no batch goes unjudged.
@@ -259,7 +270,7 @@ where
         }
         if let Some(rolling) = channel.candidate.clone().or_else(|| channel.target.clone()) {
             let plan = self.plan(&channel, &rolling).await?;
-            if self.settle(&channel, &rolling, &plan).await? {
+            if self.settle(&channel, &plan).await? {
                 return Ok(None);
             }
             if plan.counts.in_flight > 0 || plan.downtime_pending {

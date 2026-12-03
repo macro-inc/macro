@@ -206,33 +206,46 @@ impl RuntimeUpdates for PgComputerRepo {
                    AND (computer.runtime_channel = $1
                         OR ($3 AND computer.runtime_channel IS NULL))) AS "members!",
                 (SELECT count(*) FROM agent_runtime_update
-                 WHERE channel = $1 AND release_version = $2 AND outcome IS NULL) AS "in_flight!",
-                (SELECT array_agg(DISTINCT computer_id) FROM agent_runtime_update
-                 WHERE channel = $1 AND release_version = $2
-                   AND computer_id = ANY($4)) AS "held_computers"
+                 WHERE channel = $1 AND release_version = $2 AND outcome IS NULL) AS "in_flight!"
             "#,
             scope.channel.as_str(),
             version,
             is_default,
-            &computers,
         )
         .fetch_one(&mut *tx)
         .await?;
+        // Each start's computer's newest attempt of this rollout: a start
+        // planned from another is stale (an attempt finished as
+        // incompatible, say, or one started since).
+        let mut newest: std::collections::HashMap<Uuid, Uuid> = sqlx::query!(
+            r#"
+            SELECT DISTINCT ON (computer_id) computer_id, id
+            FROM agent_runtime_update
+            WHERE channel = $1 AND release_version = $2 AND computer_id = ANY($3)
+            ORDER BY computer_id, id DESC
+            "#,
+            scope.channel.as_str(),
+            version,
+            &computers,
+        )
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .map(|row| (row.computer_id, row.id))
+        .collect();
         let mut members = counts.members;
         let mut in_flight = counts.in_flight;
-        let mut holds: std::collections::HashSet<Uuid> = counts
-            .held_computers
-            .unwrap_or_default()
-            .into_iter()
-            .collect();
 
         let mut started = Vec::new();
         for start in starts {
             if in_flight >= i64::from(max_in_flight) {
                 break;
             }
-            let new = !holds.contains(&start.computer.as_uuid());
-            let refused = (new && members >= i64::from(through)) || !start.bundle.valid();
+            let seen = newest.get(&start.computer.as_uuid()).copied();
+            let new = seen.is_none();
+            let refused = seen != start.after
+                || (new && members >= i64::from(through))
+                || !start.bundle.valid();
             if refused {
                 continue;
             }
@@ -248,12 +261,12 @@ impl RuntimeUpdates for PgComputerRepo {
                 Some((&rollout, is_default)),
             )
             .await?;
-            if id.is_some() {
+            if let Some(id) = id {
                 in_flight += 1;
                 if new {
                     members += 1;
-                    holds.insert(start.computer.as_uuid());
                 }
+                newest.insert(start.computer.as_uuid(), id);
                 started.push(start.computer);
             }
         }
@@ -372,6 +385,14 @@ impl RuntimeUpdates for PgComputerRepo {
                 JOIN hosted_runtime computer ON computer.id = request.computer_id
                 WHERE request.outcome IS NULL AND request.lease_until <= now()
                   AND computer.host_id = ANY($3)
+                  -- A rollout's update is claimed only while no pass of
+                  -- its channel runs (`PgReleaseChannels::lock_rollout`),
+                  -- so its pass's reads hold until the pass ends: from
+                  -- the claim it counts as in flight. The lock lasts only
+                  -- this statement.
+                  AND (request.channel IS NULL
+                       OR pg_try_advisory_xact_lock(
+                              hashtextextended('release-rollout:' || request.channel, 0)))
                 ORDER BY request.lease_until, request.id LIMIT 1
                 FOR UPDATE OF request SKIP LOCKED
             )
@@ -558,19 +579,37 @@ impl RuntimeUpdates for PgComputerRepo {
         id: Uuid,
         outcome: RuntimeUpdateOutcome,
     ) -> Result<bool, PgComputerError> {
-        let updated = sqlx::query!(
+        let mut tx = self.pool.begin().await?;
+        let finished = sqlx::query!(
             r#"
             UPDATE agent_runtime_update
             SET outcome = $3, source_url = NULL, lease_holder = NULL, finished_at = now()
             WHERE id = $1 AND lease_holder = $2 AND lease_until > now() AND outcome IS NULL
+            RETURNING computer_id, release_version
             "#,
             id,
             holder,
             outcome.as_ref(),
         )
-        .execute(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
-        Ok(updated.rows_affected() == 1)
+        let Some(finished) = finished else {
+            return Ok(false);
+        };
+        // What the computer runs changes with the outcome that changes it,
+        // never later: an applied update records its release, and one with
+        // none (the CLI's bundle) records that it runs no release.
+        if outcome == RuntimeUpdateOutcome::Applied {
+            sqlx::query!(
+                "UPDATE hosted_runtime SET runtime_version = $2 WHERE id = $1",
+                finished.computer_id,
+                finished.release_version,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(true)
     }
 }
 

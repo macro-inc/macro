@@ -15,6 +15,7 @@ use crate::domain::release_channel::{
 };
 use crate::domain::release_rollout::{ChannelComputer, MAX_GUEST_REFUSALS};
 use crate::domain::runtime_release::parse_version;
+use crate::domain::runtime_update::BACK_ONLINE_WINDOW;
 
 /// The unique index that allows one default channel.
 const ONE_DEFAULT_INDEX: &str = "release_channel_one_default";
@@ -179,6 +180,7 @@ impl PgReleaseChannels {
 
 impl ReleaseChannels for PgReleaseChannels {
     type Err = PgComputerError;
+    type RolloutLock = sqlx::Transaction<'static, sqlx::Postgres>;
 
     #[tracing::instrument(name = "release_channel.list", skip_all, fields(channels = tracing::field::Empty), err)]
     async fn list(&self) -> PgResult<Vec<ReleaseChannel>> {
@@ -383,6 +385,12 @@ impl ReleaseChannels for PgReleaseChannels {
             WHERE channel = $1 AND follow_newest AND paused_at IS NULL AND updated_at = $4
               AND runtime_version IS NOT DISTINCT FROM $5
               AND candidate_runtime_version IS NOT DISTINCT FROM $6
+              -- Nothing of the release it rolls now waits or runs.
+              AND NOT EXISTS (
+                  SELECT 1 FROM agent_runtime_update unsettled
+                  WHERE unsettled.channel = $1 AND unsettled.outcome IS NULL
+                    AND unsettled.release_version = COALESCE($6, $5)
+              )
             RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
                       batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
                       paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
@@ -693,6 +701,7 @@ impl ReleaseChannels for PgReleaseChannels {
         // instead of the computers' and attempts' rows.
         let version = version.to_string();
         let refusals = i64::try_from(MAX_GUEST_REFUSALS).unwrap_or(i64::MAX);
+        let back_online_window = BACK_ONLINE_WINDOW.num_seconds();
         // Its cost estimate, inflated by the per-computer skip check, crosses
         // the JIT threshold, and compiling costs far more than the check.
         let mut tx = self.pool.begin().await.map_err(storage)?;
@@ -749,12 +758,22 @@ impl ReleaseChannels for PgReleaseChannels {
                                AND held.deadline_at < now() - interval '30 minutes'
                                AND held.deadline_at + interval '30 minutes'
                                    > COALESCE($4::timestamptz, '-infinity')))
+                ) OR EXISTS (
+                    -- An applied update whose agent may still report back:
+                    -- its batch's downtime is not judged yet.
+                    SELECT 1 FROM agent_runtime_update applied
+                    WHERE applied.channel = $1 AND applied.release_version = $2
+                      AND applied.outcome = 'applied' AND applied.fenced_at IS NOT NULL
+                      AND applied.back_online_at IS NULL
+                      AND applied.finished_at > now() - $5::bigint * interval '1 second'
+                      AND applied.finished_at > COALESCE($4::timestamptz, '-infinity')
                 ) AS "pending!"
                 "#,
                 name.as_str(),
                 version,
                 refusals,
                 resumed_at,
+                back_online_window,
             )
             .fetch_one(&mut *tx)
             .await
@@ -806,12 +825,22 @@ impl ReleaseChannels for PgReleaseChannels {
                                AND held.deadline_at < now() - interval '30 minutes'
                                AND held.deadline_at + interval '30 minutes'
                                    > COALESCE($4::timestamptz, '-infinity')))
+                ) OR EXISTS (
+                    -- An applied update whose agent may still report back:
+                    -- its batch's downtime is not judged yet.
+                    SELECT 1 FROM agent_runtime_update applied
+                    WHERE applied.channel = $1 AND applied.release_version = $2
+                      AND applied.outcome = 'applied' AND applied.fenced_at IS NOT NULL
+                      AND applied.back_online_at IS NULL
+                      AND applied.finished_at > now() - $5::bigint * interval '1 second'
+                      AND applied.finished_at > COALESCE($4::timestamptz, '-infinity')
                 ) AS "pending!"
                 "#,
                 name.as_str(),
                 version,
                 refusals,
                 resumed_at,
+                back_online_window,
             )
             .fetch_one(&mut *tx)
             .await
@@ -822,25 +851,24 @@ impl ReleaseChannels for PgReleaseChannels {
         Ok(pending)
     }
 
-    #[tracing::instrument(name = "release_channel.record_runtime_version", skip_all, fields(computer_id = %computer, version = %version), err)]
-    async fn record_runtime_version(
+    #[tracing::instrument(name = "release_channel.lock_rollout", skip_all, fields(channel = %name, locked = tracing::field::Empty), err)]
+    async fn lock_rollout(
         &self,
-        computer: ComputerId,
-        version: &Version,
-    ) -> PgResult<()> {
-        check_release_version(version)?;
-        let recorded = sqlx::query!(
-            "UPDATE hosted_runtime SET runtime_version = $2 WHERE id = $1",
-            computer.as_uuid(),
-            version.to_string(),
+        name: &ChannelName,
+    ) -> PgResult<Option<sqlx::Transaction<'static, sqlx::Postgres>>> {
+        // A transaction-scoped lock, so a guard dropped without a commit
+        // (a pass that failed or was cancelled) releases it as the
+        // transaction rolls back. The claim of a rollout's update tries
+        // the same key (`runtime_updates.rs`).
+        let mut guard = self.pool.begin().await.map_err(storage)?;
+        let locked = sqlx::query_scalar!(
+            r#"SELECT pg_try_advisory_xact_lock(hashtextextended('release-rollout:' || $1, 0)) AS "locked!""#,
+            name.as_str(),
         )
-        .execute(&self.pool)
+        .fetch_one(&mut *guard)
         .await
-        .map_err(storage)?
-        .rows_affected();
-        if recorded == 0 {
-            return Err(ReleaseChannelError::UnknownComputer(computer));
-        }
-        Ok(())
+        .map_err(storage)?;
+        tracing::Span::current().record("locked", locked);
+        Ok(locked.then_some(guard))
     }
 }

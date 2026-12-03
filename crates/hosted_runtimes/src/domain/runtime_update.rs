@@ -206,6 +206,11 @@ pub trait RuntimeUpdates: Send + Sync {
     ) -> impl Future<Output = Result<Option<RuntimeUpdateOutcome>, Self::Err>> + Send;
 
     /// Claim one due request, including a request that needs to expire.
+    /// A rollout's request is claimed only while no pass of its channel
+    /// runs ([`crate::domain::ports::ReleaseChannels::lock_rollout`]): the
+    /// claim is where it is authorized ([`RuntimeUpdate::halted`]), and
+    /// from it until its outcome it counts as in flight, so no pass moves
+    /// the channel past it meanwhile.
     fn claim_runtime_update(
         &self,
         holder: Uuid,
@@ -251,6 +256,9 @@ pub trait RuntimeUpdates: Send + Sync {
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
     /// Publish a terminal outcome only under the lease that ran the request.
+    /// An `applied` outcome records, in the same write, what the computer
+    /// runs now: the request's release, or none for a bundle that is no
+    /// release (the CLI's).
     fn finish_runtime_update(
         &self,
         holder: Uuid,

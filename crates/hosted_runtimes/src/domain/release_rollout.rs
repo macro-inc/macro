@@ -59,7 +59,9 @@ pub struct RolloutBatch {
 pub struct ChannelComputer {
     /// The computer.
     pub id: ComputerId,
-    /// The runtime release last applied to it; `None` for its image's.
+    /// The runtime release it runs, recorded with the outcome of the update
+    /// that applied it; `None` for its image's runtime or a bundle that is
+    /// no release (the CLI's). A new image clears it.
     pub runtime_version: Option<Version>,
     /// Running, awake and on a host the operator reaches: an update can
     /// start now. Otherwise it is deferred.
@@ -93,6 +95,10 @@ pub struct RolloutStart {
     pub batch: u8,
     /// The bundle.
     pub bundle: RuntimeBundle,
+    /// The computer's newest attempt of this rollout the plan saw (`None`
+    /// for none): storage starts nothing once another exists, so a stale
+    /// plan never retries past an exclusion or a backoff it did not see.
+    pub after: Option<Uuid>,
 }
 
 /// One update of a rollout, as stored.
@@ -199,6 +205,8 @@ pub struct PlannedStart {
     pub computer: ComputerId,
     /// Its batch.
     pub batch: u8,
+    /// Its newest attempt of this rollout, as planned from.
+    pub after: Option<Uuid>,
 }
 
 /// Where a channel's computers stand.
@@ -223,9 +231,6 @@ pub struct RolloutCounts {
 /// One pass's decisions for a channel.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RolloutPlan {
-    /// Computers whose update applied but whose runtime release is not
-    /// recorded yet.
-    pub record_applied: Vec<ComputerId>,
     /// Pause the channel for this reason; nothing starts.
     pub halt: Option<String>,
     /// Updates to start, in this order.
@@ -492,14 +497,6 @@ pub fn plan_rollout(
     members.sort_by_key(|member| member.computer.id.as_uuid());
 
     for member in &members {
-        // Applied and not recorded yet; one another release superseded
-        // since is history, not what the computer runs.
-        let applied = member.attempts.last().is_some_and(|attempt| {
-            attempt.outcome == Some(RuntimeUpdateOutcome::Applied) && !attempt.superseded
-        });
-        if applied && member.computer.runtime_version.as_ref() != Some(version) {
-            plan.record_applied.push(member.computer.id);
-        }
         let counts = &mut plan.counts;
         match member.standing {
             _ if member.deferred() => counts.deferred += 1,
@@ -631,6 +628,7 @@ pub fn plan_rollout(
             plan.starts.push(PlannedStart {
                 computer: member.computer.id,
                 batch,
+                after: member.attempts.last().map(|attempt| attempt.id),
             });
         }
     }
@@ -641,6 +639,7 @@ pub fn plan_rollout(
             plan.starts.push(PlannedStart {
                 computer: member.computer.id,
                 batch: next,
+                after: member.attempts.last().map(|attempt| attempt.id),
             });
         }
     }

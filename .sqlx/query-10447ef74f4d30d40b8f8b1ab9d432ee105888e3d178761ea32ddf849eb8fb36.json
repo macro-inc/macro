@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT EXISTS (\n                    SELECT 1 FROM hosted_runtime computer\n                    JOIN hosted_runtime_host host ON host.id = computer.host_id\n                    WHERE computer.agent_user_id IS NOT NULL\n                      AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)\n                      AND computer.state->'phase'->>'phase' = 'running'\n                      AND computer.hibernated_at IS NULL AND host.endpoint IS NOT NULL\n                      AND computer.runtime_version IS DISTINCT FROM $2\n                      AND NOT EXISTS (\n                          -- Skipped for the release, as the rollout skips it:\n                          -- its latest try was incompatible, or its last $3\n                          -- tries (deferrals aside) were refusals.\n                          SELECT 1 FROM (\n                              SELECT tried.id, tried.outcome\n                              FROM agent_runtime_update tried\n                              WHERE tried.computer_id = computer.id AND tried.channel = $1\n                                AND tried.release_version = $2 AND tried.outcome IS NOT NULL\n                                AND tried.deferred_at IS NULL\n                              ORDER BY tried.id DESC LIMIT $3\n                          ) latest\n                          HAVING (array_agg(latest.outcome ORDER BY latest.id DESC))[1] = 'incompatible'\n                              OR count(*) FILTER (WHERE latest.outcome = 'refused') >= $3\n                      )\n                ) OR EXISTS (\n                    SELECT 1 FROM agent_runtime_update\n                    WHERE channel = $1 AND release_version = $2 AND outcome IS NULL\n                ) OR EXISTS (\n                    -- A computer newly held since the channel resumed.\n                    SELECT 1 FROM agent_runtime_update held\n                    JOIN hosted_runtime computer ON computer.id = held.computer_id\n                    WHERE computer.agent_user_id IS NOT NULL\n                      AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)\n                      AND computer.state->'phase'->>'phase' <> 'destroying'\n                      AND EXISTS (SELECT 1 FROM hosted_runtime_host host WHERE host.id = computer.host_id)\n                      -- A member of this rollout, as the planner counts one.\n                      AND (computer.runtime_version IS DISTINCT FROM $2\n                           OR EXISTS (SELECT 1 FROM agent_runtime_update attempt\n                                      WHERE attempt.computer_id = computer.id\n                                        AND attempt.channel = $1 AND attempt.release_version = $2))\n                      AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL\n                            AND LEAST(COALESCE(held.finished_at, held.deadline_at), held.deadline_at + interval '30 minutes')\n                                > COALESCE($4::timestamptz, '-infinity'))\n                           OR (held.outcome IS NULL\n                               AND held.deadline_at < now() - interval '30 minutes'\n                               AND held.deadline_at + interval '30 minutes'\n                                   > COALESCE($4::timestamptz, '-infinity')))\n                ) OR EXISTS (\n                    -- An applied update whose agent may still report back:\n                    -- its batch's downtime is not judged yet.\n                    SELECT 1 FROM agent_runtime_update applied\n                    WHERE applied.channel = $1 AND applied.release_version = $2\n                      AND applied.outcome = 'applied' AND applied.fenced_at IS NOT NULL\n                      AND applied.back_online_at IS NULL\n                      AND applied.finished_at > now() - $5::bigint * interval '1 second'\n                      AND applied.finished_at > COALESCE($4::timestamptz, '-infinity')\n                ) AS \"pending!\"\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pending!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "10447ef74f4d30d40b8f8b1ab9d432ee105888e3d178761ea32ddf849eb8fb36"
+}

@@ -158,7 +158,13 @@ impl RuntimeUpdates for FakeRepo {
             let unsettled = updates
                 .iter()
                 .any(|update| update.computer == start.computer && update.holds());
-            if (new && full) || unsettled || !start.bundle.valid() {
+            // As Postgres: a start planned from another newest attempt is stale.
+            let newest = of_rollout
+                .iter()
+                .filter(|update| update.computer == start.computer)
+                .map(|update| update.id)
+                .max();
+            if newest != start.after || (new && full) || unsettled || !start.bundle.valid() {
                 continue;
             }
             let mut update =

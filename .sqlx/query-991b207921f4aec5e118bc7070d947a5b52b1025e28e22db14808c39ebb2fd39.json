@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE release_channel\n            SET candidate_runtime_version = $2, updated_at = $3\n            WHERE channel = $1 AND follow_newest AND paused_at IS NULL AND updated_at = $4\n              AND runtime_version IS NOT DISTINCT FROM $5\n              AND candidate_runtime_version IS NOT DISTINCT FROM $6\n            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,\n                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,\n                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at\n            ",
+  "query": "\n            UPDATE release_channel\n            SET candidate_runtime_version = $2, updated_at = $3\n            WHERE channel = $1 AND follow_newest AND paused_at IS NULL AND updated_at = $4\n              AND runtime_version IS NOT DISTINCT FROM $5\n              AND candidate_runtime_version IS NOT DISTINCT FROM $6\n              -- Nothing of the release it rolls now waits or runs.\n              AND NOT EXISTS (\n                  SELECT 1 FROM agent_runtime_update unsettled\n                  WHERE unsettled.channel = $1 AND unsettled.outcome IS NULL\n                    AND unsettled.release_version = COALESCE($6, $5)\n              )\n            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,\n                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,\n                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at\n            ",
   "describe": {
     "columns": [
       {
@@ -107,5 +107,5 @@
       false
     ]
   },
-  "hash": "d1bb4e4b4f6d9e99b4b2ce385c76c7fa2dfa07d143e81b59c08816a3da8c5022"
+  "hash": "991b207921f4aec5e118bc7070d947a5b52b1025e28e22db14808c39ebb2fd39"
 }

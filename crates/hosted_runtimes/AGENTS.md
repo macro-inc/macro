@@ -121,7 +121,10 @@ read it before changing behaviour.
   runtime release channels, rows in each environment's `release_channel`
   (none seeded; with none, nothing rolls), each computer's
   `hosted_runtime.runtime_channel` (NULL: the default channel) and
-  `runtime_version` (NULL: the image's runtime). A channel's major is
+  `runtime_version` (NULL: the image's runtime, or a bundle that is no
+  release), written only with the outcome of the update that applied it
+  (`finish_runtime_update`, same transaction) and cleared when the
+  computer's image changes (`record_image`). A channel's major is
   fixed; its candidate becomes its target only through `promote_candidate`;
   storage never checks a version against the release catalog, so callers
   of `set_candidate` and `promote_candidate` do; a rollout pass's writes
@@ -139,17 +142,26 @@ read it before changing behaviour.
 - `src/domain/release_rollout.rs` (`plan_rollout`, pure) and
   `src/domain/operator/release_rollout.rs` (`ReleaseRollout::pass`, wired in
   `services/agent_harness_service/src/computers.rs`): the release rollout.
-  Each pass, per unpaused channel: follow the newest release (settling a
+  Each pass, per unpaused channel, holds the channel's rollout lock
+  (`ReleaseChannels::lock_rollout`: a transaction-scoped Postgres advisory
+  lock on `release-rollout:<channel>`; a replica that can't take it skips
+  the channel), so passes on different replicas never interleave, and the
+  update pass's claim tries the same key and skips the channel's updates
+  while a pass holds it: the claim is where an update is authorized, and
+  from it the update counts as in flight. Under the lock: follow the newest
+  release (only with none of the rolling release's updates unsettled;
+  settling a
   replaced candidate first), check the release is in the catalog, skip the
   reads when `ReleaseChannels::rollout_pending` finds nothing to do (no
-  candidate only), read the channel's computers
+  candidate only; an applied update awaiting its online report is
+  something), read the channel's computers
   (`channel_computers`: `ready`, `held`) and this rollout's updates
   (`RuntimeUpdates::rollout_attempts`: `agent_runtime_update` rows tagged
-  `channel`, `release_version`, `batch`), record applied versions, then
-  pause, start (`request_rollout_updates`: one transaction under the
+  `channel`, `release_version`, `batch`), then pause, start (`request_rollout_updates`: one transaction under the
   channel row's NO KEY UPDATE lock, only while the row's `updated_at` is
   still the pass's `RolloutScope::revision`, counts read once, only computers still
-  on the channel start or fill a batch, `MAX_IN_FLIGHT` unsettled per
+  on the channel start or fill a batch, a start only from the computer's
+  newest attempt the plan saw (`RolloutStart::after`), `MAX_IN_FLIGHT` unsettled per
   channel) or promote. Sleeping computers are deferred (block nothing); the
   update pass marks its own "not running at the claim" refusals
   (`defer_runtime_update`, `deferred_at`) and the queued updates of a

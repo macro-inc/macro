@@ -1,7 +1,7 @@
 //! [`ReleaseChannels`] in memory, with the Postgres adapter's rules.
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::Mutex;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, Utc};
 use semver::Version;
@@ -31,6 +31,8 @@ pub struct ComputerRuntime {
 pub struct FakeReleaseChannels {
     pub channels: Mutex<BTreeMap<ChannelName, ReleaseChannel>>,
     pub computers: Mutex<HashMap<ComputerId, ComputerRuntime>>,
+    /// The channels whose rollout lock is held.
+    pub rollout_locks: Arc<Mutex<HashSet<ChannelName>>>,
 }
 
 type FakeResult<T> = ChannelResult<T, FakeError>;
@@ -77,6 +79,7 @@ fn unchanged(channel: &ReleaseChannel, read: &ReleaseChannel) -> bool {
 
 impl ReleaseChannels for FakeReleaseChannels {
     type Err = FakeError;
+    type RolloutLock = FakeRolloutLock;
 
     async fn list(&self) -> FakeResult<Vec<ReleaseChannel>> {
         Ok(self.channels.lock().unwrap().values().cloned().collect())
@@ -337,17 +340,26 @@ impl ReleaseChannels for FakeReleaseChannels {
         Ok(true)
     }
 
-    async fn record_runtime_version(
-        &self,
-        computer: ComputerId,
-        version: &Version,
-    ) -> FakeResult<()> {
-        check_release_version(version)?;
-        let mut computers = self.computers.lock().unwrap();
-        let runtime = computers
-            .get_mut(&computer)
-            .ok_or(ReleaseChannelError::UnknownComputer(computer))?;
-        runtime.version = Some(version.clone());
-        Ok(())
+    async fn lock_rollout(&self, name: &ChannelName) -> FakeResult<Option<FakeRolloutLock>> {
+        let mut held = self.rollout_locks.lock().unwrap();
+        if !held.insert(name.clone()) {
+            return Ok(None);
+        }
+        Ok(Some(FakeRolloutLock {
+            held: Arc::clone(&self.rollout_locks),
+            name: name.clone(),
+        }))
+    }
+}
+
+/// A held [`FakeReleaseChannels`] rollout lock: released on drop.
+pub struct FakeRolloutLock {
+    held: Arc<Mutex<HashSet<ChannelName>>>,
+    name: ChannelName,
+}
+
+impl Drop for FakeRolloutLock {
+    fn drop(&mut self) {
+        self.held.lock().unwrap().remove(&self.name);
     }
 }
