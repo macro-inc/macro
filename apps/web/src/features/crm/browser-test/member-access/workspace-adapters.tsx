@@ -31,6 +31,9 @@ const [stageFilter, setStageFilter] = createSignal<string[]>([]);
 const [ownerFilter, setOwnerFilter] = createSignal<string[]>([]);
 export const [recordMounts, setRecordMounts] = createSignal(0);
 export const [recordDisposals, setRecordDisposals] = createSignal(0);
+export const [selectedIds, setSelectedIds] = createSignal<readonly string[]>(
+  []
+);
 export function navigate(tab: string | undefined) {
   setRecords([]);
   setSettingsOpen(false);
@@ -155,6 +158,7 @@ export function useCrmWorkspace() {
     },
     soup: {
       focus: { set: () => {} },
+      selection: { clear: () => setSelectedIds([]), selected: () => [] },
       predicates: { set: () => {}, isActive: () => false, toggle: () => {} },
       grouping: { setActiveGroupId: () => {} },
       sort: { setAll: () => {} },
