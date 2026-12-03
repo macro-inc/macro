@@ -19,7 +19,7 @@ GraphQL response shape for callers. A concrete `Storage` impl (e.g.
 
 - `src/engine.rs`: the `CacheEngine` — the crate's entry point, owns queued
   mutations, watched queries, and optimistic resolution. `with_response_records` composes application sidecars from already-normalized updates into the response transaction. `normalize_network` normalizes a response before its write (schema and parsed documents only, no storage) so a host derives its projections from the same records; `write_normalized_query` / `hydrate_normalized_query(_in_scope)` take that result instead of normalizing again, and hydration never installs its dependencies.
-- `src/engine/window_observation.rs`: bounded immutable predicate-window proofs
+- `src/engine/window_observation.rs`: bounded immutable predicate-window proofs, one per live view (a read replaces its view's last observation; release drops it),
   over the complete change journal, selected dependencies and catalog input fields;
   unknown evidence never suppresses invalidation.
 - `src/normalize.rs` / `src/denormalize.rs`: GraphQL response ↔ normalized record
@@ -90,6 +90,11 @@ identifies one retained specification, not the caller's reusable view id.
 the engine owner serializes token lookup and the read. Replacement, release,
 eviction and reset make it miss. A miss requires full registration and never reuses another specification.
 
+A specification can name a row shape (`LiveQuerySpec.row`). The view then
+retains, diffs and sends the shaped row: shaping runs before the diff, so a
+patch names a row field. The shape is part of the specification, so a request
+with another shape (or none) is a new specification and the view resets.
+
 ## Checks
 
 - Person transport models derive their schemas in `src/people/schema.rs`; the Rust test detects source drift. From `apps/web`, run `bun run gen-cache-people-schema --rust` after changing a model (or `--check --rust` to verify). The `schema` feature is generation-only, not required at runtime.
@@ -151,6 +156,11 @@ eviction and reset make it miss. A miss requires full registration and never reu
   `created_at_ms` as the current time.
 - Patches structural query changes in place instead of resending full results
   (#7825); a new query shape change needs a patch path, not just a resend.
+- Nix builds compile this crate from filtered sources that keep only Rust and
+  Cargo files plus listed inputs. A new non-`.rs` file the library embeds
+  (`include_bytes!`, `include_str!`) goes in the desktop app's `extraFileset`
+  in `nix/tauri-desktop.nix` and must match `assetFilter` in
+  `nix/cloud-storage.nix`, or the release AppImage build fails.
 
 ## Related
 

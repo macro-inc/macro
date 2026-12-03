@@ -32,6 +32,8 @@ import type {
   GithubLinkStatusResponse,
   GithubPullRequestMergeabilityRequest,
   GithubPullRequestMergeabilityResponse,
+  GithubPullRequestMergeOptions,
+  GithubPullRequestNumber,
   GmailLinkStatusResponse,
   InitGithubLinkResponse,
   InitGmailLinkResponse,
@@ -40,7 +42,9 @@ import type {
   MergeGithubPullRequestResponse,
   PatchUserTutorialRequest,
   PutCursorDefaultModelRequest,
+  ReadGithubPullRequestMergeStatus,
   SendMobileWelcomeEmailResponse,
+  SetGithubPullRequestAutoMergeRequest,
   SetGithubPullRequestDraftRequest,
   SetGithubPullRequestDraftResponse,
   SetGithubPullRequestStateRequest,
@@ -94,6 +98,7 @@ import type { UserName } from './generated/schemas/userName';
 import type { UserNames } from './generated/schemas/userNames';
 import type { UserOrganizationResponse } from './generated/schemas/userOrganizationResponse';
 import type { UserTokensResponse } from './generated/schemas/userTokensResponse';
+import { readTooManyPendingLinks } from './pending-links-refusal';
 
 const authHost = SERVER_HOSTS['auth-service'];
 
@@ -361,10 +366,14 @@ export const authServiceClient = {
     );
   },
   async logout() {
+    // The server only ends the sign-in it can authenticate, so an expired
+    // access token is refreshed first; otherwise the next native sign-in
+    // would quietly reuse this account's single sign-on session.
+    const result = await fetchWithAuth<EmptyResponse>(`${authHost}/logout`, {
+      method: 'POST',
+    });
     setAccessTokenData(null);
-    return (
-      await authApiFetch<EmptyResponse>(`/logout`, { method: 'POST' })
-    ).map((result) => result);
+    return result;
   },
   async getUserInfo() {
     return (
@@ -611,6 +620,41 @@ export const authServiceClient = {
         }
       )
     ).map((result) => result);
+  },
+
+  async getGithubPullRequestMergeStatus(
+    args: ReadGithubPullRequestMergeStatus
+  ) {
+    return fetchWithAuth<MergeGithubPullRequestResponse, GithubMergeErrorCode>(
+      `${authHost}/github_pull_requests/merge_status`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args),
+        errorResponseHandler: githubMergeErrorResponseHandler,
+      }
+    );
+  },
+  async getGithubPullRequestMergeOptions(args: GithubPullRequestNumber) {
+    return fetchWithAuth<GithubPullRequestMergeOptions, GithubMergeErrorCode>(
+      `${authHost}/github_pull_requests/merge_options`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args),
+        errorResponseHandler: githubUpdateErrorResponseHandler,
+      }
+    );
+  },
+  async setGithubPullRequestAutoMerge(
+    args: SetGithubPullRequestAutoMergeRequest
+  ) {
+    return fetchWithAuth<GithubPullRequestMergeOptions, GithubMergeErrorCode>(
+      `${authHost}/github_pull_requests/auto_merge`,
+      {
+        method: 'POST',
+        body: JSON.stringify(args),
+        errorResponseHandler: githubUpdateErrorResponseHandler,
+      }
+    );
   },
   async setGithubPullRequestDraft(args: SetGithubPullRequestDraftRequest) {
     return (
@@ -1247,10 +1291,7 @@ export const authServiceClient = {
             return { code: 'PAYMENT_REQUIRED', message: 'Payment required' };
           }
           if (response.status === 429) {
-            return {
-              code: 'TOO_MANY_PENDING_LINKS',
-              message: 'Too many pending inbox connections',
-            };
+            return readTooManyPendingLinks(response);
           }
           return {
             code: 'HTTP_ERROR',
@@ -1282,10 +1323,7 @@ export const authServiceClient = {
           return { code: 'PAYMENT_REQUIRED', message: 'Payment required' };
         }
         if (response.status === 429) {
-          return {
-            code: 'TOO_MANY_PENDING_LINKS',
-            message: 'Too many pending inbox connections',
-          };
+          return readTooManyPendingLinks(response);
         }
         return {
           code: 'HTTP_ERROR',

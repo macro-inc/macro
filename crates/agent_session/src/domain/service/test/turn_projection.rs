@@ -37,12 +37,14 @@ async fn activity_is_durable_and_announced_only_on_transitions() {
     let (repo, mut logs) = fenced_connection(realtime.clone()).await;
     logs.append(prompt()).await.unwrap();
     assert_eq!(repo.turn_state(test_session()), Some(TurnState::Running));
-    assert_eq!(realtime.updated().len(), 1);
+    assert_eq!(realtime.turn_updated().len(), 1);
+    // The frame reaches viewers live: nobody is told to refetch the log.
+    assert!(realtime.updated().is_empty());
 
     logs.append(permission(1)).await.unwrap();
     assert_eq!(repo.turn_state(test_session()), Some(TurnState::Blocked));
     logs.append(permission(2)).await.unwrap();
-    assert_eq!(realtime.updated().len(), 2);
+    assert_eq!(realtime.turn_updated().len(), 2);
 
     for id in [1, 2] {
         logs.append(frame(
@@ -60,7 +62,7 @@ async fn activity_is_durable_and_announced_only_on_transitions() {
             })
         );
     }
-    assert_eq!(realtime.updated().len(), 3);
+    assert_eq!(realtime.turn_updated().len(), 3);
 
     logs.append(frame(
         "to_runtime",
@@ -115,7 +117,7 @@ async fn superseded_writer_cannot_change_activity_or_announce_a_transition() {
         Err(AgentSessionError::FencedOut(_))
     ));
     assert_eq!(repo.turn_state(test_session()), Some(TurnState::Running));
-    assert_eq!(realtime.updated().len(), 1);
+    assert_eq!(realtime.turn_updated().len(), 1);
     assert_eq!(
         AgentSessionLogRepo::list_by_session(&repo, test_session())
             .await

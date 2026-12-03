@@ -2,15 +2,21 @@ import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { clearNativeDiagnostics } from '@app/observability/native-diagnostics';
 import { reloadApp } from '@app/observability/reload';
 import { SERVER_HOSTS } from '@core/constant/servers';
+import { clearRecentBackgrounds } from '@core/media/recent-background-state';
 import { clearPipedreamCallbacks } from '@core/pipedream/connect-callback';
 import { syncLoginStorage } from '@core/util/cookies';
 import { isTauri } from '@core/util/platform';
 import { clearPostLoginRedirect } from '@core/util/postLoginRedirect';
 import { clearRegisteredCaches } from '@graphql-cache/lifecycle';
-import { rotateCacheScope } from '@graphql-cache/scope';
+import { getOrCreateCacheScope, rotateCacheScope } from '@graphql-cache/scope';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { authKeys, type UserInfoData } from '@queries/auth/user-info';
 import { clearTeamCalendarQueries } from '@queries/calendar/team-cache';
-import { queryClient, queryPersistence } from '@queries/client';
+import {
+  queryClient,
+  queryPersistence,
+  queryPersistenceScope,
+} from '@queries/client';
 import {
   clearLocalDrafts,
   flushLocalDrafts,
@@ -21,7 +27,10 @@ import {
   readEmailSendIntents,
   settledSendAttempt,
 } from '@queries/email/send-queue';
+import { deleteRetiredScopeStores } from '@queries/persistence/account-scoped-stores';
 import { resetGraphqlSoupDoneSession } from '@queries/soup/graphql/done-session';
+import { resetSoupFeedInserts } from '@queries/soup/graphql/feed-inserts';
+import { clearSyncDebug } from '@queries/soup/sync/sync-debug';
 import { clearDocumentQueryCache } from '@queries/storage/document-cache';
 import { clearOfflineDocumentContexts } from '@queries/storage/documentLoad/offline-context-runtime';
 import { authServiceClient } from '@service-auth/client';
@@ -54,9 +63,29 @@ const unauthenticatedUserInfo: UserInfoData = {
   createdAt: undefined,
 };
 
+/** Bounds the deletion of retired scopes' stores; the next session never reads them. */
+const RETIRED_STORE_DELETE_TIMEOUT_MS = 5000;
+/** Bounds emptying the recent background list behind its queued writes. */
+const RECENT_BACKGROUNDS_CLEAR_TIMEOUT_MS = 5000;
+
 export function clearLocalAuthSession(
   cause: 'logout' | 'session-expired' = 'logout'
-) {
+): Promise<void> {
+  return Telemetry.span('auth.logout.clear_local', async (span) => {
+    span.setAttr('auth.logout.cause', cause);
+    try {
+      await clearLocalSession(span, cause);
+    } catch (error) {
+      span.error(error);
+      throw error;
+    }
+  });
+}
+
+function clearLocalSession(
+  span: Span,
+  cause: 'logout' | 'session-expired'
+): Promise<void> {
   return clearRegisteredCaches(async (clearCaches) => {
     const diagnosticsCleared = clearNativeDiagnostics();
     clearPipedreamCallbacks();
@@ -64,9 +93,17 @@ export function clearLocalAuthSession(
       'login=false; expires=Thu, 01 Jan 1970 00:00:00 UTC; max-age=0; path=/; SameSite=Lax';
     setEmailOutboxSession(undefined);
     syncLoginStorage(false);
+    // After the login marker is gone: the sync debug view records nothing
+    // from here on, even from a sync the cache wipe below restarts.
+    clearSyncDebug();
     const documentContextsCleared = clearOfflineDocumentContexts();
     clearDocumentQueryCache(queryClient);
     clearTeamCalendarQueries();
+    // Device-wide, not per account; settles whether or not storage took it.
+    const backgroundsCleared = raceTimeout(
+      clearRecentBackgrounds(),
+      RECENT_BACKGROUNDS_CLEAR_TIMEOUT_MS
+    );
     // Start every wipe before waiting, including stores not hydrated this session.
     const results = await Promise.allSettled([
       diagnosticsCleared,
@@ -80,17 +117,55 @@ export function clearLocalAuthSession(
         try {
           await clearCaches();
         } finally {
-          await queryPersistence.clear();
+          span.setAttr(
+            'auth.logout.scopes_cleared',
+            await queryPersistence.clear()
+          );
         }
       })(),
       clearLocalDrafts(),
     ]);
-    if (results.some((result) => result.status === 'rejected')) {
-      await rotateCacheScope();
-    }
+    const failedSteps = results.filter(
+      (result) => result.status === 'rejected'
+    ).length;
+    span.setAttr('auth.logout.failed_steps', failedSteps);
+    span.setAttr(
+      'auth.logout.recent_backgrounds_cleared',
+      (await backgroundsCleared) === true
+    );
+    if (failedSteps > 0) await rotateCacheScope();
+    const nextScope = getOrCreateCacheScope();
+    // After a rotation this page's stores are retired: no later write may
+    // recreate one, including the signed-out marker set below.
+    if (nextScope !== queryPersistenceScope) queryPersistence.dispose();
+    // A rotated scope is never read again: delete its stores, and those of
+    // scopes earlier logouts rotated, so none of their records stay behind.
+    await span.span('auth.logout.delete_retired_stores', async (deletion) => {
+      const retired = await raceTimeout(
+        deleteRetiredScopeStores(nextScope, queryPersistenceScope),
+        RETIRED_STORE_DELETE_TIMEOUT_MS
+      );
+      deletion.setAttr(
+        'auth.logout.retired_stores_deleted',
+        retired?.deleted ?? 0
+      );
+      deletion.setAttr(
+        'auth.logout.retired_stores_blocked',
+        retired?.blocked ?? 0
+      );
+      deletion.setAttr(
+        'auth.logout.retired_stores_failed',
+        retired?.failed ?? 0
+      );
+      deletion.setAttr(
+        'auth.logout.retired_stores_timed_out',
+        retired === undefined
+      );
+    });
     // Only after the wipes: clearing the cache needs its registered host.
     setGraphqlSoupSessionActive(false);
     resetGraphqlSoupDoneSession();
+    resetSoupFeedInserts();
     queryClient.setQueryData(
       authKeys.userInfo.queryKey,
       unauthenticatedUserInfo

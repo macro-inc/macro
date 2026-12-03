@@ -40,8 +40,6 @@ export const host: CacheHost = {
     return PHYSICAL_HOST.entityFilter(args);
   },
 };
-export const [cacheRevision, setCacheRevision] = createSignal<string>();
-host.onCacheChanged(setCacheRevision, { includeHydration: true });
 const CLIENT = createClient({
   url: `${location.origin}/__mail-flicker/graphql`,
   exchanges: [

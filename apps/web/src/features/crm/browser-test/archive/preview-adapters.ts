@@ -1,3 +1,4 @@
+import { ThrownResultError } from '@core/util/result';
 import type { EntityData } from '@entity';
 import type { storageServiceClient as Storage } from '@service-storage/client';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
@@ -5,6 +6,8 @@ import type { CrmContactResponse } from '@service-storage/generated/schemas/crmC
 import { QueryClient } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { type Accessor, createSignal } from 'solid-js';
+import type { TaskCreateOptions } from '../../../tasks-view/types';
+import type { CrmShareRecord } from '../../context/crm-context';
 import type {
   CompanyContactsFilter,
   ItemListSource,
@@ -27,6 +30,12 @@ import {
   useSetContactNameMutation,
 } from '../../queries/contacts';
 import { companyContactsPage } from '../company-contacts-page';
+import {
+  type OpenedAction,
+  opened,
+  recordOpened,
+  ShareStandIn,
+} from './record-actions-preview';
 
 export const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 export const analytics = { track() {} };
@@ -294,44 +303,6 @@ export const storageServiceClient = {
     contacts = contacts.map((contact) => ({ ...contact, hidden }));
     return ok(undefined);
   },
-  async addCompanyDomain({ domain }) {
-    const added = domain.trim().toLowerCase();
-    // Another company of the team already has this one.
-    if (added === 'example.net')
-      return err([{ code: 'CONFLICT', message: 'Second company' }]);
-    if (!(await save()))
-      return err([{ code: 'BAD_REQUEST', message: 'Save rejected' }]);
-    if (!company.domains.some((held) => held.domain === added))
-      company = {
-        ...company,
-        domains: [
-          ...company.domains,
-          {
-            id: `domain-${company.domains.length + 1}`,
-            companyId: company.id,
-            domain: added,
-            createdAt: '2026-11-23',
-          },
-        ],
-      };
-    return ok({ ...company, contacts: [] });
-  },
-  async removeCompanyDomain({ domain }) {
-    // The company is named after its primary domain.
-    if (company.domains[0]?.domain === domain)
-      return err([{ code: 'BAD_REQUEST', message: 'Save rejected' }]);
-    if (!(await save()))
-      return err([{ code: 'FORBIDDEN', message: 'Save rejected' }]);
-    company = {
-      ...company,
-      domains: company.domains.filter((held) => held.domain !== domain),
-    };
-    return ok({ ...company, contacts: [] });
-  },
-  async setCompanyName({ name }) {
-    company = { ...company, name };
-    return ok(undefined);
-  },
   async setContactName({ contactId, name }) {
     contacts = contacts.map((contact) =>
       contact.id === contactId ? { ...contact, name } : contact
@@ -354,15 +325,77 @@ export const storageServiceClient = {
   | 'getContact'
   | 'setCompanyHidden'
   | 'setContactHidden'
-  | 'setCompanyName'
-  | 'addCompanyDomain'
-  | 'removeCompanyDomain'
   | 'setContactName'
   | 'setEmailSync'
 >;
+
+const writeOutcome = {
+  effectsResolved: true,
+  cacheRevalidates: false,
+  listsReadAgain: false,
+};
+
+export async function editGraphqlCrmCompanyDomain({
+  change,
+  domain,
+}: {
+  change: 'ADD' | 'REMOVE';
+  domain: string;
+}) {
+  if (change === 'ADD') {
+    const added = domain.trim().toLowerCase();
+    // Another company of the team already has this one.
+    if (added === 'example.net')
+      throw new ThrownResultError([
+        { code: 'CONFLICT', message: 'Second company' },
+      ]);
+    if (!(await save()))
+      throw new ThrownResultError([
+        { code: 'BAD_REQUEST', message: 'Save rejected' },
+      ]);
+    if (!company.domains.some((held) => held.domain === added))
+      company = {
+        ...company,
+        domains: [
+          ...company.domains,
+          {
+            id: `domain-${company.domains.length + 1}`,
+            companyId: company.id,
+            domain: added,
+            createdAt: '2026-11-23',
+          },
+        ],
+      };
+  } else {
+    // The company is named after its primary domain.
+    if (company.domains[0]?.domain === domain)
+      throw new ThrownResultError([
+        { code: 'BAD_REQUEST', message: 'Save rejected' },
+      ]);
+    if (!(await save()))
+      throw new ThrownResultError([
+        { code: 'FORBIDDEN', message: 'Save rejected' },
+      ]);
+    company = {
+      ...company,
+      domains: company.domains.filter((held) => held.domain !== domain),
+    };
+  }
+  return {
+    ...writeOutcome,
+    payload: { companyId: company.id, domains: company.domains },
+  };
+}
+
+export async function renameGraphqlCrmCompany({ name }: { name: string }) {
+  company = { ...company, name };
+  return { ...writeOutcome, payload: undefined };
+}
+
 const deps = {
   client,
   storage: storageServiceClient as unknown as typeof Storage,
+  hasLiveCache: () => false,
 };
 const references: EntityData[] = ['Kickoff notes', 'Pricing review'].map(
   (name, index) => ({
@@ -415,6 +448,27 @@ export const useCrmContext = () => ({
       .join(''),
   feedback: { success: setMessage, failure: setMessage },
   openCreateContact() {},
+  openEmailComposer(recipient?: string | readonly string[]) {
+    const recipients = typeof recipient === 'string' ? [recipient] : recipient;
+    recordOpened({ action: 'email', recipients: [...(recipients ?? [])] });
+  },
+  openTaskComposer(options?: TaskCreateOptions) {
+    const context = options?.composerContext;
+    const values = Object.values(context?.initialPropertyValues ?? {});
+    recordOpened({
+      action: 'task',
+      key: context?.key ?? '',
+      references: values.flatMap((value) =>
+        value.valueType === 'ENTITY'
+          ? (value.refs ?? []).map((ref) => ref.entity_id)
+          : []
+      ),
+    });
+  },
+  openRecordChat(record: CrmShareRecord) {
+    recordOpened({ action: 'chat', ...record });
+  },
+  ShareRecord: ShareStandIn,
 });
 Object.assign(window, {
   archiveFixture: {
@@ -430,6 +484,7 @@ Object.assign(window, {
     setRole,
     selectContact,
     writes,
+    opened,
     snapshot: () => ({ company, contacts }),
   },
 });
@@ -438,6 +493,10 @@ Object.assign(window, {
 export const AddToPipeline = () => null;
 
 export const useFeatureFlag = () => () => ({ enabled: true, loading: false });
+
+// Quick Access inputs the CRM search builds at import; nothing here reads them.
+export const defineQueryFilters = () => ({});
+export const soupInputFromQuery = () => ({ initial: {} });
 
 declare global {
   interface Window {
@@ -448,6 +507,7 @@ declare global {
       setRole(value: string): void;
       selectContact(value: string): void;
       writes(): number;
+      opened(): OpenedAction[];
       snapshot(): {
         company: CrmCompanyResponse;
         contacts: CrmContactResponse[];

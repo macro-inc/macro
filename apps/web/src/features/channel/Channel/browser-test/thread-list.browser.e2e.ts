@@ -100,6 +100,24 @@ test('reopening the channel at another width keeps the message being read in pla
   await expectAnchorKept(page, anchor);
 });
 
+test('reopening on a window loaded around another message keeps the message being read in place', async ({
+  page,
+}) => {
+  await readHistory(page);
+  const anchor = await readingAnchor(page);
+  const index = Number(anchor.id.replace('message-', ''));
+
+  // Back after the cached window was dropped: only the rows around the one
+  // being read are loaded, so the old absolute offset means another message.
+  await page.evaluate(
+    (index) => window.reopenChannel({ first: index - 40, last: index + 40 }),
+    index
+  );
+  await settle(page);
+  await expect(page.locator('[data-message="message-0"]')).toHaveCount(0);
+  await expectAnchorKept(page, anchor);
+});
+
 test('scrolling up after the pane narrows moves only by the scroll', async ({
   page,
 }) => {

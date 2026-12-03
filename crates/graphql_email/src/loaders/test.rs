@@ -13,8 +13,8 @@ use email::domain::{
 };
 use entity_access::domain::{
     models::{
-        AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt, EntityPermission,
-        EntityType, RequiredPermission, UserTeamInfo, ViewAccessLevel,
+        AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt,
+        EntityPermission, EntityType, RequiredPermission, UserTeamInfo, ViewAccessLevel,
     },
     ports::EntityAccessService,
 };
@@ -114,12 +114,36 @@ impl SoupEmailContentEdgeReader for RecordingReader {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 struct TestAccessService {
     allow: bool,
+    /// Bulk email thread checks made.
+    thread_batches: Arc<AtomicUsize>,
 }
 
 impl EntityAccessService for TestAccessService {
+    async fn generate_email_thread_view_access_receipts(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        user_org_id: Option<i64>,
+        thread_ids: &[String],
+    ) -> HashMap<String, Result<EntityAccessReceipt<ViewAccessLevel>, AccessError>> {
+        self.thread_batches.fetch_add(1, Ordering::SeqCst);
+        let mut receipts = HashMap::with_capacity(thread_ids.len());
+        for thread_id in thread_ids {
+            let receipt = self
+                .generate_entity_access_receipt::<ViewAccessLevel>(
+                    user_id,
+                    user_org_id,
+                    thread_id,
+                    EntityType::EmailThread,
+                )
+                .await;
+            receipts.insert(thread_id.clone(), receipt);
+        }
+        receipts
+    }
+
     async fn generate_entity_access_receipt<T: RequiredPermission>(
         &self,
         _user_id: &MacroUserId<Lowercase<'_>>,
@@ -479,7 +503,11 @@ async fn authorized_keys_reach_the_email_domain() {
     let content = Arc::new(RecordingContentService::default());
     let reader = EmailServiceEmailContentReader::new(
         content.clone(),
-        Arc::new(TestAccessService { allow: true }),
+        Arc::new(TestAccessService {
+            allow: true,
+            ..Default::default()
+        }),
+        None,
     );
     let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
     let requested = key(1);
@@ -499,7 +527,11 @@ async fn authorized_metadata_keys_reach_the_email_domain_in_bulk() {
     let content = Arc::new(RecordingContentService::default());
     let reader = EmailServiceEmailContentReader::new(
         content.clone(),
-        Arc::new(TestAccessService { allow: true }),
+        Arc::new(TestAccessService {
+            allow: true,
+            ..Default::default()
+        }),
+        None,
     );
     let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
     let first = Uuid::from_u128(1);
@@ -525,7 +557,11 @@ async fn authorized_mail_projection_keys_reach_the_email_domain_in_bulk() {
     let content = Arc::new(RecordingContentService::default());
     let reader = EmailServiceEmailContentReader::new(
         content.clone(),
-        Arc::new(TestAccessService { allow: true }),
+        Arc::new(TestAccessService {
+            allow: true,
+            ..Default::default()
+        }),
+        None,
     );
     let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
     let first = Uuid::from_u128(1);
@@ -551,7 +587,11 @@ async fn unauthorized_mail_projection_keys_do_not_reach_the_email_domain() {
     let content = Arc::new(RecordingContentService::default());
     let reader = EmailServiceEmailContentReader::new(
         content.clone(),
-        Arc::new(TestAccessService { allow: false }),
+        Arc::new(TestAccessService {
+            allow: false,
+            ..Default::default()
+        }),
+        None,
     );
     let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
     let requested = Uuid::from_u128(1);
@@ -574,7 +614,11 @@ async fn unauthorized_metadata_keys_do_not_reach_the_email_domain() {
     let content = Arc::new(RecordingContentService::default());
     let reader = EmailServiceEmailContentReader::new(
         content.clone(),
-        Arc::new(TestAccessService { allow: false }),
+        Arc::new(TestAccessService {
+            allow: false,
+            ..Default::default()
+        }),
+        None,
     );
     let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
     let requested = Uuid::from_u128(1);
@@ -598,8 +642,14 @@ async fn authorized_threads_without_a_metadata_row_report_no_row() {
         no_metadata_rows: true,
         ..Default::default()
     });
-    let reader =
-        EmailServiceEmailContentReader::new(content, Arc::new(TestAccessService { allow: true }));
+    let reader = EmailServiceEmailContentReader::new(
+        content,
+        Arc::new(TestAccessService {
+            allow: true,
+            ..Default::default()
+        }),
+        None,
+    );
     let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
     let requested = Uuid::from_u128(1);
 
@@ -649,7 +699,11 @@ async fn unavailable_threads_are_logged_in_the_request_span_with_the_reason_and_
     let denying_reader = || {
         EmailServiceEmailContentReader::new(
             Arc::new(RecordingContentService::default()),
-            Arc::new(TestAccessService { allow: false }),
+            Arc::new(TestAccessService {
+                allow: false,
+                ..Default::default()
+            }),
+            None,
         )
     };
     let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
@@ -705,7 +759,11 @@ async fn paginated_keys_forward_offset_and_limit_to_the_email_domain() {
     let content = Arc::new(RecordingContentService::default());
     let reader = EmailServiceEmailContentReader::new(
         content.clone(),
-        Arc::new(TestAccessService { allow: true }),
+        Arc::new(TestAccessService {
+            allow: true,
+            ..Default::default()
+        }),
+        None,
     );
     let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
     let requested = EmailContentKey::page(Uuid::from_u128(1), 7, 9);
@@ -728,7 +786,11 @@ async fn full_keys_use_only_the_full_email_domain_path() {
     let content = Arc::new(RecordingContentService::default());
     let reader = EmailServiceEmailContentReader::new(
         content.clone(),
-        Arc::new(TestAccessService { allow: true }),
+        Arc::new(TestAccessService {
+            allow: true,
+            ..Default::default()
+        }),
+        None,
     );
     let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
     let latest = EmailContentKey::latest_full(Uuid::from_u128(1));
@@ -756,7 +818,11 @@ async fn unauthorized_keys_do_not_reach_the_email_domain() {
     let content = Arc::new(RecordingContentService::default());
     let reader = EmailServiceEmailContentReader::new(
         content.clone(),
-        Arc::new(TestAccessService { allow: false }),
+        Arc::new(TestAccessService {
+            allow: false,
+            ..Default::default()
+        }),
+        None,
     );
     let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
     let requested = key(1);
@@ -772,4 +838,94 @@ async fn unauthorized_keys_do_not_reach_the_email_domain() {
         loaded.get(&requested),
         Some(EmailContentLoad::Missing)
     ));
+}
+
+#[tokio::test]
+async fn concurrent_readers_share_one_thread_access_check() {
+    let content = Arc::new(RecordingContentService::default());
+    let access = TestAccessService {
+        allow: true,
+        ..Default::default()
+    };
+    let batches = access.thread_batches.clone();
+    let reader = EmailServiceEmailContentReader::new(content.clone(), Arc::new(access), None);
+    let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
+    let threads = vec![Uuid::from_u128(1), Uuid::from_u128(2)];
+
+    let (metadata, projections) = tokio::join!(
+        reader.get_email_thread_metadata(&user_id, threads.clone()),
+        reader.get_email_thread_mail_projections(&user_id, threads.clone()),
+    );
+
+    assert_eq!(batches.load(Ordering::SeqCst), 1);
+    for thread_id in &threads {
+        assert!(matches!(
+            metadata.get(thread_id),
+            Some(EmailThreadMetadataLoad::Found(found)) if found.thread_id == *thread_id
+        ));
+        assert!(matches!(
+            projections.get(thread_id),
+            Some(EmailThreadMailProjectionLoad::Found(found)) if found.thread_id == *thread_id
+        ));
+    }
+}
+
+#[tokio::test]
+async fn readers_of_a_full_page_share_one_thread_access_check() {
+    let content = Arc::new(RecordingContentService::default());
+    let access = TestAccessService {
+        allow: true,
+        ..Default::default()
+    };
+    let batches = access.thread_batches.clone();
+    let reader = EmailServiceEmailContentReader::new(content.clone(), Arc::new(access), None);
+    let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
+    // The largest page a Soup query returns.
+    let threads = (1..=500).map(Uuid::from_u128).collect::<Vec<_>>();
+
+    let (metadata, projections) = tokio::join!(
+        reader.get_email_thread_metadata(&user_id, threads.clone()),
+        reader.get_email_thread_mail_projections(&user_id, threads.clone()),
+    );
+
+    assert_eq!(batches.load(Ordering::SeqCst), 1);
+    assert_eq!(metadata.len(), threads.len());
+    assert_eq!(projections.len(), threads.len());
+    assert!(
+        metadata
+            .values()
+            .all(|load| matches!(load, EmailThreadMetadataLoad::Found(_)))
+    );
+}
+
+#[tokio::test]
+async fn refused_threads_stay_unavailable_through_the_shared_check() {
+    let content = Arc::new(RecordingContentService::default());
+    let reader = EmailServiceEmailContentReader::new(
+        content.clone(),
+        Arc::new(TestAccessService::default()),
+        None,
+    );
+    let user_id = MacroUserIdStr::try_from_email("reader@example.com").unwrap();
+    let thread_id = Uuid::from_u128(1);
+
+    let (metadata, projections) = tokio::join!(
+        reader.get_email_thread_metadata(&user_id, vec![thread_id]),
+        reader.get_email_thread_mail_projections(&user_id, vec![thread_id]),
+    );
+
+    assert!(matches!(
+        metadata.get(&thread_id),
+        Some(EmailThreadMetadataLoad::Unavailable(
+            EmailThreadUnavailable::NoAccess
+        ))
+    ));
+    assert!(matches!(
+        projections.get(&thread_id),
+        Some(EmailThreadMailProjectionLoad::Unavailable(
+            EmailThreadUnavailable::NoAccess
+        ))
+    ));
+    assert_eq!(content.metadata_calls.load(Ordering::SeqCst), 0);
+    assert_eq!(content.mail_projection_calls.load(Ordering::SeqCst), 0);
 }

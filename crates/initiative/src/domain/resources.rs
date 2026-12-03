@@ -22,6 +22,17 @@ pub type ResourceFuture<'a, T> =
 pub trait InitiativeResources: std::fmt::Debug + Send + Sync + 'static {
     /// Initialize the four canonical task-style properties without clearing existing values.
     fn initialize(&self, id: InitiativeId) -> ResourceFuture<'_, ()>;
+    /// Read only the requested initial values for an already owner-verified import.
+    /// Callers validate at most 32 distinct property IDs before this lookup.
+    fn initial_property_values(
+        &self,
+        owner: MacroUserIdStr<'static>,
+        id: InitiativeId,
+        property_ids: Vec<uuid::Uuid>,
+    ) -> ResourceFuture<
+        '_,
+        HashMap<uuid::Uuid, models_properties::service::property_value::PropertyValue>,
+    >;
     /// Set a new initiative's first property values as its owner, validated by the
     /// properties service. All or nothing: if any value is rejected, none remain.
     fn set_initial_properties(
@@ -33,6 +44,10 @@ pub trait InitiativeResources: std::fmt::Debug + Send + Sync + 'static {
     /// Clean up properties after the initiative is deleted using its already-verified capability:
     /// its own values, and the Project values that put tasks in it.
     fn purge(&self, receipt: EntityAccessReceipt<EditAccessLevel>) -> ResourceFuture<'_, ()>;
+    /// Users who can see the initiative now, the audience its realtime updates
+    /// reach. Read before and after a change that can narrow access, to name
+    /// the users it left out.
+    fn audience(&self, id: InitiativeId) -> ResourceFuture<'_, Vec<MacroUserIdStr<'static>>>;
     /// Tasks whose Project property names the initiative, in id order. Callers authorize each
     /// task before showing it.
     fn project_tasks(&self, id: InitiativeId) -> ResourceFuture<'_, Vec<String>>;

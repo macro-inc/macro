@@ -11,7 +11,8 @@ use crate::domain::{
     ports::{GithubSyncClient, GithubSyncRealtime, GithubSyncRepo},
 };
 
-use super::{GithubSyncServiceImpl, PullRequestForeignEntityUpsert};
+use super::GithubSyncServiceImpl;
+use crate::domain::service::pull_request_records::PullRequestForeignEntityUpsert;
 
 struct CheckRunNotificationFields {
     check_run_github_id: u64,

@@ -83,4 +83,28 @@ impl JwtSigner for KmsJwtSigner {
         let signature = response.signature().ok_or(SignError::InvalidSignature)?;
         der_to_raw(signature.as_ref())
     }
+
+    #[tracing::instrument(
+        skip_all,
+        err,
+        name = "passwords.jwt.public_key",
+        fields(signer = "kms")
+    )]
+    async fn public_key_der(&self) -> Result<Vec<u8>, SignError> {
+        let response = self
+            .client
+            .get_public_key()
+            .key_id(self.key.as_str())
+            .send()
+            .await
+            .map_err(|error| {
+                tracing::warn!(
+                    code = error.code(),
+                    "KMS refused the OpenBao login JWT public key"
+                );
+                SignError::Unavailable
+            })?;
+        let public_key = response.public_key().ok_or(SignError::InvalidKey)?;
+        Ok(public_key.as_ref().to_vec())
+    }
 }

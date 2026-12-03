@@ -23,8 +23,10 @@ inbound = [
   "ports",
 ]
 outbound = [
+  "dep:aws-sdk-s3",
   "dep:firecracker_host_api",
   "dep:harnesses",
+  "dep:macro_aws_config",
   "dep:macro_env",
   "dep:sqlx",
   "ports",
@@ -37,11 +39,13 @@ ports = []
 # The `image-upgrade` binary the image rollout workflow runs.
 image-upgrade-cli = ["outbound", "dep:clap", "tokio/macros"]
 runtime-update-cli = ["outbound", "dep:clap", "tokio/macros"]
+# The `release-channel` binary operators use to manage release channels.
+release-channel-cli = ["outbound", "dep:clap", "tokio/macros"]
 # OpenAPI schemas for the shared types other crates' routes return.
 schema = ["dep:utoipa"]
 
 [dependencies]
-async-stripe = { workspace = true, default-features = false }
+aws-sdk-s3 = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 bot_id = { path = "../bot_id" }
 chrono = { workspace = true, features = ["serde"] }
@@ -55,10 +59,12 @@ futures = { workspace = true }
 harness_id = { path = "../harness_id" }
 harnesses = { path = "../harnesses", optional = true, default-features = false, features = ["outbound"] }
 macro_authorization = { path = "../macro_authorization", optional = true, default-features = false }
+macro_aws_config = { path = "../macro_aws_config", optional = true, features = ["s3"] }
 macro_env = { path = "../macro_env", optional = true }
 macro_user_id = { path = "../macro_user_id" }
 model-error-response = { path = "../model-error-response", optional = true }
 rootcause = { workspace = true }
+semver = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace", "metrics"] }
 pairing_id = { workspace = true }
 tracing-opentelemetry = { workspace = true }
@@ -105,3 +111,8 @@ required-features = ["image-upgrade-cli"]
 name = "agent-runtime-update"
 path = "src/bin/agent_runtime_update.rs"
 required-features = ["runtime-update-cli"]
+
+[[bin]]
+name = "release-channel"
+path = "src/bin/release_channel.rs"
+required-features = ["release-channel-cli"]

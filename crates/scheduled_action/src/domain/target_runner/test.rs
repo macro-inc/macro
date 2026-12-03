@@ -946,9 +946,45 @@ async fn preparation_carries_the_routine_apps_and_fails_when_one_is_disconnected
         .unwrap_err();
     assert_eq!(
         error.downcast_ref(),
-        Some(&RoutineSessionError::AppNotConnected)
+        Some(&RoutineAppsError::NotConnected(vec!["Linear".into()]))
     );
     assert!(handle.resource.is_none());
+}
+
+#[tokio::test]
+async fn a_run_refused_over_its_apps_says_which_apps_to_fix() {
+    let mut action = action();
+    action.task["mcp_servers"] = json!([
+        {"app_slug": "github", "server_name": "GitHub"},
+        {"app_slug": "slack", "server_name": "Slack"},
+        {"app_slug": "slack_v2", "server_name": "Slack"},
+    ]);
+    for (refusal, expected) in [
+        (
+            RoutineSessionError::AppNotConnected,
+            RoutineAppsError::NotConnected(vec!["GitHub".into(), "Slack".into()]),
+        ),
+        (
+            RoutineSessionError::AppsUnsupported,
+            RoutineAppsError::Unsupported(vec!["GitHub".into(), "Slack".into()]),
+        ),
+    ] {
+        let (_, runner) = program_runner(Sessions {
+            prepare_error: Some(refusal),
+            ..Default::default()
+        });
+        let error = runner
+            .prepare(&action, &mut ExecutionHandle::default())
+            .await
+            .unwrap_err();
+        assert_eq!(error.downcast_ref(), Some(&expected));
+        // What the run's history shows.
+        let message = error.to_string();
+        assert!(
+            message.contains("GitHub and Slack"),
+            "{message} names the apps"
+        );
+    }
 }
 
 #[tokio::test]

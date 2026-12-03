@@ -381,12 +381,20 @@ TraceQL examples:
 ```
 
 Each action span has its latest memory sample at start and end (`.end` suffix).
-Use `macro.memory.web_content.footprint_bytes` for the frontend renderer and
-`macro.memory.frontend.footprint_bytes` for the measured WebKit helpers together.
+Use `macro.memory.web_content.footprint_bytes` for the frontend renderers (WebKit
+WebContent or Chromium renderer processes) and
+`macro.memory.frontend.footprint_bytes` for all measured helpers together.
 Check `macro.memory.frontend.status` and sample age before interpreting readings.
 Missing/unavailable values are not zero. The Rust host is reported separately as
 `macro.memory.native.*`. Sample spans retain native timestamps after a webview
 pause; sessionStorage avoids duplicate draining on ordinary reloads.
+
+Outside recordings, macOS desktop launches put the per-role and frontend
+`macro.memory.*` fields (with `macro.memory.status=current`, no sample age) on
+the perf-sampled `app.runtime.sample` span, once a minute, for fleet-wide memory
+by process role. A sample that takes over three seconds reports only
+`macro.memory.status=timeout`, and a failed sample or a binary without the
+command leaves the fields out, so filter on `status:current`.
 
 Backend spans join through the existing `traceparent` trace ID; recording resource
 attributes belong to the frontend, and are not automatically copied onto backend
@@ -403,9 +411,10 @@ find and read them.
 Boot, navigation, view loading and in-view interactions are `perf`-class traces.
 Search `{ resource.service.name = "web-app" && span.macro.sampling.class = "perf" }`,
 or by root name: `app.boot`, `navigation`, `view.<route id>` (with `route.id`),
-`list.open`, `channel.tab`, `form.tab`, `email.tab`, `quick_access.open`,
-`quick_access.input`, `calendar.event.open`, `message.send`, `email.send`,
-`input.typing_burst`, `app.runtime.sample`. Then open the full trace.
+`list.open`, `channel.tab`, `form.tab`, `email.tab`, `email.attachment.open`,
+`quick_access.open`, `quick_access.input`, `calendar.event.open`,
+`message.send`, `email.send`, `input.typing_burst`, `app.runtime.sample`. Then
+open the full trace.
 
 - `list.open` runs from a list row's open action (Home, Mail, Soup lists,
   tasks, CRM) through any notification lookup to the opened view's paint; its
@@ -421,6 +430,13 @@ or by root name: `app.boot`, `navigation`, `view.<route id>` (with `route.id`),
   view.
 - `calendar.event.open` times opening an event's details (`calendar.event.origin`
   is `grid` or `agenda`).
+- `email.attachment.open` runs from a click on a Mail attachment chip to the
+  opened file viewer's paint (`email.attachment_id`, `email.attachment.viewer`).
+  Its `email.attachment.document` phase is the request for the attachment's
+  Drive copy; the email service's `email.attachment.document` span under it
+  says whether the copy was made (`attachment.document_created`) and times the
+  provider download and the store. The file's prefetch phases follow, then the
+  `navigation` and view.
 
 Traces belong to a sampling class (`apps/web/src/observability/sampling.ts`):
 `perf` is kept for 5% of production users and every user in dev, local builds
@@ -454,7 +470,7 @@ spans, whose `resource_name` is the method and whose path is `@http.url`. The
 | `navigation` | `navigation` | split-router commit (`runner.ts`) | The innermost view it opened; none when it opened no view |
 | `view.<route id>` | `view` | `RouteView` in `split-router/solid/outlet.tsx`; a root only when no navigation is open, otherwise a phase of it | Its route |
 | Other `<TraceFlow>` roots (`quick_access.results`, `doc.editor` after the view settled) | `view` | `TraceFlow` | Last opened view |
-| `quick_access.open`, `quick_access.input`, `channel.tab`, `form.tab`, `email.tab`, `list.open`, `calendar.event.open` | `interaction` | `beginInteraction` | Last opened view, or the innermost view it opened |
+| `quick_access.open`, `quick_access.input`, `channel.tab`, `form.tab`, `email.tab`, `email.attachment.open`, `list.open`, `calendar.event.open` | `interaction` | `beginInteraction` | Last opened view, or the innermost view it opened |
 | `database.cell.editor.open`, `database.cell.commit`, `form.submit`, `message.send`, `email.send`, `input.typing_burst` | `interaction` | `startUiOperation` | Last opened view |
 
 `urql.reconcile` and `graphql_cache.ipc.request` are perf-class spans that are
@@ -568,7 +584,12 @@ Phases you will see:
 
 - Blocks: concurrent `block.component` (lazy module) and `block.data`; routed
   file details use `document.load`. Either passes its span into `doc.load` →
-  `doc.load.context` and into the sync socket's `traceparent`. `doc.editor` and
+  `doc.load.context` and into the sync socket's `traceparent`. Image and PDF
+  details time `document.load`'s phases: `file.metadata`, `file.location`
+  (`file.location.attempts` counts the polls while a just-stored file is
+  finalized), `file.transfer` (`file.size`) and, for PDFs, `pdf.parse`;
+  `file.prefetched=true` means an earlier action (an email attachment's open)
+  already loaded the file, under that action's span. `doc.editor` and
   `doc.editor.initialize` time the editor subtree and its initial sync; snapshot
   phases share the same flow. One open is one navigation/view trace; there is no
   `doc.open` root. `doc.create` ends at navigation and the new view owns the
@@ -609,6 +630,11 @@ Phases you will see:
   `quick_access.materialize` and the `search.page_count`,
   `search.materialized_count` and `search.index.count` attributes;
   `search.index.last_build_ms` is the latest index rebuild, not another phase.
+  Rows a slower read decides (Mail threads shared with the viewer, or every
+  cached thread on a cold start until the viewer's inboxes are read, in
+  `quick_access.viewer_inboxes`) join later, in `quick_access.complete_rows`:
+  `search.completion_count` is how many pages waited on such a read and
+  `search.pending_count` how many rows it decides.
   `search.refresh` is false on the first answer for a query or category and
   true when a cache change replays a window already on screen, so filter on
   `search.refresh:false` with `search.query_length` above 0 for what a person

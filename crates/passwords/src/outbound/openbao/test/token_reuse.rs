@@ -211,8 +211,10 @@ async fn fixture_signing_with(signer: Arc<dyn JwtSigner>) -> Fixture {
     let server = tokio::spawn(async move { axum::serve(listener, app).await.expect("server") });
     let provider = OpenBaoProvider::new(
         format!("http://{address}"),
-        "synthetic-issuer".into(),
-        signer,
+        Arc::new(crate::outbound::openbao::signer::LoginSigner::new(
+            "synthetic-issuer".into(),
+            signer,
+        )),
     )
     .expect("provider");
     Fixture {
@@ -282,6 +284,10 @@ impl JwtSigner for GatedSigner {
         self.signs.fetch_add(1, Ordering::SeqCst);
         let _permit = self.gate.acquire().await.expect("gate open");
         self.inner.sign(signing_input).await
+    }
+
+    async fn public_key_der(&self) -> Result<Vec<u8>, signer::SignError> {
+        self.inner.public_key_der().await
     }
 }
 

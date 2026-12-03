@@ -225,6 +225,8 @@ async fn legacy_hide_and_link_teardown_preserve_the_callers_statement_timeout(
     let company = insert_company(&pool, team, true, &["sample.example.com"]).await?;
     let contact =
         insert_contact_with_source(&pool, company, "person@sample.example.com", link).await?;
+    let untouched = insert_company(&pool, team, true, &["other.example.com"]).await?;
+    insert_contact_with_source(&pool, untouched, "person@other.example.com", link).await?;
     // These trigger objects exist only in this isolated test database. Observe
     // the setting inside each real mutation without waiting for a long query.
     sqlx::query(
@@ -258,10 +260,24 @@ async fn legacy_hide_and_link_teardown_preserve_the_callers_statement_timeout(
     repo.set_company_hidden(&team, &company, true).await?;
     repo.set_company_hidden(&team, &company, false).await?;
     repo.depopulate_link_in_team(&team, &link).await?;
+    // Archiving turned the company's email sync off and unarchiving left it
+    // off: the team's opt-out keeps the company and its person.
     assert_eq!(
-        sqlx::query_scalar!("SELECT count(*) FROM crm_contacts WHERE team_id=$1", team)
-            .fetch_one(&pool)
-            .await?,
+        sqlx::query_scalar!(
+            r#"SELECT id AS "id!" FROM crm_contacts WHERE team_id=$1"#,
+            team
+        )
+        .fetch_all(&pool)
+        .await?,
+        [contact]
+    );
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM crm_companies WHERE id = $1",
+            untouched
+        )
+        .fetch_one(&pool)
+        .await?,
         Some(0)
     );
     caller_pool.close().await;

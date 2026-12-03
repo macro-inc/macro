@@ -1,4 +1,4 @@
-//! Audiences of many entities of one type, resolved from their `entity_access` grants.
+//! Audiences of many entities of one type, resolved from their grants and link shares.
 
 #[cfg(test)]
 mod test;
@@ -19,6 +19,12 @@ enum GrantSource {
     User(String),
     Team(Uuid),
     Channel(Uuid),
+}
+
+struct GrantRow {
+    entity_id: Uuid,
+    source_type: EntityAccessSourceType,
+    source_id: String,
 }
 
 /// Gets the users each entity's `entity_access` grants reach, as `get_entity_users`
@@ -44,23 +50,54 @@ pub async fn get_entity_audiences(
     entity_type: EntityType,
 ) -> Result<Vec<EntityAudience>, sqlx::Error> {
     let mut tx = pool.begin().await?;
+    // One snapshot for every statement: grants, link shares and rosters read
+    // in separate statements must agree, or a concurrent change between them
+    // can leave out someone who had access throughout.
+    sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        .execute(&mut *tx)
+        .await?;
     // Member counts depend on the tenant's teams and channels; bound the lookup so a
     // slow one fails and is retried instead of holding a connection.
     sqlx::query!("SET LOCAL statement_timeout = '15s'")
         .execute(&mut *tx)
         .await?;
 
-    let grants = sqlx::query!(
-        r#"
+    let grants = if entity_type == EntityType::Call {
+        // Plan an indexed lookup per named call even when statistics still
+        // reflect an empty grant table. A custom ANY plan can scan that table.
+        sqlx::query_as!(
+            GrantRow,
+            r#"
+            SELECT grant_row.entity_id AS "entity_id!",
+                   grant_row.source_type AS "source_type!: EntityAccessSourceType",
+                   grant_row.source_id AS "source_id!"
+            FROM unnest($1::uuid[]) AS requested(id)
+            CROSS JOIN LATERAL (
+                SELECT entity_id, source_type, source_id
+                FROM entity_access
+                WHERE entity_id = requested.id AND entity_type = $2
+                OFFSET 0
+            ) grant_row
+            "#,
+            entity_ids,
+            entity_type.as_ref(),
+        )
+        .fetch_all(&mut *tx)
+        .await?
+    } else {
+        sqlx::query_as!(
+            GrantRow,
+            r#"
         SELECT entity_id, source_type AS "source_type!: EntityAccessSourceType", source_id
         FROM entity_access
         WHERE entity_id = ANY($1) AND entity_type = $2
         "#,
-        entity_ids,
-        entity_type.as_ref(),
-    )
-    .fetch_all(&mut *tx)
-    .await?;
+            entity_ids,
+            entity_type.as_ref(),
+        )
+        .fetch_all(&mut *tx)
+        .await?
+    };
 
     // Group entities by the exact set of sources their grants name. A team or
     // channel id that is not a UUID cannot match a member row, so it reaches no one.
@@ -79,6 +116,34 @@ pub async fn get_entity_audiences(
         let sources = sources_by_entity.entry(grant.entity_id).or_default();
         if let Some(source) = source {
             sources.insert(source);
+        }
+    }
+
+    if entity_type == EntityType::Initiative {
+        // Match Soup's initiative/by_ids.sql. A team link names the owner's
+        // current team even when no entity_access grant names that team.
+        let team_links = sqlx::query!(
+            r#"
+            SELECT requested.id AS "entity_id!", links.team_id AS "team_id!"
+            FROM unnest($1::uuid[]) AS requested(id)
+            CROSS JOIN LATERAL (
+                SELECT owner_team.team_id
+                FROM initiative i
+                JOIN "SharePermission" sp ON sp.id = i.share_permission_id
+                JOIN team_user owner_team ON owner_team.user_id = i.owner_user_id
+                WHERE i.id = requested.id AND sp."linkShare" = 'TEAM'
+                OFFSET 0
+            ) links
+            "#,
+            entity_ids,
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        for link in team_links {
+            sources_by_entity
+                .entry(link.entity_id)
+                .or_default()
+                .insert(GrantSource::Team(link.team_id));
         }
     }
 

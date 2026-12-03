@@ -1,6 +1,7 @@
 import { firstOrAborted } from '@core/util/abort-signal';
 import { sleep } from '@core/util/sleep';
 import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalized-cache-exchange';
+import { isCacheNavigationCancellation } from '@graphql-cache/host/navigation-error';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
@@ -10,14 +11,16 @@ import {
   SoupChannelDirectoryBackfillDocument,
 } from '@service-storage/graphql/generated/graphql';
 import {
-  type FetchGraphqlSoupOptions,
-  type GraphqlSoupHydrationPage,
   type GraphqlSoupInitialInput,
   type GraphqlSoupInput,
   getGraphqlSoupCacheHost,
   getGraphqlSoupClient,
-  hydrateGraphqlSoup,
 } from '@service-storage/graphql-soup';
+import {
+  type FetchGraphqlSoupOptions,
+  type GraphqlSoupHydrationPage,
+  hydrateGraphqlSoup,
+} from '@service-storage/graphql-soup-fetch';
 import { filter, pipe } from 'wonka';
 import {
   assertContactCacheScope,
@@ -586,7 +589,8 @@ async function readReconcileScope(
     // A cancelled run ends here; it is not a failed read.
     if (signal?.aborted) throw error;
     // The lane still runs; it only skips reconciling this pass.
-    Telemetry.error(error, { surface: 'channel-directory-reconcile' });
+    if (!isCacheNavigationCancellation(error))
+      Telemetry.error(error, { surface: 'channel-directory-reconcile' });
     return undefined;
   }
 }
@@ -627,7 +631,8 @@ async function reconcile(
         attempt >= RECONCILE_ATTEMPTS
       )
         throw error;
-      Telemetry.error(error, { surface: 'channel-directory-reconcile' });
+      if (!isCacheNavigationCancellation(error))
+        Telemetry.error(error, { surface: 'channel-directory-reconcile' });
       await sleep(RECONCILE_RETRY_MS * attempt);
     }
   }

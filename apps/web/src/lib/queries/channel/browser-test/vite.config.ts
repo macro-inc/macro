@@ -14,7 +14,7 @@ export default defineConfig({
     dedupe: ['solid-js'],
     alias: [
       { find: /^@service-storage\/graphql-soup$/, replacement: adapters },
-      { find: /^\.\.\/soup\/transform-utils$/, replacement: adapters },
+      { find: /^\.\.\/soup\/graphql\/soup-entity$/, replacement: adapters },
     ],
   },
   server: { host: '127.0.0.1', strictPort: true },

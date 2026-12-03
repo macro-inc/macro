@@ -3,6 +3,7 @@ import '@app/index.css';
 import { ChannelDetailTopBar } from '@channel/Channel/ChannelDetail';
 import { ChannelTabProvider } from '@channel/Channel/ChannelTabContext';
 import type { ChannelTabId } from '@channel/Channel/channel-tabs';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -12,10 +13,13 @@ import { CHANNEL_ID } from './stubs/dm';
 
 /**
  * The real DM top bar (`ChannelDetailTopBar`) for a DM with an agent
- * teammate whose computer is offline; `stubs/` stand in for the queries.
+ * teammate (`?agent=offline|working|long|idle`, see `stubs/team-agent-status`);
+ * `stubs/` stand in for the queries.
  * `?width=<px>` sizes the pane, `?theme=dark`.
  */
 const params = new URLSearchParams(location.search);
+// As boot does: a phone gets the touch header and the `touch:` styles.
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
 document.documentElement.dataset.themeLight = String(
   params.get('theme') !== 'dark'
 );

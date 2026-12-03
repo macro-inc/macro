@@ -603,6 +603,17 @@ pub enum RoutineEvent {
         /// The task as it reads now.
         task: TaskSnapshot,
     },
+    /// A task's due date arrived: its due time, or 9:00 on its due day in
+    /// its owner's time zone when it has no time.
+    TaskDue {
+        /// The task as it reads now.
+        task: TaskSnapshot,
+    },
+    /// A task's start date arrived, the same way.
+    TaskStarting {
+        /// The task as it reads now.
+        task: TaskSnapshot,
+    },
     /// An email arrived.
     EmailReceived {
         /// The email.

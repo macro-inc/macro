@@ -40,6 +40,7 @@ The live call UI belongs to `features/channel/Call`, not this feature.
 - Reuse `features/channel/Call/components/CallWaveform` for the active transcript; drive speaking from playback and preserve its pause, touch and reduced-motion behavior.
 - Keep transcript names truncated with full-name tooltips; put the active waveform before the flush-right timestamp without reserving waveform space on inactive rows.
 - Align identity to the centered group's left edge above both columns; let the left column and transcript scroll independently, with the card aligned to the video and filling the remaining pane height.
+- The video review (`features/block-video`) follows this layout's cards and rows; change shared styling in both.
 - Use Layer offset={1} and bg-surface for the wide transcript card, rounded like the player with a light-only inset edge-frame ring and shadow-md; keep Details floating over it without resetting transcript state.
 
 - Animate the player from its measured narrow width and position while the fixed-width transcript enters on the same 240ms curve; cancel on another pane resize or fullscreen entry, and skip reduced motion.
@@ -47,7 +48,7 @@ The live call UI belongs to `features/channel/Call`, not this feature.
 
 From `apps/web`:
 
-- `bun run test -- src/features/block-call src/features/channel/Call/chat/CallChatHistory.test.tsx src/components/app/side-panel/SidePanel.test.tsx src/components/ui/components/ProgressPill.test.ts --maxWorkers=1`
+- `bun run test -- src/features/block-call src/components/ui/components/ProgressPill.test.ts --maxWorkers=1`
 - `bun run type-check`
 - From the repository root: `just check full`
 - Exercise desktop, 680px and 480px panes, and 390x844 touch with an authorized saved call; follow `docs/agent-guide/calls.md`.

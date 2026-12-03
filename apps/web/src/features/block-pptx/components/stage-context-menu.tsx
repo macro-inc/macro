@@ -49,6 +49,7 @@ import TextAa from '@icon/system/regular/text-aa.svg';
 import Trash from '@icon/system/regular/trash.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import { Telemetry } from '@macro-inc/observability';
+import { copyFromMenu } from '@ui';
 import { For, type JSX, Match, Show, Switch } from 'solid-js';
 import type { Swatch } from '../core/palette';
 import type { AlignMode } from '../core/selection';
@@ -171,9 +172,11 @@ function GridAndGuides(props: {
 async function copyLink(link: string) {
   try {
     await navigator.clipboard.writeText(link.replace(/^mailto:/i, ''));
+    return true;
   } catch (error) {
     Telemetry.error(error, { surface: 'pptx-editor' });
     toast.failure('Could not copy link');
+    return false;
   }
 }
 
@@ -211,7 +214,12 @@ function LinkItems(props: { a: StageMenuActions }) {
             <MenuItem
               text="Copy link"
               icon={CopyIcon}
-              onClick={() => fireAndForget(copyLink(link()), 'pptx-editor')}
+              onClick={() =>
+                fireAndForget(
+                  copyFromMenu(() => copyLink(link())),
+                  'pptx-editor'
+                )
+              }
             />
           </Show>
           <MenuItem

@@ -102,94 +102,139 @@ class SharedProvisioning(unittest.TestCase):
         self.assertIs(bootstrap.provision_team, provision.provision_team)
 
 
-class RecordingVault:
-    """In-memory stand-in for the provisioning API: keeps what was created and
-    records every write, so a second run's writes can be compared to the first's."""
+class FakeOpenBao:
+    """In-memory stand-in for the paths `provision_team` reads and writes."""
 
     def __init__(self):
-        self.namespaces = set()
-        self.mounts = {}
-        self.auth = {"": {}}
-        self.writes = []
+        self.namespaces, self.store, self.mounts, self.writes = set(), {}, {}, []
 
     def request(self, method, path, data=None, namespace=None, missing=False):
-        scope = namespace or ""
-        if method == "GET" and path == "sys/audit":
-            return {"data": {"passwords/": {"options": {"log_raw": "false"}}}}
-        if method == "GET" and path.startswith("sys/namespaces/"):
-            name = path.removeprefix("sys/namespaces/")
-            return {"data": {"path": name}} if name in self.namespaces else None
-        if method == "GET" and path == "sys/mounts":
-            return {"data": self.mounts.setdefault(scope, {})}
-        if method == "GET" and path == "sys/auth":
-            return {"data": self.auth.setdefault(scope, {})}
-        self.writes.append((method, scope, path, data))
+        from openbao_provisioning import OpenBaoRequestError
+        key = (namespace, path)
+        if method == "GET":
+            if path == "sys/audit":
+                return {"data": {"passwords/": {"options": {"log_raw": "false"}}}}
+            if path.startswith("sys/namespaces/"):
+                return {"data": {"tainted": False}} if path.split("/", 2)[2] in self.namespaces else None
+            if path in ("sys/mounts", "sys/auth"):
+                return {"data": {name: value for (ns, kind, name), value in self.mounts.items()
+                                 if ns == namespace and kind == path}}
+            if path == "passwords/config":
+                return {"data": self.store.get(key, {"max_versions": 0, "cas_required": False})}
+            if key in self.store:
+                return {"data": self.store[key]}
+            if missing:
+                return None
+            raise OpenBaoRequestError(method, path, 404)
+        self.writes.append((namespace, path))
         if path.startswith("sys/namespaces/"):
-            self.namespaces.add(path.removeprefix("sys/namespaces/"))
-        elif path.startswith("sys/mounts/"):
-            self.mounts.setdefault(scope, {})[path.removeprefix("sys/mounts/") + "/"] = {
-                "type": data["type"], "options": data["options"],
-            }
-        elif path.startswith("sys/auth/"):
-            self.auth.setdefault(scope, {})[path.removeprefix("sys/auth/") + "/"] = {"type": data["type"]}
+            self.namespaces.add(path.split("/", 2)[2])
+        elif path.startswith(("sys/mounts/", "sys/auth/")):
+            kind, name = path.rsplit("/", 1)
+            self.mounts[(namespace, kind, name + "/")] = {"type": data["type"], "options": data.get("options")}
+        elif path == "passwords/config":
+            self.store[key] = {"max_versions": int(data["max_versions"]), "cas_required": data["cas_required"]}
+        elif "/role/" in path:
+            self.store[key] = {**data, **{name: int(value) for name, value in data.items() if name.endswith("_leeway")},
+                               **{name: 60 for name in data if name.endswith("_ttl")}}
+        else:
+            self.store[key] = data
         return {}
 
 
-class ProvisionTeam(unittest.TestCase):
-    TEAM = "0195f6a4-1f6e-7c1a-8d55-0a0b0c0d0e0f"
-    RSA = "-----BEGIN PUBLIC KEY-----\nsynthetic-rsa\n-----END PUBLIC KEY-----\n"
-    EC = "-----BEGIN PUBLIC KEY-----\nsynthetic-ec\n-----END PUBLIC KEY-----\n"
+class CreateOnly(unittest.TestCase):
+    """The scoped provisioner's path, without a vault (the fixture tests cover a real one)."""
 
-    def test_both_keys_and_algorithms_are_trusted_during_a_switch(self):
-        vault = RecordingVault()
-        provision_team(vault, self.TEAM, [self.RSA, self.EC], "macro-dev-passwords", ["RS256", "ES256"])
-        configs = [(scope, path, data) for method, scope, path, data in vault.writes if path.endswith("/config")
-                   and path.startswith("auth/")]
-        self.assertEqual(configs, [
-            (f"team-{self.TEAM}", "auth/macro/config", {
-                "jwt_validation_pubkeys": [self.RSA, self.EC],
-                "bound_issuer": "macro-dev-passwords",
-                "jwt_supported_algs": ["RS256", "ES256"],
-            }),
-            ("", "auth/macro-lifecycle/config", {
-                "jwt_validation_pubkeys": [self.RSA, self.EC],
-                "bound_issuer": "macro-dev-passwords",
-                "jwt_supported_algs": ["RS256", "ES256"],
-            }),
-        ])
+    def provision(self, fake, **options):
+        from openbao_provisioning import provision_team
+        return provision_team(fake, "00000000-0000-0000-0000-000000000001", ["-----BEGIN PUBLIC KEY-----\nk\n"],
+                              "issuer", ["ES256"], overwrite=False, **options)
 
-    def test_a_second_run_creates_nothing_and_rewrites_the_same_configuration(self):
-        vault = RecordingVault()
-        provision_team(vault, self.TEAM, [self.EC], "macro-dev-passwords", ["ES256"])
-        first = list(vault.writes)
-        vault.writes.clear()
-        provision_team(vault, self.TEAM, [self.EC], "macro-dev-passwords", ["ES256"])
-        second = list(vault.writes)
+    def test_lifecycle_role_precedes_the_namespace(self):
+        fake = FakeOpenBao()
+        result = self.provision(fake)
+        self.assertEqual(result.created_pieces[:2], ["lifecycle role", "namespace"])
+        self.assertEqual(fake.writes[0], (None, "auth/macro-lifecycle/role/team-00000000-0000-0000-0000-000000000001"))
 
-        created = ("sys/namespaces/", "sys/mounts/", "sys/auth/")
-        self.assertEqual([write for write in second if write[2].startswith(created)], [])
-        self.assertEqual(second, [write for write in first if not write[2].startswith(created)])
+    def test_deadline_stops_before_the_namespace(self):
+        from openbao_provisioning import DeadlineExceeded
+        fake = FakeOpenBao()
+        with self.assertRaises(DeadlineExceeded):
+            self.provision(fake, deadline=0)
+        self.assertEqual(fake.namespaces, set())
+        self.assertEqual(len(fake.writes), 1)
 
-    def test_a_switch_to_es256_only_drops_the_old_key(self):
-        vault = RecordingVault()
-        provision_team(vault, self.TEAM, [self.RSA, self.EC], "macro-dev-passwords", ["RS256", "ES256"])
-        vault.writes.clear()
-        provision_team(vault, self.TEAM, [self.EC], "macro-dev-passwords", ["ES256"])
-        team_config = [data for _, scope, path, data in vault.writes
-                       if scope == f"team-{self.TEAM}" and path == "auth/macro/config"]
-        self.assertEqual(team_config, [{
-            "jwt_validation_pubkeys": [self.EC],
-            "bound_issuer": "macro-dev-passwords",
-            "jwt_supported_algs": ["ES256"],
-        }])
+    def test_healthy_team_gets_no_writes(self):
+        fake = FakeOpenBao()
+        self.provision(fake)
+        fake.writes.clear()
+        self.assertFalse(self.provision(fake).created)
+        self.assertEqual(fake.writes, [])
+
+    def test_differing_piece_is_incompatible_and_unchanged(self):
+        from openbao_provisioning import Incompatible
+        fake = FakeOpenBao()
+        self.provision(fake)
+        namespace = "team-00000000-0000-0000-0000-000000000001"
+        fake.store[(namespace, "sys/policies/acl/passwords-service")] = {"policy": "widened"}
+        fake.writes.clear()
+        with self.assertRaises(Incompatible) as raised:
+            self.provision(fake)
+        self.assertEqual(raised.exception.piece, "passwords-service policy")
+        self.assertEqual(fake.writes, [])
+
+    def test_legacy_lifecycle_role_is_ready_without_writes(self):
+        from openbao_provisioning import legacy_lifecycle_role
+        fake = FakeOpenBao()
+        self.provision(fake)
+        team = "00000000-0000-0000-0000-000000000001"
+        fake.store[(None, f"auth/macro-lifecycle/role/team-{team}")] = {
+            **legacy_lifecycle_role(team), "clock_skew_leeway": -1, "expiration_leeway": -1,
+            "not_before_leeway": -1, "token_ttl": 60, "token_max_ttl": 60, "token_explicit_max_ttl": 60}
+        fake.writes.clear()
+        self.assertFalse(self.provision(fake).created)
+        self.assertEqual(fake.writes, [])
+
+    def test_provisioner_policy_pins_keys_issuer_and_algorithms_as_whole_lists(self):
+        from openbao_provisioning import render_provisioner_policy
+        policy = render_provisioner_policy("issuer", ["-----BEGIN PUBLIC KEY-----\nold\n", "new\n"], ["RS256", "ES256"])
+        self.assertIn('"jwt_validation_pubkeys" = [["-----BEGIN PUBLIC KEY-----\\nold", "new"]]', policy)
+        self.assertIn('"bound_issuer" = ["issuer"]', policy)
+        self.assertIn('"jwt_supported_algs" = [["RS256", "ES256"]]', policy)
+        self.assertNotIn("sys/policies/acl/passwords-lifecycle", policy)
 
     def test_missing_keys_or_unknown_algorithms_are_refused_before_any_request(self):
-        for keys, algorithms in (([], ["ES256"]), ([self.EC], []), ([self.EC], ["HS256"])):
+        from openbao_provisioning import provision_team
+        key = "-----BEGIN PUBLIC KEY-----\nk\n"
+        for keys, algorithms in (([], ["ES256"]), ([key], []), ([key], ["HS256"])):
             with self.subTest(keys=keys, algorithms=algorithms):
-                vault = RecordingVault()
+                fake = FakeOpenBao()
                 with self.assertRaises(ValueError):
-                    provision_team(vault, self.TEAM, keys, "macro-dev-passwords", algorithms)
-                self.assertEqual(vault.writes, [])
+                    provision_team(fake, "00000000-0000-0000-0000-000000000001", keys, "issuer", algorithms,
+                                   overwrite=True)
+                self.assertEqual(fake.writes, [])
+
+
+class RootBootstrap(unittest.TestCase):
+    def test_provisioner_mount_trusts_the_algorithms_it_is_given(self):
+        from openbao_provisioning import bootstrap_root
+        writes = {}
+
+        class Root:
+            def request(self, method, path, data=None, namespace=None, missing=False):
+                if path == "sys/audit":
+                    return {"data": {"passwords/": {"options": {"log_raw": "false"}}}}
+                if path == "sys/auth":
+                    return {"data": {"macro-lifecycle/": {"type": "jwt", "accessor": "auth_jwt_1"},
+                                     "macro-provisioner/": {"type": "jwt", "accessor": "auth_jwt_2"}}}
+                writes[path] = data
+                return {}
+
+        key = "-----BEGIN PUBLIC KEY-----\nk\n-----END PUBLIC KEY-----\n"
+        self.assertTrue(bootstrap_root(Root(), [key], "issuer", ["ES256"], key, "issuer", ["ES256"]))
+        self.assertEqual(writes["auth/macro-provisioner/config"]["jwt_supported_algs"], ["ES256"])
+        with self.assertRaises(ValueError):
+            bootstrap_root(Root(), [key], "issuer", ["ES256"], key, "issuer")
 
 
 if __name__ == "__main__":

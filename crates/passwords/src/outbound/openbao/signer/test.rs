@@ -215,8 +215,9 @@ fn local_stacks_may_name_the_key_by_alias() {
     );
 }
 
-/// A KMS stand-in that records each `Sign` request and answers with the DER
-/// signature of the digest it was sent, as real KMS does for `MessageType::Digest`.
+/// A KMS stand-in that records each request. `Sign` answers with the DER
+/// signature of the digest it was sent, as real KMS does for
+/// `MessageType::Digest`; `GetPublicKey` with the key's DER SPKI.
 struct FakeKms {
     key: SigningKey,
     requests: Mutex<Vec<(String, serde_json::Value)>>,
@@ -241,6 +242,21 @@ async fn fake_kms(
 
     if let Some((status, body)) = kms.respond.lock().expect("respond").take() {
         return (status, axum::Json(body)).into_response();
+    }
+
+    if target == "TrentService.GetPublicKey" {
+        let public = kms
+            .key
+            .verifying_key()
+            .to_public_key_der()
+            .expect("public key DER");
+        return axum::Json(serde_json::json!({
+            "KeyId": KEY_ARN,
+            "KeySpec": "ECC_NIST_P256",
+            "KeyUsage": "SIGN_VERIFY",
+            "PublicKey": STANDARD.encode(public.as_bytes()),
+        }))
+        .into_response();
     }
 
     let digest = STANDARD
@@ -313,6 +329,58 @@ async fn kms_signs_a_locally_computed_digest_and_the_jwt_verifies() {
     )
     .expect("the KMS key's public half verifies the JWT");
     server.abort();
+}
+
+#[tokio::test]
+async fn login_signer_reads_the_kms_public_key_once_as_the_pem_teams_pin() {
+    let (kms, signer, server) = kms_signer().await;
+    let signer = LoginSigner::new("macro-local-passwords".into(), Arc::new(signer));
+
+    let first = signer
+        .public_key_pem()
+        .await
+        .expect("public key")
+        .to_owned();
+    let second = signer
+        .public_key_pem()
+        .await
+        .expect("public key")
+        .to_owned();
+    let jwt = signer
+        .sign(
+            "macro-openbao-provisioner",
+            "macro-passwords",
+            None,
+            "4bf92f3577b34da6a3ce929d0e0e4736",
+        )
+        .await
+        .expect("JWT");
+
+    server.abort();
+    let expected = public_pem(&fixed_key());
+    assert_eq!(first, expected.trim());
+    assert_eq!(second, first);
+    let targets: Vec<String> = kms
+        .requests
+        .lock()
+        .expect("requests")
+        .iter()
+        .map(|(target, _)| target.clone())
+        .collect();
+    assert_eq!(targets, ["TrentService.GetPublicKey", "TrentService.Sign"]);
+    let claims = jsonwebtoken::decode::<serde_json::Value>(
+        jwt.expose(),
+        &DecodingKey::from_ec_pem(first.as_bytes()).expect("decoding key"),
+        &validation(),
+    )
+    .expect("the pinned PEM verifies the login JWT")
+    .claims;
+    assert_eq!(claims["sub"], "macro-openbao-provisioner");
+    assert!(claims.get("team_id").is_none());
+    assert_eq!(
+        claims["exp"].as_i64().expect("exp") - claims["iat"].as_i64().expect("iat"),
+        60
+    );
 }
 
 #[tokio::test]

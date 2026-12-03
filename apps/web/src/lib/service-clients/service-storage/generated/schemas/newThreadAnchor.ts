@@ -7,6 +7,7 @@
 import type { NewThreadAnchorOneOf } from './newThreadAnchorOneOf';
 import type { NewThreadAnchorOneOfEight } from './newThreadAnchorOneOfEight';
 import type { NewThreadAnchorOneOfFour } from './newThreadAnchorOneOfFour';
+import type { NewThreadAnchorOneOfOnethree } from './newThreadAnchorOneOfOnethree';
 import type { NewThreadAnchorOneOfOnezero } from './newThreadAnchorOneOfOnezero';
 import type { NewThreadAnchorOneOfSix } from './newThreadAnchorOneOfSix';
 
@@ -18,4 +19,5 @@ export type NewThreadAnchor =
   | NewThreadAnchorOneOfFour
   | NewThreadAnchorOneOfSix
   | NewThreadAnchorOneOfEight
-  | NewThreadAnchorOneOfOnezero;
+  | NewThreadAnchorOneOfOnezero
+  | NewThreadAnchorOneOfOnethree;

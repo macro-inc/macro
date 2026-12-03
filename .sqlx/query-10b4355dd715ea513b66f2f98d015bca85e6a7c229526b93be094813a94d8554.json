@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE calls\n               SET recording_stopped_at = COALESCE(recording_stopped_at, now())\n             WHERE id = $1\n            RETURNING recording_stopped_at AS \"stopped_at!\", egress_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stopped_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "egress_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "10b4355dd715ea513b66f2f98d015bca85e6a7c229526b93be094813a94d8554"
+}

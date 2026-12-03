@@ -17,7 +17,8 @@ threads, pins, recents, notifications, folders, activity.
   `folders_query`, `graphql_soup`, `threads`, `annotations`, `history`,
   `pins`, `recents`, `notification`, `instructions`, `internal`.
 - `/databases/query` mounts the `databases_sql` HTTP adapter, sharing the database/access services and the primary Soup reader; SQL authorization stays in its domain service. Browser people SQL executes separately in local Turso; there is no dedicated `/databases/read` endpoint or deployment prerequisite for browser execution.
-- `src/service/task_templates.rs`: composes task-template policy with primary-backed Teams roles; `src/api/task_templates.rs` exposes versioned REST routes, including replay-safe client creation IDs. See `docs/guides/task-templates.md`.
+- `src/service/task_templates.rs`: composes task templates with shared `entity_templates` policy and primary-backed Teams roles; `src/api/task_templates.rs` exposes versioned REST routes, including replay-safe client creation IDs. See `docs/guides/task-templates.md`.
+- `POST /project_templates/apply` uses the project-template application ledger, the shared initiative service, and replay-safe task creation; template access and task-reference fallback stay in the domain services. Preserve untagged starter date defaults as their exact instants and original time precision.
 - `/channel-labels` retains legacy participant-only label semantics; additive `/channel-sections` mounts `channel_labels` with `for_sections` services for exclusive manual or name-rule membership and visible unjoined team channels.
 - `src/service/saved_views.rs`: composes saved-view storage with the primary-backed Teams repository, reusing `get_user_teams` and `get_all_team_members`. REST and GraphQL share its owner-only domain policy. `PUT /saved_views/definitions/{id}/appearance` changes shared icon/color metadata without advancing the filter revision or timestamp, and creation accepts optional initial appearance. `src/api/saved_views/definitions.rs` is the SDK's REST adapter over the same `SavedViewApi` as GraphQL (kinds, revisions, sharing, order); the legacy `/saved_views` routes beside it share the CRM configuration-kind permission gate. All three use the one `ApiContext::saved_views` service built in `server.rs`, whose `outbound/saved_view_changes.rs` notifier pushes `saved_views_changed` through the gateway on `event_broker_tracker`, resolving team members off the request path.
 - Personal contact pages use `graphql_contacts` and the contacts directory service;
@@ -29,6 +30,7 @@ threads, pins, recents, notifications, folders, activity.
   `no_scope_reaches_graphql_where_it_is_mounted` holds `agent_correlation`'s
   `ANY_WRITE` to that mount) GraphQL API — the frontend's main read path for Home/Recent/
   search ("Soup" items); see `crates/graphql_soup` for resolvers/loaders.
+- PR detail stack reads use the neutral provider port with the repository-scoped GitHub App adapter; related Macro record IDs remain source-authorized and optional.
 - `src/api/graphql_soup/stream.rs`: `POST /soup/graphql/stream` (streamed
   cache sync): plans a pass's lanes from the client's saved lane state, runs
   their paged Soup and calendar queries with the `/soup/graphql` request
@@ -65,6 +67,8 @@ threads, pins, recents, notifications, folders, activity.
   notification/withdrawal/realtime ports. Policy lives in `crates/access_requests`.
   It also builds the attention feeds (Home's work feed and the notifications
   inbox) from one set of `attention_feed` adapters, triggers and viewer lookup.
+- `src/imported_channel_updates.rs`: drains committed archive changes through
+  the existing Soup fanout with current channel membership.
 - `src/external_chat.rs`: composes `ExternalChatService<WhatsAppProvider>`,
   mounts `/external-chats` (`crates/external_chat`) and `/whatsapp`
   (`crates/whatsapp_linked`) and runs the notification/import worker (LISTEN
@@ -80,8 +84,9 @@ threads, pins, recents, notifications, folders, activity.
   `src/api/swagger.rs` lists their OpenAPI paths and schemas, while
   `src/server.rs` supplies the per-caller start limiter.
 - `src/service/entity_mutation.rs`: generic entity-mutation plumbing used
-  across item types. Folder duplication, trash, restore and permanent delete
-  run on their own task (`run_on_own_task`), so a dropped request cannot stop
+  across item types. Document and initiative appearance reuse the owning
+  domain services and return updated Soup effects. Folder duplication, trash,
+  restore and permanent delete run on their own task (`run_on_own_task`), so a dropped request cannot stop
   them partway; duplication copies documents and chats through
   `entity_mutation/project_contents.rs`, the projects domain's
   `ProjectContentCopier` port.
@@ -138,6 +143,8 @@ threads, pins, recents, notifications, folders, activity.
   MacroDB + Redis — `just run_dbs` from repo root; DynamoDB local via
   `just ensure::ensure_dynamodb` from `services/document_storage_service`,
   whose `justfile` declares the `ensure` module).
+- Project-template composition has no retained unit-test file; use `cargo check -p document_storage_service` with migrated local MacroDB or current SQLx metadata.
+- Task and project template names share the 120-Unicode-character `entity_templates::MAX_NAME_CHARACTERS` limit.
 - After query changes: `nix develop --command just prepare_db` from the repo root.
 
 ## Gotchas
@@ -250,6 +257,7 @@ threads, pins, recents, notifications, folders, activity.
 `/passwords` hosts human-only team vault routes, with policy in `passwords`.
 Provision `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and `PASSWORDS_JWT_KMS_KEY_ID`
 (a KMS key ARN; local stacks use a LocalStack alias) together. Partial configuration fails startup; absent configuration denies vault work.
+The OpenBao provider and the in-DSS provisioner share one `LoginSigner` over that key.
 Human requests evaluate `enable-passwords-v1` for their authenticated user only;
 missing, disabled or failed evaluations fail closed. Local explicitly enables it.
 Cleanup, reconciliation and internal team purge do not evaluate rollout flags.
@@ -260,6 +268,10 @@ Session-only PUT/DELETE `items/{item}/favorite` changes a viewer's private
 preference with view access; it bypasses credential leases and version guards.
 Postgres stores metadata; values stay in OpenBao. Admission checks current human
 account classification and membership, including session-shaped agent accounts.
+Agent routes admit agent teammates through `src/outbound/agent_directory.rs`, the
+vault's `AgentDirectory` over `team_agents` admission (agent account, membership,
+human creator or, once it is deleted, the team owner; live computer), read from
+the primary pool on every call.
 
 `src/passwords_cleanup.rs` retries explicit item deletion and TOTP generation erasure
 every minute. Empty passes require no provider configuration; retained work checks

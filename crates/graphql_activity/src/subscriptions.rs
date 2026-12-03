@@ -46,11 +46,15 @@ pub async fn record_visible<A: EntityAccessService>(
 
 use crate::GraphqlActivityEvent;
 
-/// A content-free signal to refresh activity through authorized queries.
+/// A signal to refresh activity through authorized queries.
 #[derive(SimpleObject)]
 pub struct GraphqlActivityInvalidation {
     /// True when mounted activity queries need a fresh read.
     pub refresh: bool,
+    /// The entities whose activity was removed, when known. Null: refresh
+    /// every activity read. Otherwise refresh feeds, and a read of one entity
+    /// only when it is listed. Lists only entities the viewer already knew.
+    pub entity_ids: Option<Vec<String>>,
 }
 
 /// Realtime activity patch: a recorded event or a purge invalidation.
@@ -72,8 +76,11 @@ impl From<ActivitySubscriptionUpdate> for GraphqlActivityPatch {
             ActivitySubscriptionUpdate::Updated(record) => {
                 Self::Updated(GraphqlActivityEvent::from(record.as_ref().clone()))
             }
-            ActivitySubscriptionUpdate::Invalidated => {
-                Self::Invalidated(GraphqlActivityInvalidation { refresh: true })
+            ActivitySubscriptionUpdate::Invalidated { entity_ids } => {
+                Self::Invalidated(GraphqlActivityInvalidation {
+                    refresh: true,
+                    entity_ids,
+                })
             }
         }
     }

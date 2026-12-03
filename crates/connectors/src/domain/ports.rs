@@ -28,6 +28,18 @@ pub(crate) enum SourceKind {
     Connect,
 }
 
+impl SourceKind {
+    /// Whether only the account signed in to the browser can connect through
+    /// this source: the GitHub link page links whoever is signed in, so it
+    /// can't connect a managed account.
+    pub(crate) fn signed_in_account_only(self) -> bool {
+        match self {
+            Self::GithubLink => true,
+            Self::Native | Self::Pipedream | Self::Connect => false,
+        }
+    }
+}
+
 /// One connection a source holds for a user, with what it provides.
 #[derive(Clone)]
 pub(crate) struct SourceConnection {
@@ -180,6 +192,15 @@ pub(crate) trait Source: Send + Sync {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), rootcause::Report>;
+
+    /// Remove the connection as [`remove`](Self::remove) does, for closing
+    /// the account: where this source revokes with a provider, a revocation
+    /// that fails keeps the connection and fails, so a repeat can revoke it.
+    async fn close(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<(), rootcause::Report>;
 }
 
 /// A connection that serves MCP.
@@ -199,6 +220,11 @@ pub(crate) trait McpConnection: Send + Sync {
 /// A connection that can call its app's REST API.
 #[async_trait::async_trait]
 pub(crate) trait ApiConnection: Send + Sync {
+    /// Opaque vendor credential identity when the source exposes one.
+    fn credential_identity(&self) -> Option<&str> {
+        None
+    }
+
     /// Send `request` with the connection's credentials. A non-2xx answer is
     /// a response, not an error.
     async fn call(&self, request: ApiRequest) -> Result<ApiResponse, rootcause::Report>;

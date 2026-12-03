@@ -77,7 +77,7 @@ async fn fetch_channel_enrichment(
 }
 
 /// Enriches channel message search results with metadata
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_channels(
     ctx: &SearchHandlerState,
     user_id: &str,
@@ -106,7 +106,7 @@ pub(in crate::api::search) async fn enrich_channels(
 
 /// Enriches channel message hits into one unified response item per message,
 /// keeping the per-message hit order OpenSearch returned.
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_channel_messages(
     ctx: &SearchHandlerState,
     user_id: &str,
@@ -121,8 +121,8 @@ pub(in crate::api::search) async fn enrich_channel_messages(
         return Ok(vec![]);
     }
 
-    let viewer_user_id = MacroUserIdStr::parse_from_str(user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_id.to_string()))?;
+    let viewer_user_id =
+        MacroUserIdStr::parse_from_str(user_id).map_err(|_| SearchError::InvalidUserId)?;
     let channel_ids: Vec<Uuid> = {
         let mut seen = HashSet::new();
         results
@@ -148,7 +148,7 @@ pub(in crate::api::search) async fn enrich_channel_messages(
 }
 
 /// Enriches channel name hits with channel metadata.
-#[tracing::instrument(skip(ctx, results), err)]
+#[tracing::instrument(skip(ctx, user_id, results), err)]
 pub(in crate::api::search) async fn enrich_channel_names(
     ctx: &SearchHandlerState,
     user_id: &str,
@@ -355,7 +355,7 @@ pub async fn name_handler(
     }
 
     let user_id = MacroUserId::parse_from_str(&user_context.user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_context.user_id.clone()))?
+        .map_err(|_| SearchError::InvalidUserId)?
         .lowercase();
     let filters = item_filters::ChannelFilters::default();
     let cursor = query_params
@@ -465,7 +465,7 @@ pub async fn handler(
         return Err(SearchError::NoUserId);
     }
     let user_id = MacroUserId::parse_from_str(&user_id)
-        .map_err(|_| SearchError::InvalidUserId(user_id.to_string()))?
+        .map_err(|_| SearchError::InvalidUserId)?
         .lowercase();
 
     let page_size = query_params.page_size.unwrap_or(10);

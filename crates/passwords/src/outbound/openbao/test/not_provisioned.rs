@@ -30,8 +30,10 @@ async fn fake_openbao(
     });
     let provider = OpenBaoProvider::new(
         format!("http://{address}"),
-        "macro-local-passwords".into(),
-        signer(),
+        Arc::new(crate::outbound::openbao::signer::LoginSigner::new(
+            "macro-local-passwords".into(),
+            signer(),
+        )),
     )
     .expect("provider");
     (provider, server)

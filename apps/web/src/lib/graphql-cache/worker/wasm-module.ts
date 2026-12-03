@@ -50,6 +50,7 @@ import type {
   SearchCachePage,
   WriteResult,
 } from '../protocol';
+import type { SyncLaneState } from '../sync-protocol';
 import type {
   CacheQueueOutcome,
   CacheSchemaChange,
@@ -73,11 +74,44 @@ export type CacheOpenOutcome =
   | 'reset-corrupt'
   | 'reset-storage-uncertain';
 
+/** OPFS writes and flushes Turso made, as totals or over one span. */
+export type CacheStorageIo = {
+  writes: number;
+  writeBytes: number;
+  writeMs: number;
+  flushes: number;
+  flushMs: number;
+};
+
+/** A WAL copy run right after the COMMIT that took the WAL to its cap. */
+export type CacheCappedCheckpoint = CacheStorageIo & {
+  durationMs: number;
+  success: boolean;
+  walFrames: number;
+  backfilledFrames: number;
+};
+
+/** The COMMITs that wrote and the storage I/O on this worker so far. */
+export type CacheStorageIoTotals = CacheStorageIo & {
+  commits: number;
+  commitMs: number;
+};
+
 /** What `checkpointIfDue` did; frame counts are far below 2^53. */
 export type CacheWalCheckpoint = {
   ran: boolean;
   walFrames: number;
   backfilledFrames: number;
+};
+
+/** What one `writeAttachmentFacts` batch did. */
+export type CacheAttachmentFactsStep = {
+  /** Mail threads the batch read. */
+  documents: number;
+  /** No batch is left: the lists that read the facts answer locally. */
+  done: boolean;
+  /** Whether a batch ran: false for a cache that already had its facts. */
+  ran: boolean;
 };
 
 export type CacheQueueDiagnostics =
@@ -139,6 +173,8 @@ export interface CacheEngine extends SyncEngine {
   /** Keeps the sync run in progress, if any, from writing these records
    * back. */
   syncFence(keys: string[]): Promise<void>;
+  /** Every lane's saved state; only reads. */
+  syncLanes(): Promise<SyncLaneState[]>;
   currentAuthority(
     identity: string
   ): Promise<import('../authority').CacheAuthority>;
@@ -155,6 +191,14 @@ export interface CacheEngine extends SyncEngine {
   queueDiagnostics?(): Promise<CacheQueueDiagnostics>;
   /** Optional for compatibility engines; absence leaves the checkpoint to COMMIT. */
   checkpointIfDue?(): Promise<CacheWalCheckpoint>;
+  /**
+   * Optional for compatibility engines; absence means the engine has no Mail
+   * attachment facts to write.
+   */
+  writeAttachmentFacts?(): Promise<CacheAttachmentFactsStep>;
+  /** Flushes the WAL the cache COMMITs appended to; resolves to whether it
+   * flushed. Absent where every COMMIT flushes. */
+  flushWal?(): Promise<boolean>;
   readQuery(
     opId: string | undefined,
     query: string,
@@ -356,14 +400,22 @@ export interface CacheWasmModule {
     scope: string,
     identity: string
   ): Promise<StaleDatabaseRemovalOutcome>;
-  /** Optional while older cached WASM artifacts are still in circulation. */
+  /** Optional while older cached WASM artifacts are still in circulation.
+   * `io` is what storage wrote and flushed during the slow statement; older
+   * artifacts call the first callback without it and never the second. */
   setSlowQueryCallback?(
     callback: (
       fingerprint: string,
       durationMs: number,
-      success: boolean
-    ) => void
+      success: boolean,
+      io?: CacheStorageIo,
+      /** The template text, the first time this worker reports the fingerprint. */
+      template?: string
+    ) => void,
+    cappedCheckpoint?: (checkpoint: CacheCappedCheckpoint) => void
   ): void;
+  /** What the engine has committed and written so far on this worker. */
+  storageIoTotals?(): CacheStorageIoTotals;
   schemaHash(): string;
   /** Read-only binary metadata; optional so fixtures can diagnose stale artifacts. */
   cacheBuildInfo?(): unknown;
@@ -372,6 +424,23 @@ export interface CacheWasmModule {
 let modulePromise: Promise<CacheWasmModule> | undefined;
 let compiledEngineExchange: CompiledEngineExchange | undefined;
 let wasmMemory: WebAssembly.Memory | undefined;
+let storageIoTotalsReader: (() => CacheStorageIoTotals) | undefined;
+
+/** Telemetry fields for storage I/O over one span. */
+export function storageIoFields(io: CacheStorageIo) {
+  return {
+    storageWrites: io.writes,
+    storageWriteBytes: io.writeBytes,
+    storageWriteMs: io.writeMs,
+    storageFlushes: io.flushes,
+    storageFlushMs: io.flushMs,
+  };
+}
+
+/** What the engine committed and wrote so far, from builds that count it. */
+export function cacheWasmStorageIoTotals(): CacheStorageIoTotals | undefined {
+  return storageIoTotalsReader?.();
+}
 
 /** Returns the combined module's current unshared linear-memory allocation. */
 type EngineExports = { memory?: WebAssembly.Memory };
@@ -416,16 +485,37 @@ export function loadCacheWasm(): Promise<CacheWasmModule> {
           }
           wasmMemory = exports.memory;
           mod.setSlowQueryCallback?.(
-            (queryFingerprint, durationMs, success) => {
+            (queryFingerprint, durationMs, success, io, queryTemplate) => {
               telemetry.record({
                 name: 'graphql_cache.slow_query',
                 operationCategory: 'storage',
                 queryFingerprint,
+                queryTemplate,
                 durationMs,
                 outcome: success ? 'success' : 'error',
+                ...(io ? storageIoFields(io) : {}),
+              });
+            },
+            (checkpoint) => {
+              telemetry.record({
+                name: 'graphql_cache.wal_checkpoint',
+                operationCategory: 'storage',
+                checkpointKind: 'capped',
+                outcome: checkpoint.success ? 'success' : 'error',
+                errorCode: checkpoint.success ? 'none' : 'unknown',
+                durationMs: checkpoint.durationMs,
+                // A failed copy reports no frame counts.
+                ...(checkpoint.success
+                  ? {
+                      count: checkpoint.backfilledFrames,
+                      walFrames: checkpoint.walFrames,
+                    }
+                  : {}),
+                ...storageIoFields(checkpoint),
               });
             }
           );
+          storageIoTotalsReader = mod.storageIoTotals?.bind(mod);
           telemetry.record({
             name: 'graphql_cache.wasm_instantiate',
             operationCategory: 'initialization',

@@ -459,7 +459,7 @@ async fn a_start_while_running_saves_the_first_timer_in_the_same_transaction(
         .start_timer(
             &user(AUTHOR),
             &second,
-            Some(&timer_entry(&first, AUTHOR, at(9, 42))),
+            Some(PreviousTimer::Stop(&timer_entry(&first, AUTHOR, at(9, 42)))),
         )
         .await?;
 
@@ -479,16 +479,48 @@ async fn a_start_while_running_saves_the_first_timer_in_the_same_transaction(
         .start_timer(
             &user(AUTHOR),
             &timer(0x73, TASK, at(10, 0)),
-            Some(&timer_entry(
+            Some(PreviousTimer::Stop(&timer_entry(
                 &timer(0x79, TASK, at(9, 0)),
                 AUTHOR,
                 at(10, 0),
-            )),
+            ))),
         )
         .await?;
     assert_eq!(stale, StartTimerOutcome::TimerChanged);
     assert_eq!(repo.timer(&user(AUTHOR)).await?, Some(second));
     assert_eq!(stored_sum(&pool, TASK).await, 42);
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("time_tracking"))
+)]
+async fn a_start_can_drop_the_running_timer_without_saving_it(pool: PgPool) -> anyhow::Result<()> {
+    let repo = PgTimeTrackingRepository::new(pool.clone());
+    let first = timer(0x71, TASK, at(9, 0));
+    repo.start_timer(&user(AUTHOR), &first, None).await?;
+
+    let second = timer(0x72, OTHER_TASK, at(9, 1));
+    let outcome = repo
+        .start_timer(&user(AUTHOR), &second, Some(PreviousTimer::Drop(first.id)))
+        .await?;
+
+    assert_eq!(outcome, StartTimerOutcome::Started(None));
+    assert_eq!(repo.timer(&user(AUTHOR)).await?, Some(second.clone()));
+    assert_eq!(repo.entry(first.id).await?, None);
+    assert_eq!(stored_sum(&pool, TASK).await, 0);
+
+    // Dropping a timer that is no longer the running one changes nothing.
+    let stale = repo
+        .start_timer(
+            &user(AUTHOR),
+            &timer(0x73, TASK, at(9, 2)),
+            Some(PreviousTimer::Drop(first.id)),
+        )
+        .await?;
+    assert_eq!(stale, StartTimerOutcome::TimerChanged);
+    assert_eq!(repo.timer(&user(AUTHOR)).await?, Some(second));
     Ok(())
 }
 
@@ -568,10 +600,11 @@ async fn discarding_saves_nothing_and_only_touches_ones_own_timer(
     let running = timer(0x71, TASK, at(9, 0));
     repo.start_timer(&user(AUTHOR), &running, None).await?;
 
-    repo.discard_timer(&user(EDITOR), running.id).await?;
+    assert!(!repo.discard_timer(&user(EDITOR), running.id).await?);
     assert_eq!(repo.timer(&user(AUTHOR)).await?, Some(running.clone()));
 
-    repo.discard_timer(&user(AUTHOR), running.id).await?;
+    assert!(repo.discard_timer(&user(AUTHOR), running.id).await?);
+    assert!(!repo.discard_timer(&user(AUTHOR), running.id).await?);
     assert_eq!(repo.timer(&user(AUTHOR)).await?, None);
     assert_eq!(repo.entry(running.id).await?, None);
     Ok(())

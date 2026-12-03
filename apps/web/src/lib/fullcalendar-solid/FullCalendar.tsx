@@ -14,6 +14,7 @@ import {
 } from '@fullcalendar/core';
 import type { CustomRendering } from '@fullcalendar/core/internal';
 import { mergeRefs } from '@solid-primitives/refs';
+import { createResizeObserver } from '@solid-primitives/resize-observer';
 import {
   type Accessor,
   type Component,
@@ -310,6 +311,10 @@ function createFullCalendarController(
       })
     );
   };
+
+  // Split panes and drawers resize without a window event. Reuse the content
+  // sizing frame so Month capacity follows the final host geometry too.
+  createResizeObserver(hostElement, requestResize);
 
   const customRenderingManager = createCustomRenderingManager(requestResize);
   const handleCustomRendering = (rendering: AnyCustomRendering) => {

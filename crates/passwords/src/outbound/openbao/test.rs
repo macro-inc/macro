@@ -1,6 +1,9 @@
 use super::*;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use std::{process::Command, sync::Mutex};
+use std::{
+    process::Command,
+    sync::{Arc, Mutex},
+};
 use tracing::instrument::WithSubscriber;
 
 mod not_provisioned;
@@ -71,13 +74,15 @@ async fn local_provider_versions_totp_isolation_and_deletion_fence() {
     }
     let provider = OpenBaoProvider::new(
         address,
-        issuer.into(),
-        Arc::new(
-            crate::outbound::openbao::signer::LocalJwtSigner::from_pkcs8_pem(
-                &std::fs::read_to_string(key_path).expect("fixture key"),
-            )
-            .expect("P-256 PKCS#8 signing key"),
-        ),
+        Arc::new(crate::outbound::openbao::signer::LoginSigner::new(
+            issuer.into(),
+            Arc::new(
+                crate::outbound::openbao::signer::LocalJwtSigner::from_pkcs8_pem(
+                    &std::fs::read_to_string(key_path).expect("fixture key"),
+                )
+                .expect("P-256 PKCS#8 signing key"),
+            ),
+        )),
     )
     .expect("provider");
     let item = ItemId(uuid::Uuid::now_v7());
@@ -399,13 +404,15 @@ async fn delayed_enrollment_cannot_replace_live_key_or_survive_retirement_cleanu
     let provider = Arc::new(
         OpenBaoProvider::new(
             address,
-            "macro-local-passwords".into(),
-            Arc::new(
-                crate::outbound::openbao::signer::LocalJwtSigner::from_pkcs8_pem(
-                    &std::fs::read_to_string(key_path).expect("synthetic key"),
-                )
-                .expect("P-256 PKCS#8 signing key"),
-            ),
+            Arc::new(crate::outbound::openbao::signer::LoginSigner::new(
+                "macro-local-passwords".into(),
+                Arc::new(
+                    crate::outbound::openbao::signer::LocalJwtSigner::from_pkcs8_pem(
+                        &std::fs::read_to_string(key_path).expect("synthetic key"),
+                    )
+                    .expect("P-256 PKCS#8 signing key"),
+                ),
+            )),
         )
         .expect("provider"),
     );
@@ -451,6 +458,7 @@ async fn delayed_enrollment_cannot_replace_live_key_or_survive_retirement_cleanu
                 deleting: false,
                 revision: 0,
                 totp_key_id: None,
+                credential_use: None,
                 metadata: ItemMetadata {
                     id: item,
                     team_id: team,
@@ -473,6 +481,7 @@ async fn delayed_enrollment_cannot_replace_live_key_or_survive_retirement_cleanu
         .await
         .expect("metadata");
     let service = PasswordService {
+        setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
         repository: repository.clone(),
         provider: provider.clone(),
         availability: Arc::new(Available),
@@ -715,8 +724,10 @@ async fn status_pins_operation_to_metadata_version_during_independent_write() {
     let server = tokio::spawn(async move { axum::serve(listener, app).await.expect("server") });
     let provider = OpenBaoProvider::new(
         format!("http://{address}"),
-        "synthetic-issuer".into(),
-        signer,
+        Arc::new(crate::outbound::openbao::signer::LoginSigner::new(
+            "synthetic-issuer".into(),
+            signer,
+        )),
     )
     .expect("provider");
     assert_eq!(

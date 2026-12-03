@@ -154,7 +154,11 @@ export function TaskTimeSheet(
                       variant="block"
                       running={timingThis()}
                       seconds={timer.seconds()}
-                      disabled={timer.busy() || timer.offline()}
+                      disabled={
+                        timer.busy() ||
+                        timer.offline() ||
+                        (!timingThis() && timer.pending())
+                      }
                       disabledReason={
                         timer.offline()
                           ? t('timeTracking.timerOffline')

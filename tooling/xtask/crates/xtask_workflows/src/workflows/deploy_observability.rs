@@ -120,7 +120,11 @@ fn release(name: &str, command: &str) -> Step<gh_workflow::Run> {
 fn deploy_job() -> Job {
     let job = Job::default()
         .name("Deploy observability")
-        .runs_on(runners::Runner::Mid.with_cache_tag(CACHE_TAG))
+        .runs_on(
+            runners::Runner::Mid
+                .with_cache_tag(CACHE_TAG)
+                .with_priority(runners::JobPriority::Production),
+        )
         .timeout_minutes(180u32)
         // One rollout at a time, and never cancel one: that could leave the
         // stack mid-replacement. A queued run waits for the running one.

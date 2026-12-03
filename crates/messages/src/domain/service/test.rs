@@ -9,6 +9,7 @@ mod call_roots;
 mod event_posts;
 mod guest_chat;
 mod initiative;
+mod media_sizes;
 
 #[derive(Clone)]
 struct Repo {
@@ -2245,6 +2246,107 @@ fn fig_anchors_need_bounded_ids_and_finite_positions() {
     let mut input = post_input();
     input.anchor = Some(fig_anchor(None));
     assert!(validate_post(&MessageParent::Channel(Uuid::from_u128(2)), &input).is_err());
+}
+
+#[tokio::test]
+async fn video_anchors_require_a_video_root() {
+    for file_type in [None, Some("md"), Some("fig"), Some("mp4"), Some("mov")] {
+        let mut repo = fixture();
+        repo.file_type = file_type.map(str::to_owned);
+        let creates = repo.creates.clone();
+        let service = MessageService::new(repo, Events::default());
+        let mut input = post_input();
+        input.anchor = Some(NewThreadAnchor::Video {
+            time_ms: 42_000,
+            region: None,
+        });
+        let is_video = matches!(file_type, Some("mp4" | "mov"));
+        let result = service
+            .post(
+                access("macro|author@example.com", "doc", AccessLevel::Comment),
+                input.clone(),
+            )
+            .await;
+        assert_eq!(result.is_ok(), is_video, "{file_type:?}");
+        assert_eq!(creates.lock().unwrap().len(), usize::from(is_video));
+
+        // A reply sits at its thread's moment and never carries its own.
+        input.thread_id = Some(Uuid::from_u128(1));
+        assert!(
+            service
+                .post(
+                    access("macro|author@example.com", "doc", AccessLevel::Comment),
+                    input
+                )
+                .await
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn video_anchor_regions_stay_inside_the_frame() {
+    let document = MessageParent::parse("document", "doc").unwrap();
+    let with = |x: f64, y: f64, width: f64, height: f64| {
+        let mut input = post_input();
+        input.anchor = Some(NewThreadAnchor::Video {
+            time_ms: 0,
+            region: Some(VideoRegion {
+                x,
+                y,
+                width,
+                height,
+            }),
+        });
+        validate_post(&document, &input)
+    };
+    assert!(with(0.0, 0.0, 1.0, 1.0).is_ok());
+    assert!(with(0.25, 0.5, 0.5, 0.25).is_ok());
+    // Reaches the far edge: 0.1 + 0.9 and its like must not fail on a
+    // floating-point sum just over one.
+    assert!(with(0.1, 0.7, 0.9, 0.3).is_ok());
+    assert!(with(0.0063, 0.0063, 0.9937, 0.9937).is_ok());
+    let invalid = [
+        (-0.1, 0.0, 0.5, 0.5),
+        (0.0, -0.1, 0.5, 0.5),
+        (0.0, 0.0, 0.0, 0.5),
+        (0.0, 0.0, 0.5, 0.0),
+        (0.75, 0.0, 0.5, 0.5),
+        (0.0, 0.75, 0.5, 0.5),
+        (f64::NAN, 0.0, 0.5, 0.5),
+        (0.0, 0.0, f64::INFINITY, 0.5),
+    ];
+    for (x, y, width, height) in invalid {
+        assert!(
+            with(x, y, width, height).is_err(),
+            "{x} {y} {width} {height}"
+        );
+    }
+}
+
+#[test]
+fn video_anchors_read_and_write_camel_case() {
+    let anchor: NewThreadAnchor = serde_json::from_value(serde_json::json!({
+        "type": "video",
+        "timeMs": 1500,
+        "region": { "x": 0.1, "y": 0.2, "width": 0.3, "height": 0.4 },
+    }))
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(anchor.reference()).unwrap(),
+        serde_json::json!({
+            "type": "video",
+            "timeMs": 1500,
+            "region": { "x": 0.1, "y": 0.2, "width": 0.3, "height": 0.4 },
+        })
+    );
+
+    let whole_frame: NewThreadAnchor =
+        serde_json::from_value(serde_json::json!({ "type": "video", "timeMs": 0 })).unwrap();
+    assert_eq!(
+        serde_json::to_value(whole_frame.reference()).unwrap(),
+        serde_json::json!({ "type": "video", "timeMs": 0 })
+    );
 }
 
 fn call_receipt<P: RequiredPermission>(

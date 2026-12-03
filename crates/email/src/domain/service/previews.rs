@@ -87,6 +87,15 @@ where
             crm_scope,
         } = req;
 
+        // A scoped read matches only the scope's records, whatever tree came
+        // with the tag.
+        let query = match &crm_scope {
+            Some(scope) => query
+                .try_map_filter(|tree| item_filters::ast::email::require_crm_scope(tree, scope))
+                .map_err(|error| EmailErr::InvalidEmailFilter(error.to_string()))?,
+            None => query,
+        };
+
         let team_id = self
             .validate_crm_scope(team_receipt.as_ref(), crm_scope.as_ref())
             .await?;

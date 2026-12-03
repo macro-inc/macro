@@ -178,7 +178,10 @@ function ConnectedInvitation(
           },
           connectCalendar: () => {
             fireAndForget(
-              startAddInbox({ scopes: 'gmail_and_calendar' }),
+              startAddInbox({
+                scopes: 'gmail_and_calendar',
+                purpose: 'calendar',
+              }),
               'add-inbox'
             );
           },

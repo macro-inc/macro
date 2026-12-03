@@ -15,9 +15,6 @@ const profile = vi.hoisted(() => ({
   flushed: Promise.withResolvers<void>(),
   swept: Promise.withResolvers<void>(),
 }));
-vi.mock('./soup/normalized-cache/normalizer', () => ({
-  initSoupNormalizer: () => {},
-}));
 vi.mock('./persistence-scopes', () => ({
   // Called once per window. Production debounces puts; here they wait for the
   // flush that hiding the page triggers.
@@ -39,6 +36,7 @@ vi.mock('./persistence-scopes', () => ({
             if (wrote) profile.flushed.resolve();
           },
           clear: async () => profile.disk.clear(),
+          dispose: () => {},
           prune: async (keep: (entry: PersistedQueryEntry) => boolean) => {
             for (const [hash, entry] of profile.disk)
               if (!keep(entry as PersistedQueryEntry))

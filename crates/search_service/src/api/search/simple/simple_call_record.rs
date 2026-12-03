@@ -11,7 +11,7 @@ pub(in crate::api::search) struct FilterCallResponse {
     pub channel_ids: Vec<String>,
 }
 
-#[tracing::instrument(skip(ctx, filters), err)]
+#[tracing::instrument(skip(ctx, user_id, filters), err)]
 pub(in crate::api::search) async fn filter_calls(
     ctx: &SearchHandlerState,
     user_id: &str,

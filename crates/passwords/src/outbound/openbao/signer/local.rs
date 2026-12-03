@@ -2,7 +2,7 @@ use super::{JwtSigner, SignError};
 use async_trait::async_trait;
 use p256::{
     ecdsa::{Signature, SigningKey, signature::Signer},
-    pkcs8::DecodePrivateKey,
+    pkcs8::{DecodePrivateKey, EncodePublicKey},
 };
 
 /// An in-memory P-256 key, for tests and disposable local fixtures only.
@@ -38,5 +38,13 @@ impl JwtSigner for LocalJwtSigner {
         let mut raw = [0u8; 64];
         raw.copy_from_slice(&signature.to_bytes());
         Ok(raw)
+    }
+
+    async fn public_key_der(&self) -> Result<Vec<u8>, SignError> {
+        self.key
+            .verifying_key()
+            .to_public_key_der()
+            .map(|document| document.into_vec())
+            .map_err(|_| SignError::InvalidKey)
     }
 }

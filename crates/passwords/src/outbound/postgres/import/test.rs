@@ -20,6 +20,7 @@ async fn batch_excludes_other_writers_and_releases_after_completion_or_cancellat
         let gate = Arc::new(WriteGate::new());
         *provider.all_writes_gate.lock().unwrap() = Some(gate.clone());
         let service = PasswordService {
+            setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
             repository: repository.clone(),
             provider: provider.clone(),
             availability: Arc::new(FakeAvailability),
@@ -105,18 +106,21 @@ async fn real_import_retries_preserve_provider_version_folder_grants_and_totp(po
     let provider = Arc::new(
         OpenBaoProvider::new(
             address,
-            "macro-local-passwords".into(),
-            Arc::new(
-                crate::outbound::openbao::signer::LocalJwtSigner::from_pkcs8_pem(
-                    &std::fs::read_to_string(key_path).expect("synthetic key"),
-                )
-                .expect("P-256 PKCS#8 signing key"),
-            ),
+            Arc::new(crate::outbound::openbao::signer::LoginSigner::new(
+                "macro-local-passwords".into(),
+                Arc::new(
+                    crate::outbound::openbao::signer::LocalJwtSigner::from_pkcs8_pem(
+                        &std::fs::read_to_string(key_path).expect("synthetic key"),
+                    )
+                    .expect("P-256 PKCS#8 signing key"),
+                ),
+            )),
         )
         .unwrap(),
     );
     let repository = Arc::new(repository);
     let service = PasswordService {
+        setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
         repository: repository.clone(),
         provider: provider.clone(),
         availability: Arc::new(FakeAvailability),
@@ -223,6 +227,7 @@ async fn imports_progress_with_only_a_lease_and_one_query_connection(pool: PgPoo
         .unwrap();
     let (repository, actor, record) = folder_fixture(limited.clone()).await;
     let service = PasswordService {
+        setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
         repository: Arc::new(repository),
         provider: Arc::new(crate::domain::service::test::fakes::FakeProvider::new()),
         availability: Arc::new(FakeAvailability),

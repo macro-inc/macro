@@ -1,8 +1,15 @@
-//! ES256 signing of OpenBao login JWTs. The private key never leaves its signer:
-//! deployed services sign through KMS, and only tests hold a key in memory.
+//! ES256 signing of every OpenBao login JWT: the team, lifecycle and
+//! provisioner roles all trust one key and issuer. The private key never leaves
+//! its signer: deployed and local services sign through KMS, and only tests
+//! hold a key in memory.
+use crate::domain::models::TeamId;
 use async_trait::async_trait;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use chrono::Utc;
+use p256::pkcs8::{DecodePublicKey, EncodePublicKey, LineEnding};
 use serde::Serialize;
+use std::sync::Arc;
+use tokio::sync::OnceCell;
 
 mod kms;
 mod local;
@@ -19,8 +26,8 @@ pub enum SignError {
     /// The signer answered with something that is not a P-256 ECDSA signature.
     #[error("JWT signer returned an invalid signature")]
     InvalidSignature,
-    /// The local key could not be parsed.
-    #[error("invalid local JWT signing key")]
+    /// The key could not be parsed, or is not a P-256 key.
+    #[error("invalid JWT signing key")]
     InvalidKey,
 }
 
@@ -33,6 +40,91 @@ pub trait JwtSigner: Send + Sync {
 
     /// ES256 signature over `signing_input`, as the 64-byte `r || s` a JWS carries.
     async fn sign(&self, signing_input: &[u8]) -> Result<[u8; 64], SignError>;
+
+    /// The key's public half as DER `SubjectPublicKeyInfo`.
+    async fn public_key_der(&self) -> Result<Vec<u8>, SignError>;
+}
+
+/// The only algorithm the JWT mounts accept from this signer.
+pub(crate) const ALGORITHM: &str = "ES256";
+
+/// Lifetime of every login JWT. The roles disable clock leeway.
+const LIFETIME_SECONDS: i64 = 60;
+
+#[derive(Serialize)]
+struct Claims<'a> {
+    iss: &'a str,
+    sub: &'a str,
+    aud: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    team_id: Option<String>,
+    iat: i64,
+    exp: i64,
+    audit_id: &'a str,
+}
+
+/// The login JWTs DSS presents to OpenBao's JWT mounts. The provider and the
+/// in-DSS provisioner share one instance, so there is one key and issuer.
+pub struct LoginSigner {
+    issuer: String,
+    key: Arc<dyn JwtSigner>,
+    public_key: OnceCell<String>,
+}
+
+impl LoginSigner {
+    /// `issuer` is the `iss` every JWT mount binds; `key` signs.
+    pub fn new(issuer: String, key: Arc<dyn JwtSigner>) -> Self {
+        Self {
+            issuer,
+            key,
+            public_key: OnceCell::new(),
+        }
+    }
+
+    pub(crate) fn issuer(&self) -> &str {
+        &self.issuer
+    }
+
+    /// `team` binds the token to one team's roles; the provisioner's has none.
+    pub(crate) async fn sign(
+        &self,
+        subject: &str,
+        audience: &str,
+        team: Option<TeamId>,
+        audit_id: &str,
+    ) -> Result<openbao_client::SecretString, SignError> {
+        let now = Utc::now().timestamp();
+        let claims = Claims {
+            iss: &self.issuer,
+            sub: subject,
+            aud: audience,
+            team_id: team.map(|team| team.0.to_string()),
+            iat: now,
+            exp: now + LIFETIME_SECONDS,
+            audit_id,
+        };
+        let jwt = es256_jwt(self.key.as_ref(), &claims).await?;
+        Ok(openbao_client::SecretString::new(jwt))
+    }
+
+    /// The SPKI public key PEM that each team's JWT config pins, as `openssl
+    /// pkey -pubout` writes it, without the trailing newline OpenBao strips
+    /// from stored keys. Read from the signer once, on first use.
+    pub(crate) async fn public_key_pem(&self) -> Result<&str, SignError> {
+        let pem = self
+            .public_key
+            .get_or_try_init(|| async {
+                let der = self.key.public_key_der().await?;
+                let key = p256::PublicKey::from_public_key_der(&der)
+                    .map_err(|_| SignError::InvalidKey)?;
+                let pem = key
+                    .to_public_key_pem(LineEnding::LF)
+                    .map_err(|_| SignError::InvalidKey)?;
+                Ok::<_, SignError>(pem.trim().to_owned())
+            })
+            .await?;
+        Ok(pem)
+    }
 }
 
 /// Converts a DER `ECDSA-Sig-Value` (what KMS returns) into JWS `r || s`, each

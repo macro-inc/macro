@@ -1,11 +1,24 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+  test,
+} from '@playwright/test';
 import {
   answerCalendar,
   designReview,
+  organizedEvent,
   outlookCalendar,
+  planning,
   weeklyReview,
 } from './calendar-routes';
+import {
+  calendarOccurrencesAnswer,
+  isCalendarOccurrencesRead,
+} from './graphql-occurrences';
 import { openFixture } from './serve-from-node';
+import { VIEWER_ID } from './stubs/user-context';
 
 /** Opens the weekly review, noon to one on a Wednesday, in the composer. */
 async function editWeeklyReview(page: Page) {
@@ -317,5 +330,248 @@ test.describe('a calendar set to the 24-hour clock', () => {
       ).toHaveText('13:00');
       await capture(page, 'phone-24-hour');
     });
+  });
+});
+
+/** A point on empty Saturday time that no popover covers. */
+async function emptyTime(page: Page) {
+  const point = await page.evaluate(() => {
+    const column = document
+      .querySelector('.fc-timegrid-col[data-date="2030-01-05"]')
+      ?.getBoundingClientRect();
+    if (!column) return null;
+    const x = column.x + column.width / 2;
+    for (const lane of document.querySelectorAll('.fc-timegrid-slot-lane')) {
+      const rect = lane.getBoundingClientRect();
+      const y = rect.y + rect.height / 2;
+      if (y < innerHeight * 0.4 || y > innerHeight * 0.9) continue;
+      const hit = document.elementFromPoint(x, y);
+      if (hit?.closest('.fc') && !hit.closest('[role="dialog"]'))
+        return { x, y };
+    }
+    return null;
+  });
+  if (!point) throw new Error('Expected empty grid time beside the composer');
+  return point;
+}
+
+/** The draft's dates and times as the composer's open date fields show them. */
+const whenOf = (composer: Locator) =>
+  composer.evaluate((root) =>
+    [
+      ...root.querySelectorAll<HTMLElement>(
+        '[data-composer-date], [aria-label="event start time"], [aria-label="event end time"]'
+      ),
+    ].map((field) =>
+      field instanceof HTMLInputElement ? field.value : field.textContent
+    )
+  );
+
+test.describe('a click on empty grid time with a composer menu open', () => {
+  const MENUS = [
+    {
+      name: 'the date picker',
+      popup: (page: Page) =>
+        page.getByRole('dialog', { name: 'Choose date range' }),
+      open: (composer: Locator) =>
+        composer.getByRole('button', { name: 'Edit Event start date' }).click(),
+    },
+    {
+      name: 'the start time list',
+      popup: (page: Page) => page.getByRole('listbox'),
+      open: (composer: Locator) =>
+        composer.getByRole('combobox', { name: 'event start time' }).click(),
+    },
+    {
+      name: 'the time zone list',
+      popup: (page: Page) => page.getByRole('listbox'),
+      open: (composer: Locator) =>
+        composer.getByRole('button', { name: 'Time zone' }).click(),
+    },
+    {
+      name: 'the guest picker',
+      popup: (page: Page) => page.getByRole('dialog', { name: 'Guests' }),
+      open: async (composer: Locator) => {
+        await composer.getByRole('button', { name: /Add guests/ }).click();
+        await composer
+          .getByRole('button', { name: 'Guests', exact: true })
+          .click();
+      },
+    },
+  ];
+
+  for (const menu of MENUS) {
+    test(`closes ${menu.name} and leaves the draft's dates alone`, async ({
+      page,
+    }) => {
+      await answerCalendar(page, { events: [planning()] });
+      await openFixture(page, '/composer.html?grid');
+      await page.getByRole('button', { name: 'Planning' }).click();
+      const composer = page.getByRole('region', { name: 'Event composer' });
+      await expect(composer.getByLabel('Title')).toHaveValue('Planning');
+      await composer.getByRole('button', { name: /^Thu, Jan 3, / }).click();
+      const when = await whenOf(composer);
+      expect(when.length).toBeGreaterThan(0);
+      await menu.open(composer);
+      const popup = menu.popup(page);
+      await expect(popup).toBeVisible();
+      const created = page
+        .getByRole('list', { name: 'New events' })
+        .getByRole('listitem');
+      const slot = await emptyTime(page);
+
+      await page.mouse.click(slot.x, slot.y);
+      await expect(popup).toBeHidden();
+      await expect(composer.getByLabel('Title')).toHaveValue('Planning');
+      expect(await whenOf(composer)).toEqual(when);
+      await expect(created).toHaveCount(0);
+
+      await page.mouse.click(slot.x, slot.y);
+      await expect(created).toHaveCount(1);
+    });
+  }
+});
+
+/** The viewer's only inbox, connected moments ago, with calendar access. */
+const newInbox = () => ({
+  id: 'link-1',
+  macro_id: VIEWER_ID,
+  fusionauth_user_id: 'fixture-viewer',
+  email_address: 'viewer@example.com',
+  provider: 'OUTLOOK',
+  is_primary: true,
+  is_sync_active: true,
+  needs_reauth: false,
+  needs_calendar_permission: false,
+  calendar_disabled: false,
+  has_calendar_data: false,
+  sync_status: 'SYNCING',
+  settings: {},
+  created_at: '2030-01-01T00:00:00Z',
+  updated_at: '2030-01-01T00:00:00Z',
+});
+
+/** The one-occurrence read the app samples a calendar's import state with. */
+const isImportSample = (request: Request) =>
+  isCalendarOccurrencesRead(request) &&
+  (request.postDataJSON() as { variables?: { input?: { first?: number } } })
+    .variables?.input?.first === 1;
+
+/**
+ * Starts a new event on empty grid time while the viewer's only inbox is
+ * still importing and lists no calendar. `arrive` lists its calendar and
+ * hands the app the `refresh_calendar` frame its socket sends; the import
+ * sample keeps answering that it is syncing, so only the calendar's arrival
+ * can end the wait.
+ */
+async function startBeforeFirstCalendar(page: Page) {
+  const calendar = await answerCalendar(page, { events: [] });
+  await page.route('**/email/links', (route) =>
+    route.fulfill({ json: { links: [newInbox()] } })
+  );
+  await page.route('**/dss/items/soup/graphql', (route) => {
+    if (!isImportSample(route.request())) return route.fallback();
+    const answer = calendarOccurrencesAnswer([]);
+    answer.data.user.calendarOccurrences.syncStatus = 'SYNCING';
+    return route.fulfill({ json: answer });
+  });
+  const creates: Record<string, unknown>[] = [];
+  await page.route('**/calendar/events', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    creates.push(body);
+    const { event } = organizedEvent({
+      id: 'event-offsite',
+      title: String(body.title),
+      startsAt: '2030-01-05T15:00:00Z',
+      endsAt: '2030-01-05T16:00:00Z',
+      calendarIds: ['calendar-1'],
+    });
+    return route.fulfill({
+      status: 201,
+      json: { ...event, time: body.time ?? event.time },
+    });
+  });
+
+  await openFixture(page, '/composer.html?grid');
+  await expect(
+    page.locator('.fc-timegrid-col[data-date="2030-01-05"]')
+  ).toBeVisible();
+  const slot = await emptyTime(page);
+  await page.mouse.click(slot.x, slot.y);
+  const composer = page.getByRole('region', { name: 'Event composer' });
+  const syncing = composer
+    .getByRole('status')
+    .filter({ hasText: 'Syncing your calendar…' });
+  await expect(syncing).toBeVisible();
+  return {
+    composer,
+    syncing,
+    creates,
+    arrive: async () => {
+      calendar.calendars.push(outlookCalendar());
+      await page.evaluate(() =>
+        window.calendarFixture.refreshCalendar({
+          event: 'synced',
+          link_id: 'link-1',
+        })
+      );
+    },
+  };
+}
+
+test.describe('a new event started before the first calendar arrives', () => {
+  // Class web-cal-first-sync: when this fails, a new event started right
+  // after an inbox connects, before its first writable calendar is
+  // imported, offers Choose calendar over an empty list and a Create event
+  // button that cannot save, instead of waiting for the calendar with the
+  // draft kept.
+  test('waits for the calendar, then creates the draft on it', async ({
+    page,
+  }) => {
+    const { composer, syncing, creates, arrive } =
+      await startBeforeFirstCalendar(page);
+    const title = composer.getByLabel('Title');
+    await title.fill('Offsite');
+    const create = composer.getByRole('button', { name: 'Create event' });
+    await expect(create).toHaveCount(0);
+    await expect(composer.getByText('Choose calendar')).toHaveCount(0);
+    await title.press('Enter');
+    const summary = composer.getByRole('button', { name: /Add reminder/ });
+    await summary.focus();
+
+    await arrive();
+    await expect(create).toBeEnabled();
+    await expect(syncing).toHaveCount(0);
+    await expect(summary).toBeFocused();
+    await expect(summary).toContainText('viewer@example.com');
+    await expect(composer.getByText('Choose calendar')).toHaveCount(0);
+    await expect(title).toHaveValue('Offsite');
+    expect(creates).toEqual([]);
+
+    await create.click();
+    await expect(saves(page)).toHaveText('Saved 1');
+    expect(creates).toMatchObject([
+      { title: 'Offsite', calendarId: 'calendar-1' },
+    ]);
+  });
+
+  test('opens the calendar group with no calendar row until one arrives', async ({
+    page,
+  }) => {
+    const { composer, arrive } = await startBeforeFirstCalendar(page);
+    await composer.getByRole('button', { name: /Add reminder/ }).click();
+    const calendarRow = composer.getByRole('button', {
+      name: 'Calendar',
+      exact: true,
+    });
+    await expect(
+      composer.getByRole('button', { name: 'Reminder', exact: true })
+    ).toBeVisible();
+    await expect(calendarRow).toHaveCount(0);
+
+    await arrive();
+    await expect(calendarRow).toBeVisible();
+    await expect(calendarRow).toHaveText('viewer@example.com');
   });
 });

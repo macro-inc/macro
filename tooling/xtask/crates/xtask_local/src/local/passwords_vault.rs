@@ -57,7 +57,15 @@ fn team_ids(output: &str) -> Result<Vec<uuid::Uuid>> {
         .collect()
 }
 
+/// The document storage service's provisioner signs with its Passwords key, so
+/// the scoped provisioner identity trusts that same public key, issuer and
+/// algorithm.
 fn bootstrap_args(instance: &Instance, init_file: &Path, teams: &[uuid::Uuid]) -> Vec<String> {
+    let public_key = instance
+        .artifact_dir()
+        .join("passwords-jwt.public.pem")
+        .display()
+        .to_string();
     let mut args = vec![
         repo_root()
             .join("infra/local/openbao/bootstrap.py")
@@ -68,16 +76,18 @@ fn bootstrap_args(instance: &Instance, init_file: &Path, teams: &[uuid::Uuid]) -
         "--address".into(),
         format!("http://127.0.0.1:{}", instance.port(Port::OpenBao)),
         "--jwt-public-key".into(),
-        instance
-            .artifact_dir()
-            .join("passwords-jwt.public.pem")
-            .display()
-            .to_string(),
+        public_key.clone(),
         // LocalStack's P-256 key (`localstack.rs`), so the logins are ES256.
         "--jwt-alg".into(),
         "ES256".into(),
         "--jwt-issuer".into(),
         PASSWORDS_JWT_ISSUER.into(),
+        "--provisioner-public-key".into(),
+        public_key,
+        "--provisioner-issuer".into(),
+        PASSWORDS_JWT_ISSUER.into(),
+        "--provisioner-alg".into(),
+        "ES256".into(),
     ];
     for team in teams {
         args.extend(["--team-id".into(), team.to_string()]);

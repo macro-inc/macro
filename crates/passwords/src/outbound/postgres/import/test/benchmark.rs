@@ -242,17 +242,20 @@ async fn import_performance() {
                 let provider = Arc::new(
                     OpenBaoProvider::new(
                         address.clone(),
-                        "macro-local-passwords".into(),
-                        Arc::new(
-                            crate::outbound::openbao::signer::LocalJwtSigner::from_pkcs8_pem(
-                                &std::fs::read_to_string(&key_path).expect("synthetic key"),
-                            )
-                            .expect("P-256 PKCS#8 signing key"),
-                        ),
+                        Arc::new(crate::outbound::openbao::signer::LoginSigner::new(
+                            "macro-local-passwords".into(),
+                            Arc::new(
+                                crate::outbound::openbao::signer::LocalJwtSigner::from_pkcs8_pem(
+                                    &std::fs::read_to_string(&key_path).expect("synthetic key"),
+                                )
+                                .expect("P-256 PKCS#8 signing key"),
+                            ),
+                        )),
                     )
                     .expect("provider"),
                 );
                 let service = PasswordService {
+                    setup: Arc::new(crate::outbound::vault_setup::NoVaultSetup),
                     repository: repository.clone(),
                     provider,
                     availability: Arc::new(FakeAvailability),

@@ -11,6 +11,12 @@ of the agent runs on it instead of Macro's allowance. See the crate doc in
 
 - `src/domain/service.rs`: the policy — which agents take a key, the paid-plan
   check on save and on every turn, and `AgentKeys` for the chat runtime.
+- `src/domain/funding.rs`: `SessionFunding`, the only place that decides
+  whether agent session work runs on the agent's key or is admitted against
+  the owner's allowance: `admit` (harness: opening a session, accepting a
+  turn), `fund_turn` (in-memory runtime: each turn, and its summaries), and
+  `key_provider` (the models a session offers). A turn needs the
+  `TurnFunding` only `fund_turn` makes.
 - `src/domain/models.rs`: `ModelProvider`, `ProviderApiKey` (prefix rules),
   `KeyedAgent` (the agent a caller authorized).
 - `src/outbound/pg.rs`: `agent_api_keys`, joined to `bots` and
@@ -22,14 +28,15 @@ of the agent runs on it instead of Macro's allowance. See the crate doc in
 - Owns: `agent_api_keys`.
 - Not here: who may change an agent → `crates/bots` (`BotService`); routing a
   turn's model calls on a key → `crates/agent` (`AgentLoop::with_provider_api_key`);
-  deciding a turn runs on one → `crates/agent_inmem`.
+  running a funded turn → `crates/agent_inmem`.
 
 ## Boundaries
 
 - Depends on: `cursor_api_key` (the `KmsCiphertexts` seam and its CMK),
   `ai_billing` (plans).
 - Used by: `authentication_service` (save/remove routes, encrypts),
-  `agent_harness_service` (decrypt-only, for turns).
+  `agent_harness_service` (decrypt-only, for turns; composes one
+  `SessionFunding` for `agent_harness` and `agent_inmem`).
 
 ## Checks
 
@@ -38,10 +45,22 @@ of the agent runs on it instead of Macro's allowance. See the crate doc in
 ## Gotchas
 
 - Never cache a decrypted key or a plan answer across turns: `usable_key` is
-  called per turn.
+  called per turn. A turn's background summaries run on that turn's
+  `TurnFunding`, so they may finish on its key shortly after it ends.
 - A key counts only while the agent is in-memory, its model's provider is the
   key's, and its owner's plan includes keys. Otherwise the agent runs on Macro
   usage and the key stays stored (shown and removable).
+- Admit agent session work only through `SessionFunding`. ast-grep
+  `rust-agent-session-funding-admits` refuses `admit(user,
+  AiFeature::AgentSession | NonBillableAgentSession)` anywhere else, and
+  `rust-agent-session-runtimes-hold-no-admission` refuses an
+  `AiAdmissionService` in the harness's domain (bar mode and repository
+  choice) or `agent_inmem`. `rust-session-funding-built-by-hosts` lets only
+  `agent_harness_service`'s composition root and tests call
+  `SessionFunding::new`; the harness and runtime start from
+  `SessionFunding::unconfigured()`, which funds nothing.
+  A key that can't be read is a retryable failure at both gates, never a
+  fallback to the allowance.
 - Prefixes are enforced twice: `ProviderApiKey::parse` and the
   `agent_api_keys_key_prefix` check. Change both together.
 - Bots are soft-deleted, so the `ON DELETE CASCADE` rarely fires; `stored`

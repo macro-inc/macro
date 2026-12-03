@@ -59,6 +59,7 @@ export default {
   timerOffline: 'The timer needs a connection',
   timerFailed: 'Could not change the timer. Try again.',
   timerDiscarded: 'This timer was already discarded',
+  nothingLogged: 'Nothing logged on {{task}}: under 30 seconds',
   overLimitTitle: 'This timer ran for {{length}}',
   overLimitStartedToday: '{{task}}, started today at {{time}}.',
   overLimitStartedYesterday: '{{task}}, started yesterday at {{time}}.',

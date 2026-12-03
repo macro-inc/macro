@@ -62,9 +62,12 @@
       url = urls.tempo;
       editable = false;
       jsonData = {
-        # Variables and autocomplete read tag values from the stored blocks of the
-        # last 7 days (the retention), not only the last half hour still in memory.
-        timeRangeForTags = 604800;
+        # Attribute names and values (autocomplete, variables) come from the last
+        # 3 hours of the range. Tempo answers them by reading every block in the
+        # window: 7 days was ~2,000 jobs and 25 GB, 1-2 minutes, past Grafana's
+        # 30s timeout. Grafana's default (30 minutes) asks the ingesters only,
+        # which miss attributes no recent trace had.
+        timeRangeForTags = 10800;
         serviceMap.datasourceUid = "prometheus";
         nodeGraph.enabled = true;
         tracesToLogsV2 = {

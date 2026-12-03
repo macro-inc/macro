@@ -11,7 +11,7 @@ from urllib.request import ProxyHandler, build_opener
 from uuid import UUID
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "openbao"))
-from openbao_provisioning import JWT_ALGORITHMS, NoRedirect, OpenBaoClient, provision_team  # noqa: E402
+from openbao_provisioning import JWT_ALGORITHMS, NoRedirect, OpenBaoClient, bootstrap_root, provision_team  # noqa: E402
 
 
 class LocalOpenBao(OpenBaoClient):
@@ -40,6 +40,11 @@ def main():
     parser.add_argument("--jwt-alg", required=True, action="append", choices=JWT_ALGORITHMS,
                         help="JWT algorithm to accept; repeat for both during a switch")
     parser.add_argument("--jwt-issuer", required=True)
+    parser.add_argument("--provisioner-public-key", type=Path,
+                        help="the scoped provisioner's PEM public key; without it no provisioner identity is set up")
+    parser.add_argument("--provisioner-issuer", help="the scoped provisioner's JWT issuer")
+    parser.add_argument("--provisioner-alg", action="append", choices=JWT_ALGORITHMS,
+                        help="JWT algorithm the scoped provisioner signs with (ES256 for the KMS key)")
     arguments = parser.parse_args()
     token = os.environ.get("BAO_TOKEN")
     if arguments.init_file:
@@ -50,9 +55,13 @@ def main():
         parser.error("--init-file or BAO_TOKEN is required (local bootstrap identity only)")
     client = LocalOpenBao(arguments.address, token)
     public_keys = [path.read_text() for path in arguments.jwt_public_key]
+    provisioner_key = arguments.provisioner_public_key and arguments.provisioner_public_key.read_text()
+    if not bootstrap_root(client, public_keys, arguments.jwt_issuer, arguments.jwt_alg, provisioner_key,
+                          arguments.provisioner_issuer, arguments.provisioner_alg):
+        print("No --provisioner-public-key: skipped the scoped provisioner identity")
     for team_id in arguments.team_id:
-        namespace = provision_team(client, team_id, public_keys, arguments.jwt_issuer, arguments.jwt_alg)
-        print(f"Provisioned local Passwords namespace {namespace}")
+        result = provision_team(client, team_id, public_keys, arguments.jwt_issuer, arguments.jwt_alg, overwrite=True)
+        print(f"Provisioned local Passwords namespace {result.namespace}")
 
 
 if __name__ == "__main__":

@@ -51,7 +51,6 @@ pub async fn handler(
     let user_context = &user.user_context;
 
     tracing::info!(
-        user_id = user_context.user_id,
         search_on = ?req.search_on,
         include_crm = req.include_crm,
         "unified_search"

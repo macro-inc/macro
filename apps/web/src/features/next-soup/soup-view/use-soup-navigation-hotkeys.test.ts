@@ -158,6 +158,7 @@ const setupHotkeys = () =>
       soup,
       splitHandle: createSplitHandleStub(),
       virtualizerHandle: () => undefined,
+      bringKeyboardIn: () => {},
     });
     return { soup, dispose };
   });
@@ -267,6 +268,7 @@ describe('useSoupNavigationHotkeys', () => {
           soup,
           splitHandle: list,
           virtualizerHandle: () => undefined,
+          bringKeyboardIn: () => {},
           hasNextPage: () => true,
           fetchNextPage,
         });
@@ -350,6 +352,7 @@ describe('useSoupNavigationHotkeys', () => {
           soup,
           splitHandle: createSplitHandleStub(),
           virtualizerHandle: virtualizer,
+          bringKeyboardIn: () => {},
         });
         return disposeView;
       });
@@ -380,6 +383,7 @@ describe('useSoupNavigationHotkeys', () => {
         soup,
         splitHandle: createSplitHandleStub(),
         virtualizerHandle: () => undefined,
+        bringKeyboardIn: () => {},
         groupPaging: {
           load,
           isLoading: () => false,

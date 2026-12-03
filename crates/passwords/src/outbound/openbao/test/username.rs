@@ -30,8 +30,10 @@ async fn absent_and_empty_usernames_read_as_empty_but_malformed_values_fail() {
     let server = tokio::spawn(async move { axum::serve(listener, app).await.expect("server") });
     let provider = OpenBaoProvider::new(
         format!("http://{address}"),
-        "synthetic-issuer".into(),
-        signer,
+        Arc::new(crate::outbound::openbao::signer::LoginSigner::new(
+            "synthetic-issuer".into(),
+            signer,
+        )),
     )
     .expect("provider");
     let team = TeamId(uuid::Uuid::now_v7());

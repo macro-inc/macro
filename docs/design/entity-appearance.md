@@ -30,6 +30,16 @@ writes, and lifecycle.
 Edits require existing edit access; routines remain owner-only. Metadata-only
 writes do not change content timestamps or execution configuration revisions.
 Appearance travels with entity reads, rather than fetching per rendered icon.
+The web editor writes Markdown document, snippet, and initiative appearance
+through `setEntityAppearance`. The editor selects the committed Soup identity
+and appearance from the primary. Mounted lists update from the normalized cache,
+including after offline replay. The editor confirms a queued choice when replay
+commits and restores the prior choice when replay rejects it. If the committed
+appearance row is missing, the mutation keeps the acknowledgement and reports
+an error at its effects field. The uncached exchange and the durable queue
+reread mounted queries after that response. If a direct save received no row
+and the exchange did not complete its rereads, it can read the entity by ID
+from the primary. A worker pause keeps the editor waiting for that host.
 Headers and breadcrumbs use the lightweight preview identity selection, without
 loading document properties.
 Existing duplication/template flows copy appearance; blank creation uses defaults.

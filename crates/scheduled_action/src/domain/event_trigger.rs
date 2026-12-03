@@ -32,6 +32,7 @@ use properties::domain::events::PropertyTopicEvent;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use system_properties::SystemPropertyKey;
+use task_date_firings::domain::models::TaskDateKind;
 use utoipa::ToSchema;
 
 use super::models::Schedule;
@@ -269,6 +270,14 @@ pub enum EventName {
     TaskPriorityChanged,
     #[serde(rename = "task.property_changed")]
     TaskPropertyChanged,
+    /// A task's due date arrived: its due time, or 9:00 on its due day in its
+    /// owner's time zone when it has no time.
+    #[serde(rename = "task.due")]
+    TaskDue,
+    /// A task's start date arrived, the same way. Not its status: moving a
+    /// task to In Progress is `task.status_changed`.
+    #[serde(rename = "task.starting")]
+    TaskStarting,
     #[serde(rename = "email.message_received")]
     EmailMessageReceived,
     /// A thread gains a Gmail label or Outlook category someone made, as mail
@@ -304,6 +313,8 @@ impl EventName {
             Self::TaskStatusChanged => "task.status_changed",
             Self::TaskPriorityChanged => "task.priority_changed",
             Self::TaskPropertyChanged => "task.property_changed",
+            Self::TaskDue => "task.due",
+            Self::TaskStarting => "task.starting",
             Self::EmailMessageReceived => "email.message_received",
             Self::EmailLabeled => "email.labeled",
             Self::ChannelCreated => "channel.created",
@@ -325,7 +336,9 @@ impl EventName {
             | Self::TaskCreated
             | Self::TaskStatusChanged
             | Self::TaskPriorityChanged
-            | Self::TaskPropertyChanged => EventEntityType::Document,
+            | Self::TaskPropertyChanged
+            | Self::TaskDue
+            | Self::TaskStarting => EventEntityType::Document,
             Self::EmailMessageReceived | Self::EmailLabeled => EventEntityType::EmailThread,
             Self::CallStarted | Self::CallEnded => EventEntityType::Call,
             Self::ChannelCreated
@@ -362,6 +375,11 @@ impl EventName {
     /// Events that report labels a thread gained.
     const fn takes_labels(self) -> bool {
         matches!(self, Self::EmailMessageReceived | Self::EmailLabeled)
+    }
+
+    /// A task's date arriving, which the task date timer reports.
+    pub const fn is_task_date(self) -> bool {
+        matches!(self, Self::TaskDue | Self::TaskStarting)
     }
 }
 
@@ -812,6 +830,12 @@ impl EventFilters {
             .any(|filter| filter.events.contains(&EventName::EmailLabeled))
     }
 
+    pub fn watches_task_dates(&self) -> bool {
+        self.0
+            .iter()
+            .any(|filter| filter.events.iter().any(|name| name.is_task_date()))
+    }
+
     pub fn watches_github(&self) -> bool {
         self.0
             .iter()
@@ -1106,6 +1130,15 @@ pub enum EventPayload {
     Email(EmailTopicEvent),
     Call(CallTopicEvent),
     Github(GithubWebhookTopicEvent),
+    /// A task date arriving, from the task date timer.
+    TaskDate(TaskDateArrived),
+}
+
+/// A task's due or start date arrived.
+#[derive(Debug, Clone, Copy)]
+pub struct TaskDateArrived {
+    pub task_id: Uuid,
+    pub kind: TaskDateKind,
 }
 
 /// The message facts routines can trigger on, from `macro.messages`. Anything
@@ -1370,6 +1403,15 @@ impl IncomingEvent {
                 (EventName::CallEnded, data.call_id, None)
             }
             EventPayload::Call(_) => return Err(EventRejection::UnsupportedEvent),
+            // The clock, not anyone's action: there is no actor to check, and
+            // the task is for every owner who can see it, like its changes.
+            EventPayload::TaskDate(arrived) => {
+                let name = match arrived.kind {
+                    TaskDateKind::Due => EventName::TaskDue,
+                    TaskDateKind::Start => EventName::TaskStarting,
+                };
+                (name, arrived.task_id, None)
+            }
             EventPayload::Github(GithubWebhookTopicEvent::Received(delivery)) => {
                 // Every event GitHub sends may trigger; its name only has to be one
                 // a selector could name. Bots are left to each filter.

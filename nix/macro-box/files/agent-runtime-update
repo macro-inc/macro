@@ -13,6 +13,9 @@ git_metadata=$control/inspection.git
 image_marker=$bundles/image-system
 
 fail() { echo "agent runtime update: $*" >&2; exit 1; }
+# The controller opens a trace span per phase from these stdout lines. A phase
+# that never ends (a failure) closes when the next one starts or output ends.
+phase() { printf 'macro-agent-runtime-phase=%s:%s\n' "$1" "$2" || true; }
 property() { systemctl show -P "$1" "$unit"; }
 active_invocation() {
   [[ $(property ActiveState) == active ]] || return 1
@@ -254,9 +257,8 @@ case "$mode" in
     # Operator recovery for an unhealthy runtime. Like returning to the
     # image after a guest reboot, this may interrupt an unhealthy process.
     [[ ! -e $journal ]] || fail 'runtime recovery is pending'
-    exec 8>"$pause/lock"
-    flock -n 8 || fail 'agent pause or restart is in progress'
-    [[ ! -e $pause/paused ]] || fail 'agent is frozen'
+    exec 8>"$restart_state/lock"
+    flock -n 8 || fail 'agent restart is in progress'
     select_runtime image
     timeout 100 systemctl restart "$unit"
     echo "restarted $unit with image runtime"
@@ -284,6 +286,7 @@ identity="$version:$digest"
 
 [[ ! -f $journal ]] || exit 4
 previous=$(selected)
+printf 'macro-agent-runtime-from=%s\n' "$previous" || true
 previous_identity=$(runtime_identity "$previous")
 invocation=$(active_invocation) || fail 'baseline agent is inactive'
 head=$(head_revision) || fail 'could not resolve the live revision'
@@ -301,7 +304,8 @@ cleanup() {
   if [[ $code != 0 && $owns_transaction == yes && -f $journal ]]; then
     if [[ $(jq -er '.phase' "$journal") == draining ]]; then
       reconcile recover || exit 4
-    elif reconcile recover; then
+    elif phase rollback start && reconcile recover; then
+      phase rollback end
       code=2
     elif [[ -e $journal ]]; then
       # Release the dispatcher even if the guest must retry recovery.
@@ -318,12 +322,17 @@ if [[ -d $candidate ]]; then
   [[ $(runtime_identity "$version") == "$identity" ]] || fail 'version already staged with a different digest'
 else
   staging=$(mktemp -d "$bundles/.stage.XXXXXXXX")
+  phase download start
   # Only the authenticated control-plane request can specify an HTTPS S3
   # origin. Never follow redirects or display the presigned query string.
   curl --fail --silent --proto '=https' --max-time 100 --max-filesize 536870912 \
     --output "$staging/archive" -- "$url" || fail 'bundle download failed'
+  phase download end
+  phase digest start
   printf '%s  %s\n' "$digest" "$staging/archive" | sha256sum --check --status ||
     fail 'bundle digest mismatch'
+  phase digest end
+  phase extract start
   mkdir "$staging/runtime"
   zstd -qdc "$staging/archive" | head -c 2147483649 >"$staging/runtime.tar" ||
     fail 'bundle decompression failed or exceeded the size limit'
@@ -335,6 +344,7 @@ else
   sync -f "$staging/runtime"
   mv -T "$staging/runtime" "$candidate"
   sync -f "$bundles"
+  phase extract end
 fi
 
 verify_revisions() {
@@ -353,11 +363,7 @@ if [[ $previous == "$version" ]]; then
 fi
 
 # A land already active can finish and ask the path unit for a restart
-# during the drain. Hold the pause/restart lock only at the switch.
-ensure_not_frozen() {
-  [[ ! -e $pause/paused && $(property FreezerState) == running ]] || fail 'agent is frozen'
-}
-ensure_not_frozen
+# during the drain. Hold the restart lock only at the switch.
 restart_before=$(as_agent stat -c '%i:%y' "$restart_marker" 2>/dev/null || true)
 token=$(cat /proc/sys/kernel/random/uuid)
 owns_transaction=yes
@@ -366,11 +372,13 @@ printf '%s\n' "$token" >"$fence.new"
 chgrp macro-agent "$fence.new"
 chmod 440 "$fence.new"
 mv -Tf "$fence.new" "$fence"
+phase drain_wait start
 
 wait_for "$drain_timeout" drain_receipt "$invocation" "$token" || fail 'active work did not drain'
-exec 8>"$pause/lock"
-flock -n 8 || fail 'agent pause or restart is in progress'
-ensure_not_frozen
+phase drain_wait end
+phase switch start
+exec 8>"$restart_state/lock"
+flock -n 8 || fail 'agent restart is in progress'
 # The lock path belongs to the agent. A child takes it as that user and
 # holds it until this shell closes the pipe, including if systemd kills us.
 as_agent mkdir -p -- "$(dirname "$git_lock")"
@@ -387,8 +395,11 @@ verify_revisions
 record_transaction swapping
 
 select_runtime "$version"
+phase switch end
 echo "restarting $unit with runtime $identity"
+phase restart_ready start
 timeout 100 systemctl restart "$unit"
 wait_for "$ready_timeout" baseline_ready "$identity" "$head" "$token" || fail 'candidate did not become ready'
+phase restart_ready end
 echo "runtime $identity is ready"
 clear_transaction

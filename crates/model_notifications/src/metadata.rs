@@ -25,7 +25,7 @@ use model_entity::EntityType;
 use model_owner::Owner;
 pub use notification::domain::models::NotificationTitle;
 use notification::domain::models::{
-    NotifCollapseKey, Notification, NotificationExtIos,
+    MobilePushPreference, NotifCollapseKey, Notification, NotificationExtIos,
     apple::{
         APNSPushNotification, Alert, AlertDictionary, Aps, InterruptionLevel, PushNotificationData,
     },
@@ -757,10 +757,14 @@ impl NotificationTitle for InboxReauthRequiredMetadata {
 pub enum CrmEmailSharingChangeReason {
     /// Companies their rules named were merged into another.
     CompaniesMerged,
+    /// People (contacts) their rules named were merged into another.
+    ContactsMerged,
+    /// A team admin stopped their mailbox sharing, to remove what it added.
+    StoppedByAdmin,
 }
 
-/// Metadata for a notice that the recipient's CRM email sharing rules
-/// changed because of a teammate's action. It names no company, count or
+/// Metadata for a notice that the recipient's CRM email sharing changed
+/// because of a teammate's action. It names no company, count or
 /// person: the recipient may not be able to see them, and their rules show
 /// what changed.
 #[derive(Serialize, Deserialize, Debug, Clone, ToSchema)]
@@ -791,6 +795,12 @@ impl NotificationTitle for CrmEmailSharingChangedMetadata {
         Ok(match self.reason {
             CrmEmailSharingChangeReason::CompaniesMerged => {
                 "Companies your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+            }
+            CrmEmailSharingChangeReason::ContactsMerged => {
+                "People your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+            }
+            CrmEmailSharingChangeReason::StoppedByAdmin => {
+                "A team admin stopped sharing your email with CRM. You can share it again in CRM settings."
             }
         }
         .to_string())
@@ -2159,6 +2169,14 @@ impl NotificationExtIos for ExternalChatMessageMetadata {
         notification_id: Uuid,
     ) -> Option<APNSPushNotification<Self::NotifData>> {
         alert_apns(self, sender_id, notification_id, None).ok()
+    }
+
+    fn mobile_push_preference(&self) -> Option<MobilePushPreference> {
+        match self.provider {
+            model_entity::ExternalChatProvider::WhatsApp => {
+                Some(MobilePushPreference::WhatsappMobileNotification)
+            }
+        }
     }
 }
 
