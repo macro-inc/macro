@@ -435,7 +435,7 @@ test.describe('desktop', () => {
 
     // Choosing another card puts the picture back.
     const other = card(page, 'access-request');
-    await other.locator('[data-feed-message]').click();
+    await other.locator('#feed-card-title-access-request').click();
     await expect(page.locator('[data-fixture-document]')).toHaveCount(0);
     await expect(picture).toBeVisible();
   });
