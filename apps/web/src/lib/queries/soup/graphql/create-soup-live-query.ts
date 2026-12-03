@@ -1362,7 +1362,7 @@ export function createSoupLiveQuery(
   // While a restore brings threads back, a server page that leaves one out
   // the cache's evaluation shows was read before the restore: keep the
   // evaluation.
-  const networkDropsRestoredRows = createMemo((): boolean => {
+  const networkDropsRestoredRows = (): boolean => {
     const restored = restoredEmailKeys();
     if (restored.size === 0) return false;
     const local = displayLocalProjection();
@@ -1373,7 +1373,7 @@ export function createSoupLiveQuery(
       if (local.displayedKeys.has(key) && !fetchedKeys.has(key)) return true;
     }
     return false;
-  });
+  };
   const networkIsAuthoritative = (): boolean => {
     const local = displayLocalProjection();
     if (local?.mail?.optimistic) return false;

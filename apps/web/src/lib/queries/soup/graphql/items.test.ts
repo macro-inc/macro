@@ -7994,6 +7994,22 @@ describe('email restore holds', () => {
     }
   });
 
+  it('opens a list while a restore still holds a thread', async () => {
+    const restore = hold('restored thread');
+    try {
+      const f = fixture();
+      try {
+        f.serve(['one', 'two']);
+        await f.cache('2', 'one', 'two');
+        expect(f.ids()).toEqual(['one', 'two']);
+      } finally {
+        f.dispose();
+      }
+    } finally {
+      restore.release();
+    }
+  });
+
   it('lets a restored thread go when neither the server nor the cache lists it', async () => {
     const f = fixture();
     const restore = hold('restored thread');
