@@ -157,8 +157,12 @@ export type ReplyComposerOptions = {
   onEngaged?: () => void;
   sideEffectOnSend?: (
     newMessageId: string | null,
-    /** Offline sends wait on this device, so the thread cannot show them yet. */
-    sent?: { queuedOffline: boolean }
+    sent?: {
+      /** Offline sends wait on this device, so the thread cannot show them yet. */
+      queuedOffline: boolean;
+      /** A reply asked for while this one was sending, which answers it. */
+      replyNext?: ReplyType;
+    }
   ) => void | Promise<void>;
   onMarkDone?: (opts?: {
     silent?: boolean;
@@ -1060,11 +1064,18 @@ export function createReplyComposer(
     return true;
   };
 
+  // A reply asked for while this one sends answers the reply being sent.
+  let replyNext: ReplyType | undefined;
   createEffect(() => {
     const requestReplyType = ctx.replyRequest.replyType();
 
     if (!requestReplyType) return;
 
+    if (submitting()) {
+      replyNext = requestReplyType;
+      ctx.replyRequest.clear();
+      return;
+    }
     // Message-card actions reach this path even while composer controls are disabled.
     // Consume the request so cancelling the send cannot apply a stale Forward later.
     if (sendLocked()) {
@@ -1252,6 +1263,9 @@ export function createReplyComposer(
     setSendPhase('preparing');
     const sendOperation = ++sendOperationVersion;
     const sendGeneration = identityVersion;
+    replyNext = undefined;
+    const handedKeyboard = handKeyboardToThread();
+    let accepted = false;
     try {
       // A reply with nothing written has nothing to send, even if an earlier
       // save gave it draft ids. Refuse before the save, which would drop them.
@@ -1408,6 +1422,7 @@ export function createReplyComposer(
         session.isStale(epochBeforeSave)
       )
         return;
+      accepted = true;
       // A save still queued behind one on the wire holds the sent text:
       // after the reset it would make a new draft of it.
       identityVersion += 1;
@@ -1506,6 +1521,7 @@ export function createReplyComposer(
           props.sideEffectOnSend?.(draftId ?? null, {
             // Send and mark done already leaves the thread.
             queuedOffline: offline && !markDone,
+            replyNext,
           })
         ).catch(props.notices.reportError);
       } catch (error) {
@@ -1514,8 +1530,27 @@ export function createReplyComposer(
     } catch (error) {
       props.notices.reportError(error);
     } finally {
-      if (sendOperation === sendOperationVersion) setSendPhase('idle');
+      if (sendOperation === sendOperationVersion) {
+        setSendPhase('idle');
+        if (
+          !accepted &&
+          mounted &&
+          handedKeyboard &&
+          document.activeElement === handedKeyboard
+        )
+          focus.editor(() => {});
+      }
     }
+  };
+
+  // The editor can't be typed in while the reply sends, and a focused one
+  // keeps every key from the thread: hand the keyboard to the message the
+  // reply answers, where R reaches this send, and back if it isn't sent.
+  const handKeyboardToThread = () => {
+    if (!props.focusAfterReplyRequest()) return undefined;
+    if (!dom.container()?.contains(document.activeElement)) return undefined;
+    if (!ctx.exitToThread('replied')) return undefined;
+    return document.activeElement ?? undefined;
   };
 
   const resetState = () => {
