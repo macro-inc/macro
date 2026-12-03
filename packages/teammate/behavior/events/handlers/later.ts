@@ -56,6 +56,7 @@ import tasksText from '../../capabilities/later/handed.md' with {
   type: 'text',
 };
 import { deliver, type LaterContext } from '../../capabilities/later/index.ts';
+import type { StatusPorts } from '../../capabilities/status/context.ts';
 import type { Log } from '../../context/log.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
 import { fill } from '../../prompt/fill.ts';
@@ -101,6 +102,8 @@ export type Runner = Pick<LaterContext, 'jobs' | 'post' | 'clock'> & {
   readonly tasks: JobTasks;
   /** What was done to each job's Macro task. */
   readonly synced: Map<string, Synced>;
+  /** The status line, told which job runs. */
+  readonly status: Pick<StatusPorts, 'signal' | 'jobEnded'>;
 };
 
 /** The jobs one process runs at once. */
@@ -253,11 +256,13 @@ const runJob = async (
         )
       );
       await scheduleQuietCheck(context, job.id, quietAfter);
+      context.status.signal({ kind: 'job', label: job.label });
       const woke = await context
         .wake(asked)
         .catch(
           (error: unknown): Woke => ({ kind: 'failed', error: String(error) })
-        );
+        )
+        .finally(() => context.status.jobEnded());
       recordOutcome(span, 'agent.schedule', woke);
       const after = await settle(context, job.id, wokeAs(woke));
       span.set('agent.job.status', after?.status ?? 'missing');

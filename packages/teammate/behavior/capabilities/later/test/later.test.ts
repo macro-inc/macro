@@ -172,6 +172,7 @@ const area = (
     pool: pool(options.pool ?? 1),
     holds: async () => options.held,
     seen: new Map<string, string>(),
+    status: { signal: () => undefined, jobEnded: () => undefined },
     tasks,
     taskCalls,
     taskPriorities,

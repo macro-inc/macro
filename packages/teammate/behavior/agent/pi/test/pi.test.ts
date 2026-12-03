@@ -137,6 +137,7 @@ const rig = async ({
     skills,
   });
   const sentHeaders: Record<string, string | null>[] = [];
+  const told: string[] = [];
   const finished: string[] = [];
   const agent = agentPi({
     roles: {
@@ -203,9 +204,21 @@ const rig = async ({
       },
     },
     trace,
+    status: {
+      started: (id, event) => {
+        told.push(`started ${event.name} ${id}`);
+      },
+      tool: (id, tool, input) => {
+        told.push(`tool ${id} ${tool} ${JSON.stringify(input)}`);
+      },
+      ended: (id) => {
+        told.push(`ended ${id}`);
+      },
+    },
   });
   return {
     agent,
+    told,
     faux,
     finished,
     recorded,
@@ -490,6 +503,32 @@ test('bash runs in the tool host, in the wake directory', async () => {
     'gen_ai.tool.name': 'bash',
     'agent.tool.outcome': 'ok',
   });
+});
+
+test('the status line is told when a wake starts and ends, and each call the guards let through, by the name the model called it', async () => {
+  const { agent, faux, told } = await rig({
+    guards: [
+      {
+        name: 'no-reading',
+        check: ({ tool }) => (tool === 'read' ? 'no reading' : undefined),
+      },
+    ],
+  });
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall('bash', { command: 'echo one' }), {
+      stopReason: 'toolUse',
+    }),
+    fauxAssistantMessage(fauxToolCall('read', { path: 'notes.txt' }), {
+      stopReason: 'toolUse',
+    }),
+    fauxAssistantMessage('done'),
+  ]);
+  await agent.wake(wake());
+  expect(told).toEqual([
+    `started conversations ${wakeId}`,
+    `tool ${wakeId} bash {"command":"echo one"}`,
+    `ended ${wakeId}`,
+  ]);
 });
 
 test("a secret a shell prints reaches the model masked, a file's content doesn't, and the wake's span counts them", async () => {
