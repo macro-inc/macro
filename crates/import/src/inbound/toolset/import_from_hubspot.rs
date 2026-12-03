@@ -18,7 +18,7 @@ use std::time::Duration;
 #[serde(rename_all = "camelCase")]
 #[schemars(
     title = "ImportFromHubspot",
-    description = "Import a connected HubSpot portal into the team's Macro CRM: deal pipelines become Sales pipelines with their stages, companies and contacts become CRM records, and deals become pipeline entries with stage, outcome, amount, close date and owner. Plan reads every company, contact and deal through the user's connected HubSpot account; nothing is written to HubSpot. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: hubspot}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written."
+    description = "Import a connected HubSpot portal into the team's Macro CRM: deal pipelines become Sales pipelines with their stages, companies and contacts become CRM records, and deals become pipeline entries with stage, outcome, amount, close date and owner. Where logged activities are enabled, each logged email, note and meeting also becomes one CRM note, written after the records and filed under its contacts and companies; planning again later adds only what is not in Macro yet, so it is safe to repeat. Plan reads every company, contact and deal through the user's connected HubSpot account; nothing is written to HubSpot. Records belong to the team, so there is no sharing question. Present the plan immediately with PresentReview kind import, drafts [{source: hubspot}], even while it is running. Do not poll status or recreate records with other tools. Nothing is written until approval. Once the plan is ready, ask Should I kick it off? If the user says yes, approve it with DecideReview (a submit decision) using the review id. While it is still being planned, do not ask or approve: the user approves it on the card once it is ready. Status reports progress; cancel stops this import and keeps records already written."
 )]
 pub struct ImportFromHubspot {
     /// Plan, status or cancel.
@@ -92,8 +92,14 @@ fn counts(hubspot: Option<&CrmReport>) -> String {
     let Some(hubspot) = hubspot else {
         return "no records".into();
     };
+    let activities = match hubspot.activities {
+        0 => String::new(),
+        activities => {
+            format!(", plus {activities} logged emails, notes and meetings as CRM notes")
+        }
+    };
     format!(
-        "{} pipelines, {} companies, {} contacts and {} deals; {} of {} owners match team members",
+        "{} pipelines, {} companies, {} contacts and {} deals{activities}; {} of {} owners match team members",
         hubspot.pipelines,
         hubspot.companies,
         hubspot.contacts,

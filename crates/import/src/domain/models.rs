@@ -269,6 +269,12 @@ pub enum ImportKind {
     HubspotContact,
     /// A HubSpot deal.
     HubspotDeal,
+    /// A HubSpot logged email.
+    HubspotEmail,
+    /// A HubSpot note.
+    HubspotNote,
+    /// A HubSpot meeting.
+    HubspotMeeting,
     /// Attio's deal stages, as one pipeline.
     AttioPipeline,
     /// An Attio company.
@@ -308,7 +314,10 @@ impl ImportKind {
             ImportKind::HubspotPipeline
             | ImportKind::HubspotCompany
             | ImportKind::HubspotContact
-            | ImportKind::HubspotDeal => ImportSource::Hubspot,
+            | ImportKind::HubspotDeal
+            | ImportKind::HubspotEmail
+            | ImportKind::HubspotNote
+            | ImportKind::HubspotMeeting => ImportSource::Hubspot,
             ImportKind::AttioPipeline
             | ImportKind::AttioCompany
             | ImportKind::AttioPerson
@@ -1182,6 +1191,17 @@ pub enum CrmLoss {
     DealPeople,
     /// A deal in a stage the source archived; it is imported without a stage.
     ArchivedStage,
+    /// A logged email, note or meeting the source returned no body for; its
+    /// note says so.
+    ActivityWithoutBody,
+    /// A logged activity with attached files; the files stay in the source.
+    ActivityAttachments,
+    /// A logged activity filed under a contact or company the import does
+    /// not hold (archived, unreadable or left out); its note names it.
+    ActivityUnresolvedLinks,
+    /// A logged activity whose body is longer than a note keeps; the rest
+    /// stays in the source.
+    ActivityBodyShortened,
 }
 
 /// How many records lost one thing.
@@ -1210,6 +1230,9 @@ pub struct CrmReport {
     pub contacts: u32,
     /// Deals, each becoming an entry in its pipeline.
     pub deals: u32,
+    /// Logged emails, notes and meetings, each becoming a CRM note.
+    #[serde(default)]
+    pub activities: u32,
     /// Source owners named by the planned records.
     pub owners: u32,
     /// Of those, owners matched to a team member by email.

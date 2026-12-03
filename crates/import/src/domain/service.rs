@@ -1017,6 +1017,7 @@ where
         self.reap_stale_runs(&user).await;
         let runs = self.repo.list_runs(&user).await?;
         let entities = self.repo.list(&user, None, None).await?;
+        let entities = crm_workspace::without_note_text(entities);
         Ok(ImportState { runs, entities })
     }
 
@@ -1267,7 +1268,8 @@ where
         source: Option<ImportSource>,
         status: Option<ImportStatus>,
     ) -> Result<Vec<ImportEntity>> {
-        self.repo.list(user, source, status).await
+        let entities = self.repo.list(user, source, status).await?;
+        Ok(crm_workspace::without_note_text(entities))
     }
 }
 

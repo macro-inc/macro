@@ -29,7 +29,13 @@ use crate::domain::ports::{
     Result, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
+mod activity;
 pub(in crate::domain::service) mod plan;
+pub(in crate::domain::service) use activity::when as note_time;
+pub(in crate::domain::service) use activity::without_note_text;
+pub(in crate::domain::service) use activity::{
+    ActivityDeal, ActivityKinds, ActivityPlan, ActivityRecord, CrmActivityKind, NoteLine,
+};
 #[cfg(test)]
 mod test;
 
@@ -52,6 +58,8 @@ pub(in crate::domain::service) struct CrmKinds {
     pub company: ImportKind,
     pub contact: ImportKind,
     pub deal: ImportKind,
+    /// Logged activities, for a source whose import reads them.
+    pub activities: Option<ActivityKinds>,
 }
 
 impl CrmKinds {
@@ -61,6 +69,11 @@ impl CrmKinds {
         company: ImportKind::HubspotCompany,
         contact: ImportKind::HubspotContact,
         deal: ImportKind::HubspotDeal,
+        activities: Some(ActivityKinds {
+            email: ImportKind::HubspotEmail,
+            note: ImportKind::HubspotNote,
+            meeting: ImportKind::HubspotMeeting,
+        }),
     };
 
     pub(in crate::domain::service) const ATTIO: Self = Self {
@@ -69,11 +82,17 @@ impl CrmKinds {
         company: ImportKind::AttioCompany,
         contact: ImportKind::AttioPerson,
         deal: ImportKind::AttioDeal,
+        activities: None,
     };
 
-    /// Kinds in write order: what a later kind links to is written first.
-    fn write_order(self) -> [ImportKind; 4] {
+    /// Kinds in write order: what a later kind links to is written first, so
+    /// logged activities come after every record they are filed under.
+    fn write_order(self) -> Vec<ImportKind> {
+        let activities = self.activities.map(ActivityKinds::all);
         [self.pipeline, self.company, self.contact, self.deal]
+            .into_iter()
+            .chain(activities.into_iter().flatten())
+            .collect()
     }
 }
 
@@ -101,6 +120,8 @@ pub(in crate::domain::service) enum CrmObject {
     },
     /// A deal, an entry of its pipeline.
     Deal(Box<DealPlan>),
+    /// A logged email, note or meeting, kept as a CRM note.
+    Activity(Box<ActivityPlan>),
 }
 
 impl CrmObject {
@@ -111,6 +132,8 @@ impl CrmObject {
             Self::Company { .. } => "crm_company",
             Self::Contact { .. } => "crm_contact",
             Self::Deal(_) => "database_row",
+            // Like every CRM record, a note deleted in Macro is not made again.
+            Self::Activity(_) => "crm_note",
         }
     }
 }
@@ -685,6 +708,8 @@ where
         writer: &dyn CrmImportWriter,
     ) -> Result<Uuid> {
         let target = match &meta.object {
+            // A note is a document, not a CRM record: it is reused as recorded.
+            CrmObject::Activity(_) => return Ok(id),
             CrmObject::Pipeline { .. } => CrmTarget::Pipeline(id),
             CrmObject::Company { .. } => CrmTarget::Company(id),
             CrmObject::Contact { .. } => CrmTarget::Contact(id),
@@ -942,6 +967,12 @@ where
                 entries.insert(kinds.deal_link(link), added);
                 Ok((added, outcome))
             }
+            CrmObject::Activity(activity) => {
+                let note = self
+                    .activity_note(user, &meta.title, activity, kinds.source, targets, left_out)
+                    .await?;
+                made(writer.create_note(user, &note, request).await?)
+            }
         }
     }
 }
@@ -1023,6 +1054,11 @@ pub(in crate::domain::service) fn report<'a>(
             report.contacts += 1;
         } else if row.kind == kinds.deal {
             report.deals += 1;
+        } else if kinds
+            .activities
+            .is_some_and(|all| all.all().contains(&row.kind))
+        {
+            report.activities += 1;
         }
         // A teammate's copy counts from the plan on, not once it is linked;
         // one whose own write then failed is that review's failure.

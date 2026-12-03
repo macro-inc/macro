@@ -11755,6 +11755,7 @@ dependencies = [
  "connection_gateway_client",
  "connectors",
  "dateparser",
+ "email_utils",
  "feature_flags",
  "futures",
  "import_attio",

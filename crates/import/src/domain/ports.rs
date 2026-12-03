@@ -1800,7 +1800,17 @@ pub trait ImportRollout: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         source: crate::domain::models::ImportSource,
     ) -> bool;
+
+    /// Whether a HubSpot plan for `user` also reads logged emails, notes and
+    /// meetings. Their ledger kinds are newer than HubSpot's records', so
+    /// they wait on their own flag ([`HUBSPOT_ACTIVITIES_FLAG`]).
+    async fn hubspot_activities(&self, user: &MacroUserIdStr<'static>) -> bool;
 }
+
+/// The feature flag HubSpot's logged activities wait on: a build from before
+/// their ledger kinds cannot read a HubSpot row of one, so it stays off until
+/// no such build is the rollback baseline.
+pub const HUBSPOT_ACTIVITIES_FLAG: &str = "enable-hubspot-activity-import";
 
 /// The rollout of a host with no feature flag client: imports waiting on a
 /// flag ([`ImportSource::rollout_flag`]) are off for everyone, every other
@@ -1817,6 +1827,10 @@ impl ImportRollout for ImportsOff {
         source: crate::domain::models::ImportSource,
     ) -> bool {
         source.rollout_flag().is_none()
+    }
+
+    async fn hubspot_activities(&self, _user: &MacroUserIdStr<'static>) -> bool {
+        false
     }
 }
 
@@ -1852,7 +1866,9 @@ impl CrmCreateRequest {
         self.team
     }
 
-    /// The request id CRM keys the create by.
+    /// The request id CRM keys the create by. A logged activity's note takes
+    /// it as its document id, so the same activity in the same team is
+    /// always the same note.
     pub fn as_uuid(self) -> Uuid {
         self.id
     }
@@ -2025,6 +2041,23 @@ pub struct NewDealEntry {
     pub link: String,
 }
 
+/// A logged activity (an email, a note, a meeting) to keep as a CRM note: a
+/// team-shared markdown document whose Companies and Contacts properties
+/// name the records it is filed under.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewCrmNote {
+    /// The note's name, which says what the activity was and where from.
+    pub name: String,
+    /// The note's content, as markdown.
+    pub markdown: String,
+    /// The CRM companies it is filed under.
+    pub companies: Vec<Uuid>,
+    /// The CRM contacts it is filed under.
+    pub contacts: Vec<Uuid>,
+    /// When the activity happened, which dates the note.
+    pub occurred: Option<chrono::DateTime<chrono::Utc>>,
+}
+
 /// Writes a CRM import (HubSpot, Attio) into the team's CRM through the CRM services,
 /// with the importing user's permissions. Object-safe so the import service
 /// holds it without a type parameter.
@@ -2096,6 +2129,17 @@ pub trait CrmImportWriter: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         pipeline: Uuid,
         deal: &NewDealEntry,
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated>;
+    /// Keep a logged activity as a CRM note. The note's document id is the
+    /// `request`'s id, so a repeated `request` finds the note the first one
+    /// made, files it under `note`'s companies and contacts again (a create
+    /// that stopped before its links were set is finished) and leaves its
+    /// content alone.
+    async fn create_note(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        note: &NewCrmNote,
         request: CrmCreateRequest,
     ) -> anyhow::Result<CrmCreated>;
     /// What `request` made before, if anything (a deal entry's in

@@ -28,6 +28,7 @@ connectors = { path = "../connectors" }
 model-entity = { path = "../model-entity" }
 import_notion = { path = "../import_notion" }
 import_tracker = { path = "../import_tracker" }
+email_utils = { path = "../email_utils" }
 import_hubspot = { path = "../import_hubspot" }
 import_attio = { path = "../import_attio" }
 lazy-regex = { workspace = true }

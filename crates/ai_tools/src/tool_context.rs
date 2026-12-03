@@ -1808,7 +1808,7 @@ impl ToolEntityCreator {
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn create_doc(
+    pub(crate) async fn create_doc(
         &self,
         user: &MacroUserIdStr<'static>,
         id: Option<uuid::Uuid>,

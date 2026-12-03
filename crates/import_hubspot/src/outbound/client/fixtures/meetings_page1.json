@@ -1,0 +1,6 @@
+{"results": [
+  {"id": "9201", "properties": {"hs_timestamp": "2026-04-10T14:00:00.000Z", "hs_createdate": "2026-04-08T08:00:00.000Z", "hubspot_owner_id": "101", "hs_meeting_title": "Kickoff", "hs_meeting_body": "<p>Agenda: scope and dates.</p>", "hs_internal_meeting_notes": "<p>Budget holder was absent.</p>", "hs_meeting_start_time": "2026-04-10T14:00:00.000Z", "hs_meeting_end_time": "2026-04-10T14:45:00.000Z", "hs_meeting_location": "Video call", "hs_meeting_outcome": "COMPLETED"},
+   "associations": {
+     "contacts": {"results": [{"id": "7001", "type": "meeting_event_to_contact"}]},
+     "deals": {"results": [{"id": "8001", "type": "meeting_event_to_deal"}]}}}
+], "paging": {"next": {"after": "9201", "link": "x"}}}

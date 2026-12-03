@@ -23,6 +23,9 @@ impl crate::domain::ports::ImportRollout for Rollout {
     async fn enabled_for(&self, _user: &MacroUserIdStr<'static>, _source: ImportSource) -> bool {
         self.0
     }
+    async fn hubspot_activities(&self, _user: &MacroUserIdStr<'static>) -> bool {
+        self.0
+    }
 }
 
 /// The stand-in workspace's id and URL slug.

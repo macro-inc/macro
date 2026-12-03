@@ -7,10 +7,13 @@ use std::collections::{HashMap, HashSet};
 
 use models_databases::MAX_OPTION_LABEL_LEN;
 
-use super::{CrmKinds, CrmMeta, CrmObject, DealPlan, PlanSummary};
+use super::{
+    ActivityDeal, ActivityPlan, ActivityRecord, CrmActivityKind, CrmKinds, CrmMeta, CrmObject,
+    DealPlan, NoteLine, PlanSummary,
+};
 use crate::domain::models::{
-    CrmLoss, ImportEntity, ImportKind, ImportStatus, NotionAlreadyImported, NotionDecision,
-    NotionPlanItem,
+    CrmLoss, ImportEntity, ImportKind, ImportSource, ImportStatus, NotionAlreadyImported,
+    NotionDecision, NotionPlanItem,
 };
 use crate::domain::ports::{CrmImportWriter, CrmTeam, DealOutcome, PlanRow, Result};
 
@@ -28,6 +31,8 @@ pub(in crate::domain::service) struct CrmInventory {
     pub contacts: Vec<CrmContact>,
     /// Deals.
     pub deals: Vec<CrmDeal>,
+    /// Logged emails, notes and meetings.
+    pub activities: Vec<CrmActivity>,
     /// Each source owner's login email, by owner id.
     pub owners: HashMap<String, Option<String>>,
     /// The currency of deals that name none.
@@ -138,6 +143,43 @@ pub(in crate::domain::service) struct CrmDeal {
     /// What the source conversion already found lost.
     pub losses: Vec<CrmLoss>,
 }
+
+/// A logged email, note or meeting.
+#[derive(Debug, Clone, PartialEq)]
+pub(in crate::domain::service) struct CrmActivity {
+    /// Ledger key.
+    pub key: String,
+    /// What it is.
+    pub kind: CrmActivityKind,
+    /// Where it comes from, for the note (`HubSpot email 9001, portal 2481`).
+    pub source: String,
+    /// An email's subject or a meeting's title.
+    pub subject: Option<String>,
+    /// Its body as text.
+    pub body: Option<String>,
+    /// A meeting's internal notes as text.
+    pub internal_notes: Option<String>,
+    /// Further facts the note lists (From, To, Start, Location).
+    pub lines: Vec<NoteLine>,
+    /// When it happened.
+    pub occurred: Option<chrono::DateTime<chrono::Utc>>,
+    /// Who logged it, in the source.
+    pub owner: Option<String>,
+    /// Files attached to it, which are not read.
+    pub attachments: u32,
+    /// Ledger keys of the contacts it is filed under.
+    pub contacts: Vec<String>,
+    /// Ledger keys of the companies it is filed under.
+    pub companies: Vec<String>,
+    /// Ledger keys of the deals it is filed under.
+    pub deals: Vec<String>,
+}
+
+/// Longest body or internal notes a note keeps, in characters: what HubSpot
+/// itself allows a note.
+pub(in crate::domain::service) const NOTE_BODY_CHARS: usize = 65_536;
+/// Longest stretch of a note's first line used to name it.
+const NOTE_NAME_CHARS: usize = 80;
 
 fn title(value: &str) -> String {
     value.trim().chars().take(TITLE_CHARS).collect()
@@ -385,6 +427,40 @@ pub(in crate::domain::service) fn rows(
         )?);
     }
 
+    if let Some(activity_kinds) = kinds.activities {
+        // What an activity can be filed under: every planned contact and
+        // company, and the deals with their titles and pages.
+        let people: HashMap<&str, String> = inventory
+            .contacts
+            .iter()
+            .zip(rows.iter().filter(|row| row.kind == kinds.contact))
+            .map(|(contact, row)| Ok((contact.key.as_str(), row_title(row)?)))
+            .collect::<Result<_>>()?;
+        let companies: HashMap<&str, String> = inventory
+            .companies
+            .iter()
+            .zip(rows.iter().filter(|row| row.kind == kinds.company))
+            .map(|(company, row)| Ok((company.key.as_str(), row_title(row)?)))
+            .collect::<Result<_>>()?;
+        let deals: HashMap<&str, (String, Option<String>)> = inventory
+            .deals
+            .iter()
+            .zip(rows.iter().filter(|row| row.kind == kinds.deal))
+            .map(|(deal, row)| Ok((deal.key.as_str(), (row_title(row)?, deal.url.clone()))))
+            .collect::<Result<_>>()?;
+        for activity in &inventory.activities {
+            rows.push(activity_row(
+                inventory,
+                kinds.source,
+                activity_kinds.of(activity.kind),
+                activity,
+                &people,
+                &companies,
+                &deals,
+            )?);
+        }
+    }
+
     let summary = PlanSummary {
         owners: u32::try_from(named_owners.len()).unwrap_or(u32::MAX),
         owners_matched: u32::try_from(
@@ -513,6 +589,171 @@ fn deal_row<'a>(
                 currency: currency.filter(|_| supported),
                 close_date: deal.close_date.as_deref().and_then(date),
                 owner,
+            })),
+            losses,
+            summary: None,
+            team: None,
+        },
+    )
+}
+
+fn row_title(row: &PlanRow) -> Result<String> {
+    Ok(serde_json::from_value::<CrmMeta>(row.metadata.clone())?.title)
+}
+
+/// `text` within a note's limit, and whether any of it was left out.
+fn within_note(text: &str) -> (String, bool) {
+    let text = text.trim();
+    let kept: String = text.chars().take(NOTE_BODY_CHARS).collect();
+    let shortened = kept.len() < text.len();
+    (kept, shortened)
+}
+
+/// The plan key's last part, the record's id in its source.
+fn source_id(key: &str) -> &str {
+    key.rsplit(':').next().unwrap_or(key)
+}
+
+/// A body line as a name: a link as its text alone, and no markdown escapes
+/// or leading heading or list marks.
+fn plain_name(line: &str) -> String {
+    let linked =
+        lazy_regex::regex_replace_all!(r"\[([^\]]*)\]\([^)]*\)", line, |_, text: &str| text
+            .to_owned());
+    let unescaped =
+        lazy_regex::regex_replace_all!(r"\\([[:punct:]])", &linked, |_, mark: &str| mark
+            .to_owned());
+    unescaped
+        .trim_start_matches(|character| matches!(character, '#' | '*' | ' '))
+        .to_owned()
+}
+
+fn activity_row(
+    inventory: &CrmInventory,
+    source: ImportSource,
+    kind: ImportKind,
+    activity: &CrmActivity,
+    people: &HashMap<&str, String>,
+    companies: &HashMap<&str, String>,
+    deals: &HashMap<&str, (String, Option<String>)>,
+) -> Result<PlanRow> {
+    let mut losses = Vec::new();
+    let mut shortened = false;
+    let mut keep = |text: &Option<String>| {
+        let (kept, cut) = within_note(text.as_deref()?);
+        shortened |= cut;
+        (!kept.is_empty()).then_some(kept)
+    };
+    let body = keep(&activity.body);
+    let internal_notes = keep(&activity.internal_notes);
+    if body.is_none() {
+        losses.push(CrmLoss::ActivityWithoutBody);
+    }
+    if activity.attachments > 0 {
+        losses.push(CrmLoss::ActivityAttachments);
+    }
+
+    // A contact or company the plan does not hold (archived, unreadable)
+    // cannot be linked: the note names it instead.
+    let mut unresolved = Vec::new();
+    let mut filed = |keys: &[String], known: &HashMap<&str, String>, what: &str| {
+        let mut records = Vec::new();
+        for key in keys {
+            match known.get(key.as_str()) {
+                Some(title) => records.push(ActivityRecord {
+                    key: key.clone(),
+                    title: title.clone(),
+                }),
+                None => unresolved.push(format!("{what} {}", source_id(key))),
+            }
+        }
+        records
+    };
+    let contacts = filed(&activity.contacts, people, "contact");
+    let filed_companies = filed(&activity.companies, companies, "company");
+    if !unresolved.is_empty() {
+        losses.push(CrmLoss::ActivityUnresolvedLinks);
+    }
+    if shortened {
+        losses.push(CrmLoss::ActivityBodyShortened);
+    }
+
+    // A deal is kept by name and link: a Macro note is filed under companies
+    // and contacts only.
+    let deals = activity
+        .deals
+        .iter()
+        .map(|key| match deals.get(key.as_str()) {
+            Some((title, url)) => ActivityDeal {
+                title: title.clone(),
+                url: url.clone(),
+            },
+            None => ActivityDeal {
+                title: format!("Deal {}", source_id(key)),
+                url: None,
+            },
+        })
+        .collect();
+
+    // Named for what it was: the subject, else how its body starts.
+    let named = activity
+        .subject
+        .clone()
+        .or_else(|| {
+            body.as_deref()
+                .and_then(|body| body.lines().next())
+                .map(plain_name)
+        })
+        .map(|name| {
+            name.trim()
+                .chars()
+                .take(NOTE_NAME_CHARS)
+                .collect::<String>()
+        })
+        .filter(|name| !name.is_empty());
+    // Named for where it came from and what it was.
+    let label = format!("{} {}", source.label(), activity.kind.as_ref());
+    let name = match named {
+        Some(named) => format!("{label}: {named}"),
+        None => label,
+    };
+    row(
+        kind,
+        activity.key.clone(),
+        None,
+        CrmMeta {
+            warnings: Vec::new(),
+            title: title(&name),
+            url: None,
+            plan: plan_item(NotionDecision::Copy, None),
+            object: CrmObject::Activity(Box::new(ActivityPlan {
+                kind: activity.kind,
+                source: activity.source.clone(),
+                occurred: activity.occurred,
+                author: activity
+                    .owner
+                    .as_deref()
+                    .and_then(|owner| inventory.owners.get(owner).cloned().flatten()),
+                lines: {
+                    let mut lines = activity.lines.clone();
+                    if shortened {
+                        lines.push(NoteLine {
+                            label: "Body".into(),
+                            value: format!(
+                                "shortened to fit; the full text stays in {}",
+                                source.label()
+                            ),
+                        });
+                    }
+                    lines
+                },
+                body,
+                internal_notes,
+                attachments: activity.attachments,
+                contacts,
+                companies: filed_companies,
+                deals,
+                unresolved,
             })),
             losses,
             summary: None,

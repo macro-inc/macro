@@ -91,6 +91,14 @@ impl CrmImportWriter for Rules {
     ) -> anyhow::Result<CrmCreated> {
         unimplemented!()
     }
+    async fn create_note(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: &crate::domain::ports::NewCrmNote,
+        _: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        unimplemented!()
+    }
     async fn requested(
         &self,
         _: &MacroUserIdStr<'static>,

@@ -32,7 +32,11 @@ the server says its connection can be imported from (`importAvailable`),
   Macro.”: its review lists deal pipelines, companies, contacts and deals, with
   owners matched to teammates and counted losses (deals without a company,
   unsupported currencies, personal-provider domains) in the totals, and no
-  sharing choice, since CRM records belong to the team. Attio opens the same
+  sharing choice, since CRM records belong to the team. Behind
+  `enable-hubspot-activity-import` the same review also lists logged emails,
+  notes and meetings ("Logged activities"), each written after the records as
+  one team-shared CRM note filed under its contacts and companies, with what
+  it loses (no body, attachments, a missing link) in the totals. Attio opens the same
   importer (`ImportFromAttio`) with “Import my Attio CRM into Macro.”, read
   through Attio's REST API on the user's Attio connection: companies, people, and deals in one
   "Attio deals" pipeline (deals only when the workspace turned them on).

@@ -16,7 +16,7 @@ use databases::domain::models::Viewer;
 use import::domain::ports::{
     CrmContended, CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch, CrmMember,
     CrmRecordKind, CrmRequested, CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact,
-    NewDealEntry, WorkspaceWriter,
+    NewCrmNote, NewDealEntry, WorkspaceWriter,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -221,6 +221,24 @@ impl CrmImportWriter for CrmRecordWriter {
                 )
                 .await,
         )
+    }
+
+    async fn create_note(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        note: &NewCrmNote,
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        // As for every CRM create: the request's team must still be the
+        // user's, and they must still have its CRM.
+        if self.records.crm_team(&self.viewer(user)).await? != Some(request.team()) {
+            return Ok(CrmCreated::TeamChanged);
+        }
+        let id = request.as_uuid();
+        Ok(match self.roster.create_crm_note(user, id, note).await? {
+            true => CrmCreated::Created(id),
+            false => CrmCreated::Replayed(id),
+        })
     }
 
     async fn requested(

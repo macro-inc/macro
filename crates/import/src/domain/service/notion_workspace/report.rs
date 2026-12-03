@@ -235,6 +235,9 @@ pub(in crate::domain::service) fn report(
             | ImportKind::HubspotCompany
             | ImportKind::HubspotContact
             | ImportKind::HubspotDeal
+            | ImportKind::HubspotEmail
+            | ImportKind::HubspotNote
+            | ImportKind::HubspotMeeting
             | ImportKind::AttioPipeline
             | ImportKind::AttioCompany
             | ImportKind::AttioPerson

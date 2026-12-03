@@ -57,20 +57,29 @@ where
         control: &JobControl,
     ) -> Result<()> {
         let reader = self.hubspot.clone().ok_or(NOT_AVAILABLE)?;
+        // Logged activities wait on their own flag: their ledger kinds are
+        // newer than the records'.
+        let with_activities = self.rollout.hubspot_activities(user).await;
         self.plan_crm(user, control, CrmKinds::HUBSPOT, |counts| async move {
-            let found = reader
-                .inventory(user, &|read| {
-                    let records = read.companies + read.contacts + read.deals;
-                    counts.send_replace(ScanCounts {
-                        pages: u32::try_from(records).unwrap_or(u32::MAX),
-                        data_sources: 0,
-                    });
-                })
-                .await;
-            drop(counts);
-            let found = found?;
+            let scanned = |records: usize| {
+                counts.send_replace(ScanCounts {
+                    pages: u32::try_from(records).unwrap_or(u32::MAX),
+                    data_sources: 0,
+                });
+            };
+            let progress = |read: import_hubspot::domain::ReadProgress| {
+                scanned(read.companies + read.contacts + read.deals + read.activities)
+            };
+            // Activities are read with the records, through one connection.
+            let (found, activities) = if with_activities {
+                let (found, activities) = reader.inventory_with_activities(user, &progress).await?;
+                (found, Some(activities))
+            } else {
+                (reader.inventory(user, &progress).await?, None)
+            };
             tracing::Span::current().record("portal", found.portal.id);
-            Ok((plan::inventory(&found), None))
+            drop(counts);
+            Ok((plan::inventory(&found, activities.as_deref()), None))
         })
         .await
     }

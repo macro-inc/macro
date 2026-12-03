@@ -1,4 +1,5 @@
-//! A HubSpot portal's CRM objects, read once for a reviewed import.
+//! A HubSpot portal's CRM objects and logged activities, read once for a
+//! reviewed import.
 
 use async_trait::async_trait;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -240,6 +241,111 @@ pub struct Deal {
     pub owner: Option<RecordId>,
 }
 
+/// The logged activities an import reads.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Deserialize,
+    strum::AsRefStr,
+    strum::Display,
+    strum::EnumIter,
+)]
+#[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
+pub enum ActivityType {
+    /// A logged email.
+    Email,
+    /// A note.
+    Note,
+    /// A meeting.
+    Meeting,
+}
+
+impl ActivityType {
+    /// HubSpot's plural path segment (`/crm/v3/objects/{plural}`).
+    pub fn plural(self) -> &'static str {
+        match self {
+            Self::Email => "emails",
+            Self::Note => "notes",
+            Self::Meeting => "meetings",
+        }
+    }
+}
+
+/// What only one type of activity carries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ActivityDetail {
+    /// A logged email.
+    Email {
+        /// Subject line.
+        subject: Option<String>,
+        /// `EMAIL` (sent), `INCOMING_EMAIL` or `FORWARDED_EMAIL`, as HubSpot names it.
+        direction: Option<String>,
+        /// The sender's address.
+        from: Option<String>,
+        /// Recipients' addresses.
+        to: Vec<String>,
+    },
+    /// A note.
+    Note,
+    /// A meeting.
+    Meeting {
+        /// Title.
+        title: Option<String>,
+        /// Notes the team kept for itself, never shown to attendees; HTML.
+        internal_notes: Option<String>,
+        /// Start, as HubSpot sends it (ISO 8601).
+        start: Option<String>,
+        /// End, as HubSpot sends it (ISO 8601).
+        end: Option<String>,
+        /// Where it was held.
+        location: Option<String>,
+        /// `SCHEDULED`, `COMPLETED` and so on, as HubSpot names it.
+        outcome: Option<String>,
+    },
+}
+
+/// An activity's body, as HubSpot stores it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "format", content = "value", rename_all = "snake_case")]
+pub enum ActivityBody {
+    /// Rich text: a note, a meeting description, an email sent from HubSpot.
+    Html(String),
+    /// An email's plain text.
+    Text(String),
+}
+
+/// One logged email, note or meeting with the records it is filed under.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Activity {
+    /// Record id, unique within its type.
+    pub id: RecordId,
+    /// What the type carries; also names the type.
+    pub detail: ActivityDetail,
+    /// The body (an email's text, a note, a meeting's description).
+    pub body: Option<ActivityBody>,
+    /// When it happened (`hs_timestamp`), as HubSpot sends it (ISO 8601).
+    pub occurred: Option<String>,
+    /// When it was logged (`hs_createdate`), as HubSpot sends it (ISO 8601).
+    pub logged: Option<String>,
+    /// The owner who logged it.
+    pub owner: Option<RecordId>,
+    /// Files attached to it. They are not read.
+    pub attachments: u32,
+    /// Associated contacts.
+    pub contacts: Vec<RecordId>,
+    /// Associated companies.
+    pub companies: Vec<RecordId>,
+    /// Associated deals.
+    pub deals: Vec<RecordId>,
+}
+
 /// Properties a portal defined itself on one object type. Their values are not imported.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CustomProperties {
@@ -279,6 +385,8 @@ pub struct ReadProgress {
     pub contacts: usize,
     /// Deals read.
     pub deals: usize,
+    /// Emails, notes and meetings read.
+    pub activities: usize,
 }
 
 /// The HubSpot scope a read needs.
@@ -343,4 +451,13 @@ pub trait HubspotConnections: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> Result<Inventory, HubspotError>;
+    /// [`inventory`](Self::inventory), then every non-archived logged email,
+    /// note and meeting with the contacts, companies and deals it is filed
+    /// under, read through the same connection. A type the grant may not
+    /// read is left out with a warning on the inventory.
+    async fn inventory_with_activities(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        progress: &(dyn Fn(ReadProgress) + Send + Sync),
+    ) -> Result<(Inventory, Vec<Activity>), HubspotError>;
 }

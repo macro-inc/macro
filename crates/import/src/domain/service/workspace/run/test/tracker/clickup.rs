@@ -28,6 +28,9 @@ impl ImportRollout for EveryoneOn {
     async fn enabled_for(&self, _: &MacroUserIdStr<'static>, _: ImportSource) -> bool {
         true
     }
+    async fn hubspot_activities(&self, _: &MacroUserIdStr<'static>) -> bool {
+        true
+    }
 }
 
 fn workspace() -> Inventory {

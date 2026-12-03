@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use import_hubspot::domain::{
-    Company, CompanyLink, Contact, Deal, DealPipeline, HubspotConnections, HubspotError, Inventory,
-    Owner, PipelineKey, Portal, ReadProgress, RecordId, Stage,
+    Activity, Company, CompanyLink, Contact, Deal, DealPipeline, HubspotConnections, HubspotError,
+    Inventory, Owner, PipelineKey, Portal, ReadProgress, RecordId, Stage,
 };
 
 use super::*;
@@ -16,10 +16,12 @@ use crate::domain::models::{WrittenKind, WrittenObject};
 use crate::domain::ports::ImportError;
 use crate::domain::ports::{
     CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch, CrmMember, CrmRecordKind,
-    CrmRequested, CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry,
+    CrmRequested, CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact, NewCrmNote,
+    NewDealEntry,
 };
 use crate::domain::service::WorkspaceImporter;
 
+mod activities;
 mod busy;
 mod cancel;
 mod contacts;
@@ -169,7 +171,8 @@ fn portal(owner_email: &str) -> Inventory {
     }
 }
 
-struct Reader(Inventory);
+/// A connected portal and its logged activities.
+struct Reader(Inventory, Vec<Activity>);
 
 #[async_trait]
 impl HubspotConnections for Reader {
@@ -188,8 +191,16 @@ impl HubspotConnections for Reader {
             companies: self.0.companies.len(),
             contacts: self.0.contacts.len(),
             deals: self.0.deals.len(),
+            activities: 0,
         });
         Ok(self.0.clone())
+    }
+    async fn inventory_with_activities(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        progress: &(dyn Fn(ReadProgress) + Send + Sync),
+    ) -> std::result::Result<(Inventory, Vec<Activity>), HubspotError> {
+        Ok((self.inventory(user, progress).await?, self.1.clone()))
     }
 }
 
@@ -211,6 +222,13 @@ impl HubspotConnections for Disconnected {
     ) -> std::result::Result<Inventory, HubspotError> {
         Err(HubspotError::NotConnected)
     }
+    async fn inventory_with_activities(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: &(dyn Fn(ReadProgress) + Send + Sync),
+    ) -> std::result::Result<(Inventory, Vec<Activity>), HubspotError> {
+        Err(HubspotError::NotConnected)
+    }
 }
 
 /// Work a create runs first, once.
@@ -225,6 +243,10 @@ pub(super) struct Crm {
     pub(super) companies: Mutex<Vec<(Uuid, String, Option<String>)>>,
     pub(super) contacts: Mutex<Vec<(Uuid, NewCrmContact)>>,
     pub(super) entries: Mutex<Vec<(Uuid, Uuid, NewDealEntry)>>,
+    /// Notes by document id, as the documents service keeps them.
+    pub(super) notes: Mutex<Vec<(Uuid, NewCrmNote)>>,
+    /// Every call that asked for a note, whether or not it made one.
+    note_requests: std::sync::atomic::AtomicUsize,
     /// Contacts with these names fail to be created, once each.
     failing_contacts: Mutex<HashSet<String>>,
     /// Companies with these names fail to be created.
@@ -514,6 +536,33 @@ impl CrmImportWriter for Crm {
         self.crash(&deal.name)?;
         Ok(CrmCreated::Created(id))
     }
+    async fn create_note(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        note: &NewCrmNote,
+        request: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        self.note_requests
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(CrmCreated::TeamChanged);
+        }
+        // The note's document id is the request's, so a repeated request
+        // finds the document: it keeps its content and is filed again.
+        let id = request.as_uuid();
+        let mut notes = self.notes.lock().unwrap();
+        if let Some((_, existing)) = notes.iter_mut().find(|(made, _)| *made == id) {
+            // As the adapter does: what an earlier attempt filed it under
+            // is replaced, an emptied list included.
+            existing.companies = note.companies.clone();
+            existing.contacts = note.contacts.clone();
+            return Ok(CrmCreated::Replayed(id));
+        }
+        notes.push((id, note.clone()));
+        drop(notes);
+        self.crash(&note.name)?;
+        Ok(CrmCreated::Created(id))
+    }
     async fn requested(
         &self,
         _: &MacroUserIdStr<'static>,
@@ -591,7 +640,7 @@ fn hubspot_service(
     tracker: TaskTracker,
 ) -> Service {
     service(pool, Writer::default(), CancellationToken::new(), tracker)
-        .with_hubspot(Arc::new(Reader(inventory)))
+        .with_hubspot(Arc::new(Reader(inventory, Vec::new())))
         .with_crm_writer(crm)
 }
 

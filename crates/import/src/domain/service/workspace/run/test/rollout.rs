@@ -22,6 +22,9 @@ impl ImportRollout for Without {
     async fn enabled_for(&self, _: &MacroUserIdStr<'static>, source: ImportSource) -> bool {
         source != self.0
     }
+    async fn hubspot_activities(&self, _: &MacroUserIdStr<'static>) -> bool {
+        false
+    }
 }
 
 /// A connected HubSpot that counts every read and reads nothing.
@@ -44,6 +47,14 @@ impl HubspotConnections for Counting {
         _: &MacroUserIdStr<'static>,
         _: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> std::result::Result<Inventory, HubspotError> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        Err(HubspotError::Unavailable)
+    }
+    async fn inventory_with_activities(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: &(dyn Fn(ReadProgress) + Send + Sync),
+    ) -> std::result::Result<(Inventory, Vec<import_hubspot::domain::Activity>), HubspotError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         Err(HubspotError::Unavailable)
     }

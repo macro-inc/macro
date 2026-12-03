@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::{Activity, ActivityBody, ActivityDetail};
 use connectors::fake::{FakeConnection, FakeConnectors};
 use connectors::{ApiResponse, Connectors};
 use http::{HeaderMap, StatusCode};
@@ -24,6 +25,11 @@ fn fixture(name: &str) -> ApiResponse {
         "properties_companies" => include_str!("fixtures/properties_companies.json"),
         "properties_contacts" => include_str!("fixtures/properties_contacts.json"),
         "properties_deals" => include_str!("fixtures/properties_deals.json"),
+        "emails_page1" => include_str!("fixtures/emails_page1.json"),
+        "notes_page1" => include_str!("fixtures/notes_page1.json"),
+        "note_9101_contacts_v4" => include_str!("fixtures/note_9101_contacts_v4.json"),
+        "meetings_page1" => include_str!("fixtures/meetings_page1.json"),
+        "meetings_page2" => include_str!("fixtures/meetings_page2.json"),
         other => panic!("no fixture {other}"),
     };
     answer(StatusCode::OK, body)
@@ -97,7 +103,15 @@ fn every_read_is_a_fixed_get_or_batch_read_on_the_crm_api() {
         ObjectType::iter()
             .filter(|o| *o != ObjectType::Company)
             .map(|from| HubspotRead::CompanyLinks { from, id: id("42") }),
-    );
+    )
+    .chain(ActivityType::iter().map(HubspotRead::Activities))
+    .chain(ActivityType::iter().flat_map(|from| {
+        ObjectType::iter().map(move |to| HubspotRead::ActivityLinks {
+            from,
+            id: id("42"),
+            to,
+        })
+    }));
     for read in reads {
         let url = read.url(Some("a&b=c")).unwrap();
         assert!(url.starts_with("https://api.hubapi.com/"), "{url}");
@@ -307,6 +321,7 @@ async fn reads_a_whole_portal() {
             companies: 3,
             contacts: 2,
             deals: 2,
+            activities: 0,
         })
     );
 
@@ -469,4 +484,202 @@ async fn a_page_without_results_fails_instead_of_reading_as_empty() {
     let (_, service) = connected(vec![fixture("account"), answer(StatusCode::OK, "{}")]);
     let result = connections(service).inventory(&user(), &|_| {}).await;
     assert!(matches!(result, Err(HubspotError::Decode(_))), "{result:?}");
+}
+
+/// A full portal's fixtures, then every activity fixture, in the order a
+/// read with activities asks for them.
+fn logged_activities() -> Vec<ApiResponse> {
+    full_portal()
+        .into_iter()
+        .chain(
+            [
+                "emails_page1",
+                "notes_page1",
+                "note_9101_contacts_v4",
+                "meetings_page1",
+                "meetings_page2",
+            ]
+            .into_iter()
+            .map(fixture),
+        )
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn reads_logged_emails_notes_and_meetings_with_what_they_are_filed_under() {
+    let (fake, service) = connected(logged_activities());
+    let seen = Mutex::new(Vec::new());
+    let (inventory, activities) = connections(service)
+        .inventory_with_activities(&user(), &|progress| seen.lock().unwrap().push(progress))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        activities,
+        vec![
+            Activity {
+                id: id("9001"),
+                detail: ActivityDetail::Email {
+                    subject: Some("Renewal terms".into()),
+                    direction: Some("EMAIL".into()),
+                    from: Some("ada@example.com".into()),
+                    to: vec!["grace@acme.example".into(), "legal@acme.example".into()],
+                },
+                // An email's plain text is kept over its HTML.
+                body: Some(ActivityBody::Text("Hi Grace,\n\nTerms attached.".into())),
+                occurred: Some("2026-03-04T15:00:00.000Z".into()),
+                logged: Some("2026-03-04T15:02:11.000Z".into()),
+                owner: Some(id("101")),
+                attachments: 0,
+                contacts: vec![id("7001")],
+                // Two association labels to one company are one link.
+                companies: vec![id("5001")],
+                deals: vec![id("8001")],
+            },
+            // No body, two attachments, filed under nothing.
+            Activity {
+                id: id("9002"),
+                detail: ActivityDetail::Email {
+                    subject: Some("Re: Renewal terms".into()),
+                    direction: Some("INCOMING_EMAIL".into()),
+                    from: None,
+                    to: vec![],
+                },
+                body: None,
+                occurred: Some("2026-03-05T09:30:00.000Z".into()),
+                logged: None,
+                owner: None,
+                attachments: 2,
+                contacts: vec![],
+                companies: vec![],
+                deals: vec![],
+            },
+            Activity {
+                id: id("9101"),
+                detail: ActivityDetail::Note,
+                body: Some(ActivityBody::Html(
+                    "<p>Wants <strong>annual</strong> billing.</p>".into()
+                )),
+                occurred: Some("2026-02-01T10:00:00.000Z".into()),
+                logged: Some("2026-02-01T10:00:05.000Z".into()),
+                owner: Some(id("102")),
+                attachments: 0,
+                // The inline page was not the last: the rest is read from v4.
+                contacts: vec![id("7001"), id("7002")],
+                companies: vec![],
+                deals: vec![id("8001")],
+            },
+            Activity {
+                id: id("9201"),
+                detail: ActivityDetail::Meeting {
+                    title: Some("Kickoff".into()),
+                    internal_notes: Some("<p>Budget holder was absent.</p>".into()),
+                    start: Some("2026-04-10T14:00:00.000Z".into()),
+                    end: Some("2026-04-10T14:45:00.000Z".into()),
+                    location: Some("Video call".into()),
+                    outcome: Some("COMPLETED".into()),
+                },
+                body: Some(ActivityBody::Html("<p>Agenda: scope and dates.</p>".into())),
+                occurred: Some("2026-04-10T14:00:00.000Z".into()),
+                logged: Some("2026-04-08T08:00:00.000Z".into()),
+                owner: Some(id("101")),
+                attachments: 0,
+                contacts: vec![id("7001")],
+                companies: vec![],
+                deals: vec![id("8001")],
+            },
+            Activity {
+                id: id("9202"),
+                detail: ActivityDetail::Meeting {
+                    title: Some("Follow-up".into()),
+                    internal_notes: None,
+                    start: None,
+                    end: None,
+                    location: None,
+                    outcome: None,
+                },
+                body: None,
+                occurred: Some("2026-04-12T09:00:00.000Z".into()),
+                logged: None,
+                owner: None,
+                attachments: 0,
+                contacts: vec![],
+                companies: vec![],
+                deals: vec![],
+            },
+        ]
+    );
+    // The email with a malformed id is reported by type only.
+    assert_eq!(
+        inventory.warnings.last().map(String::as_str),
+        Some("Skipped a HubSpot email with a malformed id.")
+    );
+    assert_eq!(seen.lock().unwrap().last().unwrap().activities, 5);
+
+    let urls: Vec<String> = fake.api_calls().into_iter().map(|c| c.url).collect();
+    // Activities are read after the records, through the same connection.
+    let urls = &urls[full_portal().len()..];
+    assert_eq!(urls.len(), 5, "{urls:?}");
+    assert!(
+        urls[0].starts_with("https://api.hubapi.com/crm/v3/objects/emails?limit=100")
+            && urls[0].contains("hs_email_text")
+            && urls[0].contains("associations=contacts%2Ccompanies%2Cdeals"),
+        "{}",
+        urls[0]
+    );
+    assert!(
+        urls[1].starts_with("https://api.hubapi.com/crm/v3/objects/notes?"),
+        "{}",
+        urls[1]
+    );
+    assert!(
+        urls[2]
+            .starts_with("https://api.hubapi.com/crm/v4/objects/notes/9101/associations/contacts")
+            && !urls[2].contains("after="),
+        "{}",
+        urls[2]
+    );
+    assert!(
+        urls[4].starts_with("https://api.hubapi.com/crm/v3/objects/meetings?")
+            && urls[4].contains("after=9201"),
+        "{}",
+        urls[4]
+    );
+    assert!(fake.api_calls().iter().all(|c| c.method == Method::GET));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_activity_type_the_grant_may_not_read_is_left_out_with_a_warning() {
+    let mut responses = full_portal();
+    responses.extend([
+        answer(
+            StatusCode::FORBIDDEN,
+            r#"{"category":"MISSING_SCOPES","message":"needs sales-email-read"}"#,
+        ),
+        fixture("notes_page1"),
+        fixture("note_9101_contacts_v4"),
+        fixture("meetings_page2"),
+    ]);
+    let (inventory, activities) = connections(connected(responses).1)
+        .inventory_with_activities(&user(), &|_| {})
+        .await
+        .unwrap();
+
+    assert_eq!(
+        activities
+            .iter()
+            .map(|activity| activity.id.as_str())
+            .collect::<Vec<_>>(),
+        ["9101", "9202"]
+    );
+    // HubSpot's text is not kept.
+    assert_eq!(
+        inventory.warnings.last().map(String::as_str),
+        Some("HubSpot did not allow reading emails, so they stay in HubSpot.")
+    );
+}
+
+#[test]
+fn text_drops_nul_which_postgres_cannot_store() {
+    assert_eq!(text(Some(" a\0b \0".into())), Some("ab".into()));
 }

@@ -11,7 +11,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 
 use crate::domain::models::ImportSource;
-use crate::domain::ports::ImportRollout;
+use crate::domain::ports::{HUBSPOT_ACTIVITIES_FLAG, ImportRollout};
 
 /// The rollout read from the user's feature flags. A failed load leaves every
 /// flagged import off.
@@ -24,6 +24,23 @@ impl<F: FeatureFlags + 'static> ImportRollout for FlaggedImports<F> {
         let Some(flag) = source.rollout_flag() else {
             return true;
         };
+        self.flag(user, source, flag).await
+    }
+
+    async fn hubspot_activities(&self, user: &MacroUserIdStr<'static>) -> bool {
+        self.flag(user, ImportSource::Hubspot, HUBSPOT_ACTIVITIES_FLAG)
+            .await
+    }
+}
+
+impl<F: FeatureFlags + 'static> FlaggedImports<F> {
+    /// Whether `flag` is on for `user`; off when the flags cannot be loaded.
+    async fn flag(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        source: ImportSource,
+        flag: &'static str,
+    ) -> bool {
         async {
             match self.0.load(user).await {
                 Ok(flags) => flags.is_enabled(flag),

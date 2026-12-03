@@ -1,0 +1,9 @@
+{"results": [
+  {"id": "9001", "properties": {"hs_timestamp": "2026-03-04T15:00:00.000Z", "hs_createdate": "2026-03-04T15:02:11.000Z", "hubspot_owner_id": "101", "hs_attachment_ids": null, "hs_email_subject": "Renewal terms", "hs_email_text": "Hi Grace,\n\nTerms attached.", "hs_email_html": "<p>Hi Grace,</p><p>Terms attached.</p>", "hs_email_direction": "EMAIL", "hs_email_from_email": "ada@example.com", "hs_email_to_email": "grace@acme.example;legal@acme.example"},
+   "associations": {
+     "contacts": {"results": [{"id": "7001", "type": "email_to_contact"}]},
+     "companies": {"results": [{"id": "5001", "type": "email_to_company"}, {"id": "5001", "type": "email_to_company_unlabeled"}]},
+     "deals": {"results": [{"id": "8001", "type": "email_to_deal"}]}}},
+  {"id": "9002", "properties": {"hs_timestamp": "2026-03-05T09:30:00.000Z", "hs_email_subject": "Re: Renewal terms", "hs_email_direction": "INCOMING_EMAIL", "hs_attachment_ids": "301;302"}},
+  {"id": "not-a-number", "properties": {}}
+]}
