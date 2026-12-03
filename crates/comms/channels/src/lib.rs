@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `channels` crates, kept so imports such as
-//! `channels::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `channels` family: re-exports its layers as `domain`, `inbound` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `channels_core`: the domain: models, ports and services. No I/O.
 
 /// Domain layer: models, ports, and service.

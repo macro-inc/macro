@@ -1,6 +1,6 @@
-//! Facade over the split `last_online_tracker` crates, kept so imports such as
-//! `last_online_tracker::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `last_online_tracker` family: re-exports its layers as `domain`,
+//! `inbound` and `outbound`. Depend on a layer crate directly when you need
+//! only one:
 //! - `last_online_tracker_core`: the domain: models, ports and services. No I/O.
 //! - `last_online_tracker_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `last_online_tracker_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

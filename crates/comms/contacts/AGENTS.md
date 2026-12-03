@@ -5,11 +5,11 @@ or `contacts_outbound` directly
 
 ## What it is
 
-A facade that re-exports the split contacts crates under their old module
-paths (`contacts::domain` = `contacts_core`, `contacts::inbound` =
-`contacts_inbound`, `contacts::outbound` = `contacts_outbound`), so existing
-imports keep working. A crate that depends on it rebuilds whenever any layer
-changes, so new code should name the layer crate it needs.
+The `contacts` family's entry point: it re-exports its layers
+(`contacts::domain` = `contacts_core`, `contacts::inbound` =
+`contacts_inbound`, `contacts::outbound` = `contacts_outbound`). A crate that
+depends on it rebuilds whenever any layer changes, so code that needs only one
+layer names that layer crate.
 
 ## Boundaries
 

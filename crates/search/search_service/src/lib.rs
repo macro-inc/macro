@@ -1,6 +1,5 @@
-//! Facade over the split `search_service` crates, kept so imports such as
-//! `search_service::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `search_service` family: re-exports its layers as `domain` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `search_service_core`: the domain: models, ports and services. No I/O.
 //! - `search_service_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `search_service_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

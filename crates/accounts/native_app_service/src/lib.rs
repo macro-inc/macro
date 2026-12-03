@@ -1,7 +1,7 @@
 #![deny(missing_docs)]
-//! Facade over the split `native_app_service` crates, kept so imports such as
-//! `native_app_service::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `native_app_service` family: re-exports its layers as `domain`,
+//! `inbound` and `outbound`. Depend on a layer crate directly when you need
+//! only one:
 //! - `native_app_service_core`: the domain: models, ports and services. No I/O.
 //! - `native_app_service_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `native_app_service_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

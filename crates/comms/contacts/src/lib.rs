@@ -1,11 +1,9 @@
 #![deny(missing_docs)]
-//! Facade over the split contacts crates, kept so existing imports such as
-//! `contacts::domain::service` and `contacts::outbound::repository` still
-//! work.
-//!
-//! New code should depend on the layer it needs: `contacts_core` for models,
-//! ports and the service, `contacts_inbound` for HTTP and the SQS worker, and
-//! `contacts_outbound` for the Postgres, SQS and connection gateway adapters.
+//! The `contacts` family: re-exports its layers as `domain`, `inbound` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
+//! `contacts_core` for models, ports and the service, `contacts_inbound` for
+//! HTTP and the SQS worker, and `contacts_outbound` for the Postgres, SQS and
+//! connection gateway adapters.
 
 /// Models, ports and the domain service (`contacts_core`).
 pub use contacts_core as domain;

@@ -71,7 +71,7 @@ they need.
 - Test `messages_core` and `messages_inbound` individually.
 - Test `messages_outbound` against explicitly selected owned Postgres; retain
   the original SQLx migrator and fixture inputs.
-- `cargo test -p messages --all-features` checks the compatibility facade.
+- `cargo test -p messages --all-features` checks the facade.
 
 A finalized bot reply (`NotifyAsPostedMessage` edit by the bot itself) carries
 `completed_reply` on its patch event so agent triggers evaluate it like a new

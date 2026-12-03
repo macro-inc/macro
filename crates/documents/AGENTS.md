@@ -22,7 +22,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`document_sync_router/core`](document_sync_router/core/AGENTS.md) (package `document_sync_router_core`) | Part of `document_sync_router`: the domain: models, ports and services. No I/O. |
 | [`document_sync_router/inbound`](document_sync_router/inbound/AGENTS.md) (package `document_sync_router_inbound`) | Part of `document_sync_router`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`document_sync_router/outbound`](document_sync_router/outbound/AGENTS.md) (package `document_sync_router_outbound`) | Part of `document_sync_router`: the outbound adapters behind the core's ports: storage, queues and external clients. |
-| [`documents`](documents/AGENTS.md) | Compatibility facade over `documents_core` and optional inbound/outbound adapters, preserving existing document imports and features. |
+| [`documents`](documents/AGENTS.md) | The documents family's entry point: re-exports `documents_core` and the optional inbound/outbound adapters, with their features. |
 | [`documents/core`](documents/core/AGENTS.md) (package `documents_core`) | Part of `documents`: the domain: models, ports and services. No I/O. |
 | [`documents/inbound`](documents/inbound/AGENTS.md) (package `documents_inbound`) | Part of `documents`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`documents/outbound`](documents/outbound/AGENTS.md) (package `documents_outbound`) | Part of `documents`: the outbound adapters behind the core's ports: storage, queues and external clients. |

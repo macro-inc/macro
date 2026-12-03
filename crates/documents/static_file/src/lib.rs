@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `static_file` crates, kept so imports such as
-//! `static_file::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `static_file` family: re-exports its layers as `domain`, `inbound` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `static_file_core`: the domain: models, ports and services. No I/O.
 //! - `static_file_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `static_file_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

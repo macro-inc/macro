@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `task_dedup` crates, kept so imports such as
-//! `task_dedup::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `task_dedup` family: re-exports its layers as `domain` and `outbound`.
+//! Depend on a layer crate directly when you need only one:
 //! - `task_dedup_core`: the domain: models, ports and services. No I/O.
 //! - `task_dedup_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 

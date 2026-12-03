@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `teams` crates, kept so imports such as
-//! `teams::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `teams` family: re-exports its layers as `domain`, `inbound` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `teams_core`: the domain: models, ports and services. No I/O.
 //! - `teams_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `teams_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
@@ -16,5 +15,5 @@ pub use teams_inbound as inbound;
 #[cfg(feature = "outbound")]
 pub use teams_outbound as outbound;
 
-/// The exact SDK identifier binding used by the compatibility facade.
+/// The SDK identifier binding the facade's re-exports use.
 pub use stripe_sdk_types::StripeSdk;

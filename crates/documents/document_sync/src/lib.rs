@@ -1,6 +1,5 @@
-//! Facade over the split `document_sync` crates, kept so imports such as
-//! `document_sync::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `document_sync` family: re-exports its layers as `domain` and `inbound`.
+//! Depend on a layer crate directly when you need only one:
 //! - `document_sync_core`: the domain: models, ports and services. No I/O.
 //! - `document_sync_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 

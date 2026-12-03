@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `teammate_work_log` crates, kept so imports such as
-//! `teammate_work_log::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `teammate_work_log` family: re-exports its layers as `domain` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `teammate_work_log_core`: the domain: models, ports and services. No I/O.
 //! - `teammate_work_log_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 

@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `computer_screen` crates, kept so imports such as
-//! `computer_screen::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `computer_screen` family: re-exports its layers as `domain` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `computer_screen_core`: the domain: models, ports and services. No I/O.
 //! - `computer_screen_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 

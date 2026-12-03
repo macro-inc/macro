@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `foreign_entity` crates, kept so imports such as
-//! `foreign_entity::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `foreign_entity` family: re-exports its layers as `domain`, `inbound`
+//! and `outbound`. Depend on a layer crate directly when you need only one:
 //! - `foreign_entity_core`: the domain: models, ports and services. No I/O.
 //! - `foreign_entity_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `foreign_entity_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

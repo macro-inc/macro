@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `agent_fold` crates, kept so imports such as
-//! `agent_fold::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `agent_fold` family: re-exports its layers as `domain` and `inbound`.
+//! Depend on a layer crate directly when you need only one:
 //! - `agent_fold_core`: the domain: models, ports and services. No I/O.
 //! - `agent_fold_inbound`: wire envelopes and wasm-bindgen glue around the core.
 

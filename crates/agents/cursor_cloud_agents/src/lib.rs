@@ -1,7 +1,7 @@
 #![deny(missing_docs)]
-//! Facade over the split `cursor_cloud_agents` crates, kept so imports such as
-//! `cursor_cloud_agents::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `cursor_cloud_agents` family: re-exports its layers as `domain`,
+//! `inbound` and `outbound`. Depend on a layer crate directly when you need
+//! only one:
 //! - `cursor_cloud_agents_core`: the domain: models, ports and services. No I/O.
 //! - `cursor_cloud_agents_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `cursor_cloud_agents_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

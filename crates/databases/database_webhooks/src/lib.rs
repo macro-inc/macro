@@ -1,9 +1,8 @@
 #![deny(missing_docs)]
 // The end-to-end test's future, over the real databases service, is deep.
 #![cfg_attr(test, recursion_limit = "256")]
-//! Facade over the split `database_webhooks` crates, kept so imports such as
-//! `database_webhooks::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `database_webhooks` family: re-exports its layers as `domain`, `inbound`
+//! and `outbound`. Depend on a layer crate directly when you need only one:
 //! - `database_webhooks_core`: the domain: models, ports and services. No I/O.
 //! - `database_webhooks_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `database_webhooks_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

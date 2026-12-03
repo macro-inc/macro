@@ -54,6 +54,7 @@ hex_splits/<name>.toml:
 
 The report at the end lists what needs a fixup.
 """
+import textwrap
 import os
 import fnmatch
 import shutil
@@ -672,9 +673,14 @@ def main():
 
     # Facade lib.rs.
     out = list(inner_attrs)
-    out.append(f"//! Facade over the split `{pkg}` crates, kept so imports such as")
-    out.append(f"//! `{pkg}::domain::...` keep working. New code should depend on the layer it")
-    out.append("//! needs:")
+    modules = [{"core": "`domain`", "inbound": "`inbound`", "outbound": "`outbound`"}[p] for p in parts]
+    listed = modules[0] if len(modules) == 1 else ", ".join(modules[:-1]) + " and " + modules[-1]
+    noun = "layer" if len(modules) == 1 else "layers"
+    header = (
+        f"The `{pkg}` family: re-exports its {noun} as {listed}. "
+        "Depend on a layer crate directly when you need only one:"
+    )
+    out.extend(f"//! {line}" for line in textwrap.wrap(header, 76, break_on_hyphens=False))
     for p in parts:
         out.append(f"//! - `{names[p]}`: {ROLE[p]}.")
     out.append("")

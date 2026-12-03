@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `entity_mutation` crates, kept so imports such as
-//! `entity_mutation::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `entity_mutation` family: re-exports its layer as `domain`. Depend on a
+//! layer crate directly when you need only one:
 //! - `entity_mutation_core`: the domain: models, ports and services. No I/O.
 
 /// The domain: models, ports and services. No I/O (`entity_mutation_core`).

@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `channel_bots` crates, kept so imports such as
-//! `channel_bots::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `channel_bots` family: re-exports its layers as `domain`, `inbound` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `channel_bots_core`: the domain: models, ports and services. No I/O.
 //! - `channel_bots_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `channel_bots_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

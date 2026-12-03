@@ -13,7 +13,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | --- | --- |
 | [`github_pr_notification_types`](github_pr_notification_types/AGENTS.md) | GitHub PR notification payloads and event tags. |
 | [`model_notifications`](model_notifications/AGENTS.md) | Part of the notifications feature. |
-| [`notification`](notification/AGENTS.md) | Compatibility facade over `notification_core` and optional inbound/outbound adapters. |
+| [`notification`](notification/AGENTS.md) | The notification family's entry point: re-exports `notification_core` and the optional inbound/outbound adapters. |
 | [`notification/inbound`](notification/inbound/AGENTS.md) (package `notification_inbound`) | Part of `notification`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`notification/outbound`](notification/outbound/AGENTS.md) (package `notification_outbound`) | Part of `notification`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`notification/core`](notification/core/AGENTS.md) (package `notification_core`) | Part of `notification`: the domain: models, ports and services. No I/O. |

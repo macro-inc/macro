@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `documents` crates, kept so imports such as
-//! `documents::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `documents` family: re-exports its layers as `domain`, `inbound` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `documents_core`: the domain: models, ports and services. No I/O.
 //! - `documents_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `documents_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

@@ -1,8 +1,7 @@
 #![deny(missing_docs)]
 #![doc = include_str!("../README.md")]
-//! Facade over the split `webhook` crates, kept so imports such as
-//! `webhook::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `webhook` family: re-exports its layers as `domain`, `inbound` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `webhook_core`: the domain: models, ports and services. No I/O.
 //! - `webhook_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `webhook_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

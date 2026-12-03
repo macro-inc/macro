@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `notification` crates, kept so imports such as
-//! `notification::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `notification` family: re-exports its layers as `domain`, `inbound` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `notification_core`: the domain: models, ports and services. No I/O.
 
 /// Domain layer containing core business logic, models, and port definitions.

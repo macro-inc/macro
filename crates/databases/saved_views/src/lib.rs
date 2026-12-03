@@ -1,6 +1,5 @@
-//! Facade over the split `saved_views` crates, kept so imports such as
-//! `saved_views::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `saved_views` family: re-exports its layer as `domain`. Depend on a
+//! layer crate directly when you need only one:
 //! - `saved_views_core`: the domain: models, ports and services. No I/O.
 //! - `saved_views_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 

@@ -1,6 +1,5 @@
-//! Facade over the split `system_properties` crates, kept so imports such as
-//! `system_properties::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `system_properties` family: re-exports its layers as `domain` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `system_properties_core`: the domain: models, ports and services. No I/O.
 //! - `system_properties_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 

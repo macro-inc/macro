@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `import_attio` crates, kept so imports such as
-//! `import_attio::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `import_attio` family: re-exports its layers as `domain` and `outbound`.
+//! Depend on a layer crate directly when you need only one:
 //! - `import_attio_core`: the domain: models, ports and services. No I/O.
 //! - `import_attio_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 

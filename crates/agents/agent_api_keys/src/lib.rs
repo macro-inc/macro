@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `agent_api_keys` crates, kept so imports such as
-//! `agent_api_keys::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `agent_api_keys` family: re-exports its layers as `domain` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `agent_api_keys_core`: the domain: models, ports and services. No I/O.
 //! - `agent_api_keys_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 

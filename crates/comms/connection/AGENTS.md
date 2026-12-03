@@ -8,7 +8,7 @@ users, independent of the HTTP client.
 
 ## Start here
 
-- `src/lib.rs`: thin compatibility facade over core and outbound, no inbound.
+- `src/lib.rs`: the facade, re-exporting core and outbound; no inbound.
 - `core/src/ports.rs`: `ConnectionGateway` (outbound trait) and
   `ConnectionService` (the port callers depend on).
 - `core/src/service.rs`: the service implementation adapting a
@@ -41,7 +41,7 @@ users, independent of the HTTP client.
 ## Checks
 
 - `cargo test -p connection_core` and `cargo test -p connection_outbound`.
-- `cargo test -p connection` checks the compatibility facade.
+- `cargo test -p connection` checks the facade.
 
 ## Related
 

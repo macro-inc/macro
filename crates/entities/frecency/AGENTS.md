@@ -5,11 +5,11 @@ or `frecency_inbound` directly
 
 ## What it is
 
-A facade that re-exports the split frecency crates under their old module
-paths (`frecency::domain` = `frecency_core`, `frecency::outbound` =
-`frecency_outbound`, `frecency::inbound` = `frecency_inbound`), so existing
-imports keep working. Any crate that depends on it rebuilds whenever any layer
-changes, so new code should name the layer crate it needs.
+The `frecency` family's entry point: it re-exports its layers
+(`frecency::domain` = `frecency_core`, `frecency::outbound` =
+`frecency_outbound`, `frecency::inbound` = `frecency_inbound`). Any crate that
+depends on it rebuilds whenever any layer changes, so code that needs only one
+layer names that layer crate.
 
 ## Boundaries
 

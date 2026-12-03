@@ -1,6 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `soup_realtime` crates. New code should depend on the layer
-//! it needs:
+//! The `soup_realtime` family: re-exports its layers as `domain`, `inbound` and `outbound`.
+//! Depend on a layer crate directly when you need only one:
 //! - `soup_realtime_core`: the domain: models, ports and services. No I/O.
 //! - `soup_realtime_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `soup_realtime_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

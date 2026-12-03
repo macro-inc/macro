@@ -2,9 +2,8 @@
 // the default query depth with production adapters.
 #![recursion_limit = "256"]
 #![deny(missing_docs)]
-//! Facade over the split `agent_inmem` crates, kept so imports such as
-//! `agent_inmem::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `agent_inmem` family: re-exports its layers as `domain`, `inbound` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `agent_inmem_core`: the domain: models, ports and services. No I/O.
 //! - `agent_inmem_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `agent_inmem_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

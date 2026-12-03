@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `connectors` crates, kept so imports such as
-//! `connectors::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `connectors` family: re-exports its layers as `domain`, `inbound` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `connectors_core`: the domain: models, ports and services. No I/O.
 //! - `connectors_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `connectors_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

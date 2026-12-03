@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `account_manager` crates, kept so imports such as
-//! `account_manager::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `account_manager` family: re-exports its layers as `domain`, `inbound`
+//! and `outbound`. Depend on a layer crate directly when you need only one:
 //! - `account_manager_core`: the domain: models, ports and services. No I/O.
 //! - `account_manager_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `account_manager_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

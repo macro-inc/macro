@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `jev_classifier` crates, kept so imports such as
-//! `jev_classifier::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `jev_classifier` family: re-exports its layers as `domain` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `jev_classifier_core`: the domain: models, ports and services. No I/O.
 //! - `jev_classifier_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
 

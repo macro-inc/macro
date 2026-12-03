@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `whatsapp_linked` crates, kept so imports such as
-//! `whatsapp_linked::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `whatsapp_linked` family: re-exports its layers as `domain`, `inbound`
+//! and `outbound`. Depend on a layer crate directly when you need only one:
 //! - `whatsapp_linked_core`: the domain: models, ports and services. No I/O.
 //! - `whatsapp_linked_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `whatsapp_linked_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

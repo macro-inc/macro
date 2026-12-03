@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `access_requests` crates, kept so imports such as
-//! `access_requests::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `access_requests` family: re-exports its layers as `domain`, `inbound`
+//! and `outbound`. Depend on a layer crate directly when you need only one:
 //! - `access_requests_core`: the domain: models, ports and services. No I/O.
 //! - `access_requests_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `access_requests_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

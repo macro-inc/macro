@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `database_syncs` crates, kept so imports such as
-//! `database_syncs::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `database_syncs` family: re-exports its layers as `domain`, `inbound`
+//! and `outbound`. Depend on a layer crate directly when you need only one:
 //! - `database_syncs_core`: the domain: models, ports and services. No I/O.
 //! - `database_syncs_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `database_syncs_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.

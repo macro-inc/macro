@@ -1,7 +1,6 @@
 #![deny(missing_docs)]
-//! Facade over the split `stripe_inbox` crates, kept so imports such as
-//! `stripe_inbox::domain::...` keep working. New code should depend on the layer it
-//! needs:
+//! The `stripe_inbox` family: re-exports its layers as `domain`, `inbound` and
+//! `outbound`. Depend on a layer crate directly when you need only one:
 //! - `stripe_inbox_core`: the domain: models, ports and services. No I/O.
 //! - `stripe_inbox_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
 //! - `stripe_inbox_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
