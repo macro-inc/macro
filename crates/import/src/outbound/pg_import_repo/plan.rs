@@ -798,8 +798,9 @@ impl NotionPlanRepo for PgImportRepo {
                     tracing::info!(attempt, "a claim lost a deadlock; checking again");
                     attempt += 1;
                 }
-                Err(error) if is_deadlock(&error) => return Err(ImportError::LedgerBusy),
-                Err(error) => return Err(error.into()),
+                // A lock or statement timeout, or the last deadlock, is
+                // LedgerBusy.
+                Err(error) => return Err(held::bounded(error)),
             }
         }
     }
@@ -902,7 +903,9 @@ impl NotionPlanRepo for PgImportRepo {
 
 impl PgImportRepo {
     /// One attempt at [`NotionPlanRepo::claim_team_object`], in one
-    /// transaction holding the row and the team's current holder.
+    /// transaction holding the row and the team's current holder. Bounded
+    /// like a fenced write, so a holder row another statement keeps locked
+    /// stops one object, not the rest of the write.
     async fn try_claim_team_object(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -910,7 +913,7 @@ impl PgImportRepo {
         team_id: Uuid,
         claim: bool,
     ) -> sqlx::Result<TeamClaim> {
-        let mut transaction = self.pool.begin().await?;
+        let mut transaction = held::begin_held(&self.pool, true).await?;
         let Some(own) = sqlx::query!(
             r#"
             SELECT foreign_id, team_id FROM import_entity

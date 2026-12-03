@@ -676,6 +676,55 @@ async fn waiting_on_a_held_holder_gives_up_within_its_bound(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn claiming_again_after_a_busy_wait_gives_up_within_its_bound(pool: PgPool) {
+    let repo = PgImportRepo::new(pool.clone());
+    let team = Uuid::now_v7();
+    let ana = member(&pool, "busy-claim-ana", team).await;
+    let bo = member(&pool, "busy-claim-bo", team).await;
+    let anas = roadmap_plan(&repo, &ana).await;
+    let bos = roadmap_plan(&repo, &bo).await;
+    writing_as(&repo, &ana, Uuid::now_v7(), Duration::from_secs(90)).await;
+    repo.claim_importing(&ana, &[anas], &[anas], Some(team))
+        .await
+        .unwrap();
+    repo.claim_importing(&bo, &[bos], &[bos], None)
+        .await
+        .unwrap();
+    // Bo's claim finds Ana writing the object...
+    assert_eq!(
+        repo.claim_team_object(&bo, bos, team, true).await.unwrap(),
+        TeamClaim::Waiting { holder: anas }
+    );
+    // ...then another statement holds Ana's row and does not let go, past
+    // Bo's wait and the claim after it.
+    let mut blocker = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM import_entity WHERE id = $1 FOR UPDATE",
+        anas
+    )
+    .fetch_one(&mut *blocker)
+    .await
+    .unwrap();
+    let waited = repo.wait_on(&bo, bos, anas).await;
+    assert!(matches!(waited, Err(ImportError::LedgerBusy)), "{waited:?}");
+
+    let claimed = tokio::time::timeout(
+        Duration::from_secs(20),
+        repo.claim_team_object(&bo, bos, team, true),
+    )
+    .await
+    .expect("the claim gave up within its bound");
+    blocker.rollback().await.unwrap();
+
+    assert!(
+        matches!(claimed, Err(ImportError::LedgerBusy)),
+        "{claimed:?}"
+    );
+    let row = repo.get(&bo, bos).await.unwrap().unwrap();
+    assert_eq!((row.team_id, row.waiting_on), (None, None));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn waiting_again_and_finishing_the_holder_never_deadlock(pool: PgPool) {
     let repo = PgImportRepo::new(pool.clone());
     let team = Uuid::now_v7();

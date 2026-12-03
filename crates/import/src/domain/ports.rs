@@ -1344,7 +1344,8 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
     /// Who writes the object of the user's `importing` row `import_id` for
     /// `team_id`. With `claim` set the row takes the claim when nobody holds
     /// it, or when its holder's import stopped (no live lease on a writing
-    /// run); otherwise it writes a copy of its own.
+    /// run); otherwise it writes a copy of its own. Bounded like a fenced
+    /// write: [`ImportError::LedgerBusy`] when the rows stay locked.
     fn claim_team_object(
         &self,
         user: &MacroUserIdStr<'static>,
