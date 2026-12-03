@@ -1,26 +1,11 @@
 use super::*;
 
-#[tokio::test]
-async fn computers_not_sold_answers_service_unavailable() {
-    let response = ComputersHttpError::from(ComputerError::Billing(BillingError::NotAvailable))
-        .into_response();
-    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    let body = axum::body::to_bytes(response.into_body(), 1024)
-        .await
-        .unwrap();
-    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(
-        body["message"],
-        "computers are not available in this environment"
-    );
-}
-
 /// The web app shows a trial team why it cannot buy, so the error carries a
 /// stable code beside its message.
 #[tokio::test]
 async fn a_trialing_team_gets_a_coded_forbidden() {
-    let response =
-        ComputersHttpError::from(ComputerError::Billing(BillingError::TeamOnTrial)).into_response();
+    let response = ComputersHttpError::from(ComputerError::PaidPlan(PaidPlanError::TeamOnTrial))
+        .into_response();
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     let body = axum::body::to_bytes(response.into_body(), 1024)
         .await
@@ -44,20 +29,6 @@ async fn no_room_is_a_coded_conflict() {
         .unwrap();
     let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(body["code"], "no_room");
-    assert!(body.get("size").is_none());
-}
-
-/// A declined card is shown inline, so it carries a stable code.
-#[tokio::test]
-async fn a_declined_charge_is_a_coded_payment_required() {
-    let response = ComputersHttpError::from(ComputerError::Billing(BillingError::PaymentFailed))
-        .into_response();
-    assert_eq!(response.status(), StatusCode::PAYMENT_REQUIRED);
-    let body = axum::body::to_bytes(response.into_body(), 1024)
-        .await
-        .unwrap();
-    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(body["code"], "payment_declined");
     assert!(body.get("size").is_none());
 }
 
@@ -216,8 +187,8 @@ impl EntityAccessService for TeamAccess {
 
 #[tokio::test]
 async fn registered_routes_reject_detached_fleet_without_side_effects() {
-    for comped in [false, true] {
-        let (service, id) = detached_router_service(comped, enabled_rollout()).await;
+    {
+        let (service, id) = detached_router_service(enabled_rollout()).await;
         let state = ComputerRouterState {
             service: service.clone(),
             entity_access_service: Arc::new(TeamAccess(TeamRole::Admin)),
@@ -236,11 +207,6 @@ async fn registered_routes_reject_detached_fleet_without_side_effects() {
                 String::new(),
             ),
             (
-                Method::GET,
-                "/team/computers/purchase-offer".to_owned(),
-                String::new(),
-            ),
-            (
                 Method::POST,
                 format!("/team/computers/{id}/power"),
                 r#"{"on":true}"#.to_owned(),
@@ -248,16 +214,6 @@ async fn registered_routes_reject_detached_fleet_without_side_effects() {
             (
                 Method::POST,
                 format!("/team/computers/{id}/retry"),
-                String::new(),
-            ),
-            (
-                Method::POST,
-                format!("/team/computers/{id}/cancel"),
-                String::new(),
-            ),
-            (
-                Method::DELETE,
-                format!("/team/computers/{id}/cancel"),
                 String::new(),
             ),
             (
@@ -298,7 +254,7 @@ async fn registered_routes_reject_detached_fleet_without_side_effects() {
 
 #[tokio::test]
 async fn registered_routes_preserve_rollout_denials() {
-    let (service, _) = detached_router_service(false, ComputerRollout::default()).await;
+    let (service, _) = detached_router_service(ComputerRollout::default()).await;
     let state = ComputerRouterState {
         service: service.clone(),
         entity_access_service: Arc::new(TeamAccess(TeamRole::Admin)),
@@ -312,7 +268,6 @@ async fn registered_routes_preserve_rollout_denials() {
             r#"{"purchaseKey":"buy-dialog-1"}"#,
         ),
         (Method::GET, "/team/computers/offer", ""),
-        (Method::GET, "/team/computers/purchase-offer", ""),
     ] {
         let response = router
             .clone()
@@ -335,14 +290,11 @@ async fn registered_routes_preserve_rollout_denials() {
 #[tokio::test]
 async fn rollout_reports_the_callers_rollout_even_while_the_fleet_is_detached() {
     for (rolled_out, expected) in [(true, true), (false, false)] {
-        let (service, _) = detached_router_service(
-            false,
-            if rolled_out {
-                enabled_rollout()
-            } else {
-                ComputerRollout::default()
-            },
-        )
+        let (service, _) = detached_router_service(if rolled_out {
+            enabled_rollout()
+        } else {
+            ComputerRollout::default()
+        })
         .await;
         let router: Router = team_router(ComputerRouterState {
             service: service.clone(),
@@ -375,20 +327,15 @@ async fn rollout_reports_the_callers_rollout_even_while_the_fleet_is_detached() 
 #[tokio::test]
 async fn listing_answers_with_the_teams_rows_while_the_fleet_is_detached() {
     // A team that never bought a computer, and one with a computer.
-    let (with_computer, id) = detached_router_service(false, ComputerRollout::default()).await;
-    let without = std::sync::Arc::new(
-        hosted_runtimes_core::service::ComputerService::new(
-            hosted_runtimes_core::fakes::FakeRepo::default(),
-            hosted_runtimes_core::service::test::FakeBilling::default(),
-            hosted_runtimes_core::fakes::FixedClock,
-            hosted_runtimes_core::ports::StaticFleetAttachment(
-                hosted_runtimes_core::models::FleetAttachment::Detached,
-            ),
-        )
-        .with_comp_policy(
-            hosted_runtimes_core::service::test::availability::RouterCompPolicy(false),
+    let (with_computer, id) = detached_router_service(ComputerRollout::default()).await;
+    let without = std::sync::Arc::new(hosted_runtimes_core::service::ComputerService::new(
+        hosted_runtimes_core::fakes::FakeRepo::default(),
+        hosted_runtimes_core::service::test::FakePlan::default(),
+        hosted_runtimes_core::fakes::FixedClock,
+        hosted_runtimes_core::ports::StaticFleetAttachment(
+            hosted_runtimes_core::models::FleetAttachment::Detached,
         ),
-    );
+    ));
     for (service, expected) in [(without, vec![]), (with_computer, vec![id.to_string()])] {
         let state = ComputerRouterState {
             service,
@@ -424,13 +371,12 @@ async fn listing_answers_with_the_teams_rows_while_the_fleet_is_detached() {
     }
 }
 
-/// The buy dialog's offers name the team's card, so only those who may buy
-/// see them: a member is refused before any billing read.
+/// The offer names no card or price, so every member of the team reads it.
 #[tokio::test]
-async fn the_purchase_offer_is_for_admins_only() {
+async fn the_offer_is_for_every_member() {
     for (role, expected) in [
         (TeamRole::Admin, StatusCode::OK),
-        (TeamRole::Member, StatusCode::UNAUTHORIZED),
+        (TeamRole::Member, StatusCode::OK),
     ] {
         let service = Arc::new(
             ComputerService::new(
@@ -438,14 +384,11 @@ async fn the_purchase_offer_is_for_admins_only() {
                     sold_units: 9,
                     ..hosted_runtimes_core::fakes::FakeRepo::default()
                 },
-                hosted_runtimes_core::service::test::FakeBilling::default(),
+                hosted_runtimes_core::service::test::FakePlan::default(),
                 hosted_runtimes_core::fakes::FixedClock,
                 hosted_runtimes_core::ports::StaticFleetAttachment(
                     hosted_runtimes_core::models::FleetAttachment::Attached,
                 ),
-            )
-            .with_comp_policy(
-                hosted_runtimes_core::service::test::availability::RouterCompPolicy(false),
             )
             .with_rollout(enabled_rollout()),
         );
@@ -458,7 +401,7 @@ async fn the_purchase_offer_is_for_admins_only() {
             .oneshot(
                 Request::builder()
                     .method(Method::GET)
-                    .uri("/team/computers/purchase-offer")
+                    .uri("/team/computers/offer")
                     .header("authorization", "Bearer test-user")
                     .body(Body::empty())
                     .unwrap(),
@@ -466,9 +409,9 @@ async fn the_purchase_offer_is_for_admins_only() {
             .await
             .unwrap();
         assert_eq!(response.status(), expected, "{role:?}");
-        let billed =
-            !hosted_runtimes_core::service::test::availability::billing_calls(&service).is_empty();
-        assert_eq!(billed, expected == StatusCode::OK, "{role:?}");
+        let read =
+            !hosted_runtimes_core::service::test::availability::plan_checks(&service).is_empty();
+        assert_eq!(read, expected == StatusCode::OK, "{role:?}");
     }
 }
 
@@ -503,25 +446,17 @@ async fn finishing_setup_follows_the_team_admin_role_not_the_buyer() {
                 ..hosted_runtimes_core::service::test::computer(
                     id,
                     hosted_runtimes_core::lifecycle::Phase::Running,
-                    hosted_runtimes_core::lifecycle::Billing::Active {
-                        subscription_item: hosted_runtimes_core::service::test::item("si_1"),
-                    },
                 )
             },
         );
-        let service = Arc::new(
-            ComputerService::new(
-                repo,
-                hosted_runtimes_core::service::test::FakeBilling::default(),
-                hosted_runtimes_core::fakes::FixedClock,
-                hosted_runtimes_core::ports::StaticFleetAttachment(
-                    hosted_runtimes_core::models::FleetAttachment::Attached,
-                ),
-            )
-            .with_comp_policy(
-                hosted_runtimes_core::service::test::availability::RouterCompPolicy(false),
+        let service = Arc::new(ComputerService::new(
+            repo,
+            hosted_runtimes_core::service::test::FakePlan::default(),
+            hosted_runtimes_core::fakes::FixedClock,
+            hosted_runtimes_core::ports::StaticFleetAttachment(
+                hosted_runtimes_core::models::FleetAttachment::Attached,
             ),
-        );
+        ));
         let router: Router = team_router(ComputerRouterState {
             service: service.clone(),
             entity_access_service: Arc::new(TeamAccess(role)),
@@ -553,9 +488,6 @@ async fn usage_answers_a_member_with_each_computers_latest_reading_and_day() {
         hosted_runtimes_core::service::test::computer(
             id,
             hosted_runtimes_core::lifecycle::Phase::Running,
-            hosted_runtimes_core::lifecycle::Billing::Active {
-                subscription_item: hosted_runtimes_core::service::test::item("si_1"),
-            },
         ),
     );
     // A 4-vCPU computer that used one CPU for the minute up to 20 s ago.
@@ -577,7 +509,7 @@ async fn usage_answers_a_member_with_each_computers_latest_reading_and_day() {
     );
     let service = Arc::new(hosted_runtimes_core::service::ComputerService::new(
         repo,
-        hosted_runtimes_core::service::test::FakeBilling::default(),
+        hosted_runtimes_core::service::test::FakePlan::default(),
         hosted_runtimes_core::fakes::FixedClock,
         hosted_runtimes_core::ports::StaticFleetAttachment(
             hosted_runtimes_core::models::FleetAttachment::Detached,
@@ -637,14 +569,11 @@ fn attached_router() -> Router {
                 sold_units: 9,
                 ..hosted_runtimes_core::fakes::FakeRepo::default()
             },
-            hosted_runtimes_core::service::test::FakeBilling::default(),
+            hosted_runtimes_core::service::test::FakePlan::default(),
             hosted_runtimes_core::fakes::FixedClock,
             hosted_runtimes_core::ports::StaticFleetAttachment(
                 hosted_runtimes_core::models::FleetAttachment::Attached,
             ),
-        )
-        .with_comp_policy(
-            hosted_runtimes_core::service::test::availability::RouterCompPolicy(false),
         )
         .with_rollout(enabled_rollout()),
     );
@@ -684,20 +613,20 @@ async fn send(
     )
 }
 
-/// The offer is the one computer, with no size.
+/// The offer is the one computer, with no size and no price.
 #[tokio::test]
 async fn the_offer_is_the_one_computer() {
     let router = attached_router();
     let (status, offer) = send(&router, Method::GET, "/team/computers/offer", "").await;
     assert_eq!(status, StatusCode::OK);
-    assert!(offer.get("size").is_none());
     assert_eq!(
-        (&offer["vcpus"], &offer["memoryGb"], &offer["diskGb"]),
-        (
-            &serde_json::json!(4),
-            &serde_json::json!(8),
-            &serde_json::json!(100)
-        )
+        offer,
+        serde_json::json!({
+            "vcpus": 4,
+            "memoryGb": 8,
+            "diskGb": 100,
+            "soldOut": false,
+        })
     );
 }
 

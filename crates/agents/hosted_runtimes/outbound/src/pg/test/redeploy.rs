@@ -5,10 +5,10 @@ use hosted_runtimes_core::ports::HostScope;
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn startup_push_only_changes_this_hosts_macrod_timers(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let host = host(&repo, "timer-test-host", 31, 7, 3).await;
     let id = bought(&repo, 1).await.id;
-    for kind in [TimerKind::MacrodMissing, TimerKind::RetentionExpired] {
+    for kind in [TimerKind::MacrodMissing, TimerKind::RestartDue] {
         sqlx::query!(
             "INSERT INTO hosted_runtime_timer (computer_id, kind, fire_at) VALUES ($1, $2, $3)",
             id.as_uuid(),
@@ -35,13 +35,13 @@ async fn startup_push_only_changes_this_hosts_macrod_timers(pool: PgPool) {
         .unwrap();
     let due = repo.due_timers(HostScope::Every, now(), 10).await.unwrap();
     assert_eq!(due.len(), 1);
-    assert_eq!(due[0].kind, TimerKind::RetentionExpired);
+    assert_eq!(due[0].kind, TimerKind::RestartDue);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn release_only_returns_own_unfinished_fleet_leases(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     host(&repo, "lease-test-host", 31, 7, 3).await;
     for number in 1..=4 {
         bought(&repo, number).await;
@@ -88,7 +88,7 @@ async fn release_only_returns_own_unfinished_fleet_leases(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn completion_and_boot_timer_commit_together_or_roll_back_together(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     host(&repo, "completion-test-host", 31, 7, 3).await;
     let id = bought(&repo, 1).await.id;
     let effect = repo
@@ -158,5 +158,30 @@ async fn completion_and_boot_timer_commit_together_or_roll_back_together(pool: P
             .unwrap()
             .len(),
         1
+    );
+}
+
+/// Rollout: a timer only a billed replica schedules is never due here, so it
+/// can't stop the timers this code fires.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn timers_of_billed_replicas_are_never_due(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    host(&repo, "billed-timer-host", 31, 7, 3).await;
+    let id = bought(&repo, 1).await.id;
+    sqlx::query!(
+        "INSERT INTO hosted_runtime_timer (computer_id, kind, fire_at) VALUES ($1, 'billing_ends', $2), ($1, 'restart_due', $2)",
+        id.as_uuid(),
+        now() - Duration::minutes(1),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let due = repo.due_timers(HostScope::Every, now(), 10).await.unwrap();
+
+    assert_eq!(
+        due.iter().map(|timer| timer.kind).collect::<Vec<_>>(),
+        vec![TimerKind::RestartDue]
     );
 }

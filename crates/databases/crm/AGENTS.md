@@ -263,6 +263,21 @@ tools/HTTP/GraphQL surfaces over them.
   one step for every record type (`move_owned_rows`); each type brings its
   own records' locks, state and fold (`companies_repo/merge.rs`,
   `companies_repo/contact_merge.rs`).
+- People under different companies of a company merge who share an address
+  (`plan::same_address_groups`: people linked by shared addresses) are merged
+  in the same commit when it names one people merge per group (`people`;
+  `keepPeople` on the preview chooses whom each keeps). The preview keeps
+  `blocked: same_address_people` beside `people_merges` for older clients, and
+  a commit naming no people is refused as before. `lock_company_merge` locks
+  the domains of every grouped person's addresses with the companies' before
+  any row. Each group is its own people merge (`fold_people`) with its own
+  `crm_merges` row, keyed by a v5 of the commit's request key. Its contacts
+  stay locked from the review; its owned rows and the sharing rules are read
+  again before its fold (and the company's before the company fold), since
+  an earlier group's merge can rewrite a cell naming people of both or a
+  teammate's rules. The teammate gets one notice per commit, about companies
+  when a company rule of theirs changed. At most `MAX_PEOPLE_MERGES` groups;
+  an archived person or more than 11 people blocks a group.
 - A contact merge locks every address's domain, keeps the survivor's name,
   company and primary address (one without a primary takes its oldest after
   the merged contacts are deleted), adds the others' addresses after its own

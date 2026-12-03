@@ -27,6 +27,17 @@ const TASKS: [&str; 4] = ["open", "done", "done-too", "hidden"];
 struct CheckedTasks;
 
 impl InitiativeResources for CheckedTasks {
+    fn initial_property_values(
+        &self,
+        _: MacroUserIdStr<'static>,
+        _: InitiativeId,
+        _: Vec<uuid::Uuid>,
+    ) -> ResourceFuture<
+        '_,
+        HashMap<uuid::Uuid, properties_types::service::property_value::PropertyValue>,
+    > {
+        panic!("unexpected import property verification")
+    }
     fn initialize(&self, _id: InitiativeId) -> ResourceFuture<'_, ()> {
         Box::pin(async { Ok(()) })
     }

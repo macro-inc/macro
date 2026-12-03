@@ -2851,7 +2851,7 @@ export const listTypedNotificationsResponse = zod
                                     .boolean()
                                     .optional()
                                     .describe(
-                                      'Setup gave up a second time, so the computer was released and its\npurchase refunded (and an agent teammate taken back): there is\nnothing to retry.'
+                                      'Setup gave up a second time, so the computer was released (and an\nagent teammate taken back): there is nothing to retry.'
                                     ),
                                 })
                                 .describe(
@@ -5258,7 +5258,7 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                                     .boolean()
                                     .optional()
                                     .describe(
-                                      'Setup gave up a second time, so the computer was released and its\npurchase refunded (and an agent teammate taken back): there is\nnothing to retry.'
+                                      'Setup gave up a second time, so the computer was released (and an\nagent teammate taken back): there is nothing to retry.'
                                     ),
                                 })
                                 .describe(
@@ -7615,7 +7615,7 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                                     .boolean()
                                     .optional()
                                     .describe(
-                                      'Setup gave up a second time, so the computer was released and its\npurchase refunded (and an agent teammate taken back): there is\nnothing to retry.'
+                                      'Setup gave up a second time, so the computer was released (and an\nagent teammate taken back): there is nothing to retry.'
                                     ),
                                 })
                                 .describe(
@@ -9887,7 +9887,7 @@ export const getTypedNotificationByIdResponse = zod
                             .boolean()
                             .optional()
                             .describe(
-                              'Setup gave up a second time, so the computer was released and its\npurchase refunded (and an agent teammate taken back): there is\nnothing to retry.'
+                              'Setup gave up a second time, so the computer was released (and an\nagent teammate taken back): there is nothing to retry.'
                             ),
                         })
                         .describe(

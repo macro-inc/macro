@@ -85,10 +85,20 @@ async fn a_members_form_answers_the_highest_grant_and_nothing_to_strangers(pool:
         get_form_access(&pool, &form_id, &owner).await.unwrap(),
         Some(AccessLevel::Owner)
     );
+    assert_eq!(
+        get_forms_access(&pool, &[form_id], &member).await.unwrap(),
+        HashMap::from([(form_id, AccessLevel::Edit)])
+    );
     let stranger = source_ids(&pool, "noteam@team.com").await;
     assert_eq!(
         get_form_access(&pool, &form_id, &stranger).await.unwrap(),
         None
+    );
+    assert!(
+        get_forms_access(&pool, &[form_id], &stranger)
+            .await
+            .unwrap()
+            .is_empty()
     );
     assert_eq!(
         get_form_access(&pool, &form_id, &SourceIds(Vec::new()))

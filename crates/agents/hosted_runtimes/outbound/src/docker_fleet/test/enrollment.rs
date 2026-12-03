@@ -108,9 +108,6 @@ async fn docker_create_replays_refresh_unclaimed_enrollment_without_rebooting() 
                 "standard@2026-11".to_owned(),
             )
             .unwrap(),
-            funding: hosted_runtimes_core::models::Funding::Comped {
-                reason: "fixture".to_owned(),
-            },
             host: hosted_runtimes_core::ids::HostId::new(Uuid::nil()),
             state: hosted_runtimes_core::fakes::state(
                 hosted_runtimes_core::lifecycle::Phase::Provisioning { start: true },
@@ -277,9 +274,6 @@ async fn an_agent_computer_is_created_and_recreated_from_the_agent_image() {
                 "standard@2026-11".to_owned(),
             )
             .unwrap(),
-            funding: hosted_runtimes_core::models::Funding::Comped {
-                reason: "fixture".to_owned(),
-            },
             host: hosted_runtimes_core::ids::HostId::new(Uuid::nil()),
             state: hosted_runtimes_core::fakes::state(
                 hosted_runtimes_core::lifecycle::Phase::Provisioning { start: true },

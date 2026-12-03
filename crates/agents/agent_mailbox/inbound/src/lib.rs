@@ -6,4 +6,4 @@
 pub mod axum_router;
 pub mod webhook;
 
-pub mod wire;
+pub use agent_mailbox_core::wire;

@@ -230,6 +230,27 @@ async fn search_type_reads_documents_written_by_a_person() {
             SearchType::DocumentOrFile,
         ),
         ("meeting notes from sam", SearchType::DocumentOrFile),
+        // What a person posted is a message search.
+        (
+            "what has Person A posted about the migration",
+            SearchType::Channels,
+        ),
+        // No category, but what a person wrote, shared or sent: their documents,
+        // unless they emailed it.
+        (
+            "bring up everything Person B has written",
+            SearchType::DocumentOrFile,
+        ),
+        (
+            "find the contract Person B sent me",
+            SearchType::DocumentOrFile,
+        ),
+        (
+            "what did Person A email me about the offsite",
+            SearchType::Email,
+        ),
+        // A person but no listed verb: still every kind of item.
+        ("anything from Person A", SearchType::All),
         // Nothing to list but a topic: every kind of item.
         ("search for quarterly revenue", SearchType::All),
         ("look up the pricing deck", SearchType::All),
@@ -310,6 +331,124 @@ fn search_options_follow_the_supplied_catalog_and_unknown_values_are_rejected() 
     for malformed in [json!([]), json!("query"), json!(false), Value::Null] {
         assert!(decode_search(&input, SearchType::All, malformed).is_err());
     }
+}
+
+#[tokio::test]
+#[ignore = "requires configured model provider credentials"]
+async fn message_search_reads_who_posted_said_or_messaged() {
+    use universal_input_core::search::{SearchSuggestions, SearchType, WithSearchExtraction};
+    let recorder: Arc<dyn UsageRecorder> = Arc::new(NoOpUsageRecorder);
+    // What users get, and each adapter as it answers when it is the one used.
+    let composed = live_extractor();
+    let primary = ClairicFieldExtractor::from_config(
+        &CloudflareAccountId::new().unwrap_or(CloudflareAccountId::Unset),
+        &CloudflareApiToken::new().unwrap_or(CloudflareApiToken::Unset),
+        recorder.clone(),
+    )
+    .unwrap()
+    .map(WithSearchExtraction::new);
+    let fallback = WithSearchExtraction::new(AgentFieldExtractor::new(recorder));
+    let mut misses = vec![];
+    // Draft, sender, channel, the queries the search may read, and whether
+    // Clairic may drop the query (see the negated case).
+    for (text, from, channel, queries, clairic_drops_query) in [
+        (
+            "what has Person A posted about the migration",
+            &["Person A"][..],
+            &[][..],
+            &[Some("migration")][..],
+            false,
+        ),
+        (
+            "what Person B wrote to me about the offsite",
+            &["Person B"],
+            &[],
+            &[Some("offsite")],
+            false,
+        ),
+        (
+            "what did Person C say about pricing in #sales",
+            &["Person C"],
+            &["sales"],
+            &[Some("pricing")],
+            false,
+        ),
+        // A channel with nobody named: no sender.
+        (
+            "what was posted in #general about hiring",
+            &[],
+            &["general"],
+            &[Some("hiring")],
+            false,
+        ),
+        // A name inside the topic is not a sender.
+        (
+            "what was posted about Person A's promotion",
+            &[],
+            &[],
+            &[Some("Person A's promotion"), Some("Person A promotion")],
+            false,
+        ),
+        // A negated sender adds none and its wording stays. Clairic drops the
+        // wording, as it did before these prompts named who posted, and the
+        // composition answers with Clairic's result when Clairic answers.
+        (
+            "messages not posted by Person A",
+            &[],
+            &[],
+            &[
+                Some("not posted by Person A"),
+                Some("messages not posted by Person A"),
+            ],
+            true,
+        ),
+    ] {
+        let input = ExtractInputRequest {
+            text: text.into(),
+            intent: InputIntent::Search,
+            revision: 1,
+            reference_time: "2026-10-27T12:00:00Z".parse().unwrap(),
+            time_zone: "UTC".into(),
+            search_type: Some(SearchType::Channels),
+            property_definitions: vec![],
+        };
+        let usage = || UsageContext::system(AiFeature::DynamicCompletionsApi);
+        let mut answers = vec![("composed", composed.extract(&input, usage()).await)];
+        if let Some(primary) = &primary {
+            match primary.extract(&input, usage()).await {
+                // Clairic declined, timed out or was unavailable: the fallback
+                // answers, checked below.
+                Err(
+                    InputError::Extraction
+                    | InputError::Timeout
+                    | InputError::RateLimited
+                    | InputError::Unavailable,
+                ) => {}
+                answer => answers.push(("primary", answer)),
+            }
+        }
+        answers.push(("fallback", fallback.extract(&input, usage()).await));
+        for (source, answer) in answers {
+            let InputSuggestions::Search(SearchSuggestions::Channels(fields)) = answer.unwrap()
+            else {
+                panic!("{source}: expected message search");
+            };
+            // Clients strip the `#` that marks a channel name.
+            let channels: Vec<_> = fields
+                .r#in
+                .iter()
+                .map(|name| name.strip_prefix('#').unwrap_or(name).to_owned())
+                .collect();
+            if fields.from != from
+                || channels != channel
+                || !(queries.contains(&fields.query.as_deref())
+                    || (clairic_drops_query && source != "fallback" && fields.query.is_none()))
+            {
+                misses.push(format!("{source} {text}: {fields:?}"));
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
 }
 
 #[tokio::test]

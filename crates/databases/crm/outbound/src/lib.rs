@@ -1,4 +1,8 @@
 #![deny(missing_docs)]
+// A company merge's commit, spawned by its tests, folds each group's people
+// merge and moves pipeline cells through the databases service: its future
+// is deep.
+#![cfg_attr(test, recursion_limit = "256")]
 //! Part of `crm`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
 /// Postgres store linking archived call records to CRM records

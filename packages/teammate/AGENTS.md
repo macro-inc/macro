@@ -14,6 +14,8 @@ version it was made for. The repository's `cli.ts` imports this package's.
 
 - `ARCHITECTURE.md`: layout and the rules the code keeps (no casts, IO only in
   `behavior/context`, paths only through config).
+- `TESTING.md`: how to write capabilities and their tests (the `testing/` kit,
+  conventions, what land checks).
 - `PROMPTS.md`: every prompt each wake, call and side model gets, and the plan.
 - `behavior/index.ts`: the whole behavior; `index.ts` builds the real context;
   `cli.ts` is `bin/agent` (`commands.ts` for everything run as the agent).
@@ -53,6 +55,8 @@ Run from this directory, after `bun install` at the root and `bun run build`
 in `packages/sdk`:
 
 - `bun run check` (typecheck and tests); `just check` for Biome.
+- `bun run scenarios`: only `scenarios/` (full-wake scenarios built with the
+  `testing/` kit), with a longer timeout; `bun run test` already includes them.
 - `../starter-agent`: `bun run check` runs the repository against this package.
 
 ## Gotchas

@@ -74,6 +74,10 @@ where
                 .post(request_account_manager_handler::<S, Auth>),
         )
         .route(
+            "/with/{counterparty_id}",
+            get(get_account_manager_pair_handler::<S, Auth>),
+        )
+        .route(
             "/{id}",
             get(get_account_manager_grant_handler::<S, Auth>)
                 .delete(revoke_account_manager_grant_handler::<S, Auth>),
@@ -138,6 +142,15 @@ pub struct RespondToAccountManagerRequestBody {
 pub struct AccountManagersList {
     /// Approved and active grants on the caller's account.
     pub grants: Vec<AccountManagerGrant>,
+}
+
+/// Where the caller and one other account stand.
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountManagerPair {
+    /// The newest grant between the two, in either direction and any status;
+    /// `null` when they have never had one.
+    pub grant: Option<AccountManagerGrant>,
 }
 
 /// The credential, returned only by the claim that issued it.
@@ -255,6 +268,51 @@ where
         .get(&user.authorization.user.macro_user_id, params.id)
         .await?;
     Ok(Json(grant))
+}
+
+/// Path params addressing the other account of a pair.
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Path)]
+pub struct AccountManagerPairParams {
+    /// The other account (`macro|...`).
+    #[param(value_type = String)]
+    pub counterparty_id: MacroUserIdStr<'static>,
+}
+
+/// Read the newest grant between the caller and another account, whichever
+/// side manages, in any status.
+#[utoipa::path(
+    get,
+    tag = "account-managers",
+    operation_id = "get_account_manager_pair",
+    path = "/account-managers/with/{counterparty_id}",
+    params(AccountManagerPairParams),
+    responses(
+        (status = 200, body = AccountManagerPair),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn get_account_manager_pair_handler<S, Auth>(
+    State(state): State<AccountManagerRouterState<S, Auth>>,
+    user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    Path(params): Path<AccountManagerPairParams>,
+) -> Result<Json<AccountManagerPair>, AccountManagerApiError>
+where
+    S: AccountManagerService,
+    Auth: MacroAuthorizationService,
+{
+    let grant = state
+        .service
+        .get_pair(
+            &user.authorization.user.macro_user_id,
+            &params.counterparty_id,
+        )
+        .await?;
+    Ok(Json(AccountManagerPair { grant }))
 }
 
 /// Approve or decline a request the caller didn't make.

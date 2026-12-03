@@ -18,5 +18,5 @@ pub use agent_mailbox_inbound as inbound;
 pub use agent_mailbox_outbound as outbound;
 
 /// Request and response bodies of the agent mailbox routes.
-#[cfg(feature = "inbound")]
-pub use agent_mailbox_inbound::wire;
+#[cfg(feature = "wire")]
+pub use agent_mailbox_core::wire;

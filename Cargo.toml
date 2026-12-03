@@ -510,6 +510,7 @@ members = [
   "crates/platform/upstream_error",
   "crates/platform/user_events",
   "crates/platform/worker_rs_otel",
+  "crates/projects/entity_templates",
   "crates/projects/folder",
   "crates/projects/folder/core",
   "crates/projects/folder/inbound",
@@ -519,6 +520,9 @@ members = [
   "crates/projects/project/core",
   "crates/projects/project/inbound",
   "crates/projects/project/outbound",
+  "crates/projects/project_templates",
+  "crates/projects/project_templates/core",
+  "crates/projects/project_templates/outbound",
   "crates/projects/task_date_firings",
   "crates/projects/task_date_firings/core",
   "crates/projects/task_date_firings/inbound",
@@ -714,6 +718,7 @@ members = [
   "tooling/notification_sandbox",
   "tooling/seed_cli",
   "tooling/teammate_dm_backfill",
+  "tooling/teammates_admin",
   "tooling/xtask",
   "tooling/xtask/crates/*",
 ]
@@ -1382,6 +1387,7 @@ entity_registry_core = { path = "crates/entities/entity_registry/core", default-
 entity_registry_db_utils = { path = "crates/entities/entity_registry_db_utils" }
 entity_registry_inbound = { path = "crates/entities/entity_registry/inbound", default-features = false }
 entity_registry_outbound = { path = "crates/entities/entity_registry/outbound", default-features = false }
+entity_templates = { path = "crates/projects/entity_templates" }
 external_chat = { path = "crates/comms/external_chat" }
 external_chat_core = { path = "crates/comms/external_chat/core", default-features = false }
 external_chat_inbound = { path = "crates/comms/external_chat/inbound", default-features = false }
@@ -1625,6 +1631,9 @@ project_core = { path = "crates/projects/project/core", default-features = false
 project_id = { path = "crates/types/project_id" }
 project_inbound = { path = "crates/projects/project/inbound", default-features = false }
 project_outbound = { path = "crates/projects/project/outbound", default-features = false }
+project_templates = { path = "crates/projects/project_templates" }
+project_templates_core = { path = "crates/projects/project_templates/core", default-features = false }
+project_templates_outbound = { path = "crates/projects/project_templates/outbound", default-features = false }
 projects_hex = { package = "folder", path = "crates/projects/folder" }
 properties = { path = "crates/databases/properties", default-features = false }
 properties_core = { path = "crates/databases/properties/core", default-features = false }

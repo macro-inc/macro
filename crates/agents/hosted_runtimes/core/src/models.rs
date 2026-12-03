@@ -10,10 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::ids::ComputerId;
-use crate::lifecycle::{
-    Billing, BillingPolicy, ComputerState, HostId, Phase, Power, SubscriptionItemId,
-};
-use crate::size::ComputerSize;
+use crate::lifecycle::{ComputerState, HostId, Phase, Power};
 use crate::spec::{CatalogEntryId, ComputerResources};
 
 mod host;
@@ -72,11 +69,9 @@ pub struct Computer {
     pub resources: ComputerResources,
     /// Versioned catalog entry saved at purchase.
     pub catalog_entry: CatalogEntryId,
-    /// How the purchase was funded: the saved Stripe price, or the comp reason.
-    pub funding: Funding,
     /// The fleet host holding the computer.
     pub host: HostId,
-    /// Persisted lifecycle state: the machine phase and its billing.
+    /// Persisted lifecycle state.
     pub state: ComputerState,
     /// The harness macrod claims, created when the instance is created.
     pub harness_id: Option<HarnessId>,
@@ -206,31 +201,6 @@ impl From<Computer> for ComputerRecord {
     }
 }
 
-/// How a purchase is funded, saved with it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Funding {
-    /// Billed on the team subscription at this saved price.
-    Stripe {
-        /// Stripe price saved at purchase, for restores and quotes.
-        price_id: stripe::PriceId,
-    },
-    /// Provided without a charge.
-    Comped {
-        /// Why the computer is free.
-        reason: String,
-    },
-}
-
-impl Funding {
-    /// `"comped"` or `"stripe"`, for telemetry.
-    pub fn kind(&self) -> &'static str {
-        match self {
-            Self::Stripe { .. } => "stripe",
-            Self::Comped { .. } => "comped",
-        }
-    }
-}
-
 /// The buyer's key for one purchase: one per Buy dialog, reused when the
 /// purchase is retried, so a retry never buys a second computer.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
@@ -270,7 +240,7 @@ impl<'de> Deserialize<'de> for PurchaseKey {
     }
 }
 
-/// A purchase to hold capacity for while its charge is confirmed.
+/// A purchase to hold capacity for until it becomes a computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewReservation {
     /// The future computer's id.
@@ -285,19 +255,17 @@ pub struct NewReservation {
     pub resources: ComputerResources,
     /// Versioned catalog entry saved at purchase.
     pub catalog_entry: CatalogEntryId,
-    /// The saved price, or the comp reason.
-    pub funding: Funding,
     /// Macro user who purchased the computer.
     pub created_by: MacroUserIdStr<'static>,
-    /// Joined into the computer's subscription update, replayed exactly.
-    pub extra_items: Vec<SubscriptionItem>,
     /// The purchase's trace context, carried to the computer.
     pub provision_traceparent: Option<String>,
     /// The agent teammate the computer is bought for, if any.
     pub agent: Option<MacroUserIdStr<'static>>,
 }
 
-/// Capacity held on a host for a purchase whose charge is being confirmed.
+/// Capacity held on a host for a purchase until it becomes a computer: the
+/// purchase request converts it at once; one it couldn't is left to the
+/// confirm worker.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reservation {
     /// The future computer's id.
@@ -314,15 +282,13 @@ pub struct Reservation {
     pub resources: ComputerResources,
     /// Versioned catalog entry saved at purchase.
     pub catalog_entry: CatalogEntryId,
-    /// The saved price, or the comp reason.
-    pub funding: Funding,
     /// Macro user who purchased the computer.
     pub created_by: MacroUserIdStr<'static>,
-    /// Joined into the computer's subscription update, replayed exactly.
-    pub extra_items: Vec<SubscriptionItem>,
     /// The purchase's trace context, carried to the computer.
     pub provision_traceparent: Option<String>,
-    /// After this the confirm worker settles the charge and stops replaying it.
+    /// When the confirm worker reports it as stuck if it still hasn't
+    /// converted. Its units stay held until it converts or its team is
+    /// deleted.
     pub expires_at: DateTime<Utc>,
     /// The agent teammate the computer is bought for, if any.
     pub agent: Option<MacroUserIdStr<'static>>,
@@ -330,21 +296,9 @@ pub struct Reservation {
     pub created_at: DateTime<Utc>,
 }
 
-/// The Stripe idempotency key of a purchase's charge, the same on every
-/// attempt; a reservation's id is its computer's.
-pub fn charge_key(computer_id: ComputerId) -> String {
-    format!("computer-add:{computer_id}")
-}
-
 impl Reservation {
-    /// The Stripe idempotency key of this purchase's charge.
-    pub fn charge_key(&self) -> String {
-        charge_key(self.id)
-    }
-
-    /// A reservation as its team sees it: purchasing, setup step
-    /// Billing, since a reservation exists only while its charge is
-    /// being confirmed.
+    /// A reservation as its team sees it: purchasing, at the first setup
+    /// step, since it becomes a computer as soon as it is converted.
     pub fn status(&self) -> ComputerStatus {
         ComputerStatus {
             id: self.id,
@@ -354,19 +308,12 @@ impl Reservation {
             disk_gib: i64::from(self.resources.disk_gib.get()),
             catalog_entry: self.catalog_entry.as_str().to_owned(),
             status: ComputerStatusKind::Purchasing,
-            billing: Some(BillingStatus::Purchasing),
-            comp_reason: match &self.funding {
-                Funding::Comped { reason } => Some(reason.clone()),
-                Funding::Stripe { .. } => None,
-            },
-            setup: Some(SetupProgress::of(SetupStep::Billing, Some(self.created_at))),
+            setup: Some(SetupProgress::of(
+                SetupStep::Creating,
+                Some(self.created_at),
+            )),
             failure_reason: None,
             powered_on: true,
-            cancels_at: None,
-            can_undo_cancel: false,
-            retained_until: None,
-            can_restore: false,
-            past_due_since: None,
             harness_id: None,
             created_at: self.created_at,
             purchased_by: self.created_by.to_string(),
@@ -382,7 +329,7 @@ impl Reservation {
 pub enum Reserved {
     /// A new reservation now holds capacity.
     New(Reservation),
-    /// This key's charge is still being confirmed.
+    /// This key's reservation is not converted yet.
     Pending(Reservation),
     /// This key already bought a computer.
     Purchased(Box<ComputerRecord>),
@@ -393,8 +340,7 @@ pub enum Reserved {
 pub enum Purchase {
     /// The computer exists and is being set up.
     Ready(ComputerId),
-    /// The charge's outcome is not known yet: the computer is purchasing
-    /// until it is, then billed or (refused) released and gone from lists.
+    /// Reserved but not converted yet: the confirm worker converts it.
     Confirming(ComputerId),
 }
 
@@ -415,12 +361,9 @@ impl Purchase {
     }
 }
 
-/// A buy request. For Stripe purchases, `extra_items` join the computer's
-/// item in the same subscription update. Comped purchases require no extra items.
+/// A buy request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PurchaseRequest {
-    /// Purchase funding or billing state.
-    pub billing: PurchaseBilling,
     /// The buyer's key for this purchase.
     pub purchase_key: PurchaseKey,
     /// Team that owns the computer.
@@ -429,72 +372,9 @@ pub struct PurchaseRequest {
     pub created_by: MacroUserIdStr<'static>,
     /// Display name; defaults to "Macro computer".
     pub name: Option<String>,
-    /// Additional subscription items included in the purchase.
-    pub extra_items: Vec<SubscriptionItem>,
 }
 
-/// Server-selected purchase funding. Team clients cannot select this value.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum PurchaseBilling {
-    /// Charge the team subscription.
-    Stripe,
-    /// Provide the computer without a charge.
-    Comped {
-        /// Reason for this decision or failure.
-        reason: String,
-    },
-}
-
-/// A Stripe price and how many of it to add to the team subscription.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct SubscriptionItem {
-    /// Stripe price saved for billing replay.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
-    pub price_id: stripe::PriceId,
-    /// Added to the item's current quantity.
-    pub quantity: u32,
-}
-
-/// How often the team subscription bills.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "snake_case")]
-pub enum BillingInterval {
-    /// Monthly billing.
-    Month,
-    /// Annual billing.
-    Year,
-}
-
-/// The only size a computer is priced at.
-fn priced_size() -> ComputerSize {
-    ComputerSize::Standard
-}
-
-/// What one computer costs the team.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct Quote {
-    /// The pricing key it was priced at, always Standard; never sent.
-    #[serde(skip, default = "priced_size")]
-    pub size: ComputerSize,
-    /// Stripe price saved for billing replay.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
-    pub price_id: stripe::PriceId,
-    /// In the currency's smallest unit.
-    pub amount: i64,
-    /// Billing currency code.
-    pub currency: String,
-    /// Subscription billing interval.
-    pub interval: BillingInterval,
-}
-
-/// The computer on sale: its resources, price and whether it can be bought now.
+/// The computer on sale: its resources and whether it can be bought now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
@@ -505,89 +385,8 @@ pub struct ComputerOffer {
     pub memory_gb: u32,
     /// Whole disk quota in GiB: root and `/home` together.
     pub disk_gb: u32,
-    /// Price for one computer.
-    pub quote: Quote,
     /// Whether no host can sell one now.
     pub sold_out: bool,
-}
-
-/// What the buy dialog shows before a purchase: the computer, what buying
-/// it charges today, when the full price bills from, and the card charged.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct PurchaseOffer {
-    /// The computer, its price and availability, as `/team/computers/offer` gives it.
-    #[serde(flatten)]
-    pub offer: ComputerOffer,
-    /// The prorated rest of the current period, invoiced at purchase, in the
-    /// currency's smallest unit, less the team's credit balance; 0 when the
-    /// team is comped. The charge itself is prorated to the second it is
-    /// bought.
-    pub due_today: i64,
-    /// When the current billing period ends: the computer bills its full
-    /// `quote.amount` every `quote.interval` from then.
-    pub renews_at: DateTime<Utc>,
-    /// The card purchases are charged to; `None` when there is no card on
-    /// file, the team pays another way, or it is comped.
-    pub card: Option<PaymentCard>,
-}
-
-/// A card as its owner recognizes it: "Visa ending 4242".
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct PaymentCard {
-    /// Card network.
-    pub brand: CardBrand,
-    /// Last four digits.
-    pub last4: String,
-}
-
-/// A card network.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, strum::Display)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "snake_case")]
-#[strum(serialize_all = "snake_case")]
-pub enum CardBrand {
-    /// American Express.
-    Amex,
-    /// Diners Club.
-    Diners,
-    /// Discover.
-    Discover,
-    /// eftpos Australia.
-    EftposAu,
-    /// JCB.
-    Jcb,
-    /// Mastercard.
-    Mastercard,
-    /// UnionPay.
-    Unionpay,
-    /// Visa.
-    Visa,
-    /// A network the payment provider doesn't name.
-    Unknown,
-}
-
-/// What buying each of some sizes would charge a team now, read in one go.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PurchaseTerms {
-    /// One per size asked for, in order.
-    pub quotes: Vec<PurchaseQuote>,
-    /// When the current billing period ends.
-    pub renews_at: DateTime<Utc>,
-    /// The card purchases are charged to.
-    pub card: Option<PaymentCard>,
-}
-
-/// The price of one computer of a size and what buying it charges today.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PurchaseQuote {
-    /// Its recurring price.
-    pub quote: Quote,
-    /// In the currency's smallest unit.
-    pub due_today: i64,
 }
 
 /// Why a purchase was refused, as a stable code the buy and add-agent dialogs
@@ -600,10 +399,7 @@ pub struct PurchaseQuote {
 pub enum PurchaseRefusalCode {
     /// The team's subscription is trialing; computers are for paying teams.
     TeamOnTrial,
-    /// The card was declined; nothing was bought.
-    PaymentDeclined,
-    /// No host has room for a computer, checked before any charge; nothing
-    /// was bought.
+    /// No host has room for a computer; nothing was bought.
     NoRoom,
     /// An earlier request with the same purchase key is still under way;
     /// retry with that key.
@@ -647,29 +443,10 @@ pub enum ComputerStatusKind {
     Stopped,
     /// Guest needs a retry or operator attention.
     Failed,
-    /// The purchase's charge is being confirmed; no computer exists yet.
+    /// Reserved; the computer is being made from it.
     Purchasing,
     /// Guest has been released.
     Released,
-}
-
-/// Where a computer's billing stands, as its team sees it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "snake_case")]
-pub enum BillingStatus {
-    /// The purchase's charge is being confirmed.
-    Purchasing,
-    /// Billed on the team subscription.
-    Active,
-    /// The team subscription is behind on payment (`pastDueSince`).
-    PastDue,
-    /// Canceled; billed and running until `cancelsAt`.
-    Ending,
-    /// No longer billed; kept stopped until `retainedUntil`, restorable.
-    Ended,
-    /// Provided without a charge (`compReason`).
-    Comped,
 }
 
 /// Steps a new computer goes through, in order.
@@ -677,10 +454,6 @@ pub enum BillingStatus {
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum SetupStep {
-    /// The purchase is being charged on the team's subscription: a
-    /// reservation whose subscription change is not confirmed yet (it may be
-    /// waiting on another change to the subscription to finish).
-    Billing,
     /// Creating the guest.
     Creating,
     /// Starting the guest operating system.
@@ -739,10 +512,6 @@ pub struct ComputerStatus {
     pub catalog_entry: String,
     /// Observed guest status.
     pub status: ComputerStatusKind,
-    /// Where billing stands; unknown for quarantined records.
-    pub billing: Option<BillingStatus>,
-    /// Present for a comped purchase, including after release.
-    pub comp_reason: Option<String>,
     /// Present until the computer first connects.
     pub setup: Option<SetupProgress>,
     /// Why the computer failed, as a short sentence safe to show; present
@@ -750,17 +519,6 @@ pub struct ComputerStatus {
     pub failure_reason: Option<String>,
     /// Whether validated state requests power on; false for quarantined records.
     pub powered_on: bool,
-    /// When billing stops, for a computer canceled at period end.
-    pub cancels_at: Option<DateTime<Utc>>,
-    /// Whether a cancel at period end can still be undone (until `cancelsAt`).
-    pub can_undo_cancel: bool,
-    /// When the disk is destroyed, for a computer whose billing ended.
-    pub retained_until: Option<DateTime<Utc>>,
-    /// Whether the computer can be restored (`POST .../restore`): billing
-    /// ended and the disk is still retained.
-    pub can_restore: bool,
-    /// Since when the team subscription is past due.
-    pub past_due_since: Option<DateTime<Utc>>,
     /// Harness claimed by this guest.
     #[cfg_attr(feature = "inbound", schema(value_type = Option<Uuid>))]
     pub harness_id: Option<HarnessId>,
@@ -781,22 +539,9 @@ pub struct ComputerStatus {
 }
 
 impl Computer {
-    /// The saved comp reason, for a comped purchase.
-    pub fn comp_reason(&self) -> Option<&str> {
-        match &self.funding {
-            Funding::Comped { reason } => Some(reason),
-            Funding::Stripe { .. } => None,
-        }
-    }
-
     /// Project lifecycle state into the team-facing status at `now`, with
     /// the number of agents bound to its harness.
-    pub fn status(
-        &self,
-        agent_count: u32,
-        now: DateTime<Utc>,
-        policy: BillingPolicy,
-    ) -> ComputerStatus {
+    pub fn status(&self, agent_count: u32, now: DateTime<Utc>) -> ComputerStatus {
         let waiting_for_capacity = self.state.waiting_for_capacity();
         let setup_step = match self.state.phase {
             _ if waiting_for_capacity => None,
@@ -854,22 +599,6 @@ impl Computer {
             Phase::Destroying => ComputerStatusKind::Released,
             Phase::Provisioning { .. } => ComputerStatusKind::SettingUp,
         };
-        let (billing, cancels_at, retained_until, past_due_since) = match &self.state.billing {
-            Billing::Active { .. } => (BillingStatus::Active, None, None, None),
-            Billing::PastDue { since, .. } => (BillingStatus::PastDue, None, None, Some(*since)),
-            Billing::EndsAt { at } if now < *at => (BillingStatus::Ending, Some(*at), None, None),
-            Billing::EndsAt { at } => (
-                BillingStatus::Ended,
-                None,
-                Some(*at + policy.retention),
-                None,
-            ),
-            Billing::Comped { .. } => (BillingStatus::Comped, None, None, None),
-            // Provisioning already; the purchase's charge has not settled.
-            Billing::Charging { .. } => (BillingStatus::Purchasing, None, None, None),
-        };
-        let live = self.state.is_live();
-
         ComputerStatus {
             id: self.id,
             name: self.name.as_str().to_owned(),
@@ -878,14 +607,11 @@ impl Computer {
             disk_gib: i64::from(self.resources.disk_gib.get()),
             catalog_entry: self.catalog_entry.as_str().to_owned(),
             status,
-            billing: Some(billing),
-            comp_reason: self.comp_reason().map(str::to_owned),
             setup: setup_step.map(|step| {
                 let timeline = self.state.setup.as_ref();
                 SetupProgress::of(
                     step,
                     match step {
-                        SetupStep::Billing => timeline.map(|setup| setup.reserved_at),
                         SetupStep::Creating => timeline.map(|setup| {
                             setup.provisioning_started_at().unwrap_or(setup.reserved_at)
                         }),
@@ -902,11 +628,6 @@ impl Computer {
                 _ => None,
             },
             powered_on: self.state.power == Power::On,
-            cancels_at,
-            can_undo_cancel: live && billing == BillingStatus::Ending,
-            retained_until: retained_until.filter(|_| live),
-            can_restore: live && billing == BillingStatus::Ended,
-            past_due_since,
             harness_id: self.harness_id,
             created_at: self.created_at,
             purchased_by: self.created_by.to_string(),
@@ -915,23 +636,13 @@ impl Computer {
             agent_count,
         }
     }
-
-    /// The subscription item this computer is billed on, if it is.
-    pub fn subscription_item(&self) -> Option<&SubscriptionItemId> {
-        self.state.billing.subscription_item()
-    }
 }
 
 impl ComputerRecord {
     /// Expose quarantine without inventing metadata from an invalid payload.
-    pub fn status(
-        &self,
-        agent_count: u32,
-        now: DateTime<Utc>,
-        policy: BillingPolicy,
-    ) -> ComputerStatus {
+    pub fn status(&self, agent_count: u32, now: DateTime<Utc>) -> ComputerStatus {
         match self {
-            Self::Healthy(computer) => computer.status(agent_count, now, policy),
+            Self::Healthy(computer) => computer.status(agent_count, now),
             Self::NeedsAttention { id, display, .. } => ComputerStatus {
                 id: *id,
                 status: ComputerStatusKind::NeedsAttention,
@@ -940,16 +651,9 @@ impl ComputerRecord {
                 memory_gib: display.memory_gib,
                 disk_gib: display.disk_gib,
                 catalog_entry: display.catalog_entry.clone(),
-                billing: None,
-                comp_reason: None,
                 setup: None,
                 failure_reason: None,
                 powered_on: false,
-                cancels_at: None,
-                can_undo_cancel: false,
-                retained_until: None,
-                can_restore: false,
-                past_due_since: None,
                 harness_id: None,
                 created_at: display.created_at,
                 purchased_by: display.purchased_by.clone(),

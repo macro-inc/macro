@@ -7,7 +7,7 @@ use crate::ports::StaticFleetAttachment;
 async fn detached_fleet_precedes_missing_rows_and_all_side_effects() {
     let service = ComputerService::new(
         FakeRepo::default(),
-        FakeBilling::default(),
+        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Detached),
     )
@@ -20,56 +20,35 @@ async fn detached_fleet_precedes_missing_rows_and_all_side_effects() {
     assert!(matches!(
         service
             .purchase(PurchaseRequest {
-                billing: PurchaseBilling::Stripe,
                 purchase_key: key("buy-dialog-1"),
                 team_id: TEAM,
                 created_by: MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
                 name: None,
-                extra_items: vec![],
             })
             .await,
         Err(ComputerError::FleetUnavailable(_))
     ));
     assert!(service.repo.computers.lock().unwrap().is_empty());
     assert!(service.repo.events.lock().unwrap().is_empty());
-    assert!(service.billing.calls.lock().unwrap().is_empty());
+    assert!(service.plan.checks.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
-async fn detached_catalog_needs_no_prices() {
+async fn the_offer_needs_no_fleet() {
     let service = ComputerService::new(
         FakeRepo::default(),
-        FakeBilling {
-            not_sold: true,
-            ..FakeBilling::default()
-        },
+        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Detached),
     );
     assert_eq!(service.offer(), &crate::spec::COMPUTER_SPEC.catalog_entry());
-    assert!(service.billing.calls.lock().unwrap().is_empty());
+    assert!(service.plan.checks.lock().unwrap().is_empty());
 }
 
-/// Comp policy for exercising the registered HTTP routes.
-pub struct RouterCompPolicy(pub bool);
-
-impl CompPolicy for RouterCompPolicy {
-    type Err = std::convert::Infallible;
-    async fn comp_reason(&self, _team_id: Uuid) -> Result<Option<String>, Self::Err> {
-        Ok(self.0.then(|| "complimentary team".to_owned()))
-    }
-}
-
-pub type RouterService = ComputerService<
-    FakeRepo,
-    FakeBilling,
-    FixedClock,
-    crate::ports::StaticFleetAttachment,
-    RouterCompPolicy,
->;
+pub type RouterService =
+    ComputerService<FakeRepo, FakePlan, FixedClock, crate::ports::StaticFleetAttachment>;
 
 pub async fn detached_router_service(
-    comped: bool,
     rollout: crate::rollout::ComputerRollout,
 ) -> (std::sync::Arc<RouterService>, ComputerId) {
     let repo = FakeRepo {
@@ -77,48 +56,40 @@ pub async fn detached_router_service(
         ..FakeRepo::default()
     };
     let id = ComputerId::new_from_uuid(Uuid::now_v7());
-    repo.computers.lock().unwrap().insert(
-        id,
-        super::computer(
-            id,
-            Phase::Running,
-            crate::lifecycle::Billing::Active {
-                subscription_item: super::item("si_1"),
-            },
-        ),
-    );
+    repo.computers
+        .lock()
+        .unwrap()
+        .insert(id, super::computer(id, Phase::Running));
     repo.events.lock().unwrap().clear();
     repo.effects.lock().unwrap().clear();
     let service = ComputerService::new(
         repo,
-        FakeBilling::default(),
+        FakePlan::default(),
         FixedClock,
         crate::ports::StaticFleetAttachment(crate::models::FleetAttachment::Detached),
     )
-    .with_comp_policy(RouterCompPolicy(comped))
     .with_rollout(rollout);
     (std::sync::Arc::new(service), id)
 }
 
-/// The billing calls a router test's service made, in order.
-pub fn billing_calls(service: &RouterService) -> Vec<&'static str> {
-    service.billing.calls.lock().unwrap().clone()
+/// The teams whose plan a router test's service read, in order.
+pub fn plan_checks(service: &RouterService) -> Vec<Uuid> {
+    service.plan.checks.lock().unwrap().clone()
 }
 
 pub fn assert_no_http_work(service: &RouterService) {
     assert_eq!(service.repo.computers.lock().unwrap().len(), 1);
     assert_eq!(*service.repo.reserve_calls.lock().unwrap(), 0);
-    assert_eq!(*service.billing.sales_checks.lock().unwrap(), 0);
     assert!(service.repo.events.lock().unwrap().is_empty());
     assert!(service.repo.effects.lock().unwrap().is_empty());
-    assert!(service.billing.calls.lock().unwrap().is_empty());
+    assert!(service.plan.checks.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn attachment_gate_checks_presence_without_repository_calls() {
     let mut service = ComputerService::new(
         FakeRepo::default(),
-        FakeBilling::default(),
+        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Detached),
     );

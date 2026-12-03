@@ -158,6 +158,15 @@ routes: `/internal/repos/{id}/migrations` and
   first; saving the current voice commits nothing. A seed `voice` replaces the
   template's default file at creation.
 
+- `PUT /internal/repos/{agent_user_id}/profile` (internal key) commits a team
+  admin's rename (`agent.json`'s `name`) or job description
+  (`config/persona.json`'s `jobDescription`; a missing or unreadable file
+  starts afresh with an empty `personality`) for a team the caller already
+  authorized, each as its own commit through the same plumbing as the voice,
+  keeping every other key the agent wrote. Another team is 409, a missing repo
+  404 (the client answers `false`: the persona seed carries the change), a
+  missing or non-object `agent.json` 500.
+
 `agent_git.transfer` retains its span through request/response streaming and
 backend exit, records byte counts and fixed failure categories, and uses the
 SHA-256 repository identity. Never export CGI stderr or raw repository paths.

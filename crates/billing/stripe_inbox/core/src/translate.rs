@@ -31,8 +31,6 @@ pub const TEAM_ID_METADATA_KEY: &str = "team_id";
 pub const OWNER_ID_METADATA_KEY: &str = "owner_id";
 /// The metadata key Macro stamps on an immediate plan change.
 pub const PLAN_CHANGE_AT_METADATA_KEY: &str = "macro_plan_change_at";
-/// The metadata key a computer's subscription item (or its price) carries.
-pub const COMPUTER_ID_METADATA_KEY: &str = "computer_id";
 
 /// Why a payload could not be translated.
 #[derive(Debug, thiserror::Error)]
@@ -237,8 +235,6 @@ struct RawItem<P: StripeTypes> {
     id: P::SubscriptionItemId,
     price: RawPrice<P>,
     quantity: Option<u64>,
-    #[serde(default)]
-    metadata: HashMap<String, String>,
     current_period_start: Option<i64>,
     current_period_end: Option<i64>,
 }
@@ -253,8 +249,6 @@ struct RawPrice<P: StripeTypes> {
     #[serde(rename = "type")]
     price_type: Option<String>,
     recurring: Option<RawRecurring>,
-    #[serde(default)]
-    metadata: HashMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -355,17 +349,6 @@ fn item_facts<P: StripeTypes>(
             } else {
                 subscription_period
             };
-            let computer_id = item
-                .metadata
-                .get(COMPUTER_ID_METADATA_KEY)
-                .or_else(|| item.price.metadata.get(COMPUTER_ID_METADATA_KEY))
-                .and_then(|id| {
-                    Uuid::parse_str(id)
-                        .inspect_err(|_| {
-                            tracing::warn!(subscription_item = %item.id, "subscription item has an invalid computer id");
-                        })
-                        .ok()
-                });
             let product = item
                 .price
                 .product
@@ -386,7 +369,6 @@ fn item_facts<P: StripeTypes>(
                 monthly,
                 quantity: item.quantity,
                 period: item_period,
-                computer_id,
             })
         })
         .collect()

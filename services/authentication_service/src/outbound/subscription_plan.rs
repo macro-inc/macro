@@ -2,9 +2,9 @@
 use crate::service::subscription_plan::{
     PersonalSubscription, PlanAction, PlanChangeError, PlanGateway,
 };
+use crate::service::subscription_status::billing::BillingInterval;
 use crate::service::subscription_status::{SubscriptionPlanFacts, SubscriptionStatusGateway};
 use ai_billing::domain::SubscriptionScope;
-use hosted_runtimes::domain::models::BillingInterval;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use std::sync::Arc;
@@ -15,21 +15,21 @@ use teams::domain::{
 use teams::outbound::sdk::SeatPrices;
 /// Composed with the owning billing adapter through its domain port.
 #[derive(Clone)]
-pub struct StripePlanGateway<Customers, Teams, Computers> {
+pub struct StripePlanGateway<Customers, Teams> {
     db: PgPool,
     stripe: Arc<stripe::Client>,
     prices: SeatPrices,
     customer: Customers,
-    billing: super::subscription_billing::StripeBillingReader<Teams, Computers>,
+    billing: super::subscription_billing::StripeBillingReader<Teams>,
 }
-impl<Customers, Teams, Computers> StripePlanGateway<Customers, Teams, Computers> {
+impl<Customers, Teams> StripePlanGateway<Customers, Teams> {
     /// Inject customer storage, provider client and billing domain capabilities.
     pub fn new(
         db: PgPool,
         stripe: Arc<stripe::Client>,
         prices: SeatPrices,
         customer: Customers,
-        billing: super::subscription_billing::StripeBillingReader<Teams, Computers>,
+        billing: super::subscription_billing::StripeBillingReader<Teams>,
     ) -> Self {
         Self {
             db,
@@ -86,8 +86,7 @@ impl<Customers, Teams, Computers> StripePlanGateway<Customers, Teams, Computers>
 impl<
     Customers: CustomerRepository<teams::StripeSdk>,
     Teams: teams::domain::team_repo::TeamRepository<teams::StripeSdk>,
-    Computers: hosted_runtimes::domain::ports::ComputerRepo,
-> PlanGateway for StripePlanGateway<Customers, Teams, Computers>
+> PlanGateway for StripePlanGateway<Customers, Teams>
 {
     async fn personal_subscription(
         &self,
@@ -167,8 +166,7 @@ impl<
 impl<
     Customers: CustomerRepository<teams::StripeSdk>,
     Teams: teams::domain::team_repo::TeamRepository<teams::StripeSdk>,
-    Computers: hosted_runtimes::domain::ports::ComputerRepo,
-> SubscriptionStatusGateway for StripePlanGateway<Customers, Teams, Computers>
+> SubscriptionStatusGateway for StripePlanGateway<Customers, Teams>
 {
     async fn billing_access(
         &self,

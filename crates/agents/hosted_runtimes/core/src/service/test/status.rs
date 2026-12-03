@@ -10,19 +10,13 @@ fn status(
     macrod_misses: u8,
     enrolled: bool,
 ) -> ComputerStatusKind {
-    let mut computer = computer(
-        ComputerId::new_from_uuid(Uuid::from_u128(7)),
-        phase,
-        BillingState::Comped {
-            reason: "test".to_owned(),
-        },
-    );
+    let mut computer = computer(ComputerId::new_from_uuid(Uuid::from_u128(7)), phase);
     computer.state.macrod_connected = macrod_connected;
     computer.state.macrod_misses = macrod_misses;
     if !enrolled {
         computer.enrolled_at = None;
     }
-    computer.status(0, now(), policy()).status
+    computer.status(0, now()).status
 }
 
 fn crashed_restarting() -> Phase {
@@ -91,36 +85,27 @@ fn a_hibernated_computer_without_macrod_reads_ready_where_an_awake_one_is_unheal
     let mut computer = computer(
         ComputerId::new_from_uuid(Uuid::from_u128(7)),
         Phase::Running,
-        BillingState::Comped {
-            reason: "test".to_owned(),
-        },
     );
     computer.state.macrod_connected = false;
     computer.state.macrod_misses = crate::lifecycle::MAX_MACROD_MISSES;
     assert_eq!(
-        computer.status(0, now(), policy()).status,
+        computer.status(0, now()).status,
         ComputerStatusKind::Unhealthy
     );
 
     computer.hibernated_at = Some(now() - chrono::Duration::minutes(30));
 
-    assert_eq!(
-        computer.status(0, now(), policy()).status,
-        ComputerStatusKind::Ready
-    );
+    assert_eq!(computer.status(0, now()).status, ComputerStatusKind::Ready);
 }
 
 fn booting_with(recent_crashes: Vec<DateTime<Utc>>, macrod_misses: u8) -> ComputerStatusKind {
     let mut computer = computer(
         ComputerId::new_from_uuid(Uuid::from_u128(7)),
         Phase::Booting,
-        BillingState::Comped {
-            reason: "test".to_owned(),
-        },
     );
     computer.state.recent_crashes = recent_crashes;
     computer.state.macrod_misses = macrod_misses;
-    computer.status(0, now(), policy()).status
+    computer.status(0, now()).status
 }
 
 /// The restart a crash schedules boots the guest again: still unhealthy

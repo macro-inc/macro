@@ -710,7 +710,7 @@ where
             HarnessPermission::Manage => self.ensure_may_manage(&caller, &harness).await?,
             _ => return Err(HarnessError::Unauthorized),
         }
-        Ok(harness)
+        self.with_team_agent(harness).await
     }
 
     #[tracing::instrument(skip(self, change), fields(provider = change.provider().as_ref()), err)]

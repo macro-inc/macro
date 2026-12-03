@@ -108,8 +108,6 @@ pub struct SetupAttributes {
     pub host_id: Option<String>,
     /// Enrollment generation of the guest being set up.
     pub generation: i64,
-    /// `stripe` or `comped`.
-    pub billing_kind: &'static str,
 }
 
 impl SetupAttributes {
@@ -119,7 +117,6 @@ impl SetupAttributes {
             KeyValue::new("team_id", self.team_id.clone()),
             KeyValue::new("catalog_entry", self.catalog_entry.clone()),
             KeyValue::new("generation", self.generation),
-            KeyValue::new("billing_kind", self.billing_kind),
             KeyValue::new("capacity_waited", setup.waited_for_capacity),
         ];
         if let Some(host) = &self.host_id {
@@ -370,6 +367,15 @@ pub fn provisioned(seconds: f64) {
         .with_unit("s")
         .build()
         .record(seconds, &[]);
+}
+
+/// Count a reservation still unconverted past its expiry, which keeps
+/// holding its units (`computer.reservation.unconverted`).
+pub fn reservation_unconverted(team_id: uuid::Uuid) {
+    global::meter("hosted_runtimes")
+        .u64_counter("computer.reservation.unconverted")
+        .build()
+        .add(1, &[KeyValue::new("team_id", team_id.to_string())]);
 }
 
 #[cfg(test)]

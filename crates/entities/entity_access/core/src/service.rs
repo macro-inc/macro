@@ -169,8 +169,9 @@ where
     }
 
     /// What a lookup for the whole batch settles for each of `entities`: every
-    /// document, and the email threads the user owns. `None` leaves the entity
-    /// to its own lookup, as does a batch lookup that fails.
+    /// document, the email threads the user owns, and the databases and forms
+    /// a grant reaches. `None` leaves the entity to its own lookup, as does a
+    /// batch lookup that fails.
     async fn batch_settled_permissions(
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,
@@ -187,9 +188,19 @@ where
             .filter_map(|entity| Uuid::parse_str(&entity.entity_id).ok())
             .collect::<Vec<_>>();
 
+        let uuids_of = |entity_type: EntityType| {
+            entities
+                .iter()
+                .filter(|entity| entity.entity_type == entity_type)
+                .filter_map(|entity| Uuid::parse_str(&entity.entity_id).ok())
+                .collect::<Vec<_>>()
+        };
+        let database_ids = uuids_of(EntityType::Database);
+        let form_ids = uuids_of(EntityType::Form);
+
         // A batch read that fails settles nothing: each of its entities takes
         // its own lookup instead.
-        let (document_levels, owned_threads) = futures::join!(
+        let (document_levels, owned_threads, database_levels, form_levels) = futures::join!(
             async {
                 if document_ids.is_empty() {
                     return None;
@@ -214,7 +225,39 @@ where
                     .ok()
                     .map(|owned| owned.into_iter().collect::<HashSet<_>>())
             },
+            async {
+                if database_ids.is_empty() {
+                    return None;
+                }
+                self.repo
+                    .get_databases_access(&database_ids, user_id)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "bulk database access check failed");
+                    })
+                    .ok()
+            },
+            async {
+                if form_ids.is_empty() {
+                    return None;
+                }
+                self.repo
+                    .get_forms_access(&form_ids, user_id)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "bulk form access check failed");
+                    })
+                    .ok()
+            },
         );
+        // A database or form the batch found no grant on may still answer to
+        // its own lookup (a public form), so only a grant settles one.
+        let granted = |levels: &Option<HashMap<Uuid, AccessLevel>>, id: &str| {
+            let level = *levels.as_ref()?.get(&Uuid::parse_str(id).ok()?)?;
+            Some(Ok(EntityPermission::AccessLevel {
+                access_level: level,
+            }))
+        };
 
         entities
             .iter()
@@ -236,6 +279,8 @@ where
                             access_level: AccessLevel::Owner,
                         }))
                 }
+                EntityType::Database => granted(&database_levels, &entity.entity_id),
+                EntityType::Form => granted(&form_levels, &entity.entity_id),
                 _ => None,
             })
             .collect()
@@ -1335,5 +1380,30 @@ impl<R: AccessRepository> EntityAudienceLookup for EntityAccessServiceImpl<R> {
             .into_iter()
             .flat_map(|audience| audience.users)
             .collect())
+    }
+}
+
+impl<R: AccessRepository> crate::ports::EntityShareProvenanceLookup for EntityAccessServiceImpl<R> {
+    #[tracing::instrument(
+        err(level = Level::DEBUG),
+        skip(self, user_id, entities),
+        fields(entity_count = entities.len())
+    )]
+    async fn get_entities_share_provenance(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entities: &[(Uuid, EntityType)],
+    ) -> Result<Vec<crate::models::EntityShareProvenance>, AccessError> {
+        if entities.len() > crate::models::MAX_SHARE_PROVENANCE_ENTITIES {
+            return Err(AccessError::BadRequest(
+                "share provenance request exceeds maximum batch size",
+            ));
+        }
+        if entities.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.repo
+            .get_entities_share_provenance(user_id, entities)
+            .await
     }
 }

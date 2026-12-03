@@ -5,7 +5,7 @@ mod builder_types;
 mod invite_link;
 #[cfg(feature = "ports")]
 pub mod invite_reminders;
-mod subscription_items;
+mod subscription_terms;
 
 /// Concrete service outputs when replacing one builder dependency.
 pub use builder_types::TeamServiceBuilderTypes;

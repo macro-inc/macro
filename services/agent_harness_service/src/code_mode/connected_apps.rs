@@ -33,7 +33,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 /// Most `tools/list` pages read for one app.
-const MAX_TOOL_PAGES: usize = 20;
+pub(super) const MAX_TOOL_PAGES: usize = 20;
 
 pub struct SessionConnectedApps<Egress, S, Sessions> {
     pub egress: Arc<Egress>,
@@ -274,7 +274,7 @@ fn connector_tool_error(error: ConnectorToolError) -> CodeModeError {
 }
 
 /// The tools a `tools/list` result names, skipping entries with no name.
-fn listed_tools(result: &Value) -> Vec<ConnectedTool> {
+pub(super) fn listed_tools(result: &Value) -> Vec<ConnectedTool> {
     let Some(tools) = result["tools"].as_array() else {
         return Vec::new();
     };
@@ -293,7 +293,7 @@ fn listed_tools(result: &Value) -> Vec<ConnectedTool> {
         .collect()
 }
 
-fn egress_error(error: EgressError) -> CodeModeError {
+pub(super) fn egress_error(error: EgressError) -> CodeModeError {
     match error {
         EgressError::Unauthenticated(_) | EgressError::SessionClosed => CodeModeError::Forbidden,
         EgressError::UnknownServer(_)

@@ -4,68 +4,15 @@
 //! Task-template content, authorization, and persistence ports.
 
 use chrono::{DateTime, Utc};
-use properties_types::api::SetPropertyValue;
+use entity_templates::MAX_NAME_CHARACTERS;
+pub use entity_templates::configuration::{
+    EntityTemplateConfiguration as TaskTemplateConfiguration, PropertyDefault,
+};
+pub use entity_templates::policy::{Membership, TeamAccess};
+use entity_templates::policy::{Ownership, valid_revision};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashSet, future::Future};
 use utoipa::ToSchema;
 use uuid::Uuid;
-
-const MAX_PROPERTIES: usize = 64;
-const MAX_DESCRIPTION_BYTES: usize = 16_384;
-const MAX_CONFIGURATION_BYTES: usize = 32_768;
-const MAX_NAME_CHARACTERS: usize = 120;
-
-/// A reusable default using the task creation property's existing value contract.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct PropertyDefault {
-    /// Definition that receives the default.
-    pub property_id: Uuid,
-    /// Default value; absence from the configuration leaves the field blank.
-    pub value: SetPropertyValue,
-}
-
-/// Selected fields, optional task title and sharing defaults, and description Markdown.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TaskTemplateConfiguration {
-    /// Default task title, separate from the template name; absence leaves the task untitled.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    /// Default task sharing, independent of template ownership; absence preserves the current choice.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub share_with_team: Option<bool>,
-    /// Visible definition IDs, including fields without a default value.
-    pub property_ids: Vec<Uuid>,
-    /// Defaults for selected fields only.
-    #[serde(default)]
-    pub defaults: Vec<PropertyDefault>,
-    /// Markdown inserted only when the current description is blank.
-    pub description_markdown: String,
-}
-
-impl TaskTemplateConfiguration {
-    fn validate(&mut self) -> Result<(), Error> {
-        if self.property_ids.len() > MAX_PROPERTIES
-            || self.defaults.len() > MAX_PROPERTIES
-            || self.description_markdown.len() > MAX_DESCRIPTION_BYTES
-        {
-            return Err(Error::Invalid);
-        }
-        let mut ids = HashSet::new();
-        self.property_ids.retain(|id| ids.insert(*id));
-        let mut defaults = HashSet::new();
-        if self
-            .defaults
-            .iter()
-            .any(|item| !ids.contains(&item.property_id) || !defaults.insert(item.property_id))
-            || serde_json::to_vec(self).map_err(|_| Error::Invalid)?.len() > MAX_CONFIGURATION_BYTES
-        {
-            return Err(Error::Invalid);
-        }
-        Ok(())
-    }
-}
 
 /// A personal or team-owned template with viewer-specific management capability.
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -117,27 +64,6 @@ pub struct UpdateTaskTemplateRequest {
     pub name: String,
     /// Replacement task fields and description.
     pub configuration: TaskTemplateConfiguration,
-}
-
-/// Current Teams-owned membership facts relevant to template management.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TeamAccess {
-    /// A current team member.
-    Member,
-    /// A current team admin or owner.
-    Admin,
-}
-
-/// Current membership evidence supplied by the Teams domain at composition.
-pub trait Membership: Send + Sync {
-    /// Membership lookup failure.
-    type Err: std::error::Error + Send + Sync + 'static;
-    /// Read the actor's current role from primary storage.
-    fn access(
-        &self,
-        user: &str,
-        team: Uuid,
-    ) -> impl Future<Output = Result<Option<TeamAccess>, Self::Err>> + Send;
 }
 
 /// Template storage; authorization belongs to the domain service.
@@ -198,12 +124,12 @@ pub struct Service<R, M> {
     membership: M,
 }
 
-fn can_manage(template: &TaskTemplate, user: &str, role: Option<TeamAccess>) -> bool {
-    if template.team_id.is_none() {
-        return template.user_id.as_deref() == Some(user);
+fn ownership(template: &TaskTemplate) -> Ownership<'_> {
+    Ownership {
+        user_id: template.user_id.as_deref(),
+        team_id: template.team_id,
+        creator_id: template.creator_id.as_deref(),
     }
-    role.is_some()
-        && (template.creator_id.as_deref() == Some(user) || role == Some(TeamAccess::Admin))
 }
 
 fn internal(error: impl std::error::Error + Send + Sync + 'static) -> Error {
@@ -227,7 +153,7 @@ impl<R: Repository, M: Membership> Service<R, M> {
         if name.is_empty() || name.chars().count() > MAX_NAME_CHARACTERS {
             return Err(Error::Invalid);
         }
-        configuration.validate()
+        configuration.validate().map_err(|_| Error::Invalid)
     }
 
     /// List personal templates and templates for one currently joined team.
@@ -245,11 +171,11 @@ impl<R: Repository, M: Membership> Service<R, M> {
             None
         };
         templates.retain(|item| {
-            item.user_id.as_deref() == Some(user)
-                || (item.team_id.is_some() && item.team_id == team && role.is_some())
+            (item.team_id.is_none() || item.team_id == team)
+                && ownership(item).visible_to(user, role)
         });
         for item in &mut templates {
-            item.can_manage = can_manage(item, user, role);
+            item.can_manage = ownership(item).can_manage(user, role);
         }
         Ok(templates)
     }
@@ -288,9 +214,7 @@ impl<R: Repository, M: Membership> Service<R, M> {
                 .await
                 .map_err(internal)?
                 .ok_or(Error::Conflict)?;
-            if existing.creator_id.as_deref() != Some(user)
-                || existing.user_id != template.user_id
-                || existing.team_id != template.team_id
+            if !ownership(&existing).matches_creation(user, template.team_id)
                 || existing.name != template.name
                 || serde_json::to_value(&existing.configuration).map_err(internal)?
                     != serde_json::to_value(&template.configuration).map_err(internal)?
@@ -322,7 +246,7 @@ impl<R: Repository, M: Membership> Service<R, M> {
             }
             None
         };
-        template.can_manage = can_manage(&template, user, role);
+        template.can_manage = ownership(&template).can_manage(user, role);
         Ok(template)
     }
 
@@ -342,7 +266,7 @@ impl<R: Repository, M: Membership> Service<R, M> {
         id: Uuid,
         mut input: UpdateTaskTemplateRequest,
     ) -> Result<TaskTemplate, Error> {
-        if input.revision < 1 || input.revision == i64::MAX {
+        if !valid_revision(input.revision, true) {
             return Err(Error::Invalid);
         }
         input.name = input.name.trim().to_owned();
@@ -367,7 +291,7 @@ impl<R: Repository, M: Membership> Service<R, M> {
     /// Delete a managed template without affecting tasks created from it.
     #[tracing::instrument(skip_all, fields(template_id = %id), err)]
     pub async fn delete(&self, user: &str, id: Uuid, revision: i64) -> Result<(), Error> {
-        if revision < 1 {
+        if !valid_revision(revision, false) {
             return Err(Error::Invalid);
         }
         let template = self.managed(user, id).await?;

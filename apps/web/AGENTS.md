@@ -3,6 +3,8 @@
 - Use `bun` as the package manager and script runner (`bun run build`, `bunx tsc`).
 - `bun run test`: run tests. It gives every project a 15 s test timeout (`--testTimeout`, since projects don't inherit the root config's): a test that imports a module graph in its body loads it two to three times slower when the module cache is cold, which it is on CI after each lockfile change. Don't add per-test timeouts for slow imports; a `beforeAll` that imports a large graph sets its own hook timeout (the CLI can't), sized for a cold cache.
 - `bun run test` keeps a module cache in `.cache/vitest-modules` that keeps resolved import paths across a rename: delete that directory when tests fail with `Cannot find module` naming a file's old path.
+- The `app` Vitest project runs on the `vmForks` pool: each file gets a fresh jsdom window in a VM context rather than a fresh process, and `src/test-vm-globals.ts` lends it the web APIs Node has and jsdom lacks. Its `window` and `location` are non-configurable, as in a browser, so `vi.stubGlobal` cannot replace them, and objects from Node (`structuredClone`, Node streams) come from another realm. A worker's `process` is shared by its files: `test-vm-globals.ts` puts `process.env` back before each file, and Vitest replaces a worker whose heap passes `vmMemoryLimit` (512 MiB) after a file. A test that must stub them, or that a VM context cannot load, goes on `APP_DEFAULT_POOL` in `vitest.config.ts`, which runs as the `app-default-pool` project (select both with `--project 'app*'`); prefer fixing the test.
+- A test whose first import of a lazy or heavy module runs past the 5 s test budget or `findBy*`'s one second on a busy runner imports that module at the top of the file (`await import(...)`): collection has no time budget. Add `vi.resetModules()` after it when tests rely on fresh modules.
 - `bun run check`: check generated entity catalogs, cache contracts, TypeScript, and Biome; `bun run check-entity-icons` runs the catalog guard and generator regression tests.
 - Forward `CacheHost.people` through the app's retiring host, resolving the current host on each call even for captured methods; retired reads return unsupported and context writes reject rather than acknowledge discarded publication.
 - Forward `CacheHost.sync` (the streamed cache sync) through the retiring host the same way: one optional capability, resolved on each call; a retired host's `start` reports `unsupported`, `stop` and `fence` resolve with nothing to reach, and `lanes` resolves with none.
@@ -278,6 +280,15 @@ and distinct icons, keyboard focus staying on a status as the tabs switch, and
 list/board switches:
 `bunx playwright test --config src/features/reviews-view/browser-test/playwright.config.ts`.
 
+Drive's list Enter beside the pane's controls (the real tabs, folder tree,
+row checkbox, Filter, Sort, New and Search, and the tutorial row and a Try again
+inside the grid, over the hotkey engine, list controller and
+`driveListKeyboard`) has a backend-free regression: Enter and Shift+Enter on a
+control do what a click does, on a checkbox a click left focused they still
+open the file, and Down after clicking a tab moves into the list so Enter opens
+the file it lands on:
+`bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`.
+
 The universal input's search (operators written into **Search for**, an
 extracted person the directory can't match holding the search, through edits
 that leave it as written, while a typed name searches by name and an address
@@ -309,6 +320,12 @@ focused category keeping focus there, and Enter never adding a line) is in
 CI doesn't run that suite, so run all of it before merging a change to the
 universal input, Command K or the composers it hosts:
 `bunx playwright test --config src/features/universal-input/browser-test/playwright.config.ts --project chromium`
+(under `tests/view-parity/isolated-network.sh ""` where interfaces change).
+
+Command K's **Searching…** line under listed rows (fading back out when the
+answer lands while it fades in, and staying half a second for a slow search)
+has a backend-free regression in real Chromium:
+`bunx playwright test --config src/features/command/views/browser-test/playwright.config.ts`
 (under `tests/view-parity/isolated-network.sh ""` where interfaces change).
 
 Agent image attachments preserve external and inline image URLs; only configured
@@ -401,9 +418,13 @@ Reload; that state also logs `form.card.stalled`, which the test doesn't check:
 
 Contact mention chips (`<m-contact-mention>`, which agents write) are one
 unbreakable box, so a long address truncates at the message width instead of
-scrolling the channel sideways, and the hover card wraps it whole. The
-backend-free regression mounts the real message body on desktop, a narrow
-split, and phone:
+scrolling the channel sideways, and the hover card wraps it whole. A chip opens
+its company or contact by the CRM id in `contactId`; a chip written before CRM
+ids carries an address there instead and is looked up by email or domain
+(`features/crm/mention-record.ts`), with a toast when nothing matches or the
+lookup fails. A company without a domain shows its name.
+The backend-free regression mounts the real message body on desktop, a narrow
+split, and phone, and records what each chip opens:
 `bunx playwright test --config src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/playwright.config.ts contact-mention.browser.e2e.ts`.
 
 A routine step's entity knobs (the real `RoutineSteps` and a `SuggestionCard`,
@@ -445,6 +466,9 @@ frame like Mail's, over the real hotkey root and `registerEmailHotkeys`) from
 the moment it opens, while a focused button, a field and the reply composer
 keep their own Space; backend-free, desktop only:
 `bunx playwright test --config src/features/block-email/browser-test/playwright.config.ts`.
+The same suite delivers new mail into an open thread under a reply being
+written and checks that it lands below without moving or folding a card, and
+the reply keeps its text and focus. Both pages mount `thread-fixture.tsx`.
 
 The email reminder menu reads typed times through the real natural-time wasm
 package; its backend-free desktop/phone regression, at a fixed New York clock,
@@ -551,13 +575,13 @@ Discussion link scrolling has a backend-free browser regression:
 
 Adding an agent teammate from Team → Members (its Invite Agent button,
 behind `enable-agent-teammates`; members see only Invite Human): the agent
-creator (`features/agent-creator`) in place of Members, Name with its
-required name and initial, Confirm with one computer and model-usage
-pricing (no computer price, no card), Back keeping the name, a declined card
+creator (`features/agent-creator`) as a DM-shaped draft with the teammate sidebar, Name with its
+required name and initial, the work-in-progress Face, Role and Personality
+steps with their presets, Confirm with the face, role, one computer and
+model-usage pricing (no computer price, no card), Back keeping what was filled, a declined card
 and no room in place, then the new agent's DM with its setup panel and chip
-until it runs, and a failed setup with Retry; its row's ⋯ and removal, no toast for its setup notifications, Connect Claude plan's one-screen sign-in with its
-expired, rejected and unreachable states, its row's Claude sign-in and switch
-back to credits, and the DM status banner have a backend-free
+until it runs, and a failed setup with Retry; its row's ⋯ and removal, no toast for its setup notifications, no Claude
+sign-in for anyone, and the DM status banner have a backend-free
 browser regression at desktop 1440 and phone 390 over a scripted auth
 service. `TEAM_AGENTS_SCREENSHOT_DIR` also copies its screenshots there. It launches Chromium with
 `--disable-web-security` because the scripted services answer for other origins:
@@ -671,6 +695,10 @@ status. Connecting asks the server (`POST /connectors/{key}/connect`) and
 follows the step it answers, for GitHub too: when GitHub's connection is the
 account link, the server answers with `/app/connect/github`, the page that
 starts it.
+An agent teammate's connections, which its inviter manages from its ⋯ in
+Team → Members, go through the same code with an `account` (the agent's user
+id): `useConnectors({ account })`, the mutations' `account`, and
+`connectConnector({ account })` use `/teammates/{account}/connectors…`.
 
 Undo in a large collaborative Markdown document (Loro undo, mirror, reconcile,
 caret mapping) has a backend-free timing regression:
@@ -712,7 +740,12 @@ A calendar's color, picked from the Calendar sidebar's dot over the real
 calendar list, occurrence and color queries, has a backend-free regression: it
 saves for the account, recolors the calendar's events on the grid, holds after
 a fresh load, resets to the provider's color, and leaves showing and hiding to
-the row's checkbox and name. The same suite opens the picker from a row halfway
+the row's checkbox and name. It checks each event's rendered fill and text, not
+only its color variable: a color picked for a calendar or, in Settings →
+Calendar (`?surface=settings`, beside the same week), for its account fills
+events exactly, with white text where it contrasts more, while a provider's
+color keeps the stylesheet's evened-out fill; `?view=month` shows the month, for
+an event drawn in two weeks. The same suite opens the picker from a row halfway
 down a 900px and a 640px window, in the sidebar and in Settings → Calendar's
 list (`?surface=settings`, the real `ConnectedCalendars`; `?top=<px>` moves
 the list down), and from the keyboard, and checks the whole picker stays in the
@@ -1219,6 +1252,7 @@ stays cut off.
 ### General
 
 - Reuse `InlineTitleEditor` for borderless entity renames; use a bare shared `Input` with focus styling for borderless draft names.
+- Reuse `EntityComposer.Expand` immediately before `EntityComposer.Close` in task/project composer headers; keep both in the shared header's action row.
 - Keep contact removal and restoration beside Copy contact link in both record
   headers; keep company actions on Overview. Reuse the hidden mutations and
   confirm company contact/email-sync effects.
@@ -1249,19 +1283,27 @@ stays cut off.
   write is pending and for 30 seconds after it commits: an inbox page read
   issued before the commit, or answered by a replica behind it, lands
   afterwards and would flash the rows back. A failed write, a thread the
-  server refused, Undo and Restore show the rows again at once. Undo also
+  server refused and Restore show the rows again at once, and so does Undo
+  for each thread it can predict back. Undo also
   predicts each thread back as it was: the Trash reads the fields its answer
   replaces (`EmailTrashRestoreFields`) from the cache before it is sent,
   and predicts them less what the Mail projection reads as a sort cleared (an
   empty inbox time, a capsule without an outbound time), which would leave the
   thread's Mail facts unknown so it lists only while a server page does
-  (giving up after 250 ms), and the restore sends them as its optimistic
+  (giving up after 250 ms; a later answer is not used, since the cache worker
+  runs queued writes ahead of reads, so it may already show the Trash's own
+  prediction), and the restore sends them as its optimistic
   answer. The restore waits only until the Trash is in the cache's queue
   (`onEnqueued`), never for its answer; without the queue it waits for the
   answer. A restore queued behind the Trash is reported done when admitted,
   and one the server refuses later still raises "Failed to restore from
-  Trash" (`onRestoreRefused`). A thread the cache did not hold yet comes
-  back when the restore is answered. A replayed
+  Trash" (`onRestoreRefused`). A thread with no prediction (the cache did
+  not hold it yet, as in the first catch-up after opening Mail, or the read
+  had not answered) keeps its Trash hold until the restore is answered,
+  refused, its queue reset, or a Trash hold's 30 seconds pass, so it comes
+  back once instead of showing from an older page and dropping out again;
+  only the holds that hid it at Undo let it go, so a newer Trash of it keeps
+  hiding it. A replayed
   Trash's settlement says only that it committed, so the mailbox effects
   exchange publishes which threads each Trash's or restore's answer accepted
   (`onEmailTrashAcknowledged`), live or replayed.
@@ -1356,7 +1398,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Enable persisted email/calendar review controls only for the review’s saved acting account; historical reviews fall back to the session owner. Require session edit access on desktop and mobile.
 - Email draft reads compare server generations before choosing cached delivery state over a restored working copy; only a definitive first-submission rejection permits local send recovery without server cancellation.
 - Show email draft sync failure UI (the composer banner, a failure toast, a **Not synced** row) only when the user has to act: the server refused the write for good, or local storage needs a reload. A write that is in flight, queued, superseded by its own send, or failing in a way that can be retried stays silent and retries itself first; a false alarm costs more trust than a late one.
-- Email draft sync is tested whole in `src/lib/queries/email/draft-sync.scenarios.test.ts` and `draft-sync.fuzz.test.ts`, over the simulated server and queue in `tests/draft-sync-world.ts`. Add a scenario with every change to draft saving, discarding or sending, and run `bunx vitest run src/lib/queries/email/draft-sync` from `apps/web`. A fuzz failure prints a seed and path; replay it with `EMAIL_DRAFT_FUZZ_SEED` and `EMAIL_DRAFT_FUZZ_PATH`, and run more sessions with `EMAIL_DRAFT_FUZZ_RUNS`. The banner itself is covered in a browser by `bunx playwright test --config src/features/email-compose/browser-test/playwright.config.ts sync-status.browser.e2e.ts`.
+- Email draft sync is tested whole in `src/lib/queries/email/draft-sync.scenarios.test.ts` and `draft-sync.fuzz.test.ts`, over the simulated server and queue in `tests/draft-sync-world.ts`. Add a scenario with every change to draft saving, discarding or sending, and run `bunx vitest run src/lib/queries/email/draft-sync` from `apps/web`. The fuzz test runs a fixed seed so the suite stays deterministic; explore new sessions with `EMAIL_DRAFT_FUZZ_SEED=random` and more of them with `EMAIL_DRAFT_FUZZ_RUNS`. A fuzz failure prints a seed and path; replay it with `EMAIL_DRAFT_FUZZ_SEED` and `EMAIL_DRAFT_FUZZ_PATH`, fix it, and add it as a scenario. The banner itself is covered in a browser by `bunx playwright test --config src/features/email-compose/browser-test/playwright.config.ts sync-status.browser.e2e.ts`.
 - Compose settings pages with `features/settings/primitives.tsx` so section headings,
   raised composer cards (`SettingsSurface`), row spacing, and control shapes stay
   consistent; never hand-build a flat `bg-ink/*` card. Integrations is the one

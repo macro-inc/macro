@@ -11,8 +11,8 @@ use hosted_runtimes_core::ids::ComputerId;
 use hosted_runtimes_core::image::GuestImage;
 use hosted_runtimes_core::lifecycle::HostId;
 use hosted_runtimes_core::models::{
-    Computer, ComputerDisplayMetadata, ComputerName, ComputerRecord, Funding, PurchaseKey,
-    Reservation, SanitizedReason,
+    Computer, ComputerDisplayMetadata, ComputerName, ComputerRecord, PurchaseKey, Reservation,
+    SanitizedReason,
 };
 use hosted_runtimes_core::spec::{CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus};
 
@@ -25,8 +25,6 @@ pub(super) struct ComputerRow {
     pub(super) memory_gib: i32,
     pub(super) disk_gib: i32,
     pub(super) catalog_entry: String,
-    pub(super) price_id: Option<String>,
-    pub(super) comp_reason: Option<String>,
     pub(super) state: serde_json::Value,
     pub(super) harness_id: Option<Uuid>,
     pub(super) created_by: String,
@@ -47,12 +45,9 @@ pub(super) struct ReservationRow {
     pub(super) memory_gib: i32,
     pub(super) disk_gib: i32,
     pub(super) catalog_entry: String,
-    pub(super) price_id: Option<String>,
-    pub(super) comp_reason: Option<String>,
     pub(super) name: String,
     pub(super) purchase_key: String,
     pub(super) created_by: String,
-    pub(super) extra_items: serde_json::Value,
     pub(super) provision_traceparent: Option<String>,
     pub(super) expires_at: DateTime<Utc>,
     pub(super) created_at: DateTime<Utc>,
@@ -84,24 +79,6 @@ pub(super) fn resources(
     })
 }
 
-/// A Stripe purchase has a price and no comp reason; a comped one the reverse.
-fn funding(
-    price_id: Option<String>,
-    comp_reason: Option<String>,
-) -> Result<Funding, SanitizedReason> {
-    match (price_id, comp_reason) {
-        (Some(price_id), None) => Ok(Funding::Stripe {
-            price_id: price_id
-                .parse::<stripe::PriceId>()
-                .map_err(|_| invalid_row("price_id must be a Stripe price identifier"))?,
-        }),
-        (None, Some(reason)) => Ok(Funding::Comped { reason }),
-        (Some(_), Some(_)) | (None, None) => Err(invalid_row(
-            "exactly one of price_id and comp_reason must be set",
-        )),
-    }
-}
-
 impl TryFrom<ComputerRow> for Computer {
     type Error = SanitizedReason;
 
@@ -114,7 +91,6 @@ impl TryFrom<ComputerRow> for Computer {
             resources: resources(row.vcpus, row.memory_gib, row.disk_gib)?,
             catalog_entry: CatalogEntryId::try_new(row.catalog_entry)
                 .map_err(|_| invalid_row("catalog_entry must be a versioned catalog identifier"))?,
-            funding: funding(row.price_id, row.comp_reason)?,
             host: HostId::new(row.host_id),
             state: serde_json::from_value(row.state)
                 .map_err(|_| invalid_row("state must satisfy lifecycle field rules"))?,
@@ -155,11 +131,8 @@ impl TryFrom<ReservationRow> for Reservation {
             resources: resources(row.vcpus, row.memory_gib, row.disk_gib)?,
             catalog_entry: CatalogEntryId::try_new(row.catalog_entry)
                 .map_err(|_| invalid_row("catalog_entry must be a versioned catalog identifier"))?,
-            funding: funding(row.price_id, row.comp_reason)?,
             created_by: MacroUserIdStr::try_from(row.created_by)
                 .map_err(|_| invalid_row("created_by must be a valid Macro user identifier"))?,
-            extra_items: serde_json::from_value(row.extra_items)
-                .map_err(|_| invalid_row("extra_items must be subscription items"))?,
             provision_traceparent: row.provision_traceparent,
             expires_at: row.expires_at,
             created_at: row.created_at,

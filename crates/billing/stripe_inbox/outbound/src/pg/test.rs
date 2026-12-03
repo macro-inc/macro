@@ -333,7 +333,7 @@ async fn an_event_arriving_after_a_later_one_applied_reapplies_from_it_in_order(
     );
     assert_eq!(recorder.applied(Consumer::AiCredits), vec!["evt_Earlier"]);
     // A consumer the late event is not for keeps its place.
-    assert_eq!(recorder.applied(Consumer::Computers), vec!["evt_Later"]);
+    assert_eq!(recorder.applied(Consumer::Gtm), vec!["evt_Later"]);
     assert_eq!(
         cursor_state(&pool, Consumer::TeamSubscription).await,
         ("idle".to_owned(), 0, Some("evt_Later".to_owned()), None)
@@ -409,36 +409,25 @@ async fn a_late_event_during_a_lease_stops_the_holder_from_moving_past_it(pool: 
     );
 }
 
+/// Rollout: older replicas still write cursors of the retired computers
+/// consumer; this code never claims or counts them.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_superseded_snapshot_is_skipped_only_by_consumers_of_the_latest(pool: PgPool) {
-    let (inbox, _, recorder) = inbox(&pool);
-    for (id, created, status) in [
-        ("evt_First", 1_800_000_050, "active"),
-        ("evt_Second", 1_800_000_100, "past_due"),
-    ] {
-        inbox
-            .receive(&event(
-                id,
-                "customer.subscription.updated",
-                created,
-                subscription("sub_Ordered", status, 1_800_000_000),
-            ))
-            .await
-            .unwrap();
-    }
-    due_now(&pool).await;
+async fn a_retired_consumers_cursors_are_never_claimed_or_counted(pool: PgPool) {
+    sqlx::query!(
+        "INSERT INTO stripe_event_cursor (consumer, ordering_key, state, next_attempt_at, generation) \
+         VALUES ('computers', 'sub_Retired', 'dirty', now() - interval '1 minute', 1), \
+                ('computers', 'sub_Dead', 'dead', now(), 1)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = PgInbox::new(pool.clone());
 
-    inbox.run_pass().await.unwrap();
-
-    assert_eq!(recorder.applied(Consumer::Computers), vec!["evt_Second"]);
     assert_eq!(
-        recorder.applied(Consumer::PersonalPlan),
-        vec!["evt_First", "evt_Second"]
+        repo.claim(Uuid::now_v7(), 100, LEASE).await.unwrap(),
+        Vec::new()
     );
-    assert_eq!(
-        cursor_state(&pool, Consumer::Computers).await,
-        ("idle".to_owned(), 0, Some("evt_Second".to_owned()), None)
-    );
+    assert_eq!(repo.dead_cursors().await.unwrap(), Vec::new());
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -966,7 +955,7 @@ async fn a_lease_hides_a_cursor_from_other_replicas_until_it_expires(pool: PgPoo
     let second = Uuid::now_v7();
 
     let claimed = repo.claim(first, 100, LEASE).await.unwrap();
-    assert_eq!(claimed.len(), 5);
+    assert_eq!(claimed.len(), 4);
     assert_eq!(repo.claim(second, 100, LEASE).await.unwrap(), Vec::new());
 
     // Only the holder can move or release the cursor.
@@ -991,7 +980,7 @@ async fn a_lease_hides_a_cursor_from_other_replicas_until_it_expires(pool: PgPoo
         .execute(&pool)
         .await
         .unwrap();
-    assert_eq!(repo.claim(second, 100, LEASE).await.unwrap().len(), 5);
+    assert_eq!(repo.claim(second, 100, LEASE).await.unwrap().len(), 4);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

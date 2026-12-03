@@ -178,7 +178,6 @@ fn both_api_versions_translate_to_the_same_subscription_facts() {
                 start: DateTime::from_timestamp(1_800_000_000, 0).unwrap(),
                 end: DateTime::from_timestamp(1_802_678_400, 0).unwrap(),
             }),
-            computer_id: None,
         }]
     );
     assert_eq!(subscription.value_cents(), Some(20_000));
@@ -202,7 +201,7 @@ fn previous_attributes_carry_the_old_price_and_the_plan_change_stamp() {
 }
 
 #[test]
-fn a_team_subscription_carries_its_team_owner_and_computers() {
+fn a_team_subscription_carries_its_team_and_owner() {
     let change = subscription_change(CLOVER_TEAM_SUBSCRIPTION_CREATED);
     let subscription = &change.subscription;
 
@@ -219,10 +218,6 @@ fn a_team_subscription_carries_its_team_owner_and_computers() {
     );
     // `has_more` means a snapshot left items out.
     assert!(!subscription.items_complete);
-    assert_eq!(
-        subscription.items[1].computer_id,
-        Some(Uuid::parse_str("0195d6b1-7a8f-7c3e-9a51-000000000001").unwrap())
-    );
     assert_eq!(subscription.value_cents(), Some(17_000));
     assert!(change.is_new());
     assert!(change.started_trial());
@@ -366,14 +361,10 @@ fn api_read_items_take_the_subscription_period_when_they_carry_none() {
     };
     let items = vec![json!({
         "id": "si_Computer", "quantity": 1, "metadata": {},
-        "price": {"id": "price_computer", "metadata": {"computer_id": "0195d6b1-7a8f-7c3e-9a51-000000000001"}}
+        "price": {"id": "price_computer"}
     })];
 
     let facts = subscription_items(&items, Some(period)).unwrap();
 
     assert_eq!(facts[0].period, Some(period));
-    assert_eq!(
-        facts[0].computer_id,
-        Some(Uuid::parse_str("0195d6b1-7a8f-7c3e-9a51-000000000001").unwrap())
-    );
 }

@@ -194,10 +194,24 @@ async fn every_reachable_database_is_listed_at_its_highest_grant(pool: PgPool) {
         expected
     );
 
+    let requested = [shared, owned, unrelated];
+    assert_eq!(
+        get_databases_access(&pool, &requested, &member)
+            .await
+            .unwrap(),
+        expected.iter().copied().collect::<HashMap<_, _>>()
+    );
+
     let outsider = source_ids(&pool, "noteam@team.com").await;
     assert_eq!(
         list_database_access(&pool, &outsider).await.unwrap(),
         Vec::new()
+    );
+    assert!(
+        get_databases_access(&pool, &requested, &outsider)
+            .await
+            .unwrap()
+            .is_empty()
     );
 }
 
@@ -304,6 +318,12 @@ async fn editing_a_form_grants_edit_on_its_database(pool: PgPool) {
     insert_form_over(&pool, database_id, MEMBER, "user", "edit").await;
 
     let member = source_ids(&pool, "member@team.com").await;
+    assert_eq!(
+        get_databases_access(&pool, &[database_id], &member)
+            .await
+            .unwrap(),
+        HashMap::from([(database_id, AccessLevel::Edit)])
+    );
     assert_eq!(
         get_database_access(&pool, &database_id, &member)
             .await

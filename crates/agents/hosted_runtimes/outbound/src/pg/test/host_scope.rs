@@ -5,7 +5,7 @@ use hosted_runtimes_core::ports::HostScope;
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn purchases_land_only_on_admitting_hosts(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let admitting = host(&repo, "runtime-dev-1", 31, 7, 3).await;
     // Far more room, so `reserve` would pick it first if it admitted purchases.
     let drained = host(&repo, "runtime-dev-2", 128, 0, 4).await;
@@ -33,7 +33,7 @@ async fn purchases_land_only_on_admitting_hosts(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_control_plane_leases_only_its_own_hosts_effects_and_timers(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let first = host(&repo, "runtime-dev-1", 31, 7, 3).await;
     let on_first = bought(&repo, 1).await;
     // Bigger, so the next purchase lands here.
@@ -44,7 +44,7 @@ async fn a_control_plane_leases_only_its_own_hosts_effects_and_timers(pool: PgPo
         sqlx::query!(
             "INSERT INTO hosted_runtime_timer (computer_id, kind, fire_at) VALUES ($1, $2, $3)",
             computer.id.as_uuid(),
-            SqlTimerKind::RetentionExpired as SqlTimerKind,
+            SqlTimerKind::RestartDue as SqlTimerKind,
             now(),
         )
         .execute(&pool)
@@ -93,7 +93,7 @@ async fn a_control_plane_leases_only_its_own_hosts_effects_and_timers(pool: PgPo
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn host_rows_carry_their_connection_and_start_concurrency(pool: PgPool) {
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let local = host(&repo, "docker-local", 31, 7, 3).await;
     let microvm = HostId::new(Uuid::now_v7());
     sqlx::query!(

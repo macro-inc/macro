@@ -12,7 +12,7 @@
 
 use agent_mailbox::inbound::webhook::webhook_url;
 use agent_mailbox::outbound::deadsimple::webhooks::{EnsureWebhookError, EnsuredWebhook};
-use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple};
+use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
 use clap::Parser;
 use dead_simple_api_url::DeadSimpleApiUrl;
 use email_service_url::EmailServiceUrl;
@@ -36,6 +36,7 @@ async fn main() -> Result<(), rootcause::Report> {
     let provider = DeadSimple::new(
         DeadSimpleApiUrl::new_for_environment(arguments.environment)?.as_str(),
         ApiKey::new(arguments.api_key),
+        MailboxOwner::of(arguments.environment),
     )?;
 
     let ensured = provider.ensure_mail_received_webhook(&url).await;

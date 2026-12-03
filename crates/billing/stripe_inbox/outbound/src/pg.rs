@@ -1,6 +1,7 @@
 //! The inbox and audit tables in MacroDB.
 
 use std::str::FromStr;
+use strum::IntoEnumIterator;
 
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
@@ -52,6 +53,15 @@ pub enum PgInboxError {
 
 fn seconds(duration: chrono::Duration) -> i64 {
     duration.num_seconds()
+}
+
+/// The consumers this code applies. A cursor of a retired consumer (the
+/// computers billing one, still written by older replicas during a deploy)
+/// is never claimed or counted here.
+fn known_consumers() -> Vec<String> {
+    Consumer::iter()
+        .map(|consumer| consumer.as_ref().to_owned())
+        .collect()
 }
 
 fn event_types(consumer: Consumer) -> Vec<String> {
@@ -253,6 +263,7 @@ impl InboxRepo<StripeSdk> for PgInbox {
                 WHERE state IN ('dirty', 'failing')
                   AND next_attempt_at <= now()
                   AND (locked_until IS NULL OR locked_until < now())
+                  AND consumer::text = ANY($4::text[])
                 ORDER BY next_attempt_at
                 LIMIT $2
                 FOR UPDATE SKIP LOCKED
@@ -265,6 +276,7 @@ impl InboxRepo<StripeSdk> for PgInbox {
             replica,
             i64::from(limit),
             seconds(lease),
+            &known_consumers(),
         )
         .fetch_all(&self.pool)
         .await?;
@@ -356,29 +368,6 @@ impl InboxRepo<StripeSdk> for PgInbox {
         .fetch_one(&self.pool)
         .await?;
         Ok(paid)
-    }
-
-    async fn newer_snapshot_received(
-        &self,
-        object_id: &str,
-        after: &Position,
-    ) -> Result<bool, Self::Err> {
-        let newer = sqlx::query_scalar!(
-            r#"
-            SELECT EXISTS (
-                SELECT 1 FROM stripe_events
-                WHERE object_id = $1
-                  AND type LIKE 'customer.subscription.%'
-                  AND (created_at, id) > ($2, $3)
-            ) AS "newer!"
-            "#,
-            object_id,
-            after.at,
-            after.event_id.as_str(),
-        )
-        .fetch_one(&self.pool)
-        .await?;
-        Ok(newer)
     }
 
     async fn advance(
@@ -766,9 +755,10 @@ impl AuditRepo<StripeSdk> for PgInbox {
             r#"
             SELECT consumer::text AS "consumer!", count(*) AS "count!"
             FROM stripe_event_cursor
-            WHERE state = 'dead'
+            WHERE state = 'dead' AND consumer::text = ANY($1::text[])
             GROUP BY consumer
             "#,
+            &known_consumers(),
         )
         .fetch_all(&self.pool)
         .await?;

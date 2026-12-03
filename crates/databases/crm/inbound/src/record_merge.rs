@@ -26,7 +26,7 @@ use crm_core::{
     model::CrmError,
     record_merge::{
         MergeBlock, MergeCommand, MergeError, MergeOutcome, MergePreview, MergeRecordType,
-        MergeTargets, SharingRulesChoice, service::RecordMerges,
+        MergeTargets, PeopleMergeChoice, SharingRulesChoice, service::RecordMerges,
     },
 };
 
@@ -89,6 +89,31 @@ pub struct MergePreviewRequest {
     /// The records merged into it, at most ten.
     #[schema(min_items = 1, max_items = 10)]
     pub source_ids: Vec<Uuid>,
+    /// For a company merge whose review lists `peopleMerges`: whom each
+    /// group keeps, one contact from each group (of several, the lowest id).
+    /// A group left out keeps its default `keep`: someone not archived,
+    /// under the company that stays when the group has someone there, else
+    /// under the first merged company, in the order named, that has someone
+    /// in the group.
+    #[serde(default)]
+    pub keep_people: Vec<Uuid>,
+}
+
+/// One group of the review's `peopleMerges`, whole, merged with the
+/// companies. Its people are linked by addresses they share; two of them need
+/// not share one.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PeopleMergeRequest {
+    /// The person kept: the group's `keep` in the review.
+    pub survivor_id: Uuid,
+    /// Everyone else in the group.
+    #[schema(min_items = 1, max_items = 10)]
+    pub source_ids: Vec<Uuid>,
+    /// What happens to teammates' email sharing that names a person merged
+    /// away; keeps sharing it when left out.
+    #[serde(default)]
+    pub sharing_rules: SharingRulesChoice,
 }
 
 /// A reviewed merge to commit.
@@ -111,6 +136,44 @@ pub struct MergeCommitRequest {
     /// away; keeps sharing it when left out.
     #[serde(default)]
     pub sharing_rules: SharingRulesChoice,
+    /// For a company merge whose review lists `peopleMerges`: one entry per
+    /// group, its `keep` as `survivorId` and its other people as
+    /// `sourceIds`, merging them in the same commit. This is how the
+    /// review's `same_address_people` block is resolved; without it the
+    /// merge is refused with `merge_conflict`. It resolves only a review
+    /// with no `tooManyGroups` and no group `blocked`: until an archived
+    /// person is restored, or the merge takes fewer companies, the merge
+    /// stays refused.
+    #[serde(default)]
+    #[schema(max_items = 50)]
+    pub people: Vec<PeopleMergeRequest>,
+}
+
+impl MergeCommitRequest {
+    /// The command this request asks for.
+    pub fn into_command(self) -> Result<MergeCommand, MergeError> {
+        let people = self
+            .people
+            .into_iter()
+            .map(|merge| {
+                Ok(PeopleMergeChoice {
+                    targets: MergeTargets::new(
+                        MergeRecordType::Contact,
+                        merge.survivor_id,
+                        merge.source_ids,
+                    )?,
+                    sharing_rules: merge.sharing_rules,
+                })
+            })
+            .collect::<Result<Vec<_>, MergeError>>()?;
+        Ok(MergeCommand {
+            targets: MergeTargets::new(self.record_type, self.survivor_id, self.source_ids)?,
+            revision: self.revision,
+            request_key: self.request_key,
+            sharing_rules: self.sharing_rules,
+            people,
+        })
+    }
 }
 
 /// Why a merge was refused.
@@ -241,7 +304,10 @@ pub async fn preview<
 ) -> Result<Json<MergePreview>, MergeHttpError> {
     let targets = MergeTargets::new(request.record_type, request.survivor_id, request.source_ids)?;
     Ok(Json(
-        state.merges.preview(&receipt(access)?, &targets).await?,
+        state
+            .merges
+            .preview(&receipt(access)?, &targets, &request.keep_people)
+            .await?,
     ))
 }
 
@@ -274,12 +340,7 @@ pub async fn commit<
     State(state): State<MergeRouterState<Merges, Eas, Auth>>,
     Json(request): Json<MergeCommitRequest>,
 ) -> Result<Json<MergeOutcome>, MergeHttpError> {
-    let command = MergeCommand {
-        targets: MergeTargets::new(request.record_type, request.survivor_id, request.source_ids)?,
-        revision: request.revision,
-        request_key: request.request_key,
-        sharing_rules: request.sharing_rules,
-    };
+    let command = request.into_command()?;
     Ok(Json(
         state.merges.commit(&receipt(access)?, &command).await?,
     ))

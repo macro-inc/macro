@@ -85,6 +85,7 @@ impl OperatorNameSource for OperatorNamesPgSource {
             .into_iter()
             .map(|link| InboxAddress {
                 link_id: link.id,
+                own: link.macro_id.as_ref().eq_ignore_ascii_case(user.as_ref()),
                 address: String::from(link.email_address),
             })
             .collect())

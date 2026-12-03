@@ -15,7 +15,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 
 use super::{FlaggedMerge, SharingNotices, names_any, retargeted};
 use crm_core::record_merge::MERGE_FLAG;
-use crm_core::record_merge::service::{MergeGate, MergeNotices};
+use crm_core::record_merge::service::{MergeGate, MergeNotices, SharingOwner};
 use crm_core::record_merge::{MergeError, MergeRecordType};
 
 #[test]
@@ -72,8 +72,10 @@ async fn a_sharing_notice_is_filed_under_the_team_for_its_member_alone() {
         .sharing_rules_changed(
             team,
             merge,
-            MergeRecordType::Company,
-            &["macro|member@example.com".to_string()],
+            &[SharingOwner {
+                user_id: "macro|member@example.com".to_string(),
+                record_type: MergeRecordType::Company,
+            }],
         )
         .await;
 
@@ -131,8 +133,10 @@ async fn a_merge_of_people_says_people_were_merged() {
         .sharing_rules_changed(
             team,
             merge,
-            MergeRecordType::Contact,
-            &["macro|member@example.com".to_string()],
+            &[SharingOwner {
+                user_id: "macro|member@example.com".to_string(),
+                record_type: MergeRecordType::Contact,
+            }],
         )
         .await;
 

@@ -36,6 +36,7 @@ passwords = { workspace = true }
 agent_correlation = { workspace = true, features = ["http", "postgres"] }
 crm = { workspace = true, features = ["lookup"] }
 agent_api_keys = { workspace = true }
+agent_mailbox = { workspace = true, features = ["wire"] }
 ai_billing = { workspace = true }
 ai_usage = { workspace = true }
 project = { workspace = true, features = ["messages", "postgres"] }

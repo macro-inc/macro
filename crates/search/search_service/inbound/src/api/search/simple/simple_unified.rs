@@ -143,10 +143,12 @@ fn read_query(
     )?;
     let include_crm = include_crm && email_query.is_none();
     // With no word, a sender lists what they sent in channels and said on
-    // calls, beside the mail Mail's `from:` reaches. An `in:` name alone
-    // searches the mail it reaches, as Mail's operators do: channels and
-    // calls need a word or a sender to match.
+    // calls, beside the mail Mail's `from:` reaches, and an organizer the
+    // events they organized. An `in:` name alone searches the mail it
+    // reaches, as Mail's operators do: channels and calls need a word or a
+    // sender to match.
     let lists_senders = terms.is_empty() && typed.names_sender();
+    let lists_organizers = terms.is_empty() && typed.names_organizer();
     if terms.is_empty()
         && !lists_senders
         && filters.should_include_emails
@@ -158,7 +160,7 @@ fn read_query(
     let reads_conditions = typed.operators > 0 || !excluded_terms.is_empty();
     if reads_conditions
         && terms.is_empty()
-        && reaches_beyond_email(filters, include_crm, lists_senders)
+        && reaches_beyond_email(filters, include_crm, lists_senders, lists_organizers)
     {
         return Err(SearchError::OperatorsNeedAWord);
     }
@@ -343,6 +345,14 @@ impl<Adapters: SearchAdapters> TurnInputs for RequestSources<'_, Adapters> {
             crm_company_filters,
             from_me,
         } = self;
+        // Calendar events are searched only where the flag allows, so an
+        // organizer `me` reads no inboxes for a search that reaches no event.
+        filters.should_include_calendar_events =
+            search_service_core::unified_page::calendar_events_searchable(
+                filters.should_include_calendar_events,
+                ctx.calendar_search_enabled,
+            );
+        // Tag, inbox, channel and people's names resolve for the caller in their turn.
         let typed_names = typed.names_reaching(&filters);
         let named = if typed_names.is_empty() {
             NamedIds::default()

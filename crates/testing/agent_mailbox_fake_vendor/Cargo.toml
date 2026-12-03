@@ -21,4 +21,5 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
 agent_mailbox = { workspace = true, features = ["outbound"] }
+macro_service_urls = { workspace = true }
 uuid = { workspace = true }

@@ -2,7 +2,7 @@
 
 ## What it is
 
-Projects and folders: `project` (the product's projects: named groups of tasks) and its description surface, `folder` (folder organization in Drive), and task deduplication.
+Projects and folders: `project` (the product's projects: named groups of tasks) and its description surface, `folder` (folder organization in Drive), task deduplication, and task and project templates.
 
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
 lists what this group may depend on. `cargo x deps` reports edges that break it.
@@ -14,6 +14,10 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`task_templates`](task_templates/AGENTS.md) | Personal and team task configurations with current membership authorization and replay-safe writes. |
 | [`task_templates/core`](task_templates/core/AGENTS.md) (package `task_templates_core`) | Part of `task_templates`: the domain: models, ports and services. No I/O. |
 | [`task_templates/outbound`](task_templates/outbound/AGENTS.md) (package `task_templates_outbound`) | Part of `task_templates`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`entity_templates`](entity_templates/AGENTS.md) | Shared template policy for task and project templates: ownership, revisions, calendar dates and field configuration. |
+| [`project_templates`](project_templates/AGENTS.md) | Project templates: capture, replay-safe application and primary PostgreSQL persistence. |
+| [`project_templates/core`](project_templates/core/AGENTS.md) (package `project_templates_core`) | Part of `project_templates`: the domain: models, ports and services. No I/O. |
+| [`project_templates/outbound`](project_templates/outbound/AGENTS.md) (package `project_templates_outbound`) | Part of `project_templates`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`folder`](folder/AGENTS.md) | Part of the Projects feature (folder organization for documents and other entities). |
 | [`folder/core`](folder/core/AGENTS.md) (package `folder_core`) | Part of `folder`: the domain: models, ports and services. No I/O. |
 | [`folder/inbound`](folder/inbound/AGENTS.md) (package `folder_inbound`) | Part of `folder`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

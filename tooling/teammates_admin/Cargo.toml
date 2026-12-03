@@ -1,0 +1,27 @@
+[package]
+edition = "2024"
+name = "teammates_admin"
+publish = false
+version = "0.1.0"
+
+[[bin]]
+name = "teammates_admin"
+path = "src/main.rs"
+
+[dependencies]
+agent_credentials = { workspace = true, features = ["postgres"] }
+agent_mailbox = { workspace = true, features = ["outbound"] }
+clap = { workspace = true }
+feature_flags = { workspace = true }
+macro_env_var = { workspace = true }
+macro_service_urls = { workspace = true }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+
+[package.metadata.cargo-shear]
+# `macro_env_var` macros expand to `#[tracing::instrument]`.
+ignored = ["tracing"]

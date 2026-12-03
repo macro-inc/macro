@@ -598,6 +598,7 @@ dependencies = [
  "macro_authorization",
  "macro_user_id",
  "macro_uuid",
+ "model_error_response",
  "schemars 1.2.1",
  "serde",
  "serde_json",
@@ -1748,6 +1749,7 @@ dependencies = [
  "clap",
  "hex",
  "hmac 0.12.1",
+ "macro_service_urls",
  "reqwest 0.13.4",
  "rootcause",
  "serde",
@@ -3806,6 +3808,7 @@ dependencies = [
  "agent_git_service_url",
  "agent_harness_egress_url",
  "agent_harness_service_url",
+ "agent_mailbox",
  "ai_billing",
  "ai_usage",
  "analytics_client",
@@ -7295,6 +7298,7 @@ dependencies = [
  "apollo-compiler",
  "async-graphql",
  "async-stream",
+ "async-trait",
  "attention_feed",
  "axum",
  "bot_id",
@@ -9992,6 +9996,7 @@ dependencies = [
  "channels_inbound",
  "channels_outbound",
  "chrono",
+ "chrono-tz",
  "cloudfront_sign",
  "collab_surface",
  "comms_db_client",
@@ -10024,6 +10029,7 @@ dependencies = [
  "entity_mutation_core",
  "entity_registry",
  "entity_registry_db_utils",
+ "entity_templates",
  "external_chat",
  "favorites",
  "feature_flags",
@@ -10090,6 +10096,7 @@ dependencies = [
  "passwords",
  "permissions_types",
  "project",
+ "project_templates",
  "properties",
  "properties_inbound",
  "properties_types",
@@ -11917,6 +11924,20 @@ dependencies = [
  "shared_entity_registry",
  "sqlx",
  "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "entity_templates"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "properties_types",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "utoipa",
  "uuid",
  "workspace-hack",
 ]
@@ -15090,7 +15111,6 @@ dependencies = [
 name = "hosted_runtimes_core"
 version = "0.1.0"
 dependencies = [
- "async-stripe",
  "bot_id",
  "chrono",
  "computer_id",
@@ -15152,7 +15172,6 @@ dependencies = [
 name = "hosted_runtimes_outbound"
 version = "0.1.0"
 dependencies = [
- "async-stripe",
  "aws-sdk-s3",
  "bot_id",
  "chrono",
@@ -21973,6 +21992,52 @@ dependencies = [
 ]
 
 [[package]]
+name = "project_templates"
+version = "0.1.0"
+dependencies = [
+ "project_templates_core",
+ "project_templates_outbound",
+ "workspace-hack",
+]
+
+[[package]]
+name = "project_templates_core"
+version = "0.1.0"
+dependencies = [
+ "activity_core",
+ "chrono",
+ "chrono-tz",
+ "entity_access_core",
+ "entity_templates",
+ "macro_uuid",
+ "project_core",
+ "properties_types",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "system_properties_core",
+ "task_templates_core",
+ "thiserror 2.0.18",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "project_templates_outbound"
+version = "0.1.0"
+dependencies = [
+ "project_templates_core",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "properties"
 version = "0.1.0"
 dependencies = [
@@ -26069,6 +26134,7 @@ dependencies = [
  "chrono",
  "document_sub_type",
  "entity_kind",
+ "forms_types",
  "item_filters",
  "macro_user_id",
  "model_owner",
@@ -26822,6 +26888,7 @@ dependencies = [
  "stripe_inbox_core",
  "stripe_inbox_inbound",
  "stripe_sdk_types",
+ "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
@@ -27724,6 +27791,7 @@ name = "task_templates_core"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "entity_templates",
  "macro_uuid",
  "properties_types",
  "rootcause",
@@ -27964,6 +28032,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "teammates_admin"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_mailbox",
+ "clap",
+ "feature_flags",
+ "macro_env_var",
+ "macro_service_urls",
+ "macro_user_id",
+ "rootcause",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
 name = "teams"
 version = "0.1.0"
 dependencies = [
@@ -27988,7 +28074,6 @@ dependencies = [
  "async-stripe",
  "bot_id",
  "chrono",
- "computer_id",
  "entity_access_core",
  "entity_kind",
  "generic_email_domains",
@@ -28063,7 +28148,6 @@ dependencies = [
  "async-stripe",
  "bot_id",
  "chrono",
- "computer_id",
  "contacts_core",
  "email_types",
  "entity_access",

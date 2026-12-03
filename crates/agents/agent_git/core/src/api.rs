@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::models::RepoToken;
+use crate::profile::ProfileChange;
 use crate::template::PersonaSeed;
 use crate::voice::VoiceConfig;
 
@@ -36,6 +37,18 @@ pub struct SetVoiceRequest {
     pub team_id: Uuid,
     /// The new `config/voice.json`.
     pub voice: VoiceConfig,
+}
+
+/// Commit a team admin's rename or job description change to the agent's
+/// repo.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SetProfileRequest {
+    /// The agent's team, already authorized by the caller.
+    pub team_id: Uuid,
+    /// What changes.
+    #[serde(flatten)]
+    pub change: ProfileChange,
 }
 
 /// Recover a missing repo with the credential saved in its computer persona.

@@ -8,10 +8,12 @@ use reqwest::StatusCode;
 use uuid::Uuid;
 
 use agent_git_core::api::{
-    AgentsResponse, CreateRepoRequest, CreatedRepoResponse, EnsureRepoRequest, SetVoiceRequest,
+    AgentsResponse, CreateRepoRequest, CreatedRepoResponse, EnsureRepoRequest, SetProfileRequest,
+    SetVoiceRequest,
 };
 use agent_git_core::migrations::{IndexedMigration, MigrationNumber};
 use agent_git_core::models::RepoToken;
+use agent_git_core::profile::ProfileChange;
 use agent_git_core::template::PersonaSeed;
 use agent_git_core::voice::VoiceConfig;
 
@@ -187,6 +189,36 @@ impl AgentGitClient {
 
         Self::checked(response).await?;
         Ok(())
+    }
+
+    /// Commit a rename or job description change to the agent's repo; `false`
+    /// when the agent has no repo yet, so the seed it is created from must
+    /// carry the change. The caller authorized `team_id`.
+    #[tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id), err)]
+    pub async fn set_profile(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        change: ProfileChange,
+    ) -> Result<bool, AgentGitClientError> {
+        let response = self
+            .http
+            .put(format!(
+                "{}/internal/repos/{}/profile",
+                self.base_url,
+                urlencoding::encode(agent_user_id.as_ref())
+            ))
+            .headers(self.headers())
+            .header(INTERNAL_API_KEY_HEADER, &self.internal_api_key)
+            .json(&SetProfileRequest { team_id, change })
+            .send()
+            .await?;
+
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(false);
+        }
+        Self::checked(response).await?;
+        Ok(true)
     }
 
     fn voice_url(&self, agent_user_id: &MacroUserIdStr<'_>) -> String {

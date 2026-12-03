@@ -106,6 +106,23 @@ impl AccountManagerRepo for FakeRepo {
             .collect())
     }
 
+    async fn latest_between(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        counterparty: &MacroUserIdStr<'_>,
+    ) -> Result<Option<AccountManagerGrant>, FakeError> {
+        let grants = self.grants.lock().unwrap();
+        Ok(grants
+            .iter()
+            .filter(|grant| {
+                grant.role_of(user).is_some()
+                    && grant.role_of(counterparty).is_some()
+                    && user.as_ref() != counterparty.as_ref()
+            })
+            .max_by_key(|grant| (grant.created_at, grant.id))
+            .cloned())
+    }
+
     async fn respond(
         &self,
         id: Uuid,
@@ -456,4 +473,84 @@ async fn either_side_can_revoke_but_a_stranger_cannot() {
 
     let again = service.revoke(&user(AGENT), grant.id).await;
     assert!(matches!(again, Err(AccountManagerError::Conflict(_))));
+}
+
+#[tokio::test]
+async fn a_pair_with_no_grant_reads_as_none() {
+    let (service, _, _) = service();
+
+    let pair = service.get_pair(&user(PERSON), &user(AGENT)).await.unwrap();
+
+    assert!(pair.is_none());
+}
+
+#[tokio::test]
+async fn either_side_reads_the_pair_whoever_asked() {
+    for (asker, other, role) in [
+        (AGENT, PERSON, AccountManagerRole::Manager),
+        (PERSON, AGENT, AccountManagerRole::Managed),
+    ] {
+        let (service, _, _) = service();
+        let grant = service
+            .request(&user(asker), &user(other), role)
+            .await
+            .unwrap();
+
+        let by_asker = service.get_pair(&user(asker), &user(other)).await.unwrap();
+        let by_other = service.get_pair(&user(other), &user(asker)).await.unwrap();
+
+        assert_eq!(by_asker.unwrap().id, grant.id, "{asker}");
+        let by_other = by_other.unwrap();
+        assert_eq!(by_other.id, grant.id, "{asker}");
+        assert_eq!(by_other.status, AccountManagerGrantStatus::Pending);
+    }
+}
+
+#[tokio::test]
+async fn the_pair_shows_the_newest_grant_and_ignores_other_pairs() {
+    let (service, _, _) = service();
+    let old = service
+        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Manager)
+        .await
+        .unwrap();
+    service.revoke(&user(PERSON), old.id).await.unwrap();
+    let new = service
+        .request(&user(PERSON), &user(AGENT), AccountManagerRole::Managed)
+        .await
+        .unwrap();
+    service
+        .request(&user(AGENT_2), &user(PERSON), AccountManagerRole::Manager)
+        .await
+        .unwrap();
+    service
+        .request(&user(AGENT), &user(PERSON_2), AccountManagerRole::Manager)
+        .await
+        .unwrap();
+
+    let pair = service
+        .get_pair(&user(PERSON), &user(AGENT))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(pair.id, new.id);
+    assert_eq!(pair.requested_by, AccountManagerRole::Managed);
+}
+
+#[tokio::test]
+async fn a_lapsed_request_reads_as_expired_in_the_pair() {
+    let (service, repo, _) = service();
+    let grant = service
+        .request(&user(AGENT), &user(PERSON), AccountManagerRole::Manager)
+        .await
+        .unwrap();
+    repo.expire(grant.id);
+
+    let pair = service
+        .get_pair(&user(PERSON), &user(AGENT))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(pair.status, AccountManagerGrantStatus::Expired);
 }

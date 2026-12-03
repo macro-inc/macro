@@ -66,7 +66,6 @@ fn attributes() -> SetupAttributes {
         catalog_entry: "standard@2026-11".to_owned(),
         host_id: Some("00000000-0000-4000-8000-000000000003".to_owned()),
         generation: 1,
-        billing_kind: "stripe",
     }
 }
 
@@ -87,27 +86,9 @@ fn setup_waits_export_recorded_times_under_the_purchase_trace() {
             .unwrap()
     };
     let mut setup = SetupTimeline::started(at(0));
-    let mut finished = setup.advance(
-        &Phase::Provisioning { start: true },
-        false,
-        false,
-        crate::setup::PaymentProgress::Settled,
-        at(5),
-    );
-    finished.extend(setup.advance(
-        &Phase::Booting,
-        false,
-        false,
-        crate::setup::PaymentProgress::Settled,
-        at(20),
-    ));
-    finished.extend(setup.advance(
-        &Phase::Running,
-        true,
-        false,
-        crate::setup::PaymentProgress::Settled,
-        at(80),
-    ));
+    let mut finished = setup.advance(&Phase::Provisioning { start: true }, false, false, at(5));
+    finished.extend(setup.advance(&Phase::Booting, false, false, at(20)));
+    finished.extend(setup.advance(&Phase::Running, true, false, at(80)));
 
     setup_waits(
         &provider.tracer("test"),
@@ -123,7 +104,6 @@ fn setup_waits_export_recorded_times_under_the_purchase_trace() {
     assert_eq!(
         names,
         [
-            "computer.setup.payment",
             "computer.setup.create",
             "computer.setup.boot",
             "computer.setup"
@@ -142,10 +122,10 @@ fn setup_waits_export_recorded_times_under_the_purchase_trace() {
                     && value.value.as_str() == "00000000-0000-4000-8000-000000000001")
         );
     }
-    let boot = &spans[2];
+    let boot = &spans[1];
     assert_eq!(boot.start_time, std::time::SystemTime::from(at(20)));
     assert_eq!(boot.end_time, std::time::SystemTime::from(at(80)));
-    let total = &spans[3];
+    let total = &spans[2];
     assert_eq!(total.start_time, std::time::SystemTime::from(at(0)));
     assert_eq!(total.end_time, std::time::SystemTime::from(at(80)));
 }
@@ -196,7 +176,7 @@ fn effect_queued_spans_the_wait_from_queue_to_start_under_the_purchase_trace() {
 #[test]
 fn work_joins_the_purchase_trace_only_during_the_first_start() {
     use crate::ids::HostId;
-    use crate::lifecycle::{Billing, BillingPolicy, Context, Phase, provision};
+    use crate::lifecycle::{Context, Phase, provision};
 
     global::set_text_map_propagator(opentelemetry_sdk::propagation::TraceContextPropagator::new());
     let exporter = InMemorySpanExporter::default();
@@ -208,9 +188,6 @@ fn work_joins_the_purchase_trace_only_during_the_first_start() {
     let host = HostId::new(uuid::Uuid::from_u128(3));
     let now = chrono::Utc::now();
     let (mut state, _) = provision(
-        Billing::Comped {
-            reason: "telemetry".to_owned(),
-        },
         crate::setup::SetupTimeline::started(now),
         None,
         false,
@@ -219,7 +196,6 @@ fn work_joins_the_purchase_trace_only_during_the_first_start() {
             enrollment_generation: Default::default(),
             now,
             host_has_room: true,
-            policy: BillingPolicy::from_days(14, 7).unwrap(),
         },
     );
     state.provision_traceparent =
@@ -232,13 +208,7 @@ fn work_joins_the_purchase_trace_only_during_the_first_start() {
             .setup
             .as_mut()
             .expect("provisioned computers time setup");
-        setup.advance(
-            &Phase::Running,
-            true,
-            false,
-            crate::setup::PaymentProgress::Settled,
-            now,
-        );
+        setup.advance(&Phase::Running, true, false, now);
         // macrod connected, but the agent teammate hasn't reported online:
         // handing it over is still part of the first start.
         state.awaiting_agent = true;

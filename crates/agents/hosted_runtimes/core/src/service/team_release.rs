@@ -9,7 +9,8 @@ use crate::ports::{Applied, ComputerRepo};
 
 /// Releases a team's computers and drops its purchases before the team is
 /// deleted. Needs only the repository, so team deletion can be wired before
-/// the billing-backed [`super::ComputerService`].
+/// [`super::ComputerService`], which checks the plan through the team
+/// service.
 pub struct TeamComputerRelease<Repo, Time> {
     repo: Repo,
     clock: Time,
@@ -22,10 +23,9 @@ impl<Repo: ComputerRepo, Time: Clock> TeamComputerRelease<Repo, Time> {
     }
 
     /// Delete the team's reservations, then release every live computer
-    /// through the normal effects (billing item removal, destroy with the
-    /// data volume, harness revocation). A charge still in flight for a
-    /// deleted reservation never becomes a computer; cancelling the
-    /// subscription, which team deletion does next, settles its receipt. Safe to repeat: released
+    /// through the normal effects (destroy with the data volume, harness
+    /// revocation). A deleted reservation never becomes a computer. Safe to
+    /// repeat: released
     /// computers are skipped. A quarantined computer stops the deletion,
     /// since it cannot be released safely.
     #[tracing::instrument(skip(self), err)]

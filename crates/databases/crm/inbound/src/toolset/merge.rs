@@ -20,7 +20,7 @@ use uuid::Uuid;
 use super::caller_team_receipt;
 use crm_core::record_merge::{
     MergeBlock, MergeCommand, MergeError, MergePreview, MergeRecordType, MergeTargets,
-    SharingRulesChoice, service::RecordMerges,
+    PeopleMergeChoice, SharingRulesChoice, service::RecordMerges,
 };
 
 /// The merge use case and the access service that resolves the caller's team.
@@ -95,7 +95,7 @@ impl From<ToolSharingRules> for SharingRulesChoice {
 #[serde(rename_all = "camelCase")]
 #[schemars(
     title = "PreviewMerge",
-    description = "Review merging duplicate CRM companies, or duplicate people (contacts), into the one that stays, without changing anything. Returns what moves (people, addresses, pipeline entries, references, discussion), the values that differ and which are kept, what email sync does, how many teammates' email sharing names a merged record, anything that blocks the merge, and the revision MergeRecords needs. Only team admins and owners can merge. Show the user the review before merging."
+    description = "Review merging duplicate CRM companies, or duplicate people (contacts), into the one that stays, without changing anything. Returns what moves (people, addresses, pipeline entries, references, discussion), the values that differ and which are kept, what email sync does, how many teammates' email sharing names a merged record, anything that blocks the merge, and the revision MergeRecords needs. When companies have people who share an email address, the review lists them in peopleMerges, in groups of people linked by the addresses they share, each with the person kept and what that people merge would do, and blocked says same_address_people. When every group has a review and none is blocked, passing people to MergeRecords, one entry per group, resolves that block and merges each group into one person in the same merge. A group with a blocked reason (archived_people: restore them first; too_many_people) stays refused, and so does a review with tooManyGroups, which lists no groups; merging fewer companies at a time may bring a merge within the limits. Never delete or edit anyone's addresses to get past it. Only team admins and owners can merge. Show the user the review, people groups included, before merging."
 )]
 pub struct PreviewMerge {
     /// The kind of record.
@@ -111,6 +111,12 @@ pub struct PreviewMerge {
         description = "The records of the same kind merged into it and deleted, at most ten."
     )]
     pub source_ids: Vec<Uuid>,
+    /// Whom each group of people sharing an address keeps.
+    #[schemars(
+        description = "For a company merge: whom each group in peopleMerges keeps, one contact id from each group, to review keeping someone other than the group's default keep. Leave out to keep the person under the company that stays."
+    )]
+    #[serde(default)]
+    pub keep_people: Vec<Uuid>,
 }
 
 impl ToolAnnotated for PreviewMerge {
@@ -133,7 +139,7 @@ pub struct PreviewMergeResponse {
 #[serde(rename_all = "camelCase")]
 #[schemars(
     title = "MergeRecords",
-    description = "Merge duplicate CRM companies, or duplicate people (contacts), into the one that stays, exactly as a PreviewMerge review showed: for companies, people, domains and lists move to it; for contacts, addresses and mailbox sources; for both, pipeline entries, references, discussions and favorites. The merged records are deleted. It can't be undone; merge only after the user confirmed that review. Old ids keep opening the record that stays. Refused with merge_preview_stale when anything changed since the review: preview again."
+    description = "Merge duplicate CRM companies, or duplicate people (contacts), into the one that stays, exactly as a PreviewMerge review showed: for companies, people, domains and lists move to it; for contacts, addresses and mailbox sources; for both, pipeline entries, references, discussions and favorites. The merged records are deleted. It can't be undone; merge only after the user confirmed that review. Old ids keep opening the record that stays. When the company review listed peopleMerges (blocked: same_address_people) and none of its groups is blocked, pass people with one entry per group, its keep as survivorId and everyone else in the group as sourceIds: each group becomes one person in the same merge, and without them the merge is refused. A review with a blocked group or tooManyGroups can't be merged as it is. Don't delete or edit addresses to get past that block. Refused with merge_preview_stale when anything changed since the review: preview again."
 )]
 pub struct MergeRecords {
     /// The kind of record.
@@ -159,6 +165,31 @@ pub struct MergeRecords {
     )]
     #[serde(default)]
     pub sharing_rules: ToolSharingRules,
+    /// One people merge per group the review listed in peopleMerges.
+    #[schemars(
+        description = "For a company merge whose review listed peopleMerges with no blocked group and no tooManyGroups: one entry per group, holding everyone the review lists in it, though two of them need not share an address. This is how its same_address_people block is resolved."
+    )]
+    #[serde(default)]
+    pub people: Vec<ToolPeopleMerge>,
+}
+
+/// The people merge of one group of the review's peopleMerges, whole: its
+/// people are linked by addresses they share; two of them need not share one.
+#[derive(Debug, Deserialize, Serialize, JsonSchema, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolPeopleMerge {
+    /// The person kept.
+    #[schemars(description = "The person kept: the group's keep in the review.")]
+    pub survivor_id: Uuid,
+    /// Everyone else in the group.
+    #[schemars(description = "Everyone else in the group, merged into the person kept.")]
+    pub source_ids: Vec<Uuid>,
+    /// Teammates' sharing that names a person merged away.
+    #[schemars(
+        description = "keep (default): teammates keep sharing exactly the same mail. stop: they stop sharing mail from the people merged away."
+    )]
+    #[serde(default)]
+    pub sharing_rules: ToolSharingRules,
 }
 
 impl ToolAnnotated for MergeRecords {
@@ -176,12 +207,27 @@ pub struct MergeRecordsResponse {
     pub survivor_id: Uuid,
     /// The records merged into it; their ids open the record that stays.
     pub merged_ids: Vec<Uuid>,
+    /// The people merges a company merge ran with it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub people_merges: Vec<ToolPeopleMergeOutcome>,
+}
+
+/// A people merge committed with a company merge.
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolPeopleMergeOutcome {
+    /// The people merge.
+    pub merge_id: Uuid,
+    /// The person kept.
+    pub survivor_id: Uuid,
+    /// The people merged into them; their ids open the person kept.
+    pub merged_ids: Vec<Uuid>,
 }
 
 fn merge_error(error: MergeError) -> ToolCallError {
     let description = match &error {
         MergeError::Conflict(MergeBlock::SameAddressPeople { people }) => format!(
-            "merge_conflict: {} people under different companies share an address; change one before merging",
+            "merge_conflict: {} people under different companies share an address. If PreviewMerge listed peopleMerges with no blocked group, pass people with one entry per group to merge them in the same merge; a group with an archived person needs that person restored first, and a group with too many people or a review with tooManyGroups can't be merged as it is: merging fewer companies at a time may bring it within the limits. Don't delete or edit addresses to get past this",
             people.len()
         ),
         MergeError::Conflict(MergeBlock::DifferentCompanies { people }) => format!(
@@ -237,7 +283,7 @@ where
         .map_err(merge_error)?;
         let preview = service_context
             .merges
-            .preview(&team, &targets)
+            .preview(&team, &targets, &self.keep_people)
             .await
             .map_err(merge_error)?;
         Ok(PreviewMergeResponse {
@@ -273,6 +319,21 @@ where
             revision: self.revision.clone(),
             request_key: self.request_key,
             sharing_rules: self.sharing_rules.into(),
+            people: self
+                .people
+                .iter()
+                .map(|merge| {
+                    Ok(PeopleMergeChoice {
+                        targets: MergeTargets::new(
+                            MergeRecordType::Contact,
+                            merge.survivor_id,
+                            merge.source_ids.iter().copied(),
+                        )?,
+                        sharing_rules: merge.sharing_rules.into(),
+                    })
+                })
+                .collect::<Result<_, MergeError>>()
+                .map_err(merge_error)?,
         };
         let outcome = service_context
             .merges
@@ -283,6 +344,15 @@ where
             merge_id: outcome.merge_id,
             survivor_id: outcome.survivor_id,
             merged_ids: outcome.merged_ids,
+            people_merges: outcome
+                .people_merges
+                .into_iter()
+                .map(|merge| ToolPeopleMergeOutcome {
+                    merge_id: merge.merge_id,
+                    survivor_id: merge.survivor_id,
+                    merged_ids: merge.merged_ids,
+                })
+                .collect(),
         })
     }
 }

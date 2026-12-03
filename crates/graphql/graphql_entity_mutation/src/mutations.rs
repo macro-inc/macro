@@ -16,7 +16,7 @@ use async_graphql::{
     parser::types::Field,
     registry::Registry,
 };
-use entity_kind::{Entity, EntityType};
+use entity_kind::Entity;
 use entity_mutation_core::{
     DuplicateEntityRequest, EntityMutationActor, EntityMutationEffect, EntityMutationErrorCode,
     EntityMutationService, EntityMutationSuccess, MoveEntityRequest, MutateEntitiesResult,
@@ -395,13 +395,6 @@ pub struct GraphqlEntityMutationError {
     pub message: String,
 }
 
-/// Whether the client keeps this entity type in Soup's normalized cache.
-/// Databases and forms reach Drive through their own lists, so their effects
-/// have no Soup record to patch; every other type must render as a patch.
-fn has_soup_record(entity_type: EntityType) -> bool {
-    !matches!(entity_type, EntityType::Database | EntityType::Form)
-}
-
 /// Successful result for one requested entity mutation.
 pub struct GraphqlMutationSuccess<E> {
     /// Ordered domain effects rendered through the shared Soup patch contract.
@@ -512,25 +505,21 @@ impl<E: SoupEntityEdges> GraphqlMutationSuccess<E> {
         let loader = ctx
             .data_opt::<PrimarySoupItemLoader>()
             .map(PrimarySoupItemLoader::loader);
-        let patches = async_graphql::futures_util::future::join_all(
-            self.effects
-                .iter()
-                .filter(|effect| has_soup_record(effect.entity().entity_type))
-                .map(|effect| {
-                    let user_id = user_id.clone();
-                    async move {
-                        match effect {
-                            EntityMutationEffect::Updated(entity) => {
-                                SoupPatch::hydrate_updated(user_id, entity.clone(), loader).await
-                            }
-                            EntityMutationEffect::Deleted(entity) => {
-                                SoupPatch::deleted(entity.clone()).map(Some)
-                            }
+        let patches =
+            async_graphql::futures_util::future::join_all(self.effects.iter().map(|effect| {
+                let user_id = user_id.clone();
+                async move {
+                    match effect {
+                        EntityMutationEffect::Updated(entity) => {
+                            SoupPatch::hydrate_updated(user_id, entity.clone(), loader).await
+                        }
+                        EntityMutationEffect::Deleted(entity) => {
+                            SoupPatch::deleted(entity.clone()).map(Some)
                         }
                     }
-                }),
-        )
-        .await;
+                }
+            }))
+            .await;
         let mut rendered = Vec::new();
         for patch in patches {
             let error = match patch {

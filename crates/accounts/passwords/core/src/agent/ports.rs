@@ -311,6 +311,17 @@ pub trait AgentRepository: Send + Sync {
         after: Option<&MacroUserIdStr<'_>>,
         limit: u8,
     ) -> Result<Vec<(MacroUserIdStr<'static>, AgentAccessRow)>, Error>;
+    /// One agent's access across the team: live items holding its Agent grant
+    /// or its pending request, optionally only items created by `creator`,
+    /// with its access row when it has one, ordered by item id after `after`.
+    async fn agent_access(
+        &self,
+        team: TeamId,
+        agent: &MacroUserIdStr<'_>,
+        creator: Option<&MacroUserIdStr<'_>>,
+        after: Option<ItemId>,
+        limit: u8,
+    ) -> Result<Vec<(Record, Option<AgentAccessRow>)>, Error>;
     /// A bounded batch of due undelivered events, oldest due first.
     async fn undelivered(&self) -> Result<Vec<AccessEvent>, Error>;
     /// Mark an event delivered.

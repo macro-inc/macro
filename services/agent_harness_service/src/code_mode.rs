@@ -450,6 +450,7 @@ pub fn sdk_endpoints() -> anyhow::Result<SdkEndpoints> {
 pub mod connected_apps;
 pub mod images;
 pub mod reviews;
+pub mod teammate_apps;
 pub mod ui_commands;
 
 async fn approve_run(

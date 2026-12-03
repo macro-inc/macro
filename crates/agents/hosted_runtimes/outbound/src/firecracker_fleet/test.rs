@@ -1,5 +1,3 @@
-use std::str::FromStr;
-
 use futures::{SinkExt, StreamExt};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
@@ -47,9 +45,6 @@ fn computer(phase: hosted_runtimes_core::lifecycle::Phase) -> Computer {
             "standard@2026-10".to_owned(),
         )
         .unwrap(),
-        funding: hosted_runtimes_core::models::Funding::Stripe {
-            price_id: stripe::PriceId::from_str("price_saved").unwrap(),
-        },
         host: hosted_runtimes_core::ids::HostId::new(Uuid::nil()),
         state: hosted_runtimes_core::fakes::state(phase),
         harness_id: None,

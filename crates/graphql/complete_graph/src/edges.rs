@@ -274,6 +274,13 @@ where
         load_entity_permission::<AR>(ctx, self.permission_entity.clone()).await
     }
 
+    async fn resolve_share_provenance(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Option<graphql_soup::GraphqlShareProvenance>> {
+        graphql_soup::load_share_provenance(ctx, &self.entity).await
+    }
+
     async fn resolve_activity(
         &self,
         ctx: &Context<'_>,
@@ -609,6 +616,18 @@ where
         limit: Option<i32>,
     ) -> async_graphql::Result<Vec<GraphqlActivityEvent>> {
         self.resolve_activity(ctx, limit).await
+    }
+
+    /// How this entity reached the authenticated viewer: the most direct of
+    /// their grants on it, by name first (an owner's grant counts), then a
+    /// direct message, a channel, a team. `null` when no grant of the
+    /// viewer's own reaches it. Read only when selected, in one lookup per
+    /// batch of entities.
+    async fn share_provenance(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Option<graphql_soup::GraphqlShareProvenance>> {
+        self.resolve_share_provenance(ctx).await
     }
 }
 

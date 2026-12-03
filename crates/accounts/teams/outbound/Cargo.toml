@@ -32,7 +32,6 @@ analytics_client = { workspace = true }
 anyhow = { workspace = true }
 async-stripe = { workspace = true, default-features = false, features = ["billing", "checkout", "runtime-tokio-hyper"] }
 chrono = { workspace = true }
-computer_id = { workspace = true }
 contacts_core = { workspace = true }
 email_types = { workspace = true }
 entity_access = { workspace = true }

@@ -108,6 +108,38 @@ where
         }
     }
 
+    async fn replay_imported(
+        &self,
+        owner: &MacroUserIdStr<'_>,
+        detail: InitiativeDetail,
+        values: &[crate::models::InitialPropertyValue],
+    ) -> Result<InitiativeDetail, InitiativeError> {
+        if !values.is_empty() {
+            let stored = self
+                .resources
+                .initial_property_values(
+                    owner.clone().into_owned(),
+                    detail.id,
+                    values
+                        .iter()
+                        .map(|value| value.property_definition_id)
+                        .collect(),
+                )
+                .await?;
+            if !values.iter().all(|value| {
+                stored
+                    .get(&value.property_definition_id)
+                    .is_some_and(|stored| initial_value_matches(stored, &value.value))
+            }) {
+                return Err(InitiativeError::Conflict(
+                    "cannot verify imported project's initial properties".into(),
+                ));
+            }
+        }
+        self.resources.initialize(detail.id).await?;
+        Ok(detail)
+    }
+
     async fn create_with_id(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -128,9 +160,11 @@ where
         if !authorized {
             return Err(InitiativeError::Unauthorized);
         }
+        let property_values = validate_initial_properties(request.property_values)?;
         if reuse && let Some(detail) = self.imported_existing(user_id, id).await? {
-            self.resources.initialize(id).await?;
-            return Ok(detail);
+            return self
+                .replay_imported(user_id, detail, &property_values)
+                .await;
         }
         let name = normalize_name(&request.name)?;
         // Imports carry the complete source description. The 2,000-grapheme
@@ -143,7 +177,6 @@ where
         };
         let owner_id = user_id.clone().into_owned();
         let member_ids = parse_member_ids(request.member_ids.unwrap_or_default(), &owner_id)?;
-        let property_values = validate_initial_properties(request.property_values)?;
         let team_default = self
             .repo
             .get_team_default_link_share(&owner_id)
@@ -188,8 +221,9 @@ where
             Ok(detail) => detail,
             Err(error) => {
                 if reuse && let Some(detail) = self.imported_existing(user_id, id).await? {
-                    self.resources.initialize(id).await?;
-                    return Ok(detail);
+                    return self
+                        .replay_imported(user_id, detail, &property_values)
+                        .await;
                 }
                 if seeded {
                     self.retire_description(id).await;
@@ -717,6 +751,26 @@ fn parse_member_ids(
         }
     }
     Ok(parsed)
+}
+
+fn initial_value_matches(
+    stored: &properties_types::service::property_value::PropertyValue,
+    input: &properties_types::api::SetPropertyValue,
+) -> bool {
+    use properties_types::service::property_value::{
+        PropertyValue, convert_set_property_value_to_property_value,
+    };
+    let expected = convert_set_property_value_to_property_value(input);
+    // Select options and links are stored after unordered set deduplication.
+    match (stored, &expected) {
+        (PropertyValue::SelectOption(stored), PropertyValue::SelectOption(expected)) => {
+            stored.len() == expected.len() && stored.iter().all(|value| expected.contains(value))
+        }
+        (PropertyValue::Link(stored), PropertyValue::Link(expected)) => {
+            stored.len() == expected.len() && stored.iter().all(|value| expected.contains(value))
+        }
+        _ => stored == &expected,
+    }
 }
 
 /// More than any project form sends; bounds the writes one create can fan out to.

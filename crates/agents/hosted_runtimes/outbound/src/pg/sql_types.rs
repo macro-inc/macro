@@ -15,11 +15,7 @@ pub(crate) enum TimerKind {
     RestartDue,
     PowerOnRetry,
     CapacityChanged,
-    BillingEnds,
-    PastDueGrace,
-    RetentionExpired,
     AgentStartDue,
-    ChargeUnsettled,
     AgentRedeliver,
 }
 
@@ -30,11 +26,7 @@ impl From<TimerKind> for DomainTimerKind {
             TimerKind::RestartDue => Self::RestartDue,
             TimerKind::PowerOnRetry => Self::PowerOnRetry,
             TimerKind::CapacityChanged => Self::CapacityChanged,
-            TimerKind::BillingEnds => Self::BillingEnds,
-            TimerKind::PastDueGrace => Self::PastDueGrace,
-            TimerKind::RetentionExpired => Self::RetentionExpired,
             TimerKind::AgentStartDue => Self::AgentStartDue,
-            TimerKind::ChargeUnsettled => Self::ChargeUnsettled,
             TimerKind::AgentRedeliver => Self::AgentRedeliver,
         }
     }
@@ -47,11 +39,7 @@ impl From<DomainTimerKind> for TimerKind {
             DomainTimerKind::RestartDue => Self::RestartDue,
             DomainTimerKind::PowerOnRetry => Self::PowerOnRetry,
             DomainTimerKind::CapacityChanged => Self::CapacityChanged,
-            DomainTimerKind::BillingEnds => Self::BillingEnds,
-            DomainTimerKind::PastDueGrace => Self::PastDueGrace,
-            DomainTimerKind::RetentionExpired => Self::RetentionExpired,
             DomainTimerKind::AgentStartDue => Self::AgentStartDue,
-            DomainTimerKind::ChargeUnsettled => Self::ChargeUnsettled,
             DomainTimerKind::AgentRedeliver => Self::AgentRedeliver,
         }
     }

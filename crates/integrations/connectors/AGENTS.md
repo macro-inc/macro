@@ -45,7 +45,13 @@ a connection.
   `build`/`compose`, the only constructor of adapters.
   Call one once per process; the flag, overlay and Connect catalog caches
   live in what it returns. It re-exports the config types hosts fill in.
-- `inbound/src/`: `axum_router.rs` (`/connectors`), `callbacks.rs` (the
+- `inbound/src/`: `axum_router.rs` (`/connectors`), `managed.rs`
+  (`/teammates/{account}/connectors`: the same routes for an account the
+  caller manages, such as an agent teammate's for its owner; the host says
+  who manages whom through `ConnectorsRouterState::with_managed_accounts`,
+  anyone else's account is 404, only a person in the app manages (never an
+  account manager's or scoped run's credential, or a program), and a managed
+  account gets 403 changing its own connections on `/connectors`), `callbacks.rs` (the
   fixed-path routes vendors call: MCP OAuth callback and client metadata,
   Connect consent, Pipedream webhook), `toolset.rs` (`DiscoverConnectors`,
   `ConnectMcpServer`, whose request type is in `connectors_core::tools`;

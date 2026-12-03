@@ -168,6 +168,13 @@ metadata revision, so losing a lease cannot restore stale grants or TOTP pointer
   read is `Unavailable` (`503`), never admission.
 - Human review routes require the reviewer's own snapshot of both keys; request
   event delivery, like the other vault jobs, evaluates no flags.
+- `GET /passwords/teams/{team}/agent-access-requests` lists, on items the
+  reviewer may manage (an admin's whole team, or the items a member created):
+  the pending queue by request id; with `itemId`, every agent's state on that
+  item by agent id; with `agentAccountId`, that one agent's pending requests
+  and current Agent grants on every managed item by item id (`agent_access`:
+  the grants GIN index plus the team's pending-queue index). Both parameters
+  together are `400`.
 - Use requires `G && (C || A)`: a current Agent grant, plus creator attribution or
   standing approval. Human, team and folder grants never count. A creator whose
   grant was revoked is `not_granted` even with a pending request.

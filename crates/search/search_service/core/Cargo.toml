@@ -4,6 +4,10 @@ name = "search_service_core"
 publish = false
 version = "0.1.0"
 
+[features]
+# Test helpers for the adapters' tests.
+test-utils = []
+
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_session_core = { workspace = true }

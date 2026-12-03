@@ -4,7 +4,7 @@ use hosted_runtimes_core::ports::HostScope;
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn releasing_awake_units_notifies_waiters_in_the_same_transaction(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool, policy());
+    let repo = PgComputerRepo::new(pool);
     host(&repo, "capacity-test", 8, 0, 9).await;
     for (first, waiting, prepare, release) in [
         (1, 2, Event::PowerOff, Event::InstanceStopped),

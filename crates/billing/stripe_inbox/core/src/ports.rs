@@ -103,14 +103,6 @@ pub trait InboxRepo<P: StripeTypes>: Clone + Send + Sync + 'static {
         before: &Position<P>,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
-    /// Whether a snapshot event of `object_id` sorting after `after` has
-    /// been received.
-    fn newer_snapshot_received(
-        &self,
-        object_id: &str,
-        after: &Position<P>,
-    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
-
     /// Moves the cursor from `cursor.applied` past `to` and extends the
     /// lease. `false` when the lease was lost, or a late event moved the
     /// cursor back meanwhile.

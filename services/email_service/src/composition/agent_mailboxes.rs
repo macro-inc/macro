@@ -12,7 +12,7 @@ use agent_mailbox::inbound::webhook::webhook_url;
 use agent_mailbox::outbound::broker::BrokerMailEvents;
 use agent_mailbox::outbound::computer_wake::ComputerWakes;
 use agent_mailbox::outbound::deadsimple::webhooks::{EnsureWebhookError, EnsuredWebhook};
-use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple};
+use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
 use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository};
 use agent_mailbox::outbound::rollout::CreatorRollout;
 use anyhow::Context;
@@ -44,10 +44,14 @@ pub(crate) type MailArrivalsSvc = MailArrivals<
 /// How often a webhook check startup could not finish is tried again.
 const WEBHOOK_RETRY_EVERY: Duration = Duration::from_secs(60);
 
-/// How often the relay looks for received mail to publish and wake for.
+/// How often the relay looks for received mail to publish and wake for,
+/// and for queued sends that are due.
 const RELAY_EVERY: Duration = Duration::from_secs(2);
 /// How often the walker looks for mailboxes never walked into the index.
 const WALK_EVERY: Duration = Duration::from_secs(30);
+/// How often the reconciler makes missing mailboxes and releases those of
+/// agents no longer seated.
+const RECONCILE_EVERY: Duration = Duration::from_secs(30);
 /// Most mailboxes one walker round walks.
 const WALKS_PER_ROUND: u8 = 10;
 
@@ -67,8 +71,12 @@ pub(crate) fn agent_mailboxes(
         agent_mailbox.vendor_mode = ?vendor_mode,
         "agent mailboxes composed"
     );
-    let provider = DeadSimple::new(base_url.as_str(), api_key)
-        .context("could not build the deadsimple.email client")?;
+    let provider = DeadSimple::new(
+        base_url.as_str(),
+        api_key,
+        MailboxOwner::of(config.environment),
+    )
+    .context("could not build the deadsimple.email client")?;
 
     Ok(AgentMailboxService::new(
         PgAgentMailboxRepository::new(db.clone()),
@@ -146,6 +154,7 @@ pub(crate) async fn ensure_webhook(config: &Config) -> anyhow::Result<Option<Web
         provider: DeadSimple::new(
             DeadSimpleApiUrl::new()?.as_str(),
             ApiKey::new(config.deadsimple_api_key.as_ref().to_owned()),
+            MailboxOwner::of(config.environment),
         )
         .context("could not build the deadsimple.email client")?,
         url: webhook_url(EmailServiceUrl::new()?.as_str()),
@@ -193,6 +202,7 @@ pub(crate) fn mail_arrivals(
     let provider = DeadSimple::new(
         DeadSimpleApiUrl::new()?.as_str(),
         ApiKey::new(config.deadsimple_api_key.as_ref().to_owned()),
+        MailboxOwner::of(config.environment),
     )
     .context("could not build the deadsimple.email client")?;
     let wakes = ComputerWakeClient::new(
@@ -209,12 +219,14 @@ pub(crate) fn mail_arrivals(
     ))
 }
 
-/// Relay received mail every [`RELAY_EVERY`] until `cancel`. A round opens
-/// no span of its own (it runs every two seconds, mostly with nothing due);
-/// each relayed message joins the trace of the delivery that noticed it, and
-/// a failed round is logged.
+/// Relay received mail and send queued sends that are due, every
+/// [`RELAY_EVERY`] until `cancel`. A round opens no span of its own (it runs
+/// every two seconds, mostly with nothing due); each relayed message joins
+/// the trace of the delivery that noticed it, each queued send gets a span of
+/// its own, and a failed round is logged.
 pub(crate) fn spawn_relay(
     arrivals: Arc<MailArrivalsSvc>,
+    mailboxes: Arc<AgentMailboxSvc>,
     tracker: &TaskTracker,
     cancel: CancellationToken,
 ) {
@@ -227,6 +239,9 @@ pub(crate) fn spawn_relay(
                 _ = relay.tick() => {
                     if let Err(error) = arrivals.relay().await {
                         tracing::warn!(error = ?error, "agent mail relay round failed");
+                    }
+                    if let Err(error) = mailboxes.send_due().await {
+                        tracing::warn!(error = ?error, "agent mail queued send round failed");
                     }
                 }
             }
@@ -260,6 +275,31 @@ pub(crate) fn spawn_walker(
                                 break;
                             }
                         }
+                    }
+                }
+            }
+        }
+    });
+}
+
+/// Every [`RECONCILE_EVERY`] until `cancel`, make the mailbox of every
+/// seated agent teammate without one and release those of agents no longer
+/// seated ([`AgentMailboxSvc::reconcile`]). Each agent it touches is a span
+/// of its own; a failed round is logged.
+pub(crate) fn spawn_reconciler(
+    mailboxes: Arc<AgentMailboxSvc>,
+    tracker: &TaskTracker,
+    cancel: CancellationToken,
+) {
+    tracker.spawn(async move {
+        let mut reconcile = tokio::time::interval(RECONCILE_EVERY);
+        reconcile.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                () = cancel.cancelled() => break,
+                _ = reconcile.tick() => {
+                    if let Err(error) = mailboxes.reconcile().await {
+                        tracing::warn!(error = ?error, "agent mailbox reconcile round failed");
                     }
                 }
             }

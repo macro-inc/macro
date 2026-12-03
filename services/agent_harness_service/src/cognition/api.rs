@@ -192,6 +192,10 @@ fn api_router(api_context: ApiContext) -> Router {
         .merge(connectors::inbound::axum_router::connectors_router(
             api_context.connectors_state.clone(),
         ))
+        // An agent teammate's owner connects its apps for it.
+        .merge(connectors::inbound::managed::managed_connectors_router(
+            api_context.connectors_state.clone(),
+        ))
         .with_state(api_context.clone());
 
     // Authorization servers, Macro Connect and Pipedream call these

@@ -237,18 +237,26 @@ per-entity-type search plus a unified search across them — mounted into
   statuses by id or by the shown name with a space or a hyphen, `done`,
   `todo`, `open`, or `missed`, `attended`, `unattended` for calls; a status
   the app shows in two words reads across them, `status:in progress`), `priority:`, `assignee:` and `author:` narrow to
-  tasks (`author:` beside `type:doc` to documents); `tag:` to the tagged
+  tasks (`author:` beside `type:doc` to documents, beside a calendar type to
+  events by organizer); `tag:` to the tagged
   kinds; `inbox:<address>` to email; `in:#<channel>` (the whole name the
   caller sees, DMs left out, reading up to `MAX_CANDIDATE_PAGES` pages of
   candidates since an unnamed group matches by one member's name) to
-  channels and calls. Where the request reaches channels or calls and the
-  other operators leave them, `in:<name>` without a `#` (not one of Mail's
+  channels and calls. Where the request reaches channels, calls or calendar
+  events and the other operators leave them, `from:` reads; `in:` reads only
+  where they leave channels or calls. There, `in:<name>` without a `#` (not one of Mail's
   views or `focus`, `names_mail_view`) names the same channels and Mail's
   label of that name (`EmailLabelMatch`), and `from:` with `me`, an address
   or a name names who sent it: channel senders, call speakers, and mail
   from that address or a sender of that name (`EmailTextPart::From`, as
   Mail's `from:ana` matches, so external senders still match; or
-  `from_me`). Each kind keeps its own filter;
+  `from_me`), and the organizer of a calendar event, as `author:` beside a
+  calendar type names it: `CalendarEventFilters::organizers`, by address
+  (`opensearch_client` indexes and matches `organizer_email` lowercased),
+  `me` being every address of the caller's own inboxes
+  (`NamedIds::own_addresses`, read in the lane turn only for an organizer
+  `me` on events still searched; delegated inboxes don't count) and a person
+  their Macro address. Each kind keeps its own filter;
   mail meets one sender or one label, so a group of two joined by `OR`
   leaves email out (`Group::reaches_email`). Elsewhere (Mail's own field,
   `type:email`, `-from:`, `-in:`) both stay Mail's, which
@@ -256,11 +264,13 @@ per-entity-type search plus a unified search across them — mounted into
   matching (a name says nothing of who posted or spoke). Alone, with no
   word, an `in:` name searches the mail it reaches and channels and calls
   drop out (`read_query`), as Mail's operators alone do; a sender
-  (`SearchOperators::names_sender`) also keeps channels and calls, which list
-  what they sent or said with a filter-only query: the channel builder's
-  `lists_senders_alone` and the call builder's speaker-only `has_child`
-  (their segments as inner hits, at most `INNER_HITS_PER_RESULT`), both within
-  the caller's own channels and calls (`ids_only`), newest first, their text
+  (`SearchOperators::names_sender`) also keeps channels and calls, and an
+  organizer (`names_organizer`) calendar events, which list
+  what they sent, said or organized with a filter-only query: the channel
+  builder's `lists_senders_alone`, the calendar builder's
+  `lists_organizers_alone` and the call builder's speaker-only `has_child`
+  (their segments as inner hits, at most `INNER_HITS_PER_RESULT`), within
+  the caller's own channels and calls (`ids_only`) and calendars, newest first, their text
   from the start of the message or segment (`no_match_size`). People
   are `me`, an address, or a name (`Person::Named`: a letter or digit and
   no `@`), which names any of the people in the caller's directory it names

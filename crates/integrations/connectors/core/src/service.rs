@@ -6,8 +6,8 @@
 use crate::catalog::{ConnectSupport, Overlays};
 use crate::models::{
     AddedBy, AgentAccount, ApiHandle, ApiRequest, ApiResponse, ClosedConnections, ConnectStep,
-    Connector, ConnectorId, ConnectorKey, ConnectorsError, McpConnections, McpHandle, Permitted,
-    Result, ServerUrl, Sought, Status, Surfaces, Upstream,
+    ConnectingFor, Connector, ConnectorId, ConnectorKey, ConnectorsError, McpConnections,
+    McpHandle, Permitted, Result, ServerUrl, Sought, Status, Surfaces, Upstream,
 };
 use crate::ports::{
     DialedServer, MacroConnectEnabledFlagReader, McpRuntime, OverlayCatalog, ServerDirectory,
@@ -105,6 +105,7 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
+        connecting: ConnectingFor,
     ) -> impl Future<Output = Result<ConnectStep>> + Send;
 
     /// Record the connection the user just finished making to an app.
@@ -782,6 +783,7 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
+        connecting: ConnectingFor,
     ) -> Result<ConnectStep> {
         let (source, key) = match key {
             ConnectorKey::Server(_) => {
@@ -800,6 +802,9 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
                 (source, source_key)
             }
         };
+        if connecting == ConnectingFor::ManagedAccount && source.kind().signed_in_account_only() {
+            return Err(ConnectorsError::SignedInAccountOnly(key));
+        }
 
         source
             .start_connect(user, &key)

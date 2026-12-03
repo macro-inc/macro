@@ -1,4 +1,3 @@
-use std::str::FromStr;
 mod agent;
 mod data_disk;
 mod effect_concurrency;
@@ -473,11 +472,7 @@ async fn paid_computer<Machines: crate::ports::Fleets>(
                 },
                 catalog_entry: crate::spec::CatalogEntryId::try_new("standard@2026-11".to_owned())
                     .unwrap(),
-                funding: crate::models::Funding::Stripe {
-                    price_id: stripe::PriceId::from_str("price_standard").unwrap(),
-                },
                 created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
-                extra_items: vec![],
                 provision_traceparent: None,
                 agent: None,
             },
@@ -488,13 +483,7 @@ async fn paid_computer<Machines: crate::ports::Fleets>(
         .unwrap();
     operator
         .repo
-        .convert_reservation(
-            id,
-            crate::lifecycle::Billing::Active {
-                subscription_item: "si_1".parse().unwrap(),
-            },
-            now(),
-        )
+        .convert_reservation(id, now())
         .await
         .unwrap()
         .unwrap();
@@ -590,12 +579,7 @@ async fn the_first_connection_gives_the_team_a_default_agent_once() {
         .into_healthy()
         .unwrap();
     assert_eq!(ready.default_agent_id, Some(DEFAULT_AGENT));
-    assert_eq!(
-        ready
-            .status(0, now(), crate::fakes::policy())
-            .default_agent_id,
-        Some(DEFAULT_AGENT)
-    );
+    assert_eq!(ready.status(0, now()).default_agent_id, Some(DEFAULT_AGENT));
 }
 
 #[tokio::test]
@@ -768,7 +752,7 @@ async fn a_rejected_create_fails_the_computer_without_retrying() {
             retry: None,
         }
     );
-    let status = failed.status(0, now(), crate::fakes::policy());
+    let status = failed.status(0, now());
     assert_eq!(status.status, crate::models::ComputerStatusKind::Failed);
     assert_eq!(
         status.failure_reason.as_deref(),

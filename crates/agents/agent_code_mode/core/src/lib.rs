@@ -23,4 +23,6 @@ pub use user::*;
 
 pub mod connected_apps;
 
+pub mod teammate_apps;
+
 pub mod ui_commands;

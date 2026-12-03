@@ -47,6 +47,7 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 entity_access_outbound = { workspace = true, default-features = true }
+search_service_core = { workspace = true, default-features = false, features = ["test-utils"] }
 search_service_outbound = { workspace = true, default-features = false }
 async-trait = { workspace = true }
 bot_id = { workspace = true }

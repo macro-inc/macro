@@ -107,6 +107,13 @@ impl SoupEntityEdges for TestSoupEdges {
         Ok(None)
     }
 
+    async fn resolve_share_provenance(
+        &self,
+        _ctx: &Context<'_>,
+    ) -> async_graphql::Result<Option<graphql_soup::GraphqlShareProvenance>> {
+        Ok(None)
+    }
+
     async fn resolve_activity(
         &self,
         _ctx: &Context<'_>,

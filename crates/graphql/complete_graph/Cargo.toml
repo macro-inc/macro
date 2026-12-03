@@ -68,6 +68,7 @@ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 saved_views = { workspace = true }
 
 [dev-dependencies]
+async-trait = { workspace = true }
 time_tracking = { workspace = true }
 item_filters = { workspace = true, default-features = true }
 filter_ast = { workspace = true }

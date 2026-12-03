@@ -371,6 +371,8 @@ pub fn project_soup_item<T>(
         | SoupItem::AgentSession(_)
         | SoupItem::Initiative(_)
         | SoupItem::DatabaseRow(_)
+        | SoupItem::Database(_)
+        | SoupItem::Form(_)
         | SoupItem::Harness(_)
         | SoupItem::Team(_) => Ok(None),
     }

@@ -95,6 +95,7 @@ ai_chat = { workspace = true, features = [
   "outbound",
 ] }
 chrono = { workspace = true }
+chrono-tz = { workspace = true }
 collab_surface = { workspace = true, features = [
   "inbound",
   "postgres",
@@ -292,6 +293,8 @@ sync_service_client = { workspace = true }
 document_sync = { workspace = true, features = [
   "inbound",
 ] }
+entity_templates = { workspace = true }
+project_templates = { workspace = true }
 system_properties = { workspace = true }
 task_dedup = { workspace = true }
 task_templates = { workspace = true }

@@ -6,7 +6,7 @@ use hosted_runtimes_core::ports::InstanceStatus;
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn boot_timeout_uses_durable_timer_and_refreshes_grace_after_downtime(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let host = host(&repo, "boot-test-host", 31, 7, 3).await;
     let id = bought(&repo, 1).await.id;
     repo.apply(id, Event::InstanceStarted, now()).await.unwrap();
@@ -18,7 +18,7 @@ async fn boot_timeout_uses_durable_timer_and_refreshes_grace_after_downtime(pool
     assert_eq!(overdue[0].fire_at, now() + MACROD_GRACE);
     drop(repo);
 
-    let restarted = PgComputerRepo::new(pool, policy());
+    let restarted = PgComputerRepo::new(pool);
     let startup = now() + Duration::hours(1);
     restarted
         .postpone_macrod_timers(host.id, startup + MACROD_GRACE)

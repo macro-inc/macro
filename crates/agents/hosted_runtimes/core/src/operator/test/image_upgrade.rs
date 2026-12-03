@@ -1,8 +1,6 @@
 //! A whole image upgrade through the operator's upgrade pass, with a fake
 //! host whose system disk replacement answers at once.
 
-use std::str::FromStr;
-
 use super::host_scope::{TwoHosts, two_host_operator};
 use super::*;
 use crate::image_upgrade::{
@@ -199,11 +197,7 @@ async fn running(operator: &Operator, n: u128) -> ComputerId {
                 },
                 catalog_entry: crate::spec::CatalogEntryId::try_new("standard@2026-11".to_owned())
                     .unwrap(),
-                funding: crate::models::Funding::Stripe {
-                    price_id: stripe::PriceId::from_str("price_standard").unwrap(),
-                },
                 created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
-                extra_items: vec![],
                 provision_traceparent: None,
                 agent: None,
             },
@@ -214,13 +208,7 @@ async fn running(operator: &Operator, n: u128) -> ComputerId {
         .unwrap();
     operator
         .repo
-        .convert_reservation(
-            id,
-            crate::lifecycle::Billing::Active {
-                subscription_item: format!("si_{n}").parse().unwrap(),
-            },
-            now(),
-        )
+        .convert_reservation(id, now())
         .await
         .unwrap()
         .unwrap();

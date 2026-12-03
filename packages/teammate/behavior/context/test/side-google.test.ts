@@ -65,6 +65,7 @@ test('a quick question, on the shipped quick role, goes to Gemini 4 Hydrogen thr
     speech: 'ws://127.0.0.1:1/speech',
     brain: `${harness.url.origin}/brain`,
     apiKey,
+    gate: async () => undefined,
   });
   try {
     const spent: object[] = [];

@@ -200,6 +200,27 @@ impl AccessRepository for PgAccessRepository {
         Ok(levels)
     }
 
+    #[tracing::instrument(
+        err,
+        skip(self, user_id, entities),
+        fields(entity_count = entities.len(), source_id_count = tracing::field::Empty)
+    )]
+    async fn get_entities_share_provenance(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entities: &[(Uuid, EntityType)],
+    ) -> Result<Vec<entity_access_core::models::EntityShareProvenance>, AccessError> {
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        queries::share_provenance::get_entities_share_provenance(
+            &self.pool,
+            user_id,
+            &source_ids,
+            entities,
+        )
+        .await
+        .map_err(access_error)
+    }
+
     #[tracing::instrument(err, skip(self, user_id), fields(source_id_count = tracing::field::Empty))]
     async fn get_chat_access(
         &self,
@@ -621,6 +642,36 @@ impl AccessRepository for PgAccessRepository {
         }
         let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
         queries::database_row_access::get_database_rows_access(&self.pool, row_ids, &source_ids)
+            .await
+            .map_err(access_error)
+    }
+
+    #[tracing::instrument(err, skip_all, fields(database_count = database_ids.len(), source_id_count = tracing::field::Empty))]
+    async fn get_databases_access(
+        &self,
+        database_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<std::collections::HashMap<Uuid, DomainAccessLevel>, AccessError> {
+        if database_ids.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        queries::database_access::get_databases_access(&self.pool, database_ids, &source_ids)
+            .await
+            .map_err(access_error)
+    }
+
+    #[tracing::instrument(err, skip_all, fields(form_count = form_ids.len(), source_id_count = tracing::field::Empty))]
+    async fn get_forms_access(
+        &self,
+        form_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<std::collections::HashMap<Uuid, DomainAccessLevel>, AccessError> {
+        if form_ids.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let source_ids = user_source_ids(&self.pool, Some(user_id)).await?;
+        queries::form_access::get_forms_access(&self.pool, form_ids, &source_ids)
             .await
             .map_err(access_error)
     }

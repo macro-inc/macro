@@ -1,14 +1,15 @@
 //! Read the caller's scheduled seat change without running usage settlement.
 
 use ai_billing::domain::{EntitlementSource, SubscriptionScope};
+use billing::BillingInterval;
 use chrono::{DateTime, Utc};
-use hosted_runtimes::domain::{models::BillingInterval, rollout::ComputerRollout};
+use hosted_runtimes::domain::rollout::ComputerRollout;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use teams::domain::model::ScheduledSeatPlan;
 
 use super::subscription_plan::PlanChangeError;
 
-mod billing;
+pub(crate) mod billing;
 pub(crate) mod billing_facts;
 pub use billing::{
     SubscriptionBilling, SubscriptionBillingLineItem, SubscriptionBillingLineKind,

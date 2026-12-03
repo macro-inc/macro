@@ -67,6 +67,14 @@ pub trait PropertiesService: Send + Sync + 'static {
         property_definition_id: Uuid,
     ) -> impl Future<Output = Result<Option<PropertyValue>, PropertiesErr>> + Send;
 
+    /// Get only the requested stored values for one authorized entity, keyed by
+    /// definition ID. Missing or unset values are omitted; empty IDs return empty.
+    fn get_property_values(
+        &self,
+        access: &ViewReceipt,
+        property_ids: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, PropertyValue>, PropertiesErr>> + Send;
+
     /// Get a system property value for an entity.
     /// Returns `None` if the property is not attached to the entity.
     fn get_system_property_value(

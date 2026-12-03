@@ -40,7 +40,7 @@ fn starts(computer: &Computer) -> bool {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_host_admits_nothing_without_a_fresh_memory_report(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let host = live_host(&pool, &repo).await;
 
     assert!(!starts(&bought(&repo, 1).await), "no report yet");
@@ -57,7 +57,7 @@ async fn a_host_admits_nothing_without_a_fresh_memory_report(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_older_report_never_replaces_a_newer_one(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let host = live_host(&pool, &repo).await;
     let newer = resident(4, now());
     repo.record_memory_report(host.id, newer).await.unwrap();
@@ -73,7 +73,7 @@ async fn an_older_report_never_replaces_a_newer_one(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_host_over_its_high_watermark_or_near_its_ceiling_refuses_starts(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let host = live_host(&pool, &repo).await;
     // 80% of 32 GiB is 25.6 GiB.
     repo.record_memory_report(host.id, resident(26, now()))
@@ -91,7 +91,7 @@ async fn a_host_over_its_high_watermark_or_near_its_ceiling_refuses_starts(pool:
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn hibernated_computers_free_their_allocation_until_they_wake(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let host = live_host(&pool, &repo).await;
     repo.record_memory_report(host.id, resident(4, now()))
         .await
@@ -137,7 +137,7 @@ async fn hibernated_computers_free_their_allocation_until_they_wake(pool: PgPool
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn the_fleet_observation_is_the_truth_about_hibernation(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let host = live_host(&pool, &repo).await;
     repo.record_memory_report(host.id, resident(4, now()))
         .await
@@ -168,7 +168,7 @@ async fn the_fleet_observation_is_the_truth_about_hibernation(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn powering_on_a_hibernated_computer_asks_for_its_wake(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let host = live_host(&pool, &repo).await;
     repo.record_memory_report(host.id, resident(4, now()))
         .await
@@ -191,7 +191,7 @@ async fn powering_on_a_hibernated_computer_asks_for_its_wake(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_report_measured_before_a_start_keeps_counting_it(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let host = live_host(&pool, &repo).await;
     repo.record_memory_report(host.id, resident(4, now() - Duration::seconds(10)))
         .await
@@ -220,7 +220,7 @@ async fn a_report_measured_before_a_start_keeps_counting_it(pool: PgPool) {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_new_host_takes_the_measured_defaults_and_an_edited_row_keeps_its_settings(pool: PgPool) {
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let registration = || HostRegistration {
         name: hosted_runtimes_core::models::HostName::try_new("microvm-1").unwrap(),
         vcpus: 32,
@@ -254,7 +254,7 @@ async fn a_new_host_takes_the_measured_defaults_and_an_edited_row_keeps_its_sett
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_computer_due_soon_is_kept_awake_and_woken_if_hibernated(pool: PgPool) {
     insert_team(&pool).await;
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let host = live_host(&pool, &repo).await;
     let mut ids = Vec::new();
     for n in 1..=3 {

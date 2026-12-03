@@ -237,10 +237,9 @@ async fn ordinary_team_members_keep_renewal_without_requesting_financial_details
         Some(billing_facts::SubscriptionBillingFacts {
             access: billing_facts::BillingAccess::Team(Some(teams::domain::model::TeamRole::Owner)),
             currency: "usd".to_owned(),
-            interval: hosted_runtimes::domain::models::BillingInterval::Month,
+            interval: crate::service::subscription_status::billing::BillingInterval::Month,
             items: vec![],
             seats: vec![],
-            computers: vec![],
             next_invoice: None,
         });
     let status = service.status(&user()).await.unwrap();

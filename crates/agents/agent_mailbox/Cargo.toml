@@ -39,6 +39,7 @@ agent_mailbox_fake_vendor = { workspace = true }
 axum = { workspace = true }
 macro_authorization = { workspace = true, features = ["axum"] }
 macro_db_migrator = { workspace = true }
+macro_env = { workspace = true }
 macro_user_id = { workspace = true }
 model_user = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }

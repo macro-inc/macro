@@ -25,27 +25,26 @@ use uuid::Uuid;
 
 use hosted_runtimes_core::ids::ComputerId;
 use hosted_runtimes_core::models::{
-    ComputerOffer, ComputerStatus, Purchase, PurchaseBilling, PurchaseKey, PurchaseOffer,
-    PurchaseRefusalCode, PurchaseRequest,
+    ComputerOffer, ComputerStatus, Purchase, PurchaseKey, PurchaseRefusalCode, PurchaseRequest,
 };
 use hosted_runtimes_core::ports::{
-    Billing, BillingError, CompPolicy, ComputerRepo, FleetAttachmentSource, NoComps, UsageHistory,
+    ComputerRepo, FleetAttachmentSource, PaidPlan, PaidPlanError, UsageHistory,
 };
 use hosted_runtimes_core::service::{Clock, ComputerError, ComputerService};
 use hosted_runtimes_core::usage::ComputerUsage;
 
 /// Router state: the computer service plus what team access checks need.
-pub struct ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy = NoComps> {
+pub struct ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment> {
     /// Computer use cases.
-    pub service: Arc<ComputerService<Repo, Bill, Time, Attachment, Policy>>,
+    pub service: Arc<ComputerService<Repo, Plan, Time, Attachment>>,
     /// Team access receipt provider.
     pub entity_access_service: Arc<EntityAccess>,
     /// Authentication services for route extractors.
     pub authorization_state: MacroAuthorizationState<Auth>,
 }
 
-impl<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy> Clone
-    for ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>
+impl<Repo, Plan, Time, EntityAccess, Auth, Attachment> Clone
+    for ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>
 {
     fn clone(&self) -> Self {
         Self {
@@ -56,88 +55,74 @@ impl<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy> Clone
     }
 }
 
-impl<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>
-    FromRef<ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>>
+impl<Repo, Plan, Time, EntityAccess, Auth, Attachment>
+    FromRef<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>
     for Arc<EntityAccess>
 {
     fn from_ref(
-        state: &ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
+        state: &ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>,
     ) -> Self {
         state.entity_access_service.clone()
     }
 }
 
-impl<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>
-    FromRef<ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>>
+impl<Repo, Plan, Time, EntityAccess, Auth, Attachment>
+    FromRef<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>
     for MacroAuthorizationState<Auth>
 {
     fn from_ref(
-        state: &ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
+        state: &ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>,
     ) -> Self {
         state.authorization_state.clone()
     }
 }
 
 /// Team routes, to merge at the service root.
-pub fn team_router<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy, S>(
-    state: ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
+pub fn team_router<Repo, Plan, Time, EntityAccess, Auth, Attachment, S>(
+    state: ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>,
 ) -> Router<S>
 where
     Repo: ComputerRepo + UsageHistory,
-    Bill: Billing,
+    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
     S: Send + Sync + 'static,
 {
     Router::new()
         .route(
             "/team/computers",
-            get(list::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>)
-                .post(purchase::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
-        )
-        .route(
-            "/team/computers/offer",
-            get(offer::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
+            get(list::<Repo, Plan, Time, EntityAccess, Auth, Attachment>)
+                .post(purchase::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
         )
         .route(
             "/team/computers/usage",
-            get(usage::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
+            get(usage::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
         )
         .route(
-            "/team/computers/purchase-offer",
-            get(purchase_offer::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
+            "/team/computers/offer",
+            get(offer::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
         )
         .route(
             "/team/computers/rollout",
-            get(rollout::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
+            get(rollout::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
         )
         .route(
             "/team/computers/{computer_id}/power",
-            post(power::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
+            post(power::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
         )
         .route(
             "/team/computers/{computer_id}/retry",
-            post(retry::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
-        )
-        .route(
-            "/team/computers/{computer_id}/cancel",
-            post(cancel::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>)
-                .delete(undo_cancel::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
+            post(retry::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
         )
         .route(
             "/team/computers/{computer_id}/setup-complete",
-            post(complete_setup::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
-        )
-        .route(
-            "/team/computers/{computer_id}/restore",
-            post(restore::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
+            post(complete_setup::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
         )
         .route(
             "/team/computers/{computer_id}/release",
-            post(release::<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>),
+            post(release::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
         )
         .with_state(state)
 }
@@ -174,17 +159,14 @@ fn user_id<T: RequiredPermission>(
 #[tracing::instrument(skip_all, err)]
 pub async fn list<
     Repo: ComputerRepo,
-    Bill: Billing,
+    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
 >(
     access: MacroUserTeamExtractorV2<MemberTeamRole, EntityAccess, Auth>,
-    State(state): State<
-        ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
-    >,
+    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
 ) -> Result<Json<Vec<ComputerStatus>>, ComputersHttpError> {
     let team_id = team_id(&access.entity_access_receipt)?;
     Ok(Json(state.service.list(team_id).await?))
@@ -205,23 +187,21 @@ pub async fn list<
 #[tracing::instrument(skip_all, err)]
 pub async fn usage<
     Repo: ComputerRepo + UsageHistory,
-    Bill: Billing,
+    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
 >(
     access: MacroUserTeamExtractorV2<MemberTeamRole, EntityAccess, Auth>,
-    State(state): State<
-        ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
-    >,
+    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
 ) -> Result<Json<Vec<ComputerUsage>>, ComputersHttpError> {
     let team_id = team_id(&access.entity_access_receipt)?;
     Ok(Json(state.service.usage(team_id).await?))
 }
 
-/// The computer on sale, with its price and availability.
+/// The computer on sale, with its specs and availability. Refused for a
+/// team on a trial.
 #[utoipa::path(
     get,
     path = "/team/computers/offer",
@@ -238,63 +218,20 @@ pub async fn usage<
 #[tracing::instrument(skip_all, err)]
 pub async fn offer<
     Repo: ComputerRepo,
-    Bill: Billing,
+    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
 >(
     access: MacroUserTeamExtractorV2<MemberTeamRole, EntityAccess, Auth>,
-    State(state): State<
-        ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
-    >,
+    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
 ) -> Result<Json<ComputerOffer>, ComputersHttpError> {
     let receipt = &access.entity_access_receipt;
     Ok(Json(
         state
             .service
             .offer_for(team_id(receipt)?, user_id(receipt)?)
-            .await?,
-    ))
-}
-
-/// The computer with its price and availability, what buying it charges
-/// today, the renewal date and the card charged: what the buy dialog shows.
-/// For the team's owner and admins, who may buy: it names the team's card.
-#[utoipa::path(
-    get,
-    path = "/team/computers/purchase-offer",
-    operation_id = "get_team_computer_purchase_offer",
-    responses(
-        (status = 200, body = PurchaseOffer),
-        (status = 401, body = ErrorResponse),
-        (status = 403, body = ErrorResponse),
-        (status = 422, body = ErrorResponse),
-        (status = 502, body = ErrorResponse),
-        (status = 503, body = ErrorResponse),
-    ),
-)]
-#[tracing::instrument(skip_all, err)]
-pub async fn purchase_offer<
-    Repo: ComputerRepo,
-    Bill: Billing,
-    Time: Clock,
-    EntityAccess: EntityAccessService,
-    Auth: MacroAuthorizationService,
-    Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
->(
-    access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
-    State(state): State<
-        ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
-    >,
-) -> Result<Json<PurchaseOffer>, ComputersHttpError> {
-    let receipt = &access.entity_access_receipt;
-    Ok(Json(
-        state
-            .service
-            .purchase_offer(team_id(receipt)?, user_id(receipt)?)
             .await?,
     ))
 }
@@ -318,17 +255,14 @@ pub struct ComputerRollout {
 #[tracing::instrument(skip_all, err)]
 pub async fn rollout<
     Repo: ComputerRepo,
-    Bill: Billing,
+    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
 >(
     access: MacroUserTeamExtractorV2<MemberTeamRole, EntityAccess, Auth>,
-    State(state): State<
-        ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
-    >,
+    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
 ) -> Result<Json<ComputerRollout>, ComputersHttpError> {
     let user = user_id(&access.entity_access_receipt)?;
     Ok(Json(ComputerRollout {
@@ -341,7 +275,7 @@ pub async fn rollout<
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PurchaseBody {
     /// The client's key for this purchase: one per Buy dialog, sent again
-    /// when the purchase is retried, so a retry never charges twice.
+    /// when the purchase is retried, so a retry never buys twice.
     #[schema(value_type = String)]
     pub purchase_key: PurchaseKey,
     /// Display name.
@@ -354,8 +288,8 @@ pub struct PurchaseBody {
 pub enum PurchaseState {
     /// The computer exists and is being set up (200).
     Ready,
-    /// The charge's outcome is not known yet (202): the computer shows as
-    /// `purchasing` until it is confirmed, or disappears uncharged.
+    /// Reserved but not made yet (202): the computer shows as `purchasing`
+    /// until it is.
     Confirming,
 }
 
@@ -392,8 +326,8 @@ impl From<Purchase> for Purchased {
     }
 }
 
-/// Buy a computer for the team, billed on the team subscription. An error
-/// means nothing was charged; 202 means the charge is still being confirmed.
+/// Buy a computer for the team. Computers are free, for teams on a paid
+/// plan. 202 means it is reserved and being made.
 #[utoipa::path(
     post,
     path = "/team/computers",
@@ -402,38 +336,33 @@ impl From<Purchase> for Purchased {
     responses(
         (status = 200, body = Purchased),
         (status = 202, body = Purchased),
-        (status = 402, body = ErrorResponse),
-        (status = 422, body = ErrorResponse, description = "The team's subscription can't bill a computer"),
+        (status = 403, body = ErrorResponse),
         (status = 409, body = ErrorResponse),
+        (status = 422, body = ErrorResponse, description = "The team has no subscription"),
         (status = 503, body = ErrorResponse),
     ),
 )]
 #[tracing::instrument(skip_all, err)]
 pub async fn purchase<
     Repo: ComputerRepo,
-    Bill: Billing,
+    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
-    State(state): State<
-        ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
-    >,
+    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
     Json(body): Json<PurchaseBody>,
 ) -> Result<Purchased, ComputersHttpError> {
     let receipt = &access.entity_access_receipt;
     let purchase = state
         .service
         .purchase_for_team(PurchaseRequest {
-            billing: PurchaseBilling::Stripe,
             purchase_key: body.purchase_key,
             team_id: team_id(receipt)?,
             created_by: user_id(receipt)?,
             name: body.name,
-            extra_items: vec![],
         })
         .await?;
     Ok(purchase.into())
@@ -447,7 +376,7 @@ pub struct PowerBody {
     pub on: bool,
 }
 
-/// Turn a computer on or off. A computer that is off keeps its disk and stays billed.
+/// Turn a computer on or off. A computer that is off keeps its disk.
 #[utoipa::path(
     post,
     path = "/team/computers/{computer_id}/power",
@@ -459,17 +388,14 @@ pub struct PowerBody {
 #[tracing::instrument(skip_all, fields(computer_id = %computer_id), err)]
 pub async fn power<
     Repo: ComputerRepo,
-    Bill: Billing,
+    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
-    State(state): State<
-        ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
-    >,
+    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
     Path(computer_id): Path<ComputerId>,
     Json(body): Json<PowerBody>,
 ) -> Result<Json<ComputerStatus>, ComputersHttpError> {
@@ -482,7 +408,7 @@ pub async fn power<
     ))
 }
 
-/// Retry a failed computer without changing billing.
+/// Retry a failed computer on the same computer row.
 #[utoipa::path(
     post,
     path = "/team/computers/{computer_id}/retry",
@@ -497,17 +423,14 @@ pub async fn power<
 #[tracing::instrument(skip_all, fields(computer_id = %computer_id), err)]
 pub async fn retry<
     Repo: ComputerRepo,
-    Bill: Billing,
+    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
-    State(state): State<
-        ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
-    >,
+    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
     Path(computer_id): Path<ComputerId>,
 ) -> Result<Json<ComputerStatus>, ComputersHttpError> {
     let team_id = team_id(&access.entity_access_receipt)?;
@@ -530,113 +453,20 @@ pub async fn retry<
 #[tracing::instrument(skip_all, fields(computer_id = %computer_id), err)]
 pub async fn complete_setup<
     Repo: ComputerRepo,
-    Bill: Billing,
+    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
-    State(state): State<
-        ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
-    >,
+    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
     Path(computer_id): Path<ComputerId>,
 ) -> Result<Json<ComputerStatus>, ComputersHttpError> {
     let team_id = team_id(&access.entity_access_receipt)?;
     Ok(Json(
         state.service.complete_setup(team_id, computer_id).await?,
     ))
-}
-
-/// Stop billing at the end of the current period.
-#[utoipa::path(
-    post,
-    path = "/team/computers/{computer_id}/cancel",
-    operation_id = "cancel_team_computer",
-    params(("computer_id" = Uuid, Path)),
-    responses((status = 200, body = ComputerStatus)),
-)]
-#[tracing::instrument(skip_all, fields(computer_id = %computer_id), err)]
-pub async fn cancel<
-    Repo: ComputerRepo,
-    Bill: Billing,
-    Time: Clock,
-    EntityAccess: EntityAccessService,
-    Auth: MacroAuthorizationService,
-    Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
->(
-    access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
-    State(state): State<
-        ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
-    >,
-    Path(computer_id): Path<ComputerId>,
-) -> Result<Json<ComputerStatus>, ComputersHttpError> {
-    let team_id = team_id(&access.entity_access_receipt)?;
-    Ok(Json(state.service.cancel(team_id, computer_id).await?))
-}
-
-/// Keep a computer that was canceled at period end.
-#[utoipa::path(
-    delete,
-    path = "/team/computers/{computer_id}/cancel",
-    operation_id = "undo_cancel_team_computer",
-    params(("computer_id" = Uuid, Path)),
-    responses((status = 200, body = ComputerStatus)),
-)]
-#[tracing::instrument(skip_all, fields(computer_id = %computer_id), err)]
-pub async fn undo_cancel<
-    Repo: ComputerRepo,
-    Bill: Billing,
-    Time: Clock,
-    EntityAccess: EntityAccessService,
-    Auth: MacroAuthorizationService,
-    Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
->(
-    access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
-    State(state): State<
-        ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
-    >,
-    Path(computer_id): Path<ComputerId>,
-) -> Result<Json<ComputerStatus>, ComputersHttpError> {
-    let team_id = team_id(&access.entity_access_receipt)?;
-    Ok(Json(state.service.undo_cancel(team_id, computer_id).await?))
-}
-
-/// Keep a computer whose billing ended, during retention: re-adds its
-/// billing item (the rest of the period is invoiced now) and keeps the
-/// stopped computer and its disk.
-#[utoipa::path(
-    post,
-    path = "/team/computers/{computer_id}/restore",
-    operation_id = "restore_team_computer",
-    params(("computer_id" = Uuid, Path)),
-    responses(
-        (status = 200, body = ComputerStatus),
-        (status = 402, body = ErrorResponse),
-        (status = 409, body = ErrorResponse),
-    ),
-)]
-#[tracing::instrument(skip_all, fields(computer_id = %computer_id), err)]
-pub async fn restore<
-    Repo: ComputerRepo,
-    Bill: Billing,
-    Time: Clock,
-    EntityAccess: EntityAccessService,
-    Auth: MacroAuthorizationService,
-    Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
->(
-    access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
-    State(state): State<
-        ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
-    >,
-    Path(computer_id): Path<ComputerId>,
-) -> Result<Json<ComputerStatus>, ComputersHttpError> {
-    let team_id = team_id(&access.entity_access_receipt)?;
-    Ok(Json(state.service.restore(team_id, computer_id).await?))
 }
 
 /// Body of a release.
@@ -647,7 +477,7 @@ pub struct ReleaseBody {
     pub confirm_name: String,
 }
 
-/// Stop billing and destroy the computer now, without a refund.
+/// Destroy the computer and its disks now.
 #[utoipa::path(
     post,
     path = "/team/computers/{computer_id}/release",
@@ -662,17 +492,14 @@ pub struct ReleaseBody {
 #[tracing::instrument(skip_all, fields(computer_id = %computer_id), err)]
 pub async fn release<
     Repo: ComputerRepo,
-    Bill: Billing,
+    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
-    State(state): State<
-        ComputerRouterState<Repo, Bill, Time, EntityAccess, Auth, Attachment, Policy>,
-    >,
+    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
     Path(computer_id): Path<ComputerId>,
     Json(body): Json<ReleaseBody>,
 ) -> Result<Json<ComputerStatus>, ComputersHttpError> {
@@ -714,17 +541,12 @@ impl IntoResponse for ComputersHttpError {
             | ComputerError::Rejected(_) => StatusCode::CONFLICT,
             ComputerError::BadRequest(_)
             | ComputerError::ConfirmationMismatch
-            | ComputerError::InvalidName(_)
-            | ComputerError::CompedExtraItems => StatusCode::BAD_REQUEST,
-            ComputerError::Billing(BillingError::NotAvailable) => StatusCode::SERVICE_UNAVAILABLE,
-            ComputerError::Billing(BillingError::PaymentFailed) => StatusCode::PAYMENT_REQUIRED,
-            ComputerError::Billing(BillingError::NoSubscription)
-            | ComputerError::Billing(BillingError::IntervalNotSold(_)) => {
+            | ComputerError::InvalidName(_) => StatusCode::BAD_REQUEST,
+            ComputerError::PaidPlan(PaidPlanError::NoSubscription) => {
                 StatusCode::UNPROCESSABLE_ENTITY
             }
-            ComputerError::Billing(BillingError::TeamOnTrial) => StatusCode::FORBIDDEN,
-            ComputerError::Billing(BillingError::ChangeInFlight) => StatusCode::CONFLICT,
-            ComputerError::Billing(BillingError::Provider(_)) => StatusCode::BAD_GATEWAY,
+            ComputerError::PaidPlan(PaidPlanError::TeamOnTrial) => StatusCode::FORBIDDEN,
+            ComputerError::PaidPlan(PaidPlanError::Provider(_)) => StatusCode::BAD_GATEWAY,
             ComputerError::Internal(report) => {
                 tracing::error!(error = ?report, "computer request failed");
                 StatusCode::INTERNAL_SERVER_ERROR
@@ -735,11 +557,8 @@ impl IntoResponse for ComputersHttpError {
             other => other.to_string(),
         };
         let code = match &self.0 {
-            ComputerError::Billing(BillingError::TeamOnTrial) => {
+            ComputerError::PaidPlan(PaidPlanError::TeamOnTrial) => {
                 Some(PurchaseRefusalCode::TeamOnTrial)
-            }
-            ComputerError::Billing(BillingError::PaymentFailed) => {
-                Some(PurchaseRefusalCode::PaymentDeclined)
             }
             ComputerError::SoldOut => Some(PurchaseRefusalCode::NoRoom),
             _ => None,

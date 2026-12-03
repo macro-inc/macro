@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use tower::ServiceExt;
 
 const PERSON: &str = "macro|owner@example.com";
+const NOBODY: &str = "macro|nobody@example.com";
 
 /// Counts every call and answers it with a conflict, so a request the route
 /// let through shows as 409.
@@ -48,6 +49,17 @@ impl AccountManagerService for Reached {
         _: &MacroUserIdStr<'static>,
     ) -> Result<Vec<AccountManagerGrant>, AccountManagerError> {
         self.reached()
+    }
+    async fn get_pair(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        counterparty: &MacroUserIdStr<'static>,
+    ) -> Result<Option<AccountManagerGrant>, AccountManagerError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        if counterparty.as_ref() == NOBODY {
+            return Ok(None);
+        }
+        Err(AccountManagerError::Conflict("reached the service"))
     }
     async fn respond(
         &self,
@@ -230,4 +242,61 @@ async fn a_program_may_still_decline_or_revoke() {
         );
         assert_eq!(service.0.load(Ordering::SeqCst), 1, "{route}");
     }
+}
+
+fn get(uri: &str, bearer: &str) -> Request<Body> {
+    Request::get(uri)
+        .header("authorization", format!("Bearer {bearer}"))
+        .body(Body::empty())
+        .unwrap()
+}
+
+/// Reading where a pair stands changes nothing, so a program may read it like
+/// it reads one grant; the encoded user id reaches the pair route, not `/{id}`.
+#[tokio::test]
+async fn a_person_or_a_program_reads_the_pair() {
+    for bearer in [PERSON.to_owned(), format!("agent:{PERSON}")] {
+        let service = Arc::new(Reached::default());
+
+        let response = router(service.clone())
+            .oneshot(get("/with/macro%7Cagent%40example.com", &bearer))
+            .await
+            .unwrap();
+
+        assert_eq!(
+            response.status(),
+            axum::http::StatusCode::CONFLICT,
+            "{bearer}"
+        );
+        assert_eq!(service.0.load(Ordering::SeqCst), 1, "{bearer}");
+    }
+}
+
+#[tokio::test]
+async fn a_pair_without_a_grant_reads_as_null() {
+    let service = Arc::new(Reached::default());
+
+    let response = router(service)
+        .oneshot(get("/with/macro%7Cnobody%40example.com", PERSON))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(body.as_ref(), br#"{"grant":null}"#);
+}
+
+#[tokio::test]
+async fn a_pair_needs_a_user_id() {
+    let service = Arc::new(Reached::default());
+
+    let response = router(service.clone())
+        .oneshot(get("/with/not-a-user", PERSON))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
+    assert_eq!(service.0.load(Ordering::SeqCst), 0);
 }

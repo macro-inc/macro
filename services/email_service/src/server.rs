@@ -168,6 +168,7 @@ async fn run_server() -> anyhow::Result<()> {
     ));
     crate::composition::agent_mailboxes::spawn_relay(
         agent_mail_arrivals.clone(),
+        agent_mailboxes.clone(),
         &background_tracker,
         background_cancellation.clone(),
     );
@@ -178,6 +179,11 @@ async fn run_server() -> anyhow::Result<()> {
             background_cancellation.clone(),
         );
     }
+    crate::composition::agent_mailboxes::spawn_reconciler(
+        agent_mailboxes.clone(),
+        &background_tracker,
+        background_cancellation.clone(),
+    );
     crate::composition::agent_mailboxes::spawn_walker(
         agent_mailboxes.clone(),
         &background_tracker,

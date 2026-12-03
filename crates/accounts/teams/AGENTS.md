@@ -37,46 +37,13 @@ event contract (schema, sanitization, delivery semantics).
   deletion side effects (owned-entity transfer, seat release). Team deletion
   calls `OwnedEntityCleanup::release_computers` after the purge and before
   cancelling the subscription, so computers leave through their own lifecycle.
-- `core/src/subscription_items.rs`: `TeamSubscriptionItems`, non-seat items
-  (Macro computers) on the team subscription. Each computer bills ONE item at
-  a price of its own (`create_computer_price` copies the catalog price; Stripe
-  refuses two items of one price) carrying `computer_id` in item and price
-  metadata, so items are matched by computer, never by price or count.
-  `remove_team_subscription_item` treats an item or subscription already gone
-  as `ItemRemoval::AlreadyGone`; `settle_subscription_item_change` ends an
-  unknown outcome for good (`abandoned` receipts are never sent again). One Stripe update per
-  change set, under the team billing lock, invoiced now with
-  `error_if_incomplete` (a decline is `CustomerError::PaymentFailed`) and
-  idempotent by key (`subscription_item_change` durable requests/receipts plus
-  an atomic `macro_item_change` provider marker and Stripe's `Idempotency-Key`).
-  Replay the receipt before resolving current subscription/prices. A change
-  left pending is settled by the next holder of the subscription guard (applied
-  iff its provider marker landed, else `abandoned`), so it never wedges seat,
-  plan or computer changes. One younger than `PENDING_SETTLE_AFTER` (5 min)
-  may still be in flight at Stripe (its sender let go of the guard, but its
-  request may still be running), so instead of abandoning it the guard sends
-  its exact stored request again under its own `Idempotency-Key`
-  (`finish_in_flight_locked`): Stripe runs a key at most once, answers a
-  finished request with its saved result and a running one with 409. Only a
-  409 or other unknown answer refuses with `ItemChangeInFlight`. Callers
-  keep one key per intent across retries (e.g. `computer-remove:{computer}:{effect}:{n}`; keys must be unique across every environment sharing the Stripe account, so they carry a computer or other global id, never only a per-database sequence number
-  moves to `n+1` only once `n` definitely did not apply), so a retry replays
-  its own change rather than being refused by it. A trialing subscription never
-  gains a computer item (`SubscriptionTrialing`); its own replay sends the stored endpoint and exact
-  request, including scheduled updates. Settling a key with no receipt writes
-  an `abandoned` one on the team's subscription, fencing a send still on its
-  way. Removing a computer's item archives its own price. Retain
-  receipts after subscription/team deletion to prevent delayed duplicate charges.
-  Seat prices passed here change seat items too.
-  `team_payment_terms` (terms, the customer's credit balance, and the card:
-  subscription default, else the customer's invoice default; `None` for a
-  non-card method) and
-  `preview_item_prorations` (one `invoices/upcoming/lines` with
-  `always_invoice`; a price with no proration line is an error, never 0) serve
-  the buy dialog only (`customer_repo/payment_terms.rs`).
-  Catalog prices are cached per process (`customer_repo/stripe_calls.rs`;
-  their amount, currency and interval never change); wrap each Stripe call in
-  `traced(stripe_span!("stripe.<object>.<verb>", <object>_id = …), …)`.
+- `core/src/subscription_terms.rs`: `TeamSubscriptionTerms`, the team
+  subscription's period end, interval and whether it is trialing, for
+  callers outside seat accounting (whether a team may get a Macro computer).
+  The team subscription holds seat items only; Macro computers are free.
+  Wrap each Stripe call in
+  `traced(stripe_span!("stripe.<object>.<verb>", <object>_id = …), …)`
+  (`customer_repo/stripe_calls.rs`).
 - `inbound/src/axum_router.rs` / `inbound/src/toolset.rs`: HTTP routes and AI
   tool surface.
 - `core/src/contacts_enqueuer.rs` (`ContactsEnqueuer`, adapter
@@ -88,7 +55,7 @@ event contract (schema, sanitization, delivery semantics).
   roster, so nothing is written; a roster over 500 is sent as unknown.
   `authentication_service` wires it through the `contacts-list-writes` gate.
 - `outbound/src/team_repo.rs`: the Postgres repository; reads use the supplied pool.
-- `core/src/team_repo.rs`: reuse `get_user_teams` for viewer teams and `get_all_team_members` for team membership, including owners.
+- `core/src/team_repo.rs`: reuse `get_user_teams` for viewer teams, `get_team_role` for one user's current role, and `get_all_team_members` for rosters, including owners; never trace user IDs in role lookups.
 
 ## Scope
 
@@ -218,7 +185,7 @@ event contract (schema, sanitization, delivery semantics).
 
 - Subscription item/pricing data errors are typed in `customer_repo/subscription_error.rs`, bridged to the existing customer error contract.
 
-- `customer_repo/billing.rs` handles subscription locks, schedules, and request construction; `subscription_items.rs` handles item quantities and provider value mapping.
+- `customer_repo/billing.rs` handles subscription locks, schedules, and request construction; `subscription_items.rs` maps provider intervals and reads subscription items; `subscription_terms.rs` reads a subscription's terms.
 
 ## Team vault cleanup
 

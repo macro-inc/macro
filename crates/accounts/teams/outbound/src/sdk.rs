@@ -7,14 +7,6 @@ use stripe_sdk_types::StripeSdk;
 pub type PlanPrices = teams_core::model::PlanPrices<StripeSdk>;
 /// [`teams_core::model::SeatPrices`] over the SDK's ids.
 pub type SeatPrices = teams_core::model::SeatPrices<StripeSdk>;
-/// [`teams_core::model::ItemQuantityChange`] over the SDK's ids.
-pub type ItemQuantityChange = teams_core::model::ItemQuantityChange<StripeSdk>;
-/// [`teams_core::model::SubscriptionItemView`] over the SDK's ids.
-pub type SubscriptionItemView = teams_core::model::SubscriptionItemView<StripeSdk>;
-/// [`teams_core::model::ComputerPurchaseCredit`] over the SDK's ids.
-pub type ComputerPurchaseCredit = teams_core::model::ComputerPurchaseCredit<StripeSdk>;
-/// [`teams_core::model::ProratedCharge`] over the SDK's ids.
-pub type ProratedCharge = teams_core::model::ProratedCharge<StripeSdk>;
 /// [`teams_core::model::CreateSubscriptionArgs`] over the SDK's ids.
 pub type CreateSubscriptionArgs = teams_core::model::CreateSubscriptionArgs<StripeSdk>;
 

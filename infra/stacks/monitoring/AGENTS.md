@@ -66,8 +66,8 @@ From `infra/`:
 - `monitors/whatsapp-session.ts` reads log events by `telemetry_event`; its
   header is the field contract with `services/whatsapp_session_service`.
   Renaming a field there silently turns its monitor into missing data.
-- `monitors/computers.ts` reads the error logs `computer billing item removal
-  abandoned` (authentication-service) and `computer needs an operator`
+- `monitors/computers.ts` reads the error logs `agent invite undo abandoned`
+  (authentication-service) and `computer needs an operator`
   (agent-harness-service) that `crates/agents/hosted_runtimes` writes; its header is
   the message and field contract. Renaming either message silences its monitor.
 - `monitors/stripe-inbox.ts` reads the logs `stripe inbox cursor
@@ -84,7 +84,7 @@ From `infra/`:
   `http.client.request` with its method as the resource.
 - `monitors/ai-providers.ts` reads the `ai provider account unavailable` and
   `ai usage priced` logs (`crates/platform/genai_telemetry/src/provider_account.rs`,
-  `crates/billing/ai_usage/src/domain/service.rs`) and the AI editing worker's
+  `crates/billing/ai_usage/core/src/service.rs`) and the AI editing worker's
   `ai.provider_account_unavailable` span; its header is the field contract.
   `MONTHLY_CAPS` must match each provider's billing console.
 - `monitors/routine-suggestions.ts` reads the `routine_suggestions.*` log
