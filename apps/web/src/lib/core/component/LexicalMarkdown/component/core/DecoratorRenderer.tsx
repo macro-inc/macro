@@ -5,6 +5,7 @@ import {
   createSignal,
   For,
   onCleanup,
+  onMount,
   Show,
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -55,7 +56,27 @@ function validDecorators(
  * Enter beside it hid the keyboard.
  */
 function WordSeparator() {
-  return <img alt="" aria-hidden="true" class="inline size-0" src="data:," />;
+  let image!: HTMLImageElement;
+
+  // Beside a decorator that renders a block (a booking link card) the image
+  // would sit on an empty line of its own, and the block parts it from any
+  // word anyway.
+  onMount(() => {
+    const content = image.nextElementSibling ?? image.previousElementSibling;
+    if (content && !getComputedStyle(content).display.startsWith('inline')) {
+      image.hidden = true;
+    }
+  });
+
+  return (
+    <img
+      ref={image}
+      alt=""
+      aria-hidden="true"
+      class="inline size-0"
+      src="data:,"
+    />
+  );
 }
 
 export function DecoratorRenderer(props: { editor: LexicalEditor }) {
