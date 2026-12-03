@@ -145,6 +145,13 @@ test('Remove moves the counted records to the Trash, where each comes back', asy
   await expect(
     page.getByText('From member@example.com', { exact: true })
   ).toHaveCount(0);
+  // Restore all goes back to CRM settings.
+  await expect(
+    page.getByRole('heading', { name: 'CRM', exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Back to CRM', exact: true })
+  ).toHaveCount(0);
   const made = await calls(page);
   expect(made.filter((call) => call.startsWith('remove'))).toHaveLength(1);
   expect(made.filter((call) => call.startsWith('restore'))).toEqual([

@@ -196,11 +196,14 @@ function summary(detail: TrashRemovalDetail): TrashRemoval {
 export const removalSource: MailboxRemovalSource = {
   createSharedMailboxes: (enabled) =>
     query(() => (enabled() ? mailboxes() : undefined)),
-  createTrash: () => query(() => removals().map(summary)),
+  createTrash: (enabled) =>
+    query(() => (enabled() ? removals().map(summary) : undefined)),
   createTrashRemoval: (removalId) =>
-    query(
-      () => removals().find((entry) => entry.removal.id === removalId()) ?? null
-    ),
+    query(() => {
+      const id = removalId();
+      if (!id) return undefined;
+      return removals().find((entry) => entry.removal.id === id) ?? null;
+    }),
   preview: async (linkId) => {
     record(`preview ${linkId}`);
     return preview(linkId);
@@ -242,6 +245,7 @@ export const removalSource: MailboxRemovalSource = {
       },
       ...entries,
     ]);
+    ADDED[linkId] = { companies: [], contacts: [] };
     const done = { removalId: id, ...counts };
     answered.set(requestKey, done);
     return { ok: true, value: done };
@@ -269,6 +273,9 @@ export const removalSource: MailboxRemovalSource = {
       contacts: detail.contacts.filter((contact) => !named(contact.id)),
     };
     const remaining = total(left);
+    const inventory = ADDED[detail.removal.linkId];
+    inventory.companies.push(...restored.companies);
+    inventory.contacts.push(...restored.contacts);
     setRemovals((entries) =>
       remaining.companies + remaining.contacts === 0
         ? entries.filter((entry) => entry.removal.id !== removalId)
