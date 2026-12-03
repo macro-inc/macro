@@ -81,6 +81,17 @@ function sendFailure(message: FailedSendMessage) {
   return `Send failed before delivery. ${reason}`;
 }
 
+/**
+ * A send that left this device's queue, sent or cancelled. Until a server read
+ * that started after it answers, the last read still lists it as waiting (an
+ * immediate send is accepted with its undo deadline as its send time), so its
+ * row is held back. `staleList` is the list a failed reread left standing.
+ */
+type DepartedSend = {
+  attemptId: string;
+  staleList?: readonly ServerEmailSend[];
+};
+
 /** App-facing persistent send status, shared by Drafts and conversation hosts. */
 export function QueuedSendStatus(props: {
   threadId?: string;
@@ -101,6 +112,9 @@ export function QueuedSendStatus(props: {
           props.inboxIds.includes(String(input.attempt.linkId)))
       );
     });
+  const [departed, setDeparted] = createSignal<DepartedSend[]>([]);
+  const heldBack = (send: DepartedSend) =>
+    !send.staleList || send.staleList === serverEmailSends();
   const visibleServer = () =>
     serverEmailSends().filter(
       (row) =>
@@ -111,19 +125,39 @@ export function QueuedSendStatus(props: {
               local.uuid === row.attempt.attemptId &&
               local.metadata.payload.input.attempt.linkId === row.linkId
           ) &&
+        !departed().some(
+          (send) => send.attemptId === row.attempt.attemptId && heldBack(send)
+        ) &&
         (row.attempt.status === 'FAILED' ||
           row.attempt.status === 'DELIVERY_UNCONFIRMED' ||
           (row.attempt.status === 'ACCEPTED' && !!row.attempt.sendTime)) &&
         (!props.threadId || row.attempt.threadId === props.threadId) &&
         (!props.inboxIds?.length || props.inboxIds.includes(row.linkId))
     );
+  const rereadAfterDeparture = async (gone: readonly string[]) => {
+    await refreshServerEmailSends();
+    // A failed read keeps the list it could not replace, so its sends stay
+    // held back until a later read replaces that list.
+    const staleList = serverEmailSendsError() ? serverEmailSends() : undefined;
+    setDeparted((held) =>
+      held.flatMap((send) => {
+        if (!gone.includes(send.attemptId)) return [send];
+        return staleList ? [{ ...send, staleList }] : [];
+      })
+    );
+  };
   // The last server poll can still list a send this device just retired.
   createEffect(
     on(
       () => sends.intents().map((intent) => intent.uuid),
       (ids, previous) => {
-        if (previous?.some((id) => !ids.includes(id)))
-          fireAndForget(refreshServerEmailSends(), 'email-server-sends');
+        const gone = previous?.filter((id) => !ids.includes(id)) ?? [];
+        if (gone.length === 0) return;
+        setDeparted((held) => [
+          ...held.filter(heldBack),
+          ...gone.map((attemptId) => ({ attemptId })),
+        ]);
+        fireAndForget(rereadAfterDeparture(gone), 'email-server-sends');
       }
     )
   );

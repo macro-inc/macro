@@ -1,6 +1,8 @@
 import type { EmailSendIntent } from '@queries/email/send-queue';
 import {
+  refreshServerEmailSends,
   serverEmailSends,
+  serverEmailSendsError,
   setServerSendSession,
 } from '@queries/email/server-sends';
 import { readPendingEmailSends } from '@service-storage/email-send';
@@ -257,28 +259,34 @@ it('shows a status refresh error and permits checking again', async () => {
   expect(mocks.cancel).not.toHaveBeenCalled();
 });
 
-it('rereads server sends when a send leaves this device, so a sent message stops showing', async () => {
-  const listed = {
-    linkId: 'inbox',
-    attempt: {
-      attemptId: 'attempt',
-      status: 'ACCEPTED' as const,
-      message: null,
-      threadId: 'thread',
-      sendTime: '2026-10-24T12:00:05.000Z',
-    },
-  };
+/** An immediate send as the server lists it during its undo window. */
+const LISTED_IN_UNDO_WINDOW = {
+  linkId: 'inbox',
+  attempt: {
+    attemptId: 'attempt',
+    status: 'ACCEPTED' as const,
+    message: null,
+    threadId: 'thread',
+    sendTime: '2026-10-24T12:00:05.000Z',
+  },
+};
+
+it('rereads server sends when a send leaves this device, and never shows the sent message meanwhile', async () => {
+  const reread =
+    Promise.withResolvers<Awaited<ReturnType<typeof readPendingEmailSends>>>();
   vi.mocked(readPendingEmailSends)
     .mockResolvedValueOnce({
       id: 'owner',
-      pendingEmailSends: { nextCursor: null, attempts: [listed] },
+      pendingEmailSends: {
+        nextCursor: null,
+        attempts: [LISTED_IN_UNDO_WINDOW],
+      },
     })
-    .mockResolvedValue({
-      id: 'owner',
-      pendingEmailSends: { nextCursor: null, attempts: [] },
-    });
+    .mockReturnValueOnce(reread.promise);
   setServerSendSession('owner');
-  await waitFor(() => expect(serverEmailSends()).toEqual([listed]));
+  await waitFor(() =>
+    expect(serverEmailSends()).toEqual([LISTED_IN_UNDO_WINDOW])
+  );
   const [local, setLocal] = createSignal([queuedIntent('ACCEPTED')]);
   mocks.readIntents = local;
   render(() => <QueuedSendStatus />);
@@ -286,7 +294,56 @@ it('rereads server sends when a send leaves this device, so a sent message stops
 
   setLocal([]);
   await waitFor(() => expect(readPendingEmailSends).toHaveBeenCalledTimes(2));
+  expect(screen.queryByLabelText('Queued email sends')).toBeNull();
+
+  reread.resolve({
+    id: 'owner',
+    pendingEmailSends: { nextCursor: null, attempts: [] },
+  });
+  await waitFor(() => expect(serverEmailSends()).toEqual([]));
+  expect(screen.queryByLabelText('Queued email sends')).toBeNull();
+});
+
+it('keeps a sent message hidden through a failed reread, and shows what a later read lists', async () => {
+  vi.mocked(readPendingEmailSends)
+    .mockResolvedValueOnce({
+      id: 'owner',
+      pendingEmailSends: {
+        nextCursor: null,
+        attempts: [LISTED_IN_UNDO_WINDOW],
+      },
+    })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({
+      id: 'owner',
+      pendingEmailSends: {
+        nextCursor: null,
+        attempts: [
+          {
+            ...LISTED_IN_UNDO_WINDOW,
+            attempt: {
+              ...LISTED_IN_UNDO_WINDOW.attempt,
+              status: 'DELIVERY_UNCONFIRMED' as const,
+            },
+          },
+        ],
+      },
+    });
+  setServerSendSession('owner');
   await waitFor(() =>
-    expect(screen.queryByLabelText('Queued email sends')).toBeNull()
+    expect(serverEmailSends()).toEqual([LISTED_IN_UNDO_WINDOW])
   );
+  const [local, setLocal] = createSignal([queuedIntent('ACCEPTED')]);
+  mocks.readIntents = local;
+  render(() => <QueuedSendStatus />);
+
+  setLocal([]);
+  await waitFor(() => expect(readPendingEmailSends).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(serverEmailSendsError()).toBeDefined());
+  expect(screen.queryByLabelText('Queued email sends')).toBeNull();
+
+  await refreshServerEmailSends();
+  expect(
+    (await screen.findByLabelText('Queued email sends')).textContent
+  ).toContain('Delivery unconfirmed');
 });
