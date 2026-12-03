@@ -15,7 +15,9 @@ use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use entity_access::domain::models::MemberTeamRole;
 use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::{DocumentAccessExtractor, MacroUserTeamExtractorV2};
+use entity_access::inbound::axum_extractors::{
+    DocumentAccessExtractor, OptionalMacroUserTeamExtractorV2,
+};
 use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use models_permissions::share_permission::access_level::OwnerAccessLevel;
@@ -128,14 +130,21 @@ pub struct ArtifactGalleryResponse {
 #[tracing::instrument(skip_all)]
 pub async fn gallery_handler<T, D, Svc, Auth>(
     State(state): State<GalleryRouterState<T, D, Svc, Auth>>,
-    access: MacroUserTeamExtractorV2<MemberTeamRole, Svc, Auth>,
+    access: OptionalMacroUserTeamExtractorV2<MemberTeamRole, Svc, Auth>,
 ) -> Result<Json<ArtifactGalleryResponse>, ArtifactError>
 where
     T: GalleryApi,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
-    let artifacts = state.service.gallery(&access.entity_access_receipt).await?;
+    // A caller on no team has an empty gallery, not a refusal, so a program
+    // can look before writing a page whoever runs it.
+    let Some(receipt) = access.entity_access_receipt else {
+        return Ok(Json(ArtifactGalleryResponse {
+            artifacts: Vec::new(),
+        }));
+    };
+    let artifacts = state.service.gallery(&receipt).await?;
     Ok(Json(ArtifactGalleryResponse {
         artifacts: artifacts.into_iter().map(Into::into).collect(),
     }))

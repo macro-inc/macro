@@ -187,7 +187,7 @@ public link's routes take no credential.
 | `PUT /artifacts/home-widgets/order` | a person in the app | Put the caller's widgets in the order given; any not named follow. 204. |
 | `POST /artifacts/{id}/remix` | view, not a visitor | A new artifact the caller owns from the current version; see [Remix](#remix). 201. |
 | `GET /artifacts/{id}/preview` | view, not a visitor | The newest stored picture of its page, `image/webp`; 404 before the first render. See [Previews](#previews). |
-| `GET /artifacts/gallery` | team member | The team's gallery: listed artifacts the caller can open, newest saved first. |
+| `GET /artifacts/gallery` | signed in | The team's gallery: listed artifacts the caller can open, newest saved first; empty for someone on no team. |
 | `GET`, `PUT /artifacts/{id}/gallery` | recorded owner, a person in the app | Read or set whether it is listed; see [Team gallery](#team-gallery). |
 
 A person's level for the page comes from a grant to them, a channel or a
@@ -904,7 +904,8 @@ The gallery is where a team finds artifacts to open and remix
   first, with their current version and remix count, then keeps only those
   the caller can still open (one batch access query): the owner can take the
   team share back in the share dialog without unlisting. An owner who moves
-  team lists again in the new one.
+  team lists again in the new one. A caller on no team gets an empty list,
+  not a refusal, so an agent's program can look before writing a page.
 - **In the web app** the gallery is one tab of the Artifacts page,
   `/app/artifacts` (`block-artifact/gallery-route-view.tsx`), which lists
   every artifact the person can open: their own and those shared with them
