@@ -571,15 +571,7 @@ export async function beginDraftAttempt(
   const owner = await emailStorageSession();
   if (local.accountId !== owner.accountId)
     throw new Error('This draft belongs to a previous account');
-  const attempt: DraftAttempt = {
-    kind: 'email-draft',
-    id: crypto.randomUUID(),
-    draftKey: local.key,
-    accountId: owner.accountId,
-    generation: local.generation,
-    revision: local.revision,
-    operation,
-  };
+  let id: string = crypto.randomUUID();
   let discarding = false;
   await localDraftStore.update(owner, local.key, (current) => {
     discarding = operation === 'save' && draftDiscardPending(current);
@@ -590,9 +582,13 @@ export async function beginDraftAttempt(
       return current;
 
     // A discard waits beside the copy: the queue is a second store, so the
-    // copy only becomes `deleting` once the queue admits the delete.
-    if (operation === 'delete')
-      return { ...current, deleteAttemptId: attempt.id };
+    // copy only becomes `deleting` once the queue admits the delete. One
+    // already requested for this revision keeps its attempt, so the next
+    // tab's replay and the tab that asked queue the same delete.
+    if (operation === 'delete') {
+      id = current.deleteAttemptId ?? id;
+      return { ...current, deleteAttemptId: id };
+    }
 
     // A save of the revision being discarded is older than the discard,
     // whichever started first: a newer edit would have withdrawn the request.
@@ -600,12 +596,21 @@ export async function beginDraftAttempt(
 
     return {
       ...current,
-      latestAttemptId: attempt.id,
+      latestAttemptId: id,
       queuedAttemptId: undefined,
       status: 'dirty',
     };
   });
-  return discarding ? undefined : attempt;
+  if (discarding) return undefined;
+  return {
+    kind: 'email-draft',
+    id,
+    draftKey: local.key,
+    accountId: owner.accountId,
+    generation: local.generation,
+    revision: local.revision,
+    operation,
+  };
 }
 
 /**
@@ -738,9 +743,13 @@ export async function emailSendOwnsDraft(
   });
 }
 
-/** Replay bookkeeping runs even when no composer is mounted. */
+/**
+ * Replay bookkeeping runs even when no composer is mounted. `finishDiscard`
+ * queues the delete of a copy whose discard was requested but never queued.
+ */
 export function localDraftQueueLifecycle(
-  host: CacheHost
+  host: CacheHost,
+  finishDiscard: (draft: LocalDraft) => Promise<void>
 ): Pick<
   NormalizedCacheExchangeOptions,
   'prepareMutationQueue' | 'beforeMutationAttempt' | 'onMutationAttemptResult'
@@ -908,8 +917,30 @@ export function localDraftQueueLifecycle(
           (attemptOf(mutation) ?? legacy.get(mutation.transactionId))?.draftKey
       )
     );
+    const queuedDeletes = new Set(
+      queue
+        .filter((mutation) => mutation.operationName === 'DeleteEmailDraft')
+        .map(
+          (mutation) =>
+            (attemptOf(mutation) ?? legacy.get(mutation.transactionId))
+              ?.draftKey
+        )
+    );
+    const discards: LocalDraft[] = [];
     for (const draft of before) {
+      // The tab that asked closed before the queue admitted the delete; a
+      // save still queued is the one it replaces. A tab still discarding the
+      // draft queues the same attempt, which coalesces.
+      if (draft.deleteAttemptId !== undefined && draft.status !== 'deleting') {
+        if (
+          !queuedDeletes.has(draft.key) &&
+          !(await emailSendOwnsDraft(draft.key))
+        )
+          discards.push(draft);
+        continue;
+      }
       if (active.has(draft.key)) continue;
+
       const unchanged = (current: LocalDraft) =>
         current.generation === draft.generation &&
         current.revision === draft.revision &&
@@ -964,6 +995,10 @@ export function localDraftQueueLifecycle(
           attempt.transactionId
         );
     }
+    // Never awaited: the queue waits for this recovery before claiming the
+    // delete it enqueues.
+    for (const draft of discards)
+      fireAndForget(finishDiscard(draft), 'email-draft-discard');
   }
   async function resolveAttempt(mutation: ClaimedMutation) {
     const current = attemptOf(mutation) ?? legacy.get(mutation.transactionId);

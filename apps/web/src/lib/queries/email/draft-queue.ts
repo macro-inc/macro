@@ -1,3 +1,4 @@
+import type { LocalDraft } from '@app/features/email-compose/core/local-draft';
 import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -436,6 +437,16 @@ function refreshAfterCommittedSave() {
   queryClient.invalidateQueries({ queryKey: emailKeys.previews._def });
 }
 
+/**
+ * Records a discard beside the working copy before the composer waits for
+ * its saves: a save not yet queued yields to it, the delete reuses it, and
+ * the next tab finishes it if this one closes first.
+ */
+export async function requestEmailDraftDiscard(draftId: string): Promise<void> {
+  const local = await readLocalDraft(draftId);
+  if (local) await beginDraftAttempt(local, 'delete');
+}
+
 /** Deletes over the queue; a commit mirrors useDeleteDraftMutation's cache effects. */
 export async function deleteEmailDraftQueued(input: {
   draftGeneration?: number;
@@ -503,4 +514,24 @@ export async function deleteEmailDraftQueued(input: {
     reportError(error);
   }
   return { kind: 'committed' };
+}
+
+/**
+ * Queues the delete of a working copy whose discard a closed tab requested
+ * but never queued, under the attempt that tab recorded.
+ */
+export async function finishInterruptedDraftDiscard(
+  draft: LocalDraft
+): Promise<void> {
+  const threadId = draft.serverThreadId ?? draft.threadId;
+  if (!threadId) return;
+  await Telemetry.span('email.draft_discard.resume', async (span) => {
+    span.setAttr('email.draft_id', draft.draftId);
+    const outcome = await deleteEmailDraftQueued({
+      draftId: draft.draftId,
+      threadId,
+      draftGeneration: draft.content.draft_generation,
+    });
+    span.setAttr('email.draft_discard.outcome', outcome.kind);
+  });
 }

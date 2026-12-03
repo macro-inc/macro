@@ -988,7 +988,13 @@ export function getGraphqlSoupClient(): Client {
           networkRevalidationExchange(() => host?.disabled === true),
           normalizedCacheExchange(host, {
             signal: lifetime.signal,
-            ...localDraftQueueLifecycle(host),
+            ...localDraftQueueLifecycle(host, async (draft) => {
+              // Loaded on use: the draft queue sends through this module.
+              const { finishInterruptedDraftDiscard } = await import(
+                '@queries/email/draft-queue'
+              );
+              await finishInterruptedDraftDiscard(draft);
+            }),
             externalMutationVersion: () => externalMutationVersion,
             deletedRecordKeys: emailCacheDeletionKeys,
             onCacheError: (error, operation) => {

@@ -9,6 +9,7 @@ import {
   type MutationInspection,
   type MutationSettlement,
 } from '@graphql-cache/protocol';
+import { wait } from './draft-sync-server';
 import { never } from './draft-sync-shared';
 
 type QueueEntry = {
@@ -47,6 +48,8 @@ const WRITTEN = {
 export function createQueue(activity: () => void) {
   const entries: QueueEntry[] = [];
   const listeners = new Set<(settlement: MutationSettlement) => void>();
+  /** A busy engine answers record reads this much later. */
+  const state = { readStallMs: 0 };
   let next = 0;
 
   const confirms = (entry: QueueEntry) =>
@@ -369,14 +372,17 @@ export function createQueue(activity: () => void) {
         () => '00000000-0000-4000-8000-000000000001'
       ),
       readQuery: answer(() => ({ kind: 'miss' as const })),
-      readRecordsByKeys: answer((args: { keys: string[] }) => ({
-        revision: INITIAL_CACHE_REVISION,
-        records: args.keys.flatMap((recordKey) => {
-          if (!recordKey.startsWith(DRAFT_KEY)) return [];
-          const draft = readDraft(recordKey.slice(DRAFT_KEY.length));
-          return draft ? [{ recordKey, ...draft }] : [];
-        }),
-      })),
+      readRecordsByKeys: async (args: { keys: string[] }) => {
+        if (state.readStallMs) await wait(state.readStallMs);
+        return await answer(() => ({
+          revision: INITIAL_CACHE_REVISION,
+          records: args.keys.flatMap((recordKey) => {
+            if (!recordKey.startsWith(DRAFT_KEY)) return [];
+            const draft = readDraft(recordKey.slice(DRAFT_KEY.length));
+            return draft ? [{ recordKey, ...draft }] : [];
+          }),
+        }))();
+      },
       search: answer(() => ({ documents: [], nextCursor: null })),
       entityFilter: answer(() => ({ kind: 'unsupported' as const })),
       calendarRange: answer(() => ({ kind: 'unsupported' as const })),
@@ -418,5 +424,5 @@ export function createQueue(activity: () => void) {
     return host as unknown as CacheHost;
   }
 
-  return { connect, entries };
+  return { connect, entries, state };
 }

@@ -1539,6 +1539,17 @@ export function createReplyComposer(
     setPendingDeletion(true);
     autosave.cancel();
     try {
+      // Recorded before waiting for a save still on its way, which can take
+      // the server's round trip: a page closed meanwhile still discards it.
+      await autosave.flushLocal().catch(props.notices.reportError);
+      const requested = savedDraftId();
+      if (requested)
+        await props.drafts
+          .requestDiscard?.({
+            draftId: requested,
+            threadId: savedDraftThreadId(),
+          })
+          .catch(props.notices.reportError);
       await autosave.settled().catch(() => {});
       await autosave.flushLocal().catch(props.notices.reportError);
       const draftId = savedDraftId();

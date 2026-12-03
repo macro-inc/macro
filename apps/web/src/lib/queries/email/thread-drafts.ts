@@ -19,14 +19,22 @@ export type ThreadDraftsError = {
   codes: string[];
 };
 
+export type LocalThreadDrafts = {
+  handles: ThreadDraftHandle[];
+  /** Every ID the server may know these copies by. */
+  ids: ReadonlySet<string>;
+};
+
 /** Scheduled drafts are pending sends; cancel the schedule before discarding. */
 function isDiscardableDraft(message: ApiMessage): boolean {
   return message.is_draft && !message.scheduled_send_time;
 }
 
 /** Working copies on this device that show under the row; queue only. */
-async function readLocalThreadDrafts(rowId: string) {
-  const none = { handles: [] as ThreadDraftHandle[], ids: new Set<string>() };
+export async function readLocalThreadDrafts(
+  rowId: string
+): Promise<LocalThreadDrafts> {
+  const none = { handles: [], ids: new Set<string>() };
   if (!draftQueueActive()) return none;
   // Storage can be unavailable (signed out, private mode); then there are none.
   const drafts = await ResultAsync.fromPromise(listLocalDrafts(), () => null);
@@ -55,20 +63,18 @@ async function readLocalThreadDrafts(rowId: string) {
 }
 
 /**
- * Reads a row's discardable drafts: unsynced working copies on this device
- * and the thread's server drafts. The fetch also warms the thread cache,
+ * Reads the thread's discardable server drafts that the working copies on
+ * this device do not already cover. The fetch also warms the thread cache,
  * which the queued draft delete rebases its optimistic thread onto. A row
  * that exists only on this device has no server thread to read.
  */
-export async function readThreadDrafts(
-  threadId: string
+export async function readServerThreadDrafts(
+  threadId: string,
+  local: LocalThreadDrafts
 ): Promise<Result<ThreadDraftHandle[], ThreadDraftsError>> {
-  const [local, result] = await Promise.all([
-    readLocalThreadDrafts(threadId),
-    fetchAndCacheThread(threadId),
-  ]);
+  const result = await fetchAndCacheThread(threadId);
   if (result.isErr()) {
-    if (local.handles.length > 0) return ok(local.handles);
+    if (local.handles.length > 0) return ok([]);
     return err({
       kind: 'thread-unavailable',
       codes: result.error.map((error) => error.code),
@@ -86,5 +92,5 @@ export async function readThreadDrafts(
         inboxId: message.link_id,
       })
     );
-  return ok([...local.handles, ...server]);
+  return ok(server);
 }

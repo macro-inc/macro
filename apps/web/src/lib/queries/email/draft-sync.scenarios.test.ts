@@ -380,6 +380,41 @@ describe('discarding a draft', () => {
     expectQuiet();
   });
 
+  it('finishes a discard that a reload interrupted before it reached the queue', async () => {
+    const composer = world.page.compose();
+    composer.type('Not needed');
+    await world.advance(2_000);
+    const draftId = composer.draftId()!;
+
+    world.queue.state.readStallMs = 2_000;
+    world.abandon(composer.discard());
+    await world.advance(500);
+    world.queue.state.readStallMs = 0;
+    await world.reload();
+    await world.advance(60_000);
+
+    await expectDiscarded(draftId);
+    expectQuiet();
+  });
+
+  it('finishes a discard that a reload interrupted while a save was on the wire', async () => {
+    world.server.state.latencyMs = 5_000;
+    const composer = world.page.compose();
+    composer.type('Still saving');
+    await world.advance(1_000);
+    const draftId = composer.draftId()!;
+    expect(requestsFor('SaveEmailDraft')).toHaveLength(1);
+
+    world.abandon(composer.discard());
+    await world.advance(500);
+    world.server.state.latencyMs = 20;
+    await world.reload();
+    await world.advance(QUEUE_LEASE_MS + 60_000);
+
+    await expectDiscarded(draftId);
+    expectQuiet();
+  });
+
   it('offers Retry discard when the server refuses, and the retry deletes it', async () => {
     const composer = world.page.compose();
     composer.type('Not needed');

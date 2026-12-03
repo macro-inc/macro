@@ -54,6 +54,7 @@ const host = {
   inspectMutations: async () => queue,
   currentStorageGeneration: async () => 'storage',
 } as unknown as CacheHost;
+const finishDiscard = async () => {};
 const claimed = (
   metadata: ClaimedMutation['clientMetadata']
 ): ClaimedMutation => ({
@@ -113,10 +114,11 @@ describe('draft queue recovery', () => {
     await runtime.markDraftAttemptQueued(attempt);
     const captured = session.capture();
     await session.transition(async () => {});
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     expect(session.isCurrent(captured)).toBe(false);
     await lifecycle.onMutationAttemptResult!(claimed(attempt), success, false);
-    await runtime.localDraftQueueLifecycle(host).prepareMutationQueue!();
+    await runtime.localDraftQueueLifecycle(host, finishDiscard)
+      .prepareMutationQueue!();
     expect(await runtime.readLocalDraft('local')).toMatchObject({
       status: 'synced',
       revision: draft.revision,
@@ -132,7 +134,8 @@ describe('draft queue recovery', () => {
       draft: { subject: 'Offline edits from device B', draft_generation: 0 },
     });
     const attempt = await runtime.beginDraftAttempt(local, 'save');
-    await runtime.localDraftQueueLifecycle(host).onMutationAttemptResult!(
+    await runtime.localDraftQueueLifecycle(host, finishDiscard)
+      .onMutationAttemptResult!(
       claimed(attempt),
       {
         error: {
@@ -195,7 +198,7 @@ describe('draft queue recovery', () => {
       true
     );
     await runtime.forgetLocalDraft(local.key, local);
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     for (const move of moves)
       expect(await lifecycle.beforeMutationAttempt!(move)).toBe(false);
     expect(await runtime.readLocalDraft('local')).toBeUndefined();
@@ -205,7 +208,7 @@ describe('draft queue recovery', () => {
     vi.stubGlobal('File', NodeFile);
     const original = await runtime.saveLocalDraft(input('Approved send'));
     const stale = await runtime.beginDraftAttempt(original, 'save');
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     await lifecycle.onMutationAttemptResult!(claimed(stale), success, false);
     const file = new File(['Retain these bytes'], 'newer.txt', {
       type: 'text/plain',
@@ -304,7 +307,7 @@ describe('draft queue recovery', () => {
     );
     const edited = await runtime.saveLocalDraft(input('Newer edit'));
     const saving = await runtime.beginDraftAttempt(edited, 'save');
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     expect(await lifecycle.beforeMutationAttempt!(claimed(stale))).toBe(false);
     expect(await lifecycle.beforeMutationAttempt!(claimed(saving))).toBe(true);
     await lifecycle.onMutationAttemptResult!(claimed(saving), success, false);
@@ -353,7 +356,7 @@ describe('draft queue recovery', () => {
       optimisticData: {},
     };
     queue.push(old);
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     await lifecycle.prepareMutationQueue!();
     expect(await runtime.readLocalDraft('local')).toBeUndefined();
     expect(
@@ -367,7 +370,7 @@ describe('draft queue recovery', () => {
   it('does not fail a working copy whose save lost to its own send', async () => {
     const draft = await runtime.saveLocalDraft(input());
     const saving = await runtime.beginDraftAttempt(draft, 'save');
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     await lifecycle.beforeMutationAttempt!(claimed(saving));
     // The send is approved while that save is on the wire.
     await runtime.persistLocalEmailSend(
@@ -546,7 +549,7 @@ describe('draft queue recovery', () => {
   it('wipes a discarded working copy and rejects stale saves through either identity', async () => {
     const draft = await runtime.saveLocalDraft(input());
     const saving = await runtime.beginDraftAttempt(draft, 'save');
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     await lifecycle.onMutationAttemptResult!(claimed(saving), success, false);
     const saved = (await runtime.readLocalDraft('server'))!;
     const deleting = await runtime.beginDraftAttempt(saved, 'delete');
@@ -584,20 +587,22 @@ describe('draft queue recovery', () => {
   });
   it('does not mistake another tab’s live debounce for a lost save', async () => {
     await runtime.saveLocalDraft(input());
-    await runtime.localDraftQueueLifecycle(host).prepareMutationQueue!();
+    await runtime.localDraftQueueLifecycle(host, finishDiscard)
+      .prepareMutationQueue!();
     expect((await runtime.readLocalDraft('local'))?.status).toBe('dirty');
   });
   it('does not reject an intent still crossing the local-to-queue admission gap', async () => {
     const draft = await runtime.saveLocalDraft(input());
     await runtime.beginDraftAttempt(draft, 'save');
-    await runtime.localDraftQueueLifecycle(host).prepareMutationQueue!();
+    await runtime.localDraftQueueLifecycle(host, finishDiscard)
+      .prepareMutationQueue!();
     expect((await runtime.readLocalDraft('local'))?.status).toBe('dirty');
   });
   it('defers recovery without a session and reconciles once signed in', async () => {
     const draft = await runtime.saveLocalDraft(input());
     const attempt = await beginSave(draft);
     await runtime.markDraftAttemptQueued(attempt);
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     for (const user of [undefined, { authenticated: false, id: '' }]) {
       auth.user = user as never;
       await expect(lifecycle.prepareMutationQueue!()).resolves.toBe(false);
@@ -610,7 +615,7 @@ describe('draft queue recovery', () => {
   it('defers a queued draft without a session instead of rejecting it', async () => {
     const draft = await runtime.saveLocalDraft(input());
     const attempt = await runtime.beginDraftAttempt(draft, 'save');
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     for (const mutation of [claimed(attempt), claimed(undefined)]) {
       for (const user of [undefined, { authenticated: false, id: '' }]) {
         auth.user = user as never;
@@ -628,14 +633,15 @@ describe('draft queue recovery', () => {
     const draft = await runtime.saveLocalDraft(input());
     const attempt = await beginSave(draft);
     await runtime.markDraftAttemptQueued(attempt);
-    await runtime.localDraftQueueLifecycle(host).prepareMutationQueue!();
+    await runtime.localDraftQueueLifecycle(host, finishDiscard)
+      .prepareMutationQueue!();
     expect((await runtime.readLocalDraft('local'))?.status).toBe('unconfirmed');
   });
   it('does not let an old save overwrite a newer discard intent', async () => {
     const draft = await runtime.saveLocalDraft(input());
     const saving = await runtime.beginDraftAttempt(draft, 'save');
     const deleting = await runtime.beginDraftAttempt(draft, 'delete');
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     await lifecycle.onMutationAttemptResult!(claimed(saving), success, false);
     expect(await lifecycle.beforeMutationAttempt!(discard(deleting))).toBe(
       true
@@ -654,9 +660,8 @@ describe('draft queue recovery', () => {
     ]);
     await runtime.saveLocalDraft(input('Edited while the discard waited'));
     expect(
-      await runtime.localDraftQueueLifecycle(host).beforeMutationAttempt!(
-        discard(deleting)
-      )
+      await runtime.localDraftQueueLifecycle(host, finishDiscard)
+        .beforeMutationAttempt!(discard(deleting))
     ).toBe(false);
     expect(await runtime.readLocalDraft('local')).toMatchObject({
       status: 'dirty',
@@ -666,7 +671,7 @@ describe('draft queue recovery', () => {
   it('hands an admitted discard to the queue and removes the copy once it commits', async () => {
     const draft = await runtime.saveLocalDraft(input());
     const deleting = await runtime.beginDraftAttempt(draft, 'delete');
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     expect(await lifecycle.beforeMutationAttempt!(discard(deleting))).toBe(
       true
     );
@@ -689,9 +694,8 @@ describe('draft queue recovery', () => {
     // A closed composer's last flush: no edit came after the discard.
     expect(await runtime.beginDraftAttempt(draft, 'save')).toBeUndefined();
     expect(
-      await runtime.localDraftQueueLifecycle(host).beforeMutationAttempt!(
-        discard(deleting)
-      )
+      await runtime.localDraftQueueLifecycle(host, finishDiscard)
+        .beforeMutationAttempt!(discard(deleting))
     ).toBe(true);
     expect((await runtime.readLocalDraft('local'))?.status).toBe('deleting');
     expect(await runtime.beginDraftAttempt(draft, 'save')).toBeUndefined();
@@ -706,9 +710,8 @@ describe('draft queue recovery', () => {
     });
     expect(await runtime.beginDraftAttempt(edited, 'save')).toBeDefined();
     expect(
-      await runtime.localDraftQueueLifecycle(host).beforeMutationAttempt!(
-        discard(deleting)
-      )
+      await runtime.localDraftQueueLifecycle(host, finishDiscard)
+        .beforeMutationAttempt!(discard(deleting))
     ).toBe(false);
     expect((await runtime.readLocalDraft('local'))?.status).toBe('dirty');
   });
@@ -720,7 +723,8 @@ describe('draft queue recovery', () => {
       latestAttemptId: 'interrupted-delete',
       status: 'deleting',
     }));
-    await runtime.localDraftQueueLifecycle(host).prepareMutationQueue!();
+    await runtime.localDraftQueueLifecycle(host, finishDiscard)
+      .prepareMutationQueue!();
     expect(await runtime.readLocalDraft('local')).toMatchObject({
       status: 'dirty',
       latestAttemptId: undefined,
@@ -738,7 +742,7 @@ describe('draft queue recovery', () => {
       status: 'deleting',
     }));
     queue.push({ ...discard(deleting), optimisticData: {} });
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     await lifecycle.prepareMutationQueue!();
     expect((await runtime.readLocalDraft('local'))?.status).toBe('deleting');
     expect(await lifecycle.beforeMutationAttempt!(discard(deleting))).toBe(
@@ -748,7 +752,8 @@ describe('draft queue recovery', () => {
   it('keeps a failure with a discard the queue could never admit', async () => {
     const draft = await runtime.saveLocalDraft(input());
     const deleting = await runtime.beginDraftAttempt(draft, 'delete');
-    await runtime.localDraftQueueLifecycle(host).onMutationAttemptResult!(
+    await runtime.localDraftQueueLifecycle(host, finishDiscard)
+      .onMutationAttemptResult!(
       discard(deleting),
       {
         error: {
@@ -765,9 +770,8 @@ describe('draft queue recovery', () => {
     // The copy stays editable, and a late replay cannot discard it.
     await runtime.saveLocalDraft(input('Kept'));
     expect(
-      await runtime.localDraftQueueLifecycle(host).beforeMutationAttempt!(
-        discard(deleting)
-      )
+      await runtime.localDraftQueueLifecycle(host, finishDiscard)
+        .beforeMutationAttempt!(discard(deleting))
     ).toBe(false);
   });
   it('reports a rejected discard without draft content', async () => {
@@ -776,7 +780,7 @@ describe('draft queue recovery', () => {
     const warn = vi.spyOn(Telemetry, 'warn').mockImplementation(() => {});
     const draft = await runtime.saveLocalDraft(input('Private subject'));
     const deleting = await runtime.beginDraftAttempt(draft, 'delete');
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     await lifecycle.beforeMutationAttempt!(discard(deleting));
     await lifecycle.onMutationAttemptResult!(discard(deleting), failure, false);
     expect((await runtime.readLocalDraft('local'))?.status).toBe(
@@ -798,7 +802,7 @@ describe('draft queue recovery', () => {
     const draft = await runtime.saveLocalDraft(input());
     const deleting = await runtime.beginDraftAttempt(draft, 'delete');
     await runtime.abandonDraftDelete(deleting);
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     expect(await lifecycle.beforeMutationAttempt!(discard(deleting))).toBe(
       false
     );
@@ -823,7 +827,7 @@ describe('draft queue recovery', () => {
     const saving = await runtime.beginDraftAttempt(first, 'save');
     const second = await runtime.saveLocalDraft(input('Second'));
     const newer = await runtime.beginDraftAttempt(second, 'save');
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     await lifecycle.onMutationAttemptResult!(claimed(newer), failure, false);
     await lifecycle.onMutationAttemptResult!(claimed(saving), success, false);
     expect(await runtime.readLocalDraft('local')).toMatchObject({
@@ -868,7 +872,7 @@ describe('draft queue recovery', () => {
         },
       },
     });
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     await lifecycle.prepareMutationQueue!();
     expect(await runtime.readLocalDraft('local')).toMatchObject({
       senderEmail: 'sender@example.com',
@@ -883,7 +887,8 @@ describe('draft queue recovery', () => {
       false
     );
     queue.length = 0;
-    await runtime.localDraftQueueLifecycle(host).prepareMutationQueue!();
+    await runtime.localDraftQueueLifecycle(host, finishDiscard)
+      .prepareMutationQueue!();
     expect(
       await runtime.localDraftStore.attempts(
         await runtime.localDraftStore.activate('owner')
@@ -962,7 +967,7 @@ describe('draft queue recovery', () => {
     vi.resetModules();
     auth.user = { authenticated: true, id: 'owner' };
     runtime = await import('./local-drafts');
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     await lifecycle.prepareMutationQueue!();
     expect(await runtime.listLocalDrafts()).toEqual([]);
     expect(
@@ -1057,7 +1062,7 @@ describe('draft queue recovery', () => {
     ).rejects.toThrow();
   });
   it('reconciles again after a recovery failure without mutation metadata', async () => {
-    const lifecycle = runtime.localDraftQueueLifecycle(host);
+    const lifecycle = runtime.localDraftQueueLifecycle(host, finishDiscard);
     await lifecycle.prepareMutationQueue!();
     const draft = await runtime.saveLocalDraft(input());
     const attempt = await beginSave(draft);
