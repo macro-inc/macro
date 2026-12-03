@@ -441,7 +441,18 @@ function InlinePreview(props: {
 /** A placeholder's text, by the kind of item to pick ("Missing document"). */
 export function missingItemText(kind: string): string {
   return match(kind)
-    .with('document', 'md', () => t('markdownEditor.missingDocument'))
+    .with(
+      'document',
+      'md',
+      'pdf',
+      'canvas',
+      'code',
+      'image',
+      'write',
+      'spreadsheet',
+      'video',
+      () => t('markdownEditor.missingDocument')
+    )
     .with('channel', () => t('markdownEditor.missingChannel'))
     .with('project', () => t('markdownEditor.missingFolder'))
     .with('initiative', () => t('markdownEditor.missingProject'))

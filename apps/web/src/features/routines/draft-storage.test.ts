@@ -63,6 +63,13 @@ describe('routine composer storage', () => {
           label: 'Task property',
           state: 'needs_pick' as const,
         },
+        {
+          at: { part: 'knob' as const, step: 'post', knob: 'channel' },
+          kind: 'channel',
+          label: 'Channel',
+          state: 'needs_pick' as const,
+          group: 'channel#1',
+        },
       ],
     };
     saveRoutineComposerDraft(draft);

@@ -106,24 +106,38 @@ function knobItemKind(type: KnobEntityType): ItemKind | undefined {
 
 /** A mention's block name as an `ItemKind`. */
 function mentionItemKind(blockName: string): ItemKind | undefined {
-  return match(blockName)
-    .returnType<ItemKind | undefined>()
-    .with('md', 'document', () => 'document')
-    .with(
-      'channel',
-      'task',
-      'email',
-      'chat',
-      'company',
-      'contact',
-      'database',
-      'call',
-      (kind) => kind
-    )
-    .with('project', () => 'folder')
-    .with('initiative', () => 'project')
-    .with('agent', () => 'conversation')
-    .otherwise(() => undefined);
+  return (
+    match(blockName)
+      .returnType<ItemKind | undefined>()
+      // Every kind of document file, which a document knob also takes.
+      .with(
+        'md',
+        'document',
+        'pdf',
+        'canvas',
+        'code',
+        'image',
+        'write',
+        'spreadsheet',
+        'video',
+        () => 'document'
+      )
+      .with(
+        'channel',
+        'task',
+        'email',
+        'chat',
+        'company',
+        'contact',
+        'database',
+        'call',
+        (kind) => kind
+      )
+      .with('project', () => 'folder')
+      .with('initiative', () => 'project')
+      .with('agent', () => 'conversation')
+      .otherwise(() => undefined)
+  );
 }
 
 /** The block name a mention of an `ItemKind` takes. */
@@ -214,7 +228,8 @@ export function templateDraftFor(args: {
     const key = `${kind}:${id}`;
     const existing = groups.get(key);
     if (existing) return existing;
-    const created = `item-${groups.size + 1}`;
+    // Named by its kind, so a pick of another kind never fills it.
+    const created = `${kind}#${groups.size + 1}`;
     groups.set(key, created);
     return created;
   };
@@ -305,6 +320,21 @@ export function templateDraftFor(args: {
     return knob;
   };
 
+  // An id for a code step saved without one, unlike any other step's.
+  const takenIds = new Set(
+    'steps' in template.task
+      ? template.task.steps.flatMap((step) =>
+          step.type === 'code' && step.id ? [step.id] : []
+        )
+      : []
+  );
+  const unusedStepId = (index: number) => {
+    let id = `step_${index + 1}`;
+    while (takenIds.has(id)) id = `${id}_`;
+    takenIds.add(id);
+    return id;
+  };
+
   const fillStep = (step: RoutineStep, index: number): RoutineStep =>
     match(step)
       .returnType<RoutineStep>()
@@ -323,7 +353,7 @@ export function templateDraftFor(args: {
       .with({ type: 'code' }, (code) => {
         // A step saved without an id gets one, so its knobs can be found
         // again on the draft (saving keeps a valid id).
-        const stepId = code.id ?? `step_${index + 1}`;
+        const stepId = code.id ?? unusedStepId(index);
         return {
           ...code,
           id: stepId,
@@ -799,7 +829,8 @@ export function withPickedItemsShared(
     const item = filledItem(next, source);
     if (!wasMissing || !item) continue;
     const kind = groupKind(next, source);
-    if (!kind) continue;
+    // Only an item of the group's own kind fills its other places.
+    if (!kind || !source.group?.startsWith(`${kind}#`)) continue;
     for (const place of grouped) {
       if (place === source || place.group !== source.group) continue;
       if (!missingFields(next, place, now).length) continue;

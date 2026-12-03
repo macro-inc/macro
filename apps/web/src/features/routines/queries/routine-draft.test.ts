@@ -1181,6 +1181,86 @@ describe('one of the author’s items in several places', () => {
   });
 });
 
+describe('an item picked for a group of another kind', () => {
+  it('fills nothing else, and a PDF in two places is one value', () => {
+    const PDF =
+      '<m-document-mention>{"documentId":"pdf-private","documentName":"Board deck","blockName":"pdf"}</m-document-mention>';
+    const NOW = new Date('2026-12-03T00:00:00Z');
+    const draft = draftFromTemplateDraft(
+      templateDraftFor({
+        template: {
+          id: 'template-1',
+          author: 'macro|eric@macro.com',
+          name: 'Digest',
+          description: '',
+          active_count: 0,
+          created_at: '2026-10-20T00:00:00Z',
+          updated_at: '2026-10-20T00:00:00Z',
+          appearance: {},
+          trigger: { type: 'cron', schedule: '0 0 9 * * 2', timezone: 'UTC' },
+          task: {
+            steps: [
+              {
+                type: 'code',
+                id: 'post',
+                title: 'Post it',
+                source: 'export async function main() {}',
+                knobs: [
+                  {
+                    type: 'entity',
+                    name: 'source',
+                    label: 'Source',
+                    entity_types: ['document', 'task'],
+                    value: { type: 'document', id: 'pdf-private' },
+                  },
+                ],
+              },
+              { type: 'agent', model: 'model', instructions: `Read ${PDF}` },
+            ],
+          },
+          variables: [],
+        },
+        viewer: {
+          userId: 'macro|jun@macro.com',
+          email: 'jun@macro.com',
+          timezone: 'UTC',
+        },
+        access: new Map([['pdf-private', false]]),
+        agents: new Set(),
+        now: NOW,
+      })
+    );
+    if (!draft) throw new Error('The template has no draft');
+    expect(templateReview(draft, NOW)?.missing).toHaveLength(1);
+
+    // A task picked where the author had a document doesn't become a
+    // document mention.
+    const picked = withPickedItemsShared(
+      draft,
+      withNewDraftSteps(
+        draft,
+        draftSteps(draft).map((step) =>
+          step.kind === 'code'
+            ? {
+                ...step,
+                knobs: withKnobValue(step.knobs, 'source', {
+                  type: 'task',
+                  id: 'task-mine',
+                }),
+              }
+            : step
+        )
+      ),
+      NOW
+    );
+    expect(
+      templateReview(picked, NOW)?.missing.map(
+        (value) => value.reference.at.part
+      )
+    ).toEqual(['mention']);
+  });
+});
+
 describe('templates with several one-off times', () => {
   it('needs each past time once', () => {
     const draft = draftFromTemplateDraft(

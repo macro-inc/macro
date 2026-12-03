@@ -83,6 +83,7 @@ const draftFields = {
             kind: z.string(),
             label: z.string(),
             state: z.enum(['yours', 'suggested', 'needs_pick']),
+            group: z.string().optional(),
           })
         )
         .max(200),

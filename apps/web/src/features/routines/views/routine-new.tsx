@@ -13,6 +13,7 @@ import type {
 } from '../context/routine-sources';
 import type { CreatedRoutineItem, ScheduleDraft } from '../core/draft';
 import { withNewDraftSteps } from '../core/routine-draft';
+import { routineTexts } from '../core/template';
 import { templateReview, withPickedItemsShared } from '../core/template-draft';
 import { createRoutineComposer } from '../primitives/routine-composer';
 import { routineSections } from './routine-sections';
@@ -72,11 +73,18 @@ export function RoutineNewView(props: {
   );
   const pending = () => props.source.pending();
   // In a draft from a template, an item picked in one place fills every other
-  // place the author's same item was.
+  // place the author's same item was. Filling a placeholder in the
+  // instructions remounts the step editors, which read their text only when
+  // they mount.
+  const [version, setVersion] = createSignal(0);
   const change = (update: (current: ScheduleDraft) => ScheduleDraft) =>
-    changeDraft((current) =>
-      withPickedItemsShared(current, update(current), new Date())
-    );
+    changeDraft((current) => {
+      const edited = update(current);
+      const shared = withPickedItemsShared(current, edited, new Date());
+      if (routineTexts(shared).join() !== routineTexts(edited).join())
+        setVersion((value) => value + 1);
+      return shared;
+    });
   // A draft opened from a shared template: the values it still needs before
   // it can be created. Everything else it filled in is taken as it is.
   const review = () => templateReview(draft(), new Date());
@@ -157,9 +165,9 @@ export function RoutineNewView(props: {
             draft,
             onChange: change,
             withSteps: withNewDraftSteps,
-            // A new start remounts the whole page (routine-new.tsx), so the
-            // steps never need replacing in place.
-            version: () => 0,
+            // A new start remounts the whole page (routine-new.tsx); within
+            // a page only an item filled into the instructions does.
+            version,
             slots: props.slots,
             defaultModel: props.defaultModel,
             decisionsEnabled: props.decisionsEnabled,
