@@ -2,11 +2,7 @@ import type { RoutineTemplate } from '@service-scheduled-action/generated/schema
 import { describe, expect, it } from 'vitest';
 import { createEmptyDraft } from './routine-draft';
 import { extractTemplateVariables, templateShareBody } from './template';
-import {
-  initialSuggestions,
-  templateDraftFor,
-  templateItems,
-} from './template-draft';
+import { templateDraftFor, templateItems } from './template-draft';
 
 const AUTHOR =
   '<m-user-mention>{"userId":"macro|eric@macro.com","email":"eric@macro.com","displayName":"Eric"}</m-user-mention>';
@@ -207,14 +203,9 @@ describe('templateDraftFor', () => {
       ['trigger_scope', 'Channels it watches', 'needs_pick'],
       ['once', 'When it runs', 'needs_pick'],
     ]);
-    expect(initialSuggestions(opened)).toEqual([
-      'knob:post:label',
-      'mention:channel-1',
-      'mention:macro|priya@macro.com',
-    ]);
   });
 
-  it('keeps the author’s items the viewer can open as suggestions', () => {
+  it('keeps the author’s items the viewer can open', () => {
     const opened = templateDraftFor({
       template: TEMPLATE,
       viewer: ACTIVATOR,
@@ -226,7 +217,21 @@ describe('templateDraftFor', () => {
         .filter((reference) => reference.state === 'needs_pick')
         .map((reference) => reference.at.part)
     ).toEqual([]);
-    expect(initialSuggestions(opened)).toContain('knob:post:channel');
+    expect(opened.routine.task).toMatchObject({
+      steps: [
+        {
+          knobs: [
+            {
+              name: 'channel',
+              value: { type: 'channel', id: 'channel-private' },
+            },
+            { name: 'person' },
+            { name: 'label', value: 'Invoices' },
+          ],
+        },
+        { type: 'agent' },
+      ],
+    });
   });
 
   it('lists every item to check access for', () => {

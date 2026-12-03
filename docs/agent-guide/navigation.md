@@ -1810,24 +1810,21 @@ activate from. If publishing fails, the mention is not inserted.
 
 Opening a shared routine someone else owns opens the new routine page
 (`/app/routines/<id>`, the same page as **New routine**) filled in from its
-template for them, with **From author’s template** above the trigger:
-**Pick N things of yours to create it** (or **Ready to create**), then **To
-pick** (each of the author's items they can't use, emptied: an item knob with
-its own **+ Pick a …** editor, an event trigger's items as **Choose …** in the
-trigger, a once time already past), **Suggested by author** (every knob value
-and every kept mention or watched item; each value with its step's editor and
-**Keep**, and **Keep all suggestions**), and **Filled in for you** (the
-author's person knobs and mentions now naming the viewer, schedules in the
-viewer's time zone, mentions of items they can't open left as plain names).
-In the steps, a value still the author's suggestion is tinted; its editor says
-**Suggested by the template** and saves unchanged as **Keep**; changing or
-keeping it clears the mark. **Create routine** stays disabled, with **Pick N
-things of yours first**, until everything to pick is picked; it then creates
-the viewer's own routine by activating the template and opens it, with **From
-a template ↗** under its title linking back. Until the server serves a
-per-viewer draft, the browser derives it from the template
-(`core/template-draft.ts`). The draft is kept like a new routine's, so leaving
-and coming back to the same template keeps the review.
+template for them. The author's mentions and person knobs name the viewer,
+schedules run in the viewer's time zone, and every other value the author set
+is filled in as it is; the viewer edits any field they want. Items of the
+author's the viewer can't open are emptied (an item knob's dashed **+** pick,
+an event trigger's **Choose …**), mentions of them become plain names, and a
+once time already past must be picked again. Above the trigger, **From
+author’s template** says **Pick N things of yours to create it** while
+anything is emptied, and otherwise offers **Create routine**. That button and
+the one at the bottom (disabled, with **Pick N things of yours first**, while
+anything is emptied) create the viewer's own routine with everything as filled
+in, by activating the template, and open it, with **From a template ↗** under
+its title linking back. Until the server serves a per-viewer draft, the
+browser derives it from the template (`core/template-draft.ts`). The draft is
+kept like a new routine's, so leaving and coming back to the same template
+keeps the edits.
 
 A channel message that mentions a shared routine shows a template card under
 its text: name, author, description, triggers, activation count, and **View

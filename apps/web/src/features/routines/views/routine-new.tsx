@@ -11,15 +11,9 @@ import type {
   RoutineCreatorSource,
   RoutineDraftStorage,
 } from '../context/routine-sources';
-import type { CreatedRoutineItem, ScheduleDraft } from '../core/draft';
-import { type Knob, withKnobValue } from '../core/knobs';
-import { draftSteps, withNewDraftSteps } from '../core/routine-draft';
-import { codeSteps } from '../core/routine-steps';
-import {
-  templateReview,
-  withSuggestionsReviewed,
-  withTemplateSteps,
-} from '../core/template-draft';
+import type { CreatedRoutineItem } from '../core/draft';
+import { withNewDraftSteps } from '../core/routine-draft';
+import { templateReview } from '../core/template-draft';
 import { createRoutineComposer } from '../primitives/routine-composer';
 import { routineSections } from './routine-sections';
 
@@ -70,28 +64,11 @@ export function RoutineNewView(props: {
       connected
     );
   const pending = () => props.source.pending();
-  // A draft opened from a shared template: what is left to pick, and the
-  // author's values marked as suggestions until kept or changed.
-  const withSteps = withTemplateSteps(withNewDraftSteps);
+  // A draft opened from a shared template: what is left to pick before it
+  // can be created. Everything else it filled in is taken as it is.
   const review = () => templateReview(draft(), new Date());
   const remaining = () => review()?.remaining ?? 0;
-  const knob = (step: string, name: string) =>
-    codeSteps(draftSteps(draft()))
-      .find((item) => item.output === step)
-      ?.knobs.find((item) => item.name === name);
-  const setKnob = (step: string, name: string, value: Knob['value']) =>
-    change((current: ScheduleDraft) =>
-      withSteps(
-        current,
-        draftSteps(current).map((item) =>
-          item.kind === 'code' && item.output === step
-            ? { ...item, knobs: withKnobValue(item.knobs, name, value) }
-            : item
-        )
-      )
-    );
-  const accept = (keys: readonly string[]) =>
-    change((current) => withSuggestionsReviewed(current, keys));
+  const createRoutine = () => fireAndForget(create(), 'routines');
   const leave = () => {
     discard();
     props.onCancel();
@@ -118,7 +95,7 @@ export function RoutineNewView(props: {
         {...routineSections({
           draft,
           onChange: change,
-          withSteps,
+          withSteps: withNewDraftSteps,
           // A new start remounts the whole page (routine-new.tsx), so the
           // steps never need replacing in place.
           version: () => 0,
@@ -128,7 +105,6 @@ export function RoutineNewView(props: {
           connected,
           runsAs: () => 'You',
           runsAsDescription: 'Steps and AI act with your access.',
-          onAcceptSuggestion: (key) => accept([key]),
         })}
         creating
         draft={draft()}
@@ -144,11 +120,9 @@ export function RoutineNewView(props: {
             {(state) => (
               <TemplateReview
                 authorName={props.nameOf(draft().template?.author ?? '')}
-                review={state()}
-                knob={knob}
-                onKnob={setKnob}
-                onAccept={accept}
-                disabled={pending()}
+                remaining={state().remaining}
+                pending={pending()}
+                onCreate={createRoutine}
               />
             )}
           </Show>
@@ -208,7 +182,7 @@ export function RoutineNewView(props: {
             <Button
               variant="primary"
               disabled={pending() || remaining() > 0}
-              onClick={() => fireAndForget(create(), 'routines')}
+              onClick={createRoutine}
             >
               {pending() ? 'Creating…' : 'Create routine'}
             </Button>

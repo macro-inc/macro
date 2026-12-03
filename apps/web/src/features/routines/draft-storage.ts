@@ -60,7 +60,6 @@ const draftFields = {
           })
         )
         .max(200),
-      suggested: z.array(z.string()).max(400),
     })
     .optional(),
   dangerouslyOperateAsUser: z.boolean().optional(),

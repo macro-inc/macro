@@ -10,11 +10,7 @@ import {
   withDraftSteps,
   withNewDraftSteps,
 } from '../core/routine-draft';
-import {
-  type TemplateDraft,
-  templateReview,
-  withTemplateSteps,
-} from '../core/template-draft';
+import { type TemplateDraft, templateReview } from '../core/template-draft';
 import {
   draftFromSchedule,
   draftFromTemplateDraft,
@@ -842,7 +838,6 @@ describe('routines opened from a template', () => {
       id: 'template-1',
       author: 'macro|eric@macro.com',
       references: OPENED.references,
-      suggested: ['knob:post:label'],
     });
     expect(draft?.appearance).toEqual({ color: 'blue' });
     expect(draft && draftToCreateBody(draft)).not.toHaveProperty('template');
@@ -854,7 +849,7 @@ describe('routines opened from a template', () => {
     expect(templateReview(draft, NOW)?.remaining).toBe(2);
     expect(validateRoutineDraft(draft, true)).not.toBeNull();
 
-    const picked = withTemplateSteps(withNewDraftSteps)(
+    const picked = withNewDraftSteps(
       {
         ...draft,
         triggers: draft.triggers?.map((trigger) =>
@@ -876,21 +871,6 @@ describe('routines opened from a template', () => {
       )
     );
     expect(templateReview(picked, NOW)?.remaining).toBe(0);
-    expect(picked.template?.suggested).toEqual(['knob:post:label']);
-  });
-
-  it('stops marking a suggestion once its value is changed', () => {
-    const draft = draftFromTemplateDraft(OPENED);
-    if (!draft) throw new Error('no draft');
-    const changed = withTemplateSteps(withNewDraftSteps)(
-      draft,
-      draftSteps(draft).map((step) =>
-        step.kind === 'code'
-          ? { ...step, knobs: withKnobValue(step.knobs, 'label', 'Bills') }
-          : step
-      )
-    );
-    expect(changed.template?.suggested).toEqual([]);
-    expect(templateReview(changed, NOW)?.suggestions).toEqual([]);
+    expect(validateRoutineDraft(picked, true)).toBeNull();
   });
 });

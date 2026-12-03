@@ -53,43 +53,28 @@ for (const device of DEVICES) {
       ).toContainText('Sam Patel');
     });
 
-    test('a suggestion is kept from its own editor, or all at once', async ({
+    test('a template whose every value was filled in creates from its card', async ({
       page,
     }) => {
-      await page.goto(FIXTURE, { waitUntil: 'networkidle' });
-      const suggested = review(page).getByRole('group', {
-        name: 'Suggested by Ana Ruiz',
-      });
-      await expect(suggested.getByRole('listitem')).toHaveCount(7);
-
-      const steps = page.getByRole('region', { name: 'Steps' });
-      await steps
-        .getByLabel('Tone: Brief, suggested by the template. Keep or change it')
-        .click();
-      await page.getByText('Bullet points', { exact: true }).click();
-      await page.getByRole('button', { name: 'Save' }).click();
+      await page.goto(`${FIXTURE}?access=all`, { waitUntil: 'networkidle' });
+      // The author's values are the routine's, with nothing to accept.
       await expect(
-        steps.getByLabel('Tone: Bullet points. Change it')
+        page
+          .getByRole('region', { name: 'Steps' })
+          .getByLabel('Tone: Brief. Change it')
       ).toBeVisible();
-      await expect(suggested.getByRole('listitem')).toHaveCount(6);
-
       await review(page)
-        .getByRole('button', { name: 'Keep all suggestions' })
+        .getByRole('button', { name: 'Create routine' })
         .click();
-      await expect(suggested).toHaveCount(0);
-      await expect(
-        steps.getByLabel('Days to look back: 7. Change it')
-      ).toBeVisible();
+      await expect(page.getByText('From a template')).toBeVisible();
     });
 
     test('once everything is picked, Create makes the viewer’s routine', async ({
       page,
     }) => {
       await page.goto(`${FIXTURE}?stage=mapped`, { waitUntil: 'networkidle' });
-      await expect(review(page).getByRole('status')).toHaveText(
-        'Ready to create'
-      );
-      await page.getByRole('button', { name: 'Create routine' }).click();
+      await expect(review(page).getByRole('status')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Create routine' }).last().click();
       await expect(page.getByText('From a template')).toBeVisible();
       await expect(page.getByRole('region', { name: 'Trigger' })).toContainText(
         'growth-weekly'

@@ -16,13 +16,8 @@ import {
   knobIsEmpty,
 } from './knobs';
 import { draftSteps } from './routine-draft';
-import { codeSteps, type StepDraft } from './routine-steps';
-import {
-  isSameUser,
-  MENTION_PATTERN,
-  parseMention,
-  routineTexts,
-} from './template';
+import { codeSteps } from './routine-steps';
+import { isSameUser, MENTION_PATTERN, parseMention } from './template';
 
 /**
  * How one of the author's references reads for the person opening their
@@ -85,7 +80,7 @@ export type TemplateViewer = {
  * The template as a routine for `viewer`: the author's mentions and person
  * knobs name the viewer, schedules run in their time zone, items they can't
  * open are emptied for them to pick (knobs, watched items) or left as plain
- * names (mentions), and everything else stays as the author's suggestion.
+ * names (mentions), and everything else stays as the author had it.
  * `access` says whether they can open each item by id; an item missing from
  * it stays, and Create's own checks refuse it if it can't be used.
  */
@@ -277,53 +272,6 @@ function watchedLabel(kind: string) {
     .otherwise(() => 'Items it watches');
 }
 
-/** A reference's key among a draft's suggestions still to review. */
-function suggestionKey(at: TemplateReferenceAt): string {
-  return match(at)
-    .with({ part: 'knob' }, (knob) => `knob:${knob.step}:${knob.knob}`)
-    .with({ part: 'mention' }, (mention) => `mention:${mention.id}`)
-    .with({ part: 'trigger_scope' }, (scope) => `scope:${scope.filter}`)
-    .with({ part: 'once' }, (once) => `once:${once.trigger}`)
-    .with({ part: 'time_zone' }, () => 'time_zone')
-    .exhaustive();
-}
-
-/**
- * What a template draft starts with marked as the author's suggestion: every
- * knob of every code step except those that now name the viewer or must be
- * picked (decision D3: plain values can be personal and nothing tells which),
- * and every mention and watched item kept as the author had it.
- */
-export function initialSuggestions(draft: TemplateDraft): string[] {
-  const settled = new Set(
-    draft.references
-      .filter((reference) => reference.state !== 'suggested')
-      .map((reference) => suggestionKey(reference.at))
-  );
-  const task = draft.routine.task;
-  const knobs =
-    'steps' in task
-      ? task.steps.flatMap((step, index) =>
-          step.type === 'code'
-            ? (step.knobs ?? []).map((knob) =>
-                suggestionKey({
-                  part: 'knob',
-                  step: step.id ?? String(index),
-                  knob: knob.name,
-                })
-              )
-            : []
-        )
-      : [];
-  const others = draft.references
-    .filter(
-      (reference) =>
-        reference.state === 'suggested' && reference.at.part !== 'knob'
-    )
-    .map((reference) => suggestionKey(reference.at));
-  return [...new Set([...knobs, ...others])].filter((key) => !settled.has(key));
-}
-
 /** A knob of the draft by where a template reference put it. */
 function knobAt(
   draft: ScheduleDraft,
@@ -363,15 +311,10 @@ function picked(draft: ScheduleDraft, at: TemplateReferenceAt, now: Date) {
     .exhaustive();
 }
 
-/** One of the author's values still marked as their suggestion. */
-export type TemplateSuggestion =
-  | { key: string; kind: 'knob'; step: string; knob: Knob }
-  | { key: string; kind: 'reference'; reference: TemplateReference };
-
 /**
- * Where a template draft stands: what the person must still pick before it
- * can be created, the author's values still unreviewed, and what was filled
- * in or left out for them, each said once.
+ * What a template draft still needs before it can be created: each of the
+ * author's items the viewer must pick their own for, and how many are left.
+ * Everything else the template filled in is taken as it is.
  */
 export function templateReview(draft: ScheduleDraft, now: Date) {
   const template = draft.template;
@@ -382,82 +325,9 @@ export function templateReview(draft: ScheduleDraft, now: Date) {
       reference,
       done: picked(draft, reference.at, now),
     }));
-  const texts = routineTexts(draft).join('\n');
-  const suggestions = template.suggested.flatMap(
-    (key): TemplateSuggestion[] => {
-      const reference = template.references.find(
-        (item) => suggestionKey(item.at) === key
-      );
-      if (reference?.at.part === 'mention')
-        return texts.includes(reference.at.id)
-          ? [{ key, kind: 'reference', reference }]
-          : [];
-      if (reference && reference.at.part !== 'knob')
-        return [{ key, kind: 'reference', reference }];
-      const [, step, name] = key.split(':');
-      const knob =
-        step && name ? knobAt(draft, { step, knob: name }) : undefined;
-      return step && knob ? [{ key, kind: 'knob', step, knob }] : [];
-    }
-  );
   return {
     picks,
     remaining: picks.filter((pick) => !pick.done).length,
-    suggestions,
-    notes: template.references.filter(
-      (reference) =>
-        reference.state === 'yours' || reference.state === 'left_out'
-    ),
-  };
-}
-
-/** The draft with `keys` no longer marked as the author's suggestions. */
-export function withSuggestionsReviewed(
-  draft: ScheduleDraft,
-  keys: readonly string[]
-): ScheduleDraft {
-  const template = draft.template;
-  if (!template || !keys.some((key) => template.suggested.includes(key)))
-    return draft;
-  return {
-    ...draft,
-    template: {
-      ...template,
-      suggested: template.suggested.filter((key) => !keys.includes(key)),
-    },
-  };
-}
-
-/**
- * Edited steps into a template draft: a knob whose value the person changed
- * is theirs now, no longer the author's suggestion.
- */
-export function withTemplateSteps(
-  withSteps: (draft: ScheduleDraft, steps: StepDraft[]) => ScheduleDraft
-) {
-  return (draft: ScheduleDraft, steps: StepDraft[]): ScheduleDraft => {
-    const next = withSteps(draft, steps);
-    if (!draft.template) return next;
-    // Knob values are plain JSON (a number, text, or an item's type and id).
-    const before = new Map(
-      codeSteps(draftSteps(draft)).flatMap((step) =>
-        step.knobs.map((knob) => [
-          `knob:${step.output}:${knob.name}`,
-          JSON.stringify(knob.value),
-        ])
-      )
-    );
-    const changed = codeSteps(steps).flatMap((step) =>
-      step.knobs
-        .filter((knob) => {
-          const previous = before.get(`knob:${step.output}:${knob.name}`);
-          return (
-            previous !== undefined && previous !== JSON.stringify(knob.value)
-          );
-        })
-        .map((knob) => `knob:${step.output}:${knob.name}`)
-    );
-    return withSuggestionsReviewed(next, changed);
   };
 }
 

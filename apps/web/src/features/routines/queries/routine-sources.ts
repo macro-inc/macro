@@ -271,10 +271,6 @@ export function createRoutineCreatorSource(): RoutineCreatorSource {
           (reference) => reference.state === 'needs_pick'
         ).length
       );
-      span.setAttr(
-        'routine.template.unreviewed',
-        draft.template.suggested.length
-      );
       try {
         const routine = await activation.mutateAsync({
           templateId: draft.template.id,

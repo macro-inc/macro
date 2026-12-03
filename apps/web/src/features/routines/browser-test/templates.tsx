@@ -11,10 +11,7 @@ import type { RoutineEditorSlots } from '../context/routine-slots';
 import type { ScheduleDraft } from '../core/draft';
 import { type Knob, withKnobValue } from '../core/knobs';
 import { parseMention } from '../core/template';
-import {
-  templateDraftFor,
-  withSuggestionsReviewed,
-} from '../core/template-draft';
+import { templateDraftFor } from '../core/template-draft';
 import { draftFromTemplateDraft } from '../queries/routine-draft';
 import { RoutineDetailView } from '../views/routine-detail';
 import { RoutineNewView } from '../views/routine-new';
@@ -35,7 +32,10 @@ function openedDraft(): ScheduleDraft {
     templateDraftFor({
       template: TEMPLATE,
       viewer: VIEWER,
-      access: ACCESS,
+      access:
+        params.get('access') === 'all'
+          ? new Map([...ACCESS].map(([id]) => [id, true]))
+          : ACCESS,
       now: NOW,
     })
   );
@@ -55,43 +55,24 @@ function withKnob(draft: ScheduleDraft, name: string, value: Knob['value']) {
   };
 }
 
-/** Each stage of reviewing the template, as the screenshots show it. */
+/**
+ * Each stage of opening the template, as the screenshots show it: as opened,
+ * with the viewer's own document and channel picked (`mapped`), or opened by
+ * someone who can open every item it names (`?access=all`).
+ */
 function stagedDraft(stage: string | null): ScheduleDraft {
   const opened = openedDraft();
-  const keep = (draft: ScheduleDraft, keys: string[]) =>
-    withSuggestionsReviewed(draft, keys);
-  if (stage === 'filling') {
-    const changed = withKnob(opened, 'tone', 'Bullet points');
-    return keep(
-      {
-        ...changed,
-        template: changed.template && {
-          ...changed.template,
-          suggested: changed.template.suggested.filter(
-            (key) => key !== 'knob:gather:tone'
-          ),
-        },
-      },
-      ['knob:gather:days', 'knob:gather:minLength']
-    );
-  }
-  if (stage === 'mapped') {
-    const picked = withKnob(
-      withKnob(opened, 'plan', { type: 'document', id: 'document-mine' }),
-      'heading',
-      'Launch week'
-    );
-    const scoped = {
-      ...picked,
-      triggers: picked.triggers?.map((trigger) =>
-        trigger.kind === 'event'
-          ? { ...trigger, ids: [VIEWER_CHANNEL] }
-          : trigger
-      ),
-    };
-    return keep(scoped, scoped.template?.suggested ?? []);
-  }
-  return opened;
+  if (stage !== 'mapped') return opened;
+  const picked = withKnob(opened, 'plan', {
+    type: 'document',
+    id: 'document-mine',
+  });
+  return {
+    ...picked,
+    triggers: picked.triggers?.map((trigger) =>
+      trigger.kind === 'event' ? { ...trigger, ids: [VIEWER_CHANNEL] } : trigger
+    ),
+  };
 }
 
 /** Instructions as the editor shows them: mentions as chips. */

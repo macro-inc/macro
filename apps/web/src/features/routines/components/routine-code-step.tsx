@@ -8,11 +8,7 @@ import {
 } from '../core/knobs';
 import type { CodeStepDraft } from '../core/routine-steps';
 import { StepChange, StepRevision } from './routine-step-change';
-import {
-  KnobSettings,
-  type KnobSuggestion,
-  StepSentence,
-} from './routine-step-knobs';
+import { KnobSettings, StepSentence } from './routine-step-knobs';
 import { Field, useSteps } from './routine-steps';
 
 /** A short muted note under a step's settings. */
@@ -49,11 +45,6 @@ export function CodeStepBody(props: {
   // same name, and unsaved edits can move the step.
   const unusable = () =>
     unusableInStep(steps.unusableItems(), props.step.output);
-  const knobKey = (name: string) => `knob:${props.step.output}:${name}`;
-  const suggestion: KnobSuggestion = {
-    is: (name) => steps.suggested().includes(knobKey(name)),
-    accept: (name) => steps.acceptSuggestion(knobKey(name)),
-  };
   const setKnob = (name: string, value: Knob['value']) =>
     props.onChange({
       ...props.step,
@@ -89,7 +80,6 @@ export function CodeStepBody(props: {
               knobs={props.step.knobs}
               onKnob={setKnob}
               unusable={unusable()}
-              suggestion={suggestion}
             />
           )}
         </Show>
@@ -100,7 +90,6 @@ export function CodeStepBody(props: {
                 knobs={knobs()}
                 onKnob={setKnob}
                 unusable={unusable()}
-                suggestion={suggestion}
               />
             </Field>
           )}

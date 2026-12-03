@@ -35,7 +35,7 @@ import {
   routineTargetSchema,
   routineTargetsEqual,
 } from '../core/routine-target';
-import { initialSuggestions, type TemplateDraft } from '../core/template-draft';
+import type { TemplateDraft } from '../core/template-draft';
 import { getCronTrigger } from './triggers';
 
 /** The apps a program requires, stored beside its steps. */
@@ -147,7 +147,7 @@ export function draftFromSchedule(
 /**
  * A shared template opened by someone as the draft of their new routine:
  * the routine as it would be created for them, with where it came from, so
- * the page marks the author's suggestions and Create activates the template.
+ * Create activates the template.
  */
 export function draftFromTemplateDraft(
   opened: TemplateDraft
@@ -171,7 +171,6 @@ export function draftFromTemplateDraft(
       id: opened.template.id,
       author: opened.template.author,
       references: opened.references,
-      suggested: initialSuggestions(opened),
     },
   };
 }

@@ -37,11 +37,6 @@ export type DraftTemplate = {
   author: string;
   /** Each place the draft differs from the author's routine or holds theirs. */
   references: TemplateReference[];
-  /**
-   * The author's values still unreviewed (`suggestionKey`): marked as from
-   * the template until changed or accepted.
-   */
-  suggested: string[];
 };
 
 export type ScheduleDraft = {

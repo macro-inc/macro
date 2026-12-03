@@ -63,10 +63,6 @@ type StepsContextValue = {
   author?: StepAuthor;
   /** Picked items its owner can't use now; their knobs need a new pick. */
   unusableItems: Accessor<readonly UnusableItem[]>;
-  /** Knobs still holding a shared template's value (`knob:<step>:<name>`). */
-  suggested: Accessor<readonly string[]>;
-  /** Keep a template's suggested value as it is. */
-  acceptSuggestion(key: string): void;
 };
 
 const StepsContext = createContext<StepsContextValue>();
@@ -85,9 +81,6 @@ export type RoutineStepsProps = {
   slots: RoutineStepSlots;
   /** Picked items its owner can't use now, on a saved routine's page. */
   unusableItems?: readonly UnusableItem[];
-  /** Knobs still holding a shared template's value, on a template draft. */
-  suggested?: readonly string[];
-  onAcceptSuggestion?(key: string): void;
 };
 
 /** What every step editor reads: slots and the AI that writes steps. */
@@ -107,8 +100,6 @@ export function StepsProvider(
         fresh: new Set(),
         author,
         unusableItems: () => props.unusableItems ?? [],
-        suggested: () => props.suggested ?? [],
-        acceptSuggestion: (key) => props.onAcceptSuggestion?.(key),
       }}
     >
       {props.children}

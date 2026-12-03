@@ -1,4 +1,3 @@
-import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { deepEqual } from '@core/util/compareUtils';
 import PlusIcon from '@icon/system/regular/plus.svg';
@@ -31,12 +30,6 @@ const VALUE =
 const QUESTION =
   'relative inline rounded-sm px-0.5 text-ink underline decoration-accent decoration-dotted decoration-2 underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-edge-muted';
 
-/** Which of a step's knobs hold a shared template's suggestion. */
-export type KnobSuggestion = {
-  is(name: string): boolean;
-  accept(name: string): void;
-};
-
 /** How large a sentence reads: the routine page's, or a card's. */
 export type SentenceSize = 'md' | 'sm' | 'xs';
 
@@ -55,8 +48,6 @@ export function StepSentence(props: {
   class?: string;
   /** Picked items its owner can't use now; their knobs need a new pick. */
   unusable?: readonly UnusableItem[];
-  /** Knobs still holding a template's suggested value, by name. */
-  suggestion?: KnobSuggestion;
 }) {
   const parts = () => sentenceParts(props.sentence, props.knobs);
   return (
@@ -80,7 +71,6 @@ export function StepSentence(props: {
                 onKnob={props.onKnob}
                 compact={props.size === 'sm' || props.size === 'xs'}
                 unusable={props.unusable}
-                suggestion={props.suggestion}
               />
             )}
           </For>
@@ -95,7 +85,6 @@ function SentencePiece(props: {
   onKnob: KnobChange;
   compact: boolean;
   unusable: readonly UnusableItem[] | undefined;
-  suggestion: KnobSuggestion | undefined;
 }) {
   return (
     <Switch>
@@ -109,8 +98,6 @@ function SentencePiece(props: {
             compact={props.compact}
             inSentence
             unusable={props.unusable}
-            suggested={props.suggestion?.is(part().knob.name)}
-            onAccept={() => props.suggestion?.accept(part().knob.name)}
             onChange={(value) => props.onKnob(part().knob.name, value)}
           />
         )}
@@ -125,8 +112,6 @@ export function KnobSettings(props: {
   onKnob: KnobChange;
   /** Picked items its owner can't use now; their knobs need a new pick. */
   unusable?: readonly UnusableItem[];
-  /** Knobs still holding a template's suggested value, by name. */
-  suggestion?: KnobSuggestion;
 }) {
   return (
     // A long value takes at most 60% of the row, so its label keeps the rest;
@@ -145,8 +130,6 @@ export function KnobSettings(props: {
                 emptyText="Not set"
                 unusableText="Needs a new pick"
                 unusable={props.unusable}
-                suggested={props.suggestion?.is(knob.name)}
-                onAccept={() => props.suggestion?.accept(knob.name)}
                 onChange={(value) => props.onKnob(knob.name, value)}
               />
             </dd>
@@ -161,7 +144,7 @@ export function KnobSettings(props: {
  * One knob's value: on/off flips in place, and the rest open an editor whose
  * change applies only on Save.
  */
-export function KnobControl(props: {
+function KnobControl(props: {
   knob: Knob;
   /** In a card's smaller sentence: a thinner, closer underline. */
   compact?: boolean;
@@ -171,10 +154,6 @@ export function KnobControl(props: {
   emptyText?: string;
   unusableText?: string;
   unusable?: readonly UnusableItem[];
-  /** Still the value a shared template suggested, until changed or kept. */
-  suggested?: boolean;
-  /** Keep the suggested value as it is. */
-  onAccept?(): void;
   onChange(value: Knob['value']): void;
 }) {
   return (
@@ -188,8 +167,6 @@ export function KnobControl(props: {
           emptyText={props.emptyText}
           unusableText={props.unusableText}
           unusable={unusableReason(props.knob, props.unusable ?? [])}
-          suggested={props.suggested}
-          onAccept={props.onAccept}
           onChange={props.onChange}
         />
       }
@@ -199,8 +176,6 @@ export function KnobControl(props: {
           type="button"
           class={cn(
             VALUE,
-            // A template's suggestion is tinted until kept or changed.
-            props.suggested && 'bg-accent/10',
             props.compact && 'px-px decoration-[1.5px] underline-offset-3'
           )}
           aria-pressed={knob().value}
@@ -212,23 +187,6 @@ export function KnobControl(props: {
       )}
     </Show>
   );
-}
-
-/** What a knob's value control is called, with what it is waiting for. */
-function knobControlLabel(
-  knob: Knob,
-  state: { empty: boolean; needsPick: boolean; suggested: boolean }
-) {
-  if (knob.type === 'question')
-    return `AI decides whether ${knob.label}. Change the question`;
-  if (state.empty) return `${knob.label}: not set. Set it`;
-  if (state.needsPick) return `${knob.label}: needs a new pick. Set it`;
-  if (state.suggested)
-    return t('routineTemplates.suggestedKnobLabel', {
-      label: knob.label,
-      value: knobText(knob),
-    });
-  return `${knob.label}: ${knobText(knob)}. Change it`;
 }
 
 /** A knob's value with nothing in it: no text, no number, or no item. */
@@ -266,12 +224,9 @@ function KnobPopover(props: {
   unusable?: string;
   /** What it shows while it needs a new pick; its label by default. */
   unusableText?: string;
-  suggested?: boolean;
-  onAccept?(): void;
   onChange(value: Knob['value']): void;
 }) {
   const empty = () => knobIsEmpty(props.knob);
-  const suggested = () => props.suggested && !empty();
   const needsPick = () => !empty() && props.unusable !== undefined;
   const [open, setOpen] = createSignal(false);
   const [sheetOpen, setSheetOpen] = createSignal(false);
@@ -293,8 +248,6 @@ function KnobPopover(props: {
   const save = () => {
     if (problem()) return;
     if (!deepEqual(draft(), props.knob.value)) props.onChange(draft());
-    // Saving a template's suggestion unchanged keeps it.
-    else if (suggested()) props.onAccept?.();
     close();
   };
   // The field keeps focus, so typing can start again at once.
@@ -336,17 +289,19 @@ function KnobPopover(props: {
           props.knob.type === 'question' ? QUESTION : VALUE,
           // Still to fill in: dashed, as a template reference that fills in.
           (empty() || needsPick()) && 'decoration-dashed',
-          // A template's suggestion is tinted until kept or changed.
-          suggested() && 'bg-accent/10',
           // Picked, but gone or out of reach: its steps fail until repicked.
           needsPick() && 'text-failure hover:text-failure',
           props.compact && 'px-px decoration-[1.5px] underline-offset-3'
         )}
-        aria-label={knobControlLabel(props.knob, {
-          empty: empty(),
-          needsPick: needsPick(),
-          suggested: !!suggested(),
-        })}
+        aria-label={
+          props.knob.type === 'question'
+            ? `AI decides whether ${props.knob.label}. Change the question`
+            : empty()
+              ? `${props.knob.label}: not set. Set it`
+              : needsPick()
+                ? `${props.knob.label}: needs a new pick. Set it`
+                : `${props.knob.label}: ${knobText(props.knob)}. Change it`
+        }
       >
         <Switch fallback={knobText(props.knob)}>
           <Match when={props.knob.type === 'question'}>
@@ -393,11 +348,6 @@ function KnobPopover(props: {
           }}
         >
           <div ref={editor} class="flex min-h-0 flex-col gap-3">
-            <Show when={suggested()}>
-              <p class="shrink-0 text-xs text-ink-muted">
-                {t('routineTemplates.suggestedNote')}
-              </p>
-            </Show>
             {/* Only the field scrolls, so Save stays in reach; its padding
                 keeps focus rings inside the scroller. */}
             <div class="-m-1 min-h-0 overflow-y-auto p-1">
@@ -435,9 +385,7 @@ function KnobPopover(props: {
                 disabled={!!problem()}
                 onClick={save}
               >
-                {suggested() && deepEqual(draft(), props.knob.value)
-                  ? t('routineTemplates.keep')
-                  : 'Save'}
+                Save
               </Button>
             </div>
           </div>
