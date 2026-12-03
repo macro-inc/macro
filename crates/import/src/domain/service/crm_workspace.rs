@@ -354,6 +354,34 @@ where
             Some(expected) => Some(expected),
             None => current,
         };
+        // Teammates' rows a finish of this user's left waiting when its
+        // process stopped before settling them, settled now as each
+        // teammate can see the record.
+        for waiter in self.repo.stranded_waiters(user).await? {
+            let holder = rows.iter().find(|row| Some(row.id) == waiter.waiting_on);
+            let Some(holder) = holder else {
+                continue;
+            };
+            let entity_id = holder.entity_id.as_deref().and_then(|id| id.parse().ok());
+            let entity_type = holder.entity_type.as_deref();
+            let meta = serde_json::from_value::<CrmMeta>(holder.metadata.clone()).ok();
+            let (Some(entity_id), Some(entity_type), Some(meta)) = (entity_id, entity_type, meta)
+            else {
+                continue;
+            };
+            let Some(planned) = meta.team.or(team) else {
+                continue;
+            };
+            self.settle_waiters(
+                planned,
+                &meta,
+                entity_id,
+                entity_type,
+                vec![waiter],
+                writer.as_ref(),
+            )
+            .await;
+        }
         // Records a stopped write already made, read once for the whole write.
         let ids: Vec<Uuid> = todo.iter().map(|row| row.id).collect();
         let earlier = self

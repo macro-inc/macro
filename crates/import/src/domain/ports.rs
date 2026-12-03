@@ -1311,6 +1311,14 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         review: Uuid,
     ) -> impl Future<Output = Result<Vec<Uuid>>> + Send;
 
+    /// Teammates' rows still waiting on rows of the user's that are already
+    /// imported: what a held finish left when its process stopped before
+    /// settling them.
+    fn stranded_waiters(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<Vec<ImportEntity>>> + Send;
+
     /// Teammates' rows for the Notion objects `foreign_ids` that hold the
     /// user's team's claim (`importing` or `imported`, shared with the team).
     fn team_copies(

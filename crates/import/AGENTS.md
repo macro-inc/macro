@@ -711,6 +711,9 @@ parked on a teammate's write of the object (`Waiting`) are settled the same
 way when that write finishes it: `mark_held_imported` hands back the waiting
 rows instead of linking them, and the writer resolves each as its own user,
 against the team that user's plan was staged for (`settle_waiters`). A
+finish whose process stopped before settling them leaves them waiting on an
+imported row; the holder's next write, including an adopted resume, settles
+them first (`stranded_waiters`). A
 recorded deal whose pipeline this import could not take is resolved in the
 team's copy of that pipeline, so a trashed pipeline reports its entry
 unavailable rather than not yet imported.

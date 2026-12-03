@@ -128,3 +128,60 @@ async fn a_parked_member_who_changed_teams_is_not_linked(pool: PgPool) {
         Some(ImportError::CrmTeamChanged.to_string().as_str())
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_finish_cut_short_before_its_waiters_is_settled_on_resume(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let mate = teammate(&pool, "hubspot-stranded-admin", team).await;
+    let owner = teammate(&pool, "hubspot-stranded-member", team).await;
+    let crm = crm_for(team, &[&mate, &owner]);
+    let (theirs, _, mine) = parked(&pool, crm.clone(), &mate, &owner).await;
+    // The teammate's write finished Acme, then its process stopped before
+    // settling the owner's parked row; its lease ran out.
+    let acme = Uuid::now_v7();
+    crm.companies
+        .lock()
+        .unwrap()
+        .push((acme, "Acme".into(), Some("acme.example".into())));
+    sqlx::query!(
+        "UPDATE import_entity SET status = 'imported', entity_id = $1, entity_type = 'crm_company'
+         WHERE id = $2",
+        acme.to_string(),
+        row_id(&pool, &mate, "company:10").await,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE import_run SET lease_expires_at = NOW() - INTERVAL '1 minute' WHERE user_id = $1",
+        mate.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    crm.hidden_from
+        .lock()
+        .unwrap()
+        .insert(owner.as_ref().to_owned());
+
+    // The run is adopted and its write resumed.
+    let adopted = theirs
+        .service
+        .scoped(ImportSource::Hubspot)
+        .adopt_stalled(Some(&mate))
+        .await;
+    theirs.tracker.close();
+    theirs.tracker.wait().await;
+
+    assert_eq!(adopted, 1);
+    let row = PgImportRepo::new(pool.clone())
+        .get(&owner, mine)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.status, ImportStatus::Staged, "{row:?}");
+    assert_eq!(
+        row.last_error.as_deref(),
+        Some(ImportError::CrmRecordUnavailable.to_string().as_str())
+    );
+}

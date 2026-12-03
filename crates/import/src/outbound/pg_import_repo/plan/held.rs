@@ -272,4 +272,31 @@ impl PgImportRepo {
         transaction.commit().await.map_err(bounded)?;
         Ok(HeldWrite::Done(()))
     }
+
+    /// Rows still `importing` and waiting on one of the user's rows of this
+    /// source that is already imported. Driven by the waiting rows (few, and
+    /// indexed by `waiting_on`), not by the user's ledger.
+    pub(in crate::outbound::pg_import_repo) async fn read_stranded_waiters(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<Vec<ImportEntity>> {
+        let rows = sqlx::query_as!(
+            ImportEntityDbRow,
+            r#"
+            SELECT waiter.id, waiter.user_id, waiter.team_id, waiter.source, waiter.kind,
+                   waiter.foreign_id, waiter.parent_id, waiter.review_id, waiter.status,
+                   waiter.initiator, waiter.metadata, waiter.entity_id, waiter.entity_type,
+                   waiter.last_error, waiter.waiting_on, waiter.created_at, waiter.updated_at
+            FROM import_entity AS waiter
+            JOIN import_entity AS holder ON holder.id = waiter.waiting_on
+            WHERE waiter.waiting_on IS NOT NULL AND waiter.status = 'importing'
+              AND holder.user_id = $1 AND holder.source = $2 AND holder.status = 'imported'
+            "#,
+            user.as_ref(),
+            self.workspace_source.as_ref(),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(ImportEntity::try_from).collect()
+    }
 }
