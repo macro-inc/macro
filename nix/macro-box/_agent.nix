@@ -102,6 +102,7 @@ let
     helper_credentials=/run/credentials/macro-agent.service/agent.env
     setup_traceparent=/run/macrod/agent-traceparent
     setup_traceparent_used=${state}/setup-traceparent
+    computer_image=/run/macro/image
   '';
   credentialHelper = pkgs.writeShellApplication {
     name = "git-credential-agent";

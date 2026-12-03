@@ -32,6 +32,7 @@ echo "\${OTEL_EXPORTER_OTLP_HEADERS-unset}" >"$root/bun.headers"
 echo "\${OTEL_DEPLOYMENT_ENVIRONMENT-unset}" >"$root/bun.deployment"
 echo "\${BUN_RUNTIME_TRANSPILER_CACHE_PATH-unset}" >"$root/bun.cache"
 echo "\${AGENT_GIT_REMOTE_URL-unset} \${AGENT_GIT_CREDENTIAL_HELPER-unset}" >"$root/bun.git"
+echo "\${MACRO_COMPUTER_IMAGE-unset}" >"$root/bun.image"
 EOF
 chmod +x "$root/bin/bun"
 export PATH=$root/bin:$PATH
@@ -72,6 +73,7 @@ script() { # script <name>: the assembled script, as `_agent.nix` builds it
     echo "helper_credentials=$case/agent.env"
     echo "setup_traceparent=$case/inbox/setup-traceparent"
     echo "setup_traceparent_used=$case/state/setup-traceparent"
+    echo "computer_image=$case/image"
     [[ $1 == start-agent ]] && cat "$files/agent-env-setting"
     cat "$files/$1"
   } >"$case/$1"
@@ -330,6 +332,17 @@ echo 'OTEL_EXPORTER_OTLP_ENDPOINT="https://intake.test/i/otlp"' >>"$root/case/ag
 echo 'OTEL_DEPLOYMENT_ENVIRONMENT="dev; rm -rf /"' >>"$root/case/agent.env"
 start
 check 'B12 a malformed deployment is ignored' bash -c "[[ \$(cat '$root/bun.deployment') == unset ]]"
+
+# --- B15: the runtime gets the image this boot runs --------------------------
+fresh
+start
+check 'B15 without the image file the runtime gets none' bash -c "[[ \$(cat '$root/bun.image') == unset ]]"
+echo 'macro-box-agent/2026-12-03f' >"$root/case/image"
+start
+check 'B15 with it the runtime gets the image' bash -c "[[ \$(cat '$root/bun.image') == macro-box-agent/2026-12-03f ]]"
+echo 'macro-box-agent/x; rm -rf /' >"$root/case/image"
+start
+check 'B15 a malformed one is ignored' bash -c "[[ \$(cat '$root/bun.image') == unset ]]"
 
 # --- B13: the runtime gets the times of start-agent's steps -------------------
 step='[0-9]{16}:[0-9]{16}'
