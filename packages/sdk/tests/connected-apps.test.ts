@@ -7,6 +7,56 @@ afterEach(() => {
 });
 
 describe('connected apps', () => {
+  test('reaches the person’s own apps outside any session, read-only marks included', async () => {
+    const requests: Array<{ method: string; url: string; body: unknown }> = [];
+    globalThis.fetch = (async (input) => {
+      const request = input instanceof Request ? input : new Request(input);
+      const body: unknown =
+        request.method === 'POST' ? await request.clone().json() : undefined;
+      requests.push({ method: request.method, url: request.url, body });
+      if (request.url.endsWith('/connected-apps')) {
+        return Response.json([{ kind: 'app', key: 'stripe', name: 'Stripe' }]);
+      }
+      if (request.url.endsWith('/connected-apps/stripe/tools')) {
+        return Response.json([
+          {
+            name: 'list_customers',
+            description: 'List customers',
+            inputSchema: { type: 'object' },
+            readOnly: true,
+          },
+        ]);
+      }
+      return Response.json({ isError: false, content: [] });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'test-token',
+      hosts: { 'agent-harness': 'https://agent.example.test' },
+    });
+
+    const mine = await macro.connectedApps.mine();
+    const tools = (await mine[0]?.tools()) ?? [];
+    await macro.connectedApps
+      .own('stripe')
+      .call('list_customers', { limit: 3 });
+
+    expect(mine.map((app) => app.toJSON())).toEqual([
+      { kind: 'app', key: 'stripe', name: 'Stripe' },
+    ]);
+    expect(tools.map((tool) => [tool.name, tool.readOnly])).toEqual([
+      ['list_customers', true],
+    ]);
+    expect(requests.map(({ method, url }) => `${method} ${url}`)).toEqual([
+      'GET https://agent.example.test/connected-apps',
+      'GET https://agent.example.test/connected-apps/stripe/tools',
+      'POST https://agent.example.test/connected-apps/stripe/calls',
+    ]);
+    expect(requests[2]?.body).toEqual({
+      tool: 'list_customers',
+      arguments: { limit: 3 },
+    });
+  });
+
   test('lists an execution’s apps, their tools, and calls one through the harness', async () => {
     const requests: Array<{ method: string; url: string; body: unknown }> = [];
     globalThis.fetch = (async (input) => {
@@ -64,6 +114,7 @@ describe('connected apps', () => {
           type: 'object',
           properties: { channel: { type: 'string' } },
         },
+        readOnly: false,
       },
     ]);
     expect(result).toEqual({
@@ -209,6 +260,7 @@ describe('connected apps', () => {
         name: 'create_issue',
         description: 'Create a Linear issue',
         inputSchema: { type: 'object' },
+        readOnly: false,
       },
     ]);
     expect(found.unsearched.map((app) => app.name)).toEqual(['Wiki']);

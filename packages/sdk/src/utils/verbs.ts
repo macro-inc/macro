@@ -61,6 +61,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       listConnectedAppTools listExecutionReviews listAgentSessionPullRequests getAgentSessionQueue
       listAgentWorkRegistrations
       listAgentSessionUpdates listCodingAgents listRoutineConnectedApps listRoutineAppTools
+      listOwnConnectedApps listOwnAppTools
     `,
     searched: 'discoverConnectedApps searchConnectedAppTools',
     created: 'createAgentSession createSessionReview',
@@ -74,7 +75,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     deleted: 'deleteAgentSession',
     ran: `
       startFreshAgentConversation retryAgentConversationTurn refreshAgentSessionChanges
-      callConnectedAppTool callRoutineAppTool controlAgentSession steerQueuedAction
+      callConnectedAppTool callRoutineAppTool callOwnAppTool controlAgentSession steerQueuedAction
     `,
     linked: `
       linkAgentSessionPullRequest

@@ -1383,6 +1383,11 @@ export type ConnectedTool = {
      * The tool's name on its server.
      */
     name: string;
+    /**
+     * Whether the app marks the tool as one that only reads
+     * (`annotations.readOnlyHint`). It is the app's own claim.
+     */
+    readOnly?: boolean;
 };
 
 /**
@@ -2426,6 +2431,25 @@ export type OpenInApp = {
      */
     placement?: UiPlacement;
 };
+
+/**
+ * A refusal's body.
+ */
+export type OwnAppError = {
+    /**
+     * Why it was refused.
+     */
+    code: OwnAppErrorCode;
+    /**
+     * A sentence saying so.
+     */
+    message: string;
+};
+
+/**
+ * Why a request for one's own apps was refused.
+ */
+export type OwnAppErrorCode = 'forbidden' | 'app_not_connected' | 'confirmation_required' | 'read_only' | 'invalid' | 'unreachable' | 'rate_limited' | 'unavailable';
 
 /**
  * The decision carried by an [`AgentPermissionAction`].
@@ -5151,6 +5175,77 @@ export type CreateComputerScreenTicketResponses = {
 };
 
 export type CreateComputerScreenTicketResponse = CreateComputerScreenTicketResponses[keyof CreateComputerScreenTicketResponses];
+
+export type ListOwnConnectedAppsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/connected-apps';
+};
+
+export type ListOwnConnectedAppsErrors = {
+    403: OwnAppError;
+};
+
+export type ListOwnConnectedAppsError = ListOwnConnectedAppsErrors[keyof ListOwnConnectedAppsErrors];
+
+export type ListOwnConnectedAppsResponses = {
+    200: Array<ConnectedApp>;
+};
+
+export type ListOwnConnectedAppsResponse = ListOwnConnectedAppsResponses[keyof ListOwnConnectedAppsResponses];
+
+export type CallOwnAppToolData = {
+    body: CallConnectedTool;
+    path: {
+        /**
+         * The app's slug
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/connected-apps/{key}/calls';
+};
+
+export type CallOwnAppToolErrors = {
+    400: OwnAppError;
+    403: OwnAppError;
+    409: OwnAppError;
+    429: OwnAppError;
+};
+
+export type CallOwnAppToolError = CallOwnAppToolErrors[keyof CallOwnAppToolErrors];
+
+export type CallOwnAppToolResponses = {
+    200: ConnectedToolResult;
+};
+
+export type CallOwnAppToolResponse = CallOwnAppToolResponses[keyof CallOwnAppToolResponses];
+
+export type ListOwnAppToolsData = {
+    body?: never;
+    path: {
+        /**
+         * The app's slug
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/connected-apps/{key}/tools';
+};
+
+export type ListOwnAppToolsErrors = {
+    403: OwnAppError;
+    409: OwnAppError;
+};
+
+export type ListOwnAppToolsError = ListOwnAppToolsErrors[keyof ListOwnAppToolsErrors];
+
+export type ListOwnAppToolsResponses = {
+    200: Array<ConnectedTool>;
+};
+
+export type ListOwnAppToolsResponse = ListOwnAppToolsResponses[keyof ListOwnAppToolsResponses];
 
 export type GetClaudeModeData = {
     body?: never;

@@ -1280,6 +1280,12 @@ export const createArtifactBody = zod
   .object({
     declares: zod
       .object({
+        apps: zod
+          .array(zod.string())
+          .optional()
+          .describe(
+            "The connected apps the page calls as its viewer, by catalog slug.\nMacro's frame refuses any other app, names these in the viewer's\nconsent, and asks a viewer to connect the ones they have not."
+          ),
         database: zod
           .union([
             zod.null(),
@@ -1629,6 +1635,12 @@ export const getArtifactResponse = zod
         createdAt: zod.iso.datetime({}).describe('When.'),
         declares: zod
           .object({
+            apps: zod
+              .array(zod.string())
+              .optional()
+              .describe(
+                "The connected apps the page calls as its viewer, by catalog slug.\nMacro's frame refuses any other app, names these in the viewer's\nconsent, and asks a viewer to connect the ones they have not."
+              ),
             database: zod
               .union([
                 zod.null(),
@@ -1834,6 +1846,11 @@ export const getArtifactConsentResponse = zod
         zod.null(),
         zod
           .object({
+            apps: zod
+              .array(zod.string())
+              .describe(
+                'The connected apps they let the page use as them, by slug.'
+              ),
             grantedAt: zod.iso.datetime({}).describe('When they agreed.'),
           })
           .describe("A viewer's consent to a page acting as them."),
@@ -1843,15 +1860,29 @@ export const getArtifactConsentResponse = zod
   .describe('`GET \/artifacts\/{document_id}\/consent`.');
 
 /**
- * @summary Let the page act as the caller in Macro. Asked once per artifact; a new
-version asks nothing. Granting again keeps the first consent.
+ * @summary Let the page act as the caller in Macro, and use the connected apps the
+request names. Asked once per artifact; a new version asks again only for
+an app it adds. Granting again keeps the first consent and adds its apps.
  */
 export const grantArtifactConsentParams = zod.object({
   document_id: zod.string().describe('The artifact document'),
 });
 
+export const grantArtifactConsentBody = zod
+  .object({
+    apps: zod
+      .array(zod.string())
+      .describe(
+        "The connected apps the person lets the page use as them, by slug:\nthose the page's version names, as Macro's dialog showed them. Added\nto any they allowed before."
+      ),
+  })
+  .describe('`POST \/artifacts\/{document_id}\/consent`.');
+
 export const grantArtifactConsentResponse = zod
   .object({
+    apps: zod
+      .array(zod.string())
+      .describe('The connected apps they let the page use as them, by slug.'),
     grantedAt: zod.iso.datetime({}).describe('When they agreed.'),
   })
   .describe("A viewer's consent to a page acting as them.");
@@ -1881,6 +1912,11 @@ export const issueArtifactPageCredentialResponse = zod
         zod.null(),
         zod
           .object({
+            apps: zod
+              .array(zod.string())
+              .describe(
+                'The connected apps they let the page use as them, by slug.'
+              ),
             grantedAt: zod.iso.datetime({}).describe('When they agreed.'),
           })
           .describe("A viewer's consent to a page acting as them."),
@@ -6136,6 +6172,12 @@ export const publishArtifactVersionBody = zod
   .object({
     declares: zod
       .object({
+        apps: zod
+          .array(zod.string())
+          .optional()
+          .describe(
+            "The connected apps the page calls as its viewer, by catalog slug.\nMacro's frame refuses any other app, names these in the viewer's\nconsent, and asks a viewer to connect the ones they have not."
+          ),
         database: zod
           .union([
             zod.null(),
@@ -6326,6 +6368,12 @@ export const getArtifactVersionResponse = zod
     createdAt: zod.iso.datetime({}).describe('When.'),
     declares: zod
       .object({
+        apps: zod
+          .array(zod.string())
+          .optional()
+          .describe(
+            "The connected apps the page calls as its viewer, by catalog slug.\nMacro's frame refuses any other app, names these in the viewer's\nconsent, and asks a viewer to connect the ones they have not."
+          ),
         database: zod
           .union([
             zod.null(),

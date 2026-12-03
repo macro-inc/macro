@@ -17,4 +17,7 @@ export interface ConnectedTool {
   inputSchema: ConnectedToolInputSchema;
   /** The tool's name on its server. */
   name: string;
+  /** Whether the app marks the tool as one that only reads
+(`annotations.readOnlyHint`). It is the app's own claim. */
+  readOnly?: boolean;
 }

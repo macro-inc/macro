@@ -1982,6 +1982,7 @@ export * from './githubUserFacetLogin';
 export * from './gitRefDto';
 export * from './gitRefDtoName';
 export * from './gitRefDtoSha';
+export * from './grantArtifactConsentRequest';
 export * from './groupedInitialParams';
 export * from './groupedInitialParamsPerGroupLimit';
 export * from './groupedInitialParamsSortDirection';

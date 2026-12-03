@@ -1493,6 +1493,10 @@ export type ArtifactAccessErrorResponse = {
  */
 export type ArtifactConsentResponse = {
     /**
+     * The connected apps they let the page use as them, by slug.
+     */
+    apps: Array<string>;
+    /**
      * When they agreed.
      */
     grantedAt: string;
@@ -1551,6 +1555,12 @@ export type ArtifactDatabaseDeclaration = string | boolean;
  * viewer's level, not by a declaration.
  */
 export type ArtifactDeclares = {
+    /**
+     * The connected apps the page calls as its viewer, by catalog slug.
+     * Macro's frame refuses any other app, names these in the viewer's
+     * consent, and asks a viewer to connect the ones they have not.
+     */
+    apps?: Array<string>;
     database?: null | ArtifactDatabaseDeclaration;
     /**
      * Whether the page asks for model calls billed to the owner.
@@ -13962,6 +13972,18 @@ export type GithubUserFacet = {
      * The user's most recently synced GitHub login, when known.
      */
     login?: string | null;
+};
+
+/**
+ * `POST /artifacts/{document_id}/consent`.
+ */
+export type GrantArtifactConsentRequest = {
+    /**
+     * The connected apps the person lets the page use as them, by slug:
+     * those the page's version names, as Macro's dialog showed them. Added
+     * to any they allowed before.
+     */
+    apps: Array<string>;
 };
 
 /**
@@ -27880,7 +27902,7 @@ export type GetArtifactConsentResponses = {
 export type GetArtifactConsentResponse = GetArtifactConsentResponses[keyof GetArtifactConsentResponses];
 
 export type GrantArtifactConsentData = {
-    body?: never;
+    body: GrantArtifactConsentRequest;
     path: {
         /**
          * The artifact document
@@ -27892,6 +27914,7 @@ export type GrantArtifactConsentData = {
 };
 
 export type GrantArtifactConsentErrors = {
+    400: ErrorResponse;
     401: ErrorResponse;
     403: ErrorResponse;
     404: ErrorResponse;

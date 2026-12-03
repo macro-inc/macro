@@ -190,6 +190,64 @@ describe('artifact runtime 2', () => {
     });
   });
 
+  it('tells a page which of the apps it names the viewer connected', async () => {
+    const { runtime, posted, fromFrame } = page();
+    fromFrame({
+      type: 'macro:init',
+      viewer: {},
+      props: {},
+      apps: ['stripe', 'linear'],
+    });
+    const status = runtime.apps.status();
+    await settle();
+    const sent = posted.find((message) => message.type === 'macro:request');
+    expect(String(sent?.url)).toBe(
+      'https://agent-harness.sdk.invalid/connected-apps'
+    );
+    fromFrame({
+      type: 'macro:answer',
+      id: sent?.id,
+      status: 200,
+      headers: [['content-type', 'application/json']],
+      body: new TextEncoder().encode(
+        JSON.stringify([{ kind: 'app', key: 'stripe', name: 'Stripe' }])
+      ).buffer,
+    });
+    expect(await status).toEqual([
+      { key: 'stripe', name: 'Stripe', connected: true },
+      { key: 'linear', name: 'linear', connected: false },
+    ]);
+  });
+
+  it('calls an app’s tool through the frame and asks it to connect one', async () => {
+    const { runtime, posted, fromFrame } = page();
+    fromFrame({ type: 'macro:init', viewer: {}, props: {}, apps: ['stripe'] });
+
+    const called = runtime.apps.get('stripe').call('list_customers', {});
+    await settle();
+    const request = posted.find((message) => message.type === 'macro:request');
+    expect(String(request?.url)).toBe(
+      'https://agent-harness.sdk.invalid/connected-apps/stripe/calls'
+    );
+    fromFrame({
+      type: 'macro:answer',
+      id: request?.id,
+      status: 200,
+      headers: [['content-type', 'application/json']],
+      body: new TextEncoder().encode(
+        JSON.stringify({ isError: false, content: [] })
+      ).buffer,
+    });
+    expect((await called).isError).toBe(false);
+
+    const connecting = runtime.apps.connect('stripe');
+    await settle();
+    const asked = posted.find((message) => message.type === 'macro:connectApp');
+    expect(asked?.app).toBe('stripe');
+    fromFrame({ type: 'macro:answer', id: asked?.id, done: true });
+    await connecting;
+  });
+
   it('rejects a refresh that waits for approval with a typed error', async () => {
     const { runtime, posted, fromFrame } = page();
     fromFrame({ type: 'macro:init', viewer: {}, props: {} });

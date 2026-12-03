@@ -320,11 +320,19 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Let the page act as the caller in Macro. Asked once per artifact; a new
-     * version asks nothing. Granting again keeps the first consent.
+     * Let the page act as the caller in Macro, and use the connected apps the
+     * request names. Asked once per artifact; a new version asks again only for
+     * an app it adds. Granting again keeps the first consent and adds its apps.
      */
     public grantArtifactConsent<ThrowOnError extends boolean = false>(options: Options<GrantArtifactConsentData, ThrowOnError>): RequestResult<GrantArtifactConsentResponses, GrantArtifactConsentErrors, ThrowOnError> {
-        return (options.client ?? this.client).post<GrantArtifactConsentResponses, GrantArtifactConsentErrors, ThrowOnError>({ url: '/artifacts/{document_id}/consent', ...options });
+        return (options.client ?? this.client).post<GrantArtifactConsentResponses, GrantArtifactConsentErrors, ThrowOnError>({
+            url: '/artifacts/{document_id}/consent',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
     }
 
     /**

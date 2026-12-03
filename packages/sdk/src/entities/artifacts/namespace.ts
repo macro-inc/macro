@@ -118,10 +118,22 @@ import {
  *
  * A page that keeps data of its own publishes with `database: true`: the
  * artifact gets a database owned by its owner, which everyone who can open
- * the artifact reads and everyone who can use it changes rows of. Data from a
- * connected app (Stripe, PostHog …) never goes through the page: write a
- * routine the owner owns whose code step reads the app and writes the rows
- * into `artifact.database()`, on a schedule, and have the page read that
+ * the artifact reads and everyone who can use it changes rows of.
+ *
+ * A page can call the viewer's own connected apps (Stripe, Linear …), as the
+ * viewer, in their own account: publish with `apps: ['stripe']`, and in the
+ * page use `macro.apps.get('stripe')`, its `tools()` and `call(tool, args)`.
+ * Read a tool's name and `inputSchema` while writing the page; never guess
+ * them. A tool the app marks read-only runs at once; any other call shows the
+ * person Macro's confirmation with every argument and runs only once they
+ * confirm, so `call` resolves after that: look things up first, then make one
+ * write per click. `macro.apps.status()` says which named apps the viewer has
+ * connected, and `macro.apps.connect(slug)` (from a click) asks them to
+ * connect one; a call to one they have not connected asks too. Each viewer
+ * uses their own account, so people without one see nothing from the app.
+ * To show an app's data to everyone who opens the page, whoever they are,
+ * write a routine the owner owns whose code step reads the app and writes the
+ * rows into `artifact.database()`, on a schedule, and have the page read that
  * database. A part of the page written in words comes from an agent step in
  * the same routine, writing its text into the database. Never bake what the
  * routine fetched into the page's files instead. To keep that data current

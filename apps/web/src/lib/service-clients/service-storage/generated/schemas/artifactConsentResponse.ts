@@ -9,6 +9,8 @@
  * A viewer's consent to a page acting as them.
  */
 export interface ArtifactConsentResponse {
+  /** The connected apps they let the page use as them, by slug. */
+  apps: string[];
   /** When they agreed. */
   grantedAt: string;
 }

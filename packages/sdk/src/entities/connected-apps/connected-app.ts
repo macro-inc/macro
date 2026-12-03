@@ -23,11 +23,13 @@ export type ConnectedToolResult = {
 
 /**
  * @internal What an app is reached through: a session's running code
- * execution, or a routine's running code step.
+ * execution, a routine's running code step, or the person's own
+ * connections (the person in Macro, or an artifact's page acting as them).
  */
 type AppSource =
   | { kind: 'execution'; execution: CodeExecution }
-  | { kind: 'routine'; routine: Routine };
+  | { kind: 'routine'; routine: Routine }
+  | { kind: 'own' };
 
 /**
  * An app the user connected through Macro Connect (Slack, Linear, GitHub,
@@ -98,6 +100,22 @@ export class ConnectedApp {
     );
   }
 
+  /**
+   * The apps the person has connected, outside any session: for the person
+   * in Macro and for an artifact's page acting as them.
+   */
+  static async mine(client: MacroClient): Promise<ConnectedApp[]> {
+    const records = unwrap(await client.agentHarness.listOwnConnectedApps());
+    return records.map((record: ConnectedAppRecord) =>
+      ConnectedApp.own(client, record.key, record.name),
+    );
+  }
+
+  /** A handle for one of the person's own apps, by its slug. */
+  static own(client: MacroClient, key: string, name = key): ConnectedApp {
+    return new ConnectedApp(client, { kind: 'own' }, 'app', key, name);
+  }
+
   /** @internal A handle for an app record the harness answered. */
   static fromRecord(
     client: MacroClient,
@@ -155,18 +173,7 @@ export class ConnectedApp {
    * @mcp-exclude Needs the CodeExecution of a running program.
    */
   async tools(): Promise<ConnectedTool[]> {
-    const records =
-      this.source.kind === 'execution'
-        ? unwrap(
-            await this.client.agentHarness.listConnectedAppTools({
-              path: this.path(this.source.execution),
-            }),
-          )
-        : unwrap(
-            await this.client.agentHarness.listRoutineAppTools({
-              path: { routine_id: this.source.routine.id, key: this.key },
-            }),
-          );
+    const records = await this.listTools();
     return records.map((record: ConnectedToolRecord) =>
       ConnectedTool.fromRecord(this, record),
     );
@@ -185,27 +192,67 @@ export class ConnectedApp {
     tool: string,
     args: Record<string, unknown> = {},
   ): Promise<ConnectedToolResult> {
-    const body = { tool, arguments: args };
-    const result: ConnectedToolResultRecord =
-      this.source.kind === 'execution'
-        ? unwrap(
-            await this.client.agentHarness.callConnectedAppTool({
-              path: this.path(this.source.execution),
-              body,
-            }),
-          )
-        : unwrap(
-            await this.client.agentHarness.callRoutineAppTool({
-              path: { routine_id: this.source.routine.id, key: this.key },
-              body,
-            }),
-          );
+    const result = await this.callTool({ tool, arguments: args });
     // A routine's dry run answers every call with an empty result.
     return {
       isError: result.isError ?? false,
       content: result.content ?? [],
       structuredContent: result.structuredContent ?? undefined,
     };
+  }
+
+  /** The tool records this app's source answers. */
+  private async listTools(): Promise<ConnectedToolRecord[]> {
+    switch (this.source.kind) {
+      case 'execution':
+        return unwrap(
+          await this.client.agentHarness.listConnectedAppTools({
+            path: this.path(this.source.execution),
+          }),
+        );
+      case 'routine':
+        return unwrap(
+          await this.client.agentHarness.listRoutineAppTools({
+            path: { routine_id: this.source.routine.id, key: this.key },
+          }),
+        );
+      case 'own':
+        return unwrap(
+          await this.client.agentHarness.listOwnAppTools({
+            path: { key: this.key },
+          }),
+        );
+    }
+  }
+
+  /** One tool call through this app's source. */
+  private async callTool(body: {
+    tool: string;
+    arguments: Record<string, unknown>;
+  }): Promise<ConnectedToolResultRecord> {
+    switch (this.source.kind) {
+      case 'execution':
+        return unwrap(
+          await this.client.agentHarness.callConnectedAppTool({
+            path: this.path(this.source.execution),
+            body,
+          }),
+        );
+      case 'routine':
+        return unwrap(
+          await this.client.agentHarness.callRoutineAppTool({
+            path: { routine_id: this.source.routine.id, key: this.key },
+            body,
+          }),
+        );
+      case 'own':
+        return unwrap(
+          await this.client.agentHarness.callOwnAppTool({
+            path: { key: this.key },
+            body,
+          }),
+        );
+    }
   }
 
   /** The harness route that names this app in `execution`. */
@@ -236,6 +283,11 @@ export class ConnectedTool {
     readonly description: string | undefined,
     /** JSON Schema for the tool's arguments. */
     readonly inputSchema: Record<string, unknown>,
+    /**
+     * Whether the app marks the tool as one that only reads. It is the
+     * app's own claim.
+     */
+    readonly readOnly: boolean,
   ) {}
 
   /** @internal A handle for a tool record the harness answered. */
@@ -248,6 +300,7 @@ export class ConnectedTool {
       record.name,
       record.description ?? undefined,
       record.inputSchema,
+      record.readOnly ?? false,
     );
   }
 
@@ -279,6 +332,7 @@ export class ConnectedTool {
       name: this.name,
       description: this.description,
       inputSchema: this.inputSchema,
+      readOnly: this.readOnly,
     };
   }
 }

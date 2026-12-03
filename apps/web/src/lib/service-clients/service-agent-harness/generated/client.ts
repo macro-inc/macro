@@ -65,6 +65,7 @@ import type {
   NextWakeRecorded,
   NextWakeRequest,
   OpenInApp,
+  OwnAppError,
   PresentView,
   PreviewAgentSessionsRequest,
   PreviewAgentSessionsResponse,
@@ -4562,6 +4563,186 @@ export const createComputerScreenTicket = async (
     status: res.status,
     headers: res.headers,
   } as createComputerScreenTicketResponse;
+};
+
+/**
+ * @summary List the apps the person has connected. For the person in Macro, and for
+an artifact's page acting as them.
+ */
+export type listOwnConnectedAppsResponse200 = {
+  data: ConnectedApp[];
+  status: 200;
+};
+
+export type listOwnConnectedAppsResponse403 = {
+  data: OwnAppError;
+  status: 403;
+};
+
+export type listOwnConnectedAppsResponseSuccess =
+  listOwnConnectedAppsResponse200 & {
+    headers: Headers;
+  };
+export type listOwnConnectedAppsResponseError =
+  listOwnConnectedAppsResponse403 & {
+    headers: Headers;
+  };
+
+export type listOwnConnectedAppsResponse =
+  | listOwnConnectedAppsResponseSuccess
+  | listOwnConnectedAppsResponseError;
+
+export const getListOwnConnectedAppsUrl = () => {
+  return `/connected-apps`;
+};
+
+export const listOwnConnectedApps = async (
+  options?: RequestInit
+): Promise<listOwnConnectedAppsResponse> => {
+  const res = await fetch(getListOwnConnectedAppsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listOwnConnectedAppsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listOwnConnectedAppsResponse;
+};
+
+/**
+ * @summary Call one tool of one of the person's connected apps, in their account.
+A page's call runs only when the app marks the tool read-only; a write is
+refused with `confirmation_required`, and Macro sends it with the
+person's own session once they confirm it.
+ */
+export type callOwnAppToolResponse200 = {
+  data: ConnectedToolResult;
+  status: 200;
+};
+
+export type callOwnAppToolResponse400 = {
+  data: OwnAppError;
+  status: 400;
+};
+
+export type callOwnAppToolResponse403 = {
+  data: OwnAppError;
+  status: 403;
+};
+
+export type callOwnAppToolResponse409 = {
+  data: OwnAppError;
+  status: 409;
+};
+
+export type callOwnAppToolResponse429 = {
+  data: OwnAppError;
+  status: 429;
+};
+
+export type callOwnAppToolResponseSuccess = callOwnAppToolResponse200 & {
+  headers: Headers;
+};
+export type callOwnAppToolResponseError = (
+  | callOwnAppToolResponse400
+  | callOwnAppToolResponse403
+  | callOwnAppToolResponse409
+  | callOwnAppToolResponse429
+) & {
+  headers: Headers;
+};
+
+export type callOwnAppToolResponse =
+  | callOwnAppToolResponseSuccess
+  | callOwnAppToolResponseError;
+
+export const getCallOwnAppToolUrl = (key: string) => {
+  return `/connected-apps/${key}/calls`;
+};
+
+export const callOwnAppTool = async (
+  key: string,
+  callConnectedTool: CallConnectedTool,
+  options?: RequestInit
+): Promise<callOwnAppToolResponse> => {
+  const res = await fetch(getCallOwnAppToolUrl(key), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(callConnectedTool),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: callOwnAppToolResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as callOwnAppToolResponse;
+};
+
+/**
+ * @summary List the tools one of the person's connected apps serves, each marked
+when the app says it only reads.
+ */
+export type listOwnAppToolsResponse200 = {
+  data: ConnectedTool[];
+  status: 200;
+};
+
+export type listOwnAppToolsResponse403 = {
+  data: OwnAppError;
+  status: 403;
+};
+
+export type listOwnAppToolsResponse409 = {
+  data: OwnAppError;
+  status: 409;
+};
+
+export type listOwnAppToolsResponseSuccess = listOwnAppToolsResponse200 & {
+  headers: Headers;
+};
+export type listOwnAppToolsResponseError = (
+  | listOwnAppToolsResponse403
+  | listOwnAppToolsResponse409
+) & {
+  headers: Headers;
+};
+
+export type listOwnAppToolsResponse =
+  | listOwnAppToolsResponseSuccess
+  | listOwnAppToolsResponseError;
+
+export const getListOwnAppToolsUrl = (key: string) => {
+  return `/connected-apps/${key}/tools`;
+};
+
+export const listOwnAppTools = async (
+  key: string,
+  options?: RequestInit
+): Promise<listOwnAppToolsResponse> => {
+  const res = await fetch(getListOwnAppToolsUrl(key), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listOwnAppToolsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listOwnAppToolsResponse;
 };
 
 /**
