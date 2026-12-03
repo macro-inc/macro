@@ -1,5 +1,4 @@
 import { t } from '@app/lib/i18n';
-import type { ChannelNotificationKind } from '@service-notification/generated/schemas/channelNotificationKind';
 import {
   ActionDialogShell,
   Button,
@@ -10,25 +9,30 @@ import {
 } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { notificationKindLabel } from './components/notification-settings-labels';
-import { CHANNEL_NOTIFICATION_KINDS } from './core/channel-notification-settings';
+import {
+  kindsFor,
+  type NotificationSettingKind,
+  type NotificationSettingsSubject,
+} from './core/notification-kinds';
 
 type CustomNotificationSettingsProps = {
-  /** The channel or section the settings are for. */
+  subject: NotificationSettingsSubject;
+  /** The channel, section or session the settings are for. */
   targetName: string;
-  enabled: ReadonlySet<ChannelNotificationKind>;
+  enabled: ReadonlySet<NotificationSettingKind>;
   /** Where a channel's settings come from: "This channel" or "Inherited from …". */
   source?: string;
-  onSave: (kinds: ReadonlySet<ChannelNotificationKind>) => void;
+  onSave: (kinds: ReadonlySet<NotificationSettingKind>) => void;
 };
 
 function CustomNotificationSettingsDialog(
   props: ManagedDialogProps & CustomNotificationSettingsProps
 ) {
-  const [kinds, setKinds] = createSignal<ChannelNotificationKind[]>(
-    CHANNEL_NOTIFICATION_KINDS.filter((kind) => props.enabled.has(kind))
+  const [kinds, setKinds] = createSignal<NotificationSettingKind[]>(
+    kindsFor(props.subject).filter((kind) => props.enabled.has(kind))
   );
 
-  const toggle = (kind: ChannelNotificationKind, checked: boolean) =>
+  const toggle = (kind: NotificationSettingKind, checked: boolean) =>
     setKinds((current) =>
       checked
         ? [...current, kind]
@@ -76,7 +80,7 @@ function CustomNotificationSettingsDialog(
               )}
             </Show>
             <div class="flex flex-col">
-              <For each={CHANNEL_NOTIFICATION_KINDS}>
+              <For each={kindsFor(props.subject)}>
                 {(kind) => (
                   <Checkbox
                     class="flex w-full gap-2 rounded-lg px-2 py-2 not-touch:hover:bg-hover"
@@ -110,7 +114,7 @@ function CustomNotificationSettingsDialog(
   );
 }
 
-/** The six notification kinds as checkboxes, saved together as a full set. */
+/** The subject's notification kinds as checkboxes, saved together as a full set. */
 export function openCustomNotificationSettings(
   props: CustomNotificationSettingsProps
 ) {

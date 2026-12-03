@@ -43,6 +43,7 @@ const rig = async ({
   readonly costPerAnswer?: number;
   readonly budgetUsd?: number;
 } = {}) => {
+  const toolSpans: { tool: string; outcome: string }[] = [];
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
     provider: 'anthropic',
@@ -122,6 +123,17 @@ const rig = async ({
         start: async () => {
           throw new Error('nothing is handed off here');
         },
+        inFlight: async () =>
+          'c47d16a3 running: draw the frog (started 2 minutes ago)',
+      },
+      toolSpan: (tool) => {
+        const span = { tool, outcome: '' };
+        toolSpans.push(span);
+        return {
+          end: (outcome) => {
+            span.outcome = outcome;
+          },
+        };
       },
       place: async () => ({ ok: true, rule: 'allowed' }),
       postChat: async (call, text) => {
@@ -141,6 +153,7 @@ const rig = async ({
   return {
     brain,
     faux,
+    toolSpans,
     events,
     posted,
     hungUp,
@@ -229,6 +242,28 @@ test("a tool's start comes out of the turn before its result, and the call's own
   expect(said[0]).toEqual({ tool: 'post_chat' });
   expect(said.slice(1).join('')).toBe("It's in the chat.");
   expect(posted).toEqual([{ callId, text: 'macro.com/x' }]);
+});
+
+test('asked how a job is going, the brain reads its jobs, and every tool it runs is a span', async () => {
+  const { brain, faux, toolSpans } = await rig();
+  faux.setResponses([
+    fauxAssistantMessage('ready'),
+    fauxAssistantMessage(fauxToolCall('job_status', {}), {
+      stopReason: 'toolUse',
+    }),
+    (context) => {
+      seen = JSON.stringify(context.messages.at(-1));
+      return fauxAssistantMessage('Still drawing the frog.');
+    },
+  ]);
+  let seen = '';
+
+  await brain.start();
+  await collect(brain.ask(1, 'Wolf [u1] says to you: how is that job going?'));
+  await brain.close();
+
+  expect(seen).toContain('c47d16a3 running: draw the frog');
+  expect(toolSpans).toEqual([{ tool: 'job_status', outcome: 'ok' }]);
 });
 
 test('the guards hold a call as they hold a wake: a refused command never runs, and the brain hears why', async () => {

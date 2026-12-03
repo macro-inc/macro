@@ -422,7 +422,10 @@ describe('AI calendar draft account selection', () => {
   });
 
   it('rejects a cached writable calendar whose Google grant expired and reconnects the right account', async () => {
-    mocks.links = [link('personal'), link('work', { needs_reauth: true })];
+    mocks.links = [
+      link('personal'),
+      link('work', { needs_reauth: true, provider: 'GMAIL' }),
+    ];
     showDraft('work-calendar');
     expect(screen.getByRole('button', { name: 'Create event' })).toHaveProperty(
       'disabled',
@@ -434,6 +437,8 @@ describe('AI calendar draft account selection', () => {
     );
     expect(mocks.startAddInbox).toHaveBeenCalledExactlyOnceWith({
       scopes: 'gmail_and_calendar',
+      provider: 'GMAIL',
+      reconnectLinkId: 'work',
       emailAddress: 'work@example.com',
       purpose: 'calendar',
     });
@@ -454,10 +459,27 @@ describe('AI calendar draft account selection', () => {
     ).not.toBeNull();
   });
 
-  it.each([false, true])(
-    'does not reconnect the primary inbox for a removed calendar account (primary expired: %s)',
-    async (needsReauth) => {
-      mocks.links = [link('work', { needs_reauth: needsReauth })];
+  // Connect calendar asks as Booking links does: an own inbox without
+  // working calendar access first, another account only without one.
+  it.each([
+    {
+      primaryExpired: false,
+      consent: { scopes: 'gmail_and_calendar', purpose: 'calendar' },
+    },
+    {
+      primaryExpired: true,
+      consent: {
+        scopes: 'gmail_and_calendar',
+        provider: undefined,
+        reconnectLinkId: 'work',
+        emailAddress: 'work@example.com',
+        purpose: 'calendar',
+      },
+    },
+  ])(
+    'connects a calendar for a removed calendar account (primary expired: $primaryExpired)',
+    async ({ primaryExpired, consent }) => {
+      mocks.links = [link('work', { needs_reauth: primaryExpired })];
       showDraft('personal-calendar');
       expect(
         screen.getByRole('button', { name: 'Create event' })
@@ -468,10 +490,7 @@ describe('AI calendar draft account selection', () => {
       await fireEvent.click(
         screen.getByRole('button', { name: 'Connect calendar' })
       );
-      expect(mocks.startAddInbox).toHaveBeenCalledExactlyOnceWith({
-        scopes: 'gmail_and_calendar',
-        purpose: 'calendar',
-      });
+      expect(mocks.startAddInbox).toHaveBeenCalledExactlyOnceWith(consent);
     }
   );
 });

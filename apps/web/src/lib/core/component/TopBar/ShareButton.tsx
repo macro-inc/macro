@@ -397,14 +397,23 @@ function GroupChannelLabel(props: { channelId: string; fallbackName: string }) {
   const tooltipContent = createMemo(() =>
     others()
       .map((u) => u.name || u.email)
-      .join('\n')
+      .join(', ')
   );
 
   return (
     <Show when={others().length > 0} fallback={props.fallbackName}>
-      <Tooltip placement="bottom" label={tooltipContent()}>
-        <span>{label()}</span>
-      </Tooltip>
+      <Tooltip.Root placement="bottom">
+        <Tooltip.Trigger as="span" tabIndex={0}>
+          {label()}
+        </Tooltip.Trigger>
+        <Tooltip.Portal>
+          <Tooltip.Content>
+            <div class="max-w-80 whitespace-normal text-left">
+              {tooltipContent()}
+            </div>
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
     </Show>
   );
 }

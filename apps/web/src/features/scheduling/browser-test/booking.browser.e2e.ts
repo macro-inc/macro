@@ -185,6 +185,77 @@ for (const viewport of [
   });
 }
 
+for (const viewport of [
+  { name: 'desktop', width: 1280, height: 820 },
+  // The fixture's frame does not scroll, so the phone gets a tall window.
+  { name: 'phone', width: 390, height: 1600 },
+]) {
+  test(`a day whose times could not be loaded offers Try again (${viewport.name})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto(fixture);
+    await page.getByRole('button', { name: 'Fail loading times' }).click();
+    await page.getByRole('button', { name: 'Public booking page' }).click();
+    await page
+      .getByRole('button', { name: /30 minute meeting/ })
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Next month' }).click();
+    await page.getByRole('button', { name: /\b15, \d{4}$/ }).click();
+
+    await expect(page.getByRole('alert')).toHaveText(
+      'Availability could not be loaded. Please retry or contact the host.'
+    );
+    await expect(page.getByText('No times available')).toHaveCount(0);
+    const retry = page.getByRole('button', { name: 'Try again' });
+    await retry.scrollIntoViewIfNeeded();
+    const box = await retry.boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= viewport.width).toBe(true);
+    await capture(page, `times-unavailable-${viewport.name}`);
+
+    const refresh = page.getByRole('button', { name: 'Refresh' });
+    await refresh.focus();
+    await page.keyboard.press('Tab');
+    await expect(retry).toBeFocused();
+    await page.keyboard.press('Enter');
+    const twoPm = page.getByRole('button', { name: /^2:00\sPM$/ });
+    await expect(twoPm).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(refresh).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(twoPm).toBeFocused();
+  });
+}
+
+test('Try again reloads the times of the day that failed', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto(fixture);
+  const failTimes = page.getByRole('button', {
+    name: /^(Fail loading times|Failing \d+ times reads)$/,
+  });
+  await failTimes.click();
+  await failTimes.click();
+  await page.getByRole('button', { name: 'Public booking page' }).click();
+  await page
+    .getByRole('button', { name: /30 minute meeting/ })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Next month' }).click();
+  const day = page.getByRole('button', { name: /\b15, \d{4}$/ });
+  await day.click();
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await retry.click();
+  await expect(failTimes).toHaveText('Fail loading times');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await retry.click();
+  await expect(day).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: /^3:00\sPM$/ }).click();
+  await expect(
+    page.getByText('Your selected time').locator('..')
+  ).toContainText(/\b15, \d{4} at 3:00\sPM/);
+});
+
 test('a booking page link that names no page says it is unavailable', async ({
   page,
 }) => {
@@ -305,4 +376,79 @@ test('a person without a calendar sees the same prompt on Availability and Booki
   await expect(
     page.getByText('Connect calendar selected (preview only)')
   ).toBeVisible();
+});
+
+test.describe('a German browser', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('books in German, with German dates and times', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.goto(fixture);
+    await page.getByRole('button', { name: 'Public booking page' }).click();
+    await expect(page.getByText('Termin finden')).toBeVisible();
+    await expect(page.getByText('30 Minuten · Macro-Anruf')).toBeVisible();
+
+    await page
+      .getByRole('button', { name: /30 minute meeting/ })
+      .first()
+      .click();
+    await expect(
+      page.getByRole('heading', { name: 'Datum & Uhrzeit wählen' })
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Nächster Monat' }).click();
+    await page.getByRole('button', { name: /, 15\. \S+ \d{4}$/ }).click();
+    await page.getByRole('button', { name: /^14:00$/ }).click();
+    await page.getByLabel('Name').fill('Grace Hopper');
+    await page.getByLabel('E-Mail-Adresse').fill('grace@example.com');
+    await capture(page, 'details-german');
+    await page.getByRole('button', { name: 'Buchung bestätigen' }).click();
+
+    await expect(
+      page.getByRole('heading', { name: 'Ihr Termin ist gebucht' })
+    ).toBeVisible();
+    await expect(page.getByText(/, 15\. \S+ \d{4} um 14:00$/)).toBeVisible();
+    await page.getByRole('button', { name: 'Verschieben' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Neue Zeit wählen' })
+    ).toBeVisible();
+    await capture(page, 'receipt-german');
+  });
+
+  test('a day whose times could not be loaded says so in German', async ({
+    page,
+  }) => {
+    await page.goto(fixture);
+    await page.getByRole('button', { name: 'Fail loading times' }).click();
+    await page.getByRole('button', { name: 'Public booking page' }).click();
+    await page
+      .getByRole('button', { name: /30 minute meeting/ })
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Nächster Monat' }).click();
+    await page.getByRole('button', { name: /, 15\. \S+ \d{4}$/ }).click();
+    await expect(page.getByRole('alert')).toHaveText(
+      'Verfügbarkeit konnte nicht geladen werden. Versuchen Sie es erneut oder kontaktieren Sie den Gastgeber.'
+    );
+    await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+    await expect(page.getByRole('button', { name: /^14:00$/ })).toBeVisible();
+  });
+});
+
+test.describe('a browser in a language Macro does not offer', () => {
+  test.use({ locale: 'sw-KE' });
+
+  test('books in English, with English dates and times', async ({ page }) => {
+    await page.goto(fixture);
+    await page.getByRole('button', { name: 'Public booking page' }).click();
+    await expect(page.getByText('Find a time to connect')).toBeVisible();
+    await page
+      .getByRole('button', { name: /30 minute meeting/ })
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Next month' }).click();
+    await page.getByRole('button', { name: /\b15, \d{4}$/ }).click();
+    await expect(
+      page.getByRole('button', { name: /^2:00\sPM$/ })
+    ).toBeVisible();
+  });
 });

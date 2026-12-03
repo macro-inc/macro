@@ -3,10 +3,13 @@ import agentAutoArchive from './en/agent-auto-archive';
 import agentControls from './en/agent-controls';
 import agentCreator from './en/agent-creator';
 import agentNavigation from './en/agent-navigation';
+import agentNotificationSettings from './en/agent-notification-settings';
 import agentScreen from './en/agent-screen';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
+import aiUsage from './en/ai-usage';
 import appearance from './en/appearance';
+import bookingPage from './en/booking-page';
 import calendar from './en/calendar';
 import calendarPrompt from './en/calendar-prompt';
 import calls from './en/calls';
@@ -74,8 +77,11 @@ import viewMenus from './en/view-menus';
 export default {
   agentCreator,
   agentAutoArchive,
+  agentNotificationSettings,
   appearance,
+  bookingPage,
   agentControls,
+  aiUsage,
   agentNavigation,
   agentScreen,
   accountManager,

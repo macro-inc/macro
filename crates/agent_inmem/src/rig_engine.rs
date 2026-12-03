@@ -677,13 +677,14 @@ async fn drive_turn(
     }
     // The opening line runs on Macro's own fast model, so a turn the agent's
     // key pays for goes without one; so does a reply read only once it is
-    // finished, which gains nothing from it.
+    // finished, which gains nothing from it, and a session with instructions
+    // of its own, which the fast model never reads (`opens_replies`).
     let frontier = requires_gemini_4_client(&model);
     // An opener's text is not part of Gemini's signed native response.
     let opening = !summarizing
         && !frontier
         && funding.agent_key().is_none()
-        && delivery == ReplyDelivery::Streamed;
+        && opens_replies(delivery, instructions.as_deref());
 
     // Started before anything else so its line is out before the turn's
     // model has a first token.
@@ -1135,12 +1136,12 @@ fn elapsed_ms(since: tokio::time::Instant) -> u64 {
 
 /// The turn's system prompt, ordered so the longest possible prefix is
 /// cached: the agent-session preamble (which notes that an opening line may
-/// already be out, see [`opener`]; a session whose replies are read whole is
-/// told otherwise in its own part) and the static Macro prompt (how to use the
-/// product: mentions, tools, terminology), which are the same for every
-/// session of every agent; then the agent's identity, the session's own
-/// instructions when there are any, which session this is, and the owner's
-/// memory when there is any. The SDK documentation picked for a turn is not
+/// already be out, see [`opener`]; a session whose replies never get one, see
+/// [`opens_replies`], is told otherwise in its own part) and the static Macro
+/// prompt (how to use the product: mentions, tools, terminology), which are
+/// the same for every session of every agent; then the agent's identity, the
+/// session's own instructions when there are any, which session this is, and
+/// the owner's memory when there is any. The SDK documentation picked for a turn is not
 /// here: it rides on the turn's request ([`crate::domain::turn_docs`]).
 ///
 /// The prompt is split after the static Macro prompt, so every session reads
@@ -1170,11 +1171,11 @@ fn system_prompt(
             prompt::agent_identity::render(&identity.name, &identity.handle)
         )
     });
+    let opened = opens_replies(delivery, instructions);
     // Blank instructions are "none" stated clumsily. A delimited section with
     // nothing in it is worse than no section: the model has to decide what an
     // empty instruction means.
-    let instructions = instructions
-        .filter(|text| !text.trim().is_empty())
+    let instructions = stated(instructions)
         .map(|text| format!("\n<session_instructions>\n{text}\n</session_instructions>"));
     // A turn nobody watches has neither a conversation to write for nor the
     // tools `tools_prompt` describes. Its opener sends every session of its
@@ -1211,7 +1212,10 @@ fn system_prompt(
             ),
         );
     }
-    if delivery == ReplyDelivery::Whole {
+    // The shared preamble says an opening line may be out; a conversation
+    // whose replies never get one is told otherwise. An unseen turn's
+    // prompt says nothing of openers.
+    if delivery != ReplyDelivery::Unseen && !opened {
         prompt.push(
             PromptSection::OpenerNote,
             &format!("\n{}", opener::NOT_OPENED),
@@ -1224,6 +1228,22 @@ fn system_prompt(
         );
     }
     prompt
+}
+
+/// Whether a session's replies may open with the fast model's line: only a
+/// streamed reply, and only when the session states no instructions of its
+/// own. The fast model never reads them, so an agent told to speak a certain
+/// way (a persona, a fixed reply, a language) would open with a line its own
+/// reply contradicts. Instructions are fixed for the session's life, so the
+/// prompt's note on it stays the same from turn to turn.
+fn opens_replies(delivery: ReplyDelivery, instructions: Option<&str>) -> bool {
+    delivery == ReplyDelivery::Streamed && stated(instructions).is_none()
+}
+
+/// Instructions with something in them: blank ones are "none" stated
+/// clumsily.
+fn stated(instructions: Option<&str>) -> Option<&str> {
+    instructions.filter(|text| !text.trim().is_empty())
 }
 
 /// The effort a turn runs at. Someone waits on an unseen turn (a routine

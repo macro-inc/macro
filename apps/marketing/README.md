@@ -43,9 +43,8 @@ that reason. Product pages render fresh after load and can read it freely.
 Use a pale blue selection highlight (#b8d5ff) with dark text (#101820) in both website entry styles. Keep public website text selectable with native browser behavior; restrict `user-select: none` to interactive controls that need it, never the page globally.
 
 The homepage uses the feature-page hero.
-Break the H1 “The best software and agents at the lowest possible price.” before “at”
-and allow its text to wrap on narrow screens. Let the supporting H2 wrap
-within the hero width. Below 700px, left-align the hero. Keep Get
+Let the H1 wrap naturally. Below 700px, left-align the hero, include “SaaS”
+before “apps” in the supporting H2, and cap its width at 360px. Keep Get
 Macro (signup) beside Book a demo. `HomepageTour` follows in an 800px
 maximum desktop frame at 16:9. Each module
 (Home, Mail, Chat, Tasks, Calendar, Docs, CRM, Calls) has a tab showing its
@@ -60,7 +59,7 @@ star count on mount above the August trending caption. `HomepageFounderLetter`
 then introduces Macro in the 640px reading column with a short founder note and signature above the first section divider. `HomepageSections`
 then gives each product one
 `FeaturePageSection` in the feature pages' 640px reading column with a centered
-graphic up to 720px wide and 16:9 on desktop. Label each homepage product graphic with its Macro name and app icon in the upper-left wallpaper margin. Keep the established slab headlines and describe a concrete workflow above each capture using underlined ProductCopy icon links to related Blocks. Place two frosted glass pills on the bottom right of each capture, dark glass with white text on the dark palette and light glass with ink text on the light one (the `--screen-action-*` tokens in `homepage-screen.css`, overridden in `cream-preview.css`): a “Watch · [length]” button that opens `TutorialVideoDialog` (auto-playing the Block's walkthrough video) and a “Learn about [feature] →” link to that Block's page.
+graphic up to 720px wide and 16:9 on desktop. Label each homepage product graphic with its Macro name and app icon in the upper-left wallpaper margin. Keep the established slab headlines and explain each product’s main benefit in about three desktop lines above its capture. Use ProductCopy links where a related Block helps explain the workflow. Place the underlined “Watch · [length]” video dialog trigger and “Learn about [feature] →” page link in a row below each graphic.
 Scale mobile section headings with `clamp(22px, 6.2vw, 27px)` so short headings fit on one line while longer ones wrap naturally. Below 768px, pricing lists the included modules with an icon and a link to each page. Follow the feature sections with `HomepageTestimonials`, `HomepageBlog` (a horizontal strip on desktop and a vertical post list on phones), and `HomepageClosing`. The captures
 in `src/assets/homepage/`
 come from the in-app tutorial videos and show demo data. Each has a
@@ -88,7 +87,7 @@ Lazy-load the lower `HomepageSections` chunk inside its own Suspense boundary so
 
 Keep legal pages (`/terms`, `/privacy`, `/dpa`, `/partners/terms`, and `/delete-account`) on the shared `RouteLegal.css` layout: centered slab titles and dates, a 640px reading column, Inter body copy, and spaced section rules. Preserve legal wording, clause numbering, and DPA table navigation when changing presentation.
 
-On each homepage product capture, place the “Watch · [length]” video dialog trigger and “Learn about [feature] →” page link together in the bottom-right corner as frosted glass pills; keep “Learn about pricing →” under the mobile-only pricing introduction.
+Keep “Learn about pricing →” under the mobile-only pricing introduction.
 The hero never intercepts scrolling. The shared website sidebar handles
 navigation; do not add a separate homepage index.
 Hide the homepage Downloads and Links resources rail below 1440px instead of

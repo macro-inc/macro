@@ -44,6 +44,9 @@ Address: formal Sie.
 | snooze | Benachrichtigungen pausieren… |
 | archive | Archivieren |
 | settings | Einstellungen |
+| booking | Buchung stornieren |
+| booking host | Teilen Sie dem Gastgeber mit, wer teilnimmt. |
+| reschedule (a booking) | Verschieben |
 
 ## French (`fr`)
 
@@ -68,6 +71,9 @@ Address: formal vous.
 | snooze | Suspendre les notifications… |
 | archive | Archiver |
 | settings | Paramètres |
+| booking | Annuler la réservation |
+| booking host | Indiquez à l’hôte qui participe. |
+| reschedule (a booking) | Reprogrammer |
 
 ## Spanish (`es`)
 
@@ -92,6 +98,9 @@ Address: informal tú.
 | snooze | Posponer notificaciones… |
 | archive | Archivar |
 | settings | Configuración |
+| booking | Cancelar reserva |
+| booking host | Indica al anfitrión quién participa. |
+| reschedule (a booking) | Reprogramar |
 
 ## Italian (`it`)
 
@@ -116,6 +125,9 @@ Address: informal tu.
 | snooze | Posticipa notifiche… |
 | archive | Archivia |
 | settings | Impostazioni |
+| booking | Annulla prenotazione |
+| booking host | Indica all’organizzatore chi partecipa. |
+| reschedule (a booking) | Riprogramma |
 
 ## Dutch (`nl`)
 
@@ -140,6 +152,9 @@ Address: informal je/jij.
 | snooze | Meldingen uitstellen… |
 | archive | Archiveren |
 | settings | Instellingen |
+| booking | Boeking annuleren |
+| booking host | Laat de organisator weten wie er deelneemt. |
+| reschedule (a booking) | Verplaatsen |
 
 ## Portuguese (Portugal) (`pt-PT`)
 
@@ -164,6 +179,9 @@ Address: neutral formal (o seu, si); European spelling and vocabulary, never Bra
 | snooze | Adiar notificações… |
 | archive | Arquivar |
 | settings | Definições |
+| booking | Cancelar marcação |
+| booking host | Indique ao anfitrião quem vai participar. |
+| reschedule (a booking) | Remarcar |
 
 ## Swedish (`sv`)
 
@@ -188,6 +206,9 @@ Address: du.
 | snooze | Snooza aviseringar… |
 | archive | Arkivera |
 | settings | Inställningar |
+| booking | Avboka |
+| booking host | Berätta för värden vem som deltar. |
+| reschedule (a booking) | Boka om |
 
 ## Danish (`da`)
 
@@ -212,6 +233,9 @@ Address: du.
 | snooze | Udsæt notifikationer… |
 | archive | Arkivér |
 | settings | Indstillinger |
+| booking | Annuller booking |
+| booking host | Fortæl værten, hvem der deltager. |
+| reschedule (a booking) | Ombook |
 
 ## Norwegian Bokmål (`nb`)
 
@@ -236,6 +260,9 @@ Address: du.
 | snooze | Utsett varsler… |
 | archive | Arkiver |
 | settings | Innstillinger |
+| booking | Avbestill booking |
+| booking host | Fortell verten hvem som blir med. |
+| reschedule (a booking) | Endre tidspunkt |
 
 ## Finnish (`fi`)
 
@@ -260,6 +287,9 @@ Address: sinä, or avoid the pronoun.
 | snooze | Torkuta ilmoituksia… |
 | archive | Arkistoi |
 | settings | Asetukset |
+| booking | Peru varaus |
+| booking host | Kerro järjestäjälle, kuka osallistuu. |
+| reschedule (a booking) | Vaihda aika |
 
 ## Polish (`pl`)
 
@@ -284,6 +314,9 @@ Address: informal, Ty capitalized.
 | snooze | Wstrzymaj powiadomienia… |
 | archive | Archiwizuj |
 | settings | Ustawienia |
+| booking | Anuluj rezerwację |
+| booking host | Daj znać organizatorowi, kto weźmie udział. |
+| reschedule (a booking) | Zmień termin |
 
 ## Russian (`ru`)
 
@@ -308,6 +341,9 @@ Address: вы, lowercase.
 | snooze | Отложить уведомления… |
 | archive | Архивировать |
 | settings | Настройки |
+| booking | Отменить запись |
+| booking host | Запись не добавлена в календарь организатора |
+| reschedule (a booking) | Перенести |
 
 ## Japanese (`ja`)
 
@@ -332,6 +368,9 @@ Address: polite です/ます in sentences; menu labels as verb phrases (〜を�
 | snooze | 通知をスヌーズ… |
 | archive | アーカイブ |
 | settings | 設定 |
+| booking | 予約をキャンセル |
+| booking host | 主催者のカレンダーに追加されていません |
+| reschedule (a booking) | 日程を変更 |
 
 ## Korean (`ko`)
 
@@ -356,6 +395,9 @@ Address: polite 합니다/해요 in sentences; avoid pronouns (내 for "my").
 | snooze | 알림 일시 중지… |
 | archive | 보관 |
 | settings | 설정 |
+| booking | 예약 취소 |
+| booking host | 호스트의 캘린더에 추가되지 않음 |
+| reschedule (a booking) | 일정 변경 |
 
 ## Simplified Chinese (`zh-Hans`)
 
@@ -380,6 +422,9 @@ Address: 你.
 | snooze | 暂停通知… |
 | archive | 归档 |
 | settings | 设置 |
+| booking | 取消预约 |
+| booking host | 未添加到组织者的日历 |
+| reschedule (a booking) | 改期 |
 
 ## Traditional Chinese (Taiwan) (`zh-Hant`)
 
@@ -404,6 +449,9 @@ Address: 你; Taiwan vocabulary (資料夾, 專案).
 | snooze | 延後通知… |
 | archive | 封存 |
 | settings | 設定 |
+| booking | 取消預約 |
+| booking host | 未加入主辦人的行事曆 |
+| reschedule (a booking) | 改期 |
 
 ## Hindi (`hi`)
 
@@ -428,6 +476,9 @@ Address: आप; common English product terms transliterated.
 | snooze | सूचनाएं स्नूज़ करें… |
 | archive | संग्रहित करें |
 | settings | सेटिंग |
+| booking | बुकिंग रद्द करें |
+| booking host | होस्ट को बताएं कि कौन जुड़ रहा है। |
+| reschedule (a booking) | रीशेड्यूल करें |
 
 ## Indonesian (`id`)
 
@@ -452,6 +503,9 @@ Address: Anda, capitalized.
 | snooze | Tunda notifikasi… |
 | archive | Arsipkan |
 | settings | Setelan |
+| booking | Batalkan pemesanan |
+| booking host | Beri tahu penyelenggara siapa yang akan bergabung. |
+| reschedule (a booking) | Jadwalkan ulang |
 
 ## Vietnamese (`vi`)
 
@@ -476,6 +530,9 @@ Address: bạn.
 | snooze | Tạm ẩn thông báo… |
 | archive | Lưu trữ |
 | settings | Cài đặt |
+| booking | Hủy lịch hẹn; Xác nhận đặt lịch |
+| booking host | Cho người tổ chức biết ai sẽ tham gia. |
+| reschedule (a booking) | Đổi lịch |
 
 ## Thai (`th`)
 
@@ -500,4 +557,7 @@ Address: คุณ; no polite particles in labels.
 | snooze | เลื่อนการแจ้งเตือน… |
 | archive | เก็บถาวร |
 | settings | การตั้งค่า |
+| booking | ยกเลิกการจอง |
+| booking host | แจ้งผู้จัดว่าใครจะเข้าร่วม |
+| reschedule (a booking) | เปลี่ยนเวลา |
 

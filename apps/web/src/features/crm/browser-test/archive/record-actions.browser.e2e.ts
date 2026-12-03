@@ -13,6 +13,17 @@ function button(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true });
 }
 
+// The overlay's open transition starts on its first painted frame, and a
+// resize reaches the panel through a ResizeObserver on the next frame.
+function painted(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+}
+
 test('a company emails its team, adds a task and asks Macro about itself', async ({
   page,
 }) => {
@@ -135,8 +146,51 @@ test('details open beside the record only in a pane at least 960px wide', async 
   await button(page, 'Show details').click();
   await expect(details).toBeVisible();
   await expect(page.locator('[data-side-panel-beside]')).toHaveCount(0);
+  await painted(page);
   await page.mouse.click(20, 400);
   await expect(details).toHaveCount(0);
+});
+
+test('details beside the record step away while the pane is too narrow', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Touch keeps the details in a closed drawer.');
+  const details = page.getByRole('complementary', { name: 'Block details' });
+
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.goto('/?kind=contact&beside');
+  await expect(details).toBeVisible();
+
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect(details).toHaveCount(0);
+  await expect(button(page, 'Show details')).toBeVisible();
+
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await expect(details).toBeVisible();
+  await expect(page.locator('[data-side-panel-beside]')).toHaveCount(1);
+
+  // A toggle while the pane is narrow leaves the wide layout as it was.
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expect(details).toHaveCount(0);
+  await button(page, 'Show details').click();
+  await expect(details).toBeVisible();
+  await painted(page);
+  await page.mouse.click(20, 400);
+  await expect(details).toHaveCount(0);
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await expect(page.locator('[data-side-panel-beside]')).toHaveCount(1);
+  await expect(details).toBeVisible();
+
+  // Closed by the reader beside the record, they stay closed.
+  await button(page, 'Hide details').click();
+  await expect(details).toHaveCount(0);
+  await page.setViewportSize({ width: 900, height: 800 });
+  await painted(page);
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await painted(page);
+  await expect(details).toHaveCount(0);
+  await expect(button(page, 'Show details')).toBeVisible();
 });
 
 test('on a phone the top bar keeps every action and the details sheet holds Archive', async ({

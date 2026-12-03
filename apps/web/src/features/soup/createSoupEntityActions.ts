@@ -71,7 +71,7 @@ import SplitIcon from '@icon/system/regular/columns.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
 import CubeIcon from '@icon/system/regular/cube.svg';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
-import EnvelopeIcon from '@icon/system/regular/envelope.svg';
+import EnvelopeDotIcon from '@icon/system/regular/envelope-dot.svg';
 import EnvelopeOpenIcon from '@icon/system/regular/envelope-open.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import GitBranchIcon from '@icon/system/regular/git-branch.svg';
@@ -92,6 +92,7 @@ import PriorityHighIcon from '@icon/wide-priority-high.svg';
 import type { NotificationMuteMenuProps } from '@notifications/components/NotificationMuteMenu';
 import type { NotificationSettingsMenuProps } from '@notifications/components/NotificationSettingsMenu';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
+import { createAgentSessionNotificationSettings } from '@notifications/primitives/create-agent-session-notification-settings';
 import { useChannelNotificationSettings } from '@notifications/primitives/create-channel-notification-settings';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { useIsAdminOfTeammate, useIsTeamAdmin } from '@queries/team/teams';
@@ -237,6 +238,13 @@ export function createSoupEntityActions(
   const copyAction = makeCopyAction();
   const favoriteAction = makeFavoriteAction();
   const channelSettings = useChannelNotificationSettings();
+  // A menu for chosen rows loads session settings only when one is a session.
+  const agentSessionSettings = createAgentSessionNotificationSettings({
+    active: () =>
+      options
+        .selectedEntities?.()
+        .some((entity) => entity.type === 'agent_session') ?? true,
+  });
   const muteAction = makeMuteAction({
     notificationSource: () => notificationSource,
     channelSettings,
@@ -348,7 +356,7 @@ export function createSoupEntityActions(
     if (canExecuteAll(markUnread.canExecute)) {
       topItems.push({
         id: 'mark-unread',
-        icon: EnvelopeIcon,
+        icon: EnvelopeDotIcon,
         label: t('entityActions.markUnread'),
         hotkeyToken: TOKENS.entity.action.markUnread,
         onClick: handle(markUnread.executeWithSoup),
@@ -542,7 +550,8 @@ export function createSoupEntityActions(
     // With Notification Settings, Mute joins it in a group of its own.
     const notificationSettingsMenu = notificationSettingsMenuFor(
       channelSettings,
-      entities
+      entities,
+      agentSessionSettings
     );
     const notificationItems: SoupEntityActionItem[] = [];
     const muteItems = notificationSettingsMenu

@@ -1026,3 +1026,56 @@ async fn credential_fetches_are_audited_and_limited_per_agent_and_item(pool: PgP
     let human = repository.activity(team, item).await.expect("activity");
     assert!(human.is_empty());
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agents_search_ranks_resembling_names_and_pages_in_that_order(pool: PgPool) {
+    let (repository, _owner, record) = folder_fixture(pool.clone()).await;
+    let team = record.metadata.team_id;
+    let agent = account(&pool, "macro|searcher@example.test", true).await;
+    for name in ["Google", "Google Cloud", "GitHub", "Stripe"] {
+        let mut item = record.clone();
+        item.metadata.id = ItemId(Uuid::now_v7());
+        item.metadata.name = name.into();
+        item.revision = 0;
+        item.grants.push(Grant {
+            kind: crate::domain::models::GranteeKind::Agent,
+            id: agent.to_string(),
+            permission: Permission::View,
+        });
+        repository.save(&item, None).await.expect("item");
+    }
+    let names = |records: &[Record]| -> Vec<String> {
+        records
+            .iter()
+            .map(|record| record.metadata.name.clone())
+            .collect()
+    };
+
+    let typo = AgentRepository::catalog(&repository, team, &agent, "gogle", None, 10)
+        .await
+        .expect("typo");
+    assert_eq!(names(&typo), ["Google", "Google Cloud"]);
+
+    // One per page, in rank order, resuming after the cursor's place.
+    let first = AgentRepository::catalog(&repository, team, &agent, "gogle", None, 1)
+        .await
+        .expect("first page");
+    assert_eq!(names(&first), ["Google"]);
+    let second = AgentRepository::catalog(
+        &repository,
+        team,
+        &agent,
+        "gogle",
+        Some(first[0].metadata.id),
+        1,
+    )
+    .await
+    .expect("second page");
+    assert_eq!(names(&second), ["Google Cloud"]);
+
+    // The item it has no grant on is never found.
+    let all = AgentRepository::catalog(&repository, team, &agent, "", None, 10)
+        .await
+        .expect("all");
+    assert_eq!(names(&all), ["Stripe", "GitHub", "Google Cloud", "Google"]);
+}
