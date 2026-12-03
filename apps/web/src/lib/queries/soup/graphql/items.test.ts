@@ -119,10 +119,10 @@ import {
 import { registerChannelNotificationRefresh } from '../../channel/register-notification-refresh';
 import {
   EMAIL_TRASH_HOLD_MS,
+  emailTrashHoldsOf,
   holdEmailRestore,
   holdEmailTrash,
   pendingEmailTrashKeys,
-  releaseEmailTrashHolds,
 } from '../../email/trash-visibility';
 import {
   getActiveGraphqlSoupRevalidations,
@@ -7771,7 +7771,7 @@ describe('email trash holds', () => {
       hold.settle(['one']);
       expect(f.ids()).toEqual(['two']);
 
-      releaseEmailTrashHolds(['one']);
+      emailTrashHoldsOf(['one'])(['one']);
       expect(f.ids()).toEqual(['one', 'two']);
       expect(pendingEmailTrashKeys().size).toBe(0);
     } finally {
@@ -7795,7 +7795,7 @@ describe('email trash holds', () => {
       expect(f.ids()).toEqual(['two']);
       expect(pendingEmailTrashKeys()).toEqual(new Set([THREAD_ONE]));
     } finally {
-      releaseEmailTrashHolds(['one']);
+      emailTrashHoldsOf(['one'])(['one']);
       f.dispose();
     }
   });
