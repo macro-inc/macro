@@ -452,3 +452,72 @@ async fn readiness_reports_every_state_without_starting_a_setup() {
     );
     assert_eq!(fixture.setup.calls.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+async fn every_team_without_a_vault_is_set_up_before_its_first_save() {
+    let fixture = fixture();
+    let closed = TeamId(Uuid::from_u128(2));
+    let earlier = TeamId(Uuid::from_u128(3));
+    *fixture.repository.live_teams.lock().unwrap() = vec![fixture.team, closed, earlier];
+    fixture.repository.closed_teams.lock().unwrap().insert(closed.0);
+    fixture
+        .repository
+        .vault_setups
+        .lock()
+        .unwrap()
+        .insert(earlier.0, (VaultSetupState::Ready, 0));
+
+    fixture
+        .service
+        .request_missing_vault_setups()
+        .await
+        .expect("backfill pass");
+    // Only the team that never asked: not a closed one, not one already set up.
+    assert_eq!(
+        setup_row(&fixture),
+        Some((VaultSetupState::SettingUp, 0))
+    );
+    assert!(!fixture.repository.vault_setups.lock().unwrap().contains_key(&closed.0));
+
+    *fixture.setup.outcome.lock().unwrap() = Ok(Provisioned { created: true });
+    fixture.repository.setup_due.lock().unwrap().push(fixture.team);
+    fixture
+        .service
+        .resume_vault_setup()
+        .await
+        .expect("resume pass");
+    assert_eq!(
+        setup_row(&fixture).map(|row| row.0),
+        Some(VaultSetupState::Ready)
+    );
+
+    // A second pass requests nothing more.
+    fixture
+        .service
+        .request_missing_vault_setups()
+        .await
+        .expect("backfill pass");
+    assert_eq!(fixture.repository.vault_setups.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_team_with_vault_values_is_never_requested_by_the_backfill() {
+    let fixture = fixture();
+    *fixture.repository.live_teams.lock().unwrap() = vec![fixture.team];
+    // An item proves this team's vault exists already, set up by hand.
+    let operation = Uuid::now_v7();
+    *fixture.setup.outcome.lock().unwrap() = Ok(Provisioned { created: true });
+    fixture
+        .service
+        .create(&fixture.owner, fixture.team, login(operation))
+        .await
+        .expect("save");
+    fixture.repository.vault_setups.lock().unwrap().clear();
+
+    fixture
+        .service
+        .request_missing_vault_setups()
+        .await
+        .expect("backfill pass");
+    assert_eq!(setup_row(&fixture), None);
+}

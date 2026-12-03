@@ -1,4 +1,7 @@
-//! Automatic setup of a team's missing vault on its first authorized write.
+//! Automatic setup of every team's vault: a backfill requests it for each team
+//! that has none (new teams within a pass of their creation), the resume
+//! worker sets it up, and a team's first authorized write sets up one the
+//! backfill has not reached yet.
 //!
 //! Every path here runs under the team lease. The first write that finds no
 //! namespace records a setup request and asks the provisioner synchronously; a
@@ -10,6 +13,10 @@ use std::time::Duration;
 
 /// How long the first write waits for the provisioner while holding the lease.
 const FIRST_ATTEMPT: Duration = Duration::from_secs(8);
+
+/// Teams a backfill pass requests setup for at most: what the resume worker
+/// sets up in a few of its passes.
+const BACKFILL_BATCH: i64 = 100;
 
 impl PasswordService {
     /// Decide what a missing namespace means for this team and, on its first
@@ -128,6 +135,23 @@ impl PasswordService {
         };
         lock.release().await?;
         result
+    }
+
+    /// Request setup for teams that have never asked for one: each new team
+    /// within a pass of its creation, and every older team once, so a team's
+    /// vault exists before its first save. The resume worker then sets them
+    /// up; a first save still sets up a team this has not reached.
+    #[tracing::instrument(skip_all, err, name = "passwords.vault.setup.backfill", fields(requested = tracing::field::Empty))]
+    pub async fn request_missing_vault_setups(&self) -> Result<(), Error> {
+        if !self.setup.configured() {
+            return Ok(());
+        }
+        let requested = self
+            .repository
+            .request_missing_vault_setups(BACKFILL_BATCH)
+            .await?;
+        tracing::Span::current().record("requested", requested);
+        Ok(())
     }
 
     /// Readiness of the team's vault for a current human member. Read-only: it

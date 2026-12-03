@@ -33,6 +33,11 @@ pub trait Repository: Send + Sync {
     async fn record_vault_setup(&self, team: TeamId, state: VaultSetupState) -> Result<(), Error>;
     /// A bounded batch of live, unclosed teams whose setup attempt is due.
     async fn vault_setup_due(&self) -> Result<Vec<DueVaultSetup>, Error>;
+    /// Request setup for up to `limit` live, unclosed teams that have no setup
+    /// row and no vault values (a team with values already has its vault):
+    /// teams created since the last pass, and every older team once. Returns
+    /// how many it requested.
+    async fn request_missing_vault_setups(&self, limit: i64) -> Result<u64, Error>;
 
     /// Durably close a team vault before provider deletion; future human admissions fail.
     async fn close_team(&self, team: TeamId) -> Result<(), Error>;

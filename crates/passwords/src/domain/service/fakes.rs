@@ -53,6 +53,8 @@ pub struct FakeRepository {
     pub vault_setups: Mutex<HashMap<Uuid, (VaultSetupState, u32)>>,
     /// Teams `vault_setup_due` returns while their row is still `SettingUp`.
     pub setup_due: Mutex<Vec<TeamId>>,
+    /// Live teams, which `request_missing_vault_setups` considers.
+    pub live_teams: Mutex<Vec<TeamId>>,
 }
 impl FakeRepository {
     pub fn new() -> Self {
@@ -84,6 +86,7 @@ impl FakeRepository {
             forget_ensured_folders: AtomicBool::new(false),
             vault_setups: Mutex::new(HashMap::new()),
             setup_due: Mutex::new(vec![]),
+            live_teams: Mutex::new(vec![]),
         }
     }
 }
@@ -231,6 +234,27 @@ impl Repository for FakeRepository {
                 requested_trace_id: Some(format!("trace-{}", team.0)),
             })
             .collect())
+    }
+
+    async fn request_missing_vault_setups(&self, limit: i64) -> Result<u64, Error> {
+        let teams = self.live_teams.lock().unwrap().clone();
+        let mut requested = 0;
+        for team in teams {
+            if requested >= limit as u64 {
+                break;
+            }
+            let missing = !self.vault_setups.lock().unwrap().contains_key(&team.0)
+                && !self.closed_teams.lock().unwrap().contains(&team.0)
+                && !self.has_vault_values(team).await?;
+            if missing {
+                self.vault_setups
+                    .lock()
+                    .unwrap()
+                    .insert(team.0, (VaultSetupState::SettingUp, 0));
+                requested += 1;
+            }
+        }
+        Ok(requested)
     }
 
     async fn close_team(&self, team: TeamId) -> Result<(), Error> {

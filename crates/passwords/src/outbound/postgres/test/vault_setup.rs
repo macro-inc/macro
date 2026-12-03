@@ -316,3 +316,78 @@ async fn the_resume_worker_gets_the_trace_of_the_write_that_requested_setup(pool
         }]
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_backfill_requests_setup_once_for_each_live_team_without_one(pool: PgPool) {
+    let fresh = owned_team(&pool, "fresh").await;
+    let closed = owned_team(&pool, "closed").await;
+    let asked = owned_team(&pool, "asked").await;
+    let repository = PgRepository::new(pool).expect("repository");
+    repository.close_team(closed).await.expect("close");
+    assert!(repository.request_vault_setup(asked).await.expect("request"));
+    repository
+        .record_vault_setup(asked, VaultSetupState::Ready)
+        .await
+        .expect("ready");
+
+    assert!(
+        repository
+            .request_missing_vault_setups(100)
+            .await
+            .expect("backfill")
+            >= 1
+    );
+    assert_eq!(
+        repository.vault_setup(fresh).await.expect("state"),
+        Some(VaultSetupState::SettingUp)
+    );
+    assert_eq!(repository.vault_setup(closed).await.expect("state"), None);
+    assert_eq!(
+        repository.vault_setup(asked).await.expect("state"),
+        Some(VaultSetupState::Ready)
+    );
+    // Every team without a setup has one now: a second pass requests nothing.
+    assert_eq!(
+        repository
+            .request_missing_vault_setups(100)
+            .await
+            .expect("backfill"),
+        0
+    );
+}
+
+/// A team with its own owner, named so several can exist in one test.
+async fn owned_team(pool: &PgPool, name: &str) -> TeamId {
+    let team = TeamId(Uuid::now_v7());
+    let account = Uuid::now_v7();
+    let email = format!("{name}-owner@example.test");
+    let user_id = format!("macro|{email}");
+    sqlx::query!(
+        "INSERT INTO macro_user(id,username,email,stripe_customer_id) VALUES($1,$2,$2,$3)",
+        account,
+        email,
+        format!("fixture-{account}")
+    )
+    .execute(pool)
+    .await
+    .expect("account");
+    sqlx::query!(
+        r#"INSERT INTO "User"(id,email,macro_user_id) VALUES($1,$2,$3)"#,
+        user_id,
+        email,
+        account
+    )
+    .execute(pool)
+    .await
+    .expect("user");
+    sqlx::query!(
+        "INSERT INTO team(id,name,owner_id) VALUES($1,$2,$3)",
+        team.0,
+        name,
+        user_id
+    )
+    .execute(pool)
+    .await
+    .expect("team");
+    team
+}

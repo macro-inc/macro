@@ -376,6 +376,25 @@ impl Repository for PgRepository {
             .collect())
     }
 
+    async fn request_missing_vault_setups(&self, limit: i64) -> Result<u64, Error> {
+        let requested = sqlx::query!(
+            r#"INSERT INTO password_vault_setup(team_id, state)
+               SELECT team.id, 'setting_up' FROM team
+               WHERE NOT EXISTS(SELECT 1 FROM password_vault_setup setup WHERE setup.team_id=team.id)
+                 AND NOT EXISTS(SELECT 1 FROM password_team_lifecycle closed WHERE closed.team_id=team.id)
+                 AND NOT EXISTS(SELECT 1 FROM password_item_entities item WHERE item.team_id=team.id)
+                 AND NOT EXISTS(SELECT 1 FROM password_write_intents intent WHERE intent.team_id=team.id)
+                 AND NOT EXISTS(SELECT 1 FROM password_totp_enrollments enrollment WHERE enrollment.team_id=team.id)
+               LIMIT $1
+               ON CONFLICT(team_id) DO NOTHING"#,
+            limit
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(database_error)?;
+        Ok(requested.rows_affected())
+    }
+
     async fn close_team(&self, team: TeamId) -> Result<(), Error> {
         sqlx::query!("INSERT INTO password_team_lifecycle(team_id) VALUES($1) ON CONFLICT(team_id) DO NOTHING", team.0).execute(&self.pool).await.map_err(|_|Error::Unavailable)?;
         Ok(())
