@@ -16,21 +16,30 @@ import {
 } from './ledger.ts';
 
 /**
- * The kinds of server there are: `app`, an app Macro knows, and `custom`, an
- * MCP server the owner added by URL. A new kind is one more member here; the
- * guards see each as `mcp:<kind>/<key>/<tool>`.
+ * The kinds of server the harness lists: `app`, an app Macro knows, and
+ * `custom`, an MCP server the owner added by URL. Tied to the harness's spec.
  */
-export const serverKinds = [
+export const harnessKinds = [
   'app',
   'custom',
 ] as const satisfies readonly ConnectedAppKind[];
-export type ServerKind = (typeof serverKinds)[number];
 
 /** Every kind the harness's spec names is listed above: a new one fails the type-check here. */
-const everyKind: Exclude<ConnectedAppKind, ServerKind> extends never
+const everyKind: Exclude<
+  ConnectedAppKind,
+  (typeof harnessKinds)[number]
+> extends never
   ? true
   : never = true;
 void everyKind;
+
+/**
+ * The kinds of server there are: the harness's, and `own`, a remote MCP
+ * server the agent added itself, hosted by its own process. A new kind is one
+ * more member here; the guards see each as `mcp:<kind>/<key>/<tool>`.
+ */
+export const serverKinds = [...harnessKinds, 'own'] as const;
+export type ServerKind = (typeof serverKinds)[number];
 
 export const isServerKind = (kind: string): kind is ServerKind =>
   serverKinds.some((known) => known === kind);

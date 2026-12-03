@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE project_template_application AS application\n             SET completed_tasks = ARRAY(\n                 SELECT DISTINCT incoming.id\n                 FROM unnest(application.completed_tasks || $2::uuid[]) AS incoming(id)\n                 WHERE EXISTS (\n                     SELECT 1 FROM jsonb_array_elements(application.snapshot->'tasks') AS task\n                     WHERE (task->>'id')::uuid = incoming.id\n                 )\n                 ORDER BY incoming.id\n             )\n             WHERE application.creation_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "67ccb51d1e46260691caf86df6c5256e629730b679de9c40fc3a2336f7af9dd6"
+}

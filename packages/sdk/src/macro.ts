@@ -33,6 +33,7 @@ import { MemoryNamespace } from './entities/memory/namespace';
 import { NotificationNamespace } from './entities/notifications/namespace';
 import { PasswordNamespace } from './entities/passwords/namespace';
 import { PinsNamespace } from './entities/pins/namespace';
+import { ProjectTemplateNamespace } from './entities/project-templates/namespace';
 import { ProjectNamespace } from './entities/projects/namespace';
 import { PropertiesNamespace } from './entities/properties/namespace';
 import { ReferralNamespace } from './entities/referrals/namespace';
@@ -59,6 +60,8 @@ export type {
   AppearanceColor,
   AppearanceIcon,
   EntityAppearance,
+  TemplateDate,
+  TemplateDates,
 } from '../generated/storage/types.gen';
 export type { MacroOpts } from './config';
 export type { AccountManagerGrant } from './entities/account-managers/grant';
@@ -200,6 +203,17 @@ export { FormSection } from './entities/forms/section';
 export type { ImportEntry } from './entities/imports/entry';
 export type { DiscussionComment } from './entities/messages/discussion';
 export type { Notification } from './entities/notifications/notification';
+export type { CapturedProjectTemplate } from './entities/project-templates/namespace';
+export {
+  type CreateProjectTemplateOptions,
+  type ProjectStarterConfiguration,
+  type ProjectStarterTask,
+  ProjectTemplate,
+  type ProjectTemplateApplication,
+  type ProjectTemplateOptions,
+  type StarterAssignee,
+  type UpdateProjectTemplateOptions,
+} from './entities/project-templates/project-template';
 export type { Project } from './entities/projects/project';
 export type { PropertyDefinition } from './entities/properties/property-definition';
 export type { PropertyOption } from './entities/properties/property-option';
@@ -337,6 +351,9 @@ export class Macro<T extends MacroOpts = MacroOpts> {
 
   readonly projects: ProjectNamespace;
 
+  /** Reusable project defaults and starter tasks. */
+  readonly projectTemplates: ProjectTemplateNamespace;
+
   readonly properties: PropertiesNamespace;
 
   /** Share the caller's referral link and email invites to join Macro. */
@@ -422,6 +439,7 @@ export class Macro<T extends MacroOpts = MacroOpts> {
     this.notifications = new NotificationNamespace(client);
     this.pins = new PinsNamespace(client);
     this.projects = new ProjectNamespace(client);
+    this.projectTemplates = new ProjectTemplateNamespace(client);
     this.properties = new PropertiesNamespace(client);
     this.referrals = new ReferralNamespace(client);
     this.savedViews = new SavedViewsNamespace(client);

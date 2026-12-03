@@ -6,7 +6,7 @@ use models_soup::{
 
 const PLANNING: &str = "f0100000-0000-0000-0000-000000000001";
 
-fn roadmap() -> SoupItem<()> {
+pub(super) fn roadmap() -> SoupItem<()> {
     SoupItem::Database(SoupDatabase {
         id: Uuid::from_u128(0xdb100000_0000_0000_0000_000000000001),
         name: "Roadmap".into(),
@@ -21,7 +21,7 @@ fn roadmap() -> SoupItem<()> {
     })
 }
 
-fn feature_requests() -> SoupItem<()> {
+pub(super) fn feature_requests() -> SoupItem<()> {
     SoupItem::Form(SoupForm {
         id: Uuid::from_u128(0xf0000000_0000_0000_0000_000000000001),
         name: "Feature requests".into(),

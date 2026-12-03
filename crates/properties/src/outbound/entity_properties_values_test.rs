@@ -1,6 +1,8 @@
 //! Integration tests for entity property reads, deletes, and option batch queries.
 
+use super::properties_pg_repo::PropertiesPgRepo;
 use super::{entity_properties_get_query, entity_property_queries, property_option_queries};
+use crate::domain::ports::PropertiesRepo;
 use chrono::Datelike;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use models_properties::service::property_value::PropertyValue;
@@ -8,6 +10,90 @@ use models_properties::{DataType, EntityReference, EntityType};
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
 
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("properties"))
+)]
+async fn requested_property_values_are_scoped_to_entity_and_ids(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let repo = PropertiesPgRepo::new(pool);
+    let description = Uuid::parse_str("88888888-8888-8888-8888-888888888888")?;
+    let completed = Uuid::parse_str("55555555-5555-5555-5555-555555555555")?;
+    let missing = Uuid::from_u128(0);
+
+    assert_eq!(
+        repo.get_entity_property_values("doc1", EntityType::Document, &[description, missing])
+            .await?,
+        std::collections::HashMap::from([(
+            description,
+            PropertyValue::Str("Important document for testing".into()),
+        )])
+    );
+    assert!(
+        repo.get_entity_property_values(
+            "doc1",
+            EntityType::Document,
+            &[Uuid::from_u128(u128::MAX)]
+        )
+        .await?
+        .is_empty()
+    );
+    assert!(
+        repo.get_entity_property_values("missing", EntityType::Document, &[description])
+            .await?
+            .is_empty()
+    );
+    assert!(
+        repo.get_entity_property_values("doc2", EntityType::Document, &[description])
+            .await?
+            .is_empty()
+    );
+    assert!(
+        repo.get_entity_property_values("doc1", EntityType::Project, &[description])
+            .await?
+            .is_empty()
+    );
+    assert!(
+        repo.get_entity_property_values("doc3", EntityType::Document, &[completed])
+            .await?
+            .is_empty()
+    );
+    assert!(
+        repo.get_entity_property_values("doc1", EntityType::Document, &[])
+            .await?
+            .is_empty()
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("properties"))
+)]
+async fn requested_property_values_preserve_date_precision(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let date_id = Uuid::parse_str("66666666-6666-6666-6666-666666666666")?;
+    sqlx::query!(
+        r#"UPDATE entity_properties SET values = '{"type":"Date","value":"2025-12-31T23:59:59.123456789Z","has_time":true}'::jsonb
+           WHERE entity_id = 'doc1' AND entity_type = 'DOCUMENT' AND property_definition_id = $1"#,
+        date_id
+    )
+    .execute(&pool)
+    .await?;
+
+    let repo = PropertiesPgRepo::new(pool);
+    let values = repo
+        .get_entity_property_values("doc1", EntityType::Document, &[date_id])
+        .await?;
+    let Some(PropertyValue::Date(date)) = values.get(&date_id) else {
+        panic!("expected stored date value");
+    };
+    assert_eq!(date.at().timestamp_subsec_nanos(), 123_456_789);
+    assert!(date.has_time());
+    Ok(())
+}
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("properties"))

@@ -251,7 +251,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       exportDocument streamEvents
       passwordsAgentDisclose passwordsAgentFetchCredential passwordsAgentMyRequest passwordsAgentTotpCode
       exportCrmPipelineCsv getBatchCallRecordPreview getCallRecording getCrmPipelineCsv getDatabaseQuery getDocumentMarkdown getInitiativeActivity getInitiativeDescription getSavedViewDefinition readCanvasScene readDesign readIllustratorDocument readPhotoshopDocument readPresentation readSpreadsheet readWordDocument
-      getTaskTemplate getTimer getTimeSummary exportTime
+      getTaskTemplate getProjectTemplate captureProjectTemplate getTimer getTimeSummary exportTime
       getContractPacket getContractDocument
     `,
     listed: `
@@ -267,7 +267,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getPinsHandler getProjectContentHandler recentlyDeleted listEmailReminders listUserApiKeys
       listWebhooks whatsappChats
       getCallParticipants getLiveCalls listCrmRecordPipelineEntries listHarnessDirectory listHarnessResidents listSavedViewDefinitions pageInitiatives
-      listTaskTemplates listTimeEntries
+      listTaskTemplates listProjectTemplates listTimeEntries
       getContractsWorkspace listContractPackets listContractPacketChanges
     `,
     searched: `
@@ -294,7 +294,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       createTaskHandler externalChatAdd createForm createHarnessPairing createInitiative
       entityMessageCreate createProjectHandler createUserApiKey createWebhook
       createSavedViewDefinition createSpreadsheet saveDatabaseQuery startCall
-      createTaskTemplate passwordsAgentCreate
+      createTaskTemplate createProjectTemplate applyProjectTemplate passwordsAgentCreate
       createContractDatabase createContractPacket createContractSigningLink
     `,
     edited: `
@@ -312,7 +312,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       patchWebhook
       setDatabaseAppearance setDocumentAppearance setFormAppearance setInitiativeAppearance
       applyCanvasEdits editCanvasWithAi editCrmPipeline editPresentation editSpreadsheet editSpreadsheetWithAi editWordDocument patchAgent addCrmContactEmail removeCrmContactEmail setCrmContactEmail addCrmCompanyDomain removeCrmCompanyDomain updateCrmPipelineEntries updateSavedViewDefinition setSavedViewAppearance writeDocumentMarkdown
-      updateTaskTemplate updateTimeEntry commitCrmMerge
+      updateTaskTemplate updateProjectTemplate updateTimeEntry commitCrmMerge
       saveContractPacketFields mergeContractPackets replaceContractPacketDocument
     `,
     renamed: 'renameChannelLabel renameCrmPipeline',
@@ -324,7 +324,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       entityMessageDeleteMessage entityMessageDeleteThread deleteProjectHandler
       permanentlyDeleteProject deleteUserApiKey deleteWebhook
       deleteSavedViewDefinition
-      deleteTaskTemplate deleteTimeEntry
+      deleteTaskTemplate deleteProjectTemplate deleteTimeEntry
       deleteContractDraft discardContractDocument
     `,
     removed: `

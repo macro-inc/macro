@@ -61,6 +61,7 @@ files; the [style guide](docs/development/style-guide.md) indexes them.
   cover views/layout/interactions in Playwright `browser-test/`.
 - Add no test for small UI changes (copy, labels, showing or hiding elements)
   unless asked.
+- Extend existing test files; do not create new test files.
 - Test behavior, not names or derive round-trips.
 - Explicit literals, no tiny helpers.
 - No `sleep`, `yield_now`, or polling; use real sync primitives.

@@ -1,7 +1,4 @@
-import {
-  TaskTemplateControls,
-  TaskTemplateNameStrip,
-} from '@app/features/task-templates/views/task-template-controls';
+import { TaskTemplateControls } from '@app/features/task-templates/views/task-template-controls';
 import { EntityComposer } from '@ui';
 import { Show } from 'solid-js';
 import type { TaskComposerController } from '../primitives/task-composer';
@@ -26,9 +23,6 @@ export function DesktopTaskComposer(props: {
       </EntityComposer.Header>
       <TaskComposerParts.Recovery />
       <EntityComposer.Main inert={props.composer.isSavingTemplate()}>
-        <Show when={props.composer.templatesEnabled()}>
-          <TaskTemplateNameStrip composer={props.composer} />
-        </Show>
         <TaskComposerParts.Title />
         <TaskComposerParts.Body />
         <Show when={!props.composer.isTemplateMode()}>
