@@ -22,6 +22,7 @@ import {
   type CalendarTaskItem,
   calendarTaskOf,
 } from '../utils/calendar-task-entity';
+import type { CalendarTaskSurface } from './use-calendar-task-actions';
 import { useCalendarTasksFlag } from './use-calendar-ui-flag';
 
 /** Due flags show every task on its day except a canceled one. */
@@ -65,10 +66,7 @@ function calendarTaskFilter(context: TaskViewContext): SoupEntityFilter {
   return (entity) => isTaskEntity(entity) && taskMatchesView(entity, context);
 }
 
-function soupInput(
-  context: TaskViewContext,
-  limit?: number
-): SoupInitialInput {
+function soupInput(context: TaskViewContext, limit?: number): SoupInitialInput {
   const input = buildFlatTaskSoupInput({
     tab: context.tab,
     userId: context.userId,
@@ -118,9 +116,13 @@ export function useCalendarOpenTasks() {
       };
     }
   );
-  usePending('calendar.tasks.load', () => context() !== undefined && query.isPending, {
-    'calendar.tasks.surface': 'sidebar',
-  });
+  usePending(
+    'calendar.tasks.load',
+    () => context() !== undefined && query.isPending,
+    {
+      'calendar.tasks.surface': 'sidebar',
+    }
+  );
   const tasks = createMemo<CalendarTaskItem[]>((previous) => {
     const current = context();
     if (!current) return [];
@@ -152,7 +154,9 @@ function useDueWindowQuery(
   const context = createMemo(() => {
     const id = userId();
     const current = window();
-    return id && current ? viewContext(id, DUE_FLAG_FACETS, current) : undefined;
+    return id && current
+      ? viewContext(id, DUE_FLAG_FACETS, current)
+      : undefined;
   });
   const query = useSoupItemsQuery(
     () => {
@@ -182,7 +186,8 @@ function useDueWindowQuery(
  * read. Nothing shows until every window covering the page has answered.
  */
 export function useCalendarTaskDues(
-  range: Accessor<CalendarTaskRange | undefined>
+  range: Accessor<CalendarTaskRange | undefined>,
+  surface: CalendarTaskSurface
 ) {
   const enabled = useCalendarTasksFlag();
   const userId = useUserId();
@@ -200,11 +205,10 @@ export function useCalendarTaskDues(
     useDueWindowQuery(window, userId)
   );
   const active = () => reads.filter((read) => read.context() !== undefined);
-  usePending(
-    'calendar.tasks.load',
-    () => active().some((read) => read.query.isPending),
-    { 'calendar.tasks.surface': 'grid' }
-  );
+  const pending = () => active().some((read) => read.tasks() === undefined);
+  usePending('calendar.tasks.load', pending, {
+    'calendar.tasks.surface': surface,
+  });
   const tasks = createMemo<CalendarTaskItem[]>(() => {
     const current = range();
     const reading = active();
@@ -217,5 +221,5 @@ export function useCalendarTaskDues(
     }
     return tasksDueIn([...byId.values()], current);
   });
-  return { tasks };
+  return { tasks, pending };
 }

@@ -1,4 +1,9 @@
-import { addDays, differenceInCalendarDays, startOfDay } from 'date-fns';
+import {
+  addDays,
+  differenceInCalendarDays,
+  format,
+  startOfDay,
+} from 'date-fns';
 
 /** A task as the calendar shows it, in the side panel and on its due day. */
 export interface CalendarTask {
@@ -38,6 +43,43 @@ export function taskIdOfDueFlag(id: string): string | undefined {
 /** The local day a task's due flag sits on: a timed due date's day too. */
 export function taskDueDay(task: Pick<CalendarTask, 'due'>): Date | undefined {
   return task.due ? startOfDay(task.due) : undefined;
+}
+
+/**
+ * A task's flag as a one-day all-day item, for the lists that lay events out
+ * by day (phone Month, Agenda): it sits where an all-day event would.
+ */
+export interface CalendarTaskDayItem<T extends CalendarTask = CalendarTask> {
+  id: string;
+  /** The due day, `yyyy-MM-dd`; all-day ends are exclusive. */
+  start: string;
+  end: string;
+  allDay: true;
+  isCancelled: false;
+  title: string;
+  task: T;
+}
+
+export function taskDayItem<T extends CalendarTask>(
+  task: T
+): CalendarTaskDayItem<T> | undefined {
+  const day = taskDueDay(task);
+  if (!day) return undefined;
+  return {
+    id: taskDueFlagId(task.id),
+    start: format(day, 'yyyy-MM-dd'),
+    end: format(addDays(day, 1), 'yyyy-MM-dd'),
+    allDay: true,
+    isCancelled: false,
+    title: task.title,
+    task,
+  };
+}
+
+export function isTaskDayItem<T extends CalendarTask>(
+  item: object
+): item is CalendarTaskDayItem<T> {
+  return 'task' in item;
 }
 
 /**

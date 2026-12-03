@@ -5,7 +5,10 @@ import {
 import { getTaskStatusOptionId, type TaskEntityWithProperties } from '@entity';
 import { getTaskDueDate, isTaskClosed } from '@entity/utils/task-properties';
 import { soupPropertyToProperty } from '@entity/extractors-property';
-import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import {
+  PROPERTY_OPTION_IDS,
+  SYSTEM_PROPERTY_IDS,
+} from '@property/identifiers';
 import type { Property } from '@property/types';
 import { startDueOf } from '@property/utils/start-due';
 import type { CalendarTask } from '../core/calendar-task';

@@ -18,6 +18,7 @@ import {
   type CalendarOccurrenceData,
   useCalendarOccurrenceData,
 } from '@app/features/calendar/hooks/use-calendar-occurrence-data';
+import { useCalendarTaskFlags } from '@app/features/calendar/hooks/use-calendar-task-flags';
 import { useCalendarTimeGridHoverIndicator } from '@app/features/calendar/hooks/use-calendar-time-grid-hover-indicator';
 import {
   teamOooSourceOwnerId,
@@ -52,6 +53,7 @@ import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { DateSelectArg } from '@fullcalendar/core';
 import type { DateClickArg } from '@fullcalendar/interaction';
+import { parseISO } from 'date-fns';
 import { useVisibleCalendarsQuery } from '@queries/calendar/calendars';
 import {
   onCalendarEventCreated,
@@ -324,6 +326,17 @@ export function Page(props: {
     refetchOnWindowFocus: isActive,
   });
   // A slot can change dates during momentum; only its current range owns rows.
+  const taskFlags = useCalendarTaskFlags({
+    range: () => {
+      const current = range();
+      return {
+        start: parseISO(current.startDate),
+        end: parseISO(current.endDate),
+      };
+    },
+    surface: () => (isPhoneMonth() ? 'month' : 'grid'),
+    isActive,
+  });
   const visibleEvents = createMemo(() =>
     mergeCalendarOverlays(data.visibleEvents(), teamOoo.events())
   );
@@ -485,6 +498,7 @@ export function Page(props: {
     get dayDraft() {
       return dayDraft();
     },
+    taskDues: taskFlags.grid,
     get settings() {
       return {
         initialView: pager.periodView(),
@@ -547,6 +561,7 @@ export function Page(props: {
             range={dateInfo()}
             initialDate={props.initialDate}
             events={visibleEvents()}
+            tasks={taskFlags}
             loading={!data.occurrencesQuery.isError && data.isLoading()}
             timeFormat={calendarView.displaySettings.timeFormat}
             showWeekends={calendarView.displaySettings.showWeekends}

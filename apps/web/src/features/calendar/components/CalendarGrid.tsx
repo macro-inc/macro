@@ -32,6 +32,12 @@ import {
   ALL_DAY_ROW_MIN_HEIGHT,
 } from '../core/all-day-row';
 import { calendarEventColorStyle } from '../core/calendar-color';
+import {
+  type CalendarTask,
+  taskDueDay,
+  taskDueFlagId,
+  taskIdOfDueFlag,
+} from '../core/calendar-task';
 import { DAY_DRAFT_ID, type DayDraftRangeBinding } from '../core/day-draft';
 import { useTimeGridOpeningScroll } from '../hooks/use-time-grid-opening-scroll';
 import { dispatchDayDraftTimeChange } from '../primitives/dispatch-day-draft-time-change';
@@ -62,6 +68,7 @@ import { TIME_GRID_OPENING_SCROLL_TIME } from '../utils/time-grid-scroller';
 import { mergeWorkingLocationEvents } from '../utils/working-location-events';
 import { DayDraftContent } from './DayDraftContent';
 import { EventContent } from './EventContent';
+import { TaskDueChip } from './tasks/TaskDueChip';
 import '../calendar.css';
 
 const formatWeekdayHeader = {
@@ -137,6 +144,15 @@ export interface CalendarGridSelection {
   onSelectedEventMount?: (event: CalendarEvent, element: HTMLElement) => void;
 }
 
+/** Tasks flagged on their due day in the all-day row, and what they do. */
+export interface CalendarGridTaskDues {
+  tasks: readonly CalendarTask[];
+  isOverdue: (taskId: string) => boolean;
+  canComplete: (taskId: string) => boolean;
+  complete: (taskId: string) => void;
+  open: (taskId: string) => void;
+}
+
 export interface CalendarGridProps {
   initialDate: Date;
   initialScrollTop?: number;
@@ -148,6 +164,7 @@ export interface CalendarGridProps {
   emphasizedEventIds?: ReadonlySet<string>;
   /** The unsaved phone Day-slot event is not part of persisted occurrence data. */
   dayDraft?: DayDraftRangeBinding;
+  taskDues?: CalendarGridTaskDues;
   eventTimeChangePending?: boolean;
   onDatesSet?: (info: DatesSetArg) => void;
   onEventInteractionChange?: (active: boolean) => void;
@@ -303,8 +320,32 @@ export function CalendarGrid(props: CalendarGridProps) {
       ? ('narrow' as const)
       : ('short' as const),
   }));
+  const tasksById = createMemo(
+    () => new Map((props.taskDues?.tasks ?? []).map((task) => [task.id, task]))
+  );
+  // A due flag sits in the all-day row of its day, whether or not the due
+  // date has a time; nothing drags or resizes it.
+  const taskEvents = createMemo<EventInput[]>(() =>
+    (props.taskDues?.tasks ?? []).flatMap((task) => {
+      const day = taskDueDay(task);
+      if (!day) return [];
+      return [
+        {
+          id: taskDueFlagId(task.id),
+          title: task.title,
+          start: day,
+          allDay: true,
+          editable: false,
+          startEditable: false,
+          durationEditable: false,
+          classNames: ['calendar-task-due'],
+        },
+      ];
+    })
+  );
   const events = createMemo(() => [
     ...renderedEvents(),
+    ...taskEvents(),
     ...(props.dayDraft?.range()
       ? [
           {
@@ -320,6 +361,11 @@ export function CalendarGrid(props: CalendarGridProps) {
   ]);
   const handleEventClick = ({ el, event, jsEvent }: EventClickArg) => {
     jsEvent.preventDefault();
+    const taskId = taskIdOfDueFlag(event.id);
+    if (taskId !== undefined) {
+      props.taskDues?.open(taskId);
+      return;
+    }
     const selectedEvent = eventByRenderId(calendarEventRenderId(event));
     if (selectedEvent) props.selection.onEventSelect?.(selectedEvent, el);
   };
@@ -402,8 +448,13 @@ export function CalendarGrid(props: CalendarGridProps) {
       snapDuration="00:30:00"
       select={(selection) => props.selection.onDateSelect?.(selection)}
       dateClick={(selection) => props.selection.onDateClick?.(selection)}
-      eventClick={props.selection.onEventSelect ? handleEventClick : undefined}
+      eventClick={
+        props.selection.onEventSelect || props.taskDues
+          ? handleEventClick
+          : undefined
+      }
       eventDidMount={({ el, event, isMirror }) => {
+        if (taskIdOfDueFlag(event.id) !== undefined) return;
         const eventId = calendarEventRenderId(event);
         const calendarEvent = eventByRenderId(eventId);
         if (calendarEvent) setCalendarEventColor(el, calendarEvent);
@@ -426,6 +477,7 @@ export function CalendarGrid(props: CalendarGridProps) {
       }}
       eventWillUnmount={({ el, event, isMirror }) => {
         if (
+          taskIdOfDueFlag(event.id) !== undefined ||
           isMirror ||
           isMultiDaySelectionPreview(event) ||
           event.id === DAY_DRAFT_ID
@@ -490,6 +542,20 @@ export function CalendarGrid(props: CalendarGridProps) {
 
       <FullCalendar.EventContent>
         {(renderProps) => {
+          const taskId = taskIdOfDueFlag(renderProps.event.id);
+          if (taskId !== undefined) {
+            const task = tasksById().get(taskId);
+            const dues = props.taskDues;
+            if (!task || !dues) return null;
+            return (
+              <TaskDueChip
+                task={task}
+                overdue={dues.isOverdue(taskId)}
+                canComplete={dues.canComplete(taskId)}
+                onComplete={() => dues.complete(taskId)}
+              />
+            );
+          }
           const event = eventByRenderId(
             calendarEventRenderId(renderProps.event)
           );
