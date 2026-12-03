@@ -44,9 +44,6 @@ workspace-members = [
     "ai_tool_annotations",
     # GitHub notification contracts use the existing Core and schema dependencies.
     "github_pr_notification_types",
-    # Standalone protocol library. Until a deployable service consumes it,
-    # ACP's schema features must not alter unrelated service build/codegen closures.
-    "agent_runtime_protocol",
     # Its split core: agent_fold reads the protocol's types, so it is in the
     # browser fold's chain and must stay wasm-safe too.
     "agent_runtime_protocol_core",
@@ -85,7 +82,7 @@ workspace-members = [
     # Cheap to exclude: what these contribute to the union - serde, uuid,
     # anyhow, either, nom, tracing, thiserror - is contributed by dozens of
     # other members anyway, so the deploy dependency layers are unchanged.
-    "agent_fold",
+    "agent_fold_cli",
     "agent_fold_core",
     "agent_fold_inbound",
     "agent_fold_wasm",
@@ -140,7 +137,6 @@ workspace-members = [
     # Leaf id crates built with it stay light the same way.
     "team_id",
     "document_id",
-    "thread_id",
     "message_id",
     "email_thread_id",
     "form_id",
