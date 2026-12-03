@@ -10,8 +10,8 @@ tasks**, or **Import customers**. Customers shows it only to team members.
 **Dismiss import files** (or tasks, customers) hides that card for good. See
 [Dismissing cards](#dismissing-cards).
 
-The button opens a dialog listing that category's apps (Files: Notion, Google
-Drive, Dropbox, OneDrive, Box, Confluence; Tasks: Linear, Jira, Asana, ClickUp,
+The button opens a dialog listing that category's apps (Files: Notion, Autodesk
+Fusion, Google Drive, Dropbox, OneDrive, Box, Confluence; Tasks: Linear, Jira, Asana, ClickUp,
 GitHub, Trello, monday.com; Customers: HubSpot, Attio, Salesforce, Close,
 Airtable). A disconnected row offers **Connect** (`Connect <App>`). Connecting follows the
 server's answer: a consent page in a new tab (the row flips to connected when
@@ -44,7 +44,15 @@ the server says its connection can be imported from (`importAvailable`),
   count for Attio. Asana opens the
   workspace importer (`ImportFromAsana`) the same way only for users with
   `enable-asana-import` on (off everywhere, dev included); for everyone else
-  its row stays an agent-led import through Asana's connector tools. Other
+  its row stays an agent-led import through Asana's connector tools.
+  Autodesk Fusion (app slug `autodesk`, a Macro Connect connection; no rollout
+  flag, Import shows once that connection gives API access) opens the files
+  importer (`ImportFromFusion`) with “Import my Autodesk Fusion files into
+  Macro.”: it copies the latest version of each file into Drive under its hubs,
+  projects and folders. Its review lists those folders and files, with the
+  files and folders left in Fusion skipped and each one's reason, and takes one
+  sharing choice (team or personal) for the whole import
+  rather than per row. Other
   connectors list candidates and ask which ones to create. No importer writes
   to its source.
 - The shared review identifies its source, shows task/project totals for issue
@@ -94,12 +102,13 @@ handoff paths without a backend.
 
 ### Import tray
 
-On desktop, signed in, every Notion, Linear, Jira, Asana, ClickUp, HubSpot and Slack import run also
+On desktop, signed in, every Notion, Linear, Jira, Asana, ClickUp, HubSpot, Autodesk Fusion and Slack import run also
 shows in the bottom-right corner, above upload progress (`src/features/import-jobs`,
 mounted in `ToastRegion`). A pill (`2 imports`, with an overall progress ring
 while something is moving) toggles the list (**Hide imports** / **Show imports**); each row names the
 source and its phase: `Scanning 120 pages` (Linear, Jira and ClickUp: `Reading N
-issues`, Asana: `Reading N tasks`, HubSpot: `Reading N records`, Slack:
+issues`, Asana: `Reading N tasks`, HubSpot: `Reading N records`, Autodesk
+Fusion: `Reading N files`, Slack:
 `Finding channels`), `Deciding on N items`, `Waiting for your
 approval`, `Importing 31 of 124` with a percentage, then `Imported`, `Import
 failed` (or a short reason from the run's failure kind, such as `Failed:

@@ -1,6 +1,6 @@
 import type { NotionImportReport } from '@service-cognition/import';
 import { describe, expect, it } from 'vitest';
-import { importJob, visibleImportRuns } from './import-job';
+import { importJob, isWorkspaceSource, visibleImportRuns } from './import-job';
 
 const NOW = Date.parse('2026-11-06T12:00:00Z');
 
@@ -84,6 +84,21 @@ describe('importJob', () => {
     );
     expect(job.phase).toEqual({ kind: 'awaitingApproval' });
     expect(job.dismissable).toBe(true);
+  });
+
+  it('reads an Autodesk Fusion run from its workspace report', () => {
+    expect(isWorkspaceSource('fusion')).toBe(true);
+    expect(isWorkspaceSource('slack')).toBe(false);
+    const job = importJob(
+      {
+        source: 'fusion',
+        status: 'running',
+        updated_at: '2026-11-06T11:00:00Z',
+        scanned: { pages: 12, dataSources: 3 },
+      },
+      { report: undefined, slackChannelsImporting: 0 }
+    );
+    expect(job.phase).toEqual({ kind: 'scanning', found: 12 });
   });
 
   it('counts Slack channels being imported after discovery', () => {

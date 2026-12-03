@@ -67,6 +67,20 @@ describe('import jobs tray', () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it('counts the files an Autodesk Fusion plan has found', () => {
+    tray([
+      {
+        key: 'fusion:running:1',
+        source: 'fusion',
+        phase: { kind: 'scanning', found: 3 },
+        sessionId: undefined,
+        dismissable: false,
+      },
+    ]);
+    const row = screen.getByRole('listitem', { name: 'Autodesk Fusion' });
+    expect(within(row).getByText('Reading 3 files')).toBeTruthy();
+  });
+
   it('says why an import failed, with no progress ring', () => {
     tray([
       {
