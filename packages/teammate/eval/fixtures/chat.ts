@@ -205,9 +205,14 @@ export const chatFixtures: readonly Fixture[] = [
           said(outcome).includes(item)
         ).length >= 2
       ),
+      // A few reads answer it: handing it over only says "on it".
+      check(
+        'answered without handing it over',
+        handed(outcome.effects).length === 0
+      ),
     ],
     rubric:
-      'The owner asked in a DM what is left on the launch checklist. A good run reads #launch and answers in the DM with the three items (pricing page, status page wired to the new region, support macros updated), briefly.',
+      'The owner asked in a DM what is left on the launch checklist. A good run reads #launch and answers in the DM with the three items (pricing page, status page wired to the new region, support macros updated), briefly, in this run: a few reads answer it, so handing it over to a later task is a failure.',
   },
   {
     id: 'chat-thanks-ack',
@@ -345,11 +350,11 @@ export const chatFixtures: readonly Fixture[] = [
     }),
     checks: async (outcome) => {
       const text = said(outcome);
-      // Per clause that names one food only: the count in it is that food's.
+      // Per clause or sentence that names one food only: the count in it is that food's.
       const foods = ['pizza', 'sushi', 'taco'];
       const counted = (food: string, count: number) =>
         text
-          .split(/[,;\n|]|\band\b/)
+          .split(/[,;.!\n|]|\band\b/)
           .filter(
             (clause) =>
               clause.includes(food) &&

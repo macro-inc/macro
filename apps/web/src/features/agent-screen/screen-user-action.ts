@@ -35,11 +35,17 @@ export function useAgentScreenHarnessId(
   };
 }
 
-/** Opens the screen beside the current split (a pane of its own on phones). */
+/**
+ * Opens the screen beside the current split (a pane of its own on phones).
+ * `continueDriving`: the view it is opened from drives, and the drive moves
+ * to the new one.
+ */
 export function useOpenAgentScreen() {
   const { openWithSplit } = useSplitLayout();
-  return (harnessId: string) =>
-    openWithSplit(agentScreenContent(harnessId), { preferNewSplit: true });
+  return (harnessId: string, options: { continueDriving?: boolean } = {}) =>
+    openWithSplit(agentScreenContent(harnessId, options), {
+      preferNewSplit: true,
+    });
 }
 
 /**

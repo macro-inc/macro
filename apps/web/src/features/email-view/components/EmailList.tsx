@@ -145,8 +145,10 @@ export function EmailList(props: EmailListProps) {
     source,
     list,
     registerListActivationHandler,
+    registerListFocus,
     openThread,
     recordListOpen,
+    requestThreadFocus,
     selectedThread,
     filterByTag,
     searchHasText,
@@ -238,12 +240,11 @@ export function EmailList(props: EmailListProps) {
       inPlace &&
       openThread(
         { id: sourceRow.entity.id, fallbackName: sourceRow.entity.name },
-        { event: metadata?.event }
+        // Opening a row in the pane hands it the keyboard, so r, e and the
+        // message arrows act on the thread just opened.
+        { event: metadata?.event, takeKeyboard: props.pane !== undefined }
       )
     ) {
-      // Opening a row in the pane hands it the keyboard, so r, e and the
-      // message arrows act on the thread just opened.
-      props.pane?.focusReader(sourceRow.entity.id);
       return;
     }
 
@@ -355,7 +356,7 @@ export function EmailList(props: EmailListProps) {
     focusList: () => grid()?.focus({ preventScroll: true }),
     openInPane: (entity) => {
       if (!props.pane || entity.type !== 'email') return;
-      props.pane.focusReader(undefined);
+      requestThreadFocus(undefined);
       openThread(
         { id: entity.id, fallbackName: entity.name },
         { replace: true, keepActive: true }
@@ -383,6 +384,8 @@ export function EmailList(props: EmailListProps) {
   const [collapseEntity, setCollapseEntity] =
     createSignal<(entityId: string) => Promise<void>>();
 
+  const restoreListFocus = () => grid()?.focus();
+  registerListFocus(restoreListFocus);
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => (row.kind === 'entity' ? row.entity : undefined),
@@ -406,6 +409,7 @@ export function EmailList(props: EmailListProps) {
       grid()?.focus();
     },
     openEntity: paneThread.openEntity,
+    restoreFocus: restoreListFocus,
   });
 
   const listInteractions = useListInteractions({
@@ -442,7 +446,7 @@ export function EmailList(props: EmailListProps) {
     list: actionState,
     selectedEntities,
     focusedEntity,
-    restoreFocus: () => grid()?.focus(),
+    restoreFocus: restoreListFocus,
     viewContext: entityActionViewContext,
     splitHandle: panel.handle,
     condition: listHasKeyboard,

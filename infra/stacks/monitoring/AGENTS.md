@@ -66,10 +66,14 @@ From `infra/`:
 - `monitors/whatsapp-session.ts` reads log events by `telemetry_event`; its
   header is the field contract with `services/whatsapp_session_service`.
   Renaming a field there silently turns its monitor into missing data.
-- `monitors/computers.ts` reads the error logs `computer billing item removal
-  abandoned` (authentication-service) and `computer needs an operator`
+- `monitors/computers.ts` reads the error logs `agent invite undo abandoned`
+  (authentication-service) and `computer needs an operator`
   (agent-harness-service) that `crates/hosted_runtimes` writes; its header is
   the message and field contract. Renaming either message silences its monitor.
+- `monitors/agent-browser-proxies.ts` reads the logs `agent browser proxy
+  pool exhausted`, `agent browser proxy pool running low` and `agent browser
+  proxy marked bad` that `crates/team_agents` writes from
+  agent-harness-service; its header is the message and field contract.
 - `monitors/stripe-inbox.ts` reads the logs `stripe inbox cursor
   dead-lettered`, `stripe inbox dead cursors`, `stripe inbox backlog` and
   `stripe audit mismatch` that
@@ -116,7 +120,7 @@ From `infra/`:
   retention from `infra/stacks/kafka-cluster/topics.ts`; change them together.
   Apply it only after the indexer that records these metrics is deployed:
   its no-readings monitor fires on missing data. It also reads the
-  `search.freshness.probe_*` metrics of `services/search_freshness_probe`
+  `search.freshness.probe_*` metrics of `services/search_freshness_probe_service`
   (`src/outbound/metrics.rs`); the probe's heartbeat is declared only once
   `PROBE_RUNS_IN_PROD` is true, for the same reason.
 - `monitors/soup-sync-stream.ts` reads the `soup.sync_stream` and

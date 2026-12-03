@@ -52,6 +52,7 @@ import type {
   ExportDefinitionsSource,
   ItemListSource,
   ListsSource,
+  MailboxRemovalSource,
   PersonalViewsSource,
   PropertyCommands,
   TeamConfigSource,
@@ -61,6 +62,7 @@ import type {
 import type { EmailPolicySource } from './email-policy';
 import type {
   AddToPipelineSource,
+  LastPipeline,
   PipelineEditor,
   PipelineEntriesView,
   PipelineSharing,
@@ -74,6 +76,8 @@ export type CrmContext = {
   accessState: Accessor<'pending' | 'allowed' | 'denied' | 'error'>;
   retryAccess(): Promise<unknown>;
   createEmailPolicy(): EmailPolicySource;
+  /** Removing what only one mailbox added, and the CRM Trash. */
+  createMailboxRemoval(): MailboxRemovalSource;
   /** Opens the app's add-inbox flow; never changes CRM email consent. */
   connectMailbox(): void;
   /** Owner-scoped email reference, available independently of CRM viewing access. */
@@ -90,6 +94,7 @@ export type CrmContext = {
     update: CrmMutation<EmailPrivacyChange, EmailPrivacy>;
   };
   createPipelines(teamId: Accessor<string | undefined>): PipelinesSource;
+  createLastPipeline(): LastPipeline;
   PipelineEditor: PipelineEditor;
   PipelineEntries: PipelineEntriesView;
   /**

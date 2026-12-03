@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use clap::Parser;
 use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::domain::lifecycle::BillingPolicy;
 use hosted_runtimes::domain::runtime_update::{
     RuntimeBundle, RuntimeUpdateOutcome, RuntimeUpdates,
 };
@@ -42,7 +41,7 @@ async fn main() -> Result<(), Report> {
         .max_connections(2)
         .connect(url.trim())
         .await?;
-    let repo = PgComputerRepo::new(pool, BillingPolicy::from_days(30, 7)?);
+    let repo = PgComputerRepo::new(pool);
     let id = repo
         .request_runtime_update(args.computer, &bundle)
         .await?

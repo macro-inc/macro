@@ -1,5 +1,8 @@
 import { searchQueryParts } from '@app/features/next-soup/core/search-operators';
-import type { SearchWait } from '@app/features/next-soup/core/search-unmatched';
+import type {
+  SearchWait,
+  UnmatchedSearchOperator,
+} from '@app/features/next-soup/core/search-unmatched';
 import type { EntryState } from '@components/app/split-layout/layoutManager';
 import type {
   EntityItem,
@@ -57,11 +60,22 @@ const mocks = vi.hoisted(() => ({
   fetchNextPage: vi.fn(),
   items: (() => []) as Accessor<QuickAccessItem[]>,
   loadingEntities: (() => false) as Accessor<boolean>,
+  // The cache still answering after some rows listed; follows loading unless set.
+  settling: undefined as Accessor<boolean> | undefined,
   refreshError: (() => false) as Accessor<boolean>,
   fullTextError: (() => undefined) as Accessor<Error | undefined>,
   // The name results' query, as their own computations read it.
   entitySearchQuery: undefined as Accessor<string> | undefined,
   fullTextWaits: (() => undefined) as Accessor<SearchWait | undefined>,
+  // Why Search's reading says the search found nothing.
+  emptyUnmatched: (() => undefined) as Accessor<
+    UnmatchedSearchOperator | undefined
+  >,
+  emptyFix: (() => undefined) as Accessor<
+    { label: string; text: string } | undefined
+  >,
+  emptyFolder: (() => undefined) as Accessor<'trash' | 'spam' | undefined>,
+  openFolder: vi.fn(),
   active: (() => true) as Accessor<boolean>,
   setActive: (_active: boolean) => {},
   entryState: undefined as EntryState | undefined,
@@ -213,7 +227,7 @@ vi.mock('../queries/entity-search', () => ({
       rankItems: (items: QuickAccessItem[]) => items,
       isLoadingEntities: () => mocks.loadingEntities(),
       isSearchingEntities: () => false,
-      isSettling: () => mocks.loadingEntities(),
+      isSettling: () => mocks.settling?.() ?? mocks.loadingEntities(),
       hasError: () => mocks.refreshError(),
       hasAuthoritativeError: () => false,
       pagination: {
@@ -225,6 +239,18 @@ vi.mock('../queries/entity-search', () => ({
     };
   },
 }));
+vi.mock(
+  '@app/features/next-soup/soup-view/search-empty-reading',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    createSearchEmptyReading: () => ({
+      unmatched: () => mocks.emptyUnmatched(),
+      fix: () => mocks.emptyFix(),
+      unsearchedFolder: () => mocks.emptyFolder(),
+    }),
+    useOpenMailFolder: () => mocks.openFolder,
+  })
+);
 vi.mock('../queries/mobile-full-text-search', () => {
   const results = () => ({
     data: () => mocks.fullTextData(),
@@ -307,9 +333,14 @@ beforeEach(() => {
   mocks.loadingMore = false;
   mocks.items = () => [];
   mocks.loadingEntities = () => false;
+  mocks.settling = undefined;
   mocks.refreshError = () => false;
   mocks.fullTextError = () => undefined;
   mocks.fullTextWaits = () => undefined;
+  mocks.emptyUnmatched = () => undefined;
+  mocks.emptyFix = () => undefined;
+  mocks.emptyFolder = () => undefined;
+  mocks.openFolder.mockReset();
   mocks.fullTextItems = [];
   mocks.fullTextData = () => mocks.fullTextItems;
   mocks.fullTextLoading = () => false;
@@ -453,6 +484,74 @@ it('opens the selected full-text message and hides the search chrome', () => {
   });
   expect(SearchState.isOpen()).toBe(false);
   expect(SearchState.query()).toBe('teo');
+});
+
+const salesChannel: EntityData = {
+  id: 'sales-channel',
+  type: 'channel',
+  channelType: 'public',
+  name: 'sales',
+  ownerId: 'owner',
+};
+
+it('names a channel it opens from a name row until the channel list loads', () => {
+  const [items, setItems] = createSignal<QuickAccessItem[]>([]);
+  mocks.items = items;
+  render(() => <MobileSearchResults />);
+  SearchState.setQuery('sal');
+  setItems([
+    {
+      id: salesChannel.id,
+      kind: 'entity',
+      bucket: 'channel',
+      data: salesChannel,
+      searchText: 'sales',
+      sortTimestamp: 0,
+      timestamps: {},
+    },
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'sales' }));
+  expect(mocks.open).toHaveBeenCalledWith(
+    salesChannel,
+    expect.objectContaining({ channelFallbackName: 'sales' })
+  );
+});
+
+it('names a channel it opens from a full-text match until the channel list loads', () => {
+  mocks.fullTextItems = [salesChannel];
+  SearchState.setQuery('sal');
+  SearchState.searchFullText('all');
+  render(() => <MobileSearchResults />);
+  fireEvent.click(screen.getByRole('button', { name: 'sales snippet' }));
+  expect(mocks.open).toHaveBeenCalledWith(
+    salesChannel,
+    expect.objectContaining({ channelFallbackName: 'sales' })
+  );
+});
+
+it('names the channel a full-text message match opens until the channel list loads', () => {
+  // A message hit is listed as the message, carrying its channel's name.
+  const message: EntityData = {
+    id: 'sales-channel:message-1',
+    type: 'channel_message',
+    channelId: 'sales-channel',
+    channelName: 'sales',
+    channelType: 'public',
+    messageId: 'message-1',
+    senderId: 'macro|sender@example.com',
+    content: 'pricing notes',
+    name: 'sales',
+    ownerId: 'owner',
+  };
+  mocks.fullTextItems = [message];
+  SearchState.setQuery('pricing');
+  SearchState.searchFullText('all');
+  render(() => <MobileSearchResults />);
+  fireEvent.click(screen.getByRole('button', { name: 'sales snippet' }));
+  expect(mocks.open).toHaveBeenCalledWith(
+    message,
+    expect.objectContaining({ channelFallbackName: 'sales' })
+  );
 });
 
 it('bounds mounted recent rows while keeping the first result usable', () => {
@@ -1455,6 +1554,73 @@ it('restores its own session over what the opener picked', () => {
   expect(SearchState.session().bindings()).toEqual([]);
 });
 
+it('lists only documents among the names for type:doc, as the Search view does', () => {
+  const [items, setItems] = createSignal<QuickAccessItem[]>([]);
+  mocks.items = items;
+  render(() => <MobileSearchResults />);
+  SearchState.setQuery('type:doc birds');
+  const row = (
+    id: string,
+    bucket: QuickAccessItem['bucket'],
+    type: string,
+    name: string
+  ) =>
+    ({
+      id,
+      kind: 'entity',
+      bucket,
+      data: { id, type, name, ownerId: 'owner' },
+      searchText: name,
+      sortTimestamp: 0,
+      timestamps: {},
+    }) as QuickAccessItem;
+  setItems([
+    row('doc-1', 'document', 'document', 'Birds notes'),
+    row('folder-1', 'project', 'project', 'Birds folder'),
+    row('database-1', 'database', 'database', 'Birds table'),
+    row('form-1', 'form', 'form', 'Birds survey'),
+  ]);
+  expect(mocks.entitySearch.at(-1)).toEqual({
+    query: 'birds',
+    category: 'documents',
+  });
+  expect(screen.getByRole('button', { name: 'Birds notes' })).toBeTruthy();
+  // The Documents category lists folders, databases and forms; `type:doc`
+  // leaves them out.
+  for (const name of ['Birds folder', 'Birds table', 'Birds survey']) {
+    expect(screen.queryByRole('button', { name }), name).toBeNull();
+  }
+});
+
+it('says Loading, not No results, while only rows type:doc leaves out have loaded', () => {
+  const [items, setItems] = createSignal<QuickAccessItem[]>([]);
+  const [settling, setSettling] = createSignal(true);
+  mocks.items = items;
+  mocks.settling = settling;
+  render(() => <MobileSearchResults />);
+  SearchState.setQuery('type:doc birds');
+  setItems([
+    {
+      id: 'folder-1',
+      kind: 'entity',
+      bucket: 'project',
+      data: {
+        id: 'folder-1',
+        type: 'project',
+        name: 'Birds folder',
+        ownerId: 'owner',
+      },
+      searchText: 'Birds folder',
+      sortTimestamp: 0,
+      timestamps: {},
+    } as QuickAccessItem,
+  ]);
+  expect(screen.getByText('Loading…')).toBeTruthy();
+  expect(screen.queryByText('No results')).toBeNull();
+  setSettling(false);
+  expect(screen.getByText('No results')).toBeTruthy();
+});
+
 it('searches Channels for a name written as #name', () => {
   expect(nameSearch(searchQueryParts('#battle', []))).toEqual({
     query: 'battle',
@@ -1506,4 +1672,36 @@ it("keeps the name results' query readable in the update that ends them", () => 
   stop();
   expect(mocks.fullText).toHaveBeenCalled();
   expect(read).toBe('teo');
+});
+
+it('says Search doesn\u2019t reach a Mail folder and opens it there, as the Search view does', () => {
+  mocks.hasMore = false;
+  mocks.emptyFolder = () => 'trash';
+  SearchState.setQuery('in:trash invoice');
+  SearchState.searchFullText('all');
+  render(() => <MobileSearchResults />);
+  expect(screen.getByText('Search doesn\u2019t reach Trash')).toBeTruthy();
+  expect(screen.queryByText('No results')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Open Trash' }));
+  expect(mocks.openFolder).toHaveBeenCalledWith('trash', expect.anything());
+});
+
+it('names an operator that names nothing and offers the closest name, as the Search view does', () => {
+  mocks.hasMore = false;
+  mocks.emptyUnmatched = () => ({
+    kind: 'channel-or-label',
+    name: 'boatz',
+    start: 0,
+    end: 8,
+  });
+  mocks.emptyFix = () => ({ label: '#boats', text: 'in:#boats' });
+  SearchState.setQuery('in:boatz');
+  SearchState.searchFullText('all');
+  render(() => <MobileSearchResults />);
+  expect(
+    screen.getByText('No channel or label named \u201cboatz\u201d.')
+  ).toBeTruthy();
+  expect(screen.queryByText('No results')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Did you mean #boats?' }));
+  expect(SearchState.query()).toBe('in:#boats');
 });

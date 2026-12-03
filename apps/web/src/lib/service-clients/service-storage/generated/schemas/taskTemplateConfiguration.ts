@@ -4,7 +4,9 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+
 import type { PropertyDefault } from './propertyDefault';
+import type { TaskTemplateConfigurationDates } from './taskTemplateConfigurationDates';
 import type { TaskTemplateConfigurationShareWithTeam } from './taskTemplateConfigurationShareWithTeam';
 import type { TaskTemplateConfigurationTitle } from './taskTemplateConfigurationTitle';
 
@@ -12,6 +14,7 @@ import type { TaskTemplateConfigurationTitle } from './taskTemplateConfiguration
  * Selected fields, optional task title and sharing defaults, and description Markdown.
  */
 export interface TaskTemplateConfiguration {
+  dates?: TaskTemplateConfigurationDates;
   /** Defaults for selected fields only. */
   defaults?: PropertyDefault[];
   /** Markdown inserted only when the current description is blank. */

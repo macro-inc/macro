@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { claudeKeys } from './children.ts';
 
 /**
  * What the agent's process is told as it starts, all from its environment
@@ -92,6 +91,11 @@ export const variables = {
   webAppUrl: 'MUPPET_WEB_APP_URL',
   /** The computer's Chromium's DevTools, which the browser capability drives. */
   browser: 'MUPPET_BROWSER_CDP_URL',
+  /** Where a use of the browser marks it busy, so the image restarts it only when quiet; unset off a computer. */
+  browserBusy: 'MUPPET_BROWSER_BUSY_DIRECTORY',
+  /** Set only in a script's process: the wake it runs in, and the tool call that ran it. */
+  wake: 'MUPPET_WAKE_ID',
+  invocation: 'MUPPET_INVOCATION_ID',
 } as const;
 
 /**
@@ -107,8 +111,6 @@ export type CredentialSource =
       readonly url: string;
       readonly token: string;
       readonly names: readonly string[];
-      /** How Claude Code reaches Anthropic from here: through the parent's relay, in Macro-credits mode. */
-      readonly claude: Readonly<Record<string, string>>;
       /** Macro's web app, when enrollment named one. */
       readonly webApp?: string;
     };
@@ -125,42 +127,40 @@ export type Startup = {
   readonly credentials: CredentialSource;
   readonly mcpServers: Readonly<Record<string, McpServer>>;
   /**
-   * What every child (a script's process, Claude Code) is started under: on
+   * What every child (a script's process, the tool host) is started under: on
    * a computer, bubblewrap with the systemd credentials directory hidden, so
    * only this process can read the enrollment's secrets; nothing elsewhere.
    */
   readonly sandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser. */
   readonly browserEndpoint: string;
+  /** The image's browser busy directory, when the image watches it. */
+  readonly browserBusy?: string;
+  /** In a script's process run by a wake's tool call: which, so its side effects are recorded in that run's session. */
+  readonly invocation?: {
+    readonly wakeId: string;
+    readonly invocationId: string;
+  };
 };
 
 /** Set by systemd when the unit loads credentials (`LoadCredential=`). */
 const credentialsDirectory = 'CREDENTIALS_DIRECTORY';
 
-/** Where harnessd keeps the computer's Claude sign-in, which the `claude` wrapper reads; set by the agent's unit. */
-const harnessdStateDirectory = 'HARNESSD_STATE_DIRECTORY';
-
 /**
- * Bubblewrap's argv prefix: the enrollment's credentials hidden, harnessd's
- * Claude sign-in readable but not writable, and nothing else changed (its
+ * Bubblewrap's argv prefix: the enrollment's credentials hidden, and nothing
+ * else changed (its
  * socket and the rest of the system as they are). The pid namespace is
  * shared on purpose (calls find their joins by pid): bwrap's own user
  * namespace already keeps a child out of the agent's `/proc/<pid>/environ`,
  * `root` and `mem`, and the agent's environment holds no credentials anyway.
  */
-export const hiding = (
-  credentials: string,
-  harnessd: string
-): readonly string[] => [
+export const hiding = (credentials: string): readonly string[] => [
   'bwrap',
   '--dev-bind',
   '/',
   '/',
   '--tmpfs',
   credentials,
-  '--ro-bind',
-  harnessd,
-  harnessd,
   '--',
 ];
 
@@ -217,12 +217,6 @@ const credentialSource = (
         ...(given(environment, variables.webAppUrl) === undefined
           ? {}
           : { webApp: given(environment, variables.webAppUrl) }),
-        claude: Object.fromEntries(
-          claudeKeys.flatMap((name) => {
-            const value = given(environment, name);
-            return value === undefined ? [] : [[name, value]];
-          })
-        ),
       },
     };
   }
@@ -232,8 +226,7 @@ const credentialSource = (
 };
 
 const mcpServers = (
-  text: string | undefined,
-  reserved: readonly string[]
+  text: string | undefined
 ): Configured<Readonly<Record<string, McpServer>>> => {
   if (text === undefined) return { kind: 'configured', value: {} };
   const json = (() => {
@@ -249,13 +242,6 @@ const mcpServers = (
     return invalid(
       `${variables.mcpServers} is not { name: { command, args?, env? } }: ${servers.error.message}`
     );
-  const shadowing = Object.keys(servers.data).filter((name) =>
-    reserved.includes(name)
-  );
-  if (shadowing.length > 0)
-    return invalid(
-      `${variables.mcpServers} names ${shadowing.join(', ')}, which is the agent's own server`
-    );
   return {
     kind: 'configured',
     value: Object.fromEntries(
@@ -267,44 +253,44 @@ const mcpServers = (
   };
 };
 
-/**
- * The agent's startup configuration from its environment. `reserved` are the
- * MCP server names the agent serves itself, which a given server can't take.
- */
-export const startup = (
-  environment: Environment,
-  reserved: readonly string[]
-): Configured<Startup> => {
+/** The agent's startup configuration from its environment. */
+export const startup = (environment: Environment): Configured<Startup> => {
   const workspace = given(environment, variables.workspace);
   if (workspace === undefined) return notSet(variables.workspace);
   const credentials = credentialSource(environment);
   if (credentials.kind === 'invalid') return credentials;
-  const servers = mcpServers(
-    given(environment, variables.mcpServers),
-    reserved
-  );
+  const servers = mcpServers(given(environment, variables.mcpServers));
   if (servers.kind === 'invalid') return servers;
   // Only on a computer (systemd credentials) do children run sandboxed.
   const hidden = given(environment, credentialsDirectory);
-  const harnessd = given(environment, harnessdStateDirectory);
-  if (hidden !== undefined && harnessd === undefined)
-    return notSet(harnessdStateDirectory);
   const browser = given(environment, variables.browser) ?? defaultBrowser;
   if (!isHttpUrl(browser))
     return invalid(`${variables.browser} is not an http(s) URL`);
+  const busy = given(environment, variables.browserBusy);
+  if (busy !== undefined && !busy.startsWith('/'))
+    return invalid(`${variables.browserBusy} is not an absolute path`);
   return {
     kind: 'configured',
     value: {
       workspace,
       credentials: credentials.value,
       mcpServers: servers.value,
-      sandbox:
-        hidden === undefined || harnessd === undefined
-          ? []
-          : hiding(hidden, harnessd),
+      sandbox: hidden === undefined ? [] : hiding(hidden),
       browserEndpoint: browser,
+      ...(busy === undefined ? {} : { browserBusy: busy }),
+      ...invocationOf(environment),
     },
   };
+};
+
+const invocationOf = (
+  environment: Environment
+): Pick<Startup, 'invocation'> => {
+  const wakeId = given(environment, variables.wake);
+  const invocationId = given(environment, variables.invocation);
+  return wakeId === undefined || invocationId === undefined
+    ? {}
+    : { invocation: { wakeId, invocationId } };
 };
 
 /** The files the running agent tells its launcher through: only `cli.ts run` needs them. */

@@ -165,6 +165,13 @@ metadata revision, so losing a lease cannot restore stale grants or TOTP pointer
   read is `Unavailable` (`503`), never admission.
 - Human review routes require the reviewer's own snapshot of both keys; request
   event delivery, like the other vault jobs, evaluates no flags.
+- `GET /passwords/teams/{team}/agent-access-requests` lists, on items the
+  reviewer may manage (an admin's whole team, or the items a member created):
+  the pending queue by request id; with `itemId`, every agent's state on that
+  item by agent id; with `agentAccountId`, that one agent's pending requests
+  and current Agent grants on every managed item by item id (`agent_access`:
+  the grants GIN index plus the team's pending-queue index). Both parameters
+  together are `400`.
 - Use requires `G && (C || A)`: a current Agent grant, plus creator attribution or
   standing approval. Human, team and folder grants never count. A creator whose
   grant was revoked is `not_granted` even with a pending request.
@@ -261,7 +268,7 @@ those tags and a code-mode catalog entry.
   an update) or on the first fetch; `credential_use_required` means neither did. Hold
   the value in memory only, keyed by `version`, for at most 60 seconds (**decision,
   changeable:** revocation takes effect within that bound), drop it at once on
-  `passwords.credential.changed` or `passwords.access_request.resolved` for the item,
+  `passwords.credential.changed` for the item (revokes send it too),
   and inject it only into https requests to a `use` host per `scheme`, redirects off.
 - **Create:** `vault.create` stores a Login or API credential only, always with a team
   Edit grant and the agent's own grant; there is no private option. Reuse one

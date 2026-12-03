@@ -1,3 +1,6 @@
+vi.mock('@property/tags/drop-deleted-tags', () => ({
+  useDropDeletedTags: () => {},
+}));
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({}),
 }));
@@ -158,8 +161,10 @@ function mount() {
   mocks.useEmailLinksQuery.mockReturnValue(linksQuery);
   mocks.useRouteParams.mockReturnValue(params);
   mocks.navigate.mockImplementation(
-    (target: { params: { threadId?: string } }) =>
-      setParams('threadId', target.params.threadId)
+    (target: { params: { threadId?: string } }) => {
+      setParams('threadId', target.params.threadId);
+      return { status: 'committed', pane: 0 };
+    }
   );
   let view!: EmailViewContext;
   function ReadContext() {
@@ -377,6 +382,66 @@ describe('opening a thread', () => {
 
     expect(view.openThread({ id: 'later-thread' })).toBe(false);
     expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it('asks the thread it opens to take the keyboard', async () => {
+    const { view } = mount();
+    view.openThread({ id: 'next-thread' }, { takeKeyboard: true });
+    expect(view.threadFocusRequest()).toBe('next-thread');
+
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(view.threadFocusRequest()).toBe('next-thread');
+  });
+
+  it('drops the request when the navigation to the thread is refused', async () => {
+    const { view } = mount();
+    mocks.navigate.mockReturnValueOnce(
+      Promise.resolve({ status: 'cancelled' })
+    );
+
+    view.openThread({ id: 'next-thread' }, { takeKeyboard: true });
+    expect(view.threadFocusRequest()).toBe('next-thread');
+
+    await vi.waitFor(() => expect(view.threadFocusRequest()).toBeUndefined());
+  });
+
+  it('drops the request when another split shows the thread instead', async () => {
+    const { view } = mount();
+    mocks.navigate.mockReturnValueOnce({ status: 'activated', owner: 1 });
+
+    view.openThread({ id: 'next-thread' }, { takeKeyboard: true });
+
+    await vi.waitFor(() => expect(view.threadFocusRequest()).toBeUndefined());
+  });
+
+  it('keeps the request of a later open when an earlier one is refused', async () => {
+    const { view } = mount();
+    const refusals: ((result: { status: 'cancelled' }) => void)[] = [];
+    const refused = () =>
+      new Promise<{ status: 'cancelled' }>((resolve) => refusals.push(resolve));
+    mocks.navigate
+      .mockReturnValueOnce(refused())
+      .mockReturnValueOnce(refused());
+
+    view.openThread({ id: 'first-thread' }, { takeKeyboard: true });
+    view.openThread({ id: 'later-thread' }, { takeKeyboard: true });
+    view.openThread({ id: 'later-thread' }, { takeKeyboard: true });
+    for (const refuse of refusals) refuse({ status: 'cancelled' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(view.threadFocusRequest()).toBe('later-thread');
+  });
+
+  it('asks nothing of a thread another split already shows', () => {
+    const { view } = mount();
+    mocks.canSelectPreview.mockReturnValueOnce(false);
+    expect(view.openThread({ id: 'next-thread' }, { takeKeyboard: true })).toBe(
+      true
+    );
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(view.threadFocusRequest()).toBeUndefined();
   });
 });
 
@@ -718,12 +783,14 @@ describe('a thread another split already shows', () => {
     );
   });
 
-  it('still brings the other split forward for a click or Enter', () => {
+  it('hands the other split the keyboard for a click or Enter', () => {
     const { view } = mount();
     view.openThread({ id: 'next-thread' });
-    const [selection, , options] = mocks.canSelectPreview.mock.lastCall ?? [];
-    expect(selection).toEqual({ type: 'email', id: 'next-thread' });
-    expect(options).not.toMatchObject({ keepActive: true });
+    expect(mocks.canSelectPreview).toHaveBeenLastCalledWith(
+      { type: 'email', id: 'next-thread' },
+      undefined,
+      { focus: true }
+    );
   });
 
   it('keeps this split active when Back reaches it', () => {

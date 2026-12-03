@@ -295,12 +295,15 @@ impl RepoRepository for FakeRepos {
     }
 }
 
+/// `main`'s files by agent and path, with the message that committed them.
+type MainFiles = HashMap<(String, String), (Vec<u8>, String)>;
+
 #[derive(Clone, Default)]
 struct FakeStore {
     repos: Arc<Mutex<HashSet<String>>>,
     size_bytes: u64,
     /// `main`'s files by agent and path, with the message that committed them.
-    files: Arc<Mutex<HashMap<(String, String), (Vec<u8>, String)>>>,
+    files: Arc<Mutex<MainFiles>>,
 }
 
 impl RepoStore for FakeStore {
@@ -329,10 +332,10 @@ impl RepoStore for FakeStore {
         Ok(self.size_bytes)
     }
 
-    async fn job_digests(
+    async fn job_files(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
-    ) -> Result<Option<crate::domain::jobs::DigestListing>, Infallible> {
+    ) -> Result<Option<crate::domain::jobs::JobListing>, Infallible> {
         if !self.repos.lock().unwrap().contains(agent_user_id.as_ref()) {
             return Ok(None);
         }
@@ -344,15 +347,17 @@ impl RepoStore for FakeStore {
             .iter()
             .filter(|((agent, _), _)| agent == agent_user_id.as_ref())
             .filter_map(|((_, path), (contents, _))| {
-                let job_id = path.strip_prefix(&prefix)?.strip_suffix(".json")?;
-                Some(crate::domain::jobs::DigestFile {
+                let job_id = path
+                    .strip_prefix(&prefix)?
+                    .strip_suffix(crate::domain::jobs::JOB_FILE_SUFFIX)?;
+                Some(crate::domain::jobs::JobFile {
                     job_id: job_id.to_owned(),
                     blob_sha: fake_blob_sha(contents),
                 })
             })
             .collect();
         files.sort_by(|a, b| a.job_id.cmp(&b.job_id));
-        Ok(Some(crate::domain::jobs::DigestListing {
+        Ok(Some(crate::domain::jobs::JobListing {
             commit_sha: "fake-main".to_owned(),
             files,
         }))
@@ -891,6 +896,139 @@ async fn voices_are_read_and_committed_only_for_the_repos_team() {
     ));
 }
 
+#[tokio::test]
+async fn an_admins_rename_and_job_change_keep_what_else_the_files_hold() {
+    let store = FakeStore::default();
+    let service = AgentGitServiceImpl::new(
+        AgentGitAdapters {
+            repos: FakeRepos::default(),
+            store: store.clone(),
+            admins: FakeAdmins::default(),
+            limiter: FakeLimiter {
+                remaining: Arc::new(Mutex::new(30)),
+            },
+            backend: EchoBackend::default(),
+            creators: invited_by_admin(),
+            flags: Some(Rollout(true)),
+        },
+        RepoLimits {
+            max_repo_size_bytes: 500,
+            git: GitProcessLimits::default(),
+        },
+        WORKSPACE_TEMPLATE,
+    );
+    let agent = MacroUserIdStr::try_from(AGENT.to_owned()).unwrap();
+    let rename = ProfileChange {
+        name: Some("Ada Lovelace".to_owned()),
+        job_description: None,
+    };
+
+    assert!(matches!(
+        service.set_profile(&agent, TEAM, &rename).await,
+        Err(AgentGitError::NotFound)
+    ));
+    service
+        .create_repo(agent.clone(), TEAM, &seed())
+        .await
+        .unwrap();
+    assert!(matches!(
+        service
+            .set_profile(&agent, Uuid::from_u128(2), &rename)
+            .await,
+        Err(AgentGitError::TeamMismatch)
+    ));
+
+    // What the agent itself wrote stays: its time zone, and the style it
+    // gave itself.
+    let file = |path: &str| (AGENT.to_owned(), path.to_owned());
+    store.files.lock().unwrap().insert(
+        file("agent.json"),
+        (
+            br#"{"name":"Ada","timeZone":"Europe/London"}"#.to_vec(),
+            "agent".to_owned(),
+        ),
+    );
+    store.files.lock().unwrap().insert(
+        file("config/persona.json"),
+        (
+            br#"{"jobDescription":"Bookkeeping","personality":"Dry","style":"Brief"}"#.to_vec(),
+            "agent".to_owned(),
+        ),
+    );
+    service
+        .set_profile(
+            &agent,
+            TEAM,
+            &ProfileChange {
+                name: Some("Ada Lovelace".to_owned()),
+                job_description: Some("Runs payroll".to_owned()),
+            },
+        )
+        .await
+        .unwrap();
+
+    let files = store.files.lock().unwrap().clone();
+    let (settings, settings_message) = &files[&file("agent.json")];
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(settings).unwrap(),
+        serde_json::json!({"name": "Ada Lovelace", "timeZone": "Europe/London"})
+    );
+    assert_eq!(settings_message, "Rename the agent");
+    let (persona, persona_message) = &files[&file("config/persona.json")];
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(persona).unwrap(),
+        serde_json::json!({"jobDescription": "Runs payroll", "personality": "Dry", "style": "Brief"})
+    );
+    assert_eq!(persona_message, "Change the agent's job description");
+}
+
+#[tokio::test]
+async fn a_job_for_an_agent_invited_by_name_only_writes_a_readable_persona() {
+    let store = FakeStore::default();
+    let service = AgentGitServiceImpl::new(
+        AgentGitAdapters {
+            repos: FakeRepos::default(),
+            store: store.clone(),
+            admins: FakeAdmins::default(),
+            limiter: FakeLimiter {
+                remaining: Arc::new(Mutex::new(30)),
+            },
+            backend: EchoBackend::default(),
+            creators: invited_by_admin(),
+            flags: Some(Rollout(true)),
+        },
+        RepoLimits {
+            max_repo_size_bytes: 500,
+            git: GitProcessLimits::default(),
+        },
+        WORKSPACE_TEMPLATE,
+    );
+    let agent = MacroUserIdStr::try_from(AGENT.to_owned()).unwrap();
+    service
+        .create_repo(agent.clone(), TEAM, &seed())
+        .await
+        .unwrap();
+
+    service
+        .set_profile(
+            &agent,
+            TEAM,
+            &ProfileChange {
+                name: None,
+                job_description: Some("Runs payroll".to_owned()),
+            },
+        )
+        .await
+        .unwrap();
+
+    let files = store.files.lock().unwrap().clone();
+    let (persona, _) = &files[&(AGENT.to_owned(), "config/persona.json".to_owned())];
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(persona).unwrap(),
+        serde_json::json!({"jobDescription": "Runs payroll", "personality": ""})
+    );
+}
+
 #[test]
 fn an_invite_voice_replaces_the_template_default() {
     let mut chosen = seed();
@@ -1141,11 +1279,11 @@ impl RepoStore for PausedStore {
         self.store.read_file(agent, path).await
     }
 
-    async fn job_digests(
+    async fn job_files(
         &self,
         agent: &MacroUserIdStr<'_>,
-    ) -> Result<Option<crate::domain::jobs::DigestListing>, Self::Err> {
-        self.store.job_digests(agent).await
+    ) -> Result<Option<crate::domain::jobs::JobListing>, Self::Err> {
+        self.store.job_files(agent).await
     }
 
     async fn read_blob(
@@ -1592,24 +1730,17 @@ async fn a_failed_row_write_keeps_a_directory_that_was_already_there() {
     );
 }
 
-fn job_digest(id: &str, status: &str) -> Vec<u8> {
-    serde_json::to_vec(&serde_json::json!({
-        "version": 1,
-        "id": id,
-        "label": format!("job {id}"),
-        "request": "do it",
-        "status": status,
-        "queuedAt": "2026-12-01T12:00:00Z",
-        "updatedAt": "2026-12-01T12:01:00Z",
-        "attempts": 0,
-        "answers": [],
-        "reports": []
-    }))
-    .unwrap()
+fn job_file(id: &str, status: &str) -> Vec<u8> {
+    format!(
+        "---\nversion: 2\nid: {id}\nlabel: job {id}\nstatus: {status}\n\
+         queued_at: 2026-12-01T12:00:00Z\nupdated_at: 2026-12-01T12:01:00Z\nattempts: 0\n\
+         answers: []\nreports: []\n---\ndo it\n"
+    )
+    .into_bytes()
 }
 
 #[tokio::test]
-async fn the_job_index_follows_the_digests_on_main_reading_only_what_changed() {
+async fn the_job_index_follows_the_job_files_on_main_reading_only_what_changed() {
     let store = FakeStore::default();
     let repos = FakeRepos::default();
     let service = AgentGitServiceImpl::new(
@@ -1646,9 +1777,9 @@ async fn the_job_index_follows_the_digests_on_main_reading_only_what_changed() {
             (contents, "agent".to_owned()),
         );
     };
-    put("state/jobs/a.json", job_digest("a", "running"));
-    put("state/jobs/b.json", job_digest("b", "queued"));
-    put("state/jobs/bad.json", b"not json".to_vec());
+    put(".jobs/a.md", job_file("a", "running"));
+    put(".jobs/b.md", job_file("b", "queued"));
+    put(".jobs/bad.md", b"not a job".to_vec());
     put("state/memory/notes.md", b"not a job".to_vec());
 
     let first = service.index_jobs(&agent).await.unwrap();
@@ -1656,13 +1787,13 @@ async fn the_job_index_follows_the_digests_on_main_reading_only_what_changed() {
     let status = |job: &str| repos.jobs.lock().unwrap()[&(AGENT.to_owned(), job.to_owned())].status;
     assert_eq!(status("a"), crate::domain::jobs::JobStatus::Running);
 
-    // One digest changes and one goes: only those are touched.
-    put("state/jobs/a.json", job_digest("a", "blocked"));
+    // One job file changes and one goes: only those are touched.
+    put(".jobs/a.md", job_file("a", "blocked"));
     store
         .files
         .lock()
         .unwrap()
-        .remove(&(AGENT.to_owned(), "state/jobs/b.json".to_owned()));
+        .remove(&(AGENT.to_owned(), ".jobs/b.md".to_owned()));
     let second = service.index_jobs(&agent).await.unwrap();
     assert_eq!((second.changed, second.invalid, second.removed), (1, 1, 1));
     assert_eq!(status("a"), crate::domain::jobs::JobStatus::Blocked);
@@ -1681,7 +1812,7 @@ async fn the_job_index_follows_the_digests_on_main_reading_only_what_changed() {
 
     // A pass waits while the repo's lock is held (a push, another pass).
     let held = repos.lock_repo(&agent).await.unwrap();
-    put("state/jobs/c.json", job_digest("c", "queued"));
+    put(".jobs/c.md", job_file("c", "queued"));
     let waiting = service.index_jobs(&agent);
     tokio::pin!(waiting);
     assert!(

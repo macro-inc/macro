@@ -323,6 +323,11 @@ vi.mock('../components/AgentsSidebar', () => ({
     </>
   ),
 }));
+// The teammates list reads the team; it has its own tests.
+vi.mock('./agents-sidebar/teammate-agents-section', () => ({
+  TeammateAgentsSection: () => null,
+  useInvitesTeammates: () => () => false,
+}));
 vi.mock('./agents-sidebar/agents-sidebar', async () => ({
   DesktopAgentsSidebar: (await import('../components/AgentsSidebar'))
     .AgentsSidebar,

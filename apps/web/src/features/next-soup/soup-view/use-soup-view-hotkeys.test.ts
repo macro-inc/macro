@@ -94,6 +94,8 @@ vi.mock('@core/component/LexicalMarkdown/component/menu/TagsMenu', () => ({
   TagsMenu: () => null,
 }));
 
+import { SearchFacetChip } from './filters-bar/search/search-facet-chip';
+import type { SearchFacetVM } from './filters-bar/search/search-facets';
 import { SearchbarInput } from './filters-bar/soup-view-search-bar';
 import { SearchFurther } from './search-further';
 import { useSoupViewHotkeys } from './use-soup-view-hotkeys';
@@ -174,6 +176,66 @@ describe('native reminder Enter activation', () => {
       button.dispatchEvent(event);
       expect(handled).toBe(false);
       expect(event.defaultPrevented).toBe(false);
+      expect(mocks.open).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ['Enter', () => mocks.enter],
+    ['Shift+Enter', () => mocks.shiftEnter],
+  ])(
+    'leaves %s on a Search filter chip to the chip, not the highlighted row',
+    (_, handler) => {
+      mountHotkeys();
+      const type = {
+        id: 'type',
+        label: 'Type',
+        kind: 'single',
+        values: () => [{ id: 'all', label: 'All' }],
+        isDefault: () => true,
+        reset: vi.fn(),
+        options: [{ id: 'all', label: 'All' }],
+        selectedId: () => 'all',
+        onSelect: vi.fn(),
+      } satisfies SearchFacetVM;
+      const tags = {
+        id: 'tags',
+        label: 'Tags',
+        kind: 'multi',
+        values: () => [{ id: 'a', label: 'alpha' }],
+        isDefault: () => false,
+        reset: vi.fn(),
+        options: () => [
+          { id: 'a', label: 'alpha' },
+          { id: 'b', label: 'beta' },
+        ],
+        activeIds: () => ['a'],
+        onChange: vi.fn(),
+        placeholder: 'Search tags',
+        mode: { value: () => 'any', onSelect: vi.fn(), visible: () => true },
+      } satisfies SearchFacetVM;
+      render(() => [
+        createComponent(SearchFacetChip, { facet: type }),
+        createComponent(SearchFacetChip, { facet: tags }),
+      ]);
+      const buttons = [
+        screen.getByRole('group', { name: 'Type' }),
+        screen.getByRole('group', { name: 'Tags' }),
+      ].flatMap((chip) => [...chip.querySelectorAll('button')]);
+      // Type's value; Tags' mode, value and clear.
+      expect(buttons).toHaveLength(4);
+      for (const button of buttons) {
+        let handled: boolean | undefined;
+        const listen = (event: Event) => {
+          handled = handler()?.(event as KeyboardEvent);
+        };
+        button.addEventListener('keydown', listen);
+        button.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', cancelable: true })
+        );
+        button.removeEventListener('keydown', listen);
+        expect(handled, button.outerHTML.slice(0, 80)).toBe(false);
+      }
       expect(mocks.open).not.toHaveBeenCalled();
     }
   );

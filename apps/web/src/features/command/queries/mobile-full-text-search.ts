@@ -199,7 +199,7 @@ export function createMobileFullTextSearch(
   const waits = (): SearchWait | undefined => {
     if (!text().trim() || browsing()) return undefined;
     if (serviceText().trim() && !refused()) return undefined;
-    return searchWaitReason(text(), bindings());
+    return searchWaitReason(text(), bindings(), operatorLookup());
   };
   return {
     data: () => (browsing() ? browsed() : search.data()).filter(matches()),

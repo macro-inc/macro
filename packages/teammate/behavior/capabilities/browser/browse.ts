@@ -16,9 +16,9 @@ import {
 import type { Trace } from '../../agent/trace.ts';
 import { type Masked, maskedJson, maskSecrets } from '../../redaction/index.ts';
 import { type Driver, refusal } from './driver.ts';
+import { type BrowserEvent, eventLine } from './events.ts';
 import type { Executed } from './fast/candidates.ts';
 import type { Observed } from './fast/observe.ts';
-import { type BrowserEvent, eventLine } from './events.ts';
 
 /**
  * An element: by its `ref` from the latest snapshot (best), or by its role and
@@ -41,7 +41,11 @@ export type AriaRole = Parameters<Page['getByRole']>[0];
 
 export type Step =
   | { readonly kind: 'open'; readonly url: string }
-  | { readonly kind: 'snapshot' }
+  | {
+      readonly kind: 'snapshot';
+      /** Values shown as a placeholder too, like a secret: the codes the fast loop typed. */
+      readonly hidden?: readonly string[];
+    }
   | {
       readonly kind: 'click';
       readonly target: Target;
@@ -470,6 +474,8 @@ export type PagePorts<PageLike> = {
     readonly cancel: () => void;
   };
   readonly trace: Trace;
+  /** Marks the browser busy for the whole run (`busy.ts`). */
+  readonly hold: <Value>(use: () => Promise<Value>) => Promise<Value>;
 };
 
 /** The longest `withPage` runs before its connection is closed under it. */
@@ -486,60 +492,70 @@ export const driverCheckEveryMs = 1_000;
  * JSON, wrapped as untrusted data.
  */
 export const onPage = async <PageLike>(
-  { step: ask, attach, driver, sleep, deadline, trace }: PagePorts<PageLike>,
+  {
+    step: ask,
+    attach,
+    driver,
+    sleep,
+    deadline,
+    trace,
+    hold,
+  }: PagePorts<PageLike>,
   run: (page: PageLike) => Promise<unknown>
-): Promise<string> => {
-  const { attach: at } = await ask({ kind: 'page' });
-  if (at === undefined) throw new Error("your browser didn't name its tab");
-  return trace('browser.with_page', async (span) => {
-    const attached = await attach(at);
-    let finished = false;
-    let stop: (reason: string) => void = () => undefined;
-    // Fails `run` the moment a reason is known; the connection closes after.
-    const stopped = new Promise<never>((_, reject) => {
-      stop = (reason) => {
-        if (finished) return;
-        reject(new Error(reason));
-        attached.close().catch(() => undefined);
+): Promise<string> =>
+  // The run uses the browser from this process, outside the session's steps.
+  hold(async () => {
+    const { attach: at } = await ask({ kind: 'page' });
+    if (at === undefined) throw new Error("your browser didn't name its tab");
+    return trace('browser.with_page', async (span) => {
+      const attached = await attach(at);
+      let finished = false;
+      let stop: (reason: string) => void = () => undefined;
+      // Fails `run` the moment a reason is known; the connection closes after.
+      const stopped = new Promise<never>((_, reject) => {
+        stop = (reason) => {
+          if (finished) return;
+          reject(new Error(reason));
+          attached.close().catch(() => undefined);
+        };
+      });
+      const timer = deadline(withPageWithinMs);
+      timer.elapsed.then(() =>
+        stop(
+          `withPage ran past ${withPageWithinMs / 1_000} s: do less in one run`
+        )
+      );
+      const watch = async () => {
+        while (!finished) {
+          const refused = refusal(await driver());
+          if (refused !== undefined) return stop(refused);
+          await sleep(driverCheckEveryMs);
+        }
       };
-    });
-    const timer = deadline(withPageWithinMs);
-    timer.elapsed.then(() =>
-      stop(
-        `withPage ran past ${withPageWithinMs / 1_000} s: do less in one run`
-      )
-    );
-    const watch = async () => {
-      while (!finished) {
-        const refused = refusal(await driver());
-        if (refused !== undefined) return stop(refused);
-        await sleep(driverCheckEveryMs);
+      // Not knowing who drives is no reason to carry on.
+      watch().catch((error: unknown) =>
+        stop(
+          `couldn't tell who drives your screen: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+      try {
+        const value = await Promise.race([run(attached.page), stopped]);
+        span.set('browser.with_page_outcome', 'ok');
+        const masked = maskedJson(value ?? null);
+        if (masked.count > 0) span.set(maskedAttribute, masked.count);
+        return untrusted(masked.value);
+      } catch (error) {
+        span.set('browser.with_page_outcome', 'error');
+        span.fail?.('browser_with_page_failed');
+        if (attached.dialogOpened())
+          throw new Error(
+            'a dialog opened on the page, which ended withPage: see it with snapshot and answer it with answerDialog, then carry on'
+          );
+        throw error;
+      } finally {
+        finished = true;
+        timer.cancel();
+        await attached.close().catch(() => undefined);
       }
-    };
-    // Not knowing who drives is no reason to carry on.
-    watch().catch((error: unknown) =>
-      stop(
-        `couldn't tell who drives your screen: ${error instanceof Error ? error.message : String(error)}`
-      )
-    );
-    try {
-      const value = await Promise.race([run(attached.page), stopped]);
-      span.set('browser.with_page_outcome', 'ok');
-      const masked = maskedJson(value ?? null);
-      if (masked.count > 0) span.set(maskedAttribute, masked.count);
-      return untrusted(masked.value);
-    } catch (error) {
-      span.set('browser.with_page_outcome', 'error');
-      span.fail?.('browser_with_page_failed');
-      if (attached.dialogOpened())
-        throw new Error(
-          'a dialog opened on the page, which ended withPage: see it with snapshot and answer it with answerDialog, then carry on'
-        );
-      throw error;
-    } finally {
-      finished = true;
-      timer.cancel();
-      await attached.close().catch(() => undefined);
-    }
+    });
   });
-};

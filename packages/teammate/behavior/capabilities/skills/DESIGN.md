@@ -14,7 +14,7 @@ spec is "Packaged skills for agent teammates" (bead mac-goz5.22).
 | `replay.ts`   | Replay tests: a recorded run in, the skill's decisions out. |
 | `index.ts`    | The `skills` module: `findSkills`, `describeSkill`, `runSkill`. |
 | `steps.ts`    | The real kit: browser steps, vault pastes (copy, then paste, in the agent's process), mail codes and links read with a wait. |
-| `subgoal.ts`  | A subgoal on the Claude path (`subgoal.md`): one small-model choice per step, checked against the page. The browser's fast loop replaces it with the same request and result. |
+| `subgoal.ts`  | A subgoal on the model path (`subgoal.md`, `claudeSubgoal`): one `quick`-role choice per step, checked against the page. The browser's fast loop replaces it with the same request and result. |
 | `telemetry.ts`| A run as one `skill.run` span (name, version, source, outcome, counts), a `skill.subgoal` or `skill.grant` child per step, and a line in the `skills` work log of the hosts and vault items it touched. |
 | `switches.ts` | Turning skills off: the owner's `config/skills.json` (`{ "disabled": [...] }`, read on every use; missing means all on). An operator hold will be another layer. Off skills aren't found and run as `blocked`. |
 | `routing.ts`  | Routing at wake time: a yes/no question per skill that is on, to Macro's decision model, within 1 s; at most two sure skills go at the end of the wake's system prompt (`showSkills`). |

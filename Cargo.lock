@@ -364,6 +364,7 @@ dependencies = [
  "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
+ "model-error-response",
  "nom 8.0.0",
  "nutype",
  "rootcause",
@@ -430,6 +431,7 @@ dependencies = [
  "tokio",
  "tracing",
  "user_api_key",
+ "uuid",
  "workspace-hack",
  "zeroize",
 ]
@@ -524,6 +526,7 @@ dependencies = [
  "axum-extra",
  "bytes",
  "chrono",
+ "clap",
  "feature_flags",
  "flate2",
  "futures",
@@ -532,8 +535,10 @@ dependencies = [
  "lazy-regex",
  "macro_authorization",
  "macro_db_migrator",
+ "macro_service_urls",
  "macro_tower_layers",
  "macro_user_id",
+ "nom 8.0.0",
  "opentelemetry",
  "opentelemetry_sdk",
  "rand 0.9.4",
@@ -542,6 +547,7 @@ dependencies = [
  "rustix 1.1.6",
  "serde",
  "serde_json",
+ "serde_yaml",
  "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",
@@ -668,6 +674,7 @@ dependencies = [
  "agent_session",
  "agent_session_realtime",
  "agent_trigger",
+ "agent_wake",
  "ai_billing",
  "ai_tools",
  "ai_toolset",
@@ -833,6 +840,8 @@ dependencies = [
  "system_properties",
  "task_date_firings",
  "team_agents",
+ "teammate_billing",
+ "teammate_work_log",
  "teams",
  "tempfile",
  "thiserror 2.0.18",
@@ -928,34 +937,59 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent_mail_events"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "macro_event_broker",
+ "macro_event_topics",
+ "macro_user_id",
+ "serde",
+ "serde_json",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "agent_mailbox"
 version = "0.1.0"
 dependencies = [
  "agent_credentials",
+ "agent_mail_events",
  "agent_mailbox",
  "agent_mailbox_fake_vendor",
  "axum",
  "chrono",
+ "clap",
+ "computer_wake_client",
  "email_validator",
  "feature_flags",
+ "hex",
+ "hmac 0.12.1",
  "http 1.4.0",
  "lazy-regex",
  "macro_authorization",
  "macro_db_migrator",
+ "macro_event_broker",
  "macro_service_urls",
  "macro_tower_layers",
  "macro_user_id",
  "model_user",
+ "opentelemetry",
+ "opentelemetry_sdk",
  "reqwest 0.13.4",
  "rootcause",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
  "tracing",
+ "tracing-opentelemetry",
  "unicode-normalization",
  "urlencoding",
  "utoipa",
@@ -972,9 +1006,14 @@ dependencies = [
  "axum",
  "chrono",
  "clap",
+ "hex",
+ "hmac 0.12.1",
+ "macro_service_urls",
+ "reqwest 0.13.4",
  "rootcause",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tokio",
  "uuid",
  "workspace-hack",
@@ -1141,6 +1180,7 @@ name = "agent_trigger"
 version = "0.1.0"
 dependencies = [
  "agent",
+ "agent_correlation",
  "agent_session",
  "ai_billing",
  "ai_usage",
@@ -1188,6 +1228,7 @@ dependencies = [
 name = "agent_trigger_service"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "agent_session",
  "agent_trigger",
  "ai_billing",
@@ -1221,6 +1262,16 @@ dependencies = [
  "system_properties",
  "tokio",
  "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_wake"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "thiserror 2.0.18",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -2365,6 +2416,7 @@ dependencies = [
  "agent_correlation",
  "agent_credentials",
  "agent_git",
+ "agent_mailbox",
  "ai_billing",
  "ai_usage",
  "analytics_client",
@@ -3832,6 +3884,7 @@ name = "brain_gateway"
 version = "0.1.0"
 dependencies = [
  "agent",
+ "agent_wake",
  "ai_usage",
  "axum",
  "axum-extra",
@@ -5204,6 +5257,7 @@ dependencies = [
  "apollo-compiler",
  "async-graphql",
  "async-stream",
+ "async-trait",
  "attention_feed",
  "axum",
  "bot_id",
@@ -6008,12 +6062,14 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
+ "strum 0.27.2",
  "system_properties",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
  "tracing",
  "tracing-opentelemetry",
+ "tracing-subscriber",
  "unfurl",
  "utoipa",
  "uuid",
@@ -6663,6 +6719,7 @@ dependencies = [
  "models_databases",
  "models_permissions",
  "models_properties",
+ "pg_conflict_retry",
  "properties",
  "rootcause",
  "schemars 1.2.1",
@@ -6847,6 +6904,7 @@ dependencies = [
  "aws_lambda_events",
  "chat",
  "chrono",
+ "crm",
  "documents",
  "futures",
  "lambda_runtime",
@@ -7207,6 +7265,7 @@ dependencies = [
  "channels",
  "chat",
  "chrono",
+ "chrono-tz",
  "cloudfront_sign",
  "collab_surface",
  "comms_db_client",
@@ -7231,6 +7290,7 @@ dependencies = [
  "entity_mutation",
  "entity_registry",
  "entity_registry_db_utils",
+ "entity_templates",
  "external_chat",
  "favorites",
  "feature_flags",
@@ -7302,6 +7362,7 @@ dependencies = [
  "opentelemetry_sdk",
  "password_events",
  "passwords",
+ "project_templates",
  "projects",
  "properties",
  "rate_limit",
@@ -8219,6 +8280,7 @@ dependencies = [
  "channels",
  "chrono",
  "cloudfront_sign",
+ "computer_wake_client",
  "connection_gateway_client",
  "contacts",
  "crm",
@@ -8285,6 +8347,7 @@ dependencies = [
  "sqs_client",
  "sqs_worker",
  "static_file_service_client",
+ "strum 0.27.2",
  "strum_macros 0.27.2",
  "system_properties",
  "thiserror 2.0.18",
@@ -8582,6 +8645,20 @@ dependencies = [
  "shared_entity_registry",
  "sqlx",
  "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "entity_templates"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "models_properties",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "utoipa",
  "uuid",
  "workspace-hack",
 ]
@@ -10966,7 +11043,6 @@ dependencies = [
 name = "hosted_runtimes"
 version = "0.1.0"
 dependencies = [
- "async-stripe",
  "aws-sdk-s3",
  "axum",
  "bot_id",
@@ -12233,6 +12309,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
+name = "isocountry"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ea1dc4bf0fb4904ba83ffdb98af3d9c325274e92e6e295e4151e86c96363e04"
+dependencies = [
+ "serde",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "item-filter-index"
 version = "0.1.0"
 dependencies = [
@@ -13481,6 +13567,7 @@ dependencies = [
  "models_permissions",
  "models_team",
  "non_empty",
+ "pg_conflict_retry",
  "rand 0.9.4",
  "rootcause",
  "serde",
@@ -14616,6 +14703,7 @@ dependencies = [
  "macro_user_id",
  "model-entity",
  "model_owner",
+ "models_forms",
  "models_pagination",
  "models_properties",
  "serde",
@@ -16143,6 +16231,7 @@ name = "passwords"
 version = "0.1.0"
 dependencies = [
  "agent_credentials",
+ "agent_wake",
  "async-trait",
  "axum",
  "chrono",
@@ -16376,6 +16465,18 @@ dependencies = [
  "fixedbitset 0.5.7",
  "hashbrown 0.15.5",
  "indexmap 2.14.0",
+]
+
+[[package]]
+name = "pg_conflict_retry"
+version = "0.1.0"
+dependencies = [
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-retry",
+ "tracing",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -17028,6 +17129,31 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
+]
+
+[[package]]
+name = "project_templates"
+version = "0.1.0"
+dependencies = [
+ "activity",
+ "chrono",
+ "chrono-tz",
+ "entity_access",
+ "entity_templates",
+ "initiative",
+ "macro_uuid",
+ "models_properties",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "system_properties",
+ "task_templates",
+ "thiserror 2.0.18",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
 ]
 
 [[package]]
@@ -21626,8 +21752,8 @@ name = "task_templates"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "entity_templates",
  "macro_uuid",
- "models_properties",
  "rootcause",
  "serde",
  "serde_json",
@@ -21645,26 +21771,35 @@ version = "0.1.0"
 dependencies = [
  "agent_credentials",
  "agent_git",
+ "aws-sdk-kms",
  "axum",
  "bot_id",
  "chrono",
+ "chrono-tz",
  "entity_access",
  "feature_flags",
  "futures",
  "harness_id",
  "hosted_runtimes",
+ "isocountry",
  "macro_authorization",
  "macro_db_migrator",
  "macro_service_urls",
+ "macro_tower_layers",
  "macro_user_id",
  "model-entity",
  "model-error-response",
  "model_notifications",
  "model_user",
+ "nom 8.0.0",
  "notification",
+ "opentelemetry",
+ "rand 0.9.4",
+ "reqwest 0.13.4",
  "rootcause",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "strum 0.27.2",
  "team_agents",
@@ -21674,10 +21809,79 @@ dependencies = [
  "tokio-util",
  "tower 0.5.3",
  "tracing",
+ "url",
  "user_api_key",
  "utoipa",
  "uuid",
  "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
+name = "teammate_billing"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_wake",
+ "chrono",
+ "futures",
+ "macro_db_migrator",
+ "macro_user_id",
+ "opentelemetry",
+ "rootcause",
+ "serde",
+ "sqlx",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammate_work_log"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "macro_db_migrator",
+ "macro_user_id",
+ "model-entity",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammates_admin"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_mailbox",
+ "aws-sdk-kms",
+ "chrono",
+ "clap",
+ "database_env_vars",
+ "feature_flags",
+ "macro_aws_config",
+ "macro_env_var",
+ "macro_service_urls",
+ "macro_user_id",
+ "rootcause",
+ "sqlx",
+ "team_agents",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+ "zeroize",
 ]
 
 [[package]]
@@ -21693,7 +21897,6 @@ dependencies = [
  "bot_id",
  "channels",
  "chrono",
- "computer_id",
  "contacts",
  "database_env_vars",
  "entity_access",
@@ -22030,6 +22233,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a129d95275ebf4c493ec53bf0f8cd95f5ac161bc4f381700809a54f595d4470"
 dependencies = [
  "pin-project-lite",
+ "rand 0.10.1",
  "tokio",
 ]
 
@@ -22922,6 +23126,7 @@ dependencies = [
  "tokio",
  "tower 0.5.3",
  "tracing",
+ "tracing-subscriber",
  "utoipa",
  "uuid",
  "wiremock",
@@ -23694,6 +23899,7 @@ name = "webhook"
 version = "0.1.0"
 dependencies = [
  "agent_fold",
+ "agent_mail_events",
  "agent_runtime_protocol",
  "agent_session",
  "agent_trigger",
@@ -23719,6 +23925,8 @@ dependencies = [
  "model-error-response",
  "model_owner",
  "model_user",
+ "opentelemetry",
+ "opentelemetry_sdk",
  "password_events",
  "rate_limit",
  "rdkafka",
@@ -23734,6 +23942,8 @@ dependencies = [
  "tokio-retry",
  "tower 0.5.3",
  "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
  "trigger_context",
  "url",
  "user_events",
@@ -24895,6 +25105,7 @@ dependencies = [
  "thiserror 2.0.18",
  "time",
  "tokio",
+ "tokio-retry",
  "tokio-rustls",
  "tokio-stream",
  "tokio-util",

@@ -8,17 +8,31 @@ use uuid::Uuid;
 use super::activity::Activity;
 
 pub use agent_credentials::{AgentApiKey, RepoToken};
+
+use super::browser_network::ProxyCountry;
 pub use agent_git::domain::voice::VoiceModel;
 pub use harness_id::HarnessId;
 pub use hosted_runtimes::domain::ids::ComputerId;
 pub use hosted_runtimes::domain::models::PurchaseKey;
-pub use hosted_runtimes::domain::size::ComputerSize;
 
 /// Longest agent name, in characters.
 pub const MAX_NAME_CHARS: usize = 64;
 
 /// Longest job description or personality, in characters.
 pub const MAX_PROFILE_CHARS: usize = 4000;
+
+/// Who manages an account, as a teammate: the person who invited it, while
+/// they are on its team.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TeamAgentManager {
+    /// The account is no agent teammate.
+    NotATeammate,
+    /// A teammate nobody manages now: its inviter left the team or was
+    /// deleted.
+    Unmanaged,
+    /// A teammate its inviter manages.
+    ManagedBy(MacroUserIdStr<'static>),
+}
 
 /// Domain of the placeholder address an agent account gets. Agents have no
 /// mailbox; `.invalid` never resolves, so nothing is ever delivered.
@@ -90,7 +104,7 @@ pub struct TeamAgents {
 /// Input for inviting an agent teammate and buying its computer.
 #[derive(Debug, Clone, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateTeamAgent {
     /// One key per Invite dialog, reused when the invite is retried, so a
     /// retry never buys a second computer.
@@ -104,9 +118,6 @@ pub struct CreateTeamAgent {
     /// How the agent behaves and talks. Seeds its workspace.
     #[serde(default)]
     pub personality: String,
-    /// The computer to buy.
-    #[cfg_attr(feature = "inbound", schema(value_type = String))]
-    pub size: ComputerSize,
     /// Profile picture URL (a static file the caller uploaded).
     pub avatar_url: Option<String>,
     /// The call voice picked in the invite; `None` keeps the starter
@@ -114,6 +125,48 @@ pub struct CreateTeamAgent {
     #[serde(default)]
     #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
     pub voice: Option<VoiceModel>,
+}
+
+/// A team admin's edit of an existing agent: any of its name, picture and
+/// job description, at least one.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateTeamAgent {
+    /// New display name, checked as at invite.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// New profile picture URL (a static file the caller uploaded); `null`
+    /// removes the picture, leaving it out keeps it.
+    #[serde(default, deserialize_with = "present")]
+    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>, required = false))]
+    pub avatar_url: Option<Option<String>>,
+    /// What the agent is now responsible for; may be empty.
+    #[serde(default)]
+    pub job_description: Option<String>,
+}
+
+/// A field that is present, `null` included, as `Some`: with `default`, a
+/// missing one stays `None`.
+fn present<'de, Value, Deserializer>(
+    deserializer: Deserializer,
+) -> Result<Option<Value>, Deserializer::Error>
+where
+    Value: Deserialize<'de>,
+    Deserializer: serde::Deserializer<'de>,
+{
+    Value::deserialize(deserializer).map(Some)
+}
+
+/// An [`UpdateTeamAgent`] whose fields have been checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamAgentProfileChange {
+    /// New display name.
+    pub name: Option<AgentName>,
+    /// New picture, `https://`; `Some(None)` removes it.
+    pub avatar_url: Option<Option<String>>,
+    /// New job description, trimmed; may be empty.
+    pub job_description: Option<String>,
 }
 
 /// An agent's display name: trimmed, 1 to [`MAX_NAME_CHARS`] characters.
@@ -153,8 +206,6 @@ pub struct TeamAgentInvite {
     pub job_description: String,
     /// How the agent behaves and talks, trimmed; may be empty.
     pub personality: String,
-    /// The computer to buy.
-    pub size: ComputerSize,
     /// Profile picture URL, `https://`.
     pub avatar_url: Option<String>,
     /// The call voice picked in the invite.
@@ -224,6 +275,8 @@ pub struct TeamAgentRecord {
     pub created_at: DateTime<Utc>,
     /// When the agent first reported itself online, if it has.
     pub first_online_at: Option<DateTime<Utc>>,
+    /// The country its browser exits in.
+    pub browser_country: ProxyCountry,
     /// The agent's last status line, if it ever wrote one.
     pub activity: Option<Activity>,
 }
@@ -274,8 +327,6 @@ pub struct ComputerPurchase {
     pub created_by: MacroUserIdStr<'static>,
     /// The agent it runs.
     pub agent: MacroUserIdStr<'static>,
-    /// The computer's size.
-    pub size: ComputerSize,
     /// Display name.
     pub name: AgentName,
 }
@@ -283,7 +334,7 @@ pub struct ComputerPurchase {
 /// The coarse status of an agent's computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComputerState {
-    /// The charge is being confirmed.
+    /// Reserved, not yet a computer.
     Purchasing,
     /// Being created, booted or connected for the first time.
     SettingUp,
@@ -332,9 +383,9 @@ impl TeamAgentStatus {
 
 /// How long an invited agent may have no computer before its invite counts
 /// as dead. The invite reserves the computer in the request that made the
-/// account, and the slowest step it waits on, the charge, hands over to a
-/// worker after `hosted_runtimes::domain::lifecycle::CHARGE_TAKEOVER` (two
-/// minutes); this leaves ample room past that.
+/// account and converts the reservation at once; a reservation the request
+/// didn't convert is converted by the confirm worker within minutes, and this
+/// leaves ample room past that.
 pub const ORPHANED_INVITE_AFTER: chrono::Duration = chrono::Duration::minutes(10);
 
 /// Why an invite was refused or failed. Its snake_case variant name is the
@@ -354,9 +405,15 @@ pub enum TeamAgentError {
     /// The avatar is not an HTTPS URL.
     #[error("the avatar must be an https URL")]
     InvalidAvatar,
+    /// An edit that changes nothing.
+    #[error("give a name, picture or job description to change")]
+    NothingToChange,
     /// The path is not a Macro user id.
     #[error("that is not a user id")]
     InvalidAgentId,
+    /// A page cursor needs both `beforeAt` and `beforeId`, or neither.
+    #[error("beforeAt and beforeId go together")]
+    InvalidCursor,
     /// No agent with that id on the caller's team.
     #[error("no such agent on this team")]
     NotFound,
@@ -366,19 +423,15 @@ pub enum TeamAgentError {
     /// The caller is not on a team that can have agent teammates.
     #[error("agent teammates aren't available for this account yet")]
     NotEnabled,
-    /// The computer can't be bought (sold out, no subscription, no fleet,
-    /// billing refused). The message is safe for clients.
+    /// The computer can't be had (no subscription, a trial, no fleet). The
+    /// message is safe for clients.
     #[error("the computer can't be bought: {0}")]
     ComputerUnavailable(String),
-    /// No host has room for the size, checked before any charge; nothing was
-    /// created or charged.
-    #[error("there's no room for a {} computer right now", .0.label())]
-    NoRoom(ComputerSize),
-    /// The card was declined; nothing was created or charged.
-    #[error("the card was declined")]
-    PaymentDeclined,
-    /// The workspace repository could not be created; nothing was charged.
-    #[error("the workspace repository could not be created; nothing was charged")]
+    /// No host has room for a computer; nothing was created.
+    #[error("there's no room for a computer right now")]
+    NoRoom,
+    /// The workspace repository could not be created; nothing was bought.
+    #[error("the workspace repository could not be created; no computer was set up")]
     RepoUnavailable(rootcause::Report),
     /// The agent's computer purchase is still confirming; try again once it
     /// settles.
@@ -398,6 +451,18 @@ pub enum TeamAgentError {
     /// voice request.
     #[error("voices are unavailable right now")]
     VoiceUnavailable(rootcause::Report),
+    /// The month is not `YYYY-MM`.
+    #[error("the month must be YYYY-MM")]
+    InvalidMonth,
+    /// The mail page's limit or cursor was refused.
+    #[error("the limit must be 1 to 50, with a cursor from the previous page")]
+    InvalidMailPage,
+    /// The message is not in the agent's mailbox, or it has none.
+    #[error("no such message in the agent's mailbox")]
+    MessageNotFound,
+    /// The agent's mailbox could not be read.
+    #[error("the agent's mail is unavailable right now")]
+    MailUnavailable(rootcause::Report),
     /// Anything else.
     #[error("internal error: {0}")]
     Internal(rootcause::Report),

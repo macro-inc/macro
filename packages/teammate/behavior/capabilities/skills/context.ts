@@ -3,18 +3,18 @@
  * `macro/<name>`) and a run with the real step kit. A subgoal runs on the
  * Claude path (`subgoal.ts`) until the browser's fast loop lands.
  */
-import { query } from '@anthropic-ai/claude-agent-sdk';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Schedules } from '@macro-inc/muppet/utilities/schedules';
 import packageJson from '../../../package.json' with { type: 'json' };
 import { guideFile, guides } from '../../../skills/guides.ts';
 import { packageSkills } from '../../../skills/index.ts';
 import type { Base } from '../../context/index.ts';
+import type { Side } from '../../context/side.ts';
 import type { BrowserContext } from '../browser/context.ts';
 import type { MailboxContext } from '../mailbox/index.ts';
 import { readLayout, type Scope } from '../memory/config.ts';
 import { catalog, forget, prune, recall, remember } from '../memory/index.ts';
-import { type PeopleClaude, sdkAsk } from '../people/ask.ts';
+import { sideAsk } from '../people/ask.ts';
 import {
   copySecret,
   copySecretCode,
@@ -28,9 +28,9 @@ import {
   logStream,
   reflectionsDirectory,
   selfOwner,
-  stepModel,
+  stepRole,
   switchesFile,
-  thinkModel,
+  thinkRole,
 } from './config.ts';
 import type { Skills } from './index.ts';
 import type { Kit, MemoryPolicy } from './kit.ts';
@@ -63,24 +63,30 @@ export const skillsContext = (
     readonly mailbox: MailboxContext['mailbox'];
     /** Solves the human check on the current page: the captcha area's `solveCaptcha`. */
     readonly captcha: (reason: string) => Promise<boolean>;
-    /** How it runs Claude Code: as the agent's wakes do. */
-    readonly claude: PeopleClaude;
+    /** How it asks a model one question (`context/side.ts`). */
+    readonly side: Side;
     /** The cheap yes/no decision model (Macro's `ai.decide`), for routing. */
     readonly decide: RoutePorts['decide'];
     /** The agent's schedules, which self skills may retime. */
     readonly schedules: Pick<Schedules, 'list' | 'set'>;
+    /** The self area's developCharacter, for the develop-character skill. */
+    readonly develop: Kit['self']['develop'];
   }
 ) => {
   const listed: readonly Listed[] = packageSkills.map((skill) => ({
     source: 'macro',
     skill,
   }));
-  const ask = sdkAsk({ query, defaultModel: stepModel, claude: areas.claude });
+  const ask = sideAsk({
+    side: areas.side,
+    role: stepRole,
+    purpose: 'skills.step',
+  });
   const step = areas.browser.step;
-  const think = sdkAsk({
-    query,
-    defaultModel: thinkModel,
-    claude: areas.claude,
+  const think = sideAsk({
+    side: areas.side,
+    role: thinkRole,
+    purpose: 'skills.think',
   });
   const { disk, join, clock } = base;
   const changesPath = join(base.state.memory(selfOwner), changesFile);
@@ -152,6 +158,7 @@ export const skillsContext = (
   };
   const self = {
     memory,
+    develop: areas.develop,
     history: async (since: string) => ({
       since,
       skills: tallied(await linesSince(base.log.file(logStream), since)),

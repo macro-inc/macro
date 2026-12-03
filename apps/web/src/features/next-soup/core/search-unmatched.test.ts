@@ -225,6 +225,27 @@ describe('searchWaitReason', () => {
       'sender'
     );
   });
+
+  it('reads a tag or channel name of several words whole, as the search does', () => {
+    const lookup: SearchOperatorLookup = {
+      ...LOOKUP,
+      tags: (name) =>
+        name.toLowerCase() === 'team offsite'
+          ? [{ propertyId: 'tags', optionId: 'offsite' }]
+          : [],
+      channels: (name) => (name.toLowerCase() === 'team lunch' ? ['c2'] : []),
+    };
+    expect(searchWaitReason('tag:team offsite -birds', [], lookup)).toBe(
+      'left-out'
+    );
+    expect(searchWaitReason('in:#team lunch -birds', [], lookup)).toBe(
+      'left-out'
+    );
+    // A name the lookup doesn't know leaves a word behind.
+    expect(searchWaitReason('tag:team offsite -birds', [], LOOKUP)).toBe(
+      'unfinished'
+    );
+  });
 });
 
 const VALUES: SearchOperatorValues = {
