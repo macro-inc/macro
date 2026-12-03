@@ -57,12 +57,17 @@ the local ACP process (Claude Code, Codex, ...), and drives native
 - Pass `macrod service --ignore-stdin-eof` under system service managers;
   embedded services keep the default shutdown when their parent's stdin closes.
   `Daemon::credentials_refused` says since when the event stream's reads have
-  been refused (401/403), cleared once the stream opens (or a read finds no
-  agent bound); the daemon itself keeps retrying. `macrod service` (only, not
-  the TUI) treats a credential refused for `CREDENTIAL_REFUSED_FOR_GOOD` (60 s)
-  as a removed machine: it clears `[credentials]` and the webhook state, keeps
-  the config lock, and pairs again in the same process (`pairing`, which the
-  desktop app approves on its own, then `paired` and `running`).
+  been refused as unknown (401, how the service answers a removed or revoked
+  harness; a 403 never counts), cleared by any read the service accepts; the
+  daemon itself keeps retrying. `macrod service` (only, not the TUI) checks a
+  credential refused for `CREDENTIAL_REFUSED_FOR_GOOD` (60 s) with one more
+  bound-agents read. Only another 401 counts as a removed machine: it clears
+  `[credentials]` and the webhook state, keeps the config lock, and pairs again
+  in the same process (`pairing`, then `paired` and `running`). Any other
+  answer keeps the credential and checks again 60 s later. The desktop app
+  approves the pairing on its own; under a system service manager (no desktop
+  app) the code is only printed, and someone must approve it in
+  Settings → Machines.
 - `src/self_knowledge.rs`: the `<macrod-runtime>` section the bridge
   (`src/harness.rs`) prefixes to each new session's first prompt — macrod
   version, workspace, forwarded MCP servers, permission bypass, listing only

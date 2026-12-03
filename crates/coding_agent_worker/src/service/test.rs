@@ -199,7 +199,7 @@ fn fatal_root_message_keeps_the_root_line() {
 #[tokio::test(start_paused = true)]
 async fn a_refusal_shorter_than_the_limit_does_not_count_as_removed() {
     let (refused, receiver) = watch::channel(None);
-    let waiting = refused_for(receiver, CREDENTIAL_REFUSED_FOR_GOOD);
+    let waiting = refused_for(receiver, CREDENTIAL_REFUSED_FOR_GOOD, None);
     tokio::pin!(waiting);
 
     refused.send_replace(Some(Instant::now()));
@@ -284,38 +284,8 @@ async fn a_removed_machine_forgets_its_credential_and_pairs_again() {
         .await;
 
     let directory = tempfile::tempdir().expect("temp dir");
-    let path = directory.path().join("macrod.toml");
-    // Nothing listens on the runtime gateway; the runtime keeps redialing.
-    let gateway = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let api_url = format!("http://{}", gateway.local_addr().unwrap());
-    drop(gateway);
-    std::fs::write(
-        &path,
-        format!(
-            r#"[macro]
-api_url = "{api_url}"
-storage_url = "{storage}"
-
-[harness]
-command = "python3"
-args = ["-c", {acp}]
-
-[workspace]
-path = "{workspace}"
-
-[credentials]
-harness_id = "{removed}"
-token = "mhns_removed_secret"
-"#,
-            storage = storage.uri(),
-            acp = toml::Value::String(include_str!("../daemon/test_acp.py").to_owned()),
-            workspace = directory.path().display(),
-            removed = HarnessId::TEST_A,
-        ),
-    )
-    .expect("write config");
+    let path = config_with_credential(directory.path(), &storage).await;
     let webhook_state = path.with_extension("webhook-state.json");
-    std::fs::write(&webhook_state, "{}").expect("write webhook state");
     let selection = ConfigSelection::resolve(Some(path.clone()), None).unwrap();
 
     let daemon = start(&selection)
@@ -347,4 +317,148 @@ token = "mhns_removed_secret"
         "the removed harness's state is gone"
     );
     storage.verify().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_kept_credential_is_checked_again_a_full_limit_later() {
+    let since = Instant::now();
+    let (_refused, receiver) = watch::channel(Some(since));
+    tokio::time::advance(Duration::from_secs(70)).await;
+    let waiting = refused_for(receiver, CREDENTIAL_REFUSED_FOR_GOOD, Some(Instant::now()));
+    tokio::pin!(waiting);
+
+    // The run is past the limit, but a check just kept the credential.
+    assert!(futures::poll!(&mut waiting).is_pending());
+    tokio::time::advance(Duration::from_secs(59)).await;
+    assert!(futures::poll!(&mut waiting).is_pending());
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert!(futures::poll!(&mut waiting).is_ready());
+}
+
+/// Write a config serving `HarnessId::TEST_A` with the token
+/// `mhns_removed_secret` against `storage`, and webhook state beside it.
+async fn config_with_credential(
+    directory: &std::path::Path,
+    storage: &wiremock::MockServer,
+) -> PathBuf {
+    let path = directory.join("macrod.toml");
+    // Nothing listens on the runtime gateway; the runtime keeps redialing.
+    let gateway = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api_url = format!("http://{}", gateway.local_addr().unwrap());
+    drop(gateway);
+    std::fs::write(
+        &path,
+        format!(
+            r#"[macro]
+api_url = "{api_url}"
+storage_url = "{storage}"
+
+[harness]
+command = "python3"
+args = ["-c", {acp}]
+
+[workspace]
+path = "{workspace}"
+
+[credentials]
+harness_id = "{removed}"
+token = "mhns_removed_secret"
+"#,
+            storage = storage.uri(),
+            acp = toml::Value::String(include_str!("../daemon/test_acp.py").to_owned()),
+            workspace = directory.display(),
+            removed = HarnessId::TEST_A,
+        ),
+    )
+    .expect("write config");
+    std::fs::write(path.with_extension("webhook-state.json"), "{}").expect("write webhook state");
+    path
+}
+
+/// Answers the bound-agent list `first` once and `rest` after, saying on
+/// `requests` each time it is asked.
+struct BoundAgentsAnswers {
+    first: u16,
+    rest: u16,
+    asked: std::sync::atomic::AtomicBool,
+    requests: tokio::sync::mpsc::UnboundedSender<()>,
+}
+
+impl wiremock::Respond for BoundAgentsAnswers {
+    fn respond(&self, _: &wiremock::Request) -> wiremock::ResponseTemplate {
+        let _ = self.requests.send(());
+        let asked_before = self.asked.swap(true, std::sync::atomic::Ordering::SeqCst);
+        let status = if asked_before { self.rest } else { self.first };
+        wiremock::ResponseTemplate::new(status)
+    }
+}
+
+/// Serve a stored credential whose bound-agent reads are answered `first`,
+/// then `rest`, with a 100 ms refusal limit, until they have been read three
+/// times. The first read is at once; the next two are retries (250 ms on)
+/// or checks (100 ms after a 401), so the limit has passed. Then the
+/// credential and its webhook state must still be there, and nothing paired.
+async fn serve_past_the_limit_and_keep_the_credential(first: u16, rest: u16) {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let storage = MockServer::start().await;
+    let (requests, mut asked) = tokio::sync::mpsc::unbounded_channel();
+    Mock::given(path("/harnesses/me/agents"))
+        .respond_with(BoundAgentsAnswers {
+            first,
+            rest,
+            asked: std::sync::atomic::AtomicBool::new(false),
+            requests,
+        })
+        .mount(&storage)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/harness-pairings"))
+        .respond_with(ResponseTemplate::new(500))
+        .expect(0)
+        .mount(&storage)
+        .await;
+
+    let directory = tempfile::tempdir().expect("temp dir");
+    let path = config_with_credential(directory.path(), &storage).await;
+    let selection = ConfigSelection::resolve(Some(path.clone()), None).unwrap();
+
+    let daemon = start(&selection)
+        .await
+        .expect("serve the stored credential");
+    let shutdown = std::pin::pin!(async move {
+        for _ in 0..3 {
+            asked.recv().await;
+        }
+    });
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        serve(&selection, daemon, shutdown, Duration::from_millis(100)),
+    )
+    .await
+    .expect("the bound agents were read three times")
+    .expect("serving ends cleanly on shutdown");
+
+    let config = Config::load(&path).expect("load config");
+    assert_eq!(
+        config.credentials,
+        Some(HarnessCredentials {
+            harness_id: HarnessId::TEST_A,
+            token: "mhns_removed_secret".to_owned(),
+            pairing_id: None,
+        })
+    );
+    assert!(path.with_extension("webhook-state.json").exists());
+    storage.verify().await;
+}
+
+#[tokio::test]
+async fn a_refusal_followed_by_server_errors_keeps_the_credential() {
+    serve_past_the_limit_and_keep_the_credential(401, 500).await;
+}
+
+#[tokio::test]
+async fn a_forbidden_credential_is_kept() {
+    serve_past_the_limit_and_keep_the_credential(403, 403).await;
 }
