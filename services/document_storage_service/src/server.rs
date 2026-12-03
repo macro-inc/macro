@@ -213,12 +213,6 @@ use {
     system_properties_outbound::pgpool::PgSystemPropertiesRepository,
 };
 use {
-    task_dedup_core::service::TaskDedupService, task_dedup_outbound::cohere::CohereReranker,
-    task_dedup_outbound::connection_gateway::ConnectionGatewayTaskDedupNotifier,
-    task_dedup_outbound::judge::AgentDuplicateJudge,
-    task_dedup_outbound::postgres::PgTaskMatchRepo, task_dedup_outbound::postgres::PgTaskVectorDb,
-};
-use {
     user_api_key_core::service::UserApiKeyServiceImpl,
     user_api_key_inbound::axum_router::UserApiKeyRouterState,
     user_api_key_outbound::pg_user_api_keys_repo::PgUserApiKeysRepo,

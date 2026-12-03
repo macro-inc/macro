@@ -929,6 +929,7 @@ dependencies = [
  "entity_access_core",
  "entity_kind",
  "feature_flags_core",
+ "feature_flags_outbound",
  "futures",
  "genai_telemetry",
  "harness_id",
@@ -26761,6 +26762,7 @@ dependencies = [
  "task_dedup_core",
  "task_dedup_outbound",
  "tokio",
+ "tracing",
  "uuid",
  "workspace-hack",
 ]
