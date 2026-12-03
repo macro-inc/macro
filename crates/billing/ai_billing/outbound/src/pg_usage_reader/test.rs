@@ -17,6 +17,7 @@ fn completion(
         entity: None,
         agent_api_key_id: None,
         agent_session_id: None,
+        agent_user_id: None,
         cost: Usage {
             amount: UsageAmount::Tokens {
                 input: 1_000_000,
@@ -313,6 +314,7 @@ async fn priced_cache_tokens_count_through_the_stored_total(pool: PgPool) {
                 entity: None,
                 agent_api_key_id: None,
                 agent_session_id: None,
+                agent_user_id: None,
                 cost: Usage {
                     amount,
                     model: "claude-opus-5".to_string(),
@@ -360,6 +362,7 @@ async fn unpriced_cache_tokens_fall_back_to_the_opus_5_cache_rates(pool: PgPool)
                 entity: None,
                 agent_api_key_id: None,
                 agent_session_id: None,
+                agent_user_id: None,
                 cost: Usage {
                     amount: UsageAmount::Tokens {
                         input: 1_000_000,
@@ -810,4 +813,34 @@ async fn delayed_plan_cycle_retains_max_consumption_without_creating_downgrade_d
         .unwrap();
     assert_eq!(position[0].used_cents, 10_500);
     assert_eq!(position[0].chargeable_cost_cents, Some(500));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agents_calls_are_its_creators_usage(pool: PgPool) {
+    let creator = MacroUserIdStr::try_from("macro|creator@example.com".to_string()).unwrap();
+    let agent = MacroUserIdStr::try_from("macro|agent@agents.macro.invalid".to_string()).unwrap();
+    let repo = PgUsageRepo::new(pool.clone());
+    for (by, total, counted) in [
+        (Some(&agent), 2.0, true),
+        (Some(&agent), 1.5, true),
+        (Some(&agent), 50.0, false),
+        (None, 4.0, true),
+    ] {
+        let mut call = completion(creator.clone(), AiFeature::AgentSession, total);
+        call.agent_user_id = by.cloned();
+        repo.insert_usage(&call, counted).await.unwrap();
+    }
+    let period = BillingPeriod {
+        start: Utc::now() - Duration::hours(1),
+        end: Utc::now() + Duration::hours(1),
+    };
+    let reader = PgUsageReader::new(pool.clone());
+
+    // The creator's allowance counts the agent's calls with their own.
+    let seats = reader
+        .usage_cost_cents_by_user(std::slice::from_ref(&creator), period)
+        .await
+        .unwrap();
+    assert_eq!(seats.len(), 1);
+    assert_eq!(seats[0].used_cents, 750);
 }

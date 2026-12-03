@@ -96,7 +96,11 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   is never forwarded upstream.
   `/brain/anthropic/*` serves agent teammates' brains the same way, but
   authenticates the agent's own Macro API key (`anthropic_gateway/brain.rs`)
-  and counts usage against the agent account, with no session entity. It
+  and admits and bills its calls as its creator's regular AI usage
+  (`BrainCaller::payer`: `team_agents.created_by`, or the team owner when the
+  creator's account is gone), kept per agent in `ai_usage.agent_user_id`
+  (`UsageContext::with_agent_user`), with no session entity. The speech and
+  Fireworks gateways and `crates/brain_gateway` bill the same way. It
   serves only agents with `enable-agent-teammates` on for their creator
   (`BrainRollout` over `agent_credentials::rollout`; PostHog never targets an
   agent's own account; a deleted creator falls back to the team owner; no
@@ -142,7 +146,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   Nova-3 English STT on mono PCM16 16 kHz, Aura-2 TTS as PCM16 24 kHz with a
   catalog voice; a second `session.create`, an unknown field or a changed
   voice closes the socket. Forwarded PCM seconds and synthesized characters
-  are recorded once, when the socket closes, against the agent
+  are recorded once, when the socket closes, as the agent's creator's usage
   (`livekit-inference-deepgram-*` pricing rows). Upstream error details stay
   in logs. Span: `speech_gateway.session`; never record transcripts or text.
 - `src/solver_runs.rs` + `src/solver_runs/pg.rs`: the budget of an agent
@@ -207,8 +211,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `capsolver_emulator` in CapSolver's place. Only `solved` costs anything: a
   tracking observation with CapSolver's `taskId` as `provider_request_id` and
   `UnsupportedDimensions` usage, which never bills, and, only with
-  `SolveLimits::charge_users` on, one `ProviderCredits` against the agent at
-  `capsolver-<task>` pricing on the legacy `UsageRecorder` (which settles it).
+  `SolveLimits::charge_users` on, one `ProviderCredits` at `capsolver-<task>`
+  pricing, billed to the agent's creator and kept per agent, on the legacy
+  `UsageRecorder` (which settles it).
   It is off: CapSolver's terms forbid reselling without written approval, so
   Macro absorbs the cost until then. Span `captcha_gateway.solve` /
   `captcha_gateway.start_run` / `captcha_gateway.end_run` (with
@@ -260,7 +265,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`reasoning_effort: none`, whatever the caller sends: with reasoning on,
   Fireworks took 7-38 s to the first byte against ~1 s), and a stream gets
   `stream_options.include_usage`.
-  Usage (cached prompt tokens as `cache_read`) is billed against the agent at
+  Usage (cached prompt tokens as `cache_read`) is billed to the agent's creator at
   `kimi-k3` pricing on the legacy recorder, draining a stream whose caller
   hung up (the shared `anthropic_gateway::pump`), and observed in the
   tracking journal under the run with Fireworks' response id as

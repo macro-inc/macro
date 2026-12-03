@@ -55,6 +55,7 @@ impl BrainCallers for Callers {
         Ok(BrainCaller {
             agent: agent(),
             team_id: TEAM,
+            payer: agent(),
             telemetry_id: "agent-telemetry".to_owned(),
         })
     }
@@ -412,6 +413,7 @@ async fn a_stream_passes_through_unchanged_and_bills_its_usage_against_the_agent
     let event = rig.usage.recv().await.unwrap();
     assert_eq!(event.model, "gpt-6.2-sol");
     assert_eq!(event.user, agent());
+    assert_eq!(event.agent_user_id, Some(agent()));
     assert_eq!(
         event.amount,
         UsageAmount::Tokens {

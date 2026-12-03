@@ -38,6 +38,7 @@ fn a_sessions_tools_record_their_usage_as_part_of_it() {
     recorder.record(web_search_credits());
     recorder.record(UsageEvent {
         agent_session_id: Some(other_session),
+        agent_user_id: None,
         ..web_search_credits()
     });
 
