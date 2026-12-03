@@ -743,6 +743,23 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   await screenshot(page, testInfo, 'dm-running');
 });
 
+test('on a phone the floating New button stands down while the creator shows', async ({
+  page,
+}, testInfo) => {
+  test.skip(!onTouch(testInfo), 'The floating New button is phone chrome.');
+  await scriptAuthService(page, 3);
+  await page.goto('/');
+  const newButton = page.locator('[data-page-new]');
+  await expect(newButton).toBeVisible();
+
+  await openCreator(page);
+  await expect(newButton).toHaveCount(0);
+  await screenshot(page, testInfo, 'creator-no-new-button');
+
+  await page.evaluate(() => window.teamAgentsFixture.showMembers());
+  await expect(newButton).toBeVisible();
+});
+
 test('a portrait that cannot be stored stays on Face, with Try again or going on without a picture', async ({
   page,
 }, testInfo) => {

@@ -7,6 +7,8 @@ import { analytics } from '@app/lib/analytics/analytics';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
+import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
+import { FloatRegionHost } from '@components/app/mobile/float-regions/FloatRegionHost';
 import { HeaderIsland } from '@components/app/split-layout/components/HeaderIsland';
 import {
   SplitHeaderLeft,
@@ -299,6 +301,19 @@ if (root)
                         class="flex items-center gap-2"
                       />
                     </div>
+                    {/* The page's floating New button, as the split's
+                        MobilePageActionRow contributes it on phones. */}
+                    <FloatRegion region="accessory" priority={-1}>
+                      <div class="flex justify-end px-(--mobile-chrome-gutter)">
+                        <button
+                          type="button"
+                          data-page-new=""
+                          class="pointer-events-auto rounded-full bg-accent px-4 py-2 text-sm text-white"
+                        >
+                          New
+                        </button>
+                      </div>
+                    </FloatRegion>
                     <Show when={creatorOpen()} keyed fallback={<Members />}>
                       {(draftId) => (
                         <div class="h-[calc(100dvh-3rem)]">
@@ -324,6 +339,7 @@ if (root)
                       )}
                     </Show>
                   </SplitPanelContext.Provider>
+                  <FloatRegionHost />
                   <ImperativeDialogHost />
                   <ToastRegion />
                 </Layer>

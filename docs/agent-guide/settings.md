@@ -437,7 +437,7 @@ Settings → Runtimes, or teammates' machines; its computer setup offers no
 **Chat with <agent>** or **Add another agent**; and the API refuses saving an agent or
 opening a session on it (409). The DM banner still reads it
 from the full `/harnesses` list. On phones the creator is a page under the
-header, the confirmations are sheets and rows stay touch rows. Backend-free
+header (the floating New button stands down while it shows), the confirmations are sheets and rows stay touch rows. Backend-free
 check (the creator, the new agent's DM setup panel, Members row,
 notifications, and the DM banner):
 `bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`
