@@ -1,3 +1,4 @@
+import { globalSplitManager } from '@app/signal/splitLayout';
 import { ViewShell } from '@app/components/view-shell';
 import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
 import { startPendingSession } from '@app/features/block-agent/context/pending-session';
@@ -537,6 +538,10 @@ function AgentsWorkspace(props: AgentsViewProps) {
   // A teammate's DM opens beside the sidebar, as the workspace's own entry.
   const teammateDm = createOpenTeammateDm({
     layout,
+    splits: {
+      splits: () => globalSplitManager()?.splits() ?? [],
+      removeSplit: (id) => globalSplitManager()?.removeSplit(id),
+    },
     currentId: () => panel.handle.content().id,
   });
   // A phone opens a teammate's DM, or the creator, on its own page, with

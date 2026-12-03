@@ -511,8 +511,11 @@ the shimmer.
   the top of the section showing the agent's face and its name as it is typed
   (**New agent** until named) and "Not added yet". Add replaces the creator
   with the agent's DM in the same pane, and the row then opens that DM until
-  the teammate's own row has it; a reload of the draft shows the Agents view
-  without it. The section's count leaves out agents not added yet. On a
+  the teammate's own row has it. The draft is UI state only, never saved:
+  leaving the creator without Add ends it and its row, so does the row's X
+  (**Dismiss <name>**), and a reload shows the Agents view without it.
+  Opening the creator closes a teammate's screen split left open beside the
+  last DM. The section's count leaves out agents not added yet. On a
   phone the section heads the Agents list and its rows and `+` open the DM,
   or the creator, as a page; for a viewer who can invite, that `+` is the
   list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,
