@@ -59,6 +59,7 @@ function setup(initial: NativeCallSnapshot | null = first) {
         shareToken: null,
         recordingEnabled: true,
         consentRequired: false,
+        canStopRecording: false,
       })),
       startCall: vi.fn(async () => ({
         ...identity(first),
@@ -70,6 +71,7 @@ function setup(initial: NativeCallSnapshot | null = first) {
         shareToken: null,
         recordingEnabled: true,
         consentRequired: false,
+        canStopRecording: false,
       })),
       connect: vi.fn(async () => {}),
       disconnect: vi.fn<
@@ -541,6 +543,7 @@ describe('native snapshot events and call ownership', () => {
           shareToken: null,
           recordingEnabled: true,
           consentRequired: false,
+          canStopRecording: false,
         };
       });
       ports.connect.mockReturnValueOnce(connection.promise);
@@ -601,6 +604,7 @@ describe('native snapshot events and call ownership', () => {
       shareToken: null,
       recordingEnabled: true,
       consentRequired: false,
+      canStopRecording: false,
     });
     native.setSnapshot(first);
     cleanup.resolve();
@@ -679,6 +683,7 @@ describe('native snapshot events and call ownership', () => {
         shareToken: null,
         recordingEnabled: true,
         consentRequired: false,
+        canStopRecording: false,
       };
     });
     ports.disconnect.mockImplementationOnce(async (options) => {

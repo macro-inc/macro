@@ -34,6 +34,16 @@ export default {
   screenUnavailableDescription:
     'The computer isn’t connected, or you can’t view it.',
   openScreen: 'Open screen in a split',
+  /** How the teammate's browser reaches the web. */
+  network: 'Network',
+  /** `country` is an ISO 3166-1 alpha-2 code, e.g. US. */
+  networkResidentialIn: 'Residential ({{country}})',
+  networkResidential: 'Residential',
+  networkDirect: 'Direct',
+  networkDirectNoResidentialIp: 'Direct, no residential IP free',
+  networkDirectUnreachable: 'Direct, Macro unreachable',
+  networkDirectProbeFailed: 'Direct, residential proxy failed',
+  networkDirectForwarderExited: 'Direct, proxy forwarder stopped',
 
   mailAddress: 'Address',
   mailEmpty: 'No mail yet',

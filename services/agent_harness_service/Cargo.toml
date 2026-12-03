@@ -166,7 +166,7 @@ mcp_auth_proxy = { path = "../mcp_auth_proxy_service" }
 mcp_toolset = { path = "../../crates/mcp_toolset" }
 connectors = { path = "../../crates/connectors" }
 memory = { path = "../../crates/memory" }
-messages = { path = "../../crates/messages", features = ["broker", "delivery", "outbound"] }
+messages = { path = "../../crates/messages", features = ["broker", "delivery", "outbound", "static_media"] }
 model = { path = "../../crates/model" }
 model-entity = { path = "../../crates/model-entity" }
 model-error-response = { path = "../../crates/model-error-response" }

@@ -18,14 +18,12 @@ import DotsIcon from '@icon/system/regular/dots-three.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import ListIcon from '@icon/system/regular/list.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
-import SidebarSimpleIcon from '@icon/system/regular/sidebar-simple.svg';
 import SortAscIcon from '@icon/system/regular/sort-ascending.svg';
 import SortDescIcon from '@icon/system/regular/sort-descending.svg';
 import SquaresFourIcon from '@icon/system/regular/squares-four.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import { Button, ButtonGroup, Dropdown, Tabs } from '@ui';
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
-import { DriveDesktopFilterBar } from '../../components/redesign/drive-filter-bar';
 import {
   type RedesignBreadcrumbSegment,
   RedesignBreadcrumbs,
@@ -40,16 +38,18 @@ import {
 import { folderAncestors } from '../../core/folder-tree';
 import { DRIVE_SORT_OPTIONS, type DriveSort } from '../../core/types';
 import { DriveRedesignCreateMenu } from '../../drive-redesign-create-menu';
+import { driveTabTitle } from '../shared/drive-tab-title';
 import {
   folderToProjectEntity,
   useDriveDisplayItems,
 } from '../shared/use-drive-display-items';
+import { DriveDesktopFilterBar } from './drive-filter-bar';
 
 export function DriveRedesignHeader(props: {
   onStartInlineFolder: () => void;
 }) {
   const { state, sidebar, actions } = useDriveView();
-  const { preferences, inlineEdit, inspector, host, registerFocusSearch } =
+  const { preferences, inlineEdit, host, registerFocusSearch } =
     useDriveRedesign();
   const display = useDriveDisplayItems();
   const panel = useSplitPanelOrThrow();
@@ -145,18 +145,7 @@ export function DriveRedesignHeader(props: {
   const viewTitle = () => {
     const loc = location();
     if (loc.kind === 'folder') return t('drive.myDrive');
-    switch (loc.tab) {
-      case 'recent':
-        return t('drive.recent');
-      case 'shared':
-        return t('drive.sharedWithMe');
-      case 'starred':
-        return t('drive.starred');
-      case 'trash':
-        return t('drive.trash');
-      default:
-        return t('drive.myDrive');
-    }
+    return driveTabTitle(loc.tab);
   };
 
   const searchPlaceholder = () => {
@@ -438,20 +427,6 @@ export function DriveRedesignHeader(props: {
                 </Dropdown.Content>
               </Dropdown>
             </Show>
-
-            <ButtonGroup.Button
-              size="icon-md"
-              aria-label={
-                inspector.isOpen()
-                  ? t('drive.hideInspector')
-                  : t('drive.showInspector')
-              }
-              tooltip={`${t('drive.quickLook')} (Space)`}
-              aria-pressed={inspector.isOpen()}
-              onClick={inspector.toggle}
-            >
-              <SidebarSimpleIcon class="size-4" aria-hidden="true" />
-            </ButtonGroup.Button>
           </HeaderActionGroup>
         </Show>
 
@@ -487,11 +462,7 @@ export function DriveRedesignHeader(props: {
               variant="ghost"
               size="xs"
               class="shrink-0 text-xs font-medium text-accent hover:text-accent"
-              onClick={() => {
-                const query = state.value().search;
-                state.selectTab('owned');
-                state.setSearch(query);
-              }}
+              onClick={() => state.searchAllDrive()}
             >
               {t('drive.searchAllDrive')}
             </Button>

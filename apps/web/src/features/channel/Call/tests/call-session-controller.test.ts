@@ -26,6 +26,7 @@ const token: CallTokenResponse = {
   shareToken: 'meeting-secret',
   recordingEnabled: true,
   consentRequired: false,
+  canStopRecording: false,
 };
 
 function setup() {
