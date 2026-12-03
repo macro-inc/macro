@@ -314,28 +314,44 @@ mod legacy_upgrade {
         std::fs::copy(fixture("memo.doc"), &input).unwrap();
         let output = dir.path().join("OUT.docx");
         let filter = get_lok_filter_from_file_types(&FileType::Doc, &FileType::Docx).unwrap();
+        let logs = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u8>::new()));
+        let writer = {
+            let logs = logs.clone();
+            move || LogWriter(logs.clone())
+        };
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(writer)
+            .with_ansi(false)
+            .finish();
 
         // An HTTP client that disconnects drops its request's conversion. The
         // runtime runs on well past the time the conversion takes, so a child
         // left alive would write its output.
-        block_on(async {
-            let abandoned = tokio::time::timeout(
-                Duration::from_millis(50),
-                run_lok_conversion(
-                    "legacy-upgrade-abandoned",
-                    lok_path.as_ref(),
-                    input.to_str().unwrap(),
-                    output.to_str().unwrap(),
-                    "docx",
-                    &filter,
-                    Duration::from_millis(300),
-                ),
-            )
-            .await;
-            assert!(abandoned.is_err(), "conversion ended before it was dropped");
-            tokio::time::sleep(Duration::from_secs(10)).await;
+        tracing::subscriber::with_default(subscriber, || {
+            block_on(async {
+                let abandoned = tokio::time::timeout(
+                    Duration::from_millis(50),
+                    run_lok_conversion(
+                        "legacy-upgrade-abandoned",
+                        lok_path.as_ref(),
+                        input.to_str().unwrap(),
+                        output.to_str().unwrap(),
+                        "docx",
+                        &filter,
+                        Duration::from_millis(300),
+                    ),
+                )
+                .await;
+                assert!(abandoned.is_err(), "conversion ended before it was dropped");
+                tokio::time::sleep(Duration::from_secs(10)).await;
+            });
         });
 
+        let logs = String::from_utf8(logs.lock().unwrap().clone()).unwrap();
+        assert!(
+            logs.contains("conversion timed out"),
+            "no timeout logged: {logs}"
+        );
         assert!(!output.exists(), "the dropped conversion's child ran on");
     }
 
