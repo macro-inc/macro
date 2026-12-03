@@ -77,7 +77,7 @@ import { CrmImport } from './import-companies';
 import { CrmItemDetail } from './item-detail';
 import { PipelineView } from './pipeline';
 import { CrmRecordDetail } from './record-detail';
-import { CompanyDisplayMenu, CompanyViewsMenu } from './saved-views-menu';
+import { CompanyViewsMenu } from './saved-views-menu';
 import {
   useCrmLists,
   useCurrentTeamQuery,
@@ -729,7 +729,6 @@ export function CrmWorkspaceView(props: {
                               hideLabel
                               variant="ghost"
                             />
-                            <CompanyDisplayMenu grouped />
                             <Suspense>
                               <CompanyViewsMenu grouped hideLabel />
                             </Suspense>

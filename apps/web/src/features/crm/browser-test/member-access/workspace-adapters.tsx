@@ -265,7 +265,6 @@ export const Crm = () => <p>In-workspace CRM settings</p>;
 export const CrmItemDetail = () => null;
 export const CrmExport = () => null;
 export const CrmImport = () => null;
-export const CompanyDisplayMenu = () => null;
 export const CompanyViewsMenu = () => null;
 export const ConnectorImportSidebar = () => null;
 export const MobileFilterDrawer = () => null;

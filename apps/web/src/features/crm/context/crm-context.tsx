@@ -21,10 +21,6 @@ export type ActivityFilters = {
 };
 
 import type {
-  CrmDisplayOptions,
-  CrmListColumnId,
-} from '../core/display-options';
-import type {
   EmailPrivacy,
   EmailPrivacyChange,
   ExcludedThreads,
@@ -55,7 +51,6 @@ import type {
   ListsSource,
   MailboxRemovalSource,
   PersonalViewsSource,
-  PropertyCommands,
   TeamConfigSource,
   TeamSource,
   TeamViewsSource,
@@ -219,7 +214,6 @@ export type CrmContext = {
     record: { type: 'company' | 'contact'; id: string };
     order: number;
   }>;
-  createPropertyCommands(): PropertyCommands;
   /** Review and commit merges of one record type; admins and owners only. */
   createMergeCommands(recordType: MergeRecordType): MergeCommands;
   /** A stored property value as text, by its property, for a merge review. */
@@ -304,10 +298,6 @@ export type CrmContext = {
     progress: (count: number) => void
   ): Promise<CrmCompanyEntity[]>;
 
-  createDisplayOptions(): {
-    options: Accessor<CrmDisplayOptions>;
-    toggleListColumn(column: CrmListColumnId): void;
-  };
   openCreateCompany(): void;
   /** Without a company, the dialog asks which company the contact joins. */
   openCreateContact(company?: { companyId: string }): void;

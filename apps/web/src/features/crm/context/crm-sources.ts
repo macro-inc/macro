@@ -216,18 +216,6 @@ export type ItemListSource = {
   fetchNextPage(): Promise<unknown>;
   refetch(): Promise<unknown>;
 };
-export type CompanyPropertySave = {
-  properties: {
-    entityId: string;
-    entityType: 'COMPANY';
-    property: Property;
-    apiValues: import('@property/types').PropertyApiValues;
-  }[];
-};
-export type PropertyCommands = {
-  mutate(value: CompanyPropertySave): void;
-  mutateAsync(value: CompanyPropertySave): Promise<void>;
-};
 export type CrmStageInput = { id?: string | null; label: string };
 export type CrmStagesResult = {
   customized: boolean;

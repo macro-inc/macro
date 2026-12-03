@@ -28,7 +28,6 @@ import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import { usePrimaryEmailLinkId } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
-import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { type SoupItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
 import {
   invalidateUserTeams,
@@ -61,7 +60,6 @@ import {
   openCreateCompanyModal,
   openCreateContactModal,
 } from './creation-adapter';
-import { createAppCrmDisplayOptions } from './display-adapter';
 import { downloadCrmCsv } from './download-adapter';
 import { EmailThreadMention } from './email-thread-mention';
 import {
@@ -403,7 +401,6 @@ export function createAppCrmContext(): CrmContext {
     RecordTasks: CrmRecordTasks,
     RecordProjects: CrmRecordProjects,
     RecordActivity: CrmRecordActivity,
-    createPropertyCommands: useBulkSaveEntityPropertiesMutation,
     createMergeCommands: (recordType) => createMergeCommands(deps, recordType),
     createPropertyValueLabel: () => {
       const definitions = useAllProperties();
@@ -455,7 +452,6 @@ export function createAppCrmContext(): CrmContext {
         },
       };
     },
-    createDisplayOptions: createAppCrmDisplayOptions,
     openCreateCompany: openCreateCompanyModal,
     openCreateContact: openCreateContactModal,
     userId,
