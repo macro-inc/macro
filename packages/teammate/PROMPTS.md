@@ -41,6 +41,7 @@ Every non-call wake is one Pi session in the teammate's process
 | 7b | `## Tasks running now` (only when any): running tasks, and to pass messages on with `steerJob` | `events/handlers/steer.ts` | `capabilities/steer/jobs.md`, `job.md` | small |
 | 8 | `## The people here`: cards for whoever is talking (chat wakes only) | `events/handlers/people.ts:31` | template code + `state/private` | 0–few hundred |
 | 9 | Secrets access decided since last wake (only when any) | `events/handlers/secrets.ts:37` | template code | small |
+| 10 | `<current_time>`: now in UTC, and in the owner's zone (`agent.json` `timeZone`, read as each prompt starts); while the zone isn't known (missing, or Create's `UTC`), to ask the owner once when a time first matters and record it with `setOwnerTimeZone`. Pi's own section, set before every prompt a session is sent (each wake, each run of a job's session, each line of a call, each side run), so a session under way is sent only the changed section and its cache holds | `agent/pi/time.ts`, registered in `context/pi.ts`; text `prompt/current-time.md`, `current-time-unknown.md` | this package | 60 |
 
 The composed charter (`behavior/prompt/charter.ts`) puts each area's
 `guidance.md` after its own sections (intro to the mention rules) and before
@@ -113,6 +114,7 @@ a wake. Its system prompt (`systemAppend`, `brain.ts:138`) replaces Pi's own:
 | 1 | Call rules: "You are {name}, an AI agent, live on a voice call…", speech style, STT, owner id, never-an-order, hand_off, hang_up, place_call (~500 tokens) | `calls/rules.md`, `brain.ts:134` |
 | 2 | Who you are: the wake's known/unknown identity text | `brain.ts:145`, `identity/prompt.ts` |
 | 3 | The composed charter, with its `# From Macro, who made you` and `# From your owner` headings | `brain.ts:150` |
+| 4 | `<current_time>`, as every Pi session has it (row 10 above), refreshed before each line | `agent/pi/time.ts` |
 | — | The packaged skills, listed by Pi; nothing else is discovered (`noContextFiles`) | `context/pi.ts` |
 | user | First message: briefing (from a `bin/agent` command) + this call; then each line said, with speaker id, context, cut-off notes and a people card | `brain.ts:222,96` |
 
