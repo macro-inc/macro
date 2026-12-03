@@ -273,7 +273,6 @@ export default {
   untitledTask: 'Untitled task',
   completeTask: 'Complete {{title}}',
   taskCompleted: '{{title}}, completed',
-  openTask: 'Open {{title}}',
   // The flag on a task's chip on its due day.
   taskDue: 'Due',
   taskOverdue: 'Overdue',

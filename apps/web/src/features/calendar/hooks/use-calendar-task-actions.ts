@@ -2,7 +2,10 @@ import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils'
 import { beginInteraction } from '@app/observability/flow';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import {
+  PROPERTY_OPTION_IDS,
+  SYSTEM_PROPERTY_IDS,
+} from '@property/identifiers';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import {

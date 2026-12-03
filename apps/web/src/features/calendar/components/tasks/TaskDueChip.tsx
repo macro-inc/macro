@@ -4,6 +4,25 @@ import { cn } from '@ui/utils/classname';
 import type { CalendarTask } from '../../core/calendar-task';
 import { TaskCheck } from './TaskCheck';
 
+/** The due date's flag, red once the task is overdue. */
+export function TaskDueFlag(props: { overdue: boolean; class?: string }) {
+  return (
+    <span
+      role="img"
+      aria-label={
+        props.overdue ? t('calendar.taskOverdue') : t('calendar.taskDue')
+      }
+      class={cn(
+        'flex shrink-0',
+        props.overdue ? 'text-failure' : 'text-ink-muted',
+        props.class
+      )}
+    >
+      <FlagIcon class="size-full" />
+    </span>
+  );
+}
+
 /**
  * A task's flag on its due day: its checkbox, its title and the due date's
  * flag. The chip around it opens the task.
@@ -17,7 +36,7 @@ export function TaskDueChip(props: {
   const title = () => props.task.title || t('calendar.untitledTask');
   return (
     <span
-      class="calendar-task-due-content flex h-full min-w-0 items-center gap-1 px-1"
+      class="flex h-full min-w-0 items-center gap-1 px-1"
       data-calendar-task-due={props.task.id}
       data-completed={props.task.completed || undefined}
     >
@@ -32,18 +51,7 @@ export function TaskDueChip(props: {
       <span class="calendar-event-title min-w-0 flex-1 truncate">
         {title()}
       </span>
-      <span
-        role="img"
-        aria-label={
-          props.overdue ? t('calendar.taskOverdue') : t('calendar.taskDue')
-        }
-        class={cn(
-          'flex shrink-0',
-          props.overdue ? 'text-failure' : 'text-ink-muted'
-        )}
-      >
-        <FlagIcon class="size-3" />
-      </span>
+      <TaskDueFlag overdue={props.overdue} class="size-3" />
     </span>
   );
 }
