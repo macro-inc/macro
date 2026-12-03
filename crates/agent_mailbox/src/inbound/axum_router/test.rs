@@ -14,6 +14,10 @@ use crate::wire::FAKE_VENDOR_NOTICE;
 use uuid::Uuid;
 
 const AGENT: &str = "macro|ada-1@agents.macro.invalid";
+/// A person in the agent's channel.
+const VIEWER: &str = "macro|grace@example.com";
+/// A person outside it.
+const OUTSIDER: &str = "macro|eve@example.com";
 const INTERNAL_KEY: &str = "internal-key";
 
 /// How the fake answers a send.
@@ -226,15 +230,18 @@ struct FakeAuthorization;
 
 impl MacroAuthorizationService for FakeAuthorization {
     async fn authorize(&self, jwt: &str) -> Result<UserContext, Report<MacroAuthorizationError>> {
-        if jwt == "agent-key" {
-            return Ok(UserContext {
-                user_id: AGENT.to_owned(),
-                fusion_user_id: "fusion-agent".to_owned(),
-                organization_id: None,
-                permissions: None,
-            });
-        }
-        Err(Report::new(MacroAuthorizationError::InvalidCredentials))
+        let user_id = match jwt {
+            "agent-key" => AGENT,
+            "viewer-key" => VIEWER,
+            "outsider-key" => OUTSIDER,
+            _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
+        };
+        Ok(UserContext {
+            user_id: user_id.to_owned(),
+            fusion_user_id: format!("fusion-{jwt}"),
+            organization_id: None,
+            permissions: None,
+        })
     }
 
     async fn authorize_identity(
@@ -600,4 +607,227 @@ async fn an_agent_without_a_mailbox_reads_as_a_null_address_and_an_empty_page() 
             format!("existing read {AGENT} m-1"),
         ]
     );
+}
+
+/// The agent's mailbox, holding one message, `m-1`.
+struct OneMessageMailbox;
+
+impl crate::domain::ports::OwnMail for OneMessageMailbox {
+    async fn read_own_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> Result<MailMessage, AgentMailboxError> {
+        if agent.as_ref() != AGENT {
+            return Err(AgentMailboxError::NotAnAgent);
+        }
+        if message.0 != "m-1" {
+            return Err(AgentMailboxError::NotFound);
+        }
+        Ok(MailMessage {
+            id: message.clone(),
+            mailbox: crate::domain::models::ProviderMailboxId("inbox-ada".to_owned()),
+            thread_id: None,
+            direction: crate::domain::models::MessageDirection::Inbound,
+            from: "sender@example.com".to_owned(),
+            to: vec!["ada@agents.example.com".to_owned()],
+            cc: vec![],
+            subject: "Quarterly numbers".to_owned(),
+            text_body: Some("Hi Ada,\nthe numbers are in.".to_owned()),
+            created_at: Some("2026-12-03T09:00:00Z".parse().unwrap()),
+            injection_risk: crate::domain::models::InjectionRisk::None,
+            headers: std::collections::BTreeMap::new(),
+            attachment_count: 1,
+        })
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("fake storage failed")]
+struct FakeStorageError;
+
+/// Snapshots in memory, one per agent, message and channel.
+#[derive(Default)]
+struct MemorySnapshots(Mutex<Vec<crate::domain::snapshots::MailSnapshot>>);
+
+impl crate::domain::ports::MailSnapshotRepository for MemorySnapshots {
+    type Err = FakeStorageError;
+
+    async fn store(&self, snapshot: &MailSnapshot) -> Result<StoredSnapshot, FakeStorageError> {
+        let mut rows = self.0.lock().unwrap();
+        let existing = rows.iter().find(|row| {
+            row.agent_user_id == snapshot.agent_user_id
+                && row.message_id == snapshot.message_id
+                && row.channel_id == snapshot.channel_id
+        });
+        if let Some(existing) = existing {
+            return Ok(StoredSnapshot::Existing(existing.snapshot_id));
+        }
+        rows.push(snapshot.clone());
+        Ok(StoredSnapshot::Created(snapshot.snapshot_id))
+    }
+
+    async fn snapshot(&self, id: MailSnapshotId) -> Result<Option<MailSnapshot>, FakeStorageError> {
+        let rows = self.0.lock().unwrap();
+        Ok(rows.iter().find(|row| row.snapshot_id == id).cloned())
+    }
+}
+
+/// Channel 7 holds the agent and the viewer, not the outsider.
+struct ChannelSeven;
+
+impl crate::domain::ports::ChannelParticipants for ChannelSeven {
+    type Err = FakeStorageError;
+
+    async fn is_participant(
+        &self,
+        channel: Uuid,
+        user: &MacroUserIdStr<'_>,
+    ) -> Result<bool, FakeStorageError> {
+        Ok(channel == Uuid::from_u128(7) && [AGENT, VIEWER].contains(&user.as_ref()))
+    }
+}
+
+type Snapshots =
+    crate::domain::snapshots::MailSnapshots<OneMessageMailbox, MemorySnapshots, ChannelSeven>;
+
+fn snapshot_router_for(snapshots: Arc<Snapshots>) -> Router {
+    mail_snapshot_router(MailSnapshotRouterState {
+        snapshots,
+        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+    })
+}
+
+fn snapshot_service() -> Arc<Snapshots> {
+    Arc::new(crate::domain::snapshots::MailSnapshots::new(
+        OneMessageMailbox,
+        MemorySnapshots::default(),
+        ChannelSeven,
+    ))
+}
+
+fn take_request(bearer: &str, message_id: &str, channel_id: Uuid) -> Request<Body> {
+    let body = serde_json::json!({ "messageId": message_id, "channelId": channel_id });
+    Request::post("/me/snapshots")
+        .header(header::AUTHORIZATION, format!("Bearer {bearer}"))
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap()
+}
+
+fn read_request(bearer: &str, snapshot_id: &str) -> Request<Body> {
+    Request::get(format!("/snapshots/{snapshot_id}"))
+        .header(header::AUTHORIZATION, format!("Bearer {bearer}"))
+        .body(Body::empty())
+        .unwrap()
+}
+
+#[tokio::test]
+async fn the_agent_snapshots_its_mail_once_and_a_channel_member_reads_it() {
+    let snapshots = snapshot_service();
+
+    let created = snapshot_router_for(snapshots.clone())
+        .oneshot(take_request("agent-key", "m-1", Uuid::from_u128(7)))
+        .await
+        .unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let snapshot_id = json_body(created).await["snapshotId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let again = snapshot_router_for(snapshots.clone())
+        .oneshot(take_request("agent-key", "m-1", Uuid::from_u128(7)))
+        .await
+        .unwrap();
+    assert_eq!(again.status(), StatusCode::OK);
+    assert_eq!(json_body(again).await["snapshotId"], snapshot_id.as_str());
+
+    let read = snapshot_router_for(snapshots)
+        .oneshot(read_request("viewer-key", &snapshot_id))
+        .await
+        .unwrap();
+    assert_eq!(read.status(), StatusCode::OK);
+    let mut body = json_body(read).await;
+    assert!(body["createdAt"].is_string());
+    body["createdAt"] = serde_json::Value::Null;
+    assert_eq!(
+        body,
+        serde_json::json!({
+            "snapshotId": snapshot_id,
+            "agentUserId": AGENT,
+            "channelId": Uuid::from_u128(7),
+            "messageId": "m-1",
+            "subject": "Quarterly numbers",
+            "from": "sender@example.com",
+            "to": ["ada@agents.example.com"],
+            "date": "2026-12-03T09:00:00Z",
+            "excerpt": "Hi Ada, the numbers are in.",
+            "attachmentCount": 1,
+            "createdAt": null,
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_viewer_outside_the_channel_gets_404_not_403() {
+    let snapshots = snapshot_service();
+    let created = snapshot_router_for(snapshots.clone())
+        .oneshot(take_request("agent-key", "m-1", Uuid::from_u128(7)))
+        .await
+        .unwrap();
+    let snapshot_id = json_body(created).await["snapshotId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let outsider = snapshot_router_for(snapshots.clone())
+        .oneshot(read_request("outsider-key", &snapshot_id))
+        .await
+        .unwrap();
+    let missing = snapshot_router_for(snapshots.clone())
+        .oneshot(read_request("viewer-key", &Uuid::from_u128(99).to_string()))
+        .await
+        .unwrap();
+    let anonymous = snapshot_router_for(snapshots)
+        .oneshot(read_request("no-such-key", &snapshot_id))
+        .await
+        .unwrap();
+
+    assert_eq!(outsider.status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        json_body(outsider).await,
+        json_body(missing).await,
+        "an outsider can't tell a snapshot it may not see from one that doesn't exist"
+    );
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_snapshot_is_refused_for_another_mailboxs_message_or_a_channel_the_agent_is_not_in() {
+    let snapshots = snapshot_service();
+
+    let foreign = snapshot_router_for(snapshots.clone())
+        .oneshot(take_request("agent-key", "m-2", Uuid::from_u128(7)))
+        .await
+        .unwrap();
+    let elsewhere = snapshot_router_for(snapshots.clone())
+        .oneshot(take_request("agent-key", "m-1", Uuid::from_u128(8)))
+        .await
+        .unwrap();
+    let malformed = snapshot_router_for(snapshots.clone())
+        .oneshot(take_request("agent-key", "../m-1", Uuid::from_u128(7)))
+        .await
+        .unwrap();
+    let person = snapshot_router_for(snapshots)
+        .oneshot(take_request("viewer-key", "m-1", Uuid::from_u128(7)))
+        .await
+        .unwrap();
+
+    assert_eq!(foreign.status(), StatusCode::NOT_FOUND);
+    assert_eq!(elsewhere.status(), StatusCode::FORBIDDEN);
+    assert_eq!(json_body(elsewhere).await["code"], "not_in_channel");
+    assert_eq!(malformed.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(person.status(), StatusCode::FORBIDDEN);
+    assert_eq!(json_body(person).await["code"], "not_an_agent");
 }

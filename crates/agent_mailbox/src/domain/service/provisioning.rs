@@ -68,6 +68,7 @@ fn failure_of(error: &AgentMailboxError) -> ProvisionFailure {
         AgentMailboxError::Rejected
         | AgentMailboxError::Invalid(_)
         | AgentMailboxError::NotFound
+        | AgentMailboxError::NotInChannel
         | AgentMailboxError::QueueFull => ProvisionFailure::Rejected,
         AgentMailboxError::KeyRefused => ProvisionFailure::KeyRefused,
         AgentMailboxError::NotAnAgent => ProvisionFailure::TeammatesOff,

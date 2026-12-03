@@ -238,6 +238,7 @@ fn inbound(id: &str, from: &str) -> MailMessage {
         created_at: Some("2026-12-01T10:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     }
 }
 

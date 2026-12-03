@@ -285,6 +285,7 @@ async fn a_queued_reply_the_provider_rejects_fails_for_good() {
         created_at: None,
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     });
     for key in 0..10 {
         service

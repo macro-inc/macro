@@ -5,12 +5,13 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    AgentMailbox, CancelQueued, CreateMailbox, DueSend, IndexCursor, IndexedMessage, MailMessage,
-    MailboxWalk, MessageList, MessagePage, OutgoingMessage, ProviderMailbox, ProviderMailboxId,
-    ProviderMessageId, ProvisionAttempt, ProvisionFailure, ProvisionedMailbox, QueueEntry,
-    ReceivedMail, ReplyMessage, SendCaps, SendFailure, SendLimits, SendRecord, SendReservation,
-    SentMessage, WakeArrival,
+    AgentMailbox, AgentMailboxError, CancelQueued, CreateMailbox, DueSend, IndexCursor,
+    IndexedMessage, MailMessage, MailboxWalk, MessageList, MessagePage, OutgoingMessage,
+    ProviderMailbox, ProviderMailboxId, ProviderMessageId, ProvisionAttempt, ProvisionFailure,
+    ProvisionedMailbox, QueueEntry, ReceivedMail, ReplyMessage, SendCaps, SendFailure, SendLimits,
+    SendRecord, SendReservation, SentMessage, WakeArrival,
 };
+use crate::domain::snapshots::{MailSnapshot, MailSnapshotId, StoredSnapshot};
 
 /// How a provider call failed, in the terms the service decides on.
 #[derive(Debug, thiserror::Error)]
@@ -404,4 +405,48 @@ pub trait MailboxInventory: Send + Sync + 'static {
     /// Every mailbox the provider account holds, all environments' alike.
     fn mailboxes(&self)
     -> impl Future<Output = Result<Vec<ProviderMailbox>, ProviderError>> + Send;
+}
+
+/// Reads a message from the calling agent's own mailbox, with every check
+/// the agent's own read makes (a seated agent teammate, its rollout, the
+/// message in its mailbox).
+pub trait OwnMail: Send + Sync + 'static {
+    /// One message in the agent's own mailbox; `NotFound` when it isn't there.
+    fn read_own_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> impl Future<Output = Result<MailMessage, AgentMailboxError>> + Send;
+}
+
+/// Who is in a channel.
+pub trait ChannelParticipants: Send + Sync + 'static {
+    /// The error type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Whether `user` is a participant of `channel` now (joined, not left).
+    fn is_participant(
+        &self,
+        channel: Uuid,
+        user: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+}
+
+/// Stored snapshots of agent mail.
+pub trait MailSnapshotRepository: Send + Sync + 'static {
+    /// The error type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Store the snapshot, unless one of the same agent, message and channel
+    /// exists: then that one's id is answered and nothing is written.
+    fn store(
+        &self,
+        snapshot: &MailSnapshot,
+    ) -> impl Future<Output = Result<StoredSnapshot, Self::Err>> + Send;
+
+    /// One snapshot by its id.
+    fn snapshot(
+        &self,
+        id: MailSnapshotId,
+    ) -> impl Future<Output = Result<Option<MailSnapshot>, Self::Err>> + Send;
 }

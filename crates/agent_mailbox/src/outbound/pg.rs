@@ -1,7 +1,8 @@
 //! Postgres storage for agent mailboxes, their send counts and queued
-//! sends, and the received-mail outbox.
+//! sends, the received-mail outbox, and snapshots of mail for channel cards.
 
 mod arrivals;
+mod snapshots;
 #[cfg(test)]
 mod test;
 
@@ -19,6 +20,8 @@ use crate::domain::models::{
     SendState, SentMessage, WakeArrival,
 };
 use crate::domain::ports::{AgentDirectory, AgentMailboxRepository};
+
+pub use snapshots::PgMailSnapshots;
 
 /// How long the hourly cap counts a send.
 const HOURLY_WINDOW: Duration = Duration::hours(1);

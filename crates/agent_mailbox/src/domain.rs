@@ -5,3 +5,4 @@ pub mod arrivals;
 pub mod models;
 pub mod ports;
 pub mod service;
+pub mod snapshots;

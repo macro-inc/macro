@@ -208,6 +208,10 @@ pub struct MailMessage {
     /// shown to the agent.
     #[cfg_attr(feature = "wire", serde(skip))]
     pub headers: BTreeMap<String, String>,
+    /// How many files it offers as downloads, inline images left out; 0
+    /// where the provider lists messages without their files.
+    #[cfg_attr(feature = "wire", serde(skip))]
+    pub attachment_count: u16,
 }
 
 /// Which page of messages to list.
@@ -478,6 +482,9 @@ pub enum AgentMailboxError {
     /// Mailboxes are only for agent accounts.
     #[error("only an agent teammate has a mailbox")]
     NotAnAgent,
+    /// The agent is not a participant of the channel it named.
+    #[error("the agent is not a participant of that channel")]
+    NotInChannel,
     /// The queued send is being sent now and can no longer be cancelled.
     #[error("the queued send is being sent now and can no longer be cancelled")]
     SendInProgress,

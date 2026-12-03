@@ -2,6 +2,8 @@
 //!
 //! - The agent's own routes, nested at `/email/agent-mailbox`: the mailbox is
 //!   always the authenticated caller's own; no route takes a mailbox id.
+//! - The snapshot routes, nested beside them: an agent snapshots one of its
+//!   messages for a channel card, and the channel's participants read it.
 //! - The internal routes, nested under `/internal/agent-mailboxes`: release,
 //!   called when an agent teammate is removed or its account deleted, and
 //!   the read-only views team_agents serves to the agent's team admins.
@@ -31,9 +33,13 @@ use crate::domain::models::{
     ReplyMessage, SendCaps, SendOutcome, WakeArrivals,
 };
 use crate::domain::service::AgentMailboxUseCases;
+use crate::domain::snapshots::{
+    MailSnapshot, MailSnapshotId, MailSnapshotUseCases, StoredSnapshot,
+};
 use crate::wire::{
-    AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse,
-    ExistingAgentMailboxResponse, ReplyAgentMessageRequest, SendAgentMessageRequest,
+    AgentMailboxErrorBody, AgentMailboxErrorCode, AgentMailboxResponse, CreateMailSnapshotRequest,
+    ExistingAgentMailboxResponse, MailSnapshotCreated, ReplyAgentMessageRequest,
+    SendAgentMessageRequest,
 };
 
 /// Router state.
@@ -87,7 +93,9 @@ impl IntoResponse for AgentMailboxHttpError {
         let code = AgentMailboxErrorCode::of(&error);
         let status = match code {
             AgentMailboxErrorCode::NotFound => StatusCode::NOT_FOUND,
-            AgentMailboxErrorCode::NotAnAgent => StatusCode::FORBIDDEN,
+            AgentMailboxErrorCode::NotAnAgent | AgentMailboxErrorCode::NotInChannel => {
+                StatusCode::FORBIDDEN
+            }
             AgentMailboxErrorCode::SendQueueFull => StatusCode::TOO_MANY_REQUESTS,
             AgentMailboxErrorCode::SendInProgress => StatusCode::CONFLICT,
             AgentMailboxErrorCode::Invalid => StatusCode::BAD_REQUEST,
@@ -594,4 +602,125 @@ pub async fn read_existing_message<
     Ok(Json(
         state.service.existing_message(&agent, &message_id).await?,
     ))
+}
+
+/// The snapshot routes' state.
+pub struct MailSnapshotRouterState<Snapshots, Auth> {
+    /// The snapshot use cases.
+    pub snapshots: Arc<Snapshots>,
+    /// State for request authorization.
+    pub authorization_state: MacroAuthorizationState<Auth>,
+}
+
+impl<Snapshots, Auth> Clone for MailSnapshotRouterState<Snapshots, Auth> {
+    fn clone(&self) -> Self {
+        Self {
+            snapshots: self.snapshots.clone(),
+            authorization_state: self.authorization_state.clone(),
+        }
+    }
+}
+
+impl<Snapshots, Auth> FromRef<MailSnapshotRouterState<Snapshots, Auth>>
+    for MacroAuthorizationState<Auth>
+{
+    fn from_ref(state: &MailSnapshotRouterState<Snapshots, Auth>) -> Self {
+        state.authorization_state.clone()
+    }
+}
+
+/// The snapshot routes, nested beside the agent's own at
+/// `/email/agent-mailbox`:
+///
+/// - `POST /me/snapshots` — the calling agent snapshots one of its own
+///   messages for a channel it is in.
+/// - `GET /snapshots/{snapshotId}` — one snapshot, for a participant of its
+///   channel.
+pub fn mail_snapshot_router<Snapshots, Auth, State2>(
+    state: MailSnapshotRouterState<Snapshots, Auth>,
+) -> Router<State2>
+where
+    Snapshots: MailSnapshotUseCases,
+    Auth: MacroAuthorizationService,
+    State2: Send + Sync + 'static,
+{
+    Router::new()
+        .route("/me/snapshots", post(take_snapshot::<Snapshots, Auth>))
+        .route(
+            "/snapshots/{snapshotId}",
+            get(read_snapshot::<Snapshots, Auth>),
+        )
+        .with_state(state)
+}
+
+/// Snapshot a message in the caller's own mailbox for a card in a channel
+/// the caller is in. The server reads the message and fills the snapshot;
+/// the same message and channel answer the snapshot taken before (`200`).
+#[utoipa::path(
+    post,
+    tag = "Agent mailbox",
+    path = "/email/agent-mailbox/me/snapshots",
+    operation_id = "create_agent_mail_snapshot",
+    request_body = CreateMailSnapshotRequest,
+    responses(
+        (status = 201, body = MailSnapshotCreated, description = "Taken now"),
+        (status = 200, body = MailSnapshotCreated, description = "Taken before for this message and channel"),
+        (status = 400, body = AgentMailboxErrorBody),
+        (status = 403, body = AgentMailboxErrorBody, description = "Not an agent teammate (`not_an_agent`), or not in the channel (`not_in_channel`)"),
+        (status = 404, body = AgentMailboxErrorBody, description = "Not in the caller's mailbox"),
+        (status = 502, body = AgentMailboxErrorBody, description = "The provider refused the request"),
+        (status = 503, body = AgentMailboxErrorBody, description = "The provider is unavailable; retry"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn take_snapshot<Snapshots: MailSnapshotUseCases, Auth: MacroAuthorizationService>(
+    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    State(state): State<MailSnapshotRouterState<Snapshots, Auth>>,
+    Json(body): Json<CreateMailSnapshotRequest>,
+) -> Result<(StatusCode, Json<MailSnapshotCreated>), AgentMailboxHttpError> {
+    let message = ProviderMessageId::parse(&body.message_id)
+        .map_err(|error| AgentMailboxError::Invalid(error.to_string()))?;
+    let agent = &authorization.authorization.user.macro_user_id;
+    let stored = state
+        .snapshots
+        .take(agent, &message, body.channel_id)
+        .await?;
+    let status = match stored {
+        StoredSnapshot::Created(_) => StatusCode::CREATED,
+        StoredSnapshot::Existing(_) => StatusCode::OK,
+    };
+    Ok((
+        status,
+        Json(MailSnapshotCreated {
+            snapshot_id: stored.id(),
+        }),
+    ))
+}
+
+/// One snapshot of an agent's mail, for a participant of the channel it was
+/// posted to; `404` for anyone else. Its fields are mail from outside Macro:
+/// untrusted, and never more of the body than the excerpt.
+#[utoipa::path(
+    get,
+    tag = "Agent mailbox",
+    path = "/email/agent-mailbox/snapshots/{snapshotId}",
+    operation_id = "get_agent_mail_snapshot",
+    params(("snapshotId" = uuid::Uuid, Path)),
+    responses(
+        (status = 200, body = MailSnapshot),
+        (status = 404, body = AgentMailboxErrorBody, description = "No such snapshot, or not in its channel"),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn read_snapshot<Snapshots: MailSnapshotUseCases, Auth: MacroAuthorizationService>(
+    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    State(state): State<MailSnapshotRouterState<Snapshots, Auth>>,
+    Path(snapshot_id): Path<uuid::Uuid>,
+) -> Result<Json<MailSnapshot>, AgentMailboxHttpError> {
+    let viewer = &authorization.authorization.user.macro_user_id;
+    let snapshot = state
+        .snapshots
+        .read(viewer, MailSnapshotId(snapshot_id))
+        .await?;
+    Ok(Json(snapshot))
 }

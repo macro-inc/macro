@@ -211,6 +211,26 @@ struct Message {
     /// Header name to value (a string, or a list for a repeated header).
     #[serde(default)]
     headers: serde_json::Map<String, serde_json::Value>,
+    /// Its files; only whether each is shown inline is read.
+    #[serde(default)]
+    attachments: Vec<Attachment>,
+}
+
+#[derive(Deserialize)]
+struct Attachment {
+    /// True for a file the HTML body shows in place (a logo, a signature
+    /// image) rather than one offered as a download.
+    #[serde(default)]
+    inline: bool,
+}
+
+/// How many of a message's files are offered as downloads.
+fn attachment_count(attachments: &[Attachment]) -> u16 {
+    let count = attachments
+        .iter()
+        .filter(|attachment| !attachment.inline)
+        .count();
+    u16::try_from(count).unwrap_or(u16::MAX)
 }
 
 /// Header values by lowercase name; a repeated header's values joined. Values
@@ -264,6 +284,7 @@ impl TryFrom<Message> for MailMessage {
             created_at: message.created_at,
             injection_risk: injection_risk(message.injection_risk.as_deref()),
             headers: headers(message.headers),
+            attachment_count: attachment_count(&message.attachments),
         })
     }
 }

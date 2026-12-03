@@ -7,12 +7,13 @@ use agent_credentials::rollout::PgAgentCreators;
 use agent_mailbox::domain::arrivals::MailArrivals;
 use agent_mailbox::domain::models::{WalkOutcome, WalkRound};
 use agent_mailbox::domain::service::AgentMailboxService;
+use agent_mailbox::domain::snapshots::MailSnapshots;
 use agent_mailbox::inbound::webhook::webhook_url;
 use agent_mailbox::outbound::broker::BrokerMailEvents;
 use agent_mailbox::outbound::computer_wake::ComputerWakes;
 use agent_mailbox::outbound::deadsimple::webhooks::{EnsureWebhookError, EnsuredWebhook};
 use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
-use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository};
+use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository, PgMailSnapshots};
 use agent_mailbox::outbound::rollout::CreatorRollout;
 use anyhow::Context;
 use computer_wake_client::ComputerWakeClient;
@@ -31,6 +32,9 @@ pub(crate) type AgentMailboxSvc = AgentMailboxService<
     PgAgentDirectory,
     CreatorRollout<PgAgentCreators, PostHogFeatureFlags>,
 >;
+
+pub(crate) type MailSnapshotsSvc =
+    MailSnapshots<Arc<AgentMailboxSvc>, PgMailSnapshots, PgMailSnapshots>;
 
 pub(crate) type MailArrivalsSvc = MailArrivals<
     PgAgentMailboxRepository,
@@ -83,6 +87,19 @@ pub(crate) fn agent_mailboxes(
         CreatorRollout::new(PgAgentCreators::new(db), flags),
         vendor_mode,
     ))
+}
+
+/// Snapshots of agent mail for channel cards, read from the agents' own
+/// mailboxes through `mailboxes`.
+pub(crate) fn mail_snapshots(
+    mailboxes: Arc<AgentMailboxSvc>,
+    db: sqlx::PgPool,
+) -> MailSnapshotsSvc {
+    MailSnapshots::new(
+        mailboxes,
+        PgMailSnapshots::new(db.clone()),
+        PgMailSnapshots::new(db),
+    )
 }
 
 /// What a webhook check found, as its span records it.

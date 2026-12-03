@@ -16,7 +16,7 @@ fn ada() -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(ADA).unwrap().into_owned()
 }
 
-async fn insert_user(pool: &PgPool, id: &str, is_agent: bool) {
+pub(super) async fn insert_user(pool: &PgPool, id: &str, is_agent: bool) {
     let macro_user_id = Uuid::now_v7();
     let email = id.trim_start_matches("macro|");
     sqlx::query!(

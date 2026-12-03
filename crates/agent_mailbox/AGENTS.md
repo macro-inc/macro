@@ -29,6 +29,13 @@ port. Design: `docs/design/agent-mailboxes.md`.
   the internal routes (`/internal/agent-mailboxes/user/{agent}`: `PUT` makes
   the mailbox, `DELETE` releases it, and the read-only `GET`s team_agents
   serves to team admins, the mailbox's with its setup state).
+- `src/domain/snapshots.rs`: snapshots of the agent's mail for the cards it
+  posts into channels (`MailSnapshots`): `POST /email/agent-mailbox/me/snapshots`
+  takes one (`201`, or `200` with the one taken before for the same message
+  and channel), `GET /email/agent-mailbox/snapshots/{snapshotId}` reads it
+  for a participant of its channel (`404` for anyone else). Routes in
+  `mail_snapshot_router`, storage and the channel check in
+  `outbound/pg/snapshots.rs`.
 - `src/wire.rs`: route bodies and error codes.
 - `src/domain/arrivals.rs`: mail arriving: the screen, the outbox and the relay
   (publish `mail.received`, then wake the computer).
@@ -44,7 +51,9 @@ port. Design: `docs/design/agent-mailboxes.md`.
 
 - Owns: `agent_mailboxes`, `agent_mailbox_sends`, `agent_mailbox_provisioning`
   (failed attempts to make a mailbox, and their retry), `agent_mailbox_messages` (the mailbox index, the wake outbox and queued sends),
-  the provider adapter.
+  `agent_mail_snapshots` (channel card snapshots), the provider adapter.
+  Reads `comms_channel_participants` (owned by channels) for the snapshot
+  check only.
 - Not here: when an agent is removed → `crates/team_agents` (calls release
   through authentication_service's `outbound/agent_mailboxes.rs`); the fake
   provider → `crates/agent_mailbox_fake_vendor`.
@@ -107,6 +116,12 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - Display names are an allowlist (letters, digits, spaces, `. - ' ( ) &`),
   never a denylist: they become the From phrase. The reserved-word check runs
   on the NFKC form.
+- A snapshot is filled by code from the agent's own read of the message,
+  never from the caller: only `messageId` and `channelId` come in. Every
+  field is capped (`MAX_SNAPSHOT_*`, excerpt `MAX_EXCERPT_CHARS`, cut on a
+  character boundary) and no more of the body than the excerpt is kept.
+  Snapshot fields are mail content: spans record ids and sizes only. A
+  snapshot's reader outside its channel gets `404`, never `403`.
 - Response shapes follow the provider's OpenAPI document and TypeScript SDK;
   pagination and the create-conflict code still need a live check.
 
