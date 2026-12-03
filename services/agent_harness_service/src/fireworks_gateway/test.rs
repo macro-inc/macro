@@ -657,4 +657,10 @@ async fn a_payer_out_of_credits_is_refused_with_the_code() {
         "{body}"
     );
     assert_eq!(body["error"]["code"], "out_of_ai_credits");
+    // The refusal contract the teammate runtime reads.
+    let contract: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../crates/brain_gateway/contract/refusals.json"
+    ))
+    .unwrap();
+    assert_eq!(body, contract["outOfAiCredits"]["bodies"]["fireworks"]);
 }

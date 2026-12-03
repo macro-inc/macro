@@ -204,6 +204,56 @@ test('an email with its own dark design keeps it in a dark theme, off the white 
   });
 });
 
+test('selected text on the white panel uses the system highlight, not the host tint', async ({
+  page,
+}) => {
+  const html =
+    '<table><tr><td><p>Your verification code is <b>482913</b></p></td></tr></table>';
+  const results = await page.evaluate((html) => {
+    const { prepareEmailBody, mountEmailBody, themes } = window.emailRenderer;
+    const tint = document.createElement('style');
+    tint.textContent =
+      ':root::selection{background-color:rgb(255 255 255 / 0.1)}';
+    document.head.append(tint);
+    const system = document.createElement('div');
+    system.style.backgroundColor = 'Highlight';
+    system.style.color = 'HighlightText';
+    document.body.append(system);
+    const read = (adaptColors: boolean) => {
+      const host = document.createElement('div');
+      document.body.append(host);
+      const renderer = mountEmailBody(host, prepareEmailBody({ html }), {
+        theme: themes.dark,
+        adaptColors,
+        normalizeFonts: false,
+      });
+      const selection = getComputedStyle(
+        host.shadowRoot!.querySelector('b')!,
+        '::selection'
+      );
+      const result = {
+        background: selection.backgroundColor,
+        color: selection.color,
+      };
+      renderer.dispose();
+      host.remove();
+      return result;
+    };
+    return {
+      system: {
+        background: getComputedStyle(system).backgroundColor,
+        color: getComputedStyle(system).color,
+      },
+      tint: getComputedStyle(document.body, '::selection').backgroundColor,
+      panel: read(false),
+      adapted: read(true),
+    };
+  }, html);
+  expect(results.tint).not.toBe(results.system.background);
+  expect(results.panel).toEqual(results.system);
+  expect(results.adapted.background).toBe(results.tint);
+});
+
 test('keeps custom-property names consistent with selectors and container queries', async ({
   page,
 }) => {

@@ -19,7 +19,9 @@ use uuid::Uuid;
 use super::super::test::{
     CALL_ARCHIVED, CALL1, CH1, CH2, USER_A, give_user_a_team, repo, team_entity_access_count,
 };
-use crate::domain::models::{CallError, CallRecordPage, EditCallRecordRepoArgs};
+use crate::domain::models::{
+    CallError, CallRecordPage, CallRecordingSettings, EditCallRecordRepoArgs,
+};
 use crate::domain::ports::CallRepository;
 use crate::outbound::pg_call_repo::PgCallRepo;
 
@@ -338,9 +340,16 @@ async fn create_call_starts_with_toggle_on_and_no_canonical_state(
     give_user_a_team(&pool, USER_A.as_ref(), &TEAM_ID).await?;
     let id = Uuid::now_v7();
 
-    repo.create_call(&id, &CH2, "room-ch2", USER_A.copied(), false)
-        .await?
-        .expect("call created");
+    repo.create_call(
+        &id,
+        &CH2,
+        "room-ch2",
+        USER_A.copied(),
+        false,
+        CallRecordingSettings::default(),
+    )
+    .await?
+    .expect("call created");
 
     // The pending toggle defaults to on; nothing is granted until archive.
     assert!(live_toggle(&pool, id).await);
@@ -365,7 +374,14 @@ async fn create_call_lost_race_leaves_no_permission_or_grant_rows(
 
     // CH1 already has an active call (the fixture's CALL1).
     let created = repo
-        .create_call(&id, &CH1, "room-dup", USER_A.copied(), false)
+        .create_call(
+            &id,
+            &CH1,
+            "room-dup",
+            USER_A.copied(),
+            false,
+            CallRecordingSettings::default(),
+        )
         .await?;
 
     assert!(created.is_none());
@@ -536,9 +552,16 @@ async fn archive_adopts_legacy_view_grant_and_leaves_other_levels(
 
     // An older archive (or `shareWithTeam` edit) already wrote the View row.
     let adopted = Uuid::now_v7();
-    repo.create_call(&adopted, &CH2, "adopted", USER_A.copied(), false)
-        .await?
-        .expect("call created");
+    repo.create_call(
+        &adopted,
+        &CH2,
+        "adopted",
+        USER_A.copied(),
+        false,
+        CallRecordingSettings::default(),
+    )
+    .await?
+    .expect("call created");
     insert_legacy_team_row(&pool, adopted, AccessLevel::View).await?;
     repo.archive_call(&adopted).await?;
     assert_eq!(stored_team_share(&pool, adopted).await, shared_view(1));
@@ -922,6 +945,7 @@ async fn calls_in_dms_and_private_channels_start_private(
             &call_id.to_string(),
             USER_A.copied(),
             false,
+            CallRecordingSettings::default(),
         )
         .await?
         .expect("call created");

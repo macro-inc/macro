@@ -9,6 +9,7 @@ import { behavior, type Wake } from '@macro-inc/muppet/core/behavior';
 import type { Source } from '@macro-inc/muppet/core/event';
 import type { Started } from '@macro-inc/muppet/utilities/boot';
 import type { Fired, Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { ensureInternal } from '../../capabilities/heartbeat/schedules.ts';
 import { settings } from '../../capabilities/migrations/config.ts';
 import type { MigrationsContext } from '../../capabilities/migrations/index.ts';
 import {
@@ -25,20 +26,17 @@ const checkSpan = 'agent.migration.check';
 
 type Needs = MigrationsContext &
   Pick<Base, 'log'> & {
-    readonly schedules: Pick<Schedules, 'set' | 'list'>;
+    readonly schedules: Pick<Schedules, 'set' | 'list' | 'pause'>;
   };
 
 /** Makes sure the daily check exists, leaving it alone if it does. */
 export const ensureCheck = async (
-  schedules: Pick<Schedules, 'set' | 'list'>
+  schedules: Pick<Schedules, 'set' | 'list' | 'pause'>
 ): Promise<void> => {
-  if ((await schedules.list()).some(({ name }) => name === settings.schedule))
-    return;
-  const set = await schedules.set(settings.schedule, {
+  await ensureInternal(schedules, settings.schedule, {
     every: settings.every,
     why: 'Looks for brain migrations the runtime carries that you have not answered.',
   });
-  if (set.kind === 'invalid') throw new Error(set.error);
 };
 
 /** Checks, in a span, logging (never throwing) when it can't. */

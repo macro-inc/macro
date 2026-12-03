@@ -1944,6 +1944,12 @@ where
         self.0.visibility.into()
     }
 
+    /// Whether the session's owner follows it: they prompted it from the
+    /// session itself, which lists a hidden session for them.
+    async fn owner_follows(&self) -> bool {
+        self.0.owner_follows
+    }
+
     /// The session's last known status: `no_messages`, `disconnected`, or the
     /// wire name of the most recent system event (for example `session/end`).
     async fn status(&self) -> &str {
