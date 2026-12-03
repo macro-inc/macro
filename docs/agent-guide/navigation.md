@@ -683,7 +683,8 @@ External (plug icon, `g x`) appears on the rail only with the
 `enable-whatsapp-linked` flag; it starts shown and can be hidden like other apps.
 
 - Top: buttons `Create` and `Search`. Clicking `Search` (or `/`) opens and
-  focuses global search with an empty query and no rows; Shift+click opens it in
+  focuses global search with an empty query and no rows, or brings forward a
+  split already showing Search as it is; Shift+click opens another empty one in
   a new split, including when Search is already active. The command menu stays
   on ⌘K (Ctrl+K elsewhere).
 - Nav: `Home`, `Notifications`, `Drive`, `Email`, `Chat`, `Tasks`, `Calendar`,
@@ -727,8 +728,8 @@ filters, and local state registered with the split entry (such as scroll or
 selection). A Go To shortcut that names a tab opens that tab
 instead: `g e` lands on Email's Signal and `g s` on Sent, as do their command
 menu entries. Views opt in with `useViewRestoration()`; views without the hook keep
-ordinary navigation behavior. The mobile dock uses the same memory; Search taps
-still start a fresh search. Memory is account-scoped and clears on reload,
+ordinary navigation behavior. The mobile dock uses the same memory. Search
+doesn't opt in, so it always starts a fresh search. Memory is account-scoped and clears on reload,
 sign-out, or account changes. A leave guard stages each snapshot, but only a
 committed navigation saves it; refusal, cancellation, failure, and supersession
 leave the saved snapshot unchanged. Direct links and explicit Shift/open-in-split

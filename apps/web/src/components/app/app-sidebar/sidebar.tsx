@@ -235,17 +235,9 @@ export function navigateToSidebarView(args: {
   shiftKey: boolean;
   openWithSplit: OpenWithSplitFn;
   referredFrom?: ReferredFrom;
-  onApplied?: () => void;
 }): SplitHandle | undefined {
-  const {
-    viewId,
-    params,
-    search,
-    shiftKey,
-    openWithSplit,
-    referredFrom,
-    onApplied,
-  } = args;
+  const { viewId, params, search, shiftKey, openWithSplit, referredFrom } =
+    args;
   const isSearch = viewId === 'search';
 
   return openWithSplit(sidebarContent(viewId, params), {
@@ -257,7 +249,6 @@ export function navigateToSidebarView(args: {
     mergeHistory: false,
     allowDuplicate: isSearch ? shiftKey : viewId !== 'calendar',
     referredFrom,
-    onApplied,
   }).split;
 }
 
@@ -334,14 +325,6 @@ export const GoToHotkeys = () => {
           search: link.search,
           shiftKey: !!e?.shiftKey,
           openWithSplit,
-          onApplied:
-            link.id === 'search'
-              ? () => {
-                  const split = globalSplitManager()?.activeSplit();
-                  if (split?.content().id === 'search')
-                    requestSearchFocus(split.id);
-                }
-              : undefined,
         });
         if (link.id === 'search' && handle) {
           requestSearchFocus(handle.id);

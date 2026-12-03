@@ -2,9 +2,9 @@
 
 ## Search
 
-Sidebar `Search` button → `/app/search` with a focused query box. The sidebar, Go
-To and `/` open it empty every time, as the phone dock does, unless a split
-already shows Search: that split comes forward as it is. Back still returns to
+Sidebar `Search` button → `/app/search` with a focused query box. The sidebar and
+`/` open it empty every time, as the phone dock does, unless a split already
+shows Search: that split comes forward as it is. Back still returns to
 an earlier search, and Shift opens another empty one beside. Until you type,
 desktop Search lists nothing and shows its empty state, which points to `⌘K`
 (Ctrl+K elsewhere) for the command menu. Results (led by a `Best Matches` group)
