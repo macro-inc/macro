@@ -24,9 +24,9 @@ export type PlannedSlot = { start: Date; end: Date };
 
 /** Plans a slot of time on a task; resolves to why it failed, if it did. */
 export type PlanTaskSlot = (
-  task: { id: string; title: string },
+  taskId: string,
   slot: PlannedSlot
-) => Promise<{ ok: true } | { ok: false; message: string }>;
+) => Promise<string | undefined>;
 
 /**
  * The slot popover's Task tab: a search where the title was, my open tasks
@@ -57,10 +57,10 @@ export function ComposerTaskTab(props: {
     if (!planned || pending()) return;
     setPending(true);
     setError(undefined);
-    const result = await props.plan(task, planned);
+    const failure = await props.plan(task.id, planned);
     setPending(false);
-    if (!result.ok) {
-      setError(result.message);
+    if (failure) {
+      setError(failure);
       return;
     }
     props.onPlanned();

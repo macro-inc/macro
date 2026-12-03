@@ -4,6 +4,7 @@ import { match } from 'ts-pattern';
 import { formatLength } from '../core/format-length';
 import { MAX_ENTRY_MINUTES } from '../core/parse-length';
 import type { PlanNote, PlanUnreadReason } from '../core/plan-phrase';
+import type { TimeWriteError } from '../queries/write-result';
 
 /** A planned span as people read it: `Tue, Dec 8, 2:00 – 3:00 PM`. */
 export function formatPlanSpan(start: Date, end: Date): string {
@@ -82,4 +83,11 @@ export function planReasonText(
     .with('endBeforeStart', () => t('timeTracking.planEndBeforeStart'))
     .with('outOfRange', () => t('timeTracking.planOutOfRange'))
     .exhaustive();
+}
+
+/** Why a plan did not land, as the place it was typed says it. */
+export function planErrorText(error: TimeWriteError): string {
+  return error.kind === 'refused' && error.code === 'FORBIDDEN'
+    ? t('timeTracking.planNotAllowed')
+    : t('timeTracking.planFailed');
 }

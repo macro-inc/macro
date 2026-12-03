@@ -37,6 +37,7 @@ type CalendarDesktopPlacementProps = ParentProps<
       footerLeading?: JSX.Element;
       /** Offers a Task tab that plans the slot on a task instead. */
       planTask?: PlanTaskSlot;
+      onPlanned?: () => void;
     }
 >;
 
@@ -116,7 +117,7 @@ export function CalendarDesktopPlacement(props: CalendarDesktopPlacementProps) {
                 onQueryChange={setQuery}
                 plan={plan()}
                 onCancel={props.onClose}
-                onPlanned={props.onClose}
+                onPlanned={props.onPlanned ?? props.onClose}
               />
             )}
           </Match>
