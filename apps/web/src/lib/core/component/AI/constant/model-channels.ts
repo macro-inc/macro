@@ -153,8 +153,9 @@ function idTokens(id: string): string[] {
 /**
  * The channel a model belongs to, read from both its display name and its
  * id. Either spelling showing a variant word rules it out. The version comes
- * from the name, falling back to the id; a model with neither is a harness
- * alias. Returns `undefined` for models outside every channel.
+ * from the name, falling back to the id. A harness alias (an id that is just
+ * the keyword, such as Claude Code's `opus` or `opus[1m]`) has no version,
+ * whatever its name says. Returns `undefined` for models outside every channel.
  */
 export function channelOf(
   option: ChannelModelOption
@@ -177,11 +178,14 @@ export function channelOf(
     return undefined;
 
   const idVersion = fromId.kind === 'member' ? fromId.version : undefined;
+  // An alias's name may say which release it runs today ("Opus 5"), but the
+  // harness moves it on, so it stays versionless and stands for the channel.
+  const alias = idTokens(option.id).join(' ') === member.channel.keyword;
   const extendedContext =
     HAS_CONTEXT_SUFFIX.test(option.id) || HAS_CONTEXT_SUFFIX.test(label);
   return {
     channel: member.channel,
-    version: member.version ?? idVersion,
+    version: alias ? undefined : (member.version ?? idVersion),
     extendedContext,
   };
 }

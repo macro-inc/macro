@@ -10,6 +10,9 @@ describe('AI provider icons', () => {
     ['anthropic/claude-sonnet-5', 'anthropic'],
     ['claude-opus-5', 'anthropic'],
     ['sonnet', 'anthropic'],
+    // Claude Code's aliases on a paired machine.
+    ['opus[1m]', 'anthropic'],
+    ['claude-fable-5[1m]', 'anthropic'],
     ['openai/gpt-5.6', 'openai'],
     ['openai/gpt-5.5', 'openai'],
     ['gpt-5.5', 'openai'],
