@@ -389,6 +389,66 @@ for (const device of DEVICES) {
       );
     });
 
+    test('Tab stops once in each group of people, on the person kept, and wraps there', async ({
+      page,
+    }) => {
+      test.skip(device.hasTouch, 'desktop keyboard');
+      await open(page, 'kind=company&people=1');
+      const dialog = page.getByRole('dialog');
+      await reviewKeeping(page, device, 'Northwind Ceramics');
+      // Keeping the second Imani leaves the dialog's first radio unchecked.
+      await dialog
+        .locator('label', { hasText: 'Imani Oduya in Northwind Ltd' })
+        .click();
+      await expect(calls(page)).toHaveText([
+        'review:ok',
+        'review:ok:keep=imani-ltd',
+      ]);
+      const confirm = dialog.getByRole('button', { name: 'Merge 2 companies' });
+      await expect(confirm).toBeEnabled();
+      const kept = dialog.getByRole('radio', {
+        name: /Imani Oduya in Northwind Ltd/,
+      });
+
+      // Tab past the last control wraps to the person kept, and Shift+Tab
+      // from there wraps back.
+      await confirm.focus();
+      await page.keyboard.press('Tab');
+      await expect(kept).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(confirm).toBeFocused();
+
+      // A full lap stops once in each group.
+      const stops: string[] = [];
+      for (let i = 0; i < 12; i++) {
+        await page.keyboard.press('Tab');
+        stops.push(
+          await page.evaluate(() => {
+            const active = document.activeElement;
+            const group = active?.closest('[role=radiogroup]');
+            return group
+              ? `group:${group.getAttribute('aria-label')}`
+              : `${active?.tagName}:${active?.textContent?.trim()}`;
+          })
+        );
+      }
+      const lap = stops.slice(0, stops.indexOf(stops[0]!, 1));
+      expect(lap).toEqual([
+        'group:Person to keep for imani@northwind.example',
+        'group:Their sharing',
+        'group:Person to keep for sam@northwind.example',
+        'BUTTON:Back',
+        'BUTTON:Merge 2 companies',
+      ]);
+
+      // Arrows still move the choice within a group.
+      await kept.focus();
+      await page.keyboard.press('ArrowUp');
+      await expect(
+        dialog.getByRole('radio', { name: /Imani Oduya in Northwind Ceramics/ })
+      ).toBeChecked();
+    });
+
     test('a group’s choice to stop sharing holds when the group grows between reviews', async ({
       page,
     }) => {
