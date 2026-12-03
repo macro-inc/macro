@@ -8,7 +8,7 @@ use cache_core::engine::{
     BeginOptimisticWrite, CommitOptimisticWriteResult, DeferOptimisticWriteResult, Engine,
     EngineError, HydrationScope, HydrationWriteResult, InitialClaimOutcome, NetworkWrite,
     NormalizedResponse, QueryRegistration, ReadResult, RollbackOptimisticWriteResult,
-    StagedHydrate, WriteResult,
+    StagedHydrate, StagedWrite, WriteResult,
 };
 use cache_core::entity_resolver::EntityResolver;
 use cache_core::link_patch::{OptimisticLinkPatch, QueryRevalidation};
@@ -202,19 +202,20 @@ struct JsHydrationWriteResult {
     data: Option<serde_json::Value>,
 }
 
-/// A hydrate as the host sent it.
-struct HydrateRequest {
+/// A network answer to write, as the host sent it.
+struct NetworkRequest {
     query: String,
     operation_name: Option<String>,
     variables: serde_json::Map<String, serde_json::Value>,
     data: serde_json::Value,
     identity: Option<String>,
-    /// Parsed after the projections are read, so a request that is wrong in
-    /// both ways fails on its projections first, as `hydrateQuery` always did.
+    /// A hydrate's scope, parsed after the projections are read, so a
+    /// request that is wrong in both ways fails on its projections first, as
+    /// `hydrateQuery` always did. A query write has none.
     scope: Option<HydrationScope>,
 }
 
-impl HydrateRequest {
+impl NetworkRequest {
     fn parse(
         query: String,
         operation_name: Option<String>,
@@ -243,11 +244,30 @@ impl HydrateRequest {
     }
 }
 
-/// A hydrate's projections, read before its write, and where the WAL ended
+/// What a prepared write commits as.
+enum PreparedKind {
+    /// `hydrateQuery`.
+    Hydrate,
+    /// `writeQuery`: the operation it is about, which its report leaves out,
+    /// and the one it registers, with its entity resolvers.
+    Query {
+        origin: Option<OpId>,
+        registration: Option<(OpId, Vec<EntityResolver>)>,
+    },
+}
+
+/// A write computed by `stageWrite`, of the kind it was prepared as.
+enum Staged {
+    Hydrate(StagedHydrate),
+    Query(StagedWrite),
+}
+
+/// A write's projections, read before its write, and where the WAL ended
 /// when they were read.
-struct PreparedHydrate {
-    request: HydrateRequest,
-    /// The projection passes still to run, one per `stepHydrate`.
+struct PreparedWrite {
+    request: NetworkRequest,
+    kind: PreparedKind,
+    /// The projection passes still to run, one per `stepWrite`.
     passes: Option<WritePasses>,
     projections: Vec<ProjectionMutation>,
     /// The response normalized once for the passes and the write, under
@@ -255,8 +275,24 @@ struct PreparedHydrate {
     normalized: Option<NormalizedResponse>,
     schema: std::sync::Arc<cache_core::meta::Schema>,
     wal_position: Option<WalPosition>,
-    /// The write itself, computed at `wal_position` by `stageHydrate`.
-    staged: Option<StagedHydrate>,
+    /// The write itself, computed at `wal_position` by `stageWrite`.
+    staged: Option<Staged>,
+}
+
+impl PreparedWrite {
+    /// The registration a query write normalizes for, as the engine takes it.
+    fn registration(&self) -> Option<QueryRegistration<'_>> {
+        match &self.kind {
+            PreparedKind::Query {
+                registration: Some((op_id, entity_resolvers)),
+                ..
+            } => Some(QueryRegistration {
+                op_id: *op_id,
+                entity_resolvers,
+            }),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -578,16 +614,16 @@ struct CacheState {
     reset_required: bool,
     /// The streamed sync run in progress, if any (one per database).
     sync_run: Option<cache_core::sync::SyncRun>,
-    /// A hydrate whose projections were computed and whose write is still to
-    /// run (`prepareHydrate`, then `commitHydrate`).
-    prepared_hydrate: Option<PreparedHydrate>,
-    /// How many times a hydrate computed its projections (tests only).
+    /// A write whose projections were computed and whose write is still to
+    /// run (`prepareHydrate` or `prepareWrite`, then the commit).
+    prepared_write: Option<PreparedWrite>,
+    /// How many times a write computed its projections (tests only).
     #[cfg(test)]
     projection_reads: usize,
-    /// How many hydrates committed the write they staged (tests only).
+    /// How many writes committed what they staged (tests only).
     #[cfg(test)]
     staged_commits: usize,
-    /// How many hydrates staged a write (tests only).
+    /// How many writes were staged (tests only).
     #[cfg(test)]
     stages_kept: usize,
 }
@@ -632,23 +668,23 @@ impl CacheState {
     /// does not show (another instance reset it, or the database was
     /// replaced): a kept hydrate reads its projections again when it commits.
     fn forget_prepared_projections(&mut self) {
-        if let Some(prepared) = &mut self.prepared_hydrate {
+        if let Some(prepared) = &mut self.prepared_write {
             prepared.wal_position = None;
             prepared.staged = None;
         }
     }
 
     /// Where the WAL ends, or `None` when it can't be read, which makes a
-    /// prepared hydrate read its projections again.
+    /// prepared write read its projections again.
     fn wal_position(&self) -> Option<WalPosition> {
         let engine = self.engine.as_ref()?;
         turso_storage(engine.storage()).wal_position().ok()
     }
 
-    /// Starts a hydrate's projection passes: the rows its response sets
+    /// Starts a write's projection passes: the rows its response sets
     /// itself, and whether the passes may reuse what storage holds for the
     /// identity. Every pass only reads storage.
-    async fn hydrate_passes(&mut self, request: &HydrateRequest) -> Result<WritePasses, JsValue> {
+    async fn write_passes_for(&mut self, request: &NetworkRequest) -> Result<WritePasses, JsValue> {
         #[cfg(test)]
         {
             self.projection_reads += 1;
@@ -666,14 +702,14 @@ impl CacheState {
         Ok(WritePasses::new(reuse_stored_identity, projections))
     }
 
-    /// The projection rows a hydrate's response changes, every pass at once.
+    /// The projection rows a write's response changes, every pass at once.
     /// `normalized` must be current for the engine's schema.
-    async fn hydrate_projections(
+    async fn write_projections(
         &mut self,
-        request: &HydrateRequest,
+        request: &NetworkRequest,
         normalized: Option<&NormalizedResponse>,
     ) -> Result<Vec<ProjectionMutation>, JsValue> {
-        let mut passes = self.hydrate_passes(request).await?;
+        let mut passes = self.write_passes_for(request).await?;
         let schema = self.engine_mut()?.schema_snapshot();
         // The passes share one normalization of the response.
         let response = write_response(&schema, request, normalized);
@@ -685,13 +721,13 @@ impl CacheState {
         }
     }
 
-    /// Normalizes the response and reads the rows it sets itself; the
-    /// projection passes run later, one per `step_hydrate`.
+    /// Normalizes a hydrate's response and reads the rows it sets itself;
+    /// the projection passes run later, one per `step_write`.
     async fn prepare_hydrate(
         &mut self,
-        mut request: HydrateRequest,
+        mut request: NetworkRequest,
         hydration_scope: JsValue,
-    ) -> Result<PreparedHydrate, JsValue> {
+    ) -> Result<PreparedWrite, JsValue> {
         // Read now: the host may change its scope object after this resolves.
         let scope = serde_wasm_bindgen::from_value(hydration_scope);
         let wal_position = self.wal_position();
@@ -699,7 +735,7 @@ impl CacheState {
         let schema = engine.schema_snapshot();
         // A response that fails to normalize fails the write, which reports it.
         let normalized = engine.normalize_network(None, request.write()).ok();
-        let mut passes = self.hydrate_passes(&request).await?;
+        let mut passes = self.write_passes_for(&request).await?;
         request.scope = match scope {
             Ok(scope) => scope,
             Err(error) => {
@@ -714,8 +750,9 @@ impl CacheState {
                 }
             }
         };
-        Ok(PreparedHydrate {
+        Ok(PreparedWrite {
             request,
+            kind: PreparedKind::Hydrate,
             passes: Some(passes),
             projections: Vec::new(),
             normalized,
@@ -725,11 +762,45 @@ impl CacheState {
         })
     }
 
-    /// Runs a prepared hydrate's next projection pass, and says whether one
+    /// Normalizes a query write's response for its registration and reads
+    /// the rows it sets itself; the projection passes run later, one per
+    /// `step_write`.
+    async fn prepare_query_write(
+        &mut self,
+        request: NetworkRequest,
+        kind: PreparedKind,
+    ) -> Result<PreparedWrite, JsValue> {
+        let wal_position = self.wal_position();
+        let schema = self.engine_mut()?.schema_snapshot();
+        let mut prepared = PreparedWrite {
+            request,
+            kind,
+            passes: None,
+            projections: Vec::new(),
+            normalized: None,
+            schema,
+            wal_position,
+            staged: None,
+        };
+        // One normalization serves the passes and the write. A response that
+        // fails it takes the path that normalizes twice, which reports its
+        // error where it always has.
+        let registration = prepared.registration();
+        let write = prepared.request.write();
+        let normalized = self
+            .engine
+            .as_mut()
+            .and_then(|engine| engine.normalize_network(registration, write).ok());
+        prepared.normalized = normalized;
+        prepared.passes = Some(self.write_passes_for(&prepared.request).await?);
+        Ok(prepared)
+    }
+
+    /// Runs a prepared write's next projection pass, and says whether one
     /// ran. None runs once they all ran, or once storage or the schema
     /// changed since the prepare: the commit then reads the projections
     /// again, whole.
-    async fn step_hydrate(&mut self, prepared: &mut PreparedHydrate) -> Result<bool, JsValue> {
+    async fn step_write(&mut self, prepared: &mut PreparedWrite) -> Result<bool, JsValue> {
         let Some(passes) = prepared.passes.as_mut() else {
             return Ok(false);
         };
@@ -755,28 +826,39 @@ impl CacheState {
         Ok(true)
     }
 
-    /// Computes a prepared hydrate's write while it only reads, after any
-    /// projection passes still to run. It stages nothing when storage changed
-    /// since the prepare, or the engine says the hydrate must run whole; the
-    /// commit then does what it always did. A failed read fails the hydrate
-    /// with the error the whole hydrate reports, reset marker included.
-    async fn stage_hydrate(&mut self, prepared: &mut PreparedHydrate) -> Result<(), JsValue> {
+    /// Computes a prepared write while it only reads, after any projection
+    /// passes still to run. It stages nothing when storage changed since the
+    /// prepare, or the engine says the write must run whole; the commit then
+    /// does what it always did. A failed read fails the write with the error
+    /// the whole write reports, reset marker included.
+    async fn stage_write(&mut self, prepared: &mut PreparedWrite) -> Result<(), JsValue> {
         prepared.staged = None;
-        while self.step_hydrate(prepared).await? {}
+        while self.step_write(prepared).await? {}
         if prepared.wal_position.is_none() || self.wal_position() != prepared.wal_position {
             return Ok(());
         }
         let Some(engine) = self.engine.as_mut() else {
             return Ok(());
         };
-        let staged = engine
-            .stage_normalized_hydrate(
-                prepared.request.write(),
-                &mut prepared.normalized,
-                prepared.request.scope.as_ref(),
-                &prepared.projections,
-            )
-            .await;
+        let staged = match prepared.kind {
+            PreparedKind::Hydrate => engine
+                .stage_normalized_hydrate(
+                    prepared.request.write(),
+                    &mut prepared.normalized,
+                    prepared.request.scope.as_ref(),
+                    &prepared.projections,
+                )
+                .await
+                .map(|staged| staged.map(Staged::Hydrate)),
+            PreparedKind::Query { .. } => engine
+                .stage_write(
+                    prepared.request.write(),
+                    &mut prepared.normalized,
+                    &prepared.projections,
+                )
+                .await
+                .map(|staged| staged.map(Staged::Query)),
+        };
         let staged = self.engine_result(staged)?;
         // Staging only reads, so the WAL cannot have moved; check anyway.
         if self.wal_position() == prepared.wal_position {
@@ -789,23 +871,64 @@ impl CacheState {
         Ok(())
     }
 
+    /// Runs any projection passes still to run, and says whether a write
+    /// committed since the projections were read, so they must be read again.
+    /// Hands back the staged write when it still commits as it is: storage
+    /// did not move and the engine says it is current.
+    async fn finish_passes(
+        &mut self,
+        prepared: &mut PreparedWrite,
+    ) -> Result<(bool, Option<Staged>), JsValue> {
+        self.ensure_callable()?;
+        while self.step_write(prepared).await? {}
+        let projections_reread =
+            prepared.wal_position.is_none() || self.wal_position() != prepared.wal_position;
+        let engine = self.engine_mut()?;
+        let staged = prepared
+            .staged
+            .take()
+            .filter(|_| !projections_reread)
+            .filter(|staged| match staged {
+                Staged::Hydrate(staged) => engine.staged_hydrate_current(staged),
+                Staged::Query(staged) => engine.staged_write_current(staged),
+            });
+        Ok((projections_reread, staged))
+    }
+
+    /// The prepared normalization while the schema is the one it was made
+    /// under, and the projections, read again first when storage moved.
+    async fn whole_write_inputs(
+        &mut self,
+        prepared: &mut PreparedWrite,
+        projections_reread: bool,
+    ) -> Result<Option<NormalizedResponse>, JsValue> {
+        let schema = self.engine_mut()?.schema_snapshot();
+        let normalized = prepared
+            .normalized
+            .take()
+            .filter(|_| std::sync::Arc::ptr_eq(&schema, &prepared.schema));
+        if projections_reread {
+            prepared.projections = self
+                .write_projections(&prepared.request, normalized.as_ref())
+                .await?;
+        }
+        Ok(normalized)
+    }
+
     /// Writes a prepared hydrate, after any projection passes still to run.
     /// When a write committed since its projections were read, it reads them
     /// again first. A staged write commits as it is while storage and the
     /// engine are unchanged.
     async fn commit_hydrate(
         &mut self,
-        mut prepared: PreparedHydrate,
+        mut prepared: PreparedWrite,
         ops: &RefCell<OpInterner>,
     ) -> Result<JsHydrationWriteResult, JsValue> {
-        self.ensure_callable()?;
-        while self.step_hydrate(&mut prepared).await? {}
-        let projections_reread =
-            prepared.wal_position.is_none() || self.wal_position() != prepared.wal_position;
-        if !projections_reread
-            && let Some(staged) = prepared.staged.take()
-            && self.engine_mut()?.staged_hydrate_current(&staged)
-        {
+        if !matches!(prepared.kind, PreparedKind::Hydrate) {
+            return Err(err_js("the prepared write is not a hydrate"));
+        }
+        let (projections_reread, staged) = self.finish_passes(&mut prepared).await?;
+        if let Some(Staged::Hydrate(staged)) = staged {
             let result = self
                 .engine_mut()?
                 .commit_staged_hydrate(staged, prepared.projections)
@@ -817,17 +940,10 @@ impl CacheState {
             }
             return self.hydration_result(result, false, ops).await;
         }
-        let schema = self.engine_mut()?.schema_snapshot();
-        let normalized = prepared
-            .normalized
-            .take()
-            .filter(|_| std::sync::Arc::ptr_eq(&schema, &prepared.schema));
-        if projections_reread {
-            prepared.projections = self
-                .hydrate_projections(&prepared.request, normalized.as_ref())
-                .await?;
-        }
-        let PreparedHydrate {
+        let normalized = self
+            .whole_write_inputs(&mut prepared, projections_reread)
+            .await?;
+        let PreparedWrite {
             request,
             projections,
             ..
@@ -865,6 +981,74 @@ impl CacheState {
         };
         let result = self.engine_result(result)?;
         self.hydration_result(result, projections_reread, ops).await
+    }
+
+    /// Writes a prepared query write as `writeQuery` issued now would, after
+    /// any projection passes still to run, and proves which live views it
+    /// left as they were. A staged write commits as it is while storage and
+    /// the engine are unchanged; otherwise it is written whole, reading the
+    /// projections again first when storage moved.
+    async fn commit_query_write(
+        &mut self,
+        mut prepared: PreparedWrite,
+        ops: &RefCell<OpInterner>,
+    ) -> Result<JsWriteResult, JsValue> {
+        let PreparedKind::Query { origin, .. } = prepared.kind else {
+            return Err(err_js("the prepared write is not a query write"));
+        };
+        let (projections_reread, staged) = self.finish_passes(&mut prepared).await?;
+        let result = if let Some(Staged::Query(staged)) = staged {
+            let result = self
+                .engine_mut()?
+                .commit_staged_write(staged, origin, prepared.projections)
+                .await;
+            #[cfg(test)]
+            {
+                self.staged_commits += usize::from(result.is_ok());
+            }
+            result
+        } else {
+            let normalized = self
+                .whole_write_inputs(&mut prepared, projections_reread)
+                .await?;
+            let projections = std::mem::take(&mut prepared.projections);
+            let registration = prepared.registration();
+            let input = prepared.request.write();
+            let engine = self.engine_mut()?;
+            match normalized {
+                Some(normalized) => {
+                    engine
+                        .write_normalized_query(origin, input, normalized, projections)
+                        .await
+                }
+                None => {
+                    engine
+                        .write_query_with_registration_and_projections(
+                            origin,
+                            registration,
+                            input,
+                            projections,
+                        )
+                        .await
+                }
+            }
+        };
+        let result = self.engine_result(result)?;
+        let mut written = js_write_result(result, &ops.borrow());
+        // The live views this write left as they were, which a hydrate
+        // already reports, so their readers skip a read. Optional: a failed
+        // proof leaves every view to read again.
+        if written.revision_advanced
+            && !written.reset
+            && let Ok(engine) = self.engine_mut()
+        {
+            let started = crate::query_telemetry::now_ms();
+            let proof = engine.unchanged_observed_windows().await;
+            written.proof_failed = proof.is_err();
+            written.unchanged_views = proof.ok();
+            written.proof_ms = Some(crate::query_telemetry::now_ms() - started);
+        }
+        Ok(written)
     }
 
     async fn hydration_result(
@@ -1394,7 +1578,7 @@ async fn open_cache_inner(
                 hot_capacity,
                 reset_required: false,
                 sync_run: None,
-                prepared_hydrate: None,
+                prepared_write: None,
                 #[cfg(test)]
                 projection_reads: 0,
                 #[cfg(test)]
@@ -1830,11 +2014,47 @@ const OWNER_LOCK_UNAVAILABLE_MARKER: &str = "cacheOwnerLockUnavailable";
 const STORAGE_BUSY_MARKER: &str = "cacheStorageBusy";
 const OWNER_LOCK_UNAVAILABLE_MESSAGE: &str = "cache database owner lock is held by another context";
 
-/// A hydrate's response as its projection passes read it, with the records
+/// A `writeQuery` or `prepareWrite` request: the response, and the
+/// operations its `context` names, interned.
+fn query_write_request(
+    ops: &RefCell<OpInterner>,
+    context: JsValue,
+    query: String,
+    operation_name: Option<String>,
+    variables: JsValue,
+    data: JsValue,
+    identity: Option<String>,
+) -> Result<(NetworkRequest, PreparedKind), JsValue> {
+    let context: JsWriteContext = serde_wasm_bindgen::from_value(context).map_err(err_js)?;
+    let request = NetworkRequest {
+        query,
+        operation_name,
+        variables: parse_variables(variables)?,
+        data: serde_wasm_bindgen::from_value(data).map_err(err_js)?,
+        identity,
+        scope: None,
+    };
+    let origin = context
+        .origin_op_id
+        .map(|name| ops.borrow_mut().intern(&name));
+    let registration = context.registration.map(|registration| {
+        let op_id = ops.borrow_mut().intern(&registration.op_id);
+        (op_id, registration.entity_resolvers)
+    });
+    Ok((
+        request,
+        PreparedKind::Query {
+            origin,
+            registration,
+        },
+    ))
+}
+
+/// A write's response as its projection passes read it, with the records
 /// the engine normalized when there are any.
 fn write_response<'a>(
     schema: &'a cache_core::meta::Schema,
-    request: &'a HydrateRequest,
+    request: &'a NetworkRequest,
     normalized: Option<&'a NormalizedResponse>,
 ) -> WriteResponse<'a> {
     match normalized {
@@ -2440,108 +2660,71 @@ impl CacheEngine {
         future_to_promise(async move {
             let mut state = state.lock().await;
             state.ensure_callable()?;
-            let context: JsWriteContext =
-                serde_wasm_bindgen::from_value(context).map_err(err_js)?;
-            let vars = parse_variables(variables)?;
-            let data: serde_json::Value = serde_wasm_bindgen::from_value(data).map_err(err_js)?;
-            let origin = context
-                .origin_op_id
-                .map(|name| ops.borrow_mut().intern(&name));
-            let registration = context.registration.map(|registration| {
-                let op_id = ops.borrow_mut().intern(&registration.op_id);
-                (op_id, registration.entity_resolvers)
-            });
-            let projections = authoritative_projection_mutations(
-                &state.engine_mut()?.schema_snapshot(),
-                &query,
-                operation_name.as_deref(),
-                &data,
-            )
-            .map_err(err_js)?;
-            let reuse_stored_identity =
-                state.can_reuse_stored_identity(identity.as_deref()).await?;
-            let input = NetworkWrite {
-                query: &query,
-                operation_name: operation_name.as_deref(),
-                variables: &vars,
-                data: &data,
-                identity: identity.as_deref(),
-            };
-            let registration =
-                registration
-                    .as_ref()
-                    .map(|(op_id, entity_resolvers)| QueryRegistration {
-                        op_id: *op_id,
-                        entity_resolvers,
-                    });
-            // One normalization serves the passes below and the write. A
-            // response that fails it takes the path that normalizes twice,
-            // which reports its error where it always has.
-            let normalized = state
-                .engine_mut()?
-                .normalize_network(registration, input)
-                .ok();
-            let response_schema = state.engine_mut()?.schema_snapshot();
-            let response = match &normalized {
-                Some(normalized) => WriteResponse::with_updates(
-                    &response_schema,
-                    &query,
-                    operation_name.as_deref(),
-                    &vars,
-                    &data,
-                    normalized.updates(),
-                ),
-                None => WriteResponse::new(
-                    &response_schema,
-                    &query,
-                    operation_name.as_deref(),
-                    &vars,
-                    &data,
-                ),
-            };
-            let projections = write_passes(
-                state.engine_mut()?,
-                &response,
-                reuse_stored_identity,
-                projections,
-            )
-            .await;
-            let projections = state.write_passes_result(projections)?;
-            drop(response);
-            let engine = state.engine_mut()?;
-            let result = match normalized {
-                Some(normalized) => {
-                    engine
-                        .write_normalized_query(origin, input, normalized, projections)
-                        .await
-                }
-                None => {
-                    engine
-                        .write_query_with_registration_and_projections(
-                            origin,
-                            registration,
-                            input,
-                            projections,
-                        )
-                        .await
-                }
-            };
-            let result = state.engine_result(result)?;
-            let mut written = js_write_result(result, &ops.borrow());
-            // The live views this write left as they were, which a hydrate
-            // already reports, so their readers skip a read. Optional: a
-            // failed proof leaves every view to read again.
-            if written.revision_advanced
-                && !written.reset
-                && let Ok(engine) = state.engine_mut()
-            {
-                let started = crate::query_telemetry::now_ms();
-                let proof = engine.unchanged_observed_windows().await;
-                written.proof_failed = proof.is_err();
-                written.unchanged_views = proof.ok();
-                written.proof_ms = Some(crate::query_telemetry::now_ms() - started);
-            }
-            to_js(&written)
+            let (request, kind) = query_write_request(
+                &ops,
+                context,
+                query,
+                operation_name,
+                variables,
+                data,
+                identity,
+            )?;
+            let prepared = state.prepare_query_write(request, kind).await?;
+            to_js(&state.commit_query_write(prepared, &ops).await?)
+        })
+    }
+
+    /// The first half of `writeQuery`, as `prepareHydrate` is of
+    /// `hydrateQuery`: converts the response for the registration in
+    /// `context` and reads the projection rows it sets itself, without
+    /// writing. The engine keeps it for `stepWrite`, `stageWrite` and
+    /// `commitWrite`, replacing any write it kept before. Between them the
+    /// host may run requests that only read; whatever runs, the commit
+    /// writes the response as `writeQuery` would at that moment.
+    #[wasm_bindgen(js_name = prepareWrite)]
+    pub fn prepare_write(
+        &self,
+        context: JsValue,
+        query: String,
+        operation_name: Option<String>,
+        variables: JsValue,
+        data: JsValue,
+        identity: Option<String>,
+    ) -> js_sys::Promise {
+        let state = self.state.clone();
+        let ops = self.ops.clone();
+        future_to_promise(async move {
+            let mut state = state.lock().await;
+            state.prepared_write = None;
+            state.ensure_callable()?;
+            let (request, kind) = query_write_request(
+                &ops,
+                context,
+                query,
+                operation_name,
+                variables,
+                data,
+                identity,
+            )?;
+            let prepared = state.prepare_query_write(request, kind).await?;
+            state.prepared_write = Some(prepared);
+            Ok(JsValue::UNDEFINED)
+        })
+    }
+
+    /// Writes the query write `prepareWrite` kept and resolves like
+    /// `writeQuery` issued now.
+    #[wasm_bindgen(js_name = commitWrite)]
+    pub fn commit_write(&self) -> js_sys::Promise {
+        let state = self.state.clone();
+        let ops = self.ops.clone();
+        future_to_promise(async move {
+            let mut state = state.lock().await;
+            let prepared = state
+                .prepared_write
+                .take()
+                .ok_or_else(|| err_js("no prepared write to commit"))?;
+            to_js(&state.commit_query_write(prepared, &ops).await?)
         })
     }
 
@@ -2562,7 +2745,7 @@ impl CacheEngine {
         future_to_promise(async move {
             let mut state = state.lock().await;
             state.ensure_callable()?;
-            let request = HydrateRequest::parse(query, operation_name, variables, data, identity)?;
+            let request = NetworkRequest::parse(query, operation_name, variables, data, identity)?;
             let prepared = state.prepare_hydrate(request, hydration_scope).await?;
             to_js(&state.commit_hydrate(prepared, &ops).await?)
         })
@@ -2570,8 +2753,8 @@ impl CacheEngine {
 
     /// The first half of `hydrateQuery`: converts the response and reads the
     /// projection rows it sets itself, without writing. The engine keeps the
-    /// result for `stepHydrate`, `stageHydrate` and `commitHydrate`,
-    /// replacing any it kept before. Between them the host may run requests
+    /// result for `stepWrite`, `stageWrite` and `commitHydrate`, replacing
+    /// any write it kept before. Between them the host may run requests
     /// that only read. Whatever runs between, the commit writes the response
     /// as `hydrateQuery` would at that moment: after a write, a clear, a
     /// reset or an authority transition it reads the projections again
@@ -2589,58 +2772,58 @@ impl CacheEngine {
         let state = self.state.clone();
         future_to_promise(async move {
             let mut state = state.lock().await;
-            state.prepared_hydrate = None;
+            state.prepared_write = None;
             state.ensure_callable()?;
-            let request = HydrateRequest::parse(query, operation_name, variables, data, identity)?;
+            let request = NetworkRequest::parse(query, operation_name, variables, data, identity)?;
             let prepared = state.prepare_hydrate(request, hydration_scope).await?;
-            state.prepared_hydrate = Some(prepared);
+            state.prepared_write = Some(prepared);
             Ok(JsValue::UNDEFINED)
         })
     }
 
-    /// Optional, after `prepareHydrate`: runs the kept hydrate's next
-    /// projection pass, without writing, and resolves whether one ran. The
-    /// host may run requests that only read after each. It resolves false
-    /// once every pass ran, or once a write since the prepare means the
-    /// commit reads them again; `stageHydrate` and `commitHydrate` run any
-    /// passes left. Rejects, keeping nothing to commit, when a pass fails:
-    /// the hydrate fails with the error it would have met whole.
-    #[wasm_bindgen(js_name = stepHydrate)]
-    pub fn step_hydrate(&self) -> js_sys::Promise {
+    /// Optional, after `prepareHydrate` or `prepareWrite`: runs the kept
+    /// write's next projection pass, without writing, and resolves whether
+    /// one ran. The host may run requests that only read after each. It
+    /// resolves false once every pass ran, or once a write since the prepare
+    /// means the commit reads them again; `stageWrite` and the commit run
+    /// any passes left. Rejects, keeping nothing to commit, when a pass
+    /// fails: the write fails with the error it would have met whole.
+    #[wasm_bindgen(js_name = stepWrite)]
+    pub fn step_write(&self) -> js_sys::Promise {
         let state = self.state.clone();
         future_to_promise(async move {
             let mut state = state.lock().await;
             let mut prepared = state
-                .prepared_hydrate
+                .prepared_write
                 .take()
-                .ok_or_else(|| err_js("no prepared hydrate to step"))?;
+                .ok_or_else(|| err_js("no prepared write to step"))?;
             state.ensure_callable()?;
-            let ran = state.step_hydrate(&mut prepared).await?;
-            state.prepared_hydrate = Some(prepared);
+            let ran = state.step_write(&mut prepared).await?;
+            state.prepared_write = Some(prepared);
             Ok(JsValue::from_bool(ran))
         })
     }
 
-    /// Optional, between `prepareHydrate` and `commitHydrate`: reads what the
-    /// kept hydrate merges into and computes its write, without writing, so
-    /// the commit only writes. The host may run requests that only read
-    /// before and after it. A write since the prepare leaves nothing staged,
-    /// and a staged write the commit can't use (anything changed since) is
-    /// dropped: the commit then writes the hydrate whole, as it always did.
-    /// Rejects, keeping nothing to commit, when staging fails: the hydrate
-    /// fails with the error it would have met whole.
-    #[wasm_bindgen(js_name = stageHydrate)]
-    pub fn stage_hydrate(&self) -> js_sys::Promise {
+    /// Optional, between the prepare and the commit: reads what the kept
+    /// write merges into and computes it, without writing, so the commit
+    /// only writes. The host may run requests that only read before and
+    /// after it. A write since the prepare leaves nothing staged, and a
+    /// staged write the commit can't use (anything changed since) is
+    /// dropped: the commit then writes whole, as it always did. Rejects,
+    /// keeping nothing to commit, when staging fails: the write fails with
+    /// the error it would have met whole.
+    #[wasm_bindgen(js_name = stageWrite)]
+    pub fn stage_write(&self) -> js_sys::Promise {
         let state = self.state.clone();
         future_to_promise(async move {
             let mut state = state.lock().await;
             let mut prepared = state
-                .prepared_hydrate
+                .prepared_write
                 .take()
-                .ok_or_else(|| err_js("no prepared hydrate to stage"))?;
+                .ok_or_else(|| err_js("no prepared write to stage"))?;
             state.ensure_callable()?;
-            state.stage_hydrate(&mut prepared).await?;
-            state.prepared_hydrate = Some(prepared);
+            state.stage_write(&mut prepared).await?;
+            state.prepared_write = Some(prepared);
             Ok(JsValue::UNDEFINED)
         })
     }
@@ -2656,7 +2839,7 @@ impl CacheEngine {
         future_to_promise(async move {
             let mut state = state.lock().await;
             let prepared = state
-                .prepared_hydrate
+                .prepared_write
                 .take()
                 .ok_or_else(|| err_js("no prepared hydrate to commit"))?;
             to_js(&state.commit_hydrate(prepared, &ops).await?)
@@ -3337,7 +3520,7 @@ impl CacheEngine {
         let state = self.state.clone();
         future_to_promise(async move {
             let mut state = state.lock().await;
-            state.prepared_hydrate = None;
+            state.prepared_write = None;
             let engine = state.engine.take().ok_or_else(|| {
                 if state.reset_required {
                     err_js("cache engine requires worker replacement")
@@ -3375,5 +3558,14 @@ impl CacheEngine {
             .expect("test cache contains an engine")
             .storage()
             .arm(fault);
+    }
+
+    /// Zeroes the write counters, so a test counts only what follows: every
+    /// `writeQuery` reads projections too.
+    async fn reset_write_counters(&self) {
+        let mut state = self.state.lock().await;
+        state.projection_reads = 0;
+        state.staged_commits = 0;
+        state.stages_kept = 0;
     }
 }
