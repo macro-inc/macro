@@ -299,9 +299,12 @@ it.each(['chat-default', 'auto'])(
       });
       await waitFor(() => expect(document.activeElement).toBe(search));
       await user.type(search, 'Sonnet');
-      // The Sonnet channel row, then the release.
+      // The Sonnet channel row, labeled latest, then the release.
+      expect(
+        screen.getAllByRole('button', { name: 'Sonnet 4 latest' })
+      ).toHaveLength(1);
       expect(screen.getAllByRole('button', { name: 'Sonnet 4' })).toHaveLength(
-        2
+        1
       );
       expect(screen.getByRole('dialog')).toBe(card);
       expect(document.activeElement).toBe(search);

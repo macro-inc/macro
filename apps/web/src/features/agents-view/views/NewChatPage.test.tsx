@@ -1016,15 +1016,17 @@ describe('agent-led new conversation', () => {
       expect(
         suggested.getAllByRole('button').map((row) => row.textContent)
       ).toEqual([
-        'Opus 5.5',
-        'Sonnet 5.5',
-        'GPT-6 Astra',
-        'GPT-6.2 Sol',
-        'Gemini 4 Hydrogen',
-        'Haiku 5.5',
-        'GPT-6 Luna',
+        'Opus 5.5 latest',
+        'Sonnet 5.5 latest',
+        'GPT-6 Astra latest',
+        'GPT-6.2 Sol latest',
+        'Gemini 4 Hydrogen latest',
+        'Haiku 5.5 latest',
+        'GPT-6 Luna latest',
       ]);
-      fireEvent.click(suggested.getByRole('button', { name: 'Haiku 5.5' }));
+      fireEvent.click(
+        suggested.getByRole('button', { name: 'Haiku 5.5 latest' })
+      );
       await waitFor(() =>
         expect(mocks.rememberInmemModel).toHaveBeenLastCalledWith(
           'channel:haiku'
@@ -1038,11 +1040,12 @@ describe('agent-led new conversation', () => {
         }),
         { target: { value: 'luna' } }
       );
-      // The channel row, then the release itself.
+      // The channel row, labeled latest, then the release itself.
       const [channel, release] = screen.getAllByRole('button', {
-        name: 'GPT-6 Luna',
+        name: /^GPT-6 Luna( latest)?$/,
       });
-      expect(release).toBeTruthy();
+      expect(channel?.textContent).toBe('GPT-6 Luna latest');
+      expect(release?.textContent).toBe('GPT-6 Luna');
       fireEvent.click(channel!);
       await waitFor(() =>
         expect(mocks.rememberInmemModel).toHaveBeenLastCalledWith(
@@ -1103,7 +1106,12 @@ describe('agent-led new conversation', () => {
       openAgents();
       const dialog = within(await screen.findByRole('dialog'));
       expect(dialog.queryByRole('button', { name: 'GPT-6 Astra' })).toBeNull();
-      fireEvent.click(dialog.getByRole('button', { name: 'GPT-6.1 Astra' }));
+      expect(
+        dialog.queryByRole('button', { name: 'GPT-6 Astra latest' })
+      ).toBeNull();
+      fireEvent.click(
+        dialog.getByRole('button', { name: 'GPT-6.1 Astra latest' })
+      );
       await waitFor(() =>
         expect(mocks.rememberInmemModel).toHaveBeenLastCalledWith(
           'channel:astra'
@@ -1116,11 +1124,14 @@ describe('agent-led new conversation', () => {
           name: 'More models',
         })
       );
-      fireEvent.click(
-        within(screen.getByRole('dialog')).getByRole('button', {
-          name: 'GPT-6 Astra',
-        })
-      );
+      // Releases in All models carry no "latest" label, the newest included:
+      // picking one pins it.
+      const allModels = within(screen.getByRole('dialog'));
+      expect(
+        allModels.getByRole('button', { name: 'GPT-6.1 Astra' })
+      ).toBeTruthy();
+      expect(allModels.queryByRole('button', { name: /latest$/ })).toBeNull();
+      fireEvent.click(allModels.getByRole('button', { name: 'GPT-6 Astra' }));
       await waitFor(() =>
         expect(mocks.rememberInmemModel).toHaveBeenLastCalledWith(
           'openai/gpt-6-astra'
@@ -2529,7 +2540,9 @@ describe('agent-led new conversation', () => {
       );
       fireEvent.click(await screen.findByRole('button', { name: 'GPT-5.6' }));
       const search = await screen.findByRole('textbox');
-      fireEvent.click(screen.getByRole('button', { name: 'Sonnet 5.5' }));
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Sonnet 5.5 latest' })
+      );
       expect(screen.getByRole('textbox')).toBe(search);
       settle?.(false);
       await pending;
@@ -2789,7 +2802,7 @@ describe('agent-led new conversation', () => {
   it('clears a temporary model choice when switching to Code', async () => {
     page();
     openAgents();
-    const model = screen.getByRole('button', { name: 'Sonnet 5.5' });
+    const model = screen.getByRole('button', { name: 'Sonnet 5.5 latest' });
     model.focus();
     fireEvent.click(model);
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
@@ -2912,11 +2925,13 @@ describe('agent-led new conversation', () => {
     ).toBe('Gemini 4 Hydrogen');
     openAgents();
     await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
-    expect(screen.queryByRole('button', { name: 'Sonnet 5.5' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /^Sonnet 5\.5( latest)?$/ })
+    ).toBeNull();
     expect(
       within(screen.getByRole('dialog'))
         .getAllByRole('button', {
-          name: 'Gemini 4 Hydrogen',
+          name: 'Gemini 4 Hydrogen latest',
         })
         .find((button) => button.hasAttribute('data-model-choice'))
     ).toBeTruthy();

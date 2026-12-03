@@ -1,5 +1,7 @@
+import { t } from '@app/lib/i18n';
 import type { CatalogModelOption } from '@core/component/AI/component/input/modelCatalog';
 import { ModelIcon } from '@core/component/AI/component/ProviderIcon';
+import { isChannelRef } from '@core/component/AI/constant/model-channels';
 import Check from '@icon/system/regular/check.svg';
 import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
@@ -39,7 +41,16 @@ export function ModelRows(props: {
               class={props.mobile ? 'size-[18px] shrink-0' : 'size-4 shrink-0'}
             />
           </Show>
-          <span class="min-w-0 flex-1 truncate">{option().label}</span>
+          <span class="flex min-w-0 flex-1 items-baseline gap-1.5">
+            <span class="min-w-0 truncate">{option().label}</span>
+            {/* A channel row follows the newest release; a pinned one stays put. */}
+            <Show when={isChannelRef(option().id)}>
+              {/* Keeps the accessible name "<model> latest"; flex drops it visually. */}{' '}
+              <span class="shrink-0 text-ink-extra-muted">
+                {t('agentControls.latestModel')}
+              </span>
+            </Show>
+          </span>
           <Show when={props.selected === option().id}>
             <Check
               class={

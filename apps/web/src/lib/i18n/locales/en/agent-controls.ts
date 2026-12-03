@@ -45,4 +45,5 @@ export default {
   loadingTiers: 'Loading priority tiers',
   loadingModels: 'Loading models',
   modelsUnavailable: 'Could not load models',
+  latestModel: 'latest',
 };

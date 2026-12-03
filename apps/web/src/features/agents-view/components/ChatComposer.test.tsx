@@ -1302,7 +1302,7 @@ it('keeps the list composer expanded across model selection and dismisses an orp
   fireEvent.focusOut(input, { relatedTarget: search });
   fireEvent.pointerDown(search);
   expect(surface.hasAttribute('data-composer-expanded')).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Sonnet 5.5' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Sonnet 5.5 latest' }));
   expect(open()).toBe(false);
   expect(scopeOpen()).toBe(true);
   expect(surface.hasAttribute('data-composer-expanded')).toBe(true);
