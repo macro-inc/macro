@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::domain::models::{AgentMailboxError, VendorMode};
+use crate::domain::models::{AgentMailboxError, MailboxSetup, VendorMode};
 use crate::domain::service::MailboxAddress;
 
 /// Shown with every mailbox a fake provider serves, so nobody mistakes it for real mail.
@@ -45,8 +45,10 @@ impl AgentMailboxErrorCode {
             AgentMailboxError::SendInProgress => Self::SendInProgress,
             AgentMailboxError::Invalid(_) => Self::Invalid,
             AgentMailboxError::Rejected => Self::ProviderRejected,
-            AgentMailboxError::Unavailable => Self::ProviderUnavailable,
-            AgentMailboxError::Internal(_) => Self::Internal,
+            AgentMailboxError::Unavailable | AgentMailboxError::MailboxLimit => {
+                Self::ProviderUnavailable
+            }
+            AgentMailboxError::Internal(_) | AgentMailboxError::KeyRefused => Self::Internal,
         }
     }
 }
@@ -99,21 +101,28 @@ pub struct ExistingAgentMailboxResponse {
     pub address: Option<String>,
     /// `"fake vendor, not live"` when a fake provider serves the mailbox.
     pub notice: Option<String>,
+    /// Where making the mailbox stands: `ready`, `pending` (being made), or
+    /// `failed` with the reason and when it is tried again.
+    pub setup: MailboxSetup,
 }
 
-impl From<Option<MailboxAddress>> for ExistingAgentMailboxResponse {
-    fn from(mailbox: Option<MailboxAddress>) -> Self {
+impl ExistingAgentMailboxResponse {
+    /// The agent's mailbox, if it has one, and its setup.
+    #[must_use]
+    pub fn new(mailbox: Option<MailboxAddress>, setup: MailboxSetup) -> Self {
         match mailbox {
             Some(mailbox) => {
                 let mailbox = AgentMailboxResponse::from(mailbox);
                 Self {
                     address: Some(mailbox.address),
                     notice: mailbox.notice,
+                    setup,
                 }
             }
             None => Self {
                 address: None,
                 notice: None,
+                setup,
             },
         }
     }

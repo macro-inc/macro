@@ -6,6 +6,6 @@
  */
 
 /**
- * Its email address; `null` until the agent first uses email.
+ * Its email address; `null` while it is being made.
  */
 export type TeamAgentMailboxAddress = string | null;

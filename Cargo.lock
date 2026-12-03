@@ -1008,6 +1008,7 @@ dependencies = [
  "clap",
  "hex",
  "hmac 0.12.1",
+ "macro_service_urls",
  "reqwest 0.13.4",
  "rootcause",
  "serde",
@@ -21768,6 +21769,24 @@ dependencies = [
  "thiserror 2.0.18",
  "tracing",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammates_admin"
+version = "0.1.0"
+dependencies = [
+ "agent_credentials",
+ "agent_mailbox",
+ "clap",
+ "feature_flags",
+ "macro_env_var",
+ "macro_service_urls",
+ "macro_user_id",
+ "rootcause",
+ "sqlx",
+ "tokio",
+ "tracing",
  "workspace-hack",
 ]
 
