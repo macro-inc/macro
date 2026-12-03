@@ -237,7 +237,9 @@ export const assistant = (
     }),
     restart,
     // What a restart onto landed code waits for: every wake (a job's run is
-    // one), and a call. `calls` is made below; this runs only once it is.
+    // one), and a call, whose process outlives a restart but reaches Macro
+    // and its speech through this process's relay. `calls` is made below;
+    // this runs only once it is.
     busy: [
       async () => wakesBusy(await steerOn.running.all()),
       async () => {

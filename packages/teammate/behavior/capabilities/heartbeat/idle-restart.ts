@@ -87,7 +87,8 @@ export const decideRestart = (
       why: `the last restart was under ${minutes(guard)}m ago`,
     };
   if (busy.length === 0) return { action: 'restart' };
-  const waited = now.since(instant(pending.since));
+  // A pending this process hadn't cleared yet can't make the wait start before it did.
+  const waited = now.since(after(instant(pending.since), startedAt));
   if (Temporal.Duration.compare(waited, maxWait) >= 0)
     return { action: 'restart', cutOff: busy.join('; ') };
   return { action: 'wait', why: busy.join('; ') };

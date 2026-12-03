@@ -44,7 +44,9 @@ does; `ARCHITECTURE.md` is how the code is laid out and the rules it keeps;
   and a supervised agent restarts itself onto it (the restart marker) once no
   wake, job or call is running: checked every minute, never within 10 minutes
   of the last restart, and after 30 minutes even if something still runs,
-  logging what it cut off (`heartbeat/idle-restart.ts`). A boot that comes up healthy (chat's
+  logging what it cut off (`heartbeat/idle-restart.ts`). Landings made before
+  one restart share its boot, so a rollback after failed boots takes them all
+  back. A boot that comes up healthy (chat's
   stream open and Macro answering, within 3 minutes) records its HEAD as the
   last good one, which the supervisor rolls back to when boots keep failing.
   A boot that can't hear Macro in time exits as a failed one, so a Macro

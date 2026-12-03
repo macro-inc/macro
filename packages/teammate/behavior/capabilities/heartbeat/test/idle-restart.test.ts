@@ -80,6 +80,15 @@ test.each<
     { action: 'restart', cutOff: '1 call live' },
   ],
   [
+    "a pending this process hadn't cleared yet: the wait counts from this process's start, not from before it",
+    {
+      pending: landing('2026-12-03T09:30:00Z', '2026-12-03T10:12:00Z'),
+      busy: ['1 wake running'],
+      now: '2026-12-03T10:20:00Z',
+    },
+    { action: 'wait', why: '1 wake running' },
+  ],
+  [
     'this process started under 10m ago: not again yet, even when idle',
     { pending: landing('2026-12-03T10:02:00Z'), now: '2026-12-03T10:05:00Z' },
     { action: 'wait', why: 'the last restart was under 10m ago' },
