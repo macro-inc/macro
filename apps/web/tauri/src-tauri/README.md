@@ -832,8 +832,11 @@ checks the Start menu shortcut carries the app identifier as its AppUserModelID
 and the toast activator,
 launches it, checks that Macro and WebView2 start and stay up for 30 seconds,
 and uninstalls it; only an installer that passed reaches the release. The
-unsigned pull request build (`Desktop Windows smoke`, never published) is the
-only one that opens WebView2's DevTools port, through the window's
+bundler downloads NSIS from GitHub on the fresh runner, so the build compiles
+once (`cargo tauri build --no-bundle`) and retries `cargo tauri bundle` up to
+three times before failing. The unsigned smoke build (`Desktop Windows smoke`,
+never published) is the only one that opens WebView2's DevTools port, through
+the window's
 `additionalBrowserArgs` (Tauri's own switches make WebView2 ignore
 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`), so its launch job also checks the page
 loaded over the DevTools protocol, and launches Macro the way a notification
@@ -871,9 +874,10 @@ builds). Only then does the installer reach the release as
 `Macro-<version>-x86_64-windows-setup.exe` and the update feed as
 `windows-x86_64`.
 
-Pull requests that change the app run the same build unsigned as
-`Desktop Windows` in `PR CI`, outside `CI gate`. Without a Windows machine,
-check that the Windows code paths compile with
+`PR CI` builds no desktop installer, as for macOS. To try a branch's Windows
+build before a tag, run the smoke build on it by hand
+(`gh workflow run desktop_windows.yml --ref <branch>`). Without a Windows
+machine, check that the Windows code paths compile with
 [cargo-xwin](https://github.com/rust-cross/cargo-xwin) and a rustup toolchain
 that has the `x86_64-pc-windows-msvc` target (the Nix shell's has not):
 
