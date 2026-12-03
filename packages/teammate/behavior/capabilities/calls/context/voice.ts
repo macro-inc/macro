@@ -15,7 +15,12 @@ import type { Base } from '../../../context/index.ts';
 import type { Work } from '../../../contracts.ts';
 import { charter } from '../../../prompt/charter.ts';
 import { settings } from '../../heartbeat/config.ts';
-import { gitCommand } from '../../heartbeat/repository.ts';
+import {
+  type Git,
+  gitCommand,
+  gitTrustOf,
+  guardRemote,
+} from '../../heartbeat/repository.ts';
 import { readIdentity } from '../../identity/index.ts';
 import { readPrinciples } from '../../identity/principles.ts';
 import {
@@ -95,6 +100,24 @@ const appraiseCapability = 'appraiseCall';
 /** `bin/agent` reads its input from stdin only when told to. */
 const stdinArgument = '-';
 
+/** Git in the live checkout for the voice file's fetch, as the heartbeat runs it (`gitCommand`). */
+const voiceGit = (base: Base): Git => {
+  const trust = gitTrustOf(base);
+  const run: Git = async (args) => {
+    const { argv, env } = gitCommand(
+      settings.git,
+      base.config.root,
+      args,
+      trust
+    );
+    return base.shell.run(argv, {
+      env: { ...(await base.environment()), ...env },
+      timeoutMs: voiceFetchMs,
+    });
+  };
+  return trust === undefined ? run : guardRemote(run, trust);
+};
+
 export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
   const { config, state, disk, shell, clock, join } = base;
   const paths = callsPaths({ state, join });
@@ -117,11 +140,7 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
         relay: await base.relay(),
         voice: parseVoice(
           await currentVoiceFile({
-            git: async (args) =>
-              shell.run(gitCommand(settings.git, config.root, args), {
-                env: await base.environment(),
-                timeoutMs: voiceFetchMs,
-              }),
+            git: voiceGit(base),
             readLocal: () => disk.read(join(config.root, voiceFile)),
           })
         ),

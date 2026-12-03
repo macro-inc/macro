@@ -96,6 +96,9 @@ export const variables = {
   /** Set only in a script's process: the wake it runs in, and the tool call that ran it. */
   wake: 'MUPPET_WAKE_ID',
   invocation: 'MUPPET_INVOCATION_ID',
+  /** Set by the launcher on a computer (`start-agent`): the agent's remote URL and the credential helper it configured for it. */
+  gitRemoteUrl: 'AGENT_GIT_REMOTE_URL',
+  gitCredentialHelper: 'AGENT_GIT_CREDENTIAL_HELPER',
 } as const;
 
 /**
@@ -122,6 +125,16 @@ export type McpServer = {
   readonly env?: Record<string, string>;
 };
 
+/**
+ * The agent's remote as its launcher (`start-agent`) set it up, on a computer
+ * only (`Startup.gitRemote`): the one URL its git fetches from and pushes to,
+ * and the credential helper that answers for that URL alone.
+ */
+export type TrustedRemote = {
+  readonly url: string;
+  readonly credentialHelper: string;
+};
+
 export type Startup = {
   readonly workspace: string;
   readonly credentials: CredentialSource;
@@ -132,6 +145,8 @@ export type Startup = {
    * only this process can read the enrollment's secrets; nothing elsewhere.
    */
   readonly sandbox: readonly string[];
+  /** The agent's remote as its launcher set it up: git in this process pins it (`gitCommand`). Only on a computer. */
+  readonly gitRemote?: TrustedRemote;
   /** The DevTools endpoint of the agent's browser. */
   readonly browserEndpoint: string;
   /** The image's browser busy directory, when the image watches it. */
@@ -147,22 +162,43 @@ export type Startup = {
 const credentialsDirectory = 'CREDENTIALS_DIRECTORY';
 
 /**
- * Bubblewrap's argv prefix: the enrollment's credentials hidden, and nothing
- * else changed (its
- * socket and the rest of the system as they are). The pid namespace is
- * shared on purpose (calls find their joins by pid): bwrap's own user
- * namespace already keeps a child out of the agent's `/proc/<pid>/environ`,
- * `root` and `mem`, and the agent's environment holds no credentials anyway.
+ * Bubblewrap's argv prefix: the enrollment's credentials hidden, and the
+ * checkout's git config and hooks read-only, since git in the agent's
+ * process reads them; the rest of the system as it is. The checkout and its
+ * `.git` are mount points too, so a child can't move either aside and put
+ * its own in their place (a mount point can't be renamed). The pid
+ * namespace is shared on purpose (calls find their joins by pid): bwrap's
+ * own user namespace already keeps a child out of the agent's
+ * `/proc/<pid>/environ`, `root` and `mem`, and the agent's environment holds
+ * no credentials anyway.
  */
-export const hiding = (credentials: string): readonly string[] => [
-  'bwrap',
-  '--dev-bind',
-  '/',
-  '/',
-  '--tmpfs',
-  credentials,
-  '--',
-];
+export const hiding = (
+  credentials: string,
+  workspace: string
+): readonly string[] => {
+  const git = `${workspace}/.git`;
+  return [
+    'bwrap',
+    '--dev-bind',
+    '/',
+    '/',
+    '--tmpfs',
+    credentials,
+    '--bind',
+    workspace,
+    workspace,
+    '--bind',
+    git,
+    git,
+    '--ro-bind',
+    `${git}/config`,
+    `${git}/config`,
+    '--ro-bind-try',
+    `${git}/hooks`,
+    `${git}/hooks`,
+    '--',
+  ];
+};
 
 export type RunFiles = { readonly lastGood: string; readonly restart: string };
 
@@ -195,6 +231,23 @@ const notSet = (name: string) => invalid(`${name} is not set`);
 const given = (environment: Environment, name: string): string | undefined => {
   const value = environment[name];
   return value === undefined || value === '' ? undefined : value;
+};
+
+const gitRemote = (
+  environment: Environment
+): Configured<TrustedRemote | undefined> => {
+  const url = given(environment, variables.gitRemoteUrl);
+  const credentialHelper = given(environment, variables.gitCredentialHelper);
+  if (url === undefined && credentialHelper === undefined)
+    return { kind: 'configured', value: undefined };
+  if (url === undefined) return notSet(variables.gitRemoteUrl);
+  if (credentialHelper === undefined)
+    return notSet(variables.gitCredentialHelper);
+  if (!isHttpUrl(url) || new URL(url).username !== '')
+    return invalid(
+      `${variables.gitRemoteUrl} is not an http(s) URL without credentials`
+    );
+  return { kind: 'configured', value: { url, credentialHelper } };
 };
 
 const credentialSource = (
@@ -266,6 +319,8 @@ export const startup = (environment: Environment): Configured<Startup> => {
   const browser = given(environment, variables.browser) ?? defaultBrowser;
   if (!isHttpUrl(browser))
     return invalid(`${variables.browser} is not an http(s) URL`);
+  const remote = gitRemote(environment);
+  if (remote.kind === 'invalid') return remote;
   const busy = given(environment, variables.browserBusy);
   if (busy !== undefined && !busy.startsWith('/'))
     return invalid(`${variables.browserBusy} is not an absolute path`);
@@ -275,7 +330,8 @@ export const startup = (environment: Environment): Configured<Startup> => {
       workspace,
       credentials: credentials.value,
       mcpServers: servers.value,
-      sandbox: hidden === undefined ? [] : hiding(hidden),
+      sandbox: hidden === undefined ? [] : hiding(hidden, workspace),
+      ...(remote.value === undefined ? {} : { gitRemote: remote.value }),
       browserEndpoint: browser,
       ...(busy === undefined ? {} : { browserBusy: busy }),
       ...invocationOf(environment),

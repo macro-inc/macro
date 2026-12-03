@@ -66,14 +66,24 @@ in `packages/sdk`:
   named in the charter's "How you run". A new area gets its file there too
   (`test/capability-paths.test.ts` fails without it).
 
-- A script's process (and the tool host) runs under bwrap with the
-  enrollment's credentials hidden, so git there can't authenticate to the
-  agent's remote. Code that fetches or pushes uses `heartbeat.git`: in a
-  script it sends `fetch`/`push` to the agent's process over the relay
-  (`capabilities/heartbeat/remote.ts`, `/local/git/run`), which refuses any
-  other command, remote or option, and any forced push or delete of `main`.
-  That allowlist is not a sandbox boundary: a script can still write the
-  checkout's `.git/config`, which git in the agent's process reads.
+- A script's process (and the tool host) runs under bwrap (`hiding` in
+  `behavior/context/startup.ts`): the enrollment's credentials hidden, the
+  checkout and its `.git` mount points (they can't be moved aside), its
+  `.git/config` and hooks read-only. So git there can't authenticate to the
+  agent's remote: code that fetches or pushes uses `heartbeat.git`, which in
+  a script sends `fetch`/`push` to the agent's process over the relay
+  (`capabilities/heartbeat/remote.ts`, `/local/git/run`). That refuses any
+  other command, remote or option, and any forced push or delete of `main`,
+  and runs what it allows with the agent's own git (`agentGit` in
+  `capabilities/heartbeat/repository.ts`), which trusts nothing a script can
+  write: `gitCommand` pins every setting that names a program, and on a
+  computer (`Startup.gitRemote`, from start-agent) the launcher's credential
+  helper and remote URL, no proxy or resolve override, `GIT_COMMON_DIR`, no
+  global config and only the remote's scheme; `guardRemote` refuses a fetch
+  or push that `insteadOf` would send elsewhere. Run the agent's own git
+  through `agentGit`, never `git` by hand. start-agent rewrites
+  `.git/config` each boot, so a filter, diff or merge driver can only come
+  from a config a script wrote past the sandbox.
 - Anything in an agent's repository is read from `config.root` (the
   workspace), never beside this package: the package is read-only on a
   computer. `config/screen.json` is the example: the agent tunes it.
