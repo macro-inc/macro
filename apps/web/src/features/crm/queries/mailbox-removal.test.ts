@@ -113,12 +113,17 @@ it('tells a stale preview and a refusal apart from an answer that never came', a
     .mockRejectedValueOnce(
       new ThrownResultError([{ code: 'storage_error', message: '' }])
     )
-    .mockRejectedValueOnce(new Error('CRM write could not be confirmed'));
+    .mockRejectedValueOnce(new Error('CRM write could not be confirmed'))
+    .mockRejectedValueOnce(
+      new ThrownResultError([{ code: 'MUTATION_RETRY_EXHAUSTED', message: '' }])
+    );
   const removals = source();
   const remove = () => removals.remove({ preview: PREVIEW, requestKey: 'k' });
 
   expect(await remove()).toEqual({ ok: false, refusal: 'stale' });
   expect(await remove()).toEqual({ ok: false, refusal: 'failed' });
+  expect(await remove()).toEqual({ ok: false, refusal: 'unconfirmed' });
+  // The queue gave up after an attempt whose answer may have been lost.
   expect(await remove()).toEqual({ ok: false, refusal: 'unconfirmed' });
   expect(effects.remove).toHaveBeenLastCalledWith(
     { linkId: 'link-1', revision: 'r1', requestKey: 'k' },

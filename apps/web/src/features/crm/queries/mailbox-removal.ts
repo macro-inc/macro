@@ -66,11 +66,14 @@ function refusalOf(code: string | undefined): RemovalRefusal {
 /**
  * A refusal the server answered with committed nothing. Without one the
  * answer was lost: the write may have gone through, and only a retry with
- * its request key can tell.
+ * its request key can tell. The queue giving up on its retries is such a
+ * loss: an earlier attempt may have committed before its answer was dropped.
  */
 function writeRefusal(error: unknown): RemovalRefusal {
-  if (!(error instanceof ThrownResultError)) return 'unconfirmed';
-  return refusalOf(error.errors[0]?.code);
+  const code =
+    error instanceof ThrownResultError ? error.errors[0]?.code : undefined;
+  if (!isCrmRemovalErrorCode(code)) return 'unconfirmed';
+  return refusalOf(code);
 }
 
 function trashRemoval(removal: RecordRemoval): TrashRemoval {
