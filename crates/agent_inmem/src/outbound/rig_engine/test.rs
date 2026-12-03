@@ -503,7 +503,14 @@ fn a_session_with_instructions_gets_no_opening_line() {
     assert!(!opens_replies(ReplyDelivery::Unseen, None));
 
     let plain = system_prompt(&TOOLS, session, ReplyDelivery::Streamed, None, None, None);
-    let instructed = system_prompt(&TOOLS, session, ReplyDelivery::Streamed, None, persona, None);
+    let instructed = system_prompt(
+        &TOOLS,
+        session,
+        ReplyDelivery::Streamed,
+        None,
+        persona,
+        None,
+    );
     assert_eq!(plain.shared(), instructed.shared());
     assert!(!plain.to_string().contains(opener::NOT_OPENED));
     assert!(instructed.to_string().contains(opener::NOT_OPENED));
