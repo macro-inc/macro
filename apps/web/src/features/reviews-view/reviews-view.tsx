@@ -169,10 +169,6 @@ function ReviewsRoot() {
   const listEnabled = () =>
     listVisible() &&
     (!scopeMatchesViewerGithubId(scope()) || Boolean(authorId()));
-  // Without a linked GitHub identity these scopes have nothing to lay out, so
-  // the board gives way to the list's prompt to connect GitHub.
-  const missingGithubIdentity = () =>
-    scopeMatchesViewerGithubId(scope()) && !authorId();
   const source = useReviewsQuery(
     sort,
     () => ({
@@ -183,6 +179,18 @@ function ReviewsRoot() {
     listEnabled
   );
   usePending('reviews.items', source.isLoading);
+  // Without a linked GitHub account the board has nothing to explain, so it
+  // gives way to the list's prompt to connect GitHub: always for the scopes
+  // that need the account's identity, and for Involves me once it is empty.
+  const needsGithubLink = () => {
+    if (scopeMatchesViewerGithubId(scope())) return !authorId();
+    if (scope() !== 'involving' || githubLink.isPending) return false;
+    return (
+      githubLink.data?.status !== 'linked' &&
+      !source.isLoading() &&
+      source.reviews().length === 0
+    );
+  };
   const facets = useReviewsFacetsQuery();
   const changeFilter = (
     group: ReviewsFilterId,
@@ -410,7 +418,7 @@ function ReviewsRoot() {
       </Show>
       <ViewShell.Content>
         <Show
-          when={boardVisible() && !missingGithubIdentity()}
+          when={boardVisible() && !needsGithubLink()}
           fallback={
             <ReviewsList
               list={listController}
