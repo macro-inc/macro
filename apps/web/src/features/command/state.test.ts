@@ -26,3 +26,20 @@ describe('command menu query', () => {
     expect(CommandState.query()).toBe('');
   });
 });
+
+describe('command menu category', () => {
+  it('opens on All again after another category was chosen', () => {
+    CommandState.onMenuOpen();
+    CommandState.setCategoryFilter('commands');
+    CommandState.onMenuClose();
+    CommandState.onMenuOpen();
+    expect(CommandState.categoryFilter()).toBe('all');
+  });
+
+  it('keeps a category a shortcut chose just before opening', () => {
+    CommandState.onMenuClose();
+    CommandState.setCategoryFilter('people');
+    CommandState.onMenuOpen();
+    expect(CommandState.categoryFilter()).toBe('people');
+  });
+});

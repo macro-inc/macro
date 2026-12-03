@@ -439,7 +439,8 @@ impl EmailService for MockEmail {
         &self,
         _link: &email::domain::models::Link,
         _input: email::domain::models::UpsertEmailFilterInput,
-    ) -> Result<email::domain::models::EmailFilter, EmailErr> {
+    ) -> Result<email::domain::models::EmailFilterWrite<email::domain::models::EmailFilter>, EmailErr>
+    {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
@@ -457,7 +458,7 @@ impl EmailService for MockEmail {
         &self,
         _link: &email::domain::models::Link,
         _filter_id: Uuid,
-    ) -> Result<bool, EmailErr> {
+    ) -> Result<email::domain::models::EmailFilterWrite<bool>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
@@ -942,7 +943,8 @@ impl EmailService for MockEmailLinkResult {
         &self,
         _link: &email::domain::models::Link,
         _input: email::domain::models::UpsertEmailFilterInput,
-    ) -> Result<email::domain::models::EmailFilter, EmailErr> {
+    ) -> Result<email::domain::models::EmailFilterWrite<email::domain::models::EmailFilter>, EmailErr>
+    {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
@@ -960,7 +962,7 @@ impl EmailService for MockEmailLinkResult {
         &self,
         _link: &email::domain::models::Link,
         _filter_id: Uuid,
-    ) -> Result<bool, EmailErr> {
+    ) -> Result<email::domain::models::EmailFilterWrite<bool>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
@@ -2429,6 +2431,7 @@ async fn property_cursor_with_missing_key_is_not_restarted() {
     let sort = DynamicSort::Property {
         property_definition_id: Uuid::from_u128(17),
         direction: SoupSortDirection::Asc,
+        whole_days_in: None,
     };
     let cursor = models_pagination::Base64Str::encode_json(CursorWithValAndFilter {
         id: Uuid::from_u128(1),

@@ -1,5 +1,6 @@
 //! Durable downstream projection and live-mail notification policy.
 
+use super::new_mail::notifies_as_new_mail;
 use super::retry::message_retry;
 use super::telemetry::{
     claim_failed, elapsed_ms, record_deferred, record_done, record_failed,
@@ -325,6 +326,7 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
             outlook.refreshes = tracing::field::Empty,
             outlook.reindex_events = tracing::field::Empty,
             outlook.attachment_upload_ms = tracing::field::Empty,
+            outlook.notifications = tracing::field::Empty,
             outlook.outcome = tracing::field::Empty,
             outlook.defer_reason = tracing::field::Empty,
             outlook.defer_seconds = tracing::field::Empty,
@@ -384,6 +386,7 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
         span.record("outlook.refreshes", i64::from(effects.refreshes));
         span.record("outlook.reindex_events", i64::from(effects.reindex_events));
         span.record("outlook.attachment_upload_ms", effects.attachment_upload_ms);
+        span.record("outlook.notifications", i64::from(effects.notifications));
         let Err(error) = result else {
             self.repo
                 .finish_projection(lease, None)
@@ -596,6 +599,7 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
                     if should_notify(import, *is_new, current) {
                         for notification in notifications(lease, &context) {
                             self.effects.notify(notification).await?;
+                            effects.notifications += 1;
                         }
                     }
                 }
@@ -678,6 +682,7 @@ struct EffectCounts {
     refreshes: u32,
     reindex_events: u32,
     attachment_upload_ms: i64,
+    notifications: u32,
 }
 
 impl ProjectionEvent {
@@ -784,6 +789,8 @@ fn live_event(
     }
 }
 
+/// Only live mail new to Macro and new by `notifies_as_new_mail` (unread, and
+/// not dated long before it was stored) notifies.
 fn should_notify(import: bool, is_new: bool, current: &ProjectedMessage) -> bool {
     let message = &current.message;
     !import
@@ -795,6 +802,11 @@ fn should_notify(import: bool, is_new: bool, current: &ProjectedMessage) -> bool
         && !current.in_junk
         && !message.is_draft
         && !message.is_sent
+        && notifies_as_new_mail(
+            message.is_read,
+            message.internal_date_ts,
+            message.created_at,
+        )
         && !message
             .from
             .as_ref()

@@ -43,6 +43,16 @@ export interface CalendarSource {
   name: string;
   /** Semantic CSS color used for events from this source. */
   color: string;
+  /**
+   * Whether `color` is the person's own choice for this calendar, not the
+   * account default or the provider's.
+   */
+  hasCustomColor?: boolean;
+  /**
+   * Whether `color` is one the person picked, for this calendar or as its
+   * account's default, rather than the provider's. Events show it as picked.
+   */
+  hasPickedColor?: boolean;
   /** Connected inbox address, when the source came from a visible calendar. */
   emailAddress?: string;
   /** Connected inbox link that syncs this calendar, for grouping by account. */
@@ -242,6 +252,12 @@ export function isCalendarEventVisible(
   isSourceVisible?: (sourceId: string) => boolean
 ): boolean {
   if (!isSourceVisible) return true;
+  // Team overlays require both the master switch and their member calendar.
+  if (event.sourceCalendarIds.includes(TEAM_OOO_SOURCE_ID)) {
+    return (
+      isSourceVisible(TEAM_OOO_SOURCE_ID) && isSourceVisible(event.calendar.id)
+    );
+  }
   const sourceIds =
     event.sourceCalendarIds.length > 0
       ? event.sourceCalendarIds

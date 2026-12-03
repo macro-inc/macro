@@ -69,6 +69,7 @@ export * from './channelFiltersIsParticipant';
 export * from './channelFiltersOrgId';
 export * from './channelFiltersTeamId';
 export * from './channelMessageSearchResponseItem';
+export * from './channelMessageSearchResponseItemChannelName';
 export * from './channelMessageSearchResponseItemDeletedAt';
 export * from './channelMessageSearchResponseItemOwnerId';
 export * from './channelMessageSearchResponseItemScore';

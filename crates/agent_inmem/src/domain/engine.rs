@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use agent::ReasoningEffort;
 use agent::types::ChatMessage;
 use agent::{AgentError, StreamPart};
-use agent_api_keys::domain::UsableAgentKey;
+use agent_api_keys::domain::TurnFunding;
 use ai_tools::user_tool_review::UserToolReviewer;
 use bot_id::BotId;
 use mcp_toolset::RemoteMcpToolSet;
@@ -35,6 +35,10 @@ pub struct AgentIdentity {
 
 /// Everything one conversational turn needs.
 pub struct TurnRequest {
+    /// The history as a Gemini model replays it, when the turn may run on
+    /// one. The engine uses it in place of `messages` once it has chosen a
+    /// Gemini model.
+    pub gemini: Option<crate::domain::gemini_replay::GeminiTurn>,
     /// Whether the turn answers the user or condenses their conversation.
     pub purpose: TurnPurpose,
     /// How the session's reader receives the reply.
@@ -83,10 +87,11 @@ pub struct TurnRequest {
     /// rejected - before the model reads its result. Absent for the same
     /// reason as `user_input`; a pending call then stays pending.
     pub reviewer: Option<Arc<dyn UserToolReviewer>>,
-    /// The agent's own key the turn's model calls run on instead of Macro's,
-    /// with their usage recorded against it rather than the owner's
-    /// allowance. `None` runs on Macro.
-    pub agent_key: Option<UsableAgentKey>,
+    /// What the turn's model calls run on: the agent's own key, with their
+    /// usage recorded against it rather than the owner's allowance, or Macro
+    /// usage already admitted. Only `SessionFunding` makes one, so no turn
+    /// runs unadmitted or charges the allowance of an agent on its key.
+    pub funding: TurnFunding,
 }
 
 /// Whether a model call answers the user or condenses their conversation.

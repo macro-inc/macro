@@ -18,7 +18,6 @@ import {
 import { beforeEach, expect, it, vi } from 'vitest';
 import { map, pipe } from 'wonka';
 import { queryClient } from '../client';
-import { refetchSoupEntity } from '../soup/cache';
 import { emailKeys } from './keys';
 import {
   beginDraftAttempt,
@@ -63,8 +62,6 @@ vi.mock('@service-storage/graphql-soup', () => ({
 vi.mock('../client', () => ({ queryClient: { invalidateQueries: vi.fn() } }));
 vi.mock('../soup/cache', () => ({
   invalidateAllSoup: vi.fn(),
-  invalidateSoupEntity: vi.fn(),
-  refetchSoupEntity: vi.fn(),
 }));
 vi.mock('./thread', () => ({ fetchAndCacheThread: vi.fn() }));
 
@@ -100,7 +97,6 @@ beforeEach(() => {
   mocks.cacheEnabled = true;
   mocks.proofCurrent = true;
   vi.mocked(queryClient.invalidateQueries).mockResolvedValue(undefined);
-  vi.mocked(refetchSoupEntity).mockResolvedValue(undefined);
   vi.mocked(beginDraftAttempt).mockResolvedValue({
     kind: 'email-draft',
     id: 'attempt',
@@ -195,10 +191,6 @@ it('keeps active thread messages intact after a committed draft save', async () 
   expect(queryClient.invalidateQueries).toHaveBeenCalledExactlyOnceWith({
     queryKey: emailKeys.previews._def,
   });
-  expect(refetchSoupEntity).toHaveBeenCalledWith(
-    'server-thread',
-    'emailThread'
-  );
 });
 
 it.each(['save', 'delete'] as const)(
@@ -750,7 +742,6 @@ it('does not reuse a pre-save thread binding when committed content is unavailab
     saveEmailDraftQueued({ args: { ...args, subject: 'Next authored edit' } })
   ).resolves.toEqual({ kind: 'queued' });
   expect(operations).toHaveLength(2);
-  expect(refetchSoupEntity).not.toHaveBeenCalled();
   expect(toast.failure).not.toHaveBeenCalled();
 });
 

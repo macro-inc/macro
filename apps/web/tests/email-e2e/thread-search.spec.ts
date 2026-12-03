@@ -145,7 +145,7 @@ for (const provider of PROVIDERS) {
       mailbox,
     }) => {
       const { threadId, messages } = await searchFindsThread(page, mailbox);
-      await page.getByRole('button', { name: /^Show more/ }).click();
+      await page.getByRole('button', { name: 'Show 2 matches' }).click();
       await page.getByText(THIRD).last().click();
       did('AX-056', 'F-052');
 

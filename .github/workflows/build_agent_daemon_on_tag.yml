@@ -13,7 +13,7 @@ on:
 jobs:
   resolve-ref:
     name: Resolve build ref
-    runs-on: namespace-profile-linux-tiny-no-cache
+    runs-on: namespace-profile-linux-tiny-no-cache;job.priority=10
     outputs:
       ref: ${{ steps.resolve.outputs.ref }}
     steps:
@@ -73,7 +73,7 @@ jobs:
     needs:
       - resolve-ref
     name: Build daemon (linux-x86_64)
-    runs-on: namespace-profile-linux-rust-ci
+    runs-on: namespace-profile-linux-rust-ci;job.priority=10
     steps:
       - name: Checkout Repo
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
@@ -314,7 +314,7 @@ jobs:
     needs:
       - resolve-ref
     name: Build daemon (linux-aarch64)
-    runs-on: namespace-profile-linux-rust-ci
+    runs-on: namespace-profile-linux-rust-ci;job.priority=10
     steps:
       - name: Checkout Repo
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10

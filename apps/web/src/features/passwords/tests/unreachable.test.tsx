@@ -97,6 +97,7 @@ it('names the missing connection on the username row instead of calling the user
     sharedWithTeam: true,
     canManage: true,
     canEdit: true,
+    credentialUse: null,
     createdAt: '2026-01-01T00:00:00Z',
     updatedAt: '2026-01-01T00:00:00Z',
     lastUsedAt: null,
@@ -125,6 +126,7 @@ it('names the missing connection on the username row instead of calling the user
         copyValue: vi.fn(async () => true),
         loadCode: vi.fn(),
         setTotp: vi.fn(async () => true),
+        clearCredentialUse: vi.fn(async () => true),
         loadHistory: vi.fn(),
       }}
     />
@@ -210,6 +212,7 @@ it('names an unavailable service on the username row', () => {
         sharedWithTeam: true,
         canManage: true,
         canEdit: true,
+        credentialUse: null,
         createdAt: '2026-01-01T00:00:00Z',
         updatedAt: '2026-01-01T00:00:00Z',
         lastUsedAt: null,
@@ -235,6 +238,7 @@ it('names an unavailable service on the username row', () => {
         copyValue: vi.fn(async () => true),
         loadCode: vi.fn(),
         setTotp: vi.fn(async () => true),
+        clearCredentialUse: vi.fn(async () => true),
         loadHistory: vi.fn(),
       }}
     />

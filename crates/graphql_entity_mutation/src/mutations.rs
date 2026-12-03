@@ -1,7 +1,20 @@
-use std::{collections::HashSet, marker::PhantomData, sync::Arc};
+use std::{
+    borrow::Cow,
+    collections::HashSet,
+    marker::PhantomData,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use async_graphql::{
-    Context, Enum, ErrorExtensions, ID, InputObject, MaybeUndefined, Object, SimpleObject, Union,
+    Context, ContextSelectionSet, Enum, ErrorExtensions, ID, InputObject, MaybeUndefined, Object,
+    OutputType, PathSegment, Positioned, Request, ServerError, ServerResult, SimpleObject, Union,
+    Value,
+    extensions::{Extension, ExtensionContext, ExtensionFactory, NextPrepareRequest},
+    parser::types::Field,
+    registry::Registry,
 };
 use entity_mutation::{
     DuplicateEntityRequest, EntityMutationActor, EntityMutationEffect, EntityMutationErrorCode,
@@ -10,8 +23,8 @@ use entity_mutation::{
 };
 use graphql_common::GraphqlEntityType;
 use graphql_permission::GraphqlEntityAccessLevel;
-use graphql_soup::{SoupEntityEdges, SoupItemDataLoader, SoupPatch};
-use model_entity::{Entity, EntityType};
+use graphql_soup::{PrimarySoupItemLoader, SoupEntityEdges, SoupPatch};
+use model_entity::Entity;
 use models_permissions::share_permission::{
     LinkShare, UpdateSharePermissionRequestV2,
     channel_share_permission::{UpdateChannelSharePermission, UpdateOperation},
@@ -20,8 +33,38 @@ use models_permissions::share_permission::{
 #[cfg(test)]
 mod test;
 
+/// GraphQL presentation inputs and their domain conversions.
+mod appearance;
+pub use appearance::SetEntityAppearanceInput;
+
 /// Maximum number of independent entities accepted by a standard batch mutation.
 const MAX_ENTITY_MUTATION_BATCH: usize = 100;
+
+/// Caps folder-copy roots across the fields of one GraphQL operation.
+pub struct FolderCopyRequestLimit;
+
+/// Tracks the one heavy folder root allowed in this operation.
+#[derive(Default)]
+struct FolderCopyBudget(AtomicBool);
+
+impl ExtensionFactory for FolderCopyRequestLimit {
+    fn create(&self) -> Arc<dyn Extension> {
+        Arc::new(Self)
+    }
+}
+
+#[async_graphql::async_trait::async_trait]
+impl Extension for FolderCopyRequestLimit {
+    async fn prepare_request(
+        &self,
+        ctx: &ExtensionContext<'_>,
+        request: Request,
+        next: NextPrepareRequest<'_>,
+    ) -> ServerResult<Request> {
+        next.run(ctx, request.data(FolderCopyBudget::default()))
+            .await
+    }
+}
 
 /// Build a GraphQL input error with the stable client-visible error code.
 fn invalid_request(message: impl Into<String>) -> async_graphql::Error {
@@ -352,48 +395,148 @@ pub struct GraphqlEntityMutationError {
     pub message: String,
 }
 
-/// Whether the client keeps this entity type in Soup's normalized cache.
-/// Databases and forms reach Drive through their own lists, so their effects
-/// have no Soup record to patch; every other type must render as a patch.
-fn has_soup_record(entity_type: EntityType) -> bool {
-    !matches!(entity_type, EntityType::Database | EntityType::Form)
-}
-
 /// Successful result for one requested entity mutation.
 pub struct GraphqlMutationSuccess<E> {
     /// Ordered domain effects rendered through the shared Soup patch contract.
     effects: Vec<EntityMutationEffect>,
+    /// Report a missing changed row so the client reads its lists again
+    /// (moves, copies and appearance saves).
+    require_effect_rows: bool,
     /// Associates the result with the composed Soup edge object.
     edges: PhantomData<E>,
+}
+
+impl<E> GraphqlMutationSuccess<E> {
+    /// Construct a successful result whose unavailable rows may be omitted.
+    fn new(effects: Vec<EntityMutationEffect>) -> Self {
+        Self {
+            effects,
+            require_effect_rows: false,
+            edges: PhantomData,
+        }
+    }
+}
+
+/// A failure selecting fields on a post-commit row must also leave the write
+/// outcome intact, and only that row out. Expose the ordinary GraphQL list
+/// type for these effects.
+struct CommittedEffects<T>(Vec<T>);
+
+impl<T: OutputType> OutputType for CommittedEffects<T> {
+    fn type_name() -> Cow<'static, str> {
+        Vec::<T>::type_name()
+    }
+
+    fn create_type_info(registry: &mut Registry) -> String {
+        Vec::<T>::create_type_info(registry)
+    }
+
+    async fn resolve(
+        &self,
+        ctx: &ContextSelectionSet<'_>,
+        field: &Positioned<Field>,
+    ) -> ServerResult<Value> {
+        // Each row resolves on its own. A field that fails inside a row is
+        // recorded at its path and nulled, which would leave a null where the
+        // schema promises a value, so any row with an error under it is left
+        // out while its siblings, deletions included, stay.
+        let rows = async_graphql::futures_util::future::join_all(self.0.iter().enumerate().map(
+            |(index, row)| async move {
+                let ctx = ctx.with_index(index);
+                OutputType::resolve(row, &ctx, field)
+                    .await
+                    .map_err(|error| ctx.set_error_path(error))
+            },
+        ))
+        .await;
+        let mut resolved = Vec::with_capacity(rows.len());
+        for row in rows {
+            match row {
+                Ok(value) => resolved.push(Some(value)),
+                Err(error) => {
+                    ctx.add_error(error);
+                    resolved.push(None);
+                }
+            }
+        }
+        let failed = failed_rows(ctx);
+        Ok(Value::List(
+            resolved
+                .into_iter()
+                .enumerate()
+                .filter(|(index, _)| !failed.contains(index))
+                .filter_map(|(_, value)| value)
+                .collect(),
+        ))
+    }
+}
+
+/// The indexes of this list's rows that have an error recorded under them.
+fn failed_rows(ctx: &ContextSelectionSet<'_>) -> HashSet<usize> {
+    let list = ctx
+        .set_error_path(ServerError::new(String::new(), None))
+        .path;
+    let errors = match ctx.query_env.errors.lock() {
+        Ok(errors) => errors,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    errors
+        .iter()
+        .filter_map(
+            |error| match error.path.strip_prefix(list.as_slice())?.first()? {
+                PathSegment::Index(index) => Some(*index),
+                PathSegment::Field(_) => None,
+            },
+        )
+        .collect()
 }
 
 /// Successful result for one requested entity mutation.
 #[Object]
 impl<E: SoupEntityEdges> GraphqlMutationSuccess<E> {
     /// Ordered normalized-cache effects produced by the mutation.
-    async fn effects(&self, ctx: &Context<'_>) -> async_graphql::Result<Vec<SoupPatch<E>>> {
+    async fn effects(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<CommittedEffects<SoupPatch<E>>> {
         let user_id = mutation_actor(ctx)?.user_id;
-        let loader = ctx.data_opt::<SoupItemDataLoader>();
-        let patches = async_graphql::futures_util::future::try_join_all(
-            self.effects
-                .iter()
-                .filter(|effect| has_soup_record(effect.entity().entity_type))
-                .map(|effect| {
-                    let user_id = user_id.clone();
-                    async move {
-                        match effect {
-                            EntityMutationEffect::Updated(entity) => {
-                                SoupPatch::hydrate_updated(user_id, entity.clone(), loader).await
-                            }
-                            EntityMutationEffect::Deleted(entity) => {
-                                SoupPatch::deleted(entity.clone()).map(Some)
-                            }
+        // The rows a write just committed, which a replica may not have
+        // replayed yet: a replica read would return the old row or none.
+        let loader = ctx
+            .data_opt::<PrimarySoupItemLoader>()
+            .map(PrimarySoupItemLoader::loader);
+        let patches =
+            async_graphql::futures_util::future::join_all(self.effects.iter().map(|effect| {
+                let user_id = user_id.clone();
+                async move {
+                    match effect {
+                        EntityMutationEffect::Updated(entity) => {
+                            SoupPatch::hydrate_updated(user_id, entity.clone(), loader).await
+                        }
+                        EntityMutationEffect::Deleted(entity) => {
+                            SoupPatch::deleted(entity.clone()).map(Some)
                         }
                     }
-                }),
-        )
-        .await?;
-        Ok(patches.into_iter().flatten().collect())
+                }
+            }))
+            .await;
+        let mut rendered = Vec::new();
+        for patch in patches {
+            let error = match patch {
+                Ok(Some(patch)) => {
+                    rendered.push(patch);
+                    continue;
+                }
+                Ok(None) if self.require_effect_rows => {
+                    async_graphql::Error::new("A changed entity could not be read back")
+                }
+                Ok(None) => continue,
+                Err(error) => error,
+            };
+            // Preserve the committed outcome and every readable sibling.
+            ctx.add_error(ctx.set_error_path(error.into_server_error(ctx.item.pos)));
+        }
+        Ok(CommittedEffects(rendered))
     }
 }
 
@@ -403,16 +546,9 @@ pub struct GraphqlMutationError(
     EntityMutationErrorCode,
 );
 
-/// User-safe failure for one requested entity mutation.
-#[Object]
 impl GraphqlMutationError {
-    /// Stable machine-readable error category.
-    async fn error_code(&self) -> GraphqlEntityMutationErrorCode {
-        GraphqlEntityMutationErrorCode::new(self.0)
-    }
-
-    /// User-safe explanation of the failure.
-    async fn message(&self) -> &'static str {
+    /// Keep the batch result and single-write GraphQL error wording consistent.
+    fn user_message(&self) -> &'static str {
         match self.0 {
             EntityMutationErrorCode::UnsupportedOperation(_) => {
                 "Operation is not supported for this entity"
@@ -428,6 +564,20 @@ impl GraphqlMutationError {
     }
 }
 
+/// User-safe failure for one requested entity mutation.
+#[Object]
+impl GraphqlMutationError {
+    /// Stable machine-readable error category.
+    async fn error_code(&self) -> GraphqlEntityMutationErrorCode {
+        GraphqlEntityMutationErrorCode::new(self.0)
+    }
+
+    /// User-safe explanation of the failure.
+    async fn message(&self) -> &'static str {
+        self.user_message()
+    }
+}
+
 /// Result for one requested entity in a batch.
 #[derive(Union)]
 pub enum GraphqlEntityMutationResult<E: SoupEntityEdges> {
@@ -440,8 +590,26 @@ pub enum GraphqlEntityMutationResult<E: SoupEntityEdges> {
 impl<E: SoupEntityEdges> GraphqlEntityMutationResult<E> {
     /// Construct a successful result that refreshes one entity's Soup record.
     pub fn from_updated_entity(entity: Entity<'static>) -> Self {
+        Self::from_updated_entities([entity])
+    }
+
+    /// Construct a successful result that refreshes the affected Soup records.
+    pub fn from_updated_entities(entities: impl IntoIterator<Item = Entity<'static>>) -> Self {
+        Self::from_updated_and_deleted_entities(entities, [])
+    }
+
+    /// Construct a successful result with tombstones followed by refreshed records.
+    pub fn from_updated_and_deleted_entities(
+        updated: impl IntoIterator<Item = Entity<'static>>,
+        deleted: impl IntoIterator<Item = Entity<'static>>,
+    ) -> Self {
         Self::Success(GraphqlMutationSuccess {
-            effects: vec![EntityMutationEffect::updated(entity)],
+            effects: deleted
+                .into_iter()
+                .map(EntityMutationEffect::deleted)
+                .chain(updated.into_iter().map(EntityMutationEffect::updated))
+                .collect(),
+            require_effect_rows: false,
             edges: PhantomData,
         })
     }
@@ -452,10 +620,14 @@ impl<E: SoupEntityEdges> GraphqlEntityMutationResult<E> {
     }
 
     /// Convert a borrowed domain mutation outcome into its GraphQL union variant.
-    fn new(x: Result<&EntityMutationSuccess, &EntityMutationErrorCode>) -> Self {
+    fn new(
+        x: Result<&EntityMutationSuccess, &EntityMutationErrorCode>,
+        require_effect_rows: bool,
+    ) -> Self {
         match x {
             Ok(result) => Self::Success(GraphqlMutationSuccess {
                 effects: result.effects.clone(),
+                require_effect_rows,
                 edges: PhantomData,
             }),
             Err(error) => Self::Error(GraphqlMutationError(*error)),
@@ -468,6 +640,8 @@ impl<E: SoupEntityEdges> GraphqlEntityMutationResult<E> {
 pub struct EntityMutationPayload<E> {
     /// Per-input mutation outcomes.
     results: Vec<MutateEntitiesResult>,
+    /// Missing move and copy rows trigger cache recovery.
+    require_effect_rows: bool,
     /// Associates the payload with the composed Soup edge object.
     edges: PhantomData<E>,
 }
@@ -491,8 +665,15 @@ impl<E> EntityMutationPayload<E> {
         }
         EntityMutationPayload {
             results,
+            require_effect_rows: false,
             edges: PhantomData,
         }
+    }
+
+    /// Signal list recovery when an affected row is missing from the reply.
+    fn with_required_effect_rows(mut self) -> Self {
+        self.require_effect_rows = true;
+        self
     }
 }
 
@@ -504,7 +685,7 @@ impl<E: SoupEntityEdges> EntityMutationPayload<E> {
         self.results
             .iter()
             .map(Result::as_ref)
-            .map(GraphqlEntityMutationResult::new)
+            .map(|result| GraphqlEntityMutationResult::new(result, self.require_effect_rows))
             .collect()
     }
 }
@@ -523,6 +704,49 @@ fn mutation_actor(ctx: &Context<'_>) -> async_graphql::Result<EntityMutationActo
 
 #[Object]
 impl<S: EntityMutationService, E: SoupEntityEdges> EntityMutationRoot<S, E> {
+    /// Replace a document or initiative's icon and color overrides.
+    #[tracing::instrument(
+        skip_all,
+        err(Debug),
+        fields(
+            entity_mutation.failed_count = tracing::field::Empty,
+            entity_mutation.error_code = tracing::field::Empty,
+        )
+    )]
+    async fn set_entity_appearance(
+        &self,
+        ctx: &Context<'_>,
+        input: SetEntityAppearanceInput,
+    ) -> async_graphql::Result<GraphqlMutationSuccess<E>> {
+        let (entity, appearance) = input.into_model()?;
+        let result = mutation_service::<S>(ctx)?
+            .set_appearance(mutation_actor(ctx)?, entity, appearance)
+            .await;
+        let span = tracing::Span::current();
+        match result {
+            Ok(result) => {
+                span.record("entity_mutation.failed_count", 0);
+                Ok(GraphqlMutationSuccess {
+                    require_effect_rows: true,
+                    ..GraphqlMutationSuccess::new(result.effects)
+                })
+            }
+            Err(error) => {
+                let code = GraphqlEntityMutationErrorCode::new(error);
+                span.record("entity_mutation.failed_count", 1);
+                span.record("entity_mutation.error_code", tracing::field::debug(code));
+                // This single write failed. The durable queue needs a GraphQL
+                // error to distinguish rollback from a committed write.
+                Err(
+                    async_graphql::Error::new(GraphqlMutationError(error).user_message())
+                        .extend_with(|_, extensions| {
+                            extensions.set("code", async_graphql::resolver_utils::enum_value(code));
+                        }),
+                )
+            }
+        }
+    }
+
     /// Rename heterogeneous entities in one request.
     #[tracing::instrument(
         skip_all,
@@ -584,7 +808,8 @@ impl<S: EntityMutationService, E: SoupEntityEdges> EntityMutationRoot<S, E> {
                         .collect::<async_graphql::Result<_>>()?,
                 )
                 .await,
-        ))
+        )
+        .with_required_effect_rows())
     }
 
     /// Update link, explicit team, and channel share policies across supported entity kinds.
@@ -729,6 +954,25 @@ impl<S: EntityMutationService, E: SoupEntityEdges> EntityMutationRoot<S, E> {
             "duplicateEntities",
             inputs.iter().map(|input| entity_input_key(&input.entity)),
         )?;
+        // One root can yield 100 descendants. Cap roots independently of
+        // the leaf batch size so one response cannot hydrate many trees.
+        let roots = inputs
+            .iter()
+            .filter(|input| input.entity.entity_type == GraphqlEntityType::Project)
+            .take(2)
+            .count();
+        if roots > 1
+            || (roots == 1
+                && ctx
+                    .data_opt::<FolderCopyBudget>()
+                    .is_some_and(|budget| budget.0.swap(true, Ordering::Relaxed)))
+        {
+            // Other fields in this operation may already have committed.
+            // Preserve their results by returning typed rejections for this field.
+            let message = "duplicateEntities accepts at most one folder per request";
+            let error = EntityMutationErrorCode::invalid(rootcause::report!(message));
+            return Ok(EntityMutationPayload::new(vec![Err(error); inputs.len()]));
+        }
         Ok(EntityMutationPayload::new(
             mutation_service::<S>(ctx)?
                 .duplicate_entities(
@@ -739,6 +983,7 @@ impl<S: EntityMutationService, E: SoupEntityEdges> EntityMutationRoot<S, E> {
                         .collect::<async_graphql::Result<_>>()?,
                 )
                 .await,
-        ))
+        )
+        .with_required_effect_rows())
     }
 }

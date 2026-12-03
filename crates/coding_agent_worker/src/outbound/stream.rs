@@ -41,6 +41,13 @@ const HARNESS_TOKEN_HEADER: &str = "x-macro-harness-token";
 /// on the client would also end the long-lived event stream.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// How long the service has to start answering the event stream. Longer than
+/// [`ANSWER_TIMEOUT`]: the gateway may forward the stream's headers only with
+/// its first body bytes, and a quiet stream's first bytes can be its first
+/// keep-alive comment, sent 20 s after it opens. This deadline must stay above
+/// that interval, or every quiet connect fails.
+const STREAM_START_TIMEOUT: Duration = Duration::from_secs(45);
+
 /// The service refused this harness's credentials: unlike a failed request,
 /// retrying does not help, and nothing may keep reading as this harness.
 #[derive(Debug, thiserror::Error)]
@@ -218,10 +225,11 @@ impl EventStreamClient {
                 .query(&[("resume", "true")]);
         }
         // Bounds the wait for the response head only; the body streams on.
-        let response = tokio::time::timeout(ANSWER_TIMEOUT, self.credentialed(request).send())
-            .await
-            .context_custom::<rootcause::handlers::Display, _>(StreamStartTimeout)?
-            .context("could not reach the service to open the event stream")?;
+        let response =
+            tokio::time::timeout(STREAM_START_TIMEOUT, self.credentialed(request).send())
+                .await
+                .context_custom::<rootcause::handlers::Display, _>(StreamStartTimeout)?
+                .context("could not reach the service to open the event stream")?;
         let status = response.status();
         if matches!(
             status,

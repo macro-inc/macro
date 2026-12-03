@@ -3,7 +3,16 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import typescript from 'typescript';
 import { calling, execute } from '../../../core/code.ts';
-import { checker, loader } from '../index.ts';
+import {
+  type CheckerMessage,
+  type CheckerRequest,
+  checker,
+  checkerClient,
+  loader,
+  scriptCheck,
+  serveChecker,
+  sourceHash,
+} from '../index.ts';
 
 const config = join(import.meta.dir, '..', '..', '..', 'tsconfig.json');
 const greeting = join(import.meta.dir, 'agent', 'greeting.ts');
@@ -178,5 +187,141 @@ export const main = ({ context }: Script) => greet(context, "muppet");`);
     await run(`${imports}
 export const main = ({ context }: Script) => greet(context, "again");`);
     expect(performance.now() - started).toBeLessThan(1_000);
+  });
+});
+
+describe('a script checked by another process', () => {
+  const wrong = `${imports}
+export const main = ({ context }: Script) => greet(context, 1);`;
+  const fine = `${imports}
+export const main = ({ context }: Script) => greet(context, "checked");`;
+  const checks: number[] = [];
+  const counted = (checked?: string) =>
+    loader({
+      directory,
+      script: { file: greeting, name: 'Script' },
+      check: async (files) => {
+        checks.push(1);
+        return check.check(files);
+      },
+      id: () => crypto.randomUUID(),
+      ...(checked === undefined ? {} : { checked }),
+      write: async (path, text) => {
+        await Bun.write(path, text);
+      },
+      remove: (path) => rm(path, { force: true }),
+      load: (path) => import(path),
+    });
+  const early = scriptCheck({
+    directory,
+    script: { file: greeting, name: 'Script' },
+    check: async (files) => check.check(files),
+    id: () => crypto.randomUUID(),
+  });
+
+  test('is checked as the loader checks it', async () => {
+    expect(await early(fine)).toBeUndefined();
+    expect(await early(wrong)).toContain('TS2345');
+    expect(await early('export const x = 1;')).toContain(
+      "has no exported member 'main'"
+    );
+  });
+
+  test('runs unchecked only when its text is exactly what was checked', async () => {
+    checks.length = 0;
+    const ran = await execute(
+      { greeting: 'hello' },
+      counted(sourceHash(fine))
+    )(fine);
+    expect(ran).toMatchObject({ kind: 'succeeded', output: 'hello, checked!' });
+    expect(checks.length).toBe(0);
+    // Any other text, e.g. one changed after the check, is checked again.
+    const changed = await execute(
+      { greeting: 'hello' },
+      counted(sourceHash(fine))
+    )(wrong);
+    expect(changed).toMatchObject({ kind: 'failed', reason: 'type_errors' });
+    expect(checks.length).toBe(1);
+  });
+});
+
+describe('a checker on another thread', () => {
+  /** Two ends joined in memory, as a worker's ports are. */
+  const joined = (make: () => ReturnType<typeof checker>) => {
+    const toServer: ((message: unknown) => void)[] = [];
+    const toClient: ((message: unknown) => void)[] = [];
+    const deaths: ((error: Error) => void)[] = [];
+    const client = checkerClient({
+      send: (request: CheckerRequest) =>
+        queueMicrotask(() => {
+          for (const handle of toServer) handle(structuredClone(request));
+        }),
+      receive: (handle) => {
+        toClient.push(handle);
+      },
+      died: (handle) => {
+        deaths.push(handle);
+      },
+    });
+    const serving = serveChecker({
+      make,
+      send: (message: CheckerMessage) =>
+        queueMicrotask(() => {
+          for (const handle of toClient) handle(structuredClone(message));
+        }),
+      receive: (handle) => {
+        toServer.push(handle);
+      },
+    });
+    return {
+      client,
+      /** Settles once the checker's side is made and listening, or said why not. */
+      serving,
+      die: (error: Error) => {
+        for (const handle of deaths) handle(error);
+      },
+    };
+  };
+
+  test('checks and reads signatures as the checker does', async () => {
+    const { client, serving } = joined(() => check);
+    await serving;
+    await client.ready;
+    expect(
+      await client.check({
+        [join(directory, 'remote.ts')]: 'export const x: number = "1";',
+      })
+    ).toContain('TS2322');
+    expect(
+      await client.check({
+        [join(directory, 'remote.ts')]: 'export const x = 1;',
+      })
+    ).toBeUndefined();
+    expect(await client.signatures(greeting, ['greetings'])).toBe(
+      '/** How many greetings there are. */\ngreetings: 1'
+    );
+  });
+
+  test("says why it couldn't start", async () => {
+    const { client, serving } = joined(() => {
+      throw new Error('no tsconfig');
+    });
+    await serving;
+    await expect(client.ready).rejects.toThrow('no tsconfig');
+    await expect(client.check({})).rejects.toThrow('no tsconfig');
+  });
+
+  test('fails what is waiting, and what comes after, when the thread dies', async () => {
+    const { client, serving, die } = joined(() => check);
+    await serving;
+    await client.ready;
+    const waiting = client.check({
+      [join(directory, 'remote.ts')]: 'export const x = 1;',
+    });
+    die(new Error('worker exited'));
+    await expect(waiting).rejects.toThrow('worker exited');
+    await expect(client.signatures(greeting, ['greet'])).rejects.toThrow(
+      'worker exited'
+    );
   });
 });

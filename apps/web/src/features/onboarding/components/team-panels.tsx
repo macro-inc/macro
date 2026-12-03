@@ -12,6 +12,8 @@ export function OnTeamPanel(props: {
   invited?: number;
   finishing: boolean;
   copyingLink: boolean;
+  /** The link was just copied: the copy button shows a check. */
+  copiedLink?: boolean;
   onCopyLink: () => void;
   onContinue: () => void;
 }) {
@@ -48,6 +50,7 @@ export function OnTeamPanel(props: {
           <SecondaryButton
             label="Copy invite link"
             icon={<LinkIcon class="size-5 shrink-0" aria-hidden="true" />}
+            copied={props.copiedLink ?? false}
             disabled={props.copyingLink || props.finishing}
             onClick={props.onCopyLink}
           />

@@ -26,7 +26,8 @@
 //!   mentions of documents the viewer does not own.
 //!
 //! A row is listed only while it shows something. Team invites, inbox
-//! reconnection notices and external chat messages have no row at all. Each
+//! reconnection notices and external chat messages have no row at all; a
+//! change to the viewer's CRM email sharing has one per team. Each
 //! row also says who it is from, what the viewer can do from it, and which
 //! other kinds it is listed under, such as a thread whose reply mentions the
 //! viewer, listed under mentions as well.
@@ -71,6 +72,9 @@ enum Slot {
     AccessGranted(Uuid),
     /// One removal of runtime access, by its notification.
     AccessRemoved(Uuid),
+    /// The viewer's CRM email sharing rules changed through a teammate's
+    /// action; every such notice of one team stacks on one row.
+    CrmEmailSharing,
 }
 
 impl Slot {
@@ -89,6 +93,7 @@ impl Slot {
             Self::AccessRequested(id) => format!("access_requested:{id}"),
             Self::AccessGranted(id) => format!("access_granted:{id}"),
             Self::AccessRemoved(id) => format!("access_removed:{id}"),
+            Self::CrmEmailSharing => "crm_email_sharing".to_string(),
         }
     }
 }
@@ -508,6 +513,7 @@ fn place_event(notification: &FeedNotification, now: DateTime<Utc>) -> Option<(S
         NotifEvent::PasswordAccessRequested(request) => {
             (Slot::PasswordAccessRequested(request.request_id), true)
         }
+        NotifEvent::CrmEmailSharingChanged(_) => (Slot::CrmEmailSharing, true),
         NotifEvent::AiResponse(_)
         | NotifEvent::AgentSessionSettled(_)
         | NotifEvent::AgentSessionWaitingForInput(_)
@@ -523,7 +529,6 @@ fn place_event(notification: &FeedNotification, now: DateTime<Utc>) -> Option<(S
         | NotifEvent::GithubPrMention(_)
         | NotifEvent::GithubPrReview(_) => (Slot::PullRequest, true),
         NotifEvent::InboxReauthRequired(_)
-        | NotifEvent::CrmEmailSharingChanged(_)
         | NotifEvent::InviteToTeam(_)
         | NotifEvent::ExternalChatMessage(_)
         | NotifEvent::ChannelAccessRequested(_)
@@ -566,6 +571,7 @@ fn row_type(slot: &Slot, channel: bool, mention: bool) -> InboxRowType {
         (Slot::AccessRequested(_), ..) => InboxRowType::AccessRequested,
         (Slot::AccessGranted(_), ..) => InboxRowType::AccessGranted,
         (Slot::AccessRemoved(_), ..) => InboxRowType::AccessRemoved,
+        (Slot::CrmEmailSharing, ..) => InboxRowType::CrmEmailSharingChanged,
     }
 }
 
@@ -614,6 +620,9 @@ fn also_listed_as(
             vec![InboxRowType::ChannelThread]
         }
         InboxRowType::DiscussionMention => vec![InboxRowType::DiscussionMessages],
+        // Clients filter it as mail, by the kind every server knows, so a
+        // client never names the newer kind to a server without it.
+        InboxRowType::CrmEmailSharingChanged => vec![InboxRowType::Email],
         InboxRowType::PullRequest | InboxRowType::Agent
             if shown.iter().any(|notification| {
                 matches!(
@@ -678,7 +687,10 @@ fn actions(slot: &Slot, shown: &[FeedNotification]) -> Vec<InboxRowAction> {
             action(InboxRowActionKind::Accept, Some(request), None),
             action(InboxRowActionKind::Decline, Some(request), None),
         ],
-        Slot::AccessGranted(_) | Slot::AccessRemoved(_) | Slot::PasswordAccessRequested(_) => {
+        Slot::AccessGranted(_)
+        | Slot::AccessRemoved(_)
+        | Slot::PasswordAccessRequested(_)
+        | Slot::CrmEmailSharing => {
             vec![action(InboxRowActionKind::Open, None, None)]
         }
         // A ping on the session says nothing about whether it still waits,

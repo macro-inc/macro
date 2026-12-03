@@ -1,7 +1,6 @@
-import { isDesktopPlatform } from '@core/util/platform';
 import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
 import { cn } from '@ui';
-import { type JSX, Show } from 'solid-js';
+import type { JSX } from 'solid-js';
 
 /** One numbered step in a connection guide; steps share a connecting rail. */
 export function SetupStep(props: {
@@ -73,49 +72,39 @@ function SetupCommand(props: { prompt: string; command: string }) {
 /** Installation instructions surrounding the live pairing-code form. */
 export function RuntimeSetupSteps(props: { children: JSX.Element }) {
   return (
-    <>
-      <Show when={isDesktopPlatform()}>
-        <p class="mb-6 rounded-lg border border-edge-muted bg-ink/[0.025] px-3 py-2 text-sm text-ink-muted">
-          Setting up this computer? The desktop app bundles macrod — use the{' '}
-          <span class="font-medium text-ink">This computer</span> card on the
-          Machines page instead; no download or pairing code needed. The steps
-          below connect a different machine.
+    <ol aria-label="Machine setup steps" class="list-none">
+      <SetupStep number={1} title="Install macrod">
+        <p>On macOS or Linux, run in a terminal:</p>
+        <SetupCommand
+          prompt="$"
+          command={`curl -fsSL ${INSTALL_SCRIPT_BASE}/install.sh | sh`}
+        />
+        <p>On Windows, run in PowerShell:</p>
+        <SetupCommand
+          prompt=">"
+          command={`irm ${INSTALL_SCRIPT_BASE}/install.ps1 | iex`}
+        />
+        <p>Run it again later to update macrod.</p>
+      </SetupStep>
+      <SetupStep number={2} title="Run macrod">
+        <p>
+          Open a terminal in the folder where macrod should keep its
+          configuration and run:
         </p>
-      </Show>
-      <ol aria-label="Machine setup steps" class="list-none">
-        <SetupStep number={1} title="Install macrod">
-          <p>On macOS or Linux, run in a terminal:</p>
-          <SetupCommand
-            prompt="$"
-            command={`curl -fsSL ${INSTALL_SCRIPT_BASE}/install.sh | sh`}
-          />
-          <p>On Windows, run in PowerShell:</p>
-          <SetupCommand
-            prompt=">"
-            command={`irm ${INSTALL_SCRIPT_BASE}/install.ps1 | iex`}
-          />
-          <p>Run it again later to update macrod.</p>
-        </SetupStep>
-        <SetupStep number={2} title="Run macrod">
-          <p>
-            Open a terminal in the folder where macrod should keep its
-            configuration and run:
-          </p>
-          <SetupCommand prompt="$" command="macrod" />
-          <p>
-            Choose your agent, workspace, and access in Quickstart, then select{' '}
-            <span class="font-medium text-ink">Create and pair</span>. Keep
-            macrod running.
-          </p>
-        </SetupStep>
-        <SetupStep number={3} title="Enter your pairing code">
-          <p>
-            Enter the device code from your terminal to review and connect this
-            machine.
-          </p>
-          {props.children}
-        </SetupStep>
-      </ol>
-    </>
+        <SetupCommand prompt="$" command="macrod" />
+        <p>
+          Choose your agent, workspace, and access in Quickstart, then select{' '}
+          <span class="font-medium text-ink">Create and pair</span>. Keep macrod
+          running.
+        </p>
+      </SetupStep>
+      <SetupStep number={3} title="Enter your pairing code">
+        <p>
+          Enter the device code from your terminal to review and connect this
+          machine.
+        </p>
+        {props.children}
+      </SetupStep>
+    </ol>
   );
 }

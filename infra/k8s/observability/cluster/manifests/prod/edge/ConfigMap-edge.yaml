@@ -42,6 +42,11 @@ data:
       return 200 "ok\n";
     }
 
+      # Grafana's own metrics are for the node Alloy, which scrapes the pods
+      # (backends/default.nix); Grafana serves them without sign-in.
+      location ~ ^/metrics(/|$) {
+        return 404;
+      }
       location / {
         if ($observability_host != grafana) { return 404; }
         set $upstream http://grafana.observability.svc.cluster.local:80;

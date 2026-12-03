@@ -20,7 +20,7 @@ mkdir -p "$base/docker"/{core,host}
 chmod a+rx "$base/docker" "$base/docker/core" "$base/docker/host"
 install -m 644 "$repo/packages/muppet/core/maintenance.ts" "$base/docker/core/"
 install -m 644 "$repo/packages/muppet/host/maintenance.ts" "$base/docker/host/"
-install -m 644 "$repo/packages/starter-agent/behavior/context/runtime-maintenance.ts" "$base/docker/"
+install -m 644 "$repo/packages/teammate/behavior/context/runtime-maintenance.ts" "$base/docker/"
 install -m 644 "$repo/nix/macro-box/files/agent-runtime-update" "$base/docker/update"
 install -m 644 "$repo/nix/macro-box/files/"{start-agent,agent-env-setting,agent-runtime-files.py} "$base/docker/"
 install -m 644 "$test_dir"/{setup.sh,service.ts,land.sh} "$base/docker/"
@@ -142,7 +142,7 @@ before_land=$(guest 'runuser -u macro -- git -C /home/macro/agent/workspace rev-
 submit "$version_a" "$digest" &
 land_update=$!
 wait_until 'test -e /run/macro-agent-runtime/fence'
-guest 'flock --nonblock /run/macro-agent-pause/lock true'
+guest 'flock --nonblock /run/macro-agent-restart/lock true'
 guest 'install -d -o macro -g macro /home/macro/agent/workspace/state/run/heartbeat'
 guest 'runuser -u macro -- flock /home/macro/agent/workspace/state/run/heartbeat/git.lock /run/current-system/sw/bin/bash /fixture/land.sh
 echo release > /home/macro/.fixture/release'
@@ -159,9 +159,9 @@ echo 'A concurrent update is refused; queued input crosses the service restart'
 submit "$version_a" "$digest" &
 updating=$!
 wait_until 'test -e /run/macro-agent-runtime/fence'
-# An admitted land must be able to send its restart through the pause
-# helper while the updater waits for active work.
-guest 'flock --nonblock /run/macro-agent-pause/lock true'
+# An admitted land must be able to send its restart, which takes the
+# restart lock, while the updater waits for active work.
+guest 'flock --nonblock /run/macro-agent-restart/lock true'
 expect_exit 1 submit "$version_b" "$digest"
 guest 'echo queued-dm >> /home/macro/.fixture/events; echo queued-event >> /home/macro/.fixture/events; echo queued-schedule >> /home/macro/.fixture/events; echo release > /home/macro/.fixture/release'
 wait "$updating"

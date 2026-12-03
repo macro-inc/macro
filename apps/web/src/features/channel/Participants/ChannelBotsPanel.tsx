@@ -2,7 +2,6 @@ import { channelWebhookUrl } from '@channel/Bots/webhook';
 import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import RobotIcon from '@icon/system/regular/robot.svg';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
@@ -59,9 +58,10 @@ export function ChannelBotsPanel(props: {
   const copyWebhook = async () => {
     try {
       await navigator.clipboard.writeText(channelWebhookUrl(props.channelId));
-      toast.success('Webhook URL copied');
+      return true;
     } catch {
       toast.failure('Failed to copy webhook URL');
+      return false;
     }
   };
 
@@ -110,9 +110,7 @@ export function ChannelBotsPanel(props: {
                 editable={props.editable}
                 removing={removeBotMutation.isPending}
                 onOpen={() => props.onOpenBot(bot.id)}
-                onCopyWebhook={() =>
-                  fireAndForget(copyWebhook(), 'channel-bots')
-                }
+                onCopyWebhook={copyWebhook}
                 onRemove={() => removeBot(bot.id, bot.name)}
               />
             )}

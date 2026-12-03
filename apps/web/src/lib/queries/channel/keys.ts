@@ -24,6 +24,7 @@ export const channelKeys = createQueryKeys('channel', {
     queryKey: [channelID],
   }),
   directory: (userId: string) => ({ queryKey: [userId] }),
+  joinedNames: (userId: string) => ({ queryKey: [userId] }),
   quickAccessGraphql: (
     cacheClientId: string,
     userId: string | undefined,

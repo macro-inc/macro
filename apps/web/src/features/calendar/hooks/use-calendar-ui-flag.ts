@@ -6,6 +6,7 @@ import {
   enableCalendarSearchUi,
   enableCalendarTeamOoo,
   enableCalendarTeamSharing,
+  enableCalendarTimeZoneSetting,
 } from '@core/constant/featureFlags';
 import type { Accessor } from 'solid-js';
 
@@ -48,4 +49,15 @@ export function useCalendarAddSharedEventFlag(): Accessor<boolean> {
 export function useCalendarTeamSharingFlag(): Accessor<boolean> {
   const flag = useFeatureFlag(enableCalendarTeamSharing);
   return () => flag().enabled;
+}
+
+/** Whether a person keeps a default time zone in Settings › Calendar. */
+export function useCalendarTimeZoneSettingFlag(): Accessor<boolean> {
+  const flag = useFeatureFlag(enableCalendarTimeZoneSetting);
+  return () => flag().enabled;
+}
+
+/** The time zone setting's flag, `loading` until it is known to be on or off. */
+export function useCalendarTimeZoneSettingFlagState() {
+  return useFeatureFlag(enableCalendarTimeZoneSetting);
 }

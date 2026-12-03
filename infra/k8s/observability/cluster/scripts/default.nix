@@ -1,12 +1,32 @@
 # The cluster directory's commands, run as `nix run .#<name>` from it.
 { pkgs }:
 let
-  script =
-    name: runtimeInputs:
+  script = name: runtimeInputs: scriptWith name runtimeInputs { };
+  scriptWith =
+    name: runtimeInputs: runtimeEnv:
     pkgs.writeShellApplication {
-      inherit name runtimeInputs;
+      inherit name runtimeInputs runtimeEnv;
       text = builtins.readFile ./${name}.sh;
     };
+  # What backfill-alb copies: the SLO load balancer series and, per service,
+  # its target group and latency bound (slo/objectives.nix).
+  albSeries =
+    let
+      slo = import ../../../../stacks/observability/nixos/grafana-provisioning/slo {
+        inherit (pkgs) lib;
+      };
+    in
+    pkgs.writeText "alb-series.json" (
+      builtins.toJSON {
+        inherit (slo.albMetrics) bucket job series;
+        services = map (service: {
+          inherit (service) service;
+          inherit (service.alb) loadBalancer targetGroup;
+          le = slo.secondsText service.latency.seconds;
+          withinStatistic = slo.albMetrics.withinStatistic service.latency.seconds;
+        }) slo.objectives.services;
+      }
+    );
   common = [
     pkgs.coreutils
     pkgs.git
@@ -34,8 +54,23 @@ in
       pkgs.kubeconform
       pkgs.yq-go
       pkgs.jq
+      # promtool
+      pkgs.prometheus.cli
     ]
   );
+  backfill-alb = scriptWith "backfill-alb" (
+    common
+    ++ [
+      pkgs.awscli2
+      pkgs.curl
+      pkgs.jq
+      pkgs.kubectl
+      pkgs.gnugrep
+      # protoc and snzip build the remote-write request.
+      pkgs.protobuf
+      pkgs.snzip
+    ]
+  ) { ALB_SERIES = albSeries; };
   bootstrap = script "bootstrap" (
     common
     ++ [

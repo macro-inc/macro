@@ -1,0 +1,4 @@
+config:
+  aws:region: us-east-1
+  aws:allowedAccountIds:
+    - "569036502058"

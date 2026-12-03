@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::fanout::FanoutGuard;
 use channel_sender::ChannelSender;
 use chrono::Utc;
 use entity_access::domain::models::{
@@ -44,7 +45,7 @@ fn update(
 }
 
 fn added(project: InitiativeId) -> ProjectTaskAdded {
-    ProjectTaskAdded::from_update(&update(None, Some(project))).unwrap()
+    ProjectTaskAdded::from_update(&update(None, Some(project)), None).unwrap()
 }
 
 fn receipt<T: RequiredPermission>(id: String, entity_type: EntityType) -> EntityAccessReceipt<T> {
@@ -96,13 +97,13 @@ fn additions_and_moves_are_read_from_project_updates() {
     let project = InitiativeId::generate();
     let previous = InitiativeId::generate();
 
-    let joined = ProjectTaskAdded::from_update(&update(None, Some(project))).unwrap();
+    let joined = ProjectTaskAdded::from_update(&update(None, Some(project)), None).unwrap();
     assert_eq!(joined.task_id, "task");
     assert_eq!(joined.project_id, project);
     assert_eq!(joined.actor.actor.as_user(), Some(&user()));
     assert_eq!(joined.actor.on_behalf_of, None);
     assert_eq!(
-        ProjectTaskAdded::from_update(&update(Some(previous), Some(project)))
+        ProjectTaskAdded::from_update(&update(Some(previous), Some(project)), None)
             .unwrap()
             .project_id,
         project
@@ -112,7 +113,7 @@ fn additions_and_moves_are_read_from_project_updates() {
     delegated.actor_user_id = None;
     delegated.actor = Some(ChannelSender::new_from_bot(bot_id::BotId::TEST_A));
     delegated.on_behalf_of = Some(user());
-    let delegated = ProjectTaskAdded::from_update(&delegated).unwrap();
+    let delegated = ProjectTaskAdded::from_update(&delegated, None).unwrap();
     assert!(delegated.actor.actor.as_bot().is_some());
     assert_eq!(delegated.actor.on_behalf_of, Some(user()));
 }
@@ -120,20 +121,20 @@ fn additions_and_moves_are_read_from_project_updates() {
 #[test]
 fn removals_unchanged_saves_other_properties_and_unattributed_writes_are_ignored() {
     let project = InitiativeId::generate();
-    assert!(ProjectTaskAdded::from_update(&update(Some(project), None)).is_none());
-    assert!(ProjectTaskAdded::from_update(&update(Some(project), Some(project))).is_none());
+    assert!(ProjectTaskAdded::from_update(&update(Some(project), None), None).is_none());
+    assert!(ProjectTaskAdded::from_update(&update(Some(project), Some(project)), None).is_none());
 
     let mut other_property = update(None, Some(project));
     other_property.property_definition_id = SystemPropertyKey::ASSIGNEES_UUID;
-    assert!(ProjectTaskAdded::from_update(&other_property).is_none());
+    assert!(ProjectTaskAdded::from_update(&other_property, None).is_none());
 
     let mut not_a_task = update(None, Some(project));
     not_a_task.entity_type = PropertyEntityType::Document;
-    assert!(ProjectTaskAdded::from_update(&not_a_task).is_none());
+    assert!(ProjectTaskAdded::from_update(&not_a_task, None).is_none());
 
     let mut unattributed = update(None, Some(project));
     unattributed.actor_user_id = None;
-    assert!(ProjectTaskAdded::from_update(&unattributed).is_none());
+    assert!(ProjectTaskAdded::from_update(&unattributed, None).is_none());
 }
 
 #[tokio::test]
@@ -156,9 +157,86 @@ async fn an_addition_inherits_with_its_own_receipts() {
         })
         .returning(|_, _| Box::pin(async { Ok(()) }));
     ProjectAssignmentService::new(properties, current_membership(Some(project)), access)
-        .process(&added(project))
+        .process(&added(project), &no_chain())
         .await
         .unwrap();
+}
+
+/// A guard that finds no agent chain behind any invocation.
+fn no_chain() -> FanoutGuard<agent_session::domain::lineage::MockSessionLineageRepo> {
+    FanoutGuard::new(
+        std::sync::Arc::new(crate::domain::fanout::test::Invocations::default()),
+        agent_session::domain::lineage::MockSessionLineageRepo::new(),
+        crate::domain::fanout::MAX_FANOUT_DEPTH,
+    )
+}
+
+/// A guard for which `correlation` ran in a session of a chain whose root
+/// is, or is not, an agent teammate.
+fn chain_of(
+    correlation: Uuid,
+    teammate: bool,
+) -> FanoutGuard<agent_session::domain::lineage::MockSessionLineageRepo> {
+    let session = Uuid::now_v7();
+    let mut lineage = agent_session::domain::lineage::MockSessionLineageRepo::new();
+    lineage.expect_acting_session().returning(move |_| {
+        Box::pin(async move {
+            Ok(Some(agent_session::domain::lineage::ActingSession {
+                session,
+                root: trigger_context::origin::Root::Person { user: user() },
+                depth: 1,
+            }))
+        })
+    });
+    lineage
+        .expect_is_teammate()
+        .returning(move |_| Box::pin(async move { Ok(teammate) }));
+    FanoutGuard::new(
+        std::sync::Arc::new(crate::domain::fanout::test::Invocations::of(
+            correlation,
+            session,
+        )),
+        lineage,
+        crate::domain::fanout::MAX_FANOUT_DEPTH,
+    )
+}
+
+async fn inherited_under(teammate: bool) -> Option<Uuid> {
+    let project = InitiativeId::generate();
+    let correlation = Uuid::now_v7();
+    let mut access = MockProjectAssignmentAccess::new();
+    access.expect_receipts().once().returning(allowed_receipts);
+    let current = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let seen = current.clone();
+    let mut properties = MockProjectAgentInheritance::new();
+    properties.expect_inherit().once().returning(move |_, _| {
+        let seen = seen.clone();
+        Box::pin(async move {
+            // The assignment event is built while this runs, and names
+            // whatever invocation is current then.
+            *seen.lock().unwrap() = agent_correlation::context::current();
+            Ok(())
+        })
+    });
+    let addition =
+        ProjectTaskAdded::from_update(&update(None, Some(project)), Some(correlation)).unwrap();
+
+    ProjectAssignmentService::new(properties, current_membership(Some(project)), access)
+        .process(&addition, &chain_of(correlation, teammate))
+        .await
+        .unwrap();
+    let inherited = *current.lock().unwrap();
+    inherited.inspect(|id| assert_eq!(*id, correlation))
+}
+
+#[tokio::test]
+async fn an_agent_s_addition_in_a_teammate_s_chain_inherits_under_its_invocation() {
+    assert!(inherited_under(true).await.is_some());
+}
+
+#[tokio::test]
+async fn another_agent_s_addition_inherits_as_a_plain_write() {
+    assert_eq!(inherited_under(false).await, None);
 }
 
 #[tokio::test]
@@ -170,7 +248,7 @@ async fn superseded_additions_are_skipped() {
             current_membership(current),
             MockProjectAssignmentAccess::new(),
         )
-        .process(&added(project))
+        .process(&added(project), &no_chain())
         .await
         .unwrap();
     }
@@ -189,7 +267,7 @@ async fn revoked_access_skips_the_task() {
         current_membership(Some(project)),
         access,
     )
-    .process(&added(project))
+    .process(&added(project), &no_chain())
     .await
     .unwrap();
 }
@@ -207,7 +285,7 @@ async fn bots_without_a_delegating_user_do_nothing() {
         MockProjectMemberships::new(),
         MockProjectAssignmentAccess::new(),
     )
-    .process(&addition)
+    .process(&addition, &no_chain())
     .await
     .unwrap();
 }
@@ -232,7 +310,7 @@ async fn delegated_additions_recheck_the_delegating_users_access() {
         .once()
         .returning(|_, _| Box::pin(async { Ok(()) }));
     ProjectAssignmentService::new(properties, current_membership(Some(project)), access)
-        .process(&addition)
+        .process(&addition, &no_chain())
         .await
         .unwrap();
 }
@@ -248,7 +326,7 @@ async fn inheritance_failure_is_propagated_for_retry() {
     });
     assert!(matches!(
         ProjectAssignmentService::new(properties, current_membership(Some(project)), access)
-            .process(&added(project))
+            .process(&added(project), &no_chain())
             .await,
         Err(ProjectAssignmentError::Properties(_))
     ));
@@ -270,7 +348,7 @@ async fn invalid_assignments_are_skipped_instead_of_retried() {
             .once()
             .return_once(move |_, _| Box::pin(async move { Err(failure) }));
         ProjectAssignmentService::new(properties, current_membership(Some(project)), access)
-            .process(&added(project))
+            .process(&added(project), &no_chain())
             .await
             .unwrap();
     }

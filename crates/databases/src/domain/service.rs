@@ -9,6 +9,7 @@ mod metadata;
 mod ops;
 mod project_creation;
 mod reads;
+mod references;
 mod saved_queries;
 mod sharing;
 mod storage;

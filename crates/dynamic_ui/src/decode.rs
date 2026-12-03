@@ -3,7 +3,7 @@
 //! failed call.
 
 use crate::chart::chart_problem;
-use crate::{View, Widget};
+use crate::{EntityRef, View, Widget};
 use lazy_regex::{regex_captures, regex_is_match};
 use serde_json::Value;
 
@@ -24,7 +24,9 @@ pub fn decode_view(view: &Value) -> Result<View, String> {
 }
 
 /// What the renderer would reject in widgets whose parts each decode: a
-/// chart's labels and series checked against each other.
+/// chart's labels and series checked against each other, and a timeline's
+/// channel message or thread named without its channel. A list shows a
+/// message ref as unavailable either way, so its refs are not checked.
 fn widgets_problem(widgets: &[Widget], place: &str) -> Option<String> {
     widgets
         .iter()
@@ -36,8 +38,23 @@ fn widgets_problem(widgets: &[Widget], place: &str) -> Option<String> {
             Widget::Container { children, .. } => {
                 widgets_problem(children, &format!("{place}[{index}].children"))
             }
+            Widget::Timeline { events, .. } => {
+                events.iter().enumerate().find_map(|(event, value)| {
+                    value.entity.as_ref().and_then(|entity| {
+                        entity_problem(entity, &format!("{place}[{index}].events[{event}].entity"))
+                    })
+                })
+            }
             _ => None,
         })
+}
+
+/// A channel message or thread loads only through its channel, so a reference
+/// to one without it would show as an item the person cannot open.
+fn entity_problem(entity: &EntityRef, place: &str) -> Option<String> {
+    entity
+        .needs_channel()
+        .then(|| format!("{place} is missing \"channelId\": the channel the message is in"))
 }
 
 /// What serde says is wrong, with the value it found left out. Serde quotes

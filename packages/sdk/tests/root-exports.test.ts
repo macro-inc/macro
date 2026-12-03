@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { Glob } from 'bun';
-import ts from 'typescript';
+import { API } from 'typescript/async';
 
 const source = join(import.meta.dir, '../src');
 
@@ -16,18 +16,23 @@ test('the root exports every entity handle class', async () => {
       if (!name.endsWith('Namespace')) classes.push(name);
     }
   }
-  const program = ts.createProgram([join(source, 'macro.ts')], {
-    noEmit: true,
-    skipLibCheck: true,
-  });
-  const checker = program.getTypeChecker();
-  const root = program.getSourceFile(join(source, 'macro.ts'));
-  if (root === undefined) throw new Error('src/macro.ts is not in the program');
-  const module = checker.getSymbolAtLocation(root);
-  if (module === undefined) throw new Error('src/macro.ts is not a module');
-  const exported = new Set(
-    checker.getExportsOfModule(module).map((symbol) => symbol.name),
-  );
+  const api = new API();
+  const exported = new Set<string>();
+  try {
+    const program = await api.createProgram([join(source, 'macro.ts')], {
+      noEmit: true,
+      skipLibCheck: true,
+    });
+    const checker = program.getProject().checker;
+    const module = await checker.getSymbolOfSourceFile(
+      join(source, 'macro.ts'),
+    );
+    if (module === undefined) throw new Error('src/macro.ts is not a module');
+    for (const symbol of await checker.getExportsOfModule(module))
+      exported.add(symbol.name);
+  } finally {
+    await api.close();
+  }
 
   expect(classes.length).toBeGreaterThan(0);
   expect(classes.filter((name) => !exported.has(name)).sort()).toEqual([]);

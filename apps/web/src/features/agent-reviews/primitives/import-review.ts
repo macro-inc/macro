@@ -10,8 +10,8 @@ import {
   alreadyInMacroSummary,
   buildPlanTree,
   canCopySkippedPage,
+  crmTotals,
   EMPTY_IMPORT_DRAFT,
-  hubspotTotals,
   type ImportDraft,
   type ImportPlanEntry,
   type ImportProgress,
@@ -281,12 +281,13 @@ export function createImportReview(sources: ImportReviewSources) {
         sources.report()?.onTeam ?? true
       ),
     totals: () => [
-      ...planTotals(effectiveEntries(), draft().excluded),
+      ...planTotals(effectiveEntries(), draft().excluded, draft().source),
       // A newer run's owners and losses are not this review's.
-      ...hubspotTotals(
+      ...crmTotals(
         sources.report()?.reviewId === record().id
-          ? sources.report()?.hubspot
-          : undefined
+          ? sources.report()?.crm
+          : undefined,
+        draft().source
       ),
     ],
     planningStatus: () =>

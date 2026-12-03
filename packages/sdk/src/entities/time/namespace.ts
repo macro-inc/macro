@@ -24,7 +24,8 @@ import { Timer } from './timer';
  * it (`NotTimeEntryAuthorError` otherwise); don't request access for that.
  * A timer past 8 hours is refused with `TimerOverLimitError` until the user
  * says when they stopped (`timer.stop({ endedAt })`), to log it all
- * (`logAll: true`, up to 24 hours) or to discard it. Starting a timer stops
+ * (`logAll: true`, up to 24 hours) or to discard it. A timer stopped under
+ * half a minute saves nothing, as a discard does. Starting a timer stops
  * and saves any timer already running, even on the same task, so read
  * `macro.time.timer()` before starting one. The task's Time logged property
  * is the sum of its entries and cannot be set directly. A 404 "time tracking

@@ -109,6 +109,7 @@ export function TeamStep(props: {
               finishing={props.finishing}
               invited={invited()}
               copyingLink={inviteLink.copying()}
+              copiedLink={inviteLink.copied()}
               onCopyLink={() => fireAndForget(inviteLink.copy(), 'onboarding')}
               onContinue={props.onContinue}
             />
@@ -368,6 +369,7 @@ function ReferralForm(props: {
           <SecondaryButton
             label="Copy referral link"
             icon={<LinkIcon class="size-5 shrink-0" aria-hidden="true" />}
+            copied={form.copied()}
             disabled={form.copying() || props.finishing}
             onClick={() => fireAndForget(form.copyLink(), 'onboarding')}
           />

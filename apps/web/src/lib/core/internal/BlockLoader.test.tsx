@@ -479,7 +479,7 @@ it('keeps document permissions unavailable until its pending load finishes', asy
   expect(load).toHaveBeenCalledTimes(1);
 });
 
-it.each(['MISSING', 'GONE', 'INVALID'] as const)(
+it.each(['MISSING', 'GONE', 'INVALID', 'PENDING'] as const)(
   'keeps document permissions unavailable after a %s load failure',
   async (code) => {
     const failed = Promise.withResolvers<void>();

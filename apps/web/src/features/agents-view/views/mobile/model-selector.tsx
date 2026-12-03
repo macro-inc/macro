@@ -45,9 +45,15 @@ export function MobileModelSelector() {
   });
   let card: HTMLDivElement | undefined;
   let sheet: HTMLDivElement | undefined;
+  const cardOpen = () => nav.open() && !sheetPresent();
   return (
+    // The card mounts and unmounts with `cardOpen` alone (`forceMount`). Left
+    // to the library, its presence outlived the card's removal when the sheet
+    // replaced it, and the closed card came back over the composer as the
+    // sheet closed, ignoring taps outside it.
     <Popover.Root
-      open={nav.open() && !sheetPresent()}
+      forceMount
+      open={cardOpen()}
       onOpenChange={(open) => {
         if (!open && sheetPresent()) return;
         nav.changeOpen(open);
@@ -68,8 +74,8 @@ export function MobileModelSelector() {
       >
         <UnifiedModelTriggerContent />
       </Popover.Trigger>
-      <Popover.Portal>
-        <Show when={nav.open() && !sheetPresent()}>
+      <Show when={cardOpen()}>
+        <Popover.Portal>
           <div
             data-model-selector-overlay
             onClick={() => nav.changeOpen(false)}
@@ -77,8 +83,6 @@ export function MobileModelSelector() {
             style={{ 'background-color': 'var(--color-overlay)' }}
             aria-hidden="true"
           />
-        </Show>
-        <Show when={!sheetPresent()}>
           <Popover.Content
             ref={card}
             class="portal-scope menu-surface z-modal w-[358px] max-w-[calc(100vw-var(--safe-left,0px)-var(--safe-right,0px)-32px)] rounded-[28px] p-0 outline-none"
@@ -104,8 +108,8 @@ export function MobileModelSelector() {
               onModels={() => openSheet('agentModels')}
             />
           </Popover.Content>
-        </Show>
-      </Popover.Portal>
+        </Popover.Portal>
+      </Show>
       <MobileDrawer
         restoreFocus
         onEscapeKeyDown={(event) => {

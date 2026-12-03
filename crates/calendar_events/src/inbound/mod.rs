@@ -18,6 +18,9 @@ pub mod mutation_router;
 /// Read-only team sharing and personal availability settings.
 #[cfg(feature = "inbound")]
 pub mod team_router;
+/// A person's own default time zone and device-zone prompt switch.
+#[cfg(feature = "inbound")]
+pub mod time_zone_router;
 
 /// AI toolset adapter exposing calendar CRUD to agents.
 #[cfg(feature = "ai_tools")]

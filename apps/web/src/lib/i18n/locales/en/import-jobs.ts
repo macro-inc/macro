@@ -1,4 +1,4 @@
-/** The desktop tray listing background imports (Notion, Linear, Jira, Slack). */
+/** The desktop tray listing background imports (Notion, Linear, Jira, Asana, HubSpot, Slack). */
 export default {
   trayLabel: 'Imports',
   summary: { one: '{{count}} import', other: '{{count}} imports' },
@@ -13,6 +13,10 @@ export default {
   scanningIssues: {
     one: 'Reading {{count}} issue',
     other: 'Reading {{count}} issues',
+  },
+  scanningTasks: {
+    one: 'Reading {{count}} task',
+    other: 'Reading {{count}} tasks',
   },
   scanningRecords: {
     one: 'Reading {{count}} record',

@@ -175,6 +175,27 @@ fn fields_the_types_do_not_name_are_dropped() {
     );
 }
 
+/// A channel message or thread a view names carries its channel, so the web
+/// can load and open it.
+#[test]
+fn a_channel_message_with_its_channel_decodes() {
+    let view = json!({ "widgets": [{ "type": "timeline", "events": [{
+        "time": "Tuesday",
+        "title": "Sick",
+        "entity": { "id": "message-1", "type": "channel_message", "channelId": "channel-1" }
+    }] }] });
+    let decoded = decode_view(&view).expect("decodes");
+    let Widget::Timeline { events, .. } = &decoded.widgets[0] else {
+        panic!("a timeline");
+    };
+    let entity = events[0].entity.as_ref().expect("an entity");
+    assert_eq!(entity.channel_id.as_deref(), Some("channel-1"));
+    assert_eq!(
+        serde_json::to_value(entity).expect("serializes"),
+        json!({ "id": "message-1", "type": "channel_message", "channelId": "channel-1" })
+    );
+}
+
 /// The views the old schema check turned back, each still turned back, with
 /// where the problem is.
 #[test]
@@ -221,6 +242,19 @@ fn what_the_renderer_cannot_draw_is_named_by_its_place() {
         (
             json!({ "widgets": [{ "type": "tags", "tags": [{ "label": "Type", "children": [{ "color": "red" }] }] }] }),
             r#"view.widgets[0] is missing "label""#.to_owned(),
+        ),
+        (
+            json!({ "widgets": [{ "type": "timeline", "events": [
+                { "time": "Monday", "title": "Kickoff", "entity": { "id": "doc-1", "type": "document" } },
+                { "time": "Tuesday", "title": "Sick", "entity": { "id": "message-1", "type": "channel_message" } }
+            ] }] }),
+            r#"view.widgets[0].events[1].entity is missing "channelId": the channel the message is in"#.to_owned(),
+        ),
+        (
+            json!({ "widgets": [{ "type": "container", "children": [{ "type": "timeline", "events": [
+                { "time": "Monday", "title": "Thread", "entity": { "id": "thread-1", "type": "channel_thread", "channelId": " " } }
+            ] }] }] }),
+            r#"view.widgets[0].children[0].events[0].entity is missing "channelId": the channel the message is in"#.to_owned(),
         ),
         (json!({}), r#"view is missing "widgets""#.to_owned()),
     ];
@@ -334,6 +368,7 @@ fn a_problem_never_repeats_what_the_view_holds() {
             json!([{ "name": "private", "values": [4242, 4242] }]),
         ),
         json!({ "widgets": [{ "type": "chart", "kind": "private kind", "title": "private", "labels": [], "series": [] }] }),
+        json!({ "widgets": [{ "type": "timeline", "events": [{ "time": "private", "title": "private", "entity": { "id": "4242", "type": "channel_message" } }] }] }),
         json!("private view"),
     ];
     for view in cases {
