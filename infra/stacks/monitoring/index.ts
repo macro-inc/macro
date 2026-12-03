@@ -18,6 +18,7 @@ import './synthetics';
 
 // Declared here first.
 import './goalert';
+import './monitors/agent-browser-proxies';
 import { agentSessionsDashboard } from './monitors/agent-sessions';
 import './monitors/ai-editing';
 import './monitors/ai-providers';

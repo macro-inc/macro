@@ -1,7 +1,5 @@
 use super::*;
-use crate::domain::service::billing::{ObservedItem, SubscriptionObserved, SubscriptionStatus};
 use macro_user_id::user_id::MacroUserIdStr;
-use std::str::FromStr;
 
 #[tokio::test]
 async fn catalog_changes_only_apply_to_new_purchases() {
@@ -13,18 +11,16 @@ async fn catalog_changes_only_apply_to_new_purchases() {
             sold_units: 20,
             ..FakeRepo::default()
         },
-        FakeBilling::default(),
+        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     );
     let first = service
         .purchase(PurchaseRequest {
-            billing: PurchaseBilling::Stripe,
             purchase_key: key("buy-dialog-1"),
             team_id: TEAM,
             created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
             name: None,
-            extra_items: vec![],
         })
         .await
         .unwrap()
@@ -39,12 +35,10 @@ async fn catalog_changes_only_apply_to_new_purchases() {
     });
     let second = service
         .purchase(PurchaseRequest {
-            billing: PurchaseBilling::Stripe,
             purchase_key: key("buy-dialog-2"),
             team_id: TEAM,
             created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
             name: None,
-            extra_items: vec![],
         })
         .await
         .unwrap()
@@ -87,87 +81,8 @@ async fn catalog_changes_only_apply_to_new_purchases() {
     assert_eq!(new.resources.units(), 2);
 }
 
-#[tokio::test]
-async fn price_rotation_does_not_cancel_an_existing_paid_computer() {
-    let mut service = ComputerService::new(
-        FakeRepo {
-            sold_units: 20,
-            ..FakeRepo::default()
-        },
-        FakeBilling {
-            quote_price: Some(stripe::PriceId::from_str("price_old").unwrap()),
-            ..FakeBilling::default()
-        },
-        FixedClock,
-        StaticFleetAttachment(FleetAttachment::Attached),
-    );
-    let old = service
-        .purchase(standard_purchase("buy-dialog-1"))
-        .await
-        .unwrap()
-        .computer_id();
-    service.billing.quote_price = Some(stripe::PriceId::from_str("price_new").unwrap());
-    let new = service
-        .purchase(standard_purchase("buy-dialog-2"))
-        .await
-        .unwrap()
-        .computer_id();
-    let items: Vec<ObservedItem> = service
-        .billing
-        .items
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|(subscription_item, computer_id)| ObservedItem {
-            subscription_item: subscription_item.clone(),
-            computer_id: Some(*computer_id),
-        })
-        .collect();
-    service
-        .observe_subscription(
-            TEAM,
-            SubscriptionObserved {
-                status: SubscriptionStatus::Active,
-                items,
-                current_period_end: now() + chrono::Duration::days(20),
-                observed_at: now(),
-            },
-        )
-        .await
-        .unwrap();
-    for id in [old, new] {
-        assert!(matches!(
-            service
-                .repo
-                .get(id)
-                .await
-                .unwrap()
-                .unwrap()
-                .into_healthy()
-                .unwrap()
-                .state
-                .billing,
-            BillingState::Active { .. }
-        ));
-    }
-    assert_eq!(
-        service
-            .repo
-            .get(old)
-            .await
-            .unwrap()
-            .unwrap()
-            .into_healthy()
-            .unwrap()
-            .funding,
-        Funding::Stripe {
-            price_id: stripe::PriceId::from_str("price_old").unwrap()
-        }
-    );
-}
-
 #[test]
-fn the_offer_accessor_returns_the_composed_offer_without_billing() {
+fn the_offer_accessor_returns_the_composed_offer() {
     use crate::domain::spec::{
         CatalogEntry, CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus,
     };
@@ -181,16 +96,12 @@ fn the_offer_accessor_returns_the_composed_offer_without_billing() {
     };
     let service = ComputerService::new(
         FakeRepo::default(),
-        FakeBilling {
-            not_sold: true,
-            no_subscription: true,
-            ..FakeBilling::default()
-        },
+        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     )
     .with_offer(entry.clone());
 
     assert_eq!(service.offer(), &entry);
-    assert!(service.billing.calls.lock().unwrap().is_empty());
+    assert!(service.plan.checks.lock().unwrap().is_empty());
 }

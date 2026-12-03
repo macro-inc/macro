@@ -459,6 +459,23 @@ export default {
   mergeSameAddressBody:
     'A company lists an address only once, and merging companies doesn’t merge people. Take one of them out of its company, then merge again.',
   mergeSameAddressPerson: '{{name}} ({{address}}) in {{company}}',
+  mergeSameAddressPeopleBlocked:
+    'Merging these companies merges the people who share an address too, but some of them can’t be merged yet.',
+  mergePeopleGroupArchived:
+    'Restore {{names}} to merge them with these companies.',
+  mergePeopleGroupTooMany: {
+    other:
+      '{{count}} people share {{address}}, more than one merge takes ({{max}}).',
+  },
+  mergePeopleTooManyGroups: {
+    other:
+      '{{count}} groups of people share addresses across these companies, more than one merge takes ({{max}}). Merge fewer companies at a time.',
+  },
+  mergePeopleGroupsTitle: 'People in more than one of these companies',
+  mergePeopleGroupsBody:
+    'Each group shares an email address, so the merge makes them one person. Choose whom to keep.',
+  mergePeopleGroupKeepLabel: 'Person to keep for {{address}}',
+  mergePeopleGroupPerson: '{{name}} in {{company}}',
   mergeArchived: 'Archived',
   mergeBlockedTitle: 'These companies can’t be merged yet',
   mergeNothingChanged: 'Nothing has changed.',
@@ -538,4 +555,10 @@ export default {
     one: '{{names}} is merged into {{name}}.',
     other: '{{names}} are merged into {{name}}.',
   },
+  // A contact chip whose address matches no one in the team's CRM.
+  mentionContactNotFound: 'This person isn’t in your CRM.',
+  mentionCompanyNotFound: 'This company isn’t in your CRM.',
+  // A contact chip whose CRM lookup failed (offline, or the server refused).
+  mentionContactLookupFailed: 'Couldn’t open this person.',
+  mentionCompanyLookupFailed: 'Couldn’t open this company.',
 };

@@ -12,6 +12,7 @@ import {
   disposeChannelNotificationRefresh,
 } from '../../queries/channel/notification-refresh';
 import { revalidateCallListsForSoupUpdates } from '../../queries/soup/graphql/call-list-revalidation';
+import { revalidateInitiativeListsForSoupUpdates } from '../../queries/soup/graphql/initiative-list-revalidation';
 import {
   revalidateMailAttachmentListsForSoupUpdates,
   revalidateMailListsAfterMissedUpdates,
@@ -588,24 +589,26 @@ export function createGraphqlSoupSubscriptionsLifecycle(
               const patches = (result.data as SoupUpdatesSubscription)
                 .soupUpdates;
               const metadata = normalizedCacheResultMetadata(result);
+              const cacheEffectsApplied =
+                metadata?.source === 'live-network' &&
+                metadata.cacheEffectsApplied === true;
               fireAndForget(
-                revalidateCallListsForSoupUpdates(patches),
+                revalidateCallListsForSoupUpdates(patches, cacheEffectsApplied),
+                'graphql-soup-subscriptions'
+              );
+              fireAndForget(
+                revalidateInitiativeListsForSoupUpdates(patches),
                 'graphql-soup-subscriptions'
               );
               fireAndForget(
                 revalidateMailAttachmentListsForSoupUpdates(
                   patches,
-                  metadata?.source === 'live-network' &&
-                    metadata.cacheEffectsApplied === true
+                  cacheEffectsApplied
                 ),
                 'graphql-soup-subscriptions'
               );
               dropDeletedSearchResults(patches);
-              channelHandler.onSoupUpdates(
-                patches,
-                metadata?.source === 'live-network' &&
-                  metadata.cacheEffectsApplied === true
-              );
+              channelHandler.onSoupUpdates(patches, cacheEffectsApplied);
             }
             if (
               document === NotificationUpdatesDocument &&

@@ -235,7 +235,7 @@ The web client (`apps/web/src/lib/service-clients/ai-editing-worker/client.ts`)
 opens `http POST /edit` under the document's span; Rust callers
 (`crates/documents/src/outbound/editing_worker_client.rs`) inject headers from
 an instrumented method. The worker
-(`services/ai-editing-worker/src/endpoints/edit.ts`) roots an `edit.session`
+(`services/ai_editing_service/src/endpoints/edit.ts`) roots an `edit.session`
 with outcome fields (`edit.mode`, `edit.ops_total`, `edit.blocked`,
 `edit.aborted`), then a child per phase: `edit.sync_init`, `edit.hydrate`,
 `edit.interpret`, `edit.supervise.turn`, `edit.dispatch`, `edit.run_code`,

@@ -72,7 +72,8 @@ tools/HTTP/GraphQL surfaces over them.
   after the team row. A lock timeout or deadlock (55P03,
   40P01) on the import statements wrapped for it (the member locks, the
   company, contact and pipeline stamps, the deal's team, pipeline and
-  receipt locks, and completion's locks and update) is `Contended`; other
+  receipt locks, completion's locks and update, and the pipeline read lock
+  of an import's resume, `lock_live_for_import`) is `Contended`; other
   import statements, the deal's stamp among them, fail as storage errors.
   A made receipt is resolved as a
   replay before this call's input is validated; otherwise the request is
@@ -83,7 +84,13 @@ tools/HTTP/GraphQL surfaces over them.
   refusal, which stands) rereads it again: a writer whose
   record another write made meanwhile resolves the replay (never a refusal
   or another record holding the domain). A deal entry is authorized on its
-  pipeline and its record before it is reserved. A contact is
+  pipeline and its record before it is reserved, and again at its write; a
+  contact on its explicit company. Each of those checks reads the caller's
+  membership in the same statement as the grant or record (`entity_access`'s
+  import checks) and classifies it first with `auth::import_access`: a team
+  change or lost CRM access stands as that, even beside a direct or channel
+  pipeline grant that outlived the team; an authorized caller who cannot see
+  the entity gets the entity refusal (and its receipt-only replay). A contact is
   completed separately (checked: made, unfinished, its reserved id).
   Receipts never expire; they go with the team. Per kind, a replay returns:
   - company or contact (`CrmService::import_company` / `import_contact`,
@@ -107,6 +114,16 @@ tools/HTTP/GraphQL surfaces over them.
     pipeline write lock's transaction through
     `DatabaseStorageTransactions::apply_storage_ops_in`, the receipt row
     locked). `Unavailable` once the row is deleted or its pipeline trashed.
+  `CrmRecordImports::resolve` reads a record an import recorded without a
+  request (a stopped write's marker, a teammate's link) the same way, for
+  the team the import is written for (`ImportTeamChanged` otherwise): a
+  company or contact by its merge survivor in that team
+  (`CrmService::imported_record_now`) and the viewer's visibility of it, a
+  pipeline or its entry by `PipelineWorkflowService::imported_live`.
+  `CrmRecordImports::company_by_domain` and `contact_by_email` take the
+  import's team too and look only in it, refusing with `ImportTeamChanged`
+  once it is no longer the viewer's, so a lookup after a team move never
+  matches another team's record.
   Import spans (`crm.import.*`) record `request_id` and `outcome` (or
   `error.kind`); a failure emits an error event with only its kind
   (`import_error_kind`), never the message, which can quote a record's
@@ -254,6 +271,21 @@ tools/HTTP/GraphQL surfaces over them.
   one step for every record type (`move_owned_rows`); each type brings its
   own records' locks, state and fold (`companies_repo/merge.rs`,
   `companies_repo/contact_merge.rs`).
+- People under different companies of a company merge who share an address
+  (`plan::same_address_groups`: people linked by shared addresses) are merged
+  in the same commit when it names one people merge per group (`people`;
+  `keepPeople` on the preview chooses whom each keeps). The preview keeps
+  `blocked: same_address_people` beside `people_merges` for older clients, and
+  a commit naming no people is refused as before. `lock_company_merge` locks
+  the domains of every grouped person's addresses with the companies' before
+  any row. Each group is its own people merge (`fold_people`) with its own
+  `crm_merges` row, keyed by a v5 of the commit's request key. Its contacts
+  stay locked from the review; its owned rows and the sharing rules are read
+  again before its fold (and the company's before the company fold), since
+  an earlier group's merge can rewrite a cell naming people of both or a
+  teammate's rules. The teammate gets one notice per commit, about companies
+  when a company rule of theirs changed. At most `MAX_PEOPLE_MERGES` groups;
+  an archived person or more than 11 people blocks a group.
 - A contact merge locks every address's domain, keeps the survivor's name,
   company and primary address (one without a primary takes its oldest after
   the merged contacts are deleted), adds the others' addresses after its own

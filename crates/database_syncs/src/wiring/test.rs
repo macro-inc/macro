@@ -2,6 +2,8 @@
 //! access and teams in Postgres: a Granola meeting becomes a row its owner
 //! reads, follows the meeting's changes, and goes when the meeting does.
 
+mod interleaving;
+
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -27,7 +29,9 @@ use teams::outbound::team_repo::TeamRepositoryImpl;
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::models::{GranolaField, NewSync, SyncField, SyncSource, SyncStatus};
+use crate::domain::models::{
+    DatabaseSyncError, GranolaField, NewSync, SyncField, SyncSource, SyncStatus,
+};
 use crate::domain::ports::{DatabaseSyncsRepo, DatabaseSyncsService, SyncTables};
 
 /// Table events no one listens to.
@@ -474,9 +478,8 @@ async fn a_malformed_source_link_never_reaches_the_logs(pool: PgPool) {
     assert!(syncs.run_due().await.unwrap());
     // And a write that does carry it, refused by the table, is not logged
     // with it.
-    let tables = DatabasesServiceTables::new(databases.clone());
-    let refused = tables
-        .apply(
+    let refused = databases
+        .apply_sync_ops(
             EntityAccessReceipt::dangerously_assert_authenticated_user(
                 sync.created_by.clone(),
                 &sync.database_id.to_string(),
@@ -486,7 +489,7 @@ async fn a_malformed_source_link_never_reaches_the_logs(pool: PgPool) {
                 user_id: sync.created_by.clone(),
                 acting_bot: None,
             },
-            vec![models_databases::DatabaseOp::Rows {
+            databases::domain::models::OpBatch::from(vec![models_databases::DatabaseOp::Rows {
                 table: sync.table_id,
                 change: models_databases::RowsChange::Insert {
                     rows: vec![vec![CellWrite {
@@ -495,7 +498,8 @@ async fn a_malformed_source_link_never_reaches_the_logs(pool: PgPool) {
                     }]],
                     ids: None,
                 },
-            }],
+            }]),
+            None,
         )
         .await;
 
@@ -638,4 +642,487 @@ async fn a_sync_delete_waits_for_a_write_still_committing_and_nothing_lands_afte
         databases.row_count(view, sync.table_id).await.unwrap(),
         before
     );
+}
+
+/// Said when a held write is reached, then awaited for its release.
+type HeldWrite = (Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>);
+
+/// The databases service's tables, with the next table write held once it
+/// has committed, as a create cut off between its two commits would be.
+#[derive(Clone)]
+struct CutOff<Tables> {
+    tables: Tables,
+    /// Said once the held write has committed; the write then waits for the
+    /// release.
+    held: Arc<Mutex<Option<HeldWrite>>>,
+    /// Said when the next read of a database begins, before it reads; the
+    /// read then waits for the release, as a paused request would.
+    paused_read: Arc<Mutex<Option<HeldWrite>>>,
+}
+
+impl<Tables: SyncTables + Clone> SyncTables for CutOff<Tables> {
+    async fn database(
+        &self,
+        database_id: DatabaseId,
+    ) -> Result<Option<crate::domain::ports::SyncDatabase>, databases::domain::models::DatabaseError>
+    {
+        let paused = self.paused_read.lock().unwrap().take();
+        if let Some((reached, release)) = paused {
+            reached.notify_one();
+            release.notified().await;
+        }
+        self.tables.database(database_id).await
+    }
+
+    async fn existing_rows(
+        &self,
+        database_id: DatabaseId,
+        table_id: TableId,
+        rows: &[models_databases::RowId],
+    ) -> Result<
+        std::collections::HashSet<models_databases::RowId>,
+        databases::domain::models::DatabaseError,
+    > {
+        self.tables.existing_rows(database_id, table_id, rows).await
+    }
+
+    async fn apply_claimed(
+        &self,
+        receipt: EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
+        viewer: databases::domain::models::Viewer,
+        ops: Vec<models_databases::DatabaseOp>,
+        claim: crate::domain::models::SyncId,
+    ) -> Result<Vec<models_databases::OpResult>, databases::domain::models::DatabaseError> {
+        let applied = self.tables.apply_claimed(receipt, viewer, ops, claim).await;
+        let held = self.held.lock().unwrap().take();
+        if let Some((reached, release)) = held {
+            reached.notify_one();
+            release.notified().await;
+        }
+        applied
+    }
+
+    async fn apply_fenced(
+        &self,
+        receipt: EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
+        viewer: databases::domain::models::Viewer,
+        ops: Vec<models_databases::DatabaseOp>,
+        fence: crate::domain::ports::SyncFence<'_>,
+    ) -> Result<Vec<models_databases::OpResult>, databases::domain::models::DatabaseError> {
+        self.tables.apply_fenced(receipt, viewer, ops, fence).await
+    }
+}
+
+type CutOffSyncs = crate::domain::service::DatabaseSyncsServiceImpl<
+    PgSyncsRepo,
+    CutOff<DatabasesServiceTables<Databases>>,
+    EntityAccessCreators<Access>,
+    ImportedGranolaMeetings,
+    NoNotion,
+    TeamRoster<Access, TeamRepositoryImpl>,
+>;
+
+/// The service as hosts build it, everything on `pool` as in the harness,
+/// with table writes that can be cut off; and a new owner's new database.
+async fn cut_off_syncs(
+    pool: &PgPool,
+) -> (
+    Arc<CutOffSyncs>,
+    CutOff<DatabasesServiceTables<Databases>>,
+    Arc<Databases>,
+    MacroUserIdStr<'static>,
+    DatabaseId,
+) {
+    let owner = unique_user();
+    insert_user(pool, owner.as_ref()).await;
+    let entity_access = Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
+        pool.clone(),
+    )));
+    let databases = Arc::new(databases::wiring::build_service(
+        pool.clone(),
+        entity_access.clone(),
+        Unheard,
+        NoopMacroEventBroker,
+    ));
+    let tables = CutOff {
+        tables: DatabasesServiceTables::new(databases.clone()),
+        held: Arc::default(),
+        paused_read: Arc::default(),
+    };
+    let syncs = Arc::new(crate::domain::service::DatabaseSyncsServiceImpl::new(
+        PgSyncsRepo::new(pool.clone()),
+        tables.clone(),
+        EntityAccessCreators::new(entity_access.clone()),
+        ImportedGranolaMeetings::new(Arc::new(Meetings(Mutex::new(vec![]))), Arc::new(Connected)),
+        NoNotion,
+        TeamRoster::new(
+            entity_access,
+            Arc::new(TeamRepositoryImpl::new(pool.clone())),
+        ),
+    ));
+    let database = databases
+        .create_database(databases::domain::models::CreateDatabase {
+            name: "Meetings".to_string(),
+            owner_id: owner.clone(),
+            acting_bot: None,
+            first_table: None,
+        })
+        .await
+        .unwrap();
+    (syncs, tables, databases, owner, database.id)
+}
+
+fn edits(
+    owner: &MacroUserIdStr<'static>,
+    database: DatabaseId,
+) -> EntityAccessReceipt<entity_access::domain::models::EditAccessLevel> {
+    EntityAccessReceipt::dangerously_assert_authenticated_user(
+        owner.clone(),
+        &database.to_string(),
+        EntityType::Database,
+    )
+}
+
+async fn table_count(databases: &Databases, database: DatabaseId) -> usize {
+    databases
+        .get_database(
+            EntityAccessReceipt::<ViewAccessLevel>::dangerously_assert_internal_user(
+                &database.to_string(),
+                EntityType::Database,
+            ),
+        )
+        .await
+        .unwrap()
+        .tables
+        .len()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_create_cut_off_after_its_table_commits_is_finished_by_the_next_create(pool: PgPool) {
+    let (syncs, tables, databases, owner, database) = cut_off_syncs(&pool).await;
+    let before = table_count(&databases, database).await;
+    let reached = Arc::new(tokio::sync::Notify::new());
+    *tables.held.lock().unwrap() = Some((reached.clone(), Arc::default()));
+    let first = Uuid::now_v7();
+
+    // The first create commits its table, then is cancelled before it
+    // stores its sync.
+    let cut_off = tokio::spawn({
+        let syncs = syncs.clone();
+        let receipt = edits(&owner, database);
+        async move {
+            syncs
+                .create_sync(
+                    receipt,
+                    NewSync {
+                        id: first,
+                        source: SyncSource::GranolaMeetings,
+                    },
+                )
+                .await
+        }
+    });
+    reached.notified().await;
+    cut_off.abort();
+    assert!(cut_off.await.unwrap_err().is_cancelled());
+    assert_eq!(table_count(&databases, database).await, before + 1);
+
+    // A create under another id, from a fresh session, finishes it.
+    let next = syncs
+        .create_sync(
+            edits(&owner, database),
+            NewSync {
+                id: Uuid::now_v7(),
+                source: SyncSource::GranolaMeetings,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(next.id, first);
+    assert_eq!(next.table_id, crate::domain::source::table_id(first));
+    assert_eq!(table_count(&databases, database).await, before + 1);
+    assert_eq!(
+        syncs
+            .list_syncs(edits(&owner, database))
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    // The cut-off create's own retry answers the same sync.
+    let retried = syncs
+        .create_sync(
+            edits(&owner, database),
+            NewSync {
+                id: first,
+                source: SyncSource::GranolaMeetings,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(retried, next);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_burst_of_creates_on_a_small_shared_pool_makes_one_table(pool: PgPool) {
+    // Two connections for everything, as a busy harness's pool might have
+    // free; a create that held one while waiting for another would starve.
+    let small = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(2)
+        .acquire_timeout(std::time::Duration::from_secs(10))
+        .connect_with((*pool.connect_options()).clone())
+        .await
+        .unwrap();
+    let (syncs, _, databases, owner, database) = cut_off_syncs(&small).await;
+    let before = table_count(&databases, database).await;
+
+    let creates: Vec<_> = (0..8)
+        .map(|_| {
+            let syncs = syncs.clone();
+            let receipt = edits(&owner, database);
+            tokio::spawn(async move {
+                syncs
+                    .create_sync(
+                        receipt,
+                        NewSync {
+                            id: Uuid::now_v7(),
+                            source: SyncSource::GranolaMeetings,
+                        },
+                    )
+                    .await
+            })
+        })
+        .collect();
+    let mut answered = std::collections::HashSet::new();
+    for create in creates {
+        answered.insert(create.await.unwrap().unwrap().id);
+    }
+
+    assert_eq!(answered.len(), 1);
+    assert_eq!(table_count(&databases, database).await, before + 1);
+    assert_eq!(
+        syncs
+            .list_syncs(edits(&owner, database))
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+async fn claim_rows(pool: &PgPool) -> i64 {
+    sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM database_sync_claims"#)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_completer_paused_until_its_table_was_deleted_writes_nothing(pool: PgPool) {
+    let (syncs, tables, databases, owner, database) = cut_off_syncs(&pool).await;
+    let before = table_count(&databases, database).await;
+    let reached = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    *tables.paused_read.lock().unwrap() = Some((reached.clone(), release.clone()));
+    let proposed = Uuid::now_v7();
+
+    // This create has its claim, then pauses before it reads the database.
+    let paused = tokio::spawn({
+        let syncs = syncs.clone();
+        let receipt = edits(&owner, database);
+        async move {
+            syncs
+                .create_sync(
+                    receipt,
+                    NewSync {
+                        id: proposed,
+                        source: SyncSource::GranolaMeetings,
+                    },
+                )
+                .await
+        }
+    });
+    reached.notified().await;
+    // Another create finishes the claim, and the owner deletes the table.
+    let finished = syncs
+        .create_sync(
+            edits(&owner, database),
+            NewSync {
+                id: Uuid::now_v7(),
+                source: SyncSource::GranolaMeetings,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(finished.id, proposed);
+    databases
+        .apply_ops(
+            edits(&owner, database),
+            databases::domain::models::Viewer {
+                user_id: owner.clone(),
+                acting_bot: None,
+            },
+            databases::domain::models::OpBatch::from(vec![models_databases::DatabaseOp::Table {
+                table: finished.table_id,
+                change: models_databases::TableChange::Delete,
+            }]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(table_count(&databases, database).await, before);
+
+    release.notify_one();
+    let resumed = paused.await.unwrap();
+
+    assert!(
+        matches!(resumed, Err(DatabaseSyncError::ClaimEnded)),
+        "{resumed:?}"
+    );
+    assert_eq!(table_count(&databases, database).await, before);
+    assert!(
+        syncs
+            .list_syncs(edits(&owner, database))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(claim_rows(&pool).await, 0);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn two_databases_creating_under_one_id_leave_one_sync_and_no_claim(pool: PgPool) {
+    let (syncs, _, databases, owner, first) = cut_off_syncs(&pool).await;
+    let second = databases
+        .create_database(databases::domain::models::CreateDatabase {
+            name: "More meetings".to_string(),
+            owner_id: owner.clone(),
+            acting_bot: None,
+            first_table: None,
+        })
+        .await
+        .unwrap()
+        .id;
+    let id = Uuid::now_v7();
+    let create = |database: DatabaseId| {
+        let syncs = syncs.clone();
+        let receipt = edits(&owner, database);
+        async move {
+            syncs
+                .create_sync(
+                    receipt,
+                    NewSync {
+                        id,
+                        source: SyncSource::GranolaMeetings,
+                    },
+                )
+                .await
+        }
+    };
+
+    let (in_first, in_second) = tokio::join!(create(first), create(second));
+
+    let made = [&in_first, &in_second]
+        .into_iter()
+        .filter(|created| created.is_ok())
+        .count();
+    assert_eq!(made, 1, "{in_first:?} {in_second:?}");
+    assert!(
+        [&in_first, &in_second]
+            .into_iter()
+            .any(|created| matches!(created, Err(DatabaseSyncError::IdTaken))),
+        "{in_first:?} {in_second:?}"
+    );
+    assert_eq!(claim_rows(&pool).await, 0);
+    // The database that lost the id syncs under a new one.
+    let lost = if in_first.is_ok() { second } else { first };
+    let renewed = create_fresh(&syncs, &owner, lost).await;
+    assert_ne!(renewed.id, id);
+}
+
+async fn create_fresh(
+    syncs: &CutOffSyncs,
+    owner: &MacroUserIdStr<'static>,
+    database: DatabaseId,
+) -> crate::domain::models::DatabaseSync {
+    syncs
+        .create_sync(
+            edits(owner, database),
+            NewSync {
+                id: Uuid::now_v7(),
+                source: SyncSource::GranolaMeetings,
+            },
+        )
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_table_deleted_before_its_claim_is_finished_retires_the_claim(pool: PgPool) {
+    let (syncs, tables, databases, owner, database) = cut_off_syncs(&pool).await;
+    let before = table_count(&databases, database).await;
+    let reached = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    *tables.held.lock().unwrap() = Some((reached.clone(), release.clone()));
+    let first = Uuid::now_v7();
+
+    // The create commits its table, then pauses before storing its sync.
+    let paused = tokio::spawn({
+        let syncs = syncs.clone();
+        let receipt = edits(&owner, database);
+        async move {
+            syncs
+                .create_sync(
+                    receipt,
+                    NewSync {
+                        id: first,
+                        source: SyncSource::GranolaMeetings,
+                    },
+                )
+                .await
+        }
+    });
+    reached.notified().await;
+    // The owner deletes the table before any create stores its sync.
+    databases
+        .apply_ops(
+            edits(&owner, database),
+            databases::domain::models::Viewer {
+                user_id: owner.clone(),
+                acting_bot: None,
+            },
+            databases::domain::models::OpBatch::from(vec![models_databases::DatabaseOp::Table {
+                table: crate::domain::source::table_id(first),
+                change: models_databases::TableChange::Delete,
+            }]),
+        )
+        .await
+        .unwrap();
+
+    release.notify_one();
+    let resumed = paused.await.unwrap();
+
+    assert!(
+        matches!(resumed, Err(DatabaseSyncError::ClaimEnded)),
+        "{resumed:?}"
+    );
+    assert_eq!(table_count(&databases, database).await, before);
+    assert_eq!(claim_rows(&pool).await, 0);
+    // A create under a fresh id makes one new table and one sync.
+    let fresh = create_fresh(&syncs, &owner, database).await;
+    assert_ne!(fresh.id, first);
+    assert_eq!(table_count(&databases, database).await, before + 1);
+    assert_eq!(
+        syncs.list_syncs(edits(&owner, database)).await.unwrap(),
+        vec![fresh]
+    );
+    // The deleted table's id is never claimed again.
+    let retired = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM database_sync_tombstones WHERE sync_id = $1) AS "retired!""#,
+        first,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(retired);
 }

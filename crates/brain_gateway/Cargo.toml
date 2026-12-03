@@ -6,6 +6,7 @@ version = "0.1.0"
 
 [dependencies]
 agent = { path = "../agent" }
+agent_wake = { path = "../agent_wake" }
 ai_usage = { path = "../ai_usage" }
 axum = { workspace = true }
 axum-extra = { workspace = true, features = ["typed-header"] }

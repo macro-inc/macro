@@ -26,10 +26,10 @@ export function syncToken(documentId: string, user: string, access = 'edit') {
 
 /**
  * Boot the compiled Rust sync Worker in an isolated Miniflare instance. Build
- * `services/sync-service/build/worker/shim.mjs` first (`just worker-build`).
+ * `services/sync_service/build/worker/shim.mjs` first (`just worker-build`).
  */
 export async function startSyncServer() {
-  const syncPath = `${root}/services/sync-service`;
+  const syncPath = `${root}/services/sync_service`;
   const server = new Miniflare({
     host: '127.0.0.1',
     port: 0,

@@ -67,12 +67,23 @@ the due date read from an email thread for Focus.
   Task-creation properties and task-search options use supplied catalogs. Search
   type selection receives no task catalog; only Task field extraction receives
   task options, so unrelated metadata cannot influence another type.
+- The fallback model follows answered examples, not examples written into its
+  instructions. Worked document searches in `prompts/search_document_examples.txt`
+  reach it as earlier turns (`search_turns`). Their names, other than
+  first-person words, stay out of the live document cases
+  (`DOCUMENT_SEARCH_CASES`), which the examples test enforces.
 - Keep all public API documented; the crate denies missing documentation.
 
 ## Observability
 
 `src/telemetry.rs` defines bounded failure categories. Provider spans record model,
 token usage, fallback path/reason and build-generated prompt/recipe fingerprints.
+`extraction_failure` returns the `InputError` kind the failover records as
+`input.fallback_reason`: `timeout`, `rate_limited`, `unavailable` (transport or
+other HTTP failures) or `invalid_extraction` (an answer that could not be used);
+the provider span's `input.failure` keeps the finer category. Tests read closed
+span fields through `test_spans` (`src/test_spans.rs`), which installs one global
+subscriber per test binary.
 Never add draft text, extracted values, provider bodies or caller-supplied labels
 to traces. Admission and failover remain domain policy; telemetry does not change
 provider selection. The recipe fingerprint covers production Rust source as well
@@ -86,8 +97,10 @@ See `eval/README.md` for read-only local quality and latency evaluation.
 - `just check`.
 - With model credentials configured, run the opt-in prompt regressions with
   `cargo test -p universal_input search_query_excludes_consumed_filters -- --ignored`
-  and `cargo test -p universal_input document_search_reads_its_author -- --ignored`
-  (the second checks the composed extractor and each adapter on its own).
+  `cargo test -p universal_input document_search_reads_its_author -- --ignored`,
+  `cargo test -p universal_input message_search_reads_who_posted_said_or_messaged -- --ignored`
+  and `cargo test -p universal_input search_type_reads_documents_written_by_a_person -- --ignored`
+  (the last three check the composed extractor and each adapter on its own).
 - `python3 -m unittest discover -s crates/universal_input/eval -p 'test_*.py'`
   checks the baseline comparison logic without calling providers.
 - With model credentials configured, measure the thread due date's quality with
