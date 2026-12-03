@@ -34,6 +34,11 @@ async function open(page: Page) {
     docs: entry(drive, /Macro Docs/),
     spreadsheets: entry(drive, /Macro Spreadsheets/),
     row: entry(tasks, /Macro Tasks/),
+    calendarView: page.getByRole('region', { name: 'Calendar' }),
+    calendar: entry(
+      page.getByRole('region', { name: 'Calendar' }),
+      /Macro Calendar/
+    ),
     dialog,
     // The dialog has opened once it has taken the keyboard and finished
     // animating in.
@@ -63,6 +68,21 @@ test('Escape on the video gives the keyboard back to the row that opened it', as
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(row.open).toBeFocused();
+});
+
+test('After Escape on the video, the view’s own keys answer again', async ({
+  page,
+}) => {
+  const { calendar, dialog, opened } = await open(page);
+  await calendar.open.focus();
+  await page.keyboard.press('Enter');
+  await opened();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(calendar.open).toBeFocused();
+  await page.keyboard.press('t');
+  await expect(page.getByTestId('calendar-key')).toHaveText('Today');
 });
 
 test('Closing the video with its X gives the keyboard back to the sidebar tutorial that opened it', async ({
@@ -123,6 +143,19 @@ test('Dismiss from the keyboard on a list’s tutorial row moves it to that list
 
   await expect(row.open).toHaveCount(0);
   await expect(taskList).toBeFocused();
+});
+
+test('Dismiss from the keyboard with no list beside the tutorial moves it to the view, whose keys still answer', async ({
+  page,
+}) => {
+  const { calendar, calendarView } = await open(page);
+  await calendar.dismiss.focus();
+  await page.keyboard.press('Enter');
+
+  await expect(calendar.open).toHaveCount(0);
+  await expect(calendarView).toBeFocused();
+  await page.keyboard.press('t');
+  await expect(page.getByTestId('calendar-key')).toHaveText('Today');
 });
 
 test('Dismiss with the mouse leaves the keyboard where it was', async ({

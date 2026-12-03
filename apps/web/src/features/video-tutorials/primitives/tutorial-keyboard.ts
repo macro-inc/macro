@@ -7,10 +7,10 @@ const LIST =
 /**
  * Where the keyboard goes when an entry that holds it is dismissed: the next
  * tutorial in its sidebar group (the one before it after the last), else the
- * list the entry sits beside.
+ * list the entry sits beside, else the view around it.
  */
 export function keyboardAfterDismiss(entry: Element): HTMLElement | undefined {
-  return neighbourTutorial(entry) ?? listBeside(entry);
+  return neighbourTutorial(entry) ?? listBeside(entry) ?? viewAround(entry);
 }
 
 function neighbourTutorial(entry: Element): HTMLElement | undefined {
@@ -39,4 +39,13 @@ function listBeside(entry: Element): HTMLElement | undefined {
     }
   }
   return undefined;
+}
+
+/**
+ * The nearest focusable element around an entry with no list beside it, which
+ * takes the view's keys: Calendar's body, a Soup view (as `restoreSoupFocus`
+ * focuses it), or else the pane itself.
+ */
+function viewAround(entry: Element): HTMLElement | undefined {
+  return entry.parentElement?.closest<HTMLElement>('[tabindex]') ?? undefined;
 }
