@@ -66,6 +66,14 @@ in `packages/sdk`:
   named in the charter's "How you run". A new area gets its file there too
   (`test/capability-paths.test.ts` fails without it).
 
+- A script's process (and the tool host) runs under bwrap with the
+  enrollment's credentials hidden, so git there can't authenticate to the
+  agent's remote. Code that fetches or pushes uses `heartbeat.git`: in a
+  script it sends `fetch`/`push` to the agent's process over the relay
+  (`capabilities/heartbeat/remote.ts`, `/local/git/run`), which refuses any
+  other command, remote or option, and any forced push or delete of `main`.
+  That allowlist is not a sandbox boundary: a script can still write the
+  checkout's `.git/config`, which git in the agent's process reads.
 - Anything in an agent's repository is read from `config.root` (the
   workspace), never beside this package: the package is read-only on a
   computer. `config/screen.json` is the example: the agent tunes it.
