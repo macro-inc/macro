@@ -417,6 +417,42 @@ it("keeps one card for a reply when a read shows the server's copy before the ou
   }
 });
 
+it('keeps one card each for two replies whose server copies a read lists before the outbox names them', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const state = setup();
+  try {
+    const received = message('received');
+    const first = {
+      ...outgoing,
+      message: { ...outgoing.message, replying_to_id: 'received' },
+    };
+    const second = {
+      ...first,
+      sendAttemptId: 'second-attempt',
+      messageIds: ['second-draft'],
+    };
+    const held = (id: string, goesOutAt: number) => ({
+      ...inUndoWindow(id, goesOutAt - 10, goesOutAt),
+      replying_to_id: 'received',
+    });
+
+    vi.setSystemTime(SEND);
+    state.setSends([first]);
+    state.setSnapshot(thread([received, held('first', 10.3)]));
+    expect(order(state)).toEqual(['received', 'draft']);
+
+    // The second reply is shown after the read listed the first's copy.
+    vi.setSystemTime(SEND + 5000);
+    state.setSends([first, second]);
+    state.setSnapshot(
+      thread([received, held('second', 15.3), held('first', 10.3)])
+    );
+    expect(order(state)).toEqual(['received', 'draft', 'second-draft']);
+  } finally {
+    state.dispose();
+  }
+});
+
 it('keeps the time a reply was sent until the read shows it delivered', () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   const state = setup();

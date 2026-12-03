@@ -120,6 +120,22 @@ it('gives the keyboard back to a reply that is refused before it sends', async (
   }
 });
 
+it('leaves the keyboard where it was moved before a refused reply gives it back', async () => {
+  const state = await sendingReply();
+  try {
+    state.reply.edit('');
+    await state.reply.sendEmail();
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(state.editorFocus).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(elsewhere);
+  } finally {
+    state.reply.dispose();
+  }
+});
+
 it('answers the reply being sent when a reply is asked for while it sends', async () => {
   const state = await sendingReply();
   try {

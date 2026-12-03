@@ -1533,13 +1533,13 @@ export function createReplyComposer(
     } finally {
       if (sendOperation === sendOperationVersion) {
         setSendPhase('idle');
-        if (
-          !accepted &&
+        const keyboardStillHanded = () =>
           mounted &&
-          handedKeyboard &&
-          document.activeElement === handedKeyboard
-        )
-          focus.editor(() => {});
+          sendOperation === sendOperationVersion &&
+          !!handedKeyboard &&
+          document.activeElement === handedKeyboard;
+        if (!accepted && keyboardStillHanded())
+          focus.editor(() => {}, keyboardStillHanded);
       }
     }
   };

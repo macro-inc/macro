@@ -24,6 +24,28 @@ const heldForDelivery = (message: EmailMessage) =>
   (message.scheduled_send_time != null ||
     message.scheduled_send_status != null);
 
+/**
+ * Gives each send one of its candidate copies and each copy to one send, so
+ * that every send that can have a copy gets one: a send shown later can see
+ * fewer copies than one shown before it.
+ */
+function claimCopies(candidates: ReadonlyMap<PendingSend, readonly string[]>) {
+  const claimedBy = new Map<string, PendingSend>();
+  const claim = (entry: PendingSend, tried: Set<string>): boolean => {
+    for (const id of candidates.get(entry) ?? []) {
+      if (tried.has(id)) continue;
+      tried.add(id);
+      const holder = claimedBy.get(id);
+      if (holder && !claim(holder, tried)) continue;
+      claimedBy.set(id, entry);
+      return true;
+    }
+    return false;
+  };
+  for (const entry of candidates.keys()) claim(entry, new Set());
+  return [...claimedBy.keys()];
+}
+
 const deliveredCopy = (message: EmailMessage) =>
   !message.is_draft && !heldForDelivery(message);
 
@@ -169,22 +191,29 @@ export function createOptimisticThreadSend(
     if (!sends.length) return current;
     const ids = new Set(sends.flatMap(({ send }) => send.messageIds));
     const known = new Set(sent().flatMap((entry) => entry.messageIds));
-    for (const entry of sends) {
-      if (
-        current.messages.some(
-          (message) =>
-            !message.is_draft && entry.send.messageIds.includes(message.db_id)
+    const candidates = new Map(
+      sends
+        .filter(
+          (entry) =>
+            !current.messages.some(
+              (message) =>
+                !message.is_draft &&
+                entry.send.messageIds.includes(message.db_id)
+            )
         )
-      )
-        continue;
-      const copy = current.messages.find(
-        (message) =>
-          !ids.has(message.db_id) &&
-          !known.has(message.db_id) &&
-          unansweredCopy(entry, message)
-      );
-      if (copy) ids.add(copy.db_id);
-    }
+        .map((entry) => [
+          entry,
+          current.messages
+            .filter(
+              (message) =>
+                !ids.has(message.db_id) &&
+                !known.has(message.db_id) &&
+                unansweredCopy(entry, message)
+            )
+            .map((message) => message.db_id),
+        ])
+    );
+    for (const id of claimCopies(candidates)) ids.add(id);
     const shown = current.messages.filter((message) => !ids.has(message.db_id));
     // A send sorts at the time it goes out. Until the server accepts it and
     // says when, it goes out after everything the thread shows and every
