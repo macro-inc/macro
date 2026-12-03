@@ -314,11 +314,14 @@ test('Enter on a Customers control does what a click does, not open the highligh
 
   await press(sidebar.getByRole('button', { name: 'CRM settings' }));
   await expect(page.getByText('In-workspace CRM settings')).toBeVisible();
+  await press(page.getByRole('button', { name: 'Close settings' }));
+  await expect(page.getByText('In-workspace CRM settings')).toHaveCount(0);
   await expect(opened).toBeEmpty();
 
-  // The list's own Enter still opens the highlighted company.
+  // A view picked with the mouse gives Enter back to the highlighted row.
   await page.getByRole('button', { name: 'Open records route' }).click();
-  await press(page.getByRole('grid', { name: 'Companies' }));
+  await sidebar.getByRole('button', { name: 'Companies', exact: true }).click();
+  await page.keyboard.press('Enter');
   await expect(opened).toHaveText('company-a');
 
   await page.getByRole('button', { name: 'Select two companies' }).click();

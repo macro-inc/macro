@@ -789,6 +789,7 @@ export function CrmWorkspaceView(props: {
                     tooltip="Close settings"
                     variant="ghost"
                     size="icon-sm"
+                    data-owns-enter
                     onClick={settings.close}
                   >
                     <ArrowLeftIcon class="size-4" />
