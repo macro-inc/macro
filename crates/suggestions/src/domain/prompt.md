@@ -43,7 +43,7 @@ return { data: {
   inbox: await each(threads, async (t) => {
     const drafts = new Set((await t.entity.drafts()).map((d) => d.id));
     const sent = (await t.entity.messages()).filter((m) => !drafts.has(m.id));
-    const last = sent[sent.length - 1]; const from = await last.from();
+    const last = sent[0]; const from = await last.from();
     return [t.id, t.subject, `${sent.length} sent`, drafts.size ? 'has an unsent draft' : '', from?.name ?? from?.email,
       day(await last.sentAt()), cut(await last.body(), 400)]; }),
 }, reviews: [] };
@@ -144,7 +144,7 @@ if (out.suggestion && (await thread.drafts()).length === 0) {
 }
 ```
 
-  Reply to the thread's newest message: `thread.messages()` lists newest first. Write it short, in the user's voice, from what the thread and their workspace say, and leave out what you would have to guess. Write no draft in a thread that already holds one: it may be the user's, and a reply draft to the same message overwrites it. Never change, send, schedule or delete a draft once written; when a suggestion's draft (`suggestion.draft`) no longer loads, the user deleted it, so don't write another for that suggestion.
+  Reply to the thread's newest message (`thread.messages()` lists newest first), and write no draft when the user sent it. Write it short, in the user's voice, from what the thread and their workspace say, and leave out what you would have to guess. Write no draft in a thread that already holds one: it may be the user's, and a reply draft to the same message overwrites it. Never change, send, schedule or delete a draft once written; when a suggestion's draft (`suggestion.draft`) no longer loads, the user deleted it, so don't write another for that suggestion.
 - At most {open_limit} open suggestions at once and {new_per_generation} added or brought back per run; `review()` says how many are left. A suggestion without evidence never earns its place; one with evidence does.
 
 Writes answer `{ ok, problems }`; when `ok` is false, fix what `problems` says and try again. Before writing, shorten each title and summary and replace jargon without changing the meaning.
