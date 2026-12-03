@@ -904,9 +904,23 @@ pub(crate) type DssArtifactsState = artifacts::inbound::axum_router::ArtifactsRo
     DssWebhookRateLimiter,
 >;
 
+/// Home widgets: stored in Postgres, shown while entity access lets the
+/// person open their item.
+pub(crate) type HomeWidgetsServiceType = home_widgets::domain::service::HomeWidgetsService<
+    home_widgets::outbound::pg_home_widgets::PgHomeWidgets,
+    home_widgets::outbound::entity_widget_access::EntityWidgetAccess<EntityAccessService>,
+>;
+
+/// The Home widget routes' state.
+pub(crate) type DssHomeWidgetsState = home_widgets::inbound::axum_router::HomeWidgetsRouterState<
+    HomeWidgetsServiceType,
+    EntityAccessService,
+    AuthorizationService,
+>;
+
 /// The artifact runtime: page credentials from the authentication service,
-/// limited per artifact and viewer in Redis; consents, rail pins and Home
-/// widgets in Postgres.
+/// limited per artifact and viewer in Redis; consents and rail pins in
+/// Postgres.
 pub(crate) type ArtifactRuntimeServiceType =
     artifacts::domain::runtime_service::ArtifactRuntimeService<
         crate::outbound::artifacts::AuthServiceCredentialIssuer,
@@ -915,7 +929,6 @@ pub(crate) type ArtifactRuntimeServiceType =
         >,
         artifacts::outbound::pg_runtime::PgViewerConsents,
         artifacts::outbound::pg_runtime::PgRailPins,
-        artifacts::outbound::pg_runtime::PgHomeWidgets,
         crate::outbound::artifacts::DssArtifactAccess,
     >;
 
@@ -1246,6 +1259,7 @@ pub(crate) struct ApiContext {
     pub forms_state: DssFormsState,
     pub artifacts_state: DssArtifactsState,
     pub artifact_runtime_state: DssArtifactRuntimeState,
+    pub home_widgets_state: DssHomeWidgetsState,
     pub shared_reads_state: DssSharedReadsState,
     /// The `/artifacts/{id}/refresh` routes.
     pub refresh_state: DssRefreshState,

@@ -1,5 +1,5 @@
-//! The runtime's use cases: a page's credential, the viewer's consent, and
-//! the viewer's rail pins and Home widgets.
+//! The runtime's use cases: a page's credential, the viewer's consent and
+//! the viewer's rail pins.
 
 use std::future::Future;
 
@@ -9,9 +9,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use models_permissions::share_permission::access_level::ViewAccessLevel;
 
 use crate::domain::error::ArtifactError;
-use crate::domain::runtime_models::{
-    HomeWidget, PageCredential, RailPin, ViewerConsent, WidgetSettings,
-};
+use crate::domain::runtime_models::{PageCredential, RailPin, ViewerConsent};
 
 /// What Macro's frame and the app's rail ask of the server.
 pub trait ArtifactRuntimeApi: Send + Sync + 'static {
@@ -63,44 +61,5 @@ pub trait ArtifactRuntimeApi: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'static>,
         document_id: &str,
-    ) -> impl Future<Output = Result<(), ArtifactError>> + Send;
-
-    /// `user`'s Home widgets of artifacts they can still open, in order.
-    fn home_widgets(
-        &self,
-        user: &MacroUserIdStr<'static>,
-    ) -> impl Future<Output = Result<Vec<HomeWidget>, ArtifactError>> + Send;
-
-    /// Add the artifact last on the receipt's person's Home. Adding one
-    /// already there keeps it as it is.
-    fn add_home_widget(
-        &self,
-        receipt: &EntityAccessReceipt<ViewAccessLevel>,
-        settings: WidgetSettings,
-        now: DateTime<Utc>,
-    ) -> impl Future<Output = Result<(), ArtifactError>> + Send;
-
-    /// Replace the settings of `user`'s widget of `document_id`. Needs no
-    /// access: it is their own widget. [`ArtifactError::NotFound`] when they
-    /// have none, so a late save never brings back a removed widget.
-    fn update_home_widget(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        document_id: &str,
-        settings: WidgetSettings,
-    ) -> impl Future<Output = Result<(), ArtifactError>> + Send;
-
-    /// Remove `document_id` from `user`'s Home. Needs no access.
-    fn remove_home_widget(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        document_id: &str,
-    ) -> impl Future<Output = Result<(), ArtifactError>> + Send;
-
-    /// Put `user`'s widgets in the order of `document_ids`.
-    fn reorder_home_widgets(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        document_ids: Vec<String>,
     ) -> impl Future<Output = Result<(), ArtifactError>> + Send;
 }

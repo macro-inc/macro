@@ -11,25 +11,24 @@ use models_permissions::share_permission::access_level::{AccessLevel, ViewAccess
 use crate::domain::error::ArtifactError;
 use crate::domain::runtime_api::ArtifactRuntimeApi;
 use crate::domain::runtime_models::{
-    Admission, CREDENTIAL_LIFETIME, HomeWidget, MAX_HOME_WIDGETS, MAX_RAIL_PINS,
-    MAX_STORED_HOME_WIDGETS, PageCredential, RailPin, ViewerConsent, ViewerLevel, WidgetSettings,
+    Admission, CREDENTIAL_LIFETIME, MAX_RAIL_PINS, PageCredential, RailPin, ViewerConsent,
+    ViewerLevel,
 };
 use crate::domain::runtime_ports::{
-    ArtifactAccess, CredentialIssuer, CredentialLimiter, HomeWidgets, RailPins, ViewerConsents,
+    ArtifactAccess, CredentialIssuer, CredentialLimiter, RailPins, ViewerConsents,
 };
 
 /// The runtime service over its adapters.
-pub struct ArtifactRuntimeService<Issuer, Limiter, Consents, Pins, Widgets, Access> {
+pub struct ArtifactRuntimeService<Issuer, Limiter, Consents, Pins, Access> {
     issuer: Issuer,
     limiter: Limiter,
     consents: Consents,
     pins: Pins,
-    widgets: Widgets,
     access: Access,
 }
 
-impl<Issuer, Limiter, Consents, Pins, Widgets, Access>
-    ArtifactRuntimeService<Issuer, Limiter, Consents, Pins, Widgets, Access>
+impl<Issuer, Limiter, Consents, Pins, Access>
+    ArtifactRuntimeService<Issuer, Limiter, Consents, Pins, Access>
 {
     /// The service over its adapters.
     pub fn new(
@@ -37,7 +36,6 @@ impl<Issuer, Limiter, Consents, Pins, Widgets, Access>
         limiter: Limiter,
         consents: Consents,
         pins: Pins,
-        widgets: Widgets,
         access: Access,
     ) -> Self {
         Self {
@@ -45,7 +43,6 @@ impl<Issuer, Limiter, Consents, Pins, Widgets, Access>
             limiter,
             consents,
             pins,
-            widgets,
             access,
         }
     }
@@ -94,8 +91,8 @@ fn receipt_level(
     }
 }
 
-impl<Issuer, Limiter, Consents, Pins, Widgets, Access>
-    ArtifactRuntimeService<Issuer, Limiter, Consents, Pins, Widgets, Access>
+impl<Issuer, Limiter, Consents, Pins, Access>
+    ArtifactRuntimeService<Issuer, Limiter, Consents, Pins, Access>
 where
     Access: ArtifactAccess,
 {
@@ -121,14 +118,13 @@ where
     }
 }
 
-impl<Issuer, Limiter, Consents, Pins, Widgets, Access> ArtifactRuntimeApi
-    for ArtifactRuntimeService<Issuer, Limiter, Consents, Pins, Widgets, Access>
+impl<Issuer, Limiter, Consents, Pins, Access> ArtifactRuntimeApi
+    for ArtifactRuntimeService<Issuer, Limiter, Consents, Pins, Access>
 where
     Issuer: CredentialIssuer,
     Limiter: CredentialLimiter,
     Consents: ViewerConsents,
     Pins: RailPins,
-    Widgets: HomeWidgets,
     Access: ArtifactAccess,
 {
     #[tracing::instrument(
@@ -288,120 +284,5 @@ where
         document_id: &str,
     ) -> Result<(), ArtifactError> {
         self.pins.unpin(user, document_id).await
-    }
-
-    #[tracing::instrument(
-        name = "artifact.home_widgets",
-        skip_all,
-        fields(stored = tracing::field::Empty, shown = tracing::field::Empty),
-        err
-    )]
-    async fn home_widgets(
-        &self,
-        user: &MacroUserIdStr<'static>,
-    ) -> Result<Vec<HomeWidget>, ArtifactError> {
-        let stored = self.widgets.list(user).await?;
-        let span = tracing::Span::current();
-        span.record("stored", stored.len());
-        if stored.is_empty() {
-            span.record("shown", 0);
-            return Ok(stored);
-        }
-
-        // As for pins, a widget stays stored when access ends and shows only
-        // while the person can open the artifact.
-        let ids = stored
-            .iter()
-            .map(|widget| widget.document_id.clone())
-            .collect::<Vec<_>>();
-        let openable = self.access.openable(user, &ids).await?;
-        let shown = stored
-            .into_iter()
-            .filter(|widget| openable.contains(&widget.document_id))
-            .collect::<Vec<_>>();
-        span.record("shown", shown.len());
-        Ok(shown)
-    }
-
-    #[tracing::instrument(
-        name = "artifact.home_widget.add",
-        skip_all,
-        fields(
-            document_id = %receipt.entity().entity_id,
-            added = tracing::field::Empty,
-        ),
-        err
-    )]
-    async fn add_home_widget(
-        &self,
-        receipt: &EntityAccessReceipt<ViewAccessLevel>,
-        settings: WidgetSettings,
-        now: DateTime<Utc>,
-    ) -> Result<(), ArtifactError> {
-        let user = person(receipt)?;
-        let document_id = &receipt.entity().entity_id;
-        let shown = self.home_widgets(user).await?;
-        let span = tracing::Span::current();
-        if shown
-            .iter()
-            .any(|widget| &widget.document_id == document_id)
-        {
-            span.record("added", false);
-            return Ok(());
-        }
-        if shown.len() >= MAX_HOME_WIDGETS {
-            return Err(ArtifactError::TooManyHomeWidgets(MAX_HOME_WIDGETS));
-        }
-        self.widgets.add(user, document_id, &settings, now).await?;
-        span.record("added", true);
-        Ok(())
-    }
-
-    #[tracing::instrument(name = "artifact.home_widget.update", skip_all, fields(%document_id), err)]
-    async fn update_home_widget(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        document_id: &str,
-        settings: WidgetSettings,
-    ) -> Result<(), ArtifactError> {
-        if self.widgets.update(user, document_id, &settings).await? {
-            Ok(())
-        } else {
-            Err(ArtifactError::NotFound)
-        }
-    }
-
-    #[tracing::instrument(name = "artifact.home_widget.remove", skip_all, fields(%document_id), err)]
-    async fn remove_home_widget(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        document_id: &str,
-    ) -> Result<(), ArtifactError> {
-        self.widgets.remove(user, document_id).await
-    }
-
-    #[tracing::instrument(
-        name = "artifact.home_widget.reorder",
-        skip_all,
-        fields(count = document_ids.len()),
-        err
-    )]
-    async fn reorder_home_widgets(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        document_ids: Vec<String>,
-    ) -> Result<(), ArtifactError> {
-        if document_ids.len() > usize::from(MAX_STORED_HOME_WIDGETS) {
-            return Err(ArtifactError::InvalidRequest(format!(
-                "an order names at most {MAX_STORED_HOME_WIDGETS} widgets"
-            )));
-        }
-        let mut seen = std::collections::HashSet::new();
-        if !document_ids.iter().all(|id| seen.insert(id)) {
-            return Err(ArtifactError::InvalidRequest(
-                "an order names each widget once".to_owned(),
-            ));
-        }
-        self.widgets.reorder(user, &document_ids).await
     }
 }

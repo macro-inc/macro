@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM artifact_home_widgets WHERE user_id = $1 AND document_id = $2",
+  "query": "DELETE FROM home_widgets WHERE user_id = $1 AND item_id = $2",
   "describe": {
     "columns": [],
     "parameters": {
@@ -11,5 +11,5 @@
     },
     "nullable": []
   },
-  "hash": "7df8699c2ec6a412a9f2313e577f0b4884bd750c76164337a98eefa68c91c9bc"
+  "hash": "d0ebb304d3ff28c69b8c9ff18f17345014ffa3a94704ba3d1536f1eba3b46579"
 }

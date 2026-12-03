@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT w.document_id, w.database_id,\n                   COALESCE(d.name, de.name) AS \"name!\",\n                   COALESCE(d.owner, de.user_id) AS \"owner!\",\n                   d.\"fileType\" AS file_type,\n                   w.scene, w.props AS \"props: Json<Map<String, Value>>\",\n                   w.height, w.added_at\n            FROM home_widgets w\n            LEFT JOIN \"Document\" d ON d.id = w.document_id\n            LEFT JOIN database_entities de ON de.database_id = w.database_id\n            WHERE w.user_id = $1\n              AND (\n                  (d.id IS NOT NULL AND d.\"deletedAt\" IS NULL)\n                  OR (de.database_id IS NOT NULL AND de.trashed_at IS NULL)\n              )\n            ORDER BY w.position, w.added_at, w.item_id\n            LIMIT $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "document_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "database_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "owner!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "file_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "scene",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "props: Json<Map<String, Value>>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 7,
+        "name": "height",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "added_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      null,
+      null,
+      true,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "d8a1412ce904f79599e3fc0c195981b2f08dd709a8b800cb4536c60d10530559"
+}

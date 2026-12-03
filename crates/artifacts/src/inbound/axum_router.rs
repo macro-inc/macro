@@ -594,7 +594,6 @@ impl IntoResponse for ArtifactError {
             Self::SharedReadTooLarge { .. } => StatusCode::UNPROCESSABLE_ENTITY,
             Self::StaleBase { .. }
             | Self::TooManyPins(_)
-            | Self::TooManyHomeWidgets(_)
             | Self::DeclarationChanged(_)
             | Self::SharedReadWaiting { .. }
             | Self::RefreshWaiting { .. }

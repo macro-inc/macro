@@ -490,6 +490,10 @@ fn api_router(state: ApiContext) -> Router {
                 )),
         )
         .nest(
+            "/home-widgets",
+            home_widgets::inbound::axum_router::router(state.home_widgets_state.clone()),
+        )
+        .nest(
             "/collab_surfaces",
             collab_surface::inbound::axum_router::collab_surface_router(
                 state.collab_surface_state.clone(),

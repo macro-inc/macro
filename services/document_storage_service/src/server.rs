@@ -2425,7 +2425,6 @@ async fn run_server() -> anyhow::Result<()> {
                 ),
                 artifacts::outbound::pg_runtime::PgViewerConsents::new(db.clone()),
                 artifacts::outbound::pg_runtime::PgRailPins::new(db.clone()),
-                artifacts::outbound::pg_runtime::PgHomeWidgets::new(db.clone()),
                 crate::outbound::artifacts::DssArtifactAccess::new(db.clone()),
             ),
         ),
@@ -3236,6 +3235,16 @@ async fn run_server() -> anyhow::Result<()> {
         ),
         artifacts_state,
         artifact_runtime_state,
+        home_widgets_state: home_widgets::inbound::axum_router::HomeWidgetsRouterState {
+            widgets: Arc::new(home_widgets::domain::service::HomeWidgetsService::new(
+                home_widgets::outbound::pg_home_widgets::PgHomeWidgets::new(db.clone()),
+                home_widgets::outbound::entity_widget_access::EntityWidgetAccess::new(
+                    (*entity_access_service).clone(),
+                ),
+            )),
+            access_service: entity_access_service.clone(),
+            authorization_state: authorization_state.clone(),
+        },
         shared_reads_state,
         refresh_state,
         gallery_state,

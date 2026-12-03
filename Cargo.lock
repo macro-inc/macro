@@ -7327,6 +7327,7 @@ dependencies = [
  "graphql_time_tracking",
  "harnesses",
  "hex",
+ "home_widgets",
  "hosted_runtimes",
  "http-body-util",
  "hyper 1.9.0",
@@ -11035,6 +11036,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cc627f471c528ff0c4a49e1d5e60450c8f6461dd6d10ba9dcd3a61d3dff7728d"
 dependencies = [
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "home_widgets"
+version = "0.1.0"
+dependencies = [
+ "artifacts",
+ "axum",
+ "chrono",
+ "entity_access",
+ "macro_authorization",
+ "macro_db_migrator",
+ "macro_user_id",
+ "model-entity",
+ "model-error-response",
+ "models_permissions",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
 ]
 
 [[package]]
