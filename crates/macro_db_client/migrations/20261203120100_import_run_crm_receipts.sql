@@ -4,7 +4,7 @@
 -- failed the run. An adopting build trusts the run's earlier CRM writes to
 -- carry receipts only when the marker names the lease it takes over, and a
 -- retry of a failed write only when the failure stamp is the run's last
--- update; a build from before receipts moves the lease and updates the run
+-- update; a build from before the run marker moves the lease and updates the run
 -- without touching the marker. Nullable columns with no default are added
 -- without rewriting the table; older binaries never read or write them.
 -- `lease_nonce` is minted by every take and adoption of this build, so a job
