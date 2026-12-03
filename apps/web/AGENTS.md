@@ -579,7 +579,12 @@ long as it is stopped, in the same box and frame as Recording) and resuming it
 (the stopped pill or the More menu, then the confirm; everyone's pill saying
 Recording resumed, back in its box from before the stop and on top of the
 stage, and the Join or Disconnect notice again for whoever never agreed; a
-resume that fails after the room heard of it leaving the owner on Resume) runs in the full call host: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
+resume that fails after the room heard of it leaving the owner on Resume) runs
+in the full call host. The confirm closes at once and the owner's pill flips
+with a spinner until the server answers (`createCallRecording`'s `pending`),
+going back with a toast when it refuses or when the room later says a resume
+failed (`resumeFailed`); `recordingLatency=<ms>` sets the fixture server's
+answer time: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
 
 A call's own chat on a meeting page has backend-free desktop and phone
 regressions for both `CallDiscussionContent` and `CallChat` under only the
