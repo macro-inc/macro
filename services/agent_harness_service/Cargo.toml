@@ -326,6 +326,7 @@ agent_git_inbound = {workspace = true, default-features = true}
 agent_git_outbound = {workspace = true, features = ["client"], default-features = true}
 agent_fold_core = {workspace = true, default-features = false}
 agent_runtime_protocol_core = {workspace = true, features = ["transport", "utoipa"], default-features = true}
+agent_runtime_protocol_outbound = { workspace = true }
 agent_session_core = {workspace = true, features = ["admission", "ai_tools", "schema"], default-features = true}
 agent_session_inbound = {workspace = true, features = ["ai_tools", "schema"], default-features = true}
 agent_session_outbound = {workspace = true, features = ["ai_tools", "schema"], default-features = true}

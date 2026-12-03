@@ -35,11 +35,8 @@ use ai_toolset::{AsyncToolCollection, ToolSet as AiToolSet};
 use axum::extract::FromRef;
 use futures::{FutureExt as _, StreamExt as _};
 use macro_user_id::user_id::MacroUserIdStr;
-use memory_core::MemoryService as _;
-use memory_core::service::MemoryServiceImpl;
-use memory_outbound::pg_memory_repo::PgMemoryRepo;
+use memory_core::MemoryService;
 use model_owner::Owner;
-use sqlx::PgPool;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
@@ -79,8 +76,8 @@ const EAGER_INTERNAL_MCP_TOOLS: &[&str] = &[
 
 /// [`TurnEngine`] backed by [`agent_loop::AgentLoop`] and
 /// [`agent_tools::tools_for_agent_code_mode`].
-pub struct RigTurnEngine {
-    memory: Arc<MemoryServiceImpl<PgMemoryRepo>>,
+pub struct RigTurnEngine<Memory> {
+    memory: Arc<Memory>,
     native_tools: Arc<NativeTools>,
     auto_model: Arc<dyn AutoModelSelector>,
     skill_routing: Arc<dyn SkillRoutingPolicy>,
@@ -93,17 +90,14 @@ pub struct RigTurnEngine {
     supported_models: Vec<&'static str>,
 }
 
-impl RigTurnEngine {
-    /// An engine whose tools run against `tool_context` and whose user
-    /// memory comes from `db`. Every native tool runs ungated until
+impl<Memory: MemoryService> RigTurnEngine<Memory> {
+    /// An engine whose tools run against `tool_context` and use the supplied
+    /// memory service. Every native tool runs ungated until
     /// [`Self::with_gate`] says otherwise.
     #[must_use]
-    pub fn new(db: PgPool, tool_context: ToolServiceContext) -> Self {
+    pub fn new(memory: Memory, tool_context: ToolServiceContext) -> Self {
         Self {
-            memory: Arc::new(agent_tools::memory::build_memory_service(
-                db,
-                tool_context.clone(),
-            )),
+            memory: Arc::new(memory),
             native_tools: Arc::new(NativeTools::new()),
             auto_model: match &tool_context.cognition_tool_context.service {
                 Some(cognition) => Arc::new(JevAutoModel::new(Arc::clone(cognition))),
@@ -426,7 +420,7 @@ impl NativeTools {
     }
 }
 
-impl TurnEngine for RigTurnEngine {
+impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
     fn supported_models(&self) -> &[&str] {
         &self.supported_models
     }
@@ -491,7 +485,7 @@ impl TurnEngine for RigTurnEngine {
                     gemini_4_client: gemini_4_client.as_ref(),
                 };
                 let turn = Box::pin(drive_turn(
-                    &memory,
+                    memory.as_ref(),
                     &native_tools,
                     routing,
                     tool_context,
@@ -619,7 +613,7 @@ fn code_tools_listed(request: &TurnRequest) -> Result<(), AgentError> {
 }
 
 async fn drive_turn(
-    memory: &MemoryServiceImpl<PgMemoryRepo>,
+    memory: &impl MemoryService,
     native_tools: &NativeTools,
     routing: TurnRouting<'_>,
     base_context: ToolServiceContext,
@@ -1254,7 +1248,7 @@ fn routes_documentation(delivery: ReplyDelivery, instructions: Option<&str>) -> 
 
 /// The owner's memory block, or `None` when it is missing or failed to load.
 async fn fetch_user_memory(
-    memory_service: &MemoryServiceImpl<PgMemoryRepo>,
+    memory_service: &impl MemoryService,
     owner: &MacroUserIdStr<'static>,
 ) -> Option<String> {
     match memory_service.get_memory(owner.clone()).await {

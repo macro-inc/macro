@@ -28,9 +28,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use {agent_runtime_protocol_core::schema::v0::ACCEPTS_AGENTS_CHANGED, agent_runtime_protocol_core::schema::v0::ACCEPTS_APPLY_AGENT, agent_runtime_protocol_core::schema::v0::ACCEPTS_BROWSER_NETWORK_KEY, agent_runtime_protocol_core::schema::v0::RUNTIME_ACCEPTS_HEADER, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
-use agent_runtime_protocol_outbound::websocket::connect_socket;
+use agent_runtime_protocol_core::channel::Channel;
 use axum::Router;
-use axum::extract::ws::WebSocketUpgrade;
+use axum::extract::ws::{WebSocket, WebSocketUpgrade};
 use axum::extract::{FromRef, State};
 use axum::http::header::RETRY_AFTER;
 use axum::http::{HeaderMap, StatusCode};
@@ -50,11 +50,14 @@ mod test;
 /// The sending half of an accepted dial, shared by every session on it.
 pub type GatewaySender = tokio::sync::mpsc::UnboundedSender<ToRuntimeMessage>;
 
+type RuntimeSocketAdapter = fn(WebSocket) -> Channel<ToRuntimeMessage, ToServerMessage>;
+
 /// State for the runtime gateway route.
 pub struct RuntimeGatewayState<Auth> {
     runtimes: Arc<RuntimeRegistry<GatewaySender>>,
     authorization_state: MacroAuthorizationState<Auth>,
     dials: Arc<DialBudget>,
+    adapt_socket: RuntimeSocketAdapter,
 }
 
 impl<Auth> RuntimeGatewayState<Auth> {
@@ -62,11 +65,13 @@ impl<Auth> RuntimeGatewayState<Auth> {
     pub fn new(
         runtimes: Arc<RuntimeRegistry<GatewaySender>>,
         authorization_state: MacroAuthorizationState<Auth>,
+        adapt_socket: RuntimeSocketAdapter,
     ) -> Self {
         Self {
             runtimes,
             authorization_state,
             dials: Arc::new(DialBudget::default()),
+            adapt_socket,
         }
     }
 
@@ -77,13 +82,14 @@ impl<Auth> RuntimeGatewayState<Auth> {
     }
 }
 
-// Manual Clone impl: everything is behind an Arc.
+// Clone the shared state without requiring the authorizer itself to implement Clone.
 impl<Auth> Clone for RuntimeGatewayState<Auth> {
     fn clone(&self) -> Self {
         Self {
             runtimes: Arc::clone(&self.runtimes),
             authorization_state: self.authorization_state.clone(),
             dials: Arc::clone(&self.dials),
+            adapt_socket: self.adapt_socket,
         }
     }
 }
@@ -153,9 +159,10 @@ where
 
     let runtimes = Arc::clone(&state.runtimes);
     let accepts = runtime_accepts(&headers);
+    let adapt_socket = state.adapt_socket;
     ws.on_upgrade(move |socket| {
         async move {
-            let transport = connect_socket::<ToRuntimeMessage, ToServerMessage>(socket);
+            let transport = adapt_socket(socket);
             // Last dial wins. A runtime that redials has lost its old socket
             // whether or not this side has noticed, so displacing is the only
             // answer that lets it recover.

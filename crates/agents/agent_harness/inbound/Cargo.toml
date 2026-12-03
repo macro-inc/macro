@@ -23,7 +23,6 @@ macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 agent_fold_core = {workspace = true, default-features = false}
 agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
-agent_runtime_protocol_outbound = {workspace = true, default-features = true}
 agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
 agent_session_inbound = {workspace = true, features = ["schema"], default-features = true}
 

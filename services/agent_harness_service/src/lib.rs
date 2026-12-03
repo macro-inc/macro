@@ -1059,8 +1059,9 @@ pub async fn run() -> anyhow::Result<()> {
         Arc::new(McpToolCatalog::new(Arc::clone(&mcp_connector)));
     let sessions = sessions.with_tool_catalog(Arc::clone(&tool_catalog));
 
+    let memory_service = agent_tools::memory::build_memory_service(pool.clone(), tool_context.clone());
     let mut inmem_engine =
-        RigTurnEngine::new(pool.clone(), tool_context.clone()).with_gate(owner_tool_gate);
+        RigTurnEngine::new(memory_service, tool_context.clone()).with_gate(owner_tool_gate);
     let gemini_4_key = config.gemini_4_api_key();
     if let Some(key) = gemini_4_key {
         let carbon_enabled =
@@ -2331,6 +2332,7 @@ pub async fn run() -> anyhow::Result<()> {
     let gateway_state = RuntimeGatewayState::new(
         Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+        agent_runtime_protocol_outbound::websocket::connect_socket,
     );
     // Served to the app by `POST /agent-mode-choice` for the composer's Auto mode.
     let mode_classifier = match (

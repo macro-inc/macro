@@ -22,7 +22,6 @@ model_owner = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-sqlx = { workspace = true }
 tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
@@ -31,7 +30,6 @@ agent_egress_core = {workspace = true, default-features = false}
 ai_usage_core = {workspace = true, default-features = false}
 cognition_core = {workspace = true, default-features = false}
 memory_core = {workspace = true, default-features = false}
-memory_outbound = {workspace = true, default-features = false}
 skills_core = {workspace = true,  default-features = true}
 agent_code_mode_core = {workspace = true, default-features = false}
 agent_code_mode_inbound = {workspace = true, default-features = false}

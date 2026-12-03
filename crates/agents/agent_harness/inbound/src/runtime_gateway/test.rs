@@ -100,6 +100,7 @@ async fn serve_with(dials: DialBudget) -> (Arc<RuntimeRegistry<GatewaySender>>, 
             RuntimeGatewayState::new(
                 Arc::clone(&runtimes),
                 MacroAuthorizationState::new(Arc::new(authorization)),
+                hold_socket_open,
             )
             .with_dial_budget(dials),
         ),
@@ -108,6 +109,15 @@ async fn serve_with(dials: DialBudget) -> (Arc<RuntimeRegistry<GatewaySender>>, 
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await });
     (runtimes, format!("ws://{address}"))
+}
+
+fn hold_socket_open(mut socket: WebSocket) -> Channel<ToRuntimeMessage, ToServerMessage> {
+    let (gateway, runtime) = Channel::duplex();
+    tokio::spawn(async move {
+        while let Some(Ok(_)) = socket.recv().await {}
+        drop(runtime);
+    });
+    gateway
 }
 
 fn dial_request(base: &str, token: Option<&str>) -> tungstenite::handshake::client::Request {
