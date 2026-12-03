@@ -89,11 +89,8 @@ async fn a_leased_write_cancelled_mid_write_settles_as_cancelled(pool: PgPool) {
         [ImportOutcome::Cancelled],
         "settled once, as cancelled"
     );
-    let report = service
-        .workspace_import_report(&owner, ImportSource::Hubspot)
-        .await
-        .unwrap();
-    assert_eq!(report.status, Some(RunStatus::Dismissed), "{report:?}");
+    // What the cancelled job left in the ledger, read before a report, whose
+    // read would clean up after it.
     let importing = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM import_entity
            WHERE user_id = $1 AND source = 'hubspot' AND status = 'importing'"#,
@@ -103,4 +100,17 @@ async fn a_leased_write_cancelled_mid_write_settles_as_cancelled(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(importing, 0, "the rows it left went back to staged");
+    let run = sqlx::query_scalar!(
+        r#"SELECT status::text AS "status!" FROM import_run WHERE user_id = $1 AND source = 'hubspot'"#,
+        owner.as_ref()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(run, "dismissed");
+    let report = service
+        .workspace_import_report(&owner, ImportSource::Hubspot)
+        .await
+        .unwrap();
+    assert_eq!(report.status, Some(RunStatus::Dismissed), "{report:?}");
 }
