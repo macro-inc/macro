@@ -16,6 +16,7 @@ import type { CalendarTask } from '../core/calendar-task';
 /** A task as the calendar shows it, with the entity it opens and completes. */
 export type CalendarTaskItem = CalendarTask & {
   entity: TaskEntityWithProperties;
+  canceled: boolean;
 };
 
 /** A task's own property, as its pill and the Tasks list read it. */
@@ -57,6 +58,7 @@ export function calendarTaskOf(
       (statusId === undefined && task.subType?.is_completed === true),
     statusId,
     entity: task,
+    canceled: statusId === PROPERTY_OPTION_IDS.STATUS.CANCELED,
   };
 }
 
