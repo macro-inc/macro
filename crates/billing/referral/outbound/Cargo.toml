@@ -4,9 +4,6 @@ name = "referral_outbound"
 publish = false
 version = "0.1.0"
 
-[features]
-default = []
-
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 macro_user_id = { workspace = true }

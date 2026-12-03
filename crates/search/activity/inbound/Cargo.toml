@@ -6,7 +6,6 @@ version = "0.1.0"
 
 [features]
 schema = ["dep:utoipa", "activity_core/schema"]
-json_schema = ["activity_core/reads", "activity_core/json_schema"]
 consumer = ["dep:kafka_util", "dep:macro_event_broker_inbound", "dep:rdkafka", "dep:rootcause", "dep:tokio", "activity_core/consumer"]
 default = ["consumer", "realtime", "activity_core/default"]
 realtime = ["dep:rootcause", "dep:tokio", "activity_core/realtime"]

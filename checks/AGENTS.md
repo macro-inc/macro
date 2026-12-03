@@ -30,6 +30,9 @@ with their tests in `tests/`, all run by `run.py`. How to add one:
   temporary tree instead of reading the real one.
 - The crate rules read workspace membership from the root `Cargo.toml`, including
   member globs and local path dependencies that join the workspace.
+- The feature rule counts named Cargo feature requests in tracked Just recipes
+  and `AGENTS.md` or `README.md` under crates, services and tooling. Use
+  `-p <package>` for commands outside the package directory.
 - Add an unsplit family or a split family missing a side to `EXCLUSIONS` in
   `crate_hex_split.py` with a reason from `REASONS`. Remove entries once they
   stop applying.

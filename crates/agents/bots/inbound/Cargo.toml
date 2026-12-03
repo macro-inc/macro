@@ -7,7 +7,6 @@ version = "0.1.0"
 [features]
 ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:schemars"]
 realtime = ["dep:kafka_util", "dep:rdkafka"]
-test-utils = ["bots_core/test-utils"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

@@ -1,5 +1,6 @@
 """Each rule fails on the mistake it guards against, in a throwaway tree."""
 import shutil
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -44,6 +45,7 @@ class Tree(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root)
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
         write(self.root, "Cargo.toml", """\
             [workspace]
             members = ["crates/*/*", "crates/*/*/core", "crates/*/*/inbound",
@@ -213,6 +215,36 @@ other_adapter = { package = "other_outbound", version = "1" }
         package(self.root, "services/gizmo_service", "gizmo_service",
                 '[features]\ndefault = ["aliased/schema"]\n'
                 '[dependencies]\naliased = { package = "widget_core", version = "1" }\n')
+        self.assertEqual(self.hex(), [])
+
+    def test_tracked_cargo_feature_request_enables_a_real_feature(self) -> None:
+        package(self.root, "crates/things/widget/core", "widget_core",
+                '[features]\nschema = []\nunused = []\nempty = []\n',
+                '#[cfg(feature = "schema")]\npub const SCHEMA: bool = true;\n'
+                '#[cfg(feature = "unused")]\npub const UNUSED: bool = true;\n')
+        write(self.root, "crates/things/widget/AGENTS.md",
+              'Run `cargo test -p widget_core --features=schema,empty`.\n'
+              'Run `cargo test -p widget_core -- --features unused`.\n')
+        write(self.root, "crates/things/widget/README.md",
+              'Run `cargo test -p widget_core --features unused`.\n')
+        subprocess.run(["git", "add", "crates/things/widget/AGENTS.md"],
+                       cwd=self.root, check=True)
+        problems = self.hex()
+        self.assertFalse(any("feature schema" in issue for issue in problems), problems)
+        self.assertFlags(problems, "feature unused is never enabled")
+        self.assertFlags(problems, "feature empty switches no optional behaviour")
+
+    def test_package_local_recipe_enables_a_forwarded_feature(self) -> None:
+        package(self.root, "crates/things/widget/core", "widget_core",
+                '[features]\nschema = []\n',
+                '#[cfg(feature = "schema")]\npub const SCHEMA: bool = true;\n')
+        package(self.root, "services/gizmo_service", "gizmo_service",
+                '[features]\nlocal = ["aliased/schema"]\n'
+                '[dependencies]\naliased = { package = "widget_core", version = "1" }\n')
+        write(self.root, "services/gizmo_service/justfile",
+              'local:\n    cargo run -F local\n')
+        subprocess.run(["git", "add", "services/gizmo_service/justfile"],
+                       cwd=self.root, check=True)
         self.assertEqual(self.hex(), [])
 
     def test_a_split_family_missing_a_side_fails_until_excluded(self) -> None:

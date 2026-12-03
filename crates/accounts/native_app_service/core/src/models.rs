@@ -7,7 +7,7 @@ use url::Url;
 /// See https://v2.tauri.app/plugin/updater/#dynamic-update-server
 #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-#[cfg_attr(any(test, feature = "test-utils"), derive(strum::EnumIter))]
+#[cfg_attr(test, derive(strum::EnumIter))]
 pub enum DesktopTarget {
     /// the requesting client is on linux
     Linux,
@@ -20,7 +20,7 @@ pub enum DesktopTarget {
 /// The possible input mobile operating systems
 #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
-#[cfg_attr(any(test, feature = "test-utils"), derive(strum::EnumIter))]
+#[cfg_attr(test, derive(strum::EnumIter))]
 pub enum MobileTarget {
     /// the requesting client is on android
     Android,
@@ -41,7 +41,7 @@ pub enum AllTargets {
 /// The possible input architechtures
 /// See https://v2.tauri.app/plugin/updater/#dynamic-update-server
 #[derive(Debug, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(any(test, feature = "test-utils"), derive(strum::EnumIter))]
+#[cfg_attr(test, derive(strum::EnumIter))]
 #[serde(rename_all = "lowercase")]
 pub enum Arch {
     /// the x86 architecture

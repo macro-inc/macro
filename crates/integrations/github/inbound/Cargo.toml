@@ -6,7 +6,6 @@ version = "0.1.0"
 
 [features]
 default = ["link", "sync", "github_core/default"]
-installation_claims = ["github_core/installation_claims"]
 link = ["github_core/link"]
 sync = ["github_core/sync"]
 

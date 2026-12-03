@@ -9,7 +9,6 @@ ai_tools = ["dep:ai_toolset", "dep:schemars"]
 merge = ["dep:macro_event_broker_core"]
 call_link = ["dep:call_core", "dep:kafka_util", "dep:macro_event_broker_core", "dep:macro_event_broker_inbound", "dep:rdkafka", "dep:tokio", "crm_core/call_link"]
 default = ["ai_tools", "call_link", "crm_core/default"]
-search = ["crm_core/search"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

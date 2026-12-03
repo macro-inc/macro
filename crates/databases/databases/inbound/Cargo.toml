@@ -6,10 +6,8 @@ version = "0.1.0"
 
 [features]
 ai_tools = ["dep:ai_toolset", "dep:anyhow", "dep:async-trait", "dep:schemars", "databases_types/schema", "databases_core/ai_tools"]
-backfill_binary = ["postgres"]
 entity_mutation = ["databases_core/entity_mutation"]
 gateway = ["dep:anyhow"]
-view_rows = ["databases_core/view_rows"]
 postgres = ["dep:anyhow"]
 
 [dependencies]

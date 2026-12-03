@@ -6,7 +6,6 @@ version = "0.1.0"
 
 [features]
 ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:schemars", "email_core/ai_tools", "soup_types/schema", "soup_core/ai_tools", "email_inbound/ai_tools"]
-all = ["ai_tools", "soup_core/all"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

@@ -4,16 +4,11 @@ name = "native_app_service_core"
 publish = false
 version = "0.1.0"
 
-[features]
-# Derives `EnumIter` on the target enums for the family's tests.
-test-utils = ["dep:strum"]
-
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 rootcause = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
-strum = { workspace = true, features = ["derive"], optional = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 url = { workspace = true, features = ["serde"] }

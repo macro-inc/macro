@@ -7,7 +7,6 @@ version = "0.1.0"
 [features]
 calendar_invitations = ["email_core/calendar_invitations"]
 mailbox = ["dep:email_api_client_core", "dep:email_types", "email_core/mailbox"]
-all = ["ai_tools", "gmail_token", "http_client", "s3", "sqs", "email_core/all"]
 attachment = ["email_core/attachment"]
 ai_tools = ["email_core/ai_tools"]
 gmail_senders = [

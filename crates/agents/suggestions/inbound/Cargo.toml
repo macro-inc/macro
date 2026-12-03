@@ -34,6 +34,7 @@ agent_session_core = {workspace = true, default-features = false}
 documents_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
+suggestions_core = { workspace = true, features = ["test-utils"], default-features = false }
 thiserror = {workspace = true}
 suggestions_db_utils = {workspace = true}
 async-trait = {workspace = true}

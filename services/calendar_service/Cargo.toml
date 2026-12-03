@@ -60,9 +60,9 @@ uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 agent_correlation_inbound = {workspace = true, default-features = false}
 agent_correlation_outbound = {workspace = true, default-features = false}
-calendar_events_core = {workspace = true, features = ["gateway-refresh", "schema", "postgres"], default-features = false}
+calendar_events_core = {workspace = true, features = ["gateway-refresh", "outlook", "schema", "postgres"], default-features = false}
 calendar_events_inbound = {workspace = true, features = ["gateway-refresh", "schema", "postgres"], default-features = false}
-calendar_events_outbound = {workspace = true, features = ["gateway-refresh", "google", "postgres"], default-features = false}
+calendar_events_outbound = {workspace = true, features = ["gateway-refresh", "google", "outlook", "postgres"], default-features = false}
 calendar_scheduling_core = {workspace = true, features = ["schema"], default-features = false}
 calendar_scheduling_inbound = {workspace = true, features = ["schema", "postgres"], default-features = false}
 calendar_scheduling_outbound = {workspace = true, features = ["calendar", "postgres"], default-features = false}

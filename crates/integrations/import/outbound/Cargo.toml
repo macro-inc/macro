@@ -34,6 +34,7 @@ agent_session_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 feature_flags_core = { workspace = true, features = ["test-utils"] }
+import_attio_outbound = { workspace = true, features = ["standin"], default-features = false }
 agent_session_core = { workspace = true, default-features = false }
 ai_usage_core = { workspace = true, default-features = false }
 futures = { workspace = true }

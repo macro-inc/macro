@@ -215,7 +215,7 @@ call_outbound = {workspace = true,  default-features = false}
 channels_core = {workspace = true,  default-features = false}
 ai_chat_core = {workspace = true,  default-features = true}
 ai_chat_inbound = {workspace = true, features = ["ai_tools", "attachment"], default-features = true}
-ai_chat_outbound = {workspace = true, features = ["ai_tools", "attachment"], default-features = true}
+ai_chat_outbound = {workspace = true, default-features = true}
 codex_connection_core = {workspace = true, default-features = false}
 codex_connection_outbound = {workspace = true, default-features = false}
 cognition_core = {workspace = true, default-features = false}
@@ -332,7 +332,7 @@ agent_session_core = {workspace = true, features = ["admission", "ai_tools", "sc
 agent_session_inbound = {workspace = true, features = ["ai_tools", "schema"], default-features = true}
 agent_session_outbound = {workspace = true, features = ["ai_tools", "schema"], default-features = true}
 codex_cloud_agents_inbound = { workspace = true }
-codex_cloud_agents_outbound = {workspace = true, default-features = false}
+codex_cloud_agents_outbound = { workspace = true, features = ["postgres"], default-features = false }
 cursor_cloud_agents_core = {workspace = true, features = ["postgres"], default-features = true}
 cursor_cloud_agents_inbound = { workspace = true, features = ["postgres"] }
 cursor_cloud_agents_outbound = {workspace = true, features = ["postgres"], default-features = true}

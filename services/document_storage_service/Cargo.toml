@@ -226,7 +226,7 @@ calcom_webhooks_inbound = {workspace = true, default-features = false}
 calcom_webhooks_outbound = {workspace = true, default-features = false}
 call_core = {workspace = true,  default-features = true}
 call_inbound = {workspace = true, features = ["ai_tools"], default-features = true}
-call_outbound = {workspace = true, features = ["ai_tools"], default-features = true}
+call_outbound = {workspace = true, default-features = true}
 feature_flags_core = {workspace = true, default-features = false}
 feature_flags_outbound = {workspace = true, default-features = false}
 channel_bots_core = {workspace = true, default-features = false}
@@ -239,7 +239,7 @@ channels_core = {workspace = true, features = ["entity_mutation", "list"], defau
 ai_chat_core = {workspace = true, default-features = false}
 ai_chat_outbound = {workspace = true, default-features = false}
 collab_surface_core = {workspace = true,  default-features = false}
-collab_surface_inbound = {workspace = true, features = ["postgres"], default-features = false}
+collab_surface_inbound = {workspace = true, default-features = false}
 collab_surface_outbound = {workspace = true, features = ["postgres"], default-features = false}
 connection_core = {workspace = true,  default-features = false}
 connection_outbound = {workspace = true,  default-features = false}
@@ -342,7 +342,7 @@ account_manager_core = {workspace = true,  default-features = false}
 account_manager_inbound = {workspace = true, default-features = false}
 account_manager_outbound = {workspace = true, features = ["postgres"], default-features = false}
 user_api_key_core = {workspace = true,  default-features = false}
-user_api_key_inbound = {workspace = true, features = ["postgres"], default-features = false}
+user_api_key_inbound = {workspace = true, default-features = false}
 user_api_key_outbound = {workspace = true, features = ["postgres"], default-features = false}
 webhook_core = {workspace = true, features = ["ingestion", "schema", "stream"], default-features = false}
 webhook_inbound = {workspace = true, features = ["consumer", "ingestion", "stream", "worker"], default-features = false}
@@ -352,7 +352,7 @@ agent_session_core = {workspace = true, features = ["admission", "schema"], defa
 agent_session_outbound = {workspace = true, features = ["schema"], default-features = true}
 databases_core = {workspace = true, features = ["entity_mutation"], default-features = false}
 databases_inbound = {workspace = true, features = ["entity_mutation", "gateway", "postgres"], default-features = false}
-databases_outbound = {workspace = true, features = ["entity_mutation", "gateway", "postgres"], default-features = false}
+databases_outbound = {workspace = true, features = ["entity_mutation", "gateway", "postgres", "view_rows"], default-features = false}
 documents_core = {workspace = true, features = ["ai_tools", "schema", "document_create", "document_create_adapters", "service"], default-features = true}
 documents_inbound = {workspace = true, features = ["ai_tools", "schema", "document_create", "document_create_adapters", "service"], default-features = true}
 documents_outbound = {workspace = true, features = ["ai_tools", "schema", "document_create", "document_create_adapters", "markdown_init", "purge", "service"], default-features = true}
