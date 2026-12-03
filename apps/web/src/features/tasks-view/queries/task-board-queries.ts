@@ -1,6 +1,10 @@
 import { createProjectIdentityQuery } from '@app/features/projects/queries/project-identity';
 import type { FacetSelection, SortSelection } from '@app/features/soup';
 import {
+  enableTaskBacklog,
+  isFeatureEnabled,
+} from '@core/constant/featureFlags';
+import {
   buildStartDateDefaultProperty,
   soupPropertyToProperty,
 } from '@entity/extractors-property/property-helpers';
@@ -8,6 +12,7 @@ import type { TaskEntityWithProperties } from '@entity/types/entity';
 import { Telemetry } from '@macro-inc/observability';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property, PropertyApiValues } from '@property/types';
+import { selectablePropertyOptions } from '@property/utils/select-options';
 import {
   builtinTaskStatusCategory,
   taskStatusCategories,
@@ -114,7 +119,8 @@ export function createTaskBoardQueries(options: {
       options.grouping(),
       options.searching(),
       options.calendar?.(),
-      categories()
+      categories(),
+      isFeatureEnabled(enableTaskBacklog)
     )
   );
   const rawColumns = createMemo(() =>
@@ -193,7 +199,13 @@ export function createTaskBoardQueries(options: {
       }
 
       if (grouping === 'status') {
-        return !!id && !!property.options?.some((option) => option.id === id);
+        return (
+          !!id &&
+          selectablePropertyOptions({
+            propertyDefinitionId: property.id,
+            options: property.options,
+          }).some((option) => option.id === id)
+        );
       }
 
       if (grouping === 'priority') {

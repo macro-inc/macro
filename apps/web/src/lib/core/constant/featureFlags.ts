@@ -502,6 +502,13 @@ export const enableCrmLists = defineFlag({
   default: false,
 });
 
+/** Gates new Backlog selections, never retained-status display or filtering. */
+export const enableTaskBacklog = defineFlag({
+  key: 'enable-task-backlog',
+  env: 'ENABLE_TASK_BACKLOG',
+  default: onInDev,
+});
+
 /** Prefill the editable Source property from contextual task actions. */
 export const enableTaskSourceProperty = defineFlag({
   key: 'enable-task-source-property',

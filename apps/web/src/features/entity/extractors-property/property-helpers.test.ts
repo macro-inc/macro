@@ -208,7 +208,7 @@ describe('status selection metadata', () => {
     const property = { propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS };
     const options = [
       PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
-      '00000001-0000-0000-0002-000000000006',
+      '00000001-0000-0000-0002-000000000007',
       '00000000-0000-0000-0000-000000000099',
     ].map((id) => ({
       id,
@@ -232,5 +232,35 @@ describe('status selection metadata', () => {
       selectablePropertyOptions(property, options).map(({ id }) => id)
     ).toEqual([PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]);
     expect(options).toHaveLength(3);
+  });
+
+  it('gates new Backlog selection without removing its retained value', () => {
+    const property = {
+      propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
+      value: [PROPERTY_OPTION_IDS.STATUS.BACKLOG],
+    };
+    const options = [
+      PROPERTY_OPTION_IDS.STATUS.BACKLOG,
+      PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
+    ].map((id) => ({
+      id,
+      property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
+      display_order: 0,
+      color: null,
+      created_at: EPOCH_ZERO,
+      updated_at: EPOCH_ZERO,
+      value: { type: 'string' as const, value: 'Status' },
+    }));
+    expect(
+      selectablePropertyOptions(property, options, false).map(({ id }) => id)
+    ).toEqual([PROPERTY_OPTION_IDS.STATUS.NOT_STARTED]);
+    expect(
+      selectablePropertyOptions(property, options, true).map(({ id }) => id)
+    ).toEqual([
+      PROPERTY_OPTION_IDS.STATUS.BACKLOG,
+      PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
+    ]);
+    expect(property.value).toEqual([PROPERTY_OPTION_IDS.STATUS.BACKLOG]);
+    expect(options).toHaveLength(2);
   });
 });

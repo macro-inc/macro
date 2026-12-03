@@ -28,6 +28,31 @@ import {
 } from './task-board';
 
 describe('board query projection', () => {
+  it('hides an empty disabled Backlog lane but retains assigned Backlog tasks', () => {
+    const backlog = PROPERTY_OPTION_IDS.STATUS.BACKLOG;
+    expect(
+      taskBoardColumns([], 'status', true).some(({ id }) => id === backlog)
+    ).toBe(false);
+    expect(
+      taskBoardColumns([], 'status', true, undefined, undefined, true).find(
+        ({ id }) => id === backlog
+      )
+    ).toMatchObject({ label: 'Backlog', tasks: [] });
+    const rows = [
+      createSoupEntityRow(
+        boardEntity('retained', [
+          boardProperty(SYSTEM_PROPERTY_IDS.STATUS, {
+            type: 'SelectOption',
+            value: [backlog],
+          }),
+        ])
+      ),
+    ];
+    expect(
+      taskBoardColumns(rows, 'status', true).find(({ id }) => id === backlog)
+    ).toMatchObject({ label: 'Backlog', tasks: [{ id: 'retained' }] });
+  });
+
   it('restricts server groups and pagination to selected statuses', () => {
     const allowed = PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS;
     const excluded = PROPERTY_OPTION_IDS.STATUS.COMPLETED;

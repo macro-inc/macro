@@ -77,6 +77,12 @@ export function TasksBoard(props: { ref?: (element: HTMLDivElement) => void }) {
   const createTask = (columnId: string) => {
     const grouping = toTaskBoardGrouping(state.groupBy);
     if (!canCreate()) return;
+    if (
+      grouping === 'status' &&
+      columnId &&
+      !queries.actions.canMoveTo(grouping, columnId)
+    )
+      return;
     const composerContext = taskBoardComposerContext({
       grouping,
       columnId,
