@@ -31,7 +31,9 @@ async fn sent_parent(pool: &Pool<Postgres>, handle: Uuid) -> anyhow::Result<(Uui
             composed(handle, None, "Parent body"),
         )
         .await?;
-    let parent = admitted.message_id.expect("admitted parent has a message id");
+    let parent = admitted
+        .message_id
+        .expect("admitted parent has a message id");
     assert_ne!(parent, handle);
     let thread = sqlx::query_scalar!(
         "UPDATE email_messages SET is_sent = true, is_draft = false WHERE id = $1 RETURNING thread_id",
