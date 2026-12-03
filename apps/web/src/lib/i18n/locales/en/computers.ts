@@ -154,12 +154,17 @@ export default {
   computerStarting: 'Computer starting',
   setupFailedReason:
     'The computer could not be set up. Retry sets it up again; contact support if it fails again.',
+  agentStartFailedReason:
+    'Its computer is set up and connected. Retry starts the agent again on it; contact support if it fails again.',
   setupFailedDetails:
     'Retry sets it up again. Contact support if it fails again.',
   failedCreating: "Couldn't create the computer",
   failedBooting: "Couldn't start the computer",
   failedConnecting: "Couldn't connect the computer to Macro",
   failedSetup: "Couldn't set up the computer",
+  failedAgentStart: "The computer is up, but its agent didn't start",
+  agentStartFailedDetails:
+    'Retry starts the agent again on the same computer. Contact support if it fails again.',
   failedWithReason: '{{headline}}: {{reason}}',
   progressLine: '{{stage}} · {{elapsed}}',
   showSetupProgress: 'Show setup progress',

@@ -758,6 +758,8 @@ async fn a_rejected_create_fails_the_computer_without_retrying() {
         status.failure_reason.as_deref(),
         Some("The computer couldn't be created on the host.")
     );
+    // The kind says which setup step stopped, for the setup list to mark.
+    assert_eq!(status.failure, Some(crate::lifecycle::Failure::Create));
     // The page and the buyer's notice go out, then nothing is left to do.
     assert_eq!(operator.run_fleet_effects().await.unwrap(), 1);
     assert_eq!(operator.run_fleet_effects().await.unwrap(), 1);

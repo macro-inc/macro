@@ -347,8 +347,12 @@ in the middle (`TeamAgentDmSetup`) instead of the banner above the composer:
 **Says hello**; the header chip reads **Setting up**. When the agent reports
 itself running the panel and chip go and its hello is the DM's first message.
 A failed setup shows "<name> didn't
-start on its computer" with the failed stage, **Retry** (the computer's own
-retry) and **Remove agent**. Actions are for owners and
+start on its computer" with the stage that failed, from the server's failure
+kind (`ComputerStatus.failure`): the computer's own stage when it couldn't be
+created or started, or, when the computer came up and connected but the agent
+never reported online (`agent_not_started`), every computer stage done and
+**Says hello** failed with "Its computer is set up and connected." Then
+**Retry** (the computer's own retry) and **Remove agent**. Actions are for owners and
 admins. Once the DM has messages the banner above the composer says the same.
 
 Wherever an agent teammate's name carries the Agent tag (its Members row,
@@ -1254,7 +1258,9 @@ to Claude), the current one a spinner and its time. A
 stopped setup replaces the line with one banner at the top of the dialog:
 `failed` says which stage failed and why on one line ("Couldn't create the
 computer: the host ran out of disk", the server's `failureReason` in lower
-case after the colon), with **Retry setup** (`POST .../retry`) and
+case after the colon; the stage comes from its `failure` kind, and an agent
+that didn't start on a connected computer reads "The computer is up, but its
+agent didn't start"), with **Retry setup** (`POST .../retry`) and
 **Details** ("Retry sets it up again. Contact support if it fails again."); `needs_attention` reads "Needs attention — contact
 support" with neither. The agent form below stays usable. Disabled controls
 say why beside them (**Buy**: the computer loading; **Complete sign-in**: paste the

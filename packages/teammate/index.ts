@@ -39,6 +39,7 @@ import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
 import { agentPi, type SessionKind } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
+import { readRestored } from './behavior/agent/restored.ts';
 import { scriptChecker } from './behavior/agent/script-checker.ts';
 import { packagedSkills } from './behavior/agent/skills.ts';
 import { wakeIdAttribute } from './behavior/agent/wake.ts';
@@ -740,6 +741,7 @@ export const assistant = (): Promise<Assistant> => {
         (await base.macro()).me.setNextScheduledWake(
           at === null ? undefined : new Date(at)
         ),
+      (after) => readRestored(harness, after),
       steer
     ))();
   return assembled;

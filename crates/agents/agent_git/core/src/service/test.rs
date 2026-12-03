@@ -295,12 +295,15 @@ impl RepoRepository for FakeRepos {
     }
 }
 
+/// `main`'s files by agent and path, with the message that committed them.
+type MainFiles = HashMap<(String, String), (Vec<u8>, String)>;
+
 #[derive(Clone, Default)]
 struct FakeStore {
     repos: Arc<Mutex<HashSet<String>>>,
     size_bytes: u64,
     /// `main`'s files by agent and path, with the message that committed them.
-    files: Arc<Mutex<HashMap<(String, String), (Vec<u8>, String)>>>,
+    files: Arc<Mutex<MainFiles>>,
 }
 
 impl RepoStore for FakeStore {

@@ -44,8 +44,9 @@ Their isolation and threat model is in
   A failed fleet effect retries with backoff up to `MAX_EFFECT_ATTEMPTS`, except
   a `FleetError::is_permanent` one (the host refused the request as invalid), which
   fails the computer at once (`EffectFailed`, shown to the team as Failed).
-  A give-up stores a `lifecycle::Failure` kind; `ComputerStatus.failureReason`
-  is its fixed user-safe sentence, and the raw error stays in the logs and the
+  A give-up stores a `lifecycle::Failure` kind; `ComputerStatus.failure` is
+  that kind (the web marks the setup stage it names) and `failureReason` its
+  fixed user-safe sentence, and the raw error stays in the logs and the
   operator page. `setup.stepStartedAt` is when the current setup step began
   (null for Booting, which records no start).
 - There is one computer: every purchase buys `domain::spec::COMPUTER_SPEC`,

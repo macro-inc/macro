@@ -8,8 +8,8 @@ use crate::{
 };
 use ai_billing_core::TeamSeats;
 use ai_billing_core::{
-    AiAdmissionService, AiPricing, AiStandingReader, AiUsageBilling, BillingAdmissionService,
-    BillingServiceImpl, ports::NoOpSettlementTrigger,
+    AiAdmissionService, AiPricing, AiUsageBilling, BillingAdmissionService, BillingServiceImpl,
+    ports::NoOpSettlementTrigger,
 };
 use ai_usage::{AiUsageEnforcement, UsageRecorder};
 use authentication_service_client::AuthServiceClient;
@@ -177,7 +177,7 @@ pub fn pg_standing_reader<T: TeamSeats>(
     teams: T,
     enforcement: AiUsageEnforcement,
     pricing: AiPricing,
-) -> Arc<dyn AiStandingReader> {
+) -> Arc<dyn ai_billing_core::AiStandingReader> {
     Arc::new(billing_admission(
         pool.clone(),
         pg_roles(&pool),
