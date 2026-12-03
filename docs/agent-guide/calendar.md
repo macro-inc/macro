@@ -624,7 +624,7 @@ Scheduling from the overflow footer, or from
 the section when there is no overflow. Phone booking links stay in the navigation drawer.
 The first sidebar, drawer, or Scheduling mount after a
 primary writable calendar connects sets up the default personal booking link
-(`usePersonalBookingProfile`). Until then the dropdown and drawer offer
+(`usePersonalBookingProfile`). Until then the sidebar section and drawer offer
 `Connect calendar` instead of links, the workspace's personal Booking links tab
 shows `Connect your calendar` with no New or Create with agent, and the scheduling
 service refuses to save a first personal profile. A profile saved earlier keeps
@@ -634,9 +634,7 @@ calendar access for it, primary first, at its provider with its address
 preselected, as the Enable calendar prompt's Grant access (or Reconnect) does;
 a calendar the viewer turned off comes last, and only with no such inbox does
 it connect a new account. It waits for the inbox list when it hasn't loaded,
-and connects a new account if the list can't be read. The Booking links button's tooltip stays down when
-the menu closes, or focus comes back to it, until the pointer enters it or
-keyboard focus reaches it. Public
+and connects a new account if the list can't be read. Public
 `/app/book/:profile/:slug?` pages accept bookings without Macro sign-in. Guests
 choose an event on the profile landing page, then choose their timezone, date,
 and time before entering attendee details. Date & time and Your details steps
