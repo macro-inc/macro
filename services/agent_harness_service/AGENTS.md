@@ -178,8 +178,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`crates/teammate_billing`) and their work log (`crates/teammate_work_log`).
   The Anthropic gateway stamps each `/brain/anthropic` message on the wake its
   `x-macro-agent-session-id` names (`wakes.rs` `named_wake`, at its start and
-  its answer's end, the end on `brain_tasks`); a message naming none is on no
-  wake, and a header naming no wake is a 400. The runtime calls `POST
+  its answer's end, the end on `brain_tasks`), and the OpenAI and Gemini
+  gateways stamp every call the same way (`brain_gateways.rs` `LedgerWakes`);
+  a call naming none is on no wake, and a header naming no wake is a 400. The runtime calls `POST
   /brain/teammate/wakes/{id}/finish` and `/brain/teammate/work-log` with its
   key (`work_log.rs`; a row's `detail` must be its kind's), and polls `GET
   /brain/teammate/work-log/revert-requests` (pages, `nextCursor`). People on

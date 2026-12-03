@@ -9,9 +9,12 @@ priced at API prices in `ai_usage` and charged by `ai_billing` to its creator.
 
 ## How it works
 
-- The Anthropic gateway (`agent_harness_service/src/anthropic_gateway.rs`)
-  stamps every `/brain/anthropic` message on its wake (`WakeStamp`): at the
-  call's start and at its answer's end. The wake is
+- Every brain gateway stamps each model call on its wake (`WakeStamp`): at
+  the call's start and at its answer's end. The Anthropic gateway
+  (`agent_harness_service/src/anthropic_gateway.rs`) stamps
+  `/brain/anthropic` messages; the OpenAI and Gemini gateway
+  (`crates/brain_gateway`, through its `WakeStamps` port) stamps every call.
+  A wake none of whose calls were stamped finishes `unknown`. The wake is
   `x-macro-agent-session-id` (`WAKE_HEADER`, UUIDv7, the vault's wake id),
   read by `WakeId::from_header` (`crates/agent_wake`, shared with the vault)
   on every route: a call that sends none is on
