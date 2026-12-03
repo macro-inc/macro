@@ -363,7 +363,7 @@ vi.mock('./graphql-soup-websocket', () => ({
   shouldRetryGraphqlSoupWebSocket: () => false,
   waitToRetryGraphqlSoupWebSocket: vi.fn(),
   createGraphqlSoupWebSocketUrlResolver: () => mocks.resolveWebSocketUrl,
-  GraphqlSoupWebSocketAuthUnavailableError: class extends Error {},
+  wakeGraphqlSoupWebSocketRetries: vi.fn(),
   createGraphqlSoupWebSocketLiveness: () => ({
     connected: vi.fn(),
     pong: vi.fn(),
@@ -2025,7 +2025,7 @@ describe('GraphQL Soup browser cache session gate', () => {
     }
   });
 
-  it('fails a websocket URL resolved across a login as another account', async () => {
+  it('resolves a websocket URL again across a login as another account, and wakes reconnect waits', async () => {
     const soup = await import('./graphql-soup');
     soup.setGraphqlSoupSessionAccount('macro|a@example.com');
     soup.getGraphqlSoupClient();
@@ -2037,12 +2037,19 @@ describe('GraphQL Soup browser cache session gate', () => {
     mocks.resolveWebSocketUrl.mockImplementationOnce(
       () => new Promise((done) => (resolve = done))
     );
+    const { wakeGraphqlSoupWebSocketRetries } = await import(
+      './graphql-soup-websocket'
+    );
+    vi.mocked(wakeGraphqlSoupWebSocketRetries).mockClear();
+    mocks.resolveWebSocketUrl.mockClear();
     const resolving = url?.();
     soup.setGraphqlSoupSessionAccount('macro|b@example.com');
+    expect(wakeGraphqlSoupWebSocketRetries).toHaveBeenCalledOnce();
     resolve('ws://dss.test?token=old');
-    await expect(resolving).rejects.toThrow();
 
-    await expect(url?.()).resolves.toBe('ws://dss.test');
+    // The new account's URL, from a second resolution.
+    await expect(resolving).resolves.toBe('ws://dss.test');
+    expect(mocks.resolveWebSocketUrl).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -2098,6 +2105,24 @@ describe('GraphQL Soup browser cache session gate', () => {
       mocks.websocketDisposals.mockClear();
       mocks.websocketTerminations.mockReset();
     }
+  });
+
+  it('asks no socket who it is when a signed-out session ends before its account goes', async () => {
+    const soup = await import('./graphql-soup');
+    soup.setGraphqlSoupSessionAccount('macro|a@example.com');
+    soup.getGraphqlSoupClient();
+    mocks.websocketHandlers.at(-1)?.connected?.({});
+    const check = mocks.websocketQueries.at(-1);
+    check?.sink.next({ data: { user: { id: 'macro|a@example.com' } } });
+    check?.sink.complete();
+    await Promise.resolve();
+    const queries = mocks.websocketQueries.length;
+
+    // The order useSyncLoginCookie uses for a 401.
+    soup.setGraphqlSoupSessionActive(false);
+    soup.setGraphqlSoupSessionAccount(undefined);
+
+    expect(mocks.websocketQueries).toHaveLength(queries);
   });
 
   it('keeps a check started from an effect waiting for the account when the effect runs again', async () => {

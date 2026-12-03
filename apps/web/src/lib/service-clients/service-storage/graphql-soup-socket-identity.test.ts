@@ -1,3 +1,4 @@
+import { Telemetry } from '@macro-inc/observability';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createGraphqlSoupSocketIdentityGate,
@@ -618,6 +619,39 @@ describe('GraphQL websocket identity gate', () => {
 
     expect(hashAccount).toHaveBeenCalledWith('macro|new@example.com');
     expect(gate.deliver(() => {})).toBe('delivered');
+  });
+
+  it('checks under an anonymous span, which carries no user id', () => {
+    const anonymous = vi.spyOn(Telemetry, 'anonymousSpan');
+    const attributed = vi.spyOn(Telemetry, 'span');
+    try {
+      const { gate } = createHarness();
+      gate.connected();
+      expect(anonymous).toHaveBeenCalledWith(
+        'graphql.websocket.identity_check'
+      );
+      expect(attributed).not.toHaveBeenCalledWith(
+        'graphql.websocket.identity_check',
+        expect.anything()
+      );
+    } finally {
+      anonymous.mockRestore();
+      attributed.mockRestore();
+    }
+  });
+
+  it('stops waiting for the account once the socket failed to answer during a login', async () => {
+    const { gate, answers, report } = createSessionHarness();
+    report('macro|old@example.com');
+    gate.connected();
+    answers[0]?.resolve('macro|old@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+
+    report(undefined);
+    answers[1]?.reject(new Error('server error'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(answers[1]?.signal.aborted).toBe(true);
   });
 
   it('keeps delivering the rest when one held notification throws', async () => {

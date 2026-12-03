@@ -17,8 +17,9 @@ export const SOCKET_IDENTITY_MAX_RECONNECTS = 3;
 
 /**
  * How many notifications one check holds. A login can hold the check for as
- * long as it takes, so past this the rest are dropped: they stay in the inbox,
- * only their banner is lost.
+ * long as it takes, so past this the rest are dropped: they stay on the server,
+ * but this device skips what they drive (banner, sound, the inbox's refetch)
+ * until the inbox next refetches.
  */
 export const SOCKET_IDENTITY_MAX_HELD = 50;
 
@@ -246,11 +247,15 @@ export function createGraphqlSoupSocketIdentityGate({
       // the previous account's held: wait for the account and ask again.
       if (state === check && !check.timed) {
         check.unanswered = true;
+        // Nothing waits on this attempt any more, including for the account.
+        check.abort.abort();
         return;
       }
       finish(check, 'failed');
       return;
     }
+    // Replaced or abandoned meanwhile: its span has ended.
+    if (state !== check) return;
     check.hashed = recordAccountHash(check, signedIn);
     if (viewer === undefined) finish(check, 'failed');
     else if (viewer === signedIn) finish(check, 'verified', signedIn);

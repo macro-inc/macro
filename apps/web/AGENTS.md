@@ -1429,21 +1429,27 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   including one a login's `unsetTokenPromise` detached) and
   closes the Soup websockets (`closeGraphqlSoupWebSockets`), whose reconnects
   refresh: a refresh landing after `POST /logout` cleared the cookies would
-  write the signed-out account's back. `useLogout` refreshes a stale session
-  before the push unregister, which can outlast its time box and could not
-  refresh on a late 401 once refreshes are suspended. `endServerSession`
+  write the signed-out account's back. Where push is registered (iOS,
+  Android), `useLogout` refreshes a stale session before the push unregister,
+  which can outlast its time box and could not refresh on a late 401 once
+  refreshes are suspended; elsewhere it skips the refresh, which would only
+  mint tokens to revoke and hold the sign-out for its 12 s deadline.
+  `endServerSession` gives up after 15 s (`SERVER_SIGN_OUT_TIMEOUT_MS`) and
   checks the logout's result and, on a 401 from an auth service that
   predates optional-auth logout, refreshes once (`refreshSessionForSignOut`)
-  and retries. A sign-out whose local clear or server request throws resumes
+  and retries. `useSyncLoginCookie` ends the Soup session before clearing its
+  account on a 401, so no live socket is asked who it is again. A sign-out whose local clear or server request throws resumes
   refreshes once both have settled; its Soup websockets stay closed until the
   page reloads. A logout the server answers with an error still signs this
   device out: the page then leaves or reloads, which ends the suspension.
 - The Soup websockets are keyed on the signed-in account, like the connection
   gateway's: `setGraphqlSoupSessionAccount` terminates them when a login
   reports another account than the last one (through a pending login too), so
-  they reopen with the new account's cookies. terminate() cannot stop an
-  attempt still resolving its URL, so a URL resolved across such a login fails
-  and the attempt retries. The cache clients stay: the login's cache swap
+  they reopen with the new account's cookies, and wakes reconnect waits
+  (`wakeGraphqlSoupWebSocketRetries`) so the previous socket's backoff does
+  not hold the new account's. terminate() cannot stop an attempt still
+  resolving its URL, so one resolved across such a login resolves again. The
+  cache clients stay: the login's cache swap
   still needs their host.
 - On every connect, and whenever the signed-in account changes under an open
   socket, the Soup GraphQL websocket reads `user { id }` over itself

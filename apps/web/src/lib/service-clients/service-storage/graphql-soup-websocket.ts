@@ -156,6 +156,18 @@ function onReconnectOpportunity(listener: () => void): () => void {
  * exponential backoff, capped at a minute, and cut short when the app returns
  * to the foreground or regains connectivity.
  */
+// Reconnect waits under way, ended early by wakeGraphqlSoupWebSocketRetries.
+const retryWaits = new Set<() => void>();
+
+/**
+ * Ends every reconnect wait now. A login as another account calls it: the
+ * backoff earned by the previous account's socket must not hold the new
+ * account's for up to a minute.
+ */
+export function wakeGraphqlSoupWebSocketRetries(): void {
+  for (const finish of [...retryWaits]) finish();
+}
+
 export function waitToRetryGraphqlSoupWebSocket(
   retries: number
 ): Promise<void> {
@@ -167,10 +179,12 @@ export function waitToRetryGraphqlSoupWebSocket(
     const finish = () => {
       clearTimeout(timer);
       stopListening();
+      retryWaits.delete(finish);
       resolve();
     };
     const timer = setTimeout(finish, delay);
     const stopListening = onReconnectOpportunity(finish);
+    retryWaits.add(finish);
   });
 }
 

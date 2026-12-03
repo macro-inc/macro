@@ -127,11 +127,11 @@ import {
   createGraphqlSoupWebSocketLiveness,
   createGraphqlSoupWebSocketUrlResolver,
   type GraphqlNotificationPatch,
-  GraphqlSoupWebSocketAuthUnavailableError,
   publishNotificationPatch,
   SOUP_GRAPHQL_WEBSOCKET_RETRY_ATTEMPTS,
   shouldRetryGraphqlSoupWebSocket,
   waitToRetryGraphqlSoupWebSocket,
+  wakeGraphqlSoupWebSocketRetries,
 } from './graphql-soup-websocket';
 import { mailCacheProfile } from './mail-cache-profile';
 import { createPresenceRequestCoalescer } from './presence-request-coalescer';
@@ -382,14 +382,15 @@ function createGraphqlSoupWebSocketClient(
   });
   const client = createGraphqlWsClient({
     url: async () => {
-      const switches = sessionAccountSwitches;
-      const url = await resolveWebSocketUrl();
       // terminate() cannot stop an attempt still resolving its URL, and one
       // resolved across a login as another account would authenticate as the
-      // previous one: it fails and retries with the new account's credentials.
-      if (switches !== sessionAccountSwitches)
-        throw new GraphqlSoupWebSocketAuthUnavailableError();
-      return url;
+      // previous one: resolve again with the new account's credentials. Not
+      // by failing the attempt, which would add to graphql-ws's backoff.
+      for (;;) {
+        const switches = sessionAccountSwitches;
+        const url = await resolveWebSocketUrl();
+        if (switches === sessionAccountSwitches) return url;
+      }
     },
     connectionParams: () =>
       Telemetry.span('graphql.websocket.connection_params', async (span) => {
@@ -668,7 +669,10 @@ export function setGraphqlSoupSessionAccount(
     lastSessionAccount !== undefined &&
     accountId !== lastSessionAccount;
   if (accountId !== undefined) lastSessionAccount = accountId;
-  if (switched) sessionAccountSwitches += 1;
+  if (switched) {
+    sessionAccountSwitches += 1;
+    wakeGraphqlSoupWebSocketRetries();
+  }
   for (const websocket of liveWebsockets) {
     // Before the gate hears of it, so it checks the reopened socket rather
     // than the one being closed.

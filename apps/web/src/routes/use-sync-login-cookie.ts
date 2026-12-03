@@ -66,8 +66,16 @@ export function useSyncLoginCookie() {
         const { value, ...options } = getLoginCookieOptions(authenticated);
         updateCookie('login', value, options);
         syncLoginStorage(authenticated);
-        setGraphqlSoupSessionAccount(accountId || undefined);
-        setGraphqlSoupSessionActive(authenticated);
+        if (authenticated) {
+          // Before the clients exist, so their sockets are checked against it.
+          setGraphqlSoupSessionAccount(accountId);
+          setGraphqlSoupSessionActive(true);
+        } else {
+          // Ends the session first: taking the account from a live socket
+          // reads as a login and would ask that socket who it is again.
+          setGraphqlSoupSessionActive(false);
+          setGraphqlSoupSessionAccount(undefined);
+        }
         setEmailOutboxSession(accountId || undefined);
       }
     )

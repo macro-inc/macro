@@ -98,6 +98,7 @@ import {
   shouldRetryGraphqlSoupWebSocket,
   subscribeToGraphqlNotificationPatches,
   waitToRetryGraphqlSoupWebSocket,
+  wakeGraphqlSoupWebSocketRetries,
 } from './graphql-soup-websocket';
 
 type SearchPage = { results: UnifiedSearchResponseItem[] };
@@ -221,6 +222,24 @@ describe('GraphQL Soup websocket retry policy', () => {
     expect(resolved).toHaveBeenCalledOnce();
     await waiting;
     expect(nativeStatus.listeners.size).toBe(0);
+  });
+
+  it('stops waiting when a login as another account wakes the waits', async () => {
+    vi.useFakeTimers();
+    setVisibility('hidden');
+    setNativeStatus('offline');
+    const resolved = vi.fn();
+    const waiting = waitToRetryGraphqlSoupWebSocket(10).then(resolved);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(resolved).not.toHaveBeenCalled();
+
+    wakeGraphqlSoupWebSocketRetries();
+    await waiting;
+    expect(resolved).toHaveBeenCalledOnce();
+    expect(nativeStatus.listeners.size).toBe(0);
+    // A finished wait is not woken again.
+    wakeGraphqlSoupWebSocketRetries();
+    expect(resolved).toHaveBeenCalledOnce();
   });
 
   it('does not treat the current native status as a reconnect opportunity', async () => {

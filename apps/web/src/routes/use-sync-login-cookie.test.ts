@@ -65,6 +65,13 @@ it('disables the cache and clears stale login hints on a 401 with retained ident
 
   expect(setGraphqlSoupSessionActive).toHaveBeenLastCalledWith(false);
   expect(setGraphqlSoupSessionAccount).toHaveBeenLastCalledWith(undefined);
+  // The session ends before the account goes, so no live socket is asked
+  // who it is again.
+  expect(
+    vi.mocked(setGraphqlSoupSessionActive).mock.invocationCallOrder.at(-1)
+  ).toBeLessThan(
+    vi.mocked(setGraphqlSoupSessionAccount).mock.invocationCallOrder.at(-1) ?? 0
+  );
   expect(setEmailOutboxSession).toHaveBeenLastCalledWith(undefined);
   expect(hasLoginCookie()).toBe(false);
 
