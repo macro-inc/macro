@@ -1,9 +1,6 @@
 import ListBullets from '@icon/system/regular/list-bullets.svg';
 import ListNumbers from '@icon/system/regular/list-numbers.svg';
 import PencilSimple from '@icon/system/regular/pencil-simple.svg';
-import AlignCenter from '@icon/system/regular/text-align-center.svg';
-import AlignLeft from '@icon/system/regular/text-align-left.svg';
-import AlignRight from '@icon/system/regular/text-align-right.svg';
 import Bold from '@icon/system/regular/text-b.svg';
 import Italic from '@icon/system/regular/text-italic.svg';
 import Underline from '@icon/system/regular/text-underline.svg';
@@ -12,12 +9,7 @@ import { For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { TEXT_STYLES } from '../core/element-style';
 import { InspectorSelect } from './inspector-select';
-
-const ALIGNMENTS = [
-  { value: 'left', label: 'Align left', icon: AlignLeft },
-  { value: 'center', label: 'Align center', icon: AlignCenter },
-  { value: 'right', label: 'Align right', icon: AlignRight },
-] as const;
+import { FLUSH_ALIGNMENTS } from './text-align-group';
 
 /** Text hosts that may hold only phrasing content, so no list. */
 const INLINE_ONLY = new Set([
@@ -149,10 +141,10 @@ export function TextFormatToolbar(props: {
       </Toolbar.Group>
       <Toolbar.Divider />
       <Toolbar.Group>
-        <For each={ALIGNMENTS}>
+        <For each={FLUSH_ALIGNMENTS}>
           {(alignment) => (
             <FormatButton
-              label={alignment.label}
+              label={`Align ${alignment.label.toLowerCase()}`}
               pressed={props.styles['text-align'] === alignment.value}
               onPress={() => props.onStyle('text-align', alignment.value)}
             >

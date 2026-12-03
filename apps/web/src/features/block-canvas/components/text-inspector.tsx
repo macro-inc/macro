@@ -1,23 +1,13 @@
-import AlignCenter from '@icon/system/regular/text-align-center.svg';
-import AlignLeft from '@icon/system/regular/text-align-left.svg';
-import AlignRight from '@icon/system/regular/text-align-right.svg';
 import Text from '@icon/system/regular/text-t.svg';
 import type { TextGeometry } from '@macro-inc/graphics';
-import { Button } from '@ui';
-import { For, Show } from 'solid-js';
-import { Dynamic } from 'solid-js/web';
+import { Show } from 'solid-js';
 import type { TextAlign } from '../core/text-codec';
 import type { InspectorNumberScrub } from '../primitives/create-inspector-preview';
 import { InspectorField } from './inspector-field';
 import { InspectorNumberField } from './inspector-number-field';
 import { InspectorSection } from './inspector-section';
 import { InspectorSelect } from './inspector-select';
-
-const ALIGNMENTS = [
-  { value: 'left', label: 'Left', icon: AlignLeft },
-  { value: 'center', label: 'Center', icon: AlignCenter },
-  { value: 'right', label: 'Right', icon: AlignRight },
-] as const;
+import { FLUSH_ALIGNMENTS, TextAlignGroup } from './text-align-group';
 
 export function TextInspector(props: {
   label?: boolean;
@@ -63,24 +53,12 @@ export function TextInspector(props: {
       <Show when={props.onAlign}>
         {(onAlign) => (
           <InspectorField label="Align">
-            <div class="flex gap-1" role="group" aria-label="Text align">
-              <For each={ALIGNMENTS}>
-                {(alignment) => (
-                  <Button
-                    variant={
-                      props.align === alignment.value ? 'primary' : 'ghost'
-                    }
-                    size="icon-xs"
-                    aria-label={`Align text ${alignment.label.toLowerCase()}`}
-                    aria-pressed={props.align === alignment.value}
-                    tooltip={alignment.label}
-                    onClick={() => onAlign()(alignment.value)}
-                  >
-                    <Dynamic component={alignment.icon} class="size-3.5" />
-                  </Button>
-                )}
-              </For>
-            </div>
+            <TextAlignGroup
+              alignments={FLUSH_ALIGNMENTS}
+              value={props.align}
+              prefix="text "
+              onChange={(align) => onAlign()(align)}
+            />
           </InspectorField>
         )}
       </Show>

@@ -1,13 +1,8 @@
 import CopyIcon from '@icon/system/regular/copy.svg';
-import AlignCenter from '@icon/system/regular/text-align-center.svg';
-import AlignJustify from '@icon/system/regular/text-align-justify.svg';
-import AlignLeft from '@icon/system/regular/text-align-left.svg';
-import AlignRight from '@icon/system/regular/text-align-right.svg';
 import TextT from '@icon/system/regular/text-t.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { Button, Input } from '@ui';
 import { For, type JSX, Show } from 'solid-js';
-import { Dynamic } from 'solid-js/web';
 import {
   type PickedElement,
   type SourceElement,
@@ -33,6 +28,7 @@ import { InspectorField } from './inspector-field';
 import { InspectorNumberField } from './inspector-number-field';
 import { InspectorSection } from './inspector-section';
 import { InspectorSelect } from './inspector-select';
+import { TEXT_ALIGNMENTS, TextAlignGroup } from './text-align-group';
 
 const DEFAULT_FONTS = [
   'Inter',
@@ -58,13 +54,6 @@ const NOT_TEXT = new Set([
   'iframe',
   'hr',
 ]);
-
-const ALIGNMENTS = [
-  { value: 'left', label: 'Left', icon: AlignLeft },
-  { value: 'center', label: 'Center', icon: AlignCenter },
-  { value: 'right', label: 'Right', icon: AlignRight },
-  { value: 'justify', label: 'Justify', icon: AlignJustify },
-] as const;
 
 /** Attributes a component's use takes that are not its props. */
 const NOT_PROPS = /^(name|style|class|id|hint-.*|data-.*)$/;
@@ -304,26 +293,11 @@ export function ElementProperties(props: ElementPropertiesProps) {
             />
           </InspectorField>
           <InspectorField label="Align">
-            <div class="flex gap-1" role="group" aria-label="Text align">
-              <For each={ALIGNMENTS}>
-                {(alignment) => (
-                  <Button
-                    variant={
-                      styles()['text-align'] === alignment.value
-                        ? 'primary'
-                        : 'ghost'
-                    }
-                    size="icon-xs"
-                    aria-label={`Align ${alignment.label.toLowerCase()}`}
-                    aria-pressed={styles()['text-align'] === alignment.value}
-                    tooltip={alignment.label}
-                    onClick={() => props.onStyle('text-align', alignment.value)}
-                  >
-                    <Dynamic component={alignment.icon} class="size-3.5" />
-                  </Button>
-                )}
-              </For>
-            </div>
+            <TextAlignGroup
+              alignments={TEXT_ALIGNMENTS}
+              value={styles()['text-align']}
+              onChange={(align) => props.onStyle('text-align', align)}
+            />
           </InspectorField>
         </InspectorSection>
       </Show>
