@@ -501,3 +501,43 @@ describe('createScreenInput while watching with Take over on offer', () => {
     dispose();
   });
 });
+
+describe('createScreenInput copying out of the guest', () => {
+  it("copies in the guest as typed and says so once per press, on a Mac's Cmd too", () => {
+    for (const isMac of [false, true]) {
+      const sent: ScreenInputEvent[] = [];
+      const copies = vi.fn();
+      createRoot((dispose) => {
+        const input = createScreenInput({
+          frame: () => ({ width: 1920, height: 1080 }),
+          container: () => ({ width: 960, height: 540 }),
+          rotation: () => 0,
+          sendsInput: () => true,
+          send: (event) => sent.push(event),
+          onHandBackHold: () => {},
+          onCopy: copies,
+          isMac,
+        });
+        const modifier = isMac
+          ? { key: 'Meta', code: 'MetaLeft', metaKey: true }
+          : { key: 'Control', code: 'ControlLeft', ctrlKey: true };
+        const held = isMac ? { metaKey: true } : { ctrlKey: true };
+        const key = (init: KeyboardEventInit) =>
+          input.onKeyDown(
+            new KeyboardEvent('keydown', { cancelable: true, ...init })
+          );
+        key(modifier);
+        key({ key: 'c', code: 'KeyC', ...held });
+        key({ key: 'c', code: 'KeyC', repeat: true, ...held });
+        key({ key: 'x', code: 'KeyX', ...held });
+        key({ key: 'v', code: 'KeyV', ...held });
+        key({ key: 'a', code: 'KeyA', ...held });
+
+        expect(copies).toHaveBeenCalledTimes(2);
+        // The guest's Ctrl+C reached it.
+        expect(sent).toContainEqual({ kind: 'key', keysym: 0x63, down: true });
+        dispose();
+      });
+    }
+  });
+});

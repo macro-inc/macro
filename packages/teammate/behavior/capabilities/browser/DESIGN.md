@@ -46,8 +46,12 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   Desktop tool calls are held the same way, at the Pi session's `tool_call` gate
   (`behavior/agent/pi/index.ts`, `behavior/agent/computer.ts`): denied as `blocked_owner_control` or `blocked_solver`, and
   refused when who drives can't be read. Their spans also say who drove when a call ended
-  (`computer.driver_end`) and whether a take-over froze the agent mid-call (`computer.paused`:
-  the event loop stood still over 5 s, so a shorter freeze goes unseen and a long stall counts).
+  (`computer.driver_end`) and whether the process was stopped mid-call (`computer.paused`: the event loop stood still
+  over 5 s, so a shorter stop goes unseen and a long stall counts).
+  A take-over pauses only this computer use: the rest of the agent keeps running, a refused
+  step records its drive (`capabilities/screen`), and the hand-back wakes the agent to look again
+  and carry on. Anything else the agent runs (a Bash `xdotool`) is stopped at its display by the
+  image's display gate (`nix/macro-box`).
 - **`withPage` is the only way to Playwright.** It hands `run` the session's current tab over a
   connection of the script's own, disconnects after, and returns what `run` returned as untrusted
   JSON. Attaching checks who drives itself, and while `run` runs who drives is checked every
@@ -74,7 +78,9 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   (`browser.secrets_masked`). Screenshots aren't masked: an image of a token is a known gap.
 - **A secret never passes through the agent:** `copySecret` puts it on the display's clipboard,
   `pasteInto` focuses the field and sends Chromium's `paste` editing command, which reads that
-  clipboard. Typing a password with `fill` is what the docs tell it never to do.
+  clipboard. Typing a password with `fill` is what the docs tell it never to do. While the secret
+  is on the clipboard it is marked (`$HOME/state/shared/clipboard-secrets`, with when its time is up), and the harness keeps
+  the clipboard from a person driving the screen meanwhile.
 - **Storing a token a page shows:** `saveToVault` sends only the element's ref; the agent's process
   reads the field (`session.read`, in turn with the steps and checked against who drives) and
   stores it through the secrets area (`storeSecret`), and the script gets back the item. Its

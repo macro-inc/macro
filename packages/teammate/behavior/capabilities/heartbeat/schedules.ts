@@ -19,8 +19,14 @@ import { fill } from '../../prompt/fill.ts';
 export const tick = 'tick';
 /** The weekly reflection: Friday afternoon, in the agent's time zone. */
 export const reflection = 'reflect-week';
+/** How often the agent asks whether its owner wants a self change reverted. */
+export const revertsSchedule = 'self-reverts';
 /** The schedules that must exist for the agent to run. */
 export const standing: Readonly<Record<string, Schedule>> = {
+  [revertsSchedule]: {
+    every: '10m',
+    why: "act on the owner's requests, from the Activity tab, to revert a change the agent made to its own layer",
+  },
   [reflection]: {
     rule: 'FREQ=WEEKLY;BYDAY=FR;BYHOUR=16;BYMINUTE=0',
     why: 'the weekly reflection: look back on the week with the reflect-week skill, and propose what to change',
@@ -58,6 +64,21 @@ export const Act = z.object({
   wake: z.string().min(1).optional(),
   /** Do nothing until this file exists; then act once, and remove the schedule. */
   ifFile: z.string().min(1).optional(),
+  /**
+   * The wake owes the owner a DM: it is done only once it has posted one in
+   * their DM. One that ends without is woken again, up to `tries` wakes in
+   * all; after the last, the owner is sent `fallback` with no model.
+   */
+  owesOwnerDm: z
+    .object({
+      fallback: z.string().min(1),
+      tries: z.number().int().min(1),
+      /** Which try this firing is, from 1. */
+      attempt: z.number().int().min(1),
+      /** A file written, with the time, once the owner has the DM (from the wake or the fallback). */
+      deliveredFile: z.string().min(1).optional(),
+    })
+    .optional(),
   /** The trace whatever set the schedule ran in (W3C `traceparent`): a wake joins it. */
   traceparent: z
     .string()
@@ -77,6 +98,8 @@ export type Action =
       readonly traceparent?: string;
       /** The schedule is a watch that has now seen its file: it ends itself once it has acted. */
       readonly thenRemove: boolean;
+      /** A wake that is done only once it has DMed the owner. */
+      readonly owesOwnerDm?: NonNullable<Act['owesOwnerDm']>;
     };
 
 /** The file a schedule's data waits on, if it is a watch. */
@@ -93,7 +116,7 @@ export const watched = ({ data }: Fired): string | undefined =>
 export const actionOf = ({ data }: Fired, fileExists: boolean): Action => {
   const act = Act.safeParse(data);
   if (!act.success) return { kind: 'none' };
-  const { dmOwner, wake, ifFile, traceparent } = act.data;
+  const { dmOwner, wake, ifFile, traceparent, owesOwnerDm } = act.data;
   if (ifFile !== undefined && !fileExists) return { kind: 'none' };
   const thenRemove = ifFile !== undefined;
   if (dmOwner !== undefined) return { kind: 'dm', text: dmOwner, thenRemove };
@@ -103,6 +126,7 @@ export const actionOf = ({ data }: Fired, fileExists: boolean): Action => {
       text: wake,
       thenRemove,
       ...(traceparent === undefined ? {} : { traceparent }),
+      ...(owesOwnerDm === undefined ? {} : { owesOwnerDm }),
     };
   return { kind: 'none' };
 };

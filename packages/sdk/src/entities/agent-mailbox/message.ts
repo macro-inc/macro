@@ -75,6 +75,11 @@ export class AgentMailMessage extends MacroEntity<MailMessage> {
   readonly threadId = this.field('threadId');
   /** When the mailbox recorded it. */
   readonly createdAt = this.field('createdAt');
+  /**
+   * The provider's prompt-injection verdict: `none`, `low`, `medium` or
+   * `high`. Advisory: mail rated `none` is still untrusted.
+   */
+  readonly injectionRisk = this.field('injectionRisk');
 
   /** The plain-text body; on a listed message, reading it loads the message. */
   readonly textBody = this.field('textBody');

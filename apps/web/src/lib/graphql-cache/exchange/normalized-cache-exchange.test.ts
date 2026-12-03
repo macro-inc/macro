@@ -6068,6 +6068,36 @@ describe('normalizedCacheExchange', () => {
       expect(onCacheError).toHaveBeenCalledOnce();
     });
 
+    it('does not report a degradation when a page leaving refused its link patches', async () => {
+      const leaving = new CacheNavigationError();
+      host.enqueueOptimisticMutation = vi.fn().mockRejectedValue(leaving);
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const onCacheError = vi.fn();
+      const { ops } = harness(host, undefined, { onCacheError });
+      const base = makeMutationOp(1, optimistic);
+      ops.next(
+        makeOperation(base.kind, base, {
+          ...base.context,
+          normalizedCacheOptimistic: {
+            uuid: crypto.randomUUID(),
+            optimisticResponse: optimistic,
+            linkPatches: [REMOVE_ITEM],
+            revalidations: [],
+          },
+        })
+      );
+      await tick();
+      warn.mockRestore();
+
+      expect(host.enqueueOptimisticMutation).toHaveBeenCalledTimes(2);
+      // Only the navigation itself reaches the reporter, which drops it.
+      expect(onCacheError.mock.calls.map(([error]) => error)).toEqual([
+        leaving,
+      ]);
+    });
+
     it.each([
       {
         name: 'without link patches',

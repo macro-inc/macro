@@ -135,6 +135,14 @@ async fn run_server() -> anyhow::Result<()> {
             db.clone(),
             crate::outlook_flags::posthog(&config)?,
         )?);
+    let pending_webhook_check =
+        crate::composition::agent_mailboxes::ensure_webhook(&config).await?;
+    let agent_mail_arrivals =
+        std::sync::Arc::new(crate::composition::agent_mailboxes::mail_arrivals(
+            &config,
+            db.clone(),
+            macro_event_broker.clone(),
+        )?);
     // The webhook reads the message a notification names once
     // `enable-outlook-notified-message-reads` is on; without a PostHog key
     // it stays off.
@@ -157,9 +165,27 @@ async fn run_server() -> anyhow::Result<()> {
         },
         background_cancellation.clone(),
     ));
+    crate::composition::agent_mailboxes::spawn_relay(
+        agent_mail_arrivals.clone(),
+        &background_tracker,
+        background_cancellation.clone(),
+    );
+    if let Some(check) = pending_webhook_check {
+        crate::composition::agent_mailboxes::spawn_webhook_retry(
+            check,
+            &background_tracker,
+            background_cancellation.clone(),
+        );
+    }
+    crate::composition::agent_mailboxes::spawn_walker(
+        agent_mailboxes.clone(),
+        &background_tracker,
+        background_cancellation.clone(),
+    );
     let state = api_context(ApiDependencies {
         read_receipts,
         agent_mailboxes,
+        agent_mail_arrivals,
         config,
         db,
         sqs_client,

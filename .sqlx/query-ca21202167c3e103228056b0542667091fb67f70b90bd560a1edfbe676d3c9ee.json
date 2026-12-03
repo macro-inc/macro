@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT attempts FROM agent_mailbox_messages WHERE message_id = 'msg-2'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "attempts",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ca21202167c3e103228056b0542667091fb67f70b90bd560a1edfbe676d3c9ee"
+}

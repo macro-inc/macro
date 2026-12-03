@@ -49,6 +49,12 @@ impl InitiativeResources for RecordingResources {
     fn purge(&self, _receipt: EntityAccessReceipt<EditAccessLevel>) -> ResourceFuture<'_, ()> {
         panic!("a create never purges through a receipt")
     }
+    fn audience(
+        &self,
+        _id: InitiativeId,
+    ) -> ResourceFuture<'_, Vec<macro_user_id::user_id::MacroUserIdStr<'static>>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
     fn project_tasks(&self, _id: InitiativeId) -> ResourceFuture<'_, Vec<String>> {
         Box::pin(async { Ok(Vec::new()) })
     }

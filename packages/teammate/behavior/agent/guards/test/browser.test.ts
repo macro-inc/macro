@@ -89,7 +89,7 @@ test('the guard is one of the agent’s guards, and its reason points at the cap
 
 test("the captcha solver's page, the endpoint on the context, muppet's withTab and a destructured attach are refused in a script", () => {
   for (const code of [
-    'await context.captcha.withPage(async (page) => page.click("#delete"));',
+    'await context.captcha.withTab(tab, async (page) => page.click("#delete"));',
     'await withTab(context.browserEndpoint, async (tab) => tab.goto(url));',
     'import { withTab } from "@macro-inc/muppet/utilities/browser";',
     'const { attach } = context.browser;',
