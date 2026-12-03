@@ -65,7 +65,7 @@ export function DesktopModelSelector() {
           size="md"
           disabled={state.disabled}
           aria-label={t('agentControls.modelSelector')}
-          class="min-w-0 max-w-[min(18rem,100%)]"
+          class="min-w-0 max-w-[min(22rem,100%)]"
         >
           <UnifiedModelTriggerContent />
         </Popover.Trigger>
