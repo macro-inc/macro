@@ -1,6 +1,6 @@
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { Base } from '../../context/index.ts';
-import { mailArrivals, mailLedger } from './arrivals.ts';
+import { mailArrivals, mailLedger, withLinks } from './arrivals.ts';
 import { sdkMailArrivals, sdkMailbox, sdkMailEvents } from './macro.ts';
 
 /** The owner of the mailbox's state directories. */
@@ -29,16 +29,19 @@ export const mailboxContext = ({
   return behavior().decorate({
     mailbox,
     mailLedger: ledger,
-    incomingMail: mailArrivals({
-      events: sdkMailEvents({ macro }),
-      arrivals: sdkMailArrivals({ macro }),
-      ledger,
-      failed: (error) =>
-        void log.event(mailboxLog, {
-          catch_up: 'failed',
-          error: error instanceof Error ? error.name : 'unknown',
-        }),
-    }),
+    incomingMail: withLinks(
+      mailArrivals({
+        events: sdkMailEvents({ macro }),
+        arrivals: sdkMailArrivals({ macro }),
+        ledger,
+        failed: (error) =>
+          void log.event(mailboxLog, {
+            catch_up: 'failed',
+            error: error instanceof Error ? error.name : 'unknown',
+          }),
+      }),
+      mailbox.read
+    ),
   });
 };
 

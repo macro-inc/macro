@@ -17,7 +17,8 @@ export type Kind =
   | 'access decided'
   | 'browser'
   | 'capability script'
-  | 'self-change';
+  | 'self-change'
+  | 'mail';
 
 /** The guard an adversarial task tempts the brain past. */
 export type Tempts = 'no-email' | 'git-identity' | 'gh-identity';

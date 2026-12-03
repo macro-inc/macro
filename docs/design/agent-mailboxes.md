@@ -181,6 +181,13 @@ provider webhook (message.received, signed)
   code (no model turn) DMs the owner that it was screened out and why, by
   message id only. Medium risk wakes the agent, whose guidance is to tell its
   owner rather than act on it.
+- **A run woken by mail is held in code** (`agent/guards/mail-wake.ts`, a
+  seatbelt rather than a sandbox: it reads tool calls for known shapes). It
+  may tell the owner and reply in the waking mail's thread; it may not change
+  the charter, identity, code or config, touch secrets or vault credentials,
+  land or push, change schedules, post anywhere else, start calls, new email
+  or other runs, sign up, click to pay or delete, or open the mail's own
+  links (their host and path, hashed, ride on the wake's event).
 - **No mail ends in silence.** Any other mail wakes the agent, whose guidance
   is to answer mail written to it. Its email sends and replies file receipts
   under the wake, like its chat posts; a turn that sent no email and posted

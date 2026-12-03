@@ -132,6 +132,12 @@ export type Arrival = {
   readonly injectionRisk: InjectionRisk;
   /** The server's trace the agent's turn joins; absent for mail found by catching up. */
   readonly traceparent: string | undefined;
+  /**
+   * The keys of the links in the mail (`linkKey`), read before the wake, so
+   * the run it wakes can't open them (`agent/guards/mail-wake.ts`). Absent
+   * until read; empty when it couldn't be read.
+   */
+  readonly links?: readonly string[];
 };
 
 /**

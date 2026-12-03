@@ -97,7 +97,10 @@ const scriptReaches = (source: string, { areas }: Slow): boolean => {
 };
 
 /** What `bin/agent` (or `bun cli.ts`) is asked to do: the word after it. */
-const verbOf = (argv: readonly string[], name: string): string | undefined => {
+export const verbOf = (
+  argv: readonly string[],
+  name: string
+): string | undefined => {
   if (name === 'agent') return argv[1];
   if (name !== 'bun') return undefined;
   const cli = argv.findIndex((word) => basename(word) === 'cli.ts');

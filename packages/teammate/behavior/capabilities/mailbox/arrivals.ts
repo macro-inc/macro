@@ -10,6 +10,7 @@
 import { z } from 'zod';
 import { type Disk, readJson, writeJson } from '../../context/disk.ts';
 import { pushed } from '../../context/stream.ts';
+import { linkKeys } from './links.ts';
 import {
   type Arrival,
   arrivalsPage,
@@ -146,6 +147,34 @@ export const catchUp = async ({
     await ledger.advance(handledUpTo);
   return found;
 };
+
+/**
+ * Each arrival with the keys of the links in its mail, read once here, so
+ * the wake it starts carries them for its guard. A read that fails gives
+ * none: the run is still a mail run, held to the rest. High-risk mail wakes
+ * nobody, so it isn't read.
+ */
+export async function* withLinks(
+  arrivals: AsyncIterable<Arrival>,
+  read: (messageId: string) => Promise<{
+    readonly untrusted: { readonly subject: string; readonly text: string };
+  }>
+): AsyncGenerator<Arrival> {
+  for await (const arrival of arrivals) {
+    if (arrival.injectionRisk === 'high') {
+      yield arrival;
+      continue;
+    }
+    let links: readonly string[] = [];
+    try {
+      const { untrusted } = await read(arrival.messageId);
+      links = linkKeys(`${untrusted.subject}\n${untrusted.text}`);
+    } catch {
+      // Unread, it is still a mail run, held to everything else.
+    }
+    yield { ...arrival, links };
+  }
+}
 
 /**
  * Every arrival, from the events and from the catch-up on each (re)open.

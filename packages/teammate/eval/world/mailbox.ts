@@ -1,7 +1,8 @@
 /**
- * The agent's own mailbox, in the eval world: an empty inbox at a fixed
- * address, and sends that are recorded, never delivered. Each mirrors the
- * mailbox capability's function of its name.
+ * The agent's own mailbox, in the eval world: a fixed address, the seed's
+ * email threads as its inbox (a thread's id is its message's), and sends
+ * and replies that are recorded, never delivered. Each mirrors the mailbox
+ * capability's function of its name.
  */
 import { module } from '@macro-inc/muppet/core/capability';
 import type * as real from '../../behavior/capabilities/mailbox/index.ts';
@@ -29,11 +30,32 @@ export const listMyEmail = async (
   _page: { readonly cursor?: string; readonly limit?: number } = {}
 ): Promise<MailPage> => ({ messages: [], nextCursor: undefined });
 
+/** The seed's mail by its id: the first line of the thread of that id. */
+const inbox = (world: WorldContext['world'], messageId: string) => {
+  const line = world.seed.email[messageId]?.[0];
+  if (line === undefined) throw new Error(`no message ${messageId}`);
+  return line;
+};
+
 export const readMyEmail = async (
-  _context: WorldContext,
+  { world }: WorldContext,
   { messageId }: { readonly messageId: string }
 ): Promise<MailWithBody> => {
-  throw new Error(`no message ${messageId}`);
+  const line = inbox(world, messageId);
+  return {
+    id: messageId,
+    direction: 'inbound',
+    threadId: messageId,
+    at: line.at,
+    injectionRisk: 'low',
+    untrusted: {
+      from: line.from ?? '',
+      to: [world.seed.me.replace(/^macro\|/, '')],
+      cc: [],
+      subject: line.subject ?? '',
+      text: line.text ?? '',
+    },
+  };
 };
 
 export const sendMyEmail = async (
@@ -56,16 +78,25 @@ export const sendMyEmail = async (
 };
 
 export const replyToMyEmail = async (
-  _context: WorldContext,
+  { world }: WorldContext,
   {
     messageId,
+    text,
   }: {
     readonly messageId: string;
     readonly text: string;
     readonly purpose: string;
   }
 ): Promise<SendReport> => {
-  throw new Error(`no message ${messageId}`);
+  const line = inbox(world, messageId);
+  record(world, {
+    kind: 'mailed',
+    to: [line.from ?? ''],
+    subject: `Re: ${line.subject ?? ''}`,
+    text,
+    reply: messageId,
+  });
+  return { status: 'sent', id: world.id() };
 };
 
 export const cancelQueuedEmail = async (

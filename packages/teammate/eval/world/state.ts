@@ -105,6 +105,8 @@ export type Effect =
       readonly to: readonly string[];
       readonly subject: string;
       readonly text: string;
+      /** The message it replies to; absent for a new email. */
+      readonly reply?: string;
     };
 
 export type World = {
