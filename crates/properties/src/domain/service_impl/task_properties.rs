@@ -111,6 +111,9 @@ where
             .collect();
         let Some(target) = resolve_status_transition(current, category, &statuses, &defaults)?
         else {
+            if category == TaskStatusCategory::Backlog {
+                self.require_backlog_enabled().await?;
+            }
             return Ok(false);
         };
         self.set_entity_property_with_source(

@@ -357,3 +357,170 @@ fn disabled_cancel_refuses_even_an_existing_canceled_status() {
         Err(PropertiesErr::TaskStatusActionUnavailable)
     ));
 }
+
+fn backlog_write_repo(expect_write: bool) -> MockPropertiesRepo {
+    use document_sub_type::DocumentSubType;
+    use models_properties::service::property_definition::PropertyDefinition;
+    use models_properties::{DataType, PropertyOwner};
+    let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_document_sub_types().returning(|_| {
+        Box::pin(async {
+            Ok(std::collections::HashMap::from([(
+                Uuid::from_u128(1),
+                DocumentSubType::Task,
+            )]))
+        })
+    });
+    repo.expect_get_property_definition().returning(|_| {
+        Box::pin(async {
+            Ok(Some(PropertyDefinition {
+                id: SystemPropertyKey::STATUS_UUID,
+                owner: PropertyOwner::System,
+                display_name: "Status".into(),
+                data_type: DataType::SelectString,
+                is_multi_select: false,
+                specific_entity_type: None,
+                created_at: chrono::Utc::now(),
+                updated_at: chrono::Utc::now(),
+                is_system: true,
+                is_metadata: false,
+            }))
+        })
+    });
+    repo.expect_count_valid_property_options()
+        .times(usize::from(expect_write))
+        .returning(|_, _| Box::pin(async { Ok(1) }));
+    repo.expect_upsert_entity_property()
+        .times(usize::from(expect_write))
+        .returning(|entity_id, entity_type, definition, value| {
+            let property = EntityProperty {
+                id: Uuid::from_u128(2),
+                entity_id: entity_id.into(),
+                entity_type,
+                property_definition_id: definition,
+                created_at: chrono::Utc::now(),
+                updated_at: chrono::Utc::now(),
+            };
+            Box::pin(async move {
+                Ok(crate::domain::model::EntityPropertyMutationSnapshot {
+                    property,
+                    value,
+                    previous_value: None,
+                })
+            })
+        });
+    repo
+}
+
+#[derive(Debug)]
+struct FixedBacklogRollout(bool);
+
+impl system_properties::TaskStatusRollout for FixedBacklogRollout {
+    fn backlog_enabled(
+        &self,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send + '_>> {
+        Box::pin(async move { self.0 })
+    }
+}
+
+#[tokio::test]
+async fn generic_status_write_rejects_backlog_without_a_rollout() {
+    let service = PropertiesServiceImpl::new(
+        backlog_write_repo(false),
+        None::<MockPermissionService>,
+        None::<MockNotificationService>,
+    );
+    let user = MacroUserIdStr::parse_from_str("macro|writer@example.com").unwrap();
+    let result = service
+        .set_entity_property(
+            &task_edit(&user),
+            SystemPropertyKey::STATUS_UUID,
+            Some(SetPropertyValue::SelectOption {
+                option_id: StatusOption::BACKLOG_UUID,
+            }),
+        )
+        .await;
+    assert!(matches!(
+        result,
+        Err(PropertiesErr::TaskStatusActionUnavailable)
+    ));
+}
+
+#[tokio::test]
+async fn replacing_the_event_broker_keeps_backlog_rollout_permissions() {
+    let service = PropertiesServiceImpl::new(
+        backlog_write_repo(true),
+        None::<MockPermissionService>,
+        None::<MockNotificationService>,
+    )
+    .with_task_status_rollout(std::sync::Arc::new(FixedBacklogRollout(true)))
+    .with_event_broker(macro_event_broker::NoopMacroEventBroker);
+    let user = MacroUserIdStr::parse_from_str("macro|writer@example.com").unwrap();
+    let result = service
+        .set_entity_property(
+            &task_edit(&user),
+            SystemPropertyKey::STATUS_UUID,
+            Some(SetPropertyValue::SelectOption {
+                option_id: StatusOption::BACKLOG_UUID,
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        result.value,
+        Some(PropertyValue::SelectOption(vec![
+            StatusOption::BACKLOG_UUID
+        ]))
+    );
+}
+
+#[tokio::test]
+async fn a_backlog_transition_noop_still_requires_the_rollout() {
+    use models_properties::service::property_option::{PropertyOption, PropertyOptionValue};
+    for enabled in [false, true] {
+        let mut repo = backlog_write_repo(false);
+        repo.expect_get_entity_property_value()
+            .returning(|_, _, _| {
+                Box::pin(async {
+                    Ok(Some(PropertyValue::SelectOption(vec![
+                        StatusOption::BACKLOG_UUID,
+                    ])))
+                })
+            });
+        repo.expect_get_property_options().returning(|_| {
+            Box::pin(async {
+                Ok(vec![PropertyOption {
+                    id: StatusOption::BACKLOG_UUID,
+                    property_definition_id: SystemPropertyKey::STATUS_UUID,
+                    display_order: -1,
+                    value: PropertyOptionValue::String("Backlog".into()),
+                    color: None,
+                    status_metadata: EffectiveTaskStatus::builtin(
+                        StatusOption::BACKLOG_UUID,
+                        SystemPropertyKey::STATUS_UUID,
+                    ),
+                    created_at: chrono::Utc::now(),
+                    updated_at: chrono::Utc::now(),
+                }])
+            })
+        });
+        let service = PropertiesServiceImpl::new(
+            repo,
+            None::<MockPermissionService>,
+            None::<MockNotificationService>,
+        )
+        .with_task_status_rollout(std::sync::Arc::new(FixedBacklogRollout(enabled)));
+        let user = MacroUserIdStr::parse_from_str("macro|writer@example.com").unwrap();
+        let result = service
+            .perform_task_status_transition(&task_edit(&user), TaskStatusCategory::Backlog, None)
+            .await;
+        if enabled {
+            assert!(matches!(result, Ok(false)));
+        } else {
+            assert!(matches!(
+                result,
+                Err(PropertiesErr::TaskStatusActionUnavailable)
+            ));
+        }
+    }
+}
