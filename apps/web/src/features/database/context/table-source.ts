@@ -43,6 +43,8 @@ export type DatabaseRowsSource = {
   >;
   loading: Accessor<boolean>;
   refreshing: Accessor<boolean>;
+  /** The rows shown are the previous sort's while the view's new sort loads. */
+  settling?: Accessor<boolean>;
   error: Accessor<DatabaseReadFailure | undefined>;
   refresh(
     reason?: 'after-write' | 'refresh'

@@ -40,6 +40,10 @@ components remain usable with props and without this context.
   carries its table version. The shared source restarts inconsistent reads rather
   than combining pages from different versions. `rowIds` reads retained records
   outside the active filter, so an open record remains available.
+- A sort change keeps the current rows, with `settling` set, until the sorted
+  read arrives. Only a read that differs by sort alone may do this; a filter,
+  table or host change starts with the skeleton, and a failed read shows its
+  error, never the kept rows.
 - `applyOps` uses the existing `DatabaseOp` protocol and optional `baseVersions`.
   It must commit the batch atomically. The shared row writer adds missing options
   in the same batch and distinguishes a refused insert from an unknown outcome.

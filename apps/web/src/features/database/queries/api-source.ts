@@ -1,12 +1,13 @@
 import { queryReadyGate } from '@queries/gate';
 import {
+  hashKey,
   type QueryClient,
   type QueryKey,
   queryOptions,
   useQuery,
 } from '@tanstack/solid-query';
 import { err, ok, ResultAsync } from 'neverthrow';
-import { type Accessor, createSignal } from 'solid-js';
+import { type Accessor, createSignal, onCleanup } from 'solid-js';
 import { v7 as uuidv7 } from 'uuid';
 import type { DatabaseRowsSource } from '../context/table-source';
 import type {
@@ -74,13 +75,35 @@ function tableSchemaQueryOptions(
   });
 }
 
-function tableRowsQueryOptions(
+/**
+ * Everything but the sort: two reads in the same scope return the same rows,
+ * in a different order. Any other difference (table, host, filter) is
+ * another set of rows.
+ */
+export function rowsScope(queryKey: QueryKey) {
+  const query = queryKey.at(-1) as Partial<DatabaseRowRequest['query']>;
+  return hashKey([...queryKey.slice(0, -1), { ...query, sort: undefined }]);
+}
+
+export function tableRowsQueryOptions(
   api: DatabaseApi,
   key: QueryKey,
-  request: DatabaseRowRequest
+  request: DatabaseRowRequest,
+  /** Whether the previous rows may stay on screen for this read. */
+  mayKeepRows: (previous: { queryHash: string }) => boolean = () => true
 ) {
+  const queryKey = [...key, 'rows', request.query];
+  const scope = rowsScope(queryKey);
   return queryOptions({
-    queryKey: [...key, 'rows', request.query],
+    queryKey,
+    // A new sort keeps the rows on screen until its own order arrives;
+    // nothing else may reuse them, and nothing after a failed read.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery &&
+      mayKeepRows(previousQuery) &&
+      rowsScope(previousQuery.queryKey) === scope
+        ? previous
+        : undefined,
     queryFn: async () => {
       const result = await readDatabasePages(api, request);
       if (result.isErr()) throw result.error;
@@ -126,9 +149,43 @@ export function createDatabaseApiSource(args: {
     () => tableSchemaQueryOptions(api, key, tableId),
     () => client
   );
+  // Once a rows read fails, no rows are kept until one succeeds: the rows on
+  // screen may be ones the reader was just refused. The cache tells listeners
+  // synchronously, before the query's own state reaches this view.
+  let lastReadFailed = false;
+  let shownRowsHash: string | undefined;
+  const rowsKey = hashKey([...key, 'rows']);
+  onCleanup(
+    client.getQueryCache().subscribe((event) => {
+      if (
+        event.type !== 'updated' ||
+        hashKey(event.query.queryKey.slice(0, -1)) !== rowsKey
+      )
+        return;
+      if (event.action.type === 'error') lastReadFailed = true;
+      // An older sort's late answer says nothing about the read on screen.
+      else if (
+        event.action.type === 'success' &&
+        event.query.queryHash === shownRowsHash
+      )
+        lastReadFailed = false;
+    })
+  );
   const rows = useQuery(
-    () =>
-      tableRowsQueryOptions(api, key, { tableId, query: args.view().query }),
+    () => {
+      const options = tableRowsQueryOptions(
+        api,
+        key,
+        { tableId, query: args.view().query },
+        // Only rows the cache still holds: a sign-out or an account or team
+        // change empties every cached entry, but not one already collected.
+        (previous) =>
+          !lastReadFailed &&
+          client.getQueryCache().get(previous.queryHash) === previous
+      );
+      shownRowsHash = hashKey(options.queryKey);
+      return options;
+    },
     () => client
   );
   const held = useQuery(
@@ -163,7 +220,9 @@ export function createDatabaseApiSource(args: {
             }
           : undefined,
       loading: () => table.isPending || rows.isPending,
-      refreshing: () => table.isRefetching || rows.isRefetching,
+      refreshing: () =>
+        table.isRefetching || (rows.isRefetching && !rows.isPlaceholderData),
+      settling: () => rows.isPlaceholderData,
       error: () =>
         table.isError ||
         rows.isError ||

@@ -412,6 +412,10 @@ the value's weight and line height:
 `bunx playwright test --config src/features/block-database/browser-test/playwright.config.ts multiline.browser.e2e.ts`
 and `bunx playwright test --config src/features/crm/browser-test/playwright.config.ts editor.browser.e2e.ts`.
 
+Sorting a large, slow CRM pipeline keeps its rows on screen with a thin
+"Applying view" bar until the sorted rows arrive, instead of the records skeleton:
+`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts sort.browser.e2e.ts`.
+
 Database document-reference cells have a backend-free desktop/touch regression:
 `bunx playwright test --config src/features/block-database/browser-test/playwright.config.ts references.browser.e2e.ts`.
 It uses the real records view with a local source and picker to exercise opening,

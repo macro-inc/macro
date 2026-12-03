@@ -459,7 +459,15 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
           'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
           props.contentClass
         )}
+        aria-busy={props.source.settling?.() || undefined}
       >
+        <Show when={props.source.settling?.()}>
+          <div
+            role="progressbar"
+            aria-label="Applying view"
+            class="pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 animate-pulse bg-accent/60"
+          />
+        </Show>
         <Show when={columnLayout.schemaError()}>
           {(message) => <SchemaErrorNotice message={message()} />}
         </Show>
