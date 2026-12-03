@@ -51,7 +51,9 @@ const calls = async (page: Page): Promise<string[]> =>
   JSON.parse((await page.getByTestId('removal-calls').textContent()) ?? '[]');
 
 const OWN_TITLE =
-  'Also remove the 3 companies and 4 people only your mailbox added?';
+  'Also remove the 2 companies and 5 people only your mailbox added?';
+const ARCHIVED_ONE =
+  'This includes 1 archived company. Mail from its domains can add it again.';
 
 async function stopSharing(page: Page) {
   await page
@@ -75,6 +77,8 @@ test('stopping asks about what only that mailbox added, and Keep removes nothing
       { exact: true }
     )
   ).toBeVisible();
+  // A member's removal leaves archived companies to an admin.
+  await expect(dialog.getByText(/archived compan/)).toHaveCount(0);
   await shot(page, testInfo, 'member-prompt');
   await dialog.getByRole('button', { name: 'Keep', exact: true }).click();
   await expect(dialog).toBeHidden();
@@ -93,7 +97,7 @@ test('Remove moves the counted records to the Trash, where each comes back', asy
   await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId('toast')).toHaveText(
-    'Moved 3 companies and 4 people to Trash.'
+    'Moved 2 companies and 5 people to Trash.'
   );
   await page.getByRole('button', { name: 'Back to CRM', exact: true }).click();
   await expect(
@@ -116,12 +120,16 @@ test('Remove moves the counted records to the Trash, where each comes back', asy
     page.getByText('Northwind Traders', { exact: true })
   ).toBeVisible();
   await expect(page.getByText('Avery Chen', { exact: true })).toBeVisible();
+  // Members see no archived records: the archived person is counted, not listed.
+  await expect(page.getByText('Morgan Diaz', { exact: true })).toHaveCount(0);
   await expect(
-    page.getByText('fabrikam.example', { exact: true })
+    page.getByText('1 more record isn’t listed. Restore all restores it too.', {
+      exact: true,
+    })
   ).toBeVisible();
-  await expect(
-    page.getByText('Archived', { exact: false }).first()
-  ).toBeVisible();
+  await expect(page.getByText('fabrikam.example', { exact: true })).toHaveCount(
+    0
+  );
   await shot(page, testInfo, 'trash-detail');
 
   await page
@@ -137,7 +145,7 @@ test('Remove moves the counted records to the Trash, where each comes back', asy
 
   await page.getByRole('button', { name: 'Restore all', exact: true }).click();
   await expect(page.getByTestId('toast')).toHaveText(
-    'Restored 2 companies and 3 people.'
+    'Restored 1 company and 4 people.'
   );
   await expect(
     page.getByText('Northwind Traders', { exact: true })
@@ -170,7 +178,7 @@ test('counts that changed before Remove are shown again before anything goes', a
     .getByRole('button', { name: 'Remove', exact: true })
     .click();
   const asked = page.getByRole('dialog', {
-    name: 'Also remove the 2 companies and 4 people only your mailbox added?',
+    name: 'Also remove the 1 company and 4 people only your mailbox added?',
   });
   await expect(
     asked.getByText(
@@ -181,7 +189,7 @@ test('counts that changed before Remove are shown again before anything goes', a
   await expect(page.getByTestId('toast')).toHaveText('');
   await asked.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(page.getByTestId('toast')).toHaveText(
-    'Moved 2 companies and 4 people to Trash.'
+    'Moved 1 company and 4 people to Trash.'
   );
 });
 
@@ -212,18 +220,19 @@ test('an admin removes what a teammate’s mailbox added, which stops it sharing
     .getByText('Remove what this mailbox added…', { exact: true })
     .click();
   const dialog = page.getByRole('dialog', {
-    name: 'Remove the 2 companies and 5 people only riley@example.com added?',
+    name: 'Remove the 3 companies and 6 people only riley@example.com added?',
   });
   await expect(
     dialog.getByText('This also stops sharing from this mailbox.', {
       exact: false,
     })
   ).toBeVisible();
+  await expect(dialog.getByText(ARCHIVED_ONE, { exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Keep' })).toHaveCount(0);
   await shot(page, testInfo, 'admin-prompt');
   await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(page.getByTestId('toast')).toHaveText(
-    'Moved 2 companies and 5 people to Trash.'
+    'Moved 3 companies and 6 people to Trash.'
   );
   await expect(page.getByText('Shares with CRM', { exact: true })).toHaveCount(
     0
@@ -237,6 +246,17 @@ test('an admin removes what a teammate’s mailbox added, which stops it sharing
     'admin-trash',
     page.getByRole('heading', { name: 'Trash', exact: true })
   );
+  await viewRemoval(page, 'riley@example.com');
+  await expect(
+    page.getByText('Adventure Works', { exact: true })
+  ).toBeVisible();
+  await expect(
+    page.getByText('adventure-works.example · 1 person · Archived', {
+      exact: true,
+    })
+  ).toBeVisible();
+  await shot(page, testInfo, 'admin-trash-detail');
+  await leaveRemoval(page);
 
   await page
     .getByRole('button', {
@@ -248,9 +268,10 @@ test('an admin removes what a teammate’s mailbox added, which stops it sharing
     .getByText('Remove what this mailbox added…', { exact: true })
     .click();
   const own = page.getByRole('dialog', {
-    name: 'Remove the 3 companies and 4 people only member@example.com added?',
+    name: 'Remove the 3 companies and 5 people only member@example.com added?',
   });
   await expect(own).toBeVisible();
+  await expect(own.getByText(ARCHIVED_ONE, { exact: true })).toBeVisible();
   await expect(
     own.getByText('This also stops sharing from this mailbox.', {
       exact: false,
@@ -390,7 +411,7 @@ test('Restore all says which records stayed out', async ({ page }) => {
   await viewRemoval(page, 'member@example.com');
   await page.getByRole('button', { name: 'Restore all', exact: true }).click();
   await expect(page.getByTestId('toast')).toHaveText(
-    'Restored 2 companies and 2 people. 1 company and 2 people stayed out because CRM has their domain or address again.'
+    'Restored 1 company and 3 people. 1 company and 2 people stayed out because CRM has their domain or address again.'
   );
   await expect(
     page.getByText('From member@example.com', { exact: true })
@@ -404,11 +425,11 @@ test('a restore that ends after its page closed leaves the next removal open', a
   for (const [mailbox, title] of [
     [
       'riley@example.com',
-      'Remove the 2 companies and 5 people only riley@example.com added?',
+      'Remove the 3 companies and 6 people only riley@example.com added?',
     ],
     [
       'member@example.com',
-      'Remove the 3 companies and 4 people only member@example.com added?',
+      'Remove the 3 companies and 5 people only member@example.com added?',
     ],
   ]) {
     await page
@@ -435,7 +456,7 @@ test('a restore that ends after its page closed leaves the next removal open', a
   ).toBeVisible();
   await page.getByRole('button', { name: 'Finish restore' }).click();
   await expect(page.getByTestId('toast')).toHaveText(
-    'Restored 2 companies and 5 people.'
+    'Restored 3 companies and 6 people.'
   );
   await expect(
     page.getByText('Northwind Traders', { exact: true })

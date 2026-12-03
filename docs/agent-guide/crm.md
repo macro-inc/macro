@@ -1004,7 +1004,9 @@ N companies and M people only your mailbox added?** with **Remove** and
 every source of theirs is that mailbox, a company when all of its people
 qualify; a record anyone edited, commented on, put in a pipeline or created by
 hand stays, as does a company someone turned **Email sync** off for, and a kept
-company keeps its people. Archived records qualify.
+company keeps its people. Only an admin or owner can lift an archived company's
+exclusion, so archived companies qualify only for their removals; archived
+people without a company qualify for anyone.
 **Remove** sends the preview's revision; if the records changed since, the
 dialog shows the new counts with **What this mailbox added changed since you
 were asked.** and removes nothing until confirmed again. A removal whose answer
@@ -1017,7 +1019,10 @@ that shares or once shared, each with **Shares with CRM** or **Stopped
 sharing**, and a ⋯ (a sheet on phones) holding **Remove what this mailbox
 added…**. Its confirm names the mailbox, has no **Keep**, and adds **This also
 stops sharing from this mailbox.** only while it still shares; removing then
-stops it and sends its owner a notification that opens **Settings > CRM**.
+stops it and sends its owner a notification that opens **Settings > CRM**. When
+the removal takes archived companies, either confirm adds **This includes N
+archived companies. Mail from their domains can add them again.**; a restore
+brings them back archived, with **Email sync** off.
 
 Removed records sit in **Trash** in **Settings > CRM** for 30 days (members see
 their own removals, admins every one), then `deleted_item_poller` deletes them.

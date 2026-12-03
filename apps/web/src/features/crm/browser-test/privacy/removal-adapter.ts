@@ -12,8 +12,11 @@ import type {
 } from '../../core/mailbox-removal';
 
 // Made-up mailboxes and records: the member's own, and a teammate's that
-// still shares. Each removes the records listed under its link.
+// still shares. Each removes the records listed under its link; as on the
+// server, only an admin's removal takes archived companies, and members see
+// no archived records in the Trash.
 const params = new URLSearchParams(location.search);
+const ADMIN = params.has('admin');
 const OWN_LINK = '00000000-0000-4000-8000-000000000045';
 const TEAMMATE_LINK = '00000000-0000-4000-8000-000000000049';
 
@@ -51,6 +54,12 @@ const ADDED: Record<string, Added> = {
         email: 'avery@solo.example',
         hidden: false,
       },
+      {
+        id: 'contact-morgan',
+        name: 'Morgan Diaz',
+        email: 'morgan@solo.example',
+        hidden: true,
+      },
     ],
   },
   [TEAMMATE_LINK]: {
@@ -68,6 +77,13 @@ const ADDED: Record<string, Added> = {
         domain: 'litware.example',
         contacts: 1,
         hidden: false,
+      },
+      {
+        id: 'company-adventure-works',
+        name: 'Adventure Works',
+        domain: 'adventure-works.example',
+        contacts: 1,
+        hidden: true,
       },
     ],
     contacts: [
@@ -87,6 +103,17 @@ const total = (added: Added) => ({
     added.contacts.length +
     added.companies.reduce((sum, company) => sum + company.contacts, 0),
 });
+
+/** What this caller's removal would take from what a mailbox added. */
+const eligible = (added: Added): Added => ({
+  companies: added.companies.filter((company) => ADMIN || !company.hidden),
+  contacts: added.contacts,
+});
+
+const revision = (linkId: string, added: Added) => {
+  const counts = total(added);
+  return `${linkId}:${counts.companies}:${counts.contacts}`;
+};
 
 const [mailboxes, setMailboxes] = createSignal<SharedMailbox[]>(
   params.has('removal-empty')
@@ -177,14 +204,15 @@ function preview(linkId: string): RemovalResult<RemovalPreview> {
   if (!mailbox) return { ok: false, refusal: 'unavailable' };
   const added = params.has('removal-nothing')
     ? { companies: [], contacts: [] }
-    : ADDED[linkId];
-  const counts = total(added);
+    : eligible(ADDED[linkId]);
   return {
     ok: true,
     value: {
       mailbox,
-      ...counts,
-      revision: `${linkId}:${counts.companies}:${counts.contacts}`,
+      ...total(added),
+      archivedCompanies: added.companies.filter((company) => company.hidden)
+        .length,
+      revision: revision(linkId, added),
     },
   };
 }
@@ -202,7 +230,15 @@ export const removalSource: MailboxRemovalSource = {
     query(() => {
       const id = removalId();
       if (!id) return undefined;
-      return removals().find((entry) => entry.removal.id === id) ?? null;
+      const detail = removals().find((entry) => entry.removal.id === id);
+      if (!detail) return null;
+      return {
+        removal: summary(detail),
+        companies: detail.companies.filter(
+          (company) => ADMIN || !company.hidden
+        ),
+        contacts: detail.contacts.filter((contact) => ADMIN || !contact.hidden),
+      };
     }),
   preview: async (linkId) => {
     record(`preview ${linkId}`);
@@ -214,13 +250,16 @@ export const removalSource: MailboxRemovalSource = {
     if (replayed) return { ok: true, value: replayed };
     if (staleOnce) {
       staleOnce = false;
-      ADDED[shown.mailbox.linkId].companies.pop();
+      const added = ADDED[shown.mailbox.linkId];
+      added.companies = added.companies.filter(
+        (company) => company.id !== 'company-contoso'
+      );
       return { ok: false, refusal: 'stale' };
     }
     const linkId = shown.mailbox.linkId;
-    const added = ADDED[linkId];
+    const added = eligible(ADDED[linkId]);
     const counts = total(added);
-    if (shown.revision !== `${linkId}:${counts.companies}:${counts.contacts}`)
+    if (shown.revision !== revision(linkId, added))
       return { ok: false, refusal: 'stale' };
     setMailboxes((entries) =>
       entries.map((entry) =>
@@ -245,7 +284,12 @@ export const removalSource: MailboxRemovalSource = {
       },
       ...entries,
     ]);
-    ADDED[linkId] = { companies: [], contacts: [] };
+    ADDED[linkId] = {
+      companies: ADDED[linkId].companies.filter(
+        (company) => !added.companies.includes(company)
+      ),
+      contacts: [],
+    };
     const done = { removalId: id, ...counts };
     answered.set(requestKey, done);
     return { ok: true, value: done };

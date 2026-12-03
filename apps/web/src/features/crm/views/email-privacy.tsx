@@ -760,6 +760,7 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
         mailbox={prompt.state.preview?.mailbox.email ?? ''}
         companies={prompt.state.preview?.companies ?? 0}
         contacts={prompt.state.preview?.contacts ?? 0}
+        archivedCompanies={prompt.state.preview?.archivedCompanies ?? 0}
         sharing={false}
         changed={prompt.state.changed}
         unconfirmed={prompt.state.unconfirmed}

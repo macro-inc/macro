@@ -316,6 +316,10 @@ export function createMailboxRemovalSource(
         const preview = result.value;
         span.setAttr('crm.mailbox_removal.companies', preview.companies);
         span.setAttr('crm.mailbox_removal.contacts', preview.contacts);
+        span.setAttr(
+          'crm.mailbox_removal.archived_companies',
+          preview.archivedCompanies
+        );
         return {
           ok: true,
           value: {
@@ -327,6 +331,7 @@ export function createMailboxRemovalSource(
             },
             companies: preview.companies,
             contacts: preview.contacts,
+            archivedCompanies: preview.archivedCompanies,
             revision: preview.revision,
           },
         };

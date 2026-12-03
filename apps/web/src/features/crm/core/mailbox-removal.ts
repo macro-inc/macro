@@ -11,6 +11,11 @@ export type RemovalPreview = {
   mailbox: SharedMailbox;
   companies: number;
   contacts: number;
+  /**
+   * Archived companies among them, whose domains mail can add again once
+   * they are removed. Only an admin's or owner's removal takes any.
+   */
+  archivedCompanies: number;
   /** Sent back with the removal, which the server refuses once it is stale. */
   revision: string;
 };

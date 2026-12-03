@@ -23,7 +23,13 @@ const MAILBOX = {
   userId: 'macro|sam@acme.example',
   sharing: false,
 };
-const PREVIEW = { mailbox: MAILBOX, companies: 2, contacts: 3, revision: 'r1' };
+const PREVIEW = {
+  mailbox: MAILBOX,
+  companies: 2,
+  contacts: 3,
+  archivedCompanies: 0,
+  revision: 'r1',
+};
 const SAVED = { __typename: 'GraphqlMutationSuccess' as const, effects: [] };
 
 let client: QueryClient;

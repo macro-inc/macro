@@ -394,6 +394,11 @@ export default {
   removalAdminBody:
     'They stay in Trash for 30 days. Records someone worked on or another mailbox also found stay in CRM.',
   removalStopsSharing: 'This also stops sharing from this mailbox.',
+  removalArchivedCompanies: {
+    one: 'This includes {{count}} archived company. Mail from its domains can add it again.',
+    other:
+      'This includes {{count}} archived companies. Mail from their domains can add them again.',
+  },
   removalChanged:
     'What this mailbox added changed since you were asked. These are the new counts.',
   removalUnconfirmed:

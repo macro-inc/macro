@@ -24,7 +24,13 @@ const counted = (
   revision = 'r1'
 ): RemovalResult<RemovalPreview> => ({
   ok: true,
-  value: { mailbox: MAILBOX, companies, contacts, revision },
+  value: {
+    mailbox: MAILBOX,
+    companies,
+    contacts,
+    archivedCompanies: 0,
+    revision,
+  },
 });
 
 function notices() {

@@ -46,7 +46,7 @@ export function restoreMessage(done: RestoreDone) {
 /**
  * Asks before removing what only one mailbox added. `own` follows the
  * owner's stop and offers Keep; `admin` names the mailbox, and says when
- * removing also stops it sharing.
+ * removing also stops it sharing. Either says when archived companies go.
  */
 export function RemovalConfirmDialog(props: {
   audience: 'own' | 'admin';
@@ -55,6 +55,8 @@ export function RemovalConfirmDialog(props: {
   mailbox: string;
   companies: number;
   contacts: number;
+  /** Archived companies among them, which removing lets mail add again. */
+  archivedCompanies: number;
   /** The mailbox still shares, so removing stops it. */
   sharing: boolean;
   /** The counts changed since they were first shown. */
@@ -97,6 +99,13 @@ export function RemovalConfirmDialog(props: {
               ? t('crm.removalOwnBody')
               : t('crm.removalAdminBody')}
           </p>
+          <Show when={props.archivedCompanies > 0}>
+            <p>
+              {t('crm.removalArchivedCompanies', {
+                count: props.archivedCompanies,
+              })}
+            </p>
+          </Show>
           <Show when={props.unconfirmed}>
             <p role="alert" class="text-failure">
               {t('crm.removalUnconfirmed')}
