@@ -220,6 +220,38 @@ it('forgets a remembered pipeline once a list read after the revoke lacks it and
   expect(view.remembered).toEqual(['team']);
 });
 
+it('remembers nothing from the list held when access was revoked', () => {
+  const view = customers({
+    denied: false,
+    tab: 'pipeline',
+    pipelineId: 'team',
+    pipelines: [pipeline('team'), pipeline('shared')],
+    known: false,
+  });
+  view.setDenied(true);
+  view.setKnown(true);
+  expect(view.remembered).toEqual([]);
+  view.read([pipeline('shared')]);
+  expect(view.remembered).toEqual([]);
+});
+
+it('keeps a linked pipeline remembered when reading it again fails', async () => {
+  const lookup = Promise.withResolvers<void>();
+  const view = customers({
+    tab: 'pipeline',
+    pipelineId: 'renewals',
+    pipelines: [pipeline('sales')],
+    lastOpened: 'renewals',
+    refresh: () => lookup.promise,
+  });
+  expect(view.navigation.lookingUp()).toBe(true);
+  view.setError(true);
+  lookup.resolve();
+  await lookup.promise;
+  expect(view.forgotten.count).toBe(0);
+  expect(view.lastOpened()).toBe('renewals');
+});
+
 it('keeps the remembered pipeline while the list is not ready', async () => {
   const cold = customers({ ready: false, lastOpened: 'renewals' });
   expect(cold.forgotten.count).toBe(0);
