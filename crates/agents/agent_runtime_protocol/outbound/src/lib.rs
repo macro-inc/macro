@@ -7,5 +7,5 @@
 pub mod websocket;
 
 /// Utilities for asserting direction-labelled JSON messages at the wire boundary.
-#[cfg(any(test, feature = "test-utils"))]
+#[cfg(test)]
 pub mod testing;

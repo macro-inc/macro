@@ -5,7 +5,6 @@ publish = false
 version = "0.1.0"
 
 [features]
-outlook = ["dep:tokio", "calendar_events_core/outlook"]
 ai_tools = [
   "dep:ai_toolset",
   "dep:anyhow",

@@ -9,7 +9,6 @@ version = "0.1.0"
 test-utils = ["dep:tracing-subscriber"]
 calendar_invitations = ["dep:ical", "dep:url"]
 mailbox = ["dep:email_api_client_core", "dep:email_types", "dep:subtle", "dep:url"]
-all = ["ai_tools", "sqs"]
 attachment = ["dep:attachment"]
 ai_schema = ["dep:schemars"]
 ai_tools = ["dep:schemars"]

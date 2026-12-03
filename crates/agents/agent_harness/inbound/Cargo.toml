@@ -27,6 +27,7 @@ agent_session_core = {workspace = true, features = ["admission", "schema"], defa
 agent_session_inbound = {workspace = true, features = ["schema"], default-features = true}
 
 [dev-dependencies]
+agent_harness_core = { workspace = true, features = ["test-utils"], default-features = false }
 async-trait = {workspace = true}
 bot_id = { workspace = true, features = ["test-utils"] }
 channel_sender = { workspace = true }

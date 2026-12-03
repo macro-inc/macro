@@ -18,5 +18,5 @@ pub mod pull_request;
 pub mod service;
 
 /// In-memory port implementations for tests.
-#[cfg(any(test, feature = "test-utils"))]
+#[cfg(test)]
 pub mod testing;

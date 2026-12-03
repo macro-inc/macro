@@ -8,9 +8,7 @@ version = "0.1.0"
 ai_tools = ["dep:ai_toolset", "dep:schemars", "messages_core/ai_tools"]
 annotations = ["messages_core/annotations"]
 broker = ["messages_core/broker"]
-json-schema = ["dep:schemars", "messages_core/json-schema"]
 schema = ["dep:utoipa", "messages_core/schema"]
-test-utils = ["messages_core/test-utils"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

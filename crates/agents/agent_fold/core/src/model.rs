@@ -184,7 +184,6 @@ impl MessageId {
     serde::Serialize,
     serde::Deserialize,
 )]
-#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[strum(serialize_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
 pub enum AuthorKind {

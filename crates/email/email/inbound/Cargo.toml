@@ -6,7 +6,6 @@ version = "0.1.0"
 
 [features]
 mailbox = ["email_core/mailbox"]
-all = ["ai_tools", "sqs", "email_core/all"]
 attachment = ["dep:attachment", "dep:non_empty", "email_core/attachment"]
 ai_schema = ["dep:schemars", "email_core/ai_schema"]
 ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:email_validator", "dep:schemars", "dep:specta", "email_core/ai_tools"]

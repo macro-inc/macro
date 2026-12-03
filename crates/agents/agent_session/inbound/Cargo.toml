@@ -7,9 +7,7 @@ publish = false
 [features]
 default = ["schema", "agent_session_core/default"]
 ai_tools = ["schema", "dep:ai_toolset", "dep:async-trait", "dep:schemars", "agent_session_core/ai_tools"]
-cli = ["agent_session_core/cli"]
 schema = ["activity_core/schema", "agent_runtime_protocol_core/utoipa", "macro_user_id/schema", "trigger_context/schema", "agent_session_core/schema"]
-test-utils = ["agent_fold_core/test-utils", "agent_session_core/test-utils"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

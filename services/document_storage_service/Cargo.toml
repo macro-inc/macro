@@ -352,7 +352,7 @@ agent_session_core = {workspace = true, features = ["admission", "schema"], defa
 agent_session_outbound = {workspace = true, features = ["schema"], default-features = true}
 databases_core = {workspace = true, features = ["entity_mutation"], default-features = false}
 databases_inbound = {workspace = true, features = ["entity_mutation", "gateway", "postgres"], default-features = false}
-databases_outbound = {workspace = true, features = ["entity_mutation", "gateway", "postgres"], default-features = false}
+databases_outbound = {workspace = true, features = ["entity_mutation", "gateway", "postgres", "view_rows"], default-features = false}
 documents_core = {workspace = true, features = ["ai_tools", "schema", "document_create", "document_create_adapters", "service"], default-features = true}
 documents_inbound = {workspace = true, features = ["ai_tools", "schema", "document_create", "document_create_adapters", "service"], default-features = true}
 documents_outbound = {workspace = true, features = ["ai_tools", "schema", "document_create", "document_create_adapters", "markdown_init", "purge", "service"], default-features = true}
