@@ -749,6 +749,11 @@ An `@` inside a word stays literal text. Check hardware-keyboard input too;
 it should open only one menu.
 The same software-keyboard check applies to `:` for emoji and `/` for formatting
 commands: type a search and tap a result without sending the draft.
+After picking a person, keep typing right after the chip and after a space,
+take a suggestion, Backspace into the chip and hold Backspace: no text is
+typed twice, the chip goes in one Backspace, and the caret stays put. Check
+with a keyboard that composes words (Gboard on a phone; on the emulator Gboard
+commits each key, so also try an AOSP keyboard).
 Type `/gif` or choose **GIF** from `+`. The rounded picker replaces any active
 formatting or link menu, opens above the composer on phones, and stays visible
 after you choose the action, including with the iOS keyboard open. Both the `/`
